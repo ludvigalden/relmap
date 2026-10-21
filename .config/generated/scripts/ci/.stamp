@@ -1,0 +1,12 @@
+# Check-script freshness stamp, written last by the configuration
+# sync. Every entrypoint self-checks it before anything else —
+# even --help reports staleness. It covers the configuration inputs
+# and the manifest only: hand-edited generated scripts are caught
+# by the sync drift report instead, never by this stamp.
+version=1
+input:deps.toml=4e1a53d3a13edf322c7d195c0bb546d0b29b969f74f6427a6edf05fa54ebafef
+input:git.toml=af524ed35580d84eedd32062661de4a10fafb93815903481a2f93f8539622285
+input:lint.toml=2be26bd210e797355c72f6a2ed7f4507edf173103043cf8fdeb2631a85249604
+input:project.toml=d616000791c5211cd555f9905ec03653d98f7926d6ea952f02600d61657dfe2e
+manifest=d25d7a9a17cc95e0cf5e7f03e6e792cf49fee6895e5b654dcb314e1448a91fdf
+generator=ci-scripts/1

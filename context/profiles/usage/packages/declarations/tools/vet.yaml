@@ -1,0 +1,6 @@
+description: >-
+  PENDING — the relmap binary is not yet built. Validate a repository's
+  map/ and changelog/ declarations without computing any decision
+  (draft verb `relmap vet`).
+entrypoint: ["relmap", "vet"]
+read_only: true
