@@ -1,5 +1,8 @@
 title: relmap
-description: Maps repositories, components, and dependencies, and turns declared changelogs into release and rebuild decisions — draft spec; the tool is not yet built.
+description: >-
+  Maps repositories, components, and dependencies, and turns declared
+  changelogs into release and rebuild decisions — draft spec; the tool
+  is not yet built.
 path: github.com/ludvigalden/relmap
 name: relmap
 requires: []

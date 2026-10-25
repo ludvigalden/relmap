@@ -3,11 +3,11 @@
 All records are date-partitioned by UTC date so recent history is read
 without walking the whole tree:
 
-| Record | Path |
-|---|---|
-| change | `changelog/changes/YYYY/MM/DD/<slug>.kdl` |
+| Record  | Path                                                                                                                  |
+| ------- | --------------------------------------------------------------------------------------------------------------------- |
+| change  | `changelog/changes/YYYY/MM/DD/<slug>.kdl`                                                                             |
 | release | `changelog/releases/YYYY/MM/DD/<version>.kdl`, or `<version>/release.kdl` when the release carries more than one file |
-| rewrite | `changelog/rewrites/YYYY/MM/DD/<slug>.kdl` |
+| rewrite | `changelog/rewrites/YYYY/MM/DD/<slug>.kdl`                                                                            |
 
 - A **change** references one or more commits and is committed after
   the code it describes. Its date is the date of its last referenced
