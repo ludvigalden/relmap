@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "query": "decide",
+  "branch": "beta",
+  "head": "c0ffee0000000000000000000000000000000030",
+  "channels": [
+    "beta"
+  ],
+  "decisions": [
+    {
+      "line": "es-runtime",
+      "channel": "beta",
+      "decision": "none",
+      "version": "1.2.0-beta.1",
+      "tag": "runtime-v1.2.0-beta.1",
+      "reason": "tag exists and identity matches"
+    }
+  ]
+}

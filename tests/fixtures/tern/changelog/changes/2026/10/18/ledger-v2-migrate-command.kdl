@@ -1,0 +1,14 @@
+// Written on feature/ledger-v2, dated by f...03 (2026-10-18 UTC). The squash
+// merge carried this file to main unchanged; correction 0025 re-points its
+// ref through the fallback and never moves or edits it, because a rewrite
+// does not re-date a change. The guide page's own commit (0024,
+// docs) is exempt and needs no ref.
+change ledger-v2-migrate-command {
+    summary "Add tern migrate for ledger v2"
+    category added
+    impact public
+    touches "tools/tern/src/cmd/migrate.rs" "content/docs/pages/ledger-v2.md"
+    commit "f00d000000000000000000000000000000000003"
+    detail "tern migrate converts a v1 ledger in place and keeps a backup next to it."
+    note "content/docs" "A migration guide is published at /ledger-v2."
+}

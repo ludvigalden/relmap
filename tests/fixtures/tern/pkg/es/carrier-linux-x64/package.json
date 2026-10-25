@@ -1,0 +1,10 @@
+{
+  "name": "@tern/cli-linux-x64",
+  "version": "0.4.0-rc.2",
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ]
+}

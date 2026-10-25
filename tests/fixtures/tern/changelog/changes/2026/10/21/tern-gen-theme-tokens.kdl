@@ -1,0 +1,10 @@
+// The docs renderer reads the shared design tokens. Through the tokens
+// input this releases site-docs, and api through the console it ships.
+change tern-gen-theme-tokens {
+    summary "Render docs with the shared design tokens"
+    category changed
+    impact public
+    touches "tools/tern-gen/src/theme.rs" "design/tokens.json"
+    commit "c0ffee0000000000000000000000000000000028"
+    detail "Docs pages take colours and spacing from design/tokens.json, the same source the console uses, so the two stay visually aligned."
+}

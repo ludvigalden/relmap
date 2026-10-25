@@ -1,0 +1,11 @@
+// Ledger listings return a cursor instead of the full set. The contract
+// change crosses contract edges as breaking, so api's next version is
+// major; the generated client and the console are rebuilt.
+change api-contract-pagination {
+    summary "Paginate ledger listings in the API"
+    category breaking
+    impact breaking
+    touches "contracts/openapi/api.yaml" "services/api/src/routes/ledger.ts"
+    commit "c0ffee0000000000000000000000000000000026"
+    migration "Clients must follow the next cursor."
+}

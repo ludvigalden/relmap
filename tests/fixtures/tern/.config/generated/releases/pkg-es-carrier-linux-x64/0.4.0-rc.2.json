@@ -1,0 +1,71 @@
+{
+  "artifacts": [
+    "carrier-linux-x64"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000019"
+      ],
+      "id": "cli-carriers",
+      "via": [
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000021"
+      ],
+      "id": "report-csv-escape",
+      "via": [
+        "pkg/rs/report",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    }
+  ],
+  "channel": "rc",
+  "component": "pkg-es-carrier-linux-x64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000021"
+  ],
+  "id": "@tern/cli-linux-x64",
+  "identity": "sha256:e2570a38baeef43b75f4247c66f6ef064da080227d4c61a98a24b6001171e850",
+  "line": "tern",
+  "path": "pkg/es/carrier-linux-x64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000021",
+  "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
+  "schema": 1,
+  "version": "0.4.0-rc.2"
+}

@@ -1,0 +1,32 @@
+{
+  "artifacts": [
+    "go-module"
+  ],
+  "bump": "initial",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000008"
+      ],
+      "id": "go-sdk-retry",
+      "via": [
+        "."
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "go-sdk",
+  "heads": [
+    "c0ffee0000000000000000000000000000000008"
+  ],
+  "id": "github.com/tern-dev/tern",
+  "identity": "sha256:17d5a0d56ec8ba2605d6654ce768ae0632a21aca45602a8a44316e1207577bbb",
+  "line": "go-sdk",
+  "path": ".",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000008",
+  "release": "changelog/releases/2026/10/07/go-sdk-0.9.0.kdl",
+  "schema": 1,
+  "version": "0.9.0"
+}

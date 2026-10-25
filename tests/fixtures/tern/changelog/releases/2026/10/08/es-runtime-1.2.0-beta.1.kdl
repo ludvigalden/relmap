@@ -1,0 +1,14 @@
+// A beta of @tern/runtime, cut on the beta branch. The line requires a
+// compat range on every record.
+release es-runtime version="1.2.0-beta.1" channel=beta {
+    summary "Streaming results API (beta)"
+    paragraph "A beta of the streaming API: results arrive as tern produces them instead of after it exits."
+    includes runtime-stream-api
+    compat tern ">=0.3.0 <0.5.0"
+    section added {
+        item "Stream results as tern produces them" covers=runtime-stream-api
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="c0ffee0000000000000000000000000000000011"
+}

@@ -1,0 +1,68 @@
+// Per-workspace and per-unit overrides. Identities, versions, and
+// dependency edges are inferred by the profiles; a workspace or unit
+// appears here only where inference gives the wrong answer for tern.
+// No binary override for tools/tern: the rust profile reads [[bin]]
+// name, so package tern-bin already yields binary tern.
+repo tern {
+    // Per-workspace override: a workspace is keyed
+    // by its root path and its ecosystem kind, and its overrides apply to
+    // every member it contains.
+    workspace "." kind=rust-workspace {
+        // Parts are named the way Rust code spells the crate, with the
+        // package name's hyphens as underscores.
+        // Inference would give tern-ledger::round; this gives
+        // tern_ledger::round.
+        part rust-module {
+            id template="{component.id|snake}::{module-path}"
+        }
+    }
+    workspace "." kind=node-workspace {
+        // Unscoped app packages publish under the tern scope. Inference
+        // would give console for apps/console; this gives @tern/console.
+        // services/* keep their bare worker names, and pkg/es/* are scoped
+        // in their manifests already.
+        default-scope "@tern" {
+            members "apps/*"
+        }
+    }
+
+    // The root go.mod is one component whose parts are every package in the
+    // module: pkg/go/** and tools/syncd. Its path "." makes a poor file key,
+    // so it is keyed.
+    unit "." {
+        key go-sdk
+    }
+    unit "tools/tern-gen" {
+        tags internal-tool
+    }
+    // A part may belong to several components. tools/syncd is a Go
+    // main package of the root module that builds its own binary, so it is
+    // a component as well as a part of go-sdk. It includes its own package
+    // and pkg/go/internal/wire, which go-sdk's ledgerclient also imports: a
+    // change to wire reaches both components and every line either is in.
+    // `component` makes a part path a component without a manifest of its
+    // own; `includes` names the parts it shares. Import inference finds the
+    // same set; the declaration shows the shape.
+    unit "tools/syncd" {
+        tags internal-tool
+        component kind=go-binary
+        includes "tools/syncd" "pkg/go/internal/wire"
+    }
+    unit "pkg/rs/*" {
+        tags library
+    }
+    unit "pkg/es/carrier-*" {
+        tags binary-carrier
+    }
+    // The site's public identity is its custom domain. Inference would
+    // give tern-docs.workers.dev, the platform host in app.yaml /domain.
+    unit "content/docs" {
+        key site-docs
+        id "docs.tern.dev"
+    }
+    // Its id comes from the node workspace's scope default above; display
+    // uses this name.
+    unit "apps/console" {
+        name "tern-console"
+    }
+}

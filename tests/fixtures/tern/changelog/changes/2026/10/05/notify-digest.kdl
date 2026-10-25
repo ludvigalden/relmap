@@ -1,0 +1,8 @@
+// The notify worker's first feature: a once-a-day summary email.
+change notify-digest {
+    summary "Daily digest emails"
+    category added
+    impact public
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000005"
+}

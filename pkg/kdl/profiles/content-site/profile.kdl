@@ -1,0 +1,29 @@
+// The content-site profile: a directory with a release.toml is a versioned
+// site whose public identity is its domain. Release records set the
+// version; release.toml is checked against them.
+profile content-site layer=structure {
+    about "Content-versioned static sites"
+    import "../core/profile.kdl" repeated=coalesce
+
+    class site-release-manifest {
+        tags manifest
+        glob "release.toml"
+        overrides toml-config
+    }
+    class site-page {
+        tags docs source
+        glob "*.md" {
+            in-dir "pages"
+        }
+    }
+
+    component content-site {
+        marker "release.toml"
+        contains site-page
+        manifests site-release-manifest
+        identity {
+            id yaml "app.yaml" "/domain"
+            version toml "release.toml" "version"
+        }
+    }
+}

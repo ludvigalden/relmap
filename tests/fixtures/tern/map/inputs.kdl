@@ -1,0 +1,48 @@
+// Non-code inputs. Each names its files and its consumers; the input
+// kind fixes the edge kind its consumers get, and a required input that
+// matches no file is an error, never an empty set.
+repo tern {
+    input rates kind=data {
+        glob "data/rates/*.csv"
+        consumers "pkg/rs/ledger"
+    }
+    // Migrations apply before the code that owns the database ships.
+    input api-migrations kind=migrations {
+        glob "*.sql" {
+            in-dir "services/api/migrations"
+        }
+        consumers "services/api"
+        ordering before=code
+    }
+    input api-contract kind=contract {
+        path "contracts/openapi/api.yaml"
+        consumers "pkg/es/client" "services/api"
+    }
+    input tokens kind=data {
+        path "design/tokens.json"
+        consumers "content/docs" "apps/console"
+    }
+    // A patch to a dependency changes the built output of its consumer.
+    input pnpm-patches kind=patch {
+        glob "*.patch" {
+            in-dir "patches"
+        }
+        consumers "apps/console"
+    }
+    // Literal-only bindings: service bindings become runtime edges with
+    // callee-first ordering; d1, kv, and queue bindings become resource
+    // nodes the delivery order and migration ownership read.
+    input stack kind=topology {
+        glob "*.tf" {
+            in-dir "infra/terraform/stack"
+        }
+        infer terraform-bindings
+    }
+    // Declared absent: never committed, so it is checked by fingerprint
+    // against its producer and inputs, not by existence.
+    input site-docs-output kind=generated committed=#false {
+        path "gen/site-docs"
+        produced-by "tools/tern-gen"
+        drift check
+    }
+}

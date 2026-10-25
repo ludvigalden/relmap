@@ -1,0 +1,8 @@
+[package]
+name = "tern-gen"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+tern-report = { path = "../../pkg/rs/report" }

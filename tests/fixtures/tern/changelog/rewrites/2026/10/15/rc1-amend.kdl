@@ -1,0 +1,8 @@
+// Written by the post-rewrite hook: the ledger cache commit was amended
+// after its change entry was drafted and before the changelog commit.
+// Dated 10/15, the date of the target commit 0018. The replaced commit
+// carries its committer date. A hook record holds replace pairs only.
+rewrite rc1-amend mode=hook {
+    reason "commit amended while preparing 0.4.0-rc.1"
+    replace from="c0ffee0000000000000000000000000000000017" to="c0ffee0000000000000000000000000000000018" committed="2026-10-13T22:40:00Z"
+}

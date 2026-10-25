@@ -1,0 +1,232 @@
+// The changelog configuration, canonically changelog/config.kdl. Every
+// layer contributes one `changelog` block: the built-in defaults are the
+// core layer, which a repository's block imports and overrides as the
+// repo layer. Keyed entries (category, channel, exempt) merge by name,
+// and a value both layers set takes the repository's.
+schema relmap-changelog version="0" {
+    types {
+        enum RepeatedImport {
+            member reject
+            member coalesce
+            member instantiate
+        }
+        enum ConfigLayer {
+            member repo
+            member core
+        }
+        enum Bump {
+            member major
+            member minor
+            member patch
+            member none
+        }
+        enum Severity {
+            member error
+            member warn
+            member ignore
+        }
+        enum LimitUnit {
+            member graphemes
+        }
+        enum LockGranularity {
+            member month
+            member year
+        }
+
+        object Import {
+            field path String
+            field repeated "optional<RepeatedImport>"
+        }
+
+        object Config {
+            field layer ConfigLayer {
+                fallback repo
+            }
+            // Declaration order is display order.
+            field categories "map<String, Category>"
+            field zero-major "optional<ZeroMajor>"
+            field limits "optional<Limits>"
+            field defaults "optional<Defaults>"
+            field channels "map<String, Channel>"
+            field exemptions "map<String, Exemption>"
+            field coverage "optional<Coverage>"
+            field locks "optional<Locks>"
+            field same-commit-code "optional<Severity>"
+            field metadata "optional<Metadata>"
+        }
+        object Category {
+            field label Text
+            // What a public change in this category implies.
+            field bump Bump
+        }
+        // How a breaking change bumps a 0.x version.
+        object ZeroMajor {
+            field breaking Bump
+        }
+        object Limits {
+            field unit LimitUnit
+            field release-summary "optional<Limit>"
+            field release-paragraph "optional<Limit>"
+            field change-summary "optional<Limit>"
+        }
+        object Limit {
+            field max Integer
+            constraints {
+                bound max min=1
+            }
+        }
+        // What a change that omits a field gets.
+        object Defaults {
+            field category "optional<Name>"
+            field impact "optional<Impact>"
+        }
+        object Channel {
+            // The prerelease template; a channel without one releases
+            // standard versions.
+            field prerelease "optional<String>"
+            // The branches the channel may publish from.
+            field branch String
+            // Ephemeral releases are kept for audit and left out of exports.
+            field ephemeral "optional<Bool>"
+        }
+        // A commit whose subject starts with the prefix needs no change.
+        // A scoped exemption also matches the prefix's `type(scope): ` form.
+        object Exemption {
+            field subject Text
+            field scoped "optional<Bool>"
+        }
+        object Coverage {
+            field policy "optional<Severity>"
+            // A floor: coverage starts at this commit or at the line's last
+            // sealed release, whichever is later.
+            field since "optional<Hash>"
+        }
+        object Locks {
+            field granularity LockGranularity
+        }
+        // The metadata export's window: the last N standard releases of
+        // each line.
+        object Metadata {
+            field window "optional<Integer>"
+            constraints {
+                bound window min=1
+            }
+        }
+    }
+
+    node changelog role=contribution type=Config {
+        field layer property=layer
+        field categories {
+            from {
+                entries category key="arg(0)" value=Category
+            }
+            duplicate-keys reject
+        }
+        field zero-major child=zero-major
+        field limits child=limits
+        field defaults child=defaults
+        field channels {
+            from {
+                entries channel key="arg(0)" value=Channel
+            }
+            duplicate-keys reject
+        }
+        field exemptions {
+            from {
+                entries exempt key="arg(0)" value=Exemption
+            }
+            duplicate-keys reject
+        }
+        field coverage child=coverage
+        field locks child=locks
+        field same-commit-code {
+            from {
+                child same-commit-code {
+                    argument 0
+                }
+            }
+        }
+        field metadata child=metadata
+        children import
+        children same-commit-code max-occurs=1
+    }
+
+    node import role=source-import type=Import {
+        parents changelog
+        field path arg=0
+        field repeated property=repeated
+    }
+
+    node category type=Category parent=changelog {
+        field label property=label
+        field bump property=bump
+    }
+
+    node zero-major type=ZeroMajor parent=changelog {
+        field breaking property=breaking
+    }
+
+    node limits type=Limits parent=changelog {
+        field unit property=unit
+        field release-summary child=release-summary
+        field release-paragraph child=release-paragraph
+        field change-summary child=change-summary
+    }
+
+    node release-summary type=Limit parent=limits {
+        field max property=max
+    }
+    node release-paragraph type=Limit parent=limits {
+        field max property=max
+    }
+    node change-summary type=Limit parent=limits {
+        field max property=max
+    }
+
+    node defaults type=Defaults parent=changelog {
+        field category property=category
+        field impact property=impact
+    }
+
+    node channel type=Channel parent=changelog {
+        field prerelease property=prerelease
+        field branch property=branch
+        field ephemeral property=ephemeral
+    }
+
+    node exempt type=Exemption parent=changelog {
+        field subject property=subject
+        field scoped property=scoped
+    }
+
+    node coverage type=Coverage parent=changelog {
+        field policy property=policy
+        field since {
+            from {
+                child since {
+                    argument 0
+                }
+            }
+        }
+        children since max-occurs=1
+    }
+
+    node locks type=Locks parent=changelog {
+        field granularity property=granularity
+    }
+
+    node metadata type=Metadata parent=changelog {
+        field window {
+            from {
+                child window {
+                    argument 0
+                }
+            }
+        }
+        children window max-occurs=1
+    }
+
+    resolution resolver=layered selection=union {
+        layers repo core
+    }
+}

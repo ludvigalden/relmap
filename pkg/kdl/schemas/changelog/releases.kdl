@@ -1,0 +1,179 @@
+// Release records: changelog/releases/YYYY/MM/DD/<line>-<version>.kdl,
+// or <line>-<version>/release.kdl beside per-component notes files. A
+// record names its line; the line and version together identify it.
+schema relmap-changelog version="0" {
+    types {
+        object Release {
+            field line Name
+            field version SemVer
+            field channel Name
+            field summary Text
+            field paragraph Text
+            // The branch an ephemeral release was cut on.
+            field branch "optional<String>"
+            // An earlier prerelease of the same line this one builds on.
+            field base "optional<SemVer>"
+            // The prerelease a stable release takes over by reference.
+            field promotes "optional<SemVer>"
+            field includes "list<ChangeRef>"
+            field deferrals "list<Deferral>"
+            field compat "list<Compat>"
+            field sections "map<String, Section>"
+            // Added once the release is published. A seal is not content:
+            // it leaves the release's identity unchanged.
+            field sealed "optional<Seal>"
+        }
+        // Pending changes held back from this release, with the reason.
+        object Deferral {
+            field changes "list<ChangeRef>"
+            field reason Text
+        }
+        // The range of another line this release supports.
+        object Compat {
+            field line Name
+            field range Text
+        }
+        object Section {
+            field items "list<Item>"
+        }
+        object Item {
+            field text Text
+            field covers ChangeRef
+        }
+        object Seal {
+            field at Hash
+        }
+        // Curated notes for one component of a release, replacing the
+        // notes its included changes carry.
+        object Notes {
+            field unit String
+            field paragraph "optional<Text>"
+            field items "list<Item>"
+        }
+    }
+
+    node release role=declaration type=Release {
+        field line arg=0
+        field version property=version
+        field channel property=channel
+        field summary {
+            from {
+                child summary {
+                    argument 0
+                }
+            }
+        }
+        field paragraph {
+            from {
+                child paragraph {
+                    argument 0
+                }
+            }
+        }
+        field branch {
+            from {
+                child branch {
+                    argument 0
+                }
+            }
+        }
+        field base {
+            from {
+                child base {
+                    argument 0
+                }
+            }
+        }
+        field promotes {
+            from {
+                child promotes {
+                    argument 0
+                }
+            }
+        }
+        field includes {
+            from {
+                children includes {
+                    args
+                }
+            }
+        }
+        field deferrals {
+            from {
+                children defer
+            }
+        }
+        field compat {
+            from {
+                children compat
+            }
+        }
+        field sections {
+            from {
+                entries section key="arg(0)" value=Section
+            }
+            duplicate-keys reject
+        }
+        field sealed child=sealed
+        children summary min-occurs=1 max-occurs=1
+        children paragraph min-occurs=1 max-occurs=1
+        children branch max-occurs=1
+        children base max-occurs=1
+        children promotes max-occurs=1
+        children sealed max-occurs=1
+        identity {
+            domain releases
+            compose qualified-name line version
+        }
+    }
+
+    node defer type=Deferral parent=release {
+        field changes {
+            from {
+                args
+            }
+        }
+        field reason property=reason
+    }
+
+    node compat type=Compat parent=release {
+        field line arg=0
+        field range arg=1
+    }
+
+    node section type=Section parent=release {
+        field items {
+            from {
+                children item
+            }
+        }
+        children item min-occurs=1
+    }
+
+    node item type=Item {
+        parents section notes
+        field text arg=0
+        field covers property=covers
+    }
+
+    node sealed type=Seal parent=release {
+        field at property=at
+    }
+
+    node notes role=record type=Notes {
+        field unit arg=0
+        field paragraph {
+            from {
+                child paragraph {
+                    argument 0
+                }
+            }
+        }
+        field items {
+            from {
+                children item
+            }
+        }
+        children paragraph max-occurs=1
+    }
+}

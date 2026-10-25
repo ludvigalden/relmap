@@ -1,0 +1,225 @@
+{
+  "schema": 1,
+  "query": "affected",
+  "change": "ledger-rounding",
+  "impact": "public",
+  "category": "fixed",
+  "seed": {
+    "path": "pkg/rs/ledger/src/round.rs",
+    "class": "rust-source",
+    "part": "tern_ledger::round",
+    "components": [
+      "pkg/rs/ledger"
+    ]
+  },
+  "units": [
+    {
+      "unit": "pkg/rs/ledger",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "tern",
+      "bump": "patch",
+      "version_file": false,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger"
+      ]
+    },
+    {
+      "unit": "pkg/rs/report",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "tern",
+      "bump": "patch",
+      "version_file": false,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report"
+      ]
+    },
+    {
+      "unit": "tools/tern",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "tern",
+      "bump": "patch",
+      "version_file": true,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    },
+    {
+      "unit": "pkg/es/carrier-darwin-arm64",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "tern",
+      "bump": "patch",
+      "version_file": true,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "artifact cli-tarball",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "unit": "pkg/es/carrier-linux-x64",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "tern",
+      "bump": "patch",
+      "version_file": true,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "artifact cli-tarball",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "unit": "pkg/es/cli",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "tern",
+      "bump": "patch",
+      "version_file": true,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "artifact cli-tarball",
+        "pkg/es/carrier-darwin-arm64",
+        "build",
+        "pkg/es/cli"
+      ]
+    },
+    {
+      "unit": "tools/tern-gen",
+      "outcome": "rebuild-only",
+      "effective_impact": "public",
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report",
+        "build",
+        "tools/tern-gen"
+      ]
+    },
+    {
+      "unit": "content/docs",
+      "outcome": "rebuild-only",
+      "effective_impact": "internal",
+      "line": "site-docs",
+      "bump": null,
+      "version_file": false,
+      "note": "verify build only; generates arrives as internal",
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report",
+        "build",
+        "tools/tern-gen",
+        "generates",
+        "content/docs"
+      ]
+    },
+    {
+      "unit": "input:site-docs-output",
+      "outcome": "stale",
+      "effective_impact": null,
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "note": "drift check fails until gen/site-docs is regenerated",
+      "explain": [
+        "touches pkg/rs/ledger/src/round.rs",
+        "part tern_ledger::round",
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report",
+        "build",
+        "tools/tern-gen",
+        "produced-by",
+        "gen/site-docs"
+      ]
+    }
+  ],
+  "stopped": [
+    {
+      "unit": "pkg/es/runtime",
+      "edge": "runtime",
+      "to": "tools/tern",
+      "reason": "runtime edges carry ordering only"
+    }
+  ],
+  "unaffected": [
+    ".",
+    "apps/console",
+    "pkg/es/client",
+    "pkg/es/runtime",
+    "services/api",
+    "services/notify",
+    "tools/syncd"
+  ],
+  "lines": [
+    {
+      "line": "tern",
+      "outcome": "release-required",
+      "bump": "patch",
+      "next": {
+        "rc": "0.4.0-rc.3",
+        "stable": "0.4.0 (promote) or 0.3.1 (hotfix from 0.3.0)"
+      }
+    }
+  ],
+  "release": {
+    "components": [
+      "pkg/es/carrier-darwin-arm64",
+      "pkg/es/carrier-linux-x64",
+      "pkg/es/cli",
+      "tools/tern"
+    ],
+    "publish_order": [
+      "cli-tarball",
+      "carrier-darwin-arm64",
+      "carrier-linux-x64",
+      "cli-wrapper",
+      "homebrew-formula"
+    ]
+  },
+  "rebuild_only": [
+    "content/docs",
+    "tools/tern-gen"
+  ],
+  "artifacts_stale": [
+    "carrier-darwin-arm64",
+    "carrier-linux-x64",
+    "cli-tarball",
+    "cli-wrapper",
+    "homebrew-formula",
+    "tern-gen-binary"
+  ]
+}

@@ -1,0 +1,8 @@
+// CSV output did not quote fields holding commas or newlines.
+change report-csv-escape {
+    summary "Quote commas and newlines in CSV reports"
+    category fixed
+    impact public
+    touches "pkg/rs/report/src/csv.rs"
+    commit "c0ffee0000000000000000000000000000000021"
+}

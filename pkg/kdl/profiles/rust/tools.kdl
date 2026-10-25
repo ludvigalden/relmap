@@ -1,0 +1,11 @@
+// Rust tools a map can enable, imported under a namespace (as=rust) so a
+// map spells them rust.rustfmt.
+profile rust layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+
+    tool rustfmt {
+        about "Formats Rust sources"
+        granularity file
+        classes rust-source
+    }
+}

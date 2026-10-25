@@ -1,0 +1,67 @@
+{
+  "artifacts": [
+    "cli-tarball",
+    "homebrew-formula"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    },
+    {
+      "commits": [
+        "f00d000000000000000000000000000000000003"
+      ],
+      "id": "ledger-v2-migrate-command",
+      "via": [
+        "tools/tern"
+      ]
+    },
+    {
+      "commits": [
+        "f00d000000000000000000000000000000000001",
+        "f00d000000000000000000000000000000000002"
+      ],
+      "id": "ledger-v2-schema",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    }
+  ],
+  "channel": "preview",
+  "component": "tools-tern",
+  "heads": [
+    "f00d000000000000000000000000000000000003"
+  ],
+  "id": "tern-bin",
+  "identity": "sha256:449aea12c55fda13e5dd86a9ca06b41808da0a69f9a2d48367b604461c8a9069",
+  "line": "tern",
+  "path": "tools/tern",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "f00d000000000000000000000000000000000003",
+  "release": "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl",
+  "schema": 1,
+  "version": "0.4.0-pre.ledger-v2.1"
+}

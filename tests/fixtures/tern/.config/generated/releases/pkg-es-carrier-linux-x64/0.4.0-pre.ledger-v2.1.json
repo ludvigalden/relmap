@@ -1,0 +1,82 @@
+{
+  "artifacts": [
+    "carrier-linux-x64"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000019"
+      ],
+      "id": "cli-carriers",
+      "via": [
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000023"
+      ],
+      "id": "ledger-v2-migrate-command",
+      "via": [
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000023"
+      ],
+      "id": "ledger-v2-schema",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    }
+  ],
+  "channel": "preview",
+  "component": "pkg-es-carrier-linux-x64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000023"
+  ],
+  "id": "@tern/cli-linux-x64",
+  "identity": "sha256:a6df01d29504790a10a40ec8b0299c44c0d4c399dc0b4e7849cb4699a66a32e2",
+  "line": "tern",
+  "path": "pkg/es/carrier-linux-x64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000023",
+  "release": "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl",
+  "schema": 1,
+  "version": "0.4.0-pre.ledger-v2.1"
+}

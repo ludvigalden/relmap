@@ -1,0 +1,105 @@
+// Non-code inputs: the files a component consumes without depending on
+// another unit. The input kind fixes the edge kind its consumers get. A
+// required input matching no file is an error, never an empty set.
+schema relmap-map version="0" {
+    types {
+        enum InputKind {
+            member data
+            member migrations
+            member contract
+            member patch
+            member topology
+            member generated
+        }
+        enum Order {
+            member code
+        }
+        enum Drift {
+            member check
+            member ignore
+        }
+
+        object Input {
+            field name Name
+            field kind InputKind
+            field required Bool {
+                fallback #true
+            }
+            // An input that is never committed is checked by fingerprint
+            // against its producer, not by existence.
+            field committed Bool {
+                fallback #true
+            }
+            field globs "list<Glob>"
+            field paths "list<RepoPath>"
+            field consumers "list<String>"
+            field before "optional<Order>"
+            field inference "optional<InferenceRef>"
+            field produced-by "optional<String>"
+            field drift "optional<Drift>"
+        }
+    }
+
+    node input role=declaration type=Input {
+        parents repo
+        field name arg=0
+        field kind property=kind
+        field required property=required
+        field committed property=committed
+        field globs {
+            from {
+                children glob
+            }
+        }
+        field paths {
+            from {
+                children path {
+                    args
+                }
+            }
+        }
+        field consumers {
+            from {
+                children consumers {
+                    args
+                }
+            }
+        }
+        field before {
+            from {
+                child ordering {
+                    property before
+                }
+            }
+        }
+        field inference {
+            from {
+                child infer {
+                    argument 0
+                }
+            }
+        }
+        field produced-by {
+            from {
+                child produced-by {
+                    argument 0
+                }
+            }
+        }
+        field drift {
+            from {
+                child drift {
+                    argument 0
+                }
+            }
+        }
+        children ordering max-occurs=1
+        children infer max-occurs=1
+        children produced-by max-occurs=1
+        children drift max-occurs=1
+        identity {
+            domain inputs
+            compose qualified-name name
+        }
+    }
+}

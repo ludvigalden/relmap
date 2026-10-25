@@ -1,0 +1,158 @@
+# tern: map and changelog declarations for the fixture suite
+
+`tern` is a fictional repository used by relmap's fixture suite. It holds a
+Rust workspace, a pnpm workspace, and a root Go module in one tree. The
+snapshot is `main` at HEAD `c0ffee…0030`, after a feature branch was
+squash-merged and its commit refs were corrected.
+
+Every `.kdl` file here validates against relmap's schemas in
+`pkg/kdl/schemas/map` and `pkg/kdl/schemas/changelog`. The files under
+`expected/` are hand-derived outputs for queries relmap does not yet
+implement; they define the behaviour those queries must reproduce.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `sources.kdl` | Resolves `$relmap` to the repository's built-in profile library (`pkg/kdl`). |
+| `map/*.kdl` | The repository map. Every file's root is `repo tern { … }`, contributing to one identity. `repo.kdl` is the entry. |
+| `changelog/config.kdl` | The changelog configuration: a changelog-schema document layered over the built-in core defaults. |
+| `changelog/changes/YYYY/MM/DD/<slug>.kdl` | One change per file, dated by the UTC committer date of the newest commit it referenced when written. A rewrite re-points the refs and never re-dates the file. |
+| `changelog/releases/YYYY/MM/DD/<line>-<version>.kdl` | A release record in flat form. |
+| `changelog/releases/YYYY/MM/DD/<line>-<version>/release.kdl` + `<component-path>.kdl` | A release record in directory form, with curated per-component notes. |
+| `changelog/rewrites/YYYY/MM/DD/<slug>.kdl` | Commit-ref corrections after an amend or a squash. |
+| `changelog/changes/2026/09.lock.rkyv` | A month lock. **Not present**: see "Locks" below. |
+| `.config/generated/releases/<component-key>/<version>.json` | The per-version commit maps the pre-commit hook regenerates. |
+| `fixtures/history.tsv` | The synthetic commit graph: parents, committer time, changed paths, subjects. |
+| `fixtures/tags.txt` | The remote tags CD sees, with their identity annotations. |
+| `expected/*` | Hand-derived outputs of relmap queries at HEAD. |
+| `scenarios/feature-ledger-v2/` | The feature-branch tip before the squash, with its original hashes. |
+| `scenarios/no-release/` | HEAD at `…0003`, before any release was sealed, with the expected whole-history coverage. |
+| everything else | Minimal synthetic manifests and source stubs. They exist so that every `touches` path and every required input matches a file. |
+
+## Commit hashes
+
+All hashes are synthetic and 40 hex characters long. Main-line commits are
+`c0ffee` + zeros + a four-digit sequence (`…0000` to `…0030`).
+Feature-branch commits are `f00d` + zeros + two digits (`…01` to `…05`).
+`fixtures/history.tsv` is the single source. Every `commit`, `sealed at`,
+`replace`, and `fallback` hash in `changelog/` either appears in it or
+resolves through a rewrite record. `…0017` appears in `history.tsv` as an
+amended-away commit that is not an ancestor of HEAD. `f00d…01`–`05` were
+squashed away and exist only as raw refs.
+
+## Locks
+
+Locks are **rkyv binary archives**, named `<family>/<YYYY>/<MM>.lock.rkyv`
+(month) or `<family>/<YYYY>.lock.rkyv` (year). The archive is not in this
+fixture, because fabricated bytes would prove nothing.
+`changelog/changes/2026/09.lock.example.md` describes what the September
+archive logically contains.
+
+A lock is a regenerable cache:
+
+- Any incompatibility or failed validation re-creates it from the sources.
+  That covers a schema change, a tool version mismatch, an rkyv validation
+  failure, corruption, and a fingerprint mismatch.
+- There is no lock schema versioning and no migration logic.
+- Sources are always kept: a lock that must be rebuildable cannot be the
+  only copy.
+- `changelog/config.kdl` therefore sets only `locks granularity=month`.
+
+## Scenario at HEAD
+
+- **Uncovered commit.** `…0029 build(deps): bump vite` matches no exemption.
+  It reaches line `api` through `apps/console` and the `ships` edge, so
+  `expected/coverage.json` fails and `expected/decide-main.json` blocks
+  both api channels. Tern is not blocked.
+  - **Fix:** add `changelog/changes/2026/10/21/console-vite-bump.kdl` with
+    `category dependencies`, `impact public`,
+    `touches "apps/console/package.json" "pnpm-lock.yaml"`, and
+    `commit "c0ffee0000000000000000000000000000000029"`. Api then releases a
+    patch on top of whatever else is pending.
+  - **Exemption trap:** under the subject `chore(deps): bump vite`, the
+    built-in scoped `chore` exemption would match the `chore(deps): ` form,
+    and the bump would ship undeclared. Exemptions match subjects only, so
+    a releasable dependency bump must use a non-exempt type such as
+    `build(deps)`.
+  - **No last release:** with no sealed release anywhere, every commit from
+    `…0000` on is in scope. `initial import` becomes uncovered, and the
+    merge `…0014` needs the clean-merge exemption or a reference. The
+    remedy is to adopt history by migrating the last historical release as
+    a sealed record.
+- **Propagation.** `expected/affected-ledger-round-rs.json` follows
+  `pkg/rs/ledger/src/round.rs`. The `-internal` variant shows the same walk
+  with nothing release-required. Two more walks, against the pending changes:
+  - `api-contract-pagination` (breaking): the `api-contract` input reaches
+    `services/api` directly over a `contract` edge, which gives a major bump
+    to `3.0.0`. `pkg/es/client` and `apps/console` are rebuilt only. Api is
+    ordered after notify, with migrations first.
+  - `tern-gen-theme-tokens` (public): the `tokens` input releases site-docs.
+    Through console and `ships`, it also releases api at patch. tern-gen is
+    rebuilt only.
+- **Shared parts.** `pkg/go/internal/wire` is a part of both go-sdk
+  (`.`, the root module) and `tools/syncd` (declared in `map/units.kdl`).
+  `expected/affected-go-wire.json` follows a hypothetical public fix to it:
+  go-sdk releases a patch and syncd is rebuilt. `syncd-batch-size` touches
+  `tools/syncd/main.go`, also a part of both, so `…0027` reaches line
+  go-sdk in `expected/coverage.json`; its internal impact releases nothing.
+- **Lock check.** `expected/lock-check.json` reports the September lock as
+  valid and as the only closed period. Adding a third September change
+  without regenerating would report `recreate` (stale fingerprint), never a
+  version error.
+- **`reason: line`.** No version file here uses it. It would appear if a
+  releasable with no path from the changed units (for example a
+  `pkg/es/docs-viewer`) joined line `tern`.
+- **Amend correction.** `ledger-internal-cache` was drafted against
+  `…0017`, committed 2026-10-13 UTC, so it sits in `10/13`. Rewrite
+  `rc1-amend` (`10/15`, the date of its target `…0018`) maps the ref to
+  `…0018` and leaves the change where it is.
+- **Squash correction.**
+  `scenarios/feature-ledger-v2/expected/refs-check-on-main-before-correction.json`
+  is the state at `…0024`. Commit `…0025` clears it: it adds two rewrites
+  and regenerates the preview's version files. It neither moves nor edits
+  the change files: they stay in `10/17` and `10/18`, the dates of their
+  original branch commits. The preview record (`10/18`) therefore never
+  predates its changes. The rewrite records themselves sit in `10/19`, the
+  date of their target. `ledger-v2-explicit` (`mode=manual`) maps the two
+  refs the operator knew, `f…02` and the preview's seal `f…04`.
+  `ledger-v2-squash` (`mode=fallback`) re-points every other ledger-v2
+  change ref, here `f…01` and `f…03`. Explicit pairs are applied first, so
+  the fallback only sees what they leave.
+- **No release.** `scenarios/no-release/` is HEAD at `…0003`: tern 0.3.0 is
+  recorded but not yet sealed, and nothing else is released. With no
+  boundary, the whole history is in scope, so
+  `scenarios/no-release/expected/coverage.json` reports `initial import` as
+  uncovered and fails.
+
+## Rewrite modes
+
+There is one record per mode, and the mode constrains the record's shape:
+
+| Mode | Children | Example |
+|---|---|---|
+| `hook` | `replace` pairs only, written by the post-rewrite hook | `changelog/rewrites/2026/10/15/rc1-amend.kdl` |
+| `manual` | `replace` pairs only, written by the operator | `changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl` |
+| `fallback` | exactly one `fallback` with a `changes` scope, no `replace` | `changelog/rewrites/2026/10/19/ledger-v2-squash.kdl` |
+
+Every replaced commit stores its UTC committer date (`committed=` on a
+`replace` pair or a fallback's `replaced` child), so a rewrite never needs
+to re-date a change. Resolution does not depend on the mode: all live
+records' `replace` pairs form one map, applied before any fallback.
+
+## What the fixture demonstrates
+
+| Behaviour | Where |
+|---|---|
+| Seals and deferrals are not content: they leave a version's identity unchanged and regenerate no version file | the comment above every `sealed at` and `defer` in `changelog/releases/**` |
+| A rewrite never re-dates a change | `changelog/changes/2026/10/13/ledger-internal-cache.kdl`, `…/10/17/ledger-v2-schema.kdl`, `…/10/18/ledger-v2-migrate-command.kdl` |
+| A part may belong to several components | `map/units.kdl` `unit "tools/syncd"`, `expected/affected-go-wire.json` |
+| A line's first release takes its declared initial version; bump kinds do not apply, so first-release version files record `"bump": "initial"` | `map/lines.kdl` |
+| The UTC committer date, not the author date, places a file | `changelog/changes/2026/10/13/ledger-rounding.kdl` |
+| The Go line owns bare `v` tags | `map/lines.kdl` `line go-sdk` |
+| Only sealed, non-ephemeral releases bound coverage | `changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl`, `scenarios/no-release/` |
+| Strict length limits counted in graphemes (49/249/72) | the core defaults imported by `changelog/config.kdl` |
+| Impact defaults to public | the core defaults imported by `changelog/config.kdl` |
+| A rewrite's mode constrains its children | `changelog/rewrites/**`, see "Rewrite modes" |
+| A fallback needs a changes scope | `changelog/rewrites/2026/10/19/ledger-v2-squash.kdl` |
+| rkyv locks are re-created when invalid | `changelog/config.kdl`, `map/repo.kdl` class `changelog-lock`, `expected/lock-check.json` |

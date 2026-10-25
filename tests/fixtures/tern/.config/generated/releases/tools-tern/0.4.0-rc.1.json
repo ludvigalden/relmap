@@ -1,0 +1,46 @@
+{
+  "artifacts": [
+    "cli-tarball",
+    "homebrew-formula"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    }
+  ],
+  "channel": "rc",
+  "component": "tools-tern",
+  "heads": [
+    "c0ffee0000000000000000000000000000000018"
+  ],
+  "id": "tern-bin",
+  "identity": "sha256:4e728deeda34107847672b8d41e709ccc4e082af288a93411f48f9e0e861a5f8",
+  "line": "tern",
+  "path": "tools/tern",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000018",
+  "release": "changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl",
+  "schema": 1,
+  "version": "0.4.0-rc.1"
+}

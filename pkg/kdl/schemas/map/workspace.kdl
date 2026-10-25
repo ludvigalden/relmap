@@ -1,0 +1,140 @@
+// Workspaces and units as a repository declares them. Profiles infer
+// identities, versions, and edges; these nodes appear in a map only where
+// inference gives the wrong answer for one workspace or one unit.
+schema relmap-map version="0" {
+    types {
+        // Template filters such as {component.id|snake} are expanded by
+        // relmap, so a template is checked only for its braces here.
+        string Template {
+            pattern #"^[^{}]*(\{[a-z][a-z0-9.-]*(\|[a-z]+)*\}[^{}]*)*$"#
+        }
+        string NpmScope {
+            pattern #"^@[a-z0-9][a-z0-9._-]*$"#
+        }
+
+        object Workspace {
+            field path RepoPath
+            field kind KindRef
+            field parts "list<PartOverride>"
+            field default-scope "optional<DefaultScope>"
+        }
+        object PartOverride {
+            field kind KindRef
+            field id-template "optional<Template>"
+        }
+        object DefaultScope {
+            field scope NpmScope
+            field members "list<String>"
+        }
+        // A unit is keyed by its path, or by a pattern over paths; every
+        // field overrides what inference would give it.
+        object Unit {
+            field path String
+            field key "optional<Name>"
+            field id "optional<Text>"
+            field name "optional<Text>"
+            field binaries "optional<list<Text>>"
+            field tags "list<TagRef>"
+            field component "optional<ComponentOverride>"
+            field includes "list<RepoPath>"
+        }
+        // Makes a part path a component without a manifest of its own.
+        object ComponentOverride {
+            field kind KindRef
+        }
+    }
+
+    node workspace role=record type=Workspace {
+        parents repo
+        field path arg=0
+        field kind property=kind
+        field parts {
+            from {
+                children part
+            }
+        }
+        field default-scope child=default-scope
+        children default-scope max-occurs=1
+    }
+
+    node part type=PartOverride parent=workspace {
+        field kind arg=0
+        field id-template {
+            from {
+                child id {
+                    property template
+                }
+            }
+        }
+        children id max-occurs=1
+    }
+
+    node default-scope type=DefaultScope parent=workspace {
+        field scope arg=0
+        field members {
+            from {
+                children members {
+                    args
+                }
+            }
+        }
+        children members min-occurs=1
+    }
+
+    node unit role=record type=Unit {
+        parents repo
+        field path arg=0
+        field key {
+            from {
+                child key {
+                    argument 0
+                }
+            }
+        }
+        field id {
+            from {
+                child id {
+                    argument 0
+                }
+            }
+        }
+        field name {
+            from {
+                child name {
+                    argument 0
+                }
+            }
+        }
+        field binaries {
+            from {
+                child binary {
+                    args
+                }
+            }
+        }
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+        field component child=component
+        field includes {
+            from {
+                children includes {
+                    args
+                }
+            }
+        }
+        children key max-occurs=1
+        children id max-occurs=1
+        children name max-occurs=1
+        children binary max-occurs=1
+        children component max-occurs=1
+    }
+
+    node component type=ComponentOverride parent=unit {
+        field kind property=kind
+    }
+}

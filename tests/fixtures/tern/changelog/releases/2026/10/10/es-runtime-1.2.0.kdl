@@ -1,0 +1,18 @@
+// Stable 1.2.0 promotes the beta by reference: the streaming change is
+// included through promotes, never copied.
+release es-runtime version="1.2.0" channel=stable {
+    summary "Streaming results and safer retries"
+    paragraph "Results stream from tern as it produces them, and the runtime no longer retries after a non-transient exit."
+    promotes "1.2.0-beta.1"
+    includes runtime-retry-fix
+    compat tern ">=0.3.0 <0.5.0"
+    section added {
+        item "Stream results as tern produces them" covers=runtime-stream-api
+    }
+    section fixed {
+        item "No retries after a non-transient exit" covers=runtime-retry-fix
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="c0ffee0000000000000000000000000000000015"
+}

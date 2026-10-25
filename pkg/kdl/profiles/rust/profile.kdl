@@ -1,0 +1,59 @@
+// The rust profile: Cargo workspaces, crates, and their modules. A crate's
+// public identity comes from its Cargo.toml; a module's from its crate.
+profile rust layer=ecosystem {
+    about "Cargo workspaces and Rust crates"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag rust description="Rust and Cargo"
+    }
+
+    class rust-manifest {
+        tags rust manifest
+        glob "Cargo.toml"
+        overrides toml-config
+    }
+    class rust-lock {
+        tags rust generated
+        glob "Cargo.lock"
+    }
+    class rust-source {
+        tags rust code source
+        glob "*.rs"
+    }
+
+    workspace rust-workspace {
+        tags rust
+        marker "Cargo.toml" toml="workspace"
+        manifests rust-manifest rust-lock
+    }
+
+    component rust-crate {
+        tags rust
+        marker "Cargo.toml" toml="package"
+        within rust-workspace
+        contains rust-source
+        manifests rust-manifest
+        identity {
+            id toml "Cargo.toml" "package.name"
+            // version.workspace = true resolves against [workspace.package].
+            version inherit "package.version" from=workspace
+            version toml "Cargo.toml" "package.version"
+            binary toml "Cargo.toml" "bin.*.name" default=id
+            private toml "Cargo.toml" "package.publish" equals=#false
+        }
+        infer manifest toml "Cargo.toml" "dependencies.*" kind=build
+        infer manifest toml "Cargo.toml" "build-dependencies.*" kind=build
+        infer manifest toml "Cargo.toml" "dev-dependencies.*" kind=tooling
+    }
+
+    part rust-module {
+        tags rust
+        contains rust-source
+        within rust-crate
+        identity {
+            id template="{component.id}::{module-path}"
+        }
+        infer imports lang=rust kind=build
+    }
+}

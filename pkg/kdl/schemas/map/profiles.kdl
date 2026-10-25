@@ -1,0 +1,407 @@
+// The profile-document vocabulary. A profile declares kinds: what makes a
+// directory a workspace, a component, or a part, which manifest fields
+// yield its public identity, and which manifest entries and imports become
+// dependency edges. Extractors are declarative and never run code.
+schema relmap-map version="0" {
+    types {
+        enum ExtractMethod {
+            member toml description="A key path into a TOML file"
+            member json description="A JSON pointer into a JSON file"
+            member yaml description="A pointer into a YAML file"
+            member line description="A regular expression over a file's lines"
+            member inherit description="A key the enclosing workspace defines"
+        }
+        enum InferMode {
+            member manifest
+            member imports
+            member terraform-bindings
+        }
+        enum Language {
+            member rust
+            member ts
+            member go
+        }
+        enum Ordering {
+            member callee-first
+            member caller-first
+        }
+        enum Granularity {
+            member component
+            member part
+            member file
+        }
+        enum InheritFrom {
+            member workspace
+        }
+
+        // One kind of workspace, component, or part.
+        // Workspaces, components, and parts share one kind vocabulary,
+        // so a map names any of them the same way; each spelling binds
+        // only the fields that apply to it.
+        object Kind {
+            field name Name
+            field tags "list<TagRef>"
+            field markers "optional<list<Marker>>"
+            field within "optional<KindRef>"
+            field contains "optional<list<ClassRef>>"
+            field manifests "optional<list<ClassRef>>"
+            field identity "optional<Identity>"
+            field envs "optional<Extractor>"
+            field infers "optional<list<Inference>>"
+        }
+        // A file whose presence selects the kind; with a key, the file
+        // must also define that key.
+        object Marker {
+            field file String
+            field toml "optional<String>"
+            field json "optional<String>"
+            constraints {
+                at-most-one toml json
+            }
+        }
+        // Each attribute lists its extractors in order; the first that
+        // yields a value wins.
+        object Identity {
+            field id "list<Extractor>"
+            field name "list<Extractor>"
+            field version "list<Extractor>"
+            field binary "list<Extractor>"
+            field private "list<Extractor>"
+        }
+        object Extractor {
+            field method "optional<ExtractMethod>"
+            field operands "list<String>"
+            field template "optional<Template>"
+            field capture "optional<String>"
+            field from "optional<InheritFrom>"
+            field keys "optional<Bool>"
+            field equals "optional<ValueExpr>"
+            field default "optional<String>"
+        }
+        object Inference {
+            field mode InferMode
+            field operands "list<String>"
+            field kind "optional<EdgeKind>"
+            field lang "optional<Language>"
+        }
+        // A named inference a map input invokes.
+        object InferenceDef {
+            field name Name
+            field bindings "map<String, TfBinding>"
+        }
+        object TfBinding {
+            field kind EdgeKind
+            field ordering "optional<Ordering>"
+        }
+        object Tool {
+            field name Name
+            field about "optional<Text>"
+            field granularity Granularity
+            field classes "list<ClassRef>"
+        }
+    }
+
+    node workspace role=declaration type=Kind parent=profile {
+        field name arg=0
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+        field markers {
+            from {
+                children marker
+            }
+        }
+        field manifests {
+            from {
+                children manifests {
+                    args
+                }
+            }
+        }
+        identity {
+            domain kinds
+            compose qualified-name name
+        }
+    }
+
+    node component role=declaration type=Kind parent=profile {
+        field name arg=0
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+        field markers {
+            from {
+                children marker
+            }
+        }
+        field within {
+            from {
+                child within {
+                    argument 0
+                }
+            }
+        }
+        field contains {
+            from {
+                children contains {
+                    args
+                }
+            }
+        }
+        field manifests {
+            from {
+                children manifests {
+                    args
+                }
+            }
+        }
+        field identity child=identity
+        field envs child=envs
+        field infers {
+            from {
+                children infer
+            }
+        }
+        children within max-occurs=1
+        children identity max-occurs=1
+        children envs max-occurs=1
+        identity {
+            domain kinds
+            compose qualified-name name
+        }
+    }
+
+    node part role=declaration type=Kind parent=profile {
+        field name arg=0
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+        field within {
+            from {
+                child within {
+                    argument 0
+                }
+            }
+        }
+        field contains {
+            from {
+                children contains {
+                    args
+                }
+            }
+        }
+        field identity child=identity
+        field infers {
+            from {
+                children infer
+            }
+        }
+        children within max-occurs=1
+        children identity max-occurs=1
+        identity {
+            domain kinds
+            compose qualified-name name
+        }
+    }
+
+    node marker type=Marker {
+        parents workspace component
+        field file arg=0
+        field toml property=toml
+        field json property=json
+    }
+
+    node identity type=Identity {
+        parents component part
+        field id {
+            from {
+                children id
+            }
+        }
+        field name {
+            from {
+                children name
+            }
+        }
+        field version {
+            from {
+                children version
+            }
+        }
+        field binary {
+            from {
+                children binary
+            }
+        }
+        field private {
+            from {
+                children private
+            }
+        }
+    }
+
+    node id type=Extractor parent=identity {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field template property=template
+        field capture property=capture
+        field from property=from
+        field keys property=keys
+        field equals property=equals
+        field default property=default
+    }
+
+    node name type=Extractor parent=identity {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field template property=template
+        field capture property=capture
+        field from property=from
+        field keys property=keys
+        field equals property=equals
+        field default property=default
+    }
+
+    node version type=Extractor parent=identity {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field template property=template
+        field capture property=capture
+        field from property=from
+        field keys property=keys
+        field equals property=equals
+        field default property=default
+    }
+
+    node binary type=Extractor parent=identity {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field template property=template
+        field capture property=capture
+        field from property=from
+        field keys property=keys
+        field equals property=equals
+        field default property=default
+    }
+
+    node private type=Extractor parent=identity {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field template property=template
+        field capture property=capture
+        field from property=from
+        field keys property=keys
+        field equals property=equals
+        field default property=default
+    }
+
+    // A component's deploy environments, one per matched key.
+    node envs type=Extractor parent=component {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+    }
+
+    node infer type=Inference {
+        parents component part
+        field mode arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field kind property=kind
+        field lang property=lang
+    }
+
+    node infer role=declaration type=InferenceDef parent=profile {
+        field name arg=0
+        field bindings {
+            from {
+                entries binding key="arg(0)" value=TfBinding
+            }
+            duplicate-keys reject
+        }
+        identity {
+            domain inferences
+            compose qualified-name name
+        }
+    }
+
+    node binding type=TfBinding parent=infer {
+        field kind property=kind
+        field ordering property=ordering
+    }
+
+    // A tool a map enables by its namespaced name. relmap records which
+    // files and units a tool covers; it never runs the tool.
+    node tool role=declaration type=Tool parent=profile {
+        field name arg=0
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field granularity {
+            from {
+                child granularity {
+                    argument 0
+                }
+            }
+        }
+        field classes {
+            from {
+                children classes {
+                    args
+                }
+            }
+        }
+        children about max-occurs=1
+        children granularity min-occurs=1 max-occurs=1
+        identity {
+            domain tools
+            compose qualified-name name
+        }
+    }
+
+    reference KindRef target=Kind codec=NameSpelling lookup=kinds qualification=explicit
+    reference InferenceRef target=InferenceDef codec=NameSpelling lookup=inferences qualification=explicit
+    reference ToolRef target=Tool codec=NamespacedName lookup=tools qualification=imported-or-context
+}

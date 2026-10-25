@@ -1,0 +1,32 @@
+{
+  "artifacts": [
+    "docs-bundle"
+  ],
+  "bump": "initial",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000007"
+      ],
+      "id": "docs-pricing-page",
+      "via": [
+        "content/docs"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "site-docs",
+  "heads": [
+    "c0ffee0000000000000000000000000000000007"
+  ],
+  "id": "docs.tern.dev",
+  "identity": "sha256:d11557444d2548a48a9513cc28ec2f3c7ef8e8e5a46461f0f25d37504ec8d47d",
+  "line": "site-docs",
+  "path": "content/docs",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000007",
+  "release": "changelog/releases/2026/10/07/site-docs-1.5.0.kdl",
+  "schema": 1,
+  "version": "1.5.0"
+}

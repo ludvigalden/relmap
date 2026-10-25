@@ -1,0 +1,139 @@
+// Dependency rules and built-in checks. A rule tests every edge whose
+// consumer matches `from`; a dependency matching `forbid` is a violation
+// unless the edge passes through `via`.
+schema relmap-map version="0" {
+    types {
+        enum CheckName {
+            member undeclared-import description="A part edge across components needs a manifest edge behind it"
+            member cycles description="No dependency cycle over the listed edge kinds"
+        }
+
+        object Rule {
+            field name Name
+            field reason Text
+            field from Selector
+            field forbid "optional<Selector>"
+            field allow "optional<Selector>"
+            field via "list<String>"
+            field edges "list<EdgeKind>"
+        }
+        // Selects units. Terms in one selector all apply; `any` holds
+        // alternatives.
+        object Selector {
+            field under "list<String>"
+            field any "list<Selector>"
+        }
+        // Edge kinds as one space-separated property value.
+        string EdgeKindList {
+            pattern #"^(build|runtime|contract|generates|ships|data|tooling|none)( (build|runtime|contract|generates|ships|data|tooling|none))*$"#
+        }
+        object Check {
+            field name CheckName
+            field edges "optional<EdgeKindList>"
+        }
+    }
+
+    node rule role=declaration type=Rule {
+        parents repo
+        field name arg=0
+        field reason {
+            from {
+                child reason {
+                    argument 0
+                }
+            }
+        }
+        field from child=from
+        field forbid child=forbid
+        field allow child=allow
+        field via {
+            from {
+                children via {
+                    args
+                }
+            }
+        }
+        field edges {
+            from {
+                children edges {
+                    args
+                }
+            }
+        }
+        children reason min-occurs=1 max-occurs=1
+        children from min-occurs=1 max-occurs=1
+        children forbid max-occurs=1
+        children allow max-occurs=1
+        identity {
+            domain rules
+            compose qualified-name name
+        }
+    }
+
+    node from type=Selector parent=rule {
+        field under {
+            from {
+                children under {
+                    args
+                }
+            }
+        }
+        field any {
+            from {
+                children any
+            }
+        }
+    }
+
+    node forbid type=Selector parent=rule {
+        field under {
+            from {
+                children under {
+                    args
+                }
+            }
+        }
+        field any {
+            from {
+                children any
+            }
+        }
+    }
+
+    node allow type=Selector parent=rule {
+        field under {
+            from {
+                children under {
+                    args
+                }
+            }
+        }
+        field any {
+            from {
+                children any
+            }
+        }
+    }
+
+    node any type=Selector {
+        parents from forbid allow any
+        field under {
+            from {
+                children under {
+                    args
+                }
+            }
+        }
+        field any {
+            from {
+                children any
+            }
+        }
+    }
+
+    node check role=record type=Check {
+        parents repo
+        field name arg=0
+        field edges property=edges
+    }
+}

@@ -1,0 +1,5 @@
+// npm-specific install notes for @tern/cli in 0.4.0-rc.1.
+notes "pkg/es/cli" {
+    paragraph "@tern/cli is a thin wrapper: npm installs the one carrier package that matches the current platform as an optional dependency."
+    item "Install with npm install -g @tern/cli@next" covers=cli-carriers
+}

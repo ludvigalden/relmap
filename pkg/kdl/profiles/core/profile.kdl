@@ -1,0 +1,29 @@
+// The core profile every map imports first. It declares the content tags
+// and the generic configuration classes the ecosystem profiles and
+// repository maps build on.
+profile core layer=core {
+    about "Content tags and generic configuration classes"
+
+    facet content {
+        tag code description="Source a build compiles or bundles"
+        tag source description="Authored input, as opposed to generated output"
+        tag test description="Test sources and fixtures"
+        tag config description="Configuration read by a tool"
+        tag manifest description="A package or release manifest"
+        tag docs description="Prose for readers"
+        tag generated description="Produced by a tool, never edited by hand"
+    }
+
+    class json-config {
+        tags config
+        glob "*.json" "*.jsonc"
+    }
+    class toml-config {
+        tags config
+        glob "*.toml"
+    }
+    class yaml-config {
+        tags config
+        glob "*.yaml" "*.yml"
+    }
+}

@@ -1,0 +1,9 @@
+// A docs: commit is exempt from coverage, but this one changes the
+// content site, so it is referenced to get the site released.
+change docs-pricing-page {
+    summary "Add the pricing page"
+    category docs
+    impact public
+    touches "content/docs/pages/pricing.md"
+    commit "c0ffee0000000000000000000000000000000007"
+}

@@ -1,0 +1,5 @@
+// Named sources for this example's map documents. $relmap is the relmap
+// built-in profile library, read here from a local relmap checkout.
+sources {
+    source relmap dir="../../../pkg/kdl"
+}

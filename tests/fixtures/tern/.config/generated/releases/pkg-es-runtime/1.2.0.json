@@ -1,0 +1,41 @@
+{
+  "artifacts": [
+    "runtime-package"
+  ],
+  "bump": "initial",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000012"
+      ],
+      "id": "runtime-retry-fix",
+      "via": [
+        "pkg/es/runtime"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000010"
+      ],
+      "id": "runtime-stream-api",
+      "via": [
+        "pkg/es/runtime"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "pkg-es-runtime",
+  "heads": [
+    "c0ffee0000000000000000000000000000000012"
+  ],
+  "id": "@tern/runtime",
+  "identity": "sha256:250e373515dd08c413bcf6919e02aae716c4b09543b037aed957749feab5ea3c",
+  "line": "es-runtime",
+  "path": "pkg/es/runtime",
+  "promotes": "1.2.0-beta.1",
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000012",
+  "release": "changelog/releases/2026/10/10/es-runtime-1.2.0.kdl",
+  "schema": 1,
+  "version": "1.2.0"
+}

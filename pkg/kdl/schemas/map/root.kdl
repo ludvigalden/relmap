@@ -1,0 +1,370 @@
+// The relmap map schema. A repository's map is the set of documents under
+// map/ that each repeat one `repo NAME` root. Profile documents, the
+// built-in library included, are rooted at `profile NAME` and reach a map
+// through imports. This document holds the two roots, the vocabulary every
+// other part of the schema shares, and the repository-wide declarations.
+schema relmap-map version="0" {
+    import "workspace.kdl"
+    import "lines.kdl"
+    import "edges.kdl"
+    import "inputs.kdl"
+    import "artifacts.kdl"
+    import "rules.kdl"
+    import "profiles.kdl"
+
+    types {
+        string Name {
+            format kebab-case
+        }
+        // Relative to the repository root. Patterns stay plain strings:
+        // relmap expands them against the tree, not the reader.
+        string RepoPath {
+            pattern #"^(\.|[^/]+(/[^/]+)*)$"#
+        }
+        string Text {
+            min-length 1
+        }
+        enum Severity {
+            member error
+            member warn
+            member ignore
+        }
+        enum RepeatedImport {
+            member reject
+            member coalesce
+            member instantiate
+        }
+        enum VersionAuthority {
+            member changelog description="Release records set versions; manifests are checked against them"
+            member manifest description="Manifests set versions; release records must agree"
+        }
+        enum ProfileLayer {
+            member core
+            member ecosystem
+            member structure
+        }
+        // Every edge kind fixes how a change crosses the edge by default.
+        enum EdgeKind {
+            member build
+            member runtime
+            member contract
+            member generates
+            member ships
+            member data
+            member tooling
+            member none
+        }
+
+        codec NameSpelling output=String {
+            match #"(?<name>[a-z][a-z0-9-]*)"#
+            capture name String
+        }
+        codec NamespacedName output=String {
+            match #"(?:(?<namespace>[a-z][a-z0-9-]*)\.)?(?<local>[a-z][a-z0-9-]*)"#
+            capture namespace String
+            capture local String
+        }
+
+        object Repo {
+            field name Name
+        }
+        object Profile {
+            field name Name
+            field layer "optional<ProfileLayer>"
+            field about "optional<Text>"
+        }
+        object Import {
+            field path String
+            field namespace "optional<Name>"
+            field repeated "optional<RepeatedImport>"
+        }
+        object Apply {
+            field profile Name
+            field at "list<RepoPath>"
+        }
+        object Enable {
+            field tools "list<ToolRef>"
+        }
+        object Policy {
+            field version-authority VersionAuthority {
+                fallback changelog
+            }
+            field unknown-unit "optional<Severity>"
+            field part-edges "optional<list<Name>>"
+        }
+        object Facet {
+            field name Name
+        }
+        object Tag {
+            field name Name
+            field parent "optional<TagRef>"
+            field description "optional<Text>"
+        }
+        object Class {
+            field name Name
+            field tags "list<TagRef>"
+            field globs "list<Glob>"
+            field overrides "optional<ClassRef>"
+            field attributes "map<String, Attribute>"
+        }
+        object Glob {
+            field patterns "list<String>"
+            field in-dir "optional<RepoPath>"
+        }
+        object Attribute {
+            field value ValueExpr
+        }
+        object Exclude {
+            field reason Text
+            field dirs "list<String>"
+            field paths "list<RepoPath>"
+        }
+        object Untracked {
+            field reason Text
+            field under "list<RepoPath>"
+        }
+    }
+
+    node repo role=container type=Repo {
+        field name arg=0
+        children import
+        children apply
+        children enable
+        children policy max-occurs=1
+        children facet
+        children class
+        children exclude
+        children untracked
+        children workspace
+        children unit
+        children line
+        children edge
+        children suppress
+        children input
+        children target
+        children artifact
+        children rule
+        children check
+    }
+
+    node profile role=container type=Profile {
+        field name arg=0
+        field layer property=layer
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        children about max-occurs=1
+        children import
+        children facet
+        children class
+        children workspace
+        children component
+        children part
+        children infer
+        children tool
+    }
+
+    node import role=source-import type=Import {
+        parents repo profile
+        field path arg=0
+        field namespace property=as
+        field repeated property=repeated
+    }
+
+    // Applies a structure profile to directories its markers would not select.
+    node apply role=record type=Apply {
+        parents repo
+        field profile arg=0
+        field at {
+            from {
+                children at {
+                    args
+                }
+            }
+        }
+        children at min-occurs=1
+    }
+
+    // Tools are declared in namespaced tool documents and enabled by
+    // their namespaced name, such as rust.rustfmt.
+    node enable role=record type=Enable {
+        parents repo
+        field tools {
+            from {
+                args
+            }
+        }
+    }
+
+    node policy role=record type=Policy {
+        parents repo
+        field version-authority {
+            from {
+                child version-authority {
+                    argument 0
+                }
+            }
+        }
+        field unknown-unit {
+            from {
+                child unknown-unit {
+                    argument 0
+                }
+            }
+        }
+        field part-edges {
+            from {
+                child part-edges {
+                    args
+                }
+            }
+        }
+        children version-authority max-occurs=1
+        children unknown-unit max-occurs=1
+        children part-edges max-occurs=1
+    }
+
+    // A facet groups tags. Facets repeat across profiles and the map; a
+    // tag is declared once and referenced everywhere by its name.
+    node facet role=record type=Facet {
+        parents repo profile
+        field name arg=0
+        children tag
+    }
+
+    node tag role=declaration type=Tag {
+        parents facet
+        field name arg=0
+        field parent property=parent
+        field description property=description
+        identity {
+            domain tags
+            compose qualified-name name
+        }
+    }
+
+    // A file class: the files its globs match carry its tags and
+    // attributes, and an overridden class gives way to it on those files.
+    node class role=declaration type=Class {
+        parents repo profile
+        field name arg=0
+        field tags {
+            from {
+                child tags {
+                    args
+                }
+            }
+        }
+        field globs {
+            from {
+                children glob
+            }
+        }
+        field overrides {
+            from {
+                child overrides {
+                    argument 0
+                }
+            }
+        }
+        field attributes {
+            from {
+                entries set key="arg(0)" value=Attribute
+            }
+            duplicate-keys reject
+        }
+        children tags max-occurs=1
+        children glob
+        children overrides max-occurs=1
+        identity {
+            domain classes
+            compose qualified-name name
+        }
+    }
+
+    node glob type=Glob {
+        parents class input
+        field patterns {
+            from {
+                args
+            }
+        }
+        field in-dir {
+            from {
+                child in-dir {
+                    argument 0
+                }
+            }
+        }
+        children in-dir max-occurs=1
+    }
+
+    node set type=Attribute parent=class {
+        field value arg=1
+    }
+
+    node exclude role=record type=Exclude {
+        parents repo
+        field reason arg=0
+        field dirs {
+            from {
+                children dir {
+                    args
+                }
+            }
+        }
+        field paths {
+            from {
+                children path {
+                    args
+                }
+            }
+        }
+    }
+
+    // Declared paths that are mapped but never committed, such as
+    // generator output.
+    node untracked role=record type=Untracked {
+        parents repo
+        field reason arg=0
+        field under {
+            from {
+                children under {
+                    args
+                }
+            }
+        }
+        children under min-occurs=1
+    }
+
+    reference TagRef target=Tag codec=NameSpelling lookup=tags qualification=explicit
+    reference ClassRef target=Class codec=NameSpelling lookup=classes qualification=explicit
+
+    profile map {
+        roots {
+            allow Repo
+            allow Profile
+        }
+        match {
+            path-prefix "map"
+        }
+    }
+
+    // Profile documents read on their own, outside any map's imports;
+    // named explicitly, since a library may live at any path.
+    profile library {
+        roots {
+            allow Profile
+        }
+    }
+
+    document {
+        first {
+            exactly-one repo profile
+        }
+    }
+}

@@ -1,0 +1,11 @@
+// Written by the operator from what they knew:
+// the schema follow-up and the preview's seal commit both landed in the
+// squash commit. A changes-scoped fallback never covers a release ref, so
+// the seal needs an explicit pair. Dated 10/19, the date of target 0023.
+// Each replaced commit carries its committer date. A manual record holds
+// replace pairs only.
+rewrite ledger-v2-explicit mode=manual {
+    reason "commits of feature/ledger-v2 known to be in squash commit 0023"
+    replace from="f00d000000000000000000000000000000000002" to="c0ffee0000000000000000000000000000000023" committed="2026-10-17T15:00:00Z"
+    replace from="f00d000000000000000000000000000000000004" to="c0ffee0000000000000000000000000000000023" committed="2026-10-18T12:00:00Z"
+}

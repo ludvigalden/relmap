@@ -1,0 +1,102 @@
+// Release lines: the components that share one version sequence. A
+// component in no line is a line of its own. Channels are declared by the
+// changelog configuration; a line names the ones it releases on.
+schema relmap-map version="0" {
+    types {
+        string SemVer {
+            pattern #"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"#
+        }
+
+        object Line {
+            field name Name
+            field components "list<String>"
+            field version-files "list<VersionFile>"
+            field initial-version SemVer {
+                fallback "0.1.0"
+            }
+            field tag "optional<Template>"
+            field channels "list<Name>"
+            field compat "optional<Compat>"
+        }
+        // A manifest holding a copy of the line's version. Release records
+        // own the version; these files are checked against it.
+        object VersionFile {
+            field path String
+            field toml "optional<String>"
+            field json "optional<String>"
+            field yaml "optional<String>"
+            constraints {
+                exactly-one-field toml json yaml
+            }
+        }
+        // Every release of the line declares the range of the other line
+        // it supports.
+        object Compat {
+            field with LineRef
+            field required Bool {
+                fallback #false
+            }
+        }
+    }
+
+    node line role=declaration type=Line {
+        parents repo
+        field name arg=0
+        field components {
+            from {
+                children components {
+                    args
+                }
+            }
+        }
+        field version-files {
+            from {
+                children version-file
+            }
+        }
+        field initial-version {
+            from {
+                child initial-version {
+                    argument 0
+                }
+            }
+        }
+        field tag {
+            from {
+                child tag {
+                    argument 0
+                }
+            }
+        }
+        field channels {
+            from {
+                children channels {
+                    args
+                }
+            }
+        }
+        field compat child=compat
+        children components min-occurs=1
+        children initial-version max-occurs=1
+        children tag max-occurs=1
+        children compat max-occurs=1
+        identity {
+            domain lines
+            compose qualified-name name
+        }
+    }
+
+    node version-file type=VersionFile parent=line {
+        field path arg=0
+        field toml property=toml
+        field json property=json
+        field yaml property=yaml
+    }
+
+    node compat type=Compat parent=line {
+        field with property=with
+        field required property=required
+    }
+
+    reference LineRef target=Line codec=NameSpelling lookup=lines qualification=explicit
+}

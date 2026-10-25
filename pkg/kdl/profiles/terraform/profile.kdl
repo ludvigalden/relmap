@@ -1,0 +1,35 @@
+// The terraform profile: stacks and the bindings relmap reads from them.
+// Only literal bindings are read, never evaluated HCL: service bindings
+// become runtime edges, and d1, kv, and queue bindings become resource
+// edges the delivery order reads.
+profile terraform layer=ecosystem {
+    about "Terraform stacks and their worker bindings"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag terraform description="Terraform"
+    }
+
+    class tf-source {
+        tags terraform code source
+        glob "*.tf"
+    }
+    class tf-lock {
+        tags terraform generated
+        glob ".terraform.lock.hcl"
+    }
+
+    component tf-stack {
+        tags terraform
+        marker ".terraform.lock.hcl"
+        contains tf-source
+        manifests tf-lock
+    }
+
+    infer terraform-bindings {
+        binding service kind=runtime ordering=callee-first
+        binding d1 kind=data
+        binding kv kind=data
+        binding queue kind=runtime
+    }
+}

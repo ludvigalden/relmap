@@ -1,0 +1,112 @@
+// The relmap changelog schema. A repository's changelog is the set of
+// documents under changelog/: dated change, release and rewrite records,
+// and the changelog configuration in changelog/config.kdl. Each family
+// is selected by its directory; this document holds the vocabulary the
+// families share, the configuration, and the document rules.
+schema relmap-changelog version="0" {
+    import "changes.kdl"
+    import "releases.kdl"
+    import "rewrites.kdl"
+    import "config.kdl"
+
+    types {
+        string Name {
+            format kebab-case
+        }
+        string Text {
+            min-length 1
+        }
+        // A full commit hash: SHA-1 or SHA-256, always quoted, so an
+        // all-digit hash never reads as a number.
+        string Hash {
+            pattern #"^[0-9a-f]{40}([0-9a-f]{24})?$"#
+        }
+        // A record file's stem. It never starts with a digit, so a release
+        // file is named <line>-<version>, never by a bare version.
+        string FileStem {
+            pattern #"^[^0-9].*$"#
+        }
+        // A release version. Build metadata is left out: it marks
+        // presented builds, never recorded releases.
+        string SemVer {
+            pattern #"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"#
+        }
+        enum Impact {
+            member none description="Recorded only; reaches nothing"
+            member internal description="Rebuilds what it reaches; releases nothing"
+            member public description="Releases what it reaches"
+            member breaking description="Releases what it reaches with a breaking bump"
+        }
+
+        codec NameSpelling output=String {
+            match #"(?<name>[a-z][a-z0-9-]*)"#
+            capture name String
+        }
+    }
+
+    // The file stem names change and rewrite records; a slug written in
+    // the record must agree with it. Every document under changelog/ sets
+    // the slot, so its type checks every record file's name.
+    context {
+        slot slug FileStem
+        source-context mode=fixed {
+            field slug FileStem {
+                from {
+                    path-stem
+                }
+            }
+        }
+    }
+
+    reference ChangeRef target=Change codec=NameSpelling lookup=changes qualification=explicit
+
+    profile changes {
+        roots {
+            allow Change
+        }
+        match {
+            path-prefix "changelog/changes"
+        }
+    }
+    profile releases {
+        roots {
+            allow Release
+            allow Notes
+        }
+        match {
+            path-prefix "changelog/releases"
+        }
+    }
+    profile rewrites {
+        roots {
+            allow Rewrite
+        }
+        match {
+            path-prefix "changelog/rewrites"
+        }
+    }
+    // The configuration lives in exactly one file; any other document
+    // under changelog/ outside the three families matches no profile.
+    profile config {
+        roots {
+            allow Config
+        }
+        match {
+            path-prefix "changelog/config.kdl"
+        }
+    }
+
+    // Configuration documents read on their own, such as the built-in
+    // core layer; named explicitly, since a library may live at any path.
+    profile library {
+        roots {
+            allow Config
+        }
+    }
+
+    document {
+        first {
+            exactly-one change release notes rewrite changelog
+        }
+    }
+}

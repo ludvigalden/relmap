@@ -1,0 +1,9 @@
+{
+  "name": "tern-notify",
+  "main": "src/digest.ts",
+  "env": {
+    "staging": {
+      "name": "tern-notify-staging"
+    }
+  }
+}

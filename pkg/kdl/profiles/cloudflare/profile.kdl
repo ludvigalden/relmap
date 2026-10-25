@@ -1,0 +1,29 @@
+// The cloudflare profile: a worker is a component marked by its wrangler
+// config, its environments become target environments, and a static
+// assets directory becomes a ships edge to the component that builds it.
+profile cloudflare layer=ecosystem {
+    about "Cloudflare workers and their wrangler configuration"
+    import "../core/profile.kdl" repeated=coalesce
+    import "../node/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag cloudflare description="Cloudflare Workers"
+    }
+
+    class wrangler-config {
+        tags cloudflare config
+        glob "wrangler.jsonc" "wrangler.toml"
+    }
+
+    component cf-worker {
+        tags cloudflare
+        marker "wrangler.jsonc"
+        marker "wrangler.toml"
+        manifests wrangler-config package-manifest
+        identity {
+            id json "wrangler.jsonc" "/name"
+        }
+        envs json "wrangler.jsonc" "/env/*"
+        infer manifest json "wrangler.jsonc" "/assets/directory" kind=ships
+    }
+}

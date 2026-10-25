@@ -1,0 +1,13 @@
+// The api worker's batched-write release. Directory form for its
+// operator notes on migration order.
+release api version="2.7.0" channel=stable {
+    summary "Batched ledger writes"
+    paragraph "The API accepts ledger writes in batches of up to 500 entries. Migration 0007 adds the batches table and applies before the new code."
+    includes api-ledger-batches
+    section added {
+        item "Batched ledger writes" covers=api-ledger-batches
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="c0ffee0000000000000000000000000000000006"
+}

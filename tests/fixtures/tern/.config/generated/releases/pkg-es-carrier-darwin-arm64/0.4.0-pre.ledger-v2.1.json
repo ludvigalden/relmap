@@ -1,0 +1,82 @@
+{
+  "artifacts": [
+    "carrier-darwin-arm64"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000019"
+      ],
+      "id": "cli-carriers",
+      "via": [
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000023"
+      ],
+      "id": "ledger-v2-migrate-command",
+      "via": [
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000023"
+      ],
+      "id": "ledger-v2-schema",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    }
+  ],
+  "channel": "preview",
+  "component": "pkg-es-carrier-darwin-arm64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000023"
+  ],
+  "id": "@tern/cli-darwin-arm64",
+  "identity": "sha256:3d0dadd033b7cf1254390451c8d4a712317e1158870c0e05d82a09053846ceac",
+  "line": "tern",
+  "path": "pkg/es/carrier-darwin-arm64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000023",
+  "release": "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl",
+  "schema": 1,
+  "version": "0.4.0-pre.ledger-v2.1"
+}

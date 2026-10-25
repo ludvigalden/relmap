@@ -1,0 +1,7 @@
+// Curated notes for the tern CLI in 0.3.0; they replace the generic note
+// entries of the included changes in this component's view.
+notes "tools/tern" {
+    paragraph "tern report gains --format pdf. Existing ledgers keep working: they take the currency set in tern.toml."
+    item "tern report --format pdf" covers=report-pdf-export
+    item "Amounts print with their currency code" covers=ledger-multi-currency
+}

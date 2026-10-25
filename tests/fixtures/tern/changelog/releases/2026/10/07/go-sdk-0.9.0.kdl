@@ -1,0 +1,12 @@
+// The root Go module's release; its tag is the bare v0.9.0.
+release go-sdk version="0.9.0" channel=stable {
+    summary "Retries with backoff in ledgerclient"
+    paragraph "ledgerclient retries idempotent calls with exponential backoff, so transient API errors no longer surface to callers."
+    includes go-sdk-retry
+    section fixed {
+        item "Idempotent calls retry with backoff" covers=go-sdk-retry
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="c0ffee0000000000000000000000000000000009"
+}

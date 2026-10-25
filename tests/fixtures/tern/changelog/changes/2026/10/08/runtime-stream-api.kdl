@@ -1,0 +1,8 @@
+// @tern/runtime streams tern's output instead of buffering it whole.
+change runtime-stream-api {
+    summary "Stream results from tern instead of buffering"
+    category added
+    impact public
+    touches "pkg/es/runtime/src/stream.ts"
+    commit "c0ffee0000000000000000000000000000000010"
+}

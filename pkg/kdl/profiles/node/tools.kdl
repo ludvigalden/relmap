@@ -1,0 +1,11 @@
+// Node tools a map can enable, imported under a namespace (as=node) so a
+// map spells them node.biome.
+profile node layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+
+    tool biome {
+        about "Formats and lints JavaScript, TypeScript, and JSON"
+        granularity file
+        classes es-source package-manifest
+    }
+}

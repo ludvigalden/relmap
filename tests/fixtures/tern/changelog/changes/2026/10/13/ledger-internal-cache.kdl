@@ -1,0 +1,11 @@
+// Drafted against the pre-amend commit 0017, committed 2026-10-13 UTC,
+// which places this file. Rewrite rc1-amend maps the ref to 0018 without
+// re-dating the file, so it stays in 10/13 although 0018 is dated 10/15.
+// Internal: no release item.
+change ledger-internal-cache {
+    summary "Cache parsed rate tables per process"
+    category performance
+    impact internal
+    touches "pkg/rs/ledger/src/cache.rs"
+    commit "c0ffee0000000000000000000000000000000017"
+}

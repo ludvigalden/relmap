@@ -1,0 +1,32 @@
+{
+  "artifacts": [
+    "notify-bundle"
+  ],
+  "bump": "initial",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000005"
+      ],
+      "id": "notify-digest",
+      "via": [
+        "services/notify"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "services-notify",
+  "heads": [
+    "c0ffee0000000000000000000000000000000005"
+  ],
+  "id": "tern-notify",
+  "identity": "sha256:76095fef3e8eebd0db2ac35ac8fae5e04e188b47db0040cff9da8f0c83b8e7b2",
+  "line": "notify",
+  "path": "services/notify",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000005",
+  "release": "changelog/releases/2026/10/05/notify-1.0.0.kdl",
+  "schema": 1,
+  "version": "1.0.0"
+}

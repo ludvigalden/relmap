@@ -1,0 +1,11 @@
+// A ledger now records the currency of each amount; the EUR rate table
+// is the first data file the ledger crate embeds.
+change ledger-multi-currency {
+    summary "Ledgers hold amounts in several currencies"
+    category added
+    impact public
+    touches "pkg/rs/ledger/src/currency.rs" "data/rates/eur.csv"
+    commit "c0ffee0000000000000000000000000000000002"
+    detail "Each amount carries an ISO 4217 code, and totals convert through the embedded rate tables."
+    migration "Existing ledgers default to the currency in tern.toml."
+}

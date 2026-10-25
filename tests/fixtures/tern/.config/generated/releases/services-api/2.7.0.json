@@ -1,0 +1,32 @@
+{
+  "artifacts": [
+    "api-bundle"
+  ],
+  "bump": "initial",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000004"
+      ],
+      "id": "api-ledger-batches",
+      "via": [
+        "services/api"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "services-api",
+  "heads": [
+    "c0ffee0000000000000000000000000000000004"
+  ],
+  "id": "tern-api",
+  "identity": "sha256:df5fdc8a03f97aab4381a889c84db767620df98c5acb1989114724e083501754",
+  "line": "api",
+  "path": "services/api",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000004",
+  "release": "changelog/releases/2026/10/05/api-2.7.0/release.kdl",
+  "schema": 1,
+  "version": "2.7.0"
+}

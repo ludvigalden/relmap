@@ -1,0 +1,8 @@
+// The Go SDK retried nothing; idempotent calls now retry with backoff.
+change go-sdk-retry {
+    summary "Retry idempotent ledgerclient calls with backoff"
+    category fixed
+    impact public
+    touches "pkg/go/ledgerclient/retry.go"
+    commit "c0ffee0000000000000000000000000000000008"
+}

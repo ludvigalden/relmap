@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "query": "affected",
+  "change": null,
+  "hypothetical": "relmap affected --path pkg/go/internal/wire/wire.go --impact public --category fixed",
+  "impact": "public",
+  "category": "fixed",
+  "seed": {
+    "path": "pkg/go/internal/wire/wire.go",
+    "class": "go-source",
+    "part": "github.com/tern-dev/tern/pkg/go/internal/wire",
+    "components": [
+      ".",
+      "tools/syncd"
+    ]
+  },
+  "units": [
+    {
+      "unit": ".",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "go-sdk",
+      "bump": "patch",
+      "version_file": false,
+      "explain": [
+        "touches pkg/go/internal/wire/wire.go",
+        "part github.com/tern-dev/tern/pkg/go/internal/wire",
+        "included by .",
+        "."
+      ]
+    },
+    {
+      "unit": "tools/syncd",
+      "outcome": "rebuild-only",
+      "effective_impact": "public",
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "note": "internal tool in no line: rebuilt, never released",
+      "explain": [
+        "touches pkg/go/internal/wire/wire.go",
+        "part github.com/tern-dev/tern/pkg/go/internal/wire",
+        "included by tools/syncd",
+        "tools/syncd"
+      ]
+    }
+  ],
+  "stopped": [],
+  "unaffected": [
+    "apps/console",
+    "content/docs",
+    "pkg/es/carrier-darwin-arm64",
+    "pkg/es/carrier-linux-x64",
+    "pkg/es/cli",
+    "pkg/es/client",
+    "pkg/es/runtime",
+    "pkg/rs/ledger",
+    "pkg/rs/report",
+    "services/api",
+    "services/notify",
+    "tools/tern",
+    "tools/tern-gen"
+  ],
+  "lines": [
+    {
+      "line": "go-sdk",
+      "outcome": "release-required",
+      "bump": "patch",
+      "next": {
+        "stable": "0.9.1"
+      }
+    }
+  ],
+  "release": {
+    "components": [
+      "."
+    ],
+    "publish_order": [
+      "go-module"
+    ]
+  },
+  "rebuild_only": [
+    "tools/syncd"
+  ],
+  "artifacts_stale": [
+    "go-module",
+    "syncd-binary"
+  ]
+}

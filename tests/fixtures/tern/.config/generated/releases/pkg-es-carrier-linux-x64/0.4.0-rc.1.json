@@ -1,0 +1,58 @@
+{
+  "artifacts": [
+    "carrier-linux-x64"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000019"
+      ],
+      "id": "cli-carriers",
+      "via": [
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    }
+  ],
+  "channel": "rc",
+  "component": "pkg-es-carrier-linux-x64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000019"
+  ],
+  "id": "@tern/cli-linux-x64",
+  "identity": "sha256:2f81ba0dad7d7cf3b56caad16a481da84d454a9c0976cae2b337f672a5999a4e",
+  "line": "tern",
+  "path": "pkg/es/carrier-linux-x64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000019",
+  "release": "changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl",
+  "schema": 1,
+  "version": "0.4.0-rc.1"
+}

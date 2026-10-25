@@ -1,0 +1,4 @@
+[package]
+name = "tern-ledger"
+version.workspace = true
+edition.workspace = true

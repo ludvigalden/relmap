@@ -1,0 +1,14 @@
+// notify's first release. Flat form: no per-component notes. It shares
+// its date directory with api 2.7.0; the line prefix of the file name
+// keeps them apart.
+release notify version="1.0.0" channel=stable {
+    summary "Daily digest emails"
+    paragraph "The first notify release sends each workspace a daily digest of ledger activity."
+    includes notify-digest
+    section added {
+        item "Daily digest emails" covers=notify-digest
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="c0ffee0000000000000000000000000000000006"
+}

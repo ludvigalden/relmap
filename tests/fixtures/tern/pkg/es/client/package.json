@@ -1,0 +1,7 @@
+{
+  "name": "@tern/api-client",
+  "private": true,
+  "scripts": {
+    "generate": "openapi-ts -i ../../../contracts/openapi/api.yaml"
+  }
+}

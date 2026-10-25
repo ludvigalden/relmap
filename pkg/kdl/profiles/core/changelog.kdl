@@ -1,0 +1,29 @@
+// The built-in changelog configuration, the core layer every repository's
+// changelog/config.kdl builds on.
+changelog layer=core {
+    category breaking label="Breaking" bump=major
+    category added label="Added" bump=minor
+    category changed label="Changed" bump=patch
+    category fixed label="Fixed" bump=patch
+    category performance label="Performance" bump=patch
+    category security label="Security" bump=patch
+    category docs label="Documentation" bump=patch
+    category internal label="Internal" bump=none
+    zero-major breaking=minor
+    limits unit=graphemes {
+        release-summary max=49
+        release-paragraph max=249
+        change-summary max=72
+    }
+    defaults category=changed impact=public
+    channel stable branch="main"
+    exempt changelog subject="changelog: " scoped=#true
+    exempt chore subject="chore: " scoped=#true
+    exempt docs subject="docs: " scoped=#true
+    coverage policy=error
+    locks granularity=month
+    same-commit-code warn
+    metadata {
+        window 5
+    }
+}

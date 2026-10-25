@@ -1,0 +1,9 @@
+// The runtime retried tern even after a usage error; it now retries
+// transient exits only.
+change runtime-retry-fix {
+    summary "Stop retrying after a non-transient exit"
+    category fixed
+    impact public
+    touches "pkg/es/runtime/src/retry.ts"
+    commit "c0ffee0000000000000000000000000000000012"
+}

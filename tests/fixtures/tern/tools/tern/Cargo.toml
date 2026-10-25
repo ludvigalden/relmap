@@ -1,0 +1,12 @@
+[package]
+name = "tern-bin"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "tern"
+path = "src/main.rs"
+
+[dependencies]
+tern-ledger = { path = "../../pkg/rs/ledger" }
+tern-report = { path = "../../pkg/rs/report" }

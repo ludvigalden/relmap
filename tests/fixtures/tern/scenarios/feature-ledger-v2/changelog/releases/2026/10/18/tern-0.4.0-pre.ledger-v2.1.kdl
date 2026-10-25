@@ -1,0 +1,17 @@
+// The preview as cut and sealed on feature/ledger-v2 (f...04, f...05). The
+// file is byte-identical on main after the squash: its seal ref is
+// corrected by rewrite ledger-v2-explicit, never edited in place.
+release tern version="0.4.0-pre.ledger-v2.1" channel=preview {
+    summary "Ledger v2 preview"
+    paragraph "A preview of ledger v2 for review: the v2 storage schema and tern migrate, built on top of 0.4.0-rc.1."
+    branch "feature/ledger-v2"
+    base "0.4.0-rc.1"
+    includes ledger-v2-schema ledger-v2-migrate-command
+    section added {
+        item "Ledger v2 storage schema" covers=ledger-v2-schema
+        item "tern migrate converts v1 ledgers" covers=ledger-v2-migrate-command
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="f00d000000000000000000000000000000000004"
+}

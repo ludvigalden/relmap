@@ -1,0 +1,31 @@
+// Synthetic wrangler config: the assets directory is the console build,
+// which the cloudflare profile infers as a ships edge.
+{
+  "name": "tern-api",
+  "main": "src/index.ts",
+  "assets": {
+    "directory": "../../apps/console/dist"
+  },
+  "services": [
+    {
+      "binding": "NOTIFY",
+      "service": "tern-notify"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tern",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "tern-api-staging"
+    },
+    "demo": {
+      "name": "tern-api-demo",
+      "main": "src/demo.ts"
+    }
+  }
+}

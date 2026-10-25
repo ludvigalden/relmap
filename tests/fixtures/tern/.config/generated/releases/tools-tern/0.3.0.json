@@ -1,0 +1,46 @@
+{
+  "artifacts": [
+    "cli-tarball",
+    "homebrew-formula"
+  ],
+  "bump": "initial",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000002"
+      ],
+      "id": "ledger-multi-currency",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000001"
+      ],
+      "id": "report-pdf-export",
+      "via": [
+        "pkg/rs/report",
+        "build",
+        "tools/tern"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-tern",
+  "heads": [
+    "c0ffee0000000000000000000000000000000002"
+  ],
+  "id": "tern-bin",
+  "identity": "sha256:3604fe40b9bdbe26611fa93db4807a7fa452839a207c34c55cbf3414b9c2cfa3",
+  "line": "tern",
+  "path": "tools/tern",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000002",
+  "release": "changelog/releases/2026/10/02/tern-0.3.0/release.kdl",
+  "schema": 1,
+  "version": "0.3.0"
+}

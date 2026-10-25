@@ -1,0 +1,13 @@
+// The docs site's content release; its version is checked against
+// content/docs/release.toml under changelog authority.
+release site-docs version="1.5.0" channel=stable {
+    summary "New pricing page"
+    paragraph "The docs site adds a pricing page."
+    includes docs-pricing-page
+    section docs {
+        item "Pricing page" covers=docs-pricing-page
+    }
+    // A seal is not content. Adding it leaves the version's identity
+    // unchanged, so the seal edit regenerates no version file.
+    sealed at="c0ffee0000000000000000000000000000000009"
+}

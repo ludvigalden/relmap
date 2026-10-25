@@ -1,0 +1,51 @@
+// The node profile: pnpm and npm workspaces and their packages. A
+// package's public identity and its edges come from its package.json.
+profile node layer=ecosystem {
+    about "pnpm and npm workspaces and packages"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag node description="Node.js, npm, and pnpm"
+    }
+
+    class package-manifest {
+        tags node manifest
+        glob "package.json"
+        overrides json-config
+    }
+    class node-lock {
+        tags node generated
+        glob "pnpm-lock.yaml" "package-lock.json"
+        overrides yaml-config
+    }
+    class es-source {
+        tags node code source
+        glob "*.ts" "*.tsx" "*.mts" "*.js" "*.jsx" "*.mjs"
+    }
+
+    workspace node-workspace {
+        tags node
+        marker "pnpm-workspace.yaml"
+        marker "package.json" json="/workspaces"
+        manifests package-manifest node-lock
+    }
+
+    component node-package {
+        tags node
+        marker "package.json"
+        within node-workspace
+        contains es-source
+        manifests package-manifest
+        identity {
+            id json "package.json" "/name"
+            version json "package.json" "/version"
+            binary json "package.json" "/bin" keys=#true
+            private json "package.json" "/private"
+        }
+        infer manifest json "package.json" "/dependencies" kind=build
+        infer manifest json "package.json" "/optionalDependencies" kind=build
+        infer manifest json "package.json" "/peerDependencies" kind=runtime
+        infer manifest json "package.json" "/devDependencies" kind=tooling
+        infer imports lang=ts kind=build
+    }
+}

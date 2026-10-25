@@ -1,0 +1,11 @@
+// Go tools a map can enable, imported under a namespace (as=go) so a map
+// spells them go.gofmt.
+profile go layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+
+    tool gofmt {
+        about "Formats Go sources"
+        granularity file
+        classes go-source
+    }
+}

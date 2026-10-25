@@ -1,0 +1,10 @@
+// tern becomes installable from npm: a wrapper package plus one binary
+// carrier per platform, all on line tern.
+change cli-carriers {
+    summary "Install tern from npm through per-platform packages"
+    category added
+    impact public
+    touches "pkg/es/cli/**" "pkg/es/carrier-*/**"
+    commit "c0ffee0000000000000000000000000000000019"
+    note "pkg/es/cli" "npm install -g @tern/cli pulls the carrier for the current platform."
+}

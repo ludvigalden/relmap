@@ -1,0 +1,12 @@
+// Written on feature/ledger-v2, dated by f...02 (2026-10-17 UTC). The squash
+// merge carried this file to main unchanged; correction 0025 re-points its
+// refs through rewrite records and never moves or edits it, because a
+// rewrite does not re-date a change.
+change ledger-v2-schema {
+    summary "Ledger v2 storage schema"
+    category added
+    impact public
+    touches "pkg/rs/ledger/src/v2/**"
+    commit "f00d000000000000000000000000000000000001" "f00d000000000000000000000000000000000002"
+    migration "Run tern migrate to convert v1 ledgers; v1 stays readable."
+}

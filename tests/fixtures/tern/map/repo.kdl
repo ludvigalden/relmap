@@ -1,0 +1,69 @@
+// The tern repository: a Rust workspace, a pnpm workspace, and a root Go
+// module share one tree. Profiles describe the ecosystems; the other map
+// documents declare this repository's units, inputs, edges, artifacts,
+// and release lines.
+repo tern {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/terraform/profile.kdl"
+    import "$relmap/profiles/cloudflare/profile.kdl"
+    import "$relmap/profiles/content-site/profile.kdl"
+    import "$relmap/profiles/rust/tools.kdl" as=rust
+    import "$relmap/profiles/node/tools.kdl" as=node
+    import "$relmap/profiles/go/tools.kdl" as=go
+
+    apply content-site {
+        at "content/docs"
+    }
+    enable rust.rustfmt node.biome go.gofmt
+
+    // Release-wide behaviour. Each key is a deliberate choice, not a default
+    // restated: the defaults are the opposite where noted.
+    policy {
+        version-authority changelog // the changelog owns versions; manifests are checked
+        unknown-unit error
+        part-edges go rust // default: none (component-level only)
+    }
+
+    facet role {
+        tag library parent=code description="A crate or package other units link"
+        tag internal-tool parent=code description="Built for this repository, never published"
+        tag binary-carrier description="An npm package whose payload is a prebuilt binary"
+    }
+
+    // The per-version release records are generated; the class keeps them
+    // indexed (so tracked) and marked generated.
+    class release-record {
+        tags config generated
+        glob "*.json" {
+            in-dir ".config/generated/releases"
+        }
+        overrides json-config
+        set linguist-generated #true
+    }
+
+    // Period locks are committed rkyv archives. They are
+    // indexed so they stay tracked, and marked binary and generated: an
+    // unreadable or stale lock is re-created from its sources.
+    class changelog-lock {
+        tags generated
+        glob "*.lock.rkyv" {
+            in-dir "changelog"
+        }
+        set binary #true
+        set linguist-generated #true
+        set diff #false
+    }
+
+    exclude "the feature-branch overlay is a second snapshot of this tree" {
+        dir "scenarios"
+    }
+    exclude "probe inputs and expected outputs" {
+        path "fixtures" "expected"
+    }
+    untracked "generator output is rebuilt, never committed" {
+        under "gen"
+    }
+}

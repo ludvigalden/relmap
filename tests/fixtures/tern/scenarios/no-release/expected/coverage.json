@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "query": "coverage",
+  "head": "c0ffee0000000000000000000000000000000003",
+  "boundaries": [],
+  "boundary_for_lineless": null,
+  "scope": "whole history: no sealed release in the repository",
+  "in_scope": [
+    {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "subject": "initial import",
+      "lines": [
+        "go-sdk",
+        "tern"
+      ],
+      "verdict": "uncovered"
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000001",
+      "subject": "feat(report): PDF export",
+      "lines": [
+        "tern"
+      ],
+      "verdict": "referenced",
+      "by": [
+        "report-pdf-export"
+      ]
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000002",
+      "subject": "feat(ledger): multi-currency",
+      "lines": [
+        "tern"
+      ],
+      "verdict": "referenced",
+      "by": [
+        "ledger-multi-currency"
+      ]
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000003",
+      "subject": "changelog: tern 0.3.0",
+      "lines": [],
+      "verdict": "exempt",
+      "exemption": "changelog"
+    }
+  ],
+  "uncovered": [
+    {
+      "commit": "c0ffee0000000000000000000000000000000000",
+      "subject": "initial import",
+      "date": "2026-09-20",
+      "paths": [
+        "Cargo.toml",
+        "go.mod",
+        "map/repo.kdl",
+        "pnpm-workspace.yaml"
+      ],
+      "units": [
+        ".",
+        "@repo"
+      ],
+      "blocks": [
+        "go-sdk",
+        "tern"
+      ],
+      "suggest": "relmap change new --commit c0ffee0000000000000000000000000000000000 --touches Cargo.toml go.mod map/repo.kdl pnpm-workspace.yaml"
+    }
+  ],
+  "touches_warnings": [],
+  "verdict": "fail",
+  "policy": "error"
+}

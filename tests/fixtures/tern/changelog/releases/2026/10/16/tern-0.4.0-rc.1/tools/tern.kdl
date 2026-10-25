@@ -1,0 +1,6 @@
+// Curated notes for the tern CLI in 0.4.0-rc.1.
+notes "tools/tern" {
+    paragraph "tern can be installed from npm or from the tern-beta Homebrew formula. Report totals now match exported CSV files."
+    item "Install with npm install -g @tern/cli or brew install tern-dev/tern/tern-beta" covers=cli-carriers
+    item "Report totals match exported CSV files" covers=ledger-rounding
+}

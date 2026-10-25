@@ -1,0 +1,9 @@
+// The API accepts ledger writes in batches; migration 0007 adds the
+// batches table it writes to.
+change api-ledger-batches {
+    summary "Batched ledger writes in the API"
+    category added
+    impact public
+    touches "services/api/src/batches.ts" "services/api/migrations/0007_batches.sql"
+    commit "c0ffee0000000000000000000000000000000004"
+}

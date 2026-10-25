@@ -1,0 +1,162 @@
+// Artifacts and targets. A component with an artifact is a buildable; one
+// whose artifact has a target is a releasable. These declarations are what
+// a pipeline reads to decide; relmap itself never builds or publishes.
+schema relmap-map version="0" {
+    types {
+        enum TargetKind {
+            member github-release
+            member homebrew-tap
+            member npm-registry
+            member go-module-proxy
+            member cloudflare-worker
+        }
+        enum ArtifactKind {
+            member tarball
+            member formula
+            member npm-tarball
+            member static
+            member worker-bundle
+            member source-tag
+            member binary
+        }
+        enum Checksum {
+            member sha256
+        }
+        enum Access {
+            member public
+            member restricted
+        }
+
+        object Target {
+            field name Name
+            field kind TargetKind
+            field repo "optional<String>"
+            field access "optional<Access>"
+            field dist-tags "map<String, DistTag>"
+            field envs "map<String, TargetEnv>"
+        }
+        // The registry tag a channel's releases publish under.
+        object DistTag {
+            field tag Text
+        }
+        object TargetEnv {
+            field name Text
+            field channel Name
+            field route "optional<String>"
+            field main "optional<String>"
+        }
+        object Artifact {
+            field name Name
+            field component "optional<String>"
+            field part "optional<String>"
+            field kind ArtifactKind
+            // Also an implicit build edge to the source artifact's
+            // component, so staleness reaches what a payload ships.
+            field from "optional<ArtifactRef>"
+            field version-embedded Bool {
+                fallback #true
+            }
+            field file-name "optional<Template>"
+            field checksum "optional<Checksum>"
+            field platforms "list<String>"
+            field deliveries "list<Delivery>"
+            constraints {
+                exactly-one-field component part
+            }
+        }
+        object Delivery {
+            field target TargetRef
+            field formula "optional<Text>"
+            field channel "optional<Name>"
+        }
+    }
+
+    node target role=declaration type=Target {
+        parents repo
+        field name arg=0
+        field kind property=kind
+        field repo property=repo
+        field access property=access
+        field dist-tags {
+            from {
+                entries dist-tag key="arg(0)" value=DistTag
+            }
+            duplicate-keys reject
+        }
+        field envs {
+            from {
+                entries env key="arg(0)" value=TargetEnv
+            }
+            duplicate-keys reject
+        }
+        identity {
+            domain targets
+            compose qualified-name name
+        }
+    }
+
+    node dist-tag type=DistTag parent=target {
+        field tag arg=1
+    }
+
+    node env type=TargetEnv parent=target {
+        field name property=name
+        field channel property=channel
+        field route property=route
+        field main property=main
+    }
+
+    node artifact role=declaration type=Artifact {
+        parents repo
+        field name arg=0
+        field component property=component
+        field part property=part
+        field kind property=kind
+        field from property=from
+        field version-embedded property=version-embedded
+        field file-name {
+            from {
+                child name {
+                    argument 0
+                }
+            }
+        }
+        field checksum {
+            from {
+                child checksum {
+                    argument 0
+                }
+            }
+        }
+        field platforms {
+            from {
+                children platforms {
+                    args
+                }
+                children platform {
+                    args
+                }
+            }
+        }
+        field deliveries {
+            from {
+                children to
+            }
+        }
+        children name max-occurs=1
+        children checksum max-occurs=1
+        identity {
+            domain artifacts
+            compose qualified-name name
+        }
+    }
+
+    node to type=Delivery parent=artifact {
+        field target arg=0
+        field formula property=formula
+        field channel property=channel
+    }
+
+    reference TargetRef target=Target codec=NameSpelling lookup=targets qualification=explicit
+    reference ArtifactRef target=Artifact codec=NameSpelling lookup=artifacts qualification=explicit
+}

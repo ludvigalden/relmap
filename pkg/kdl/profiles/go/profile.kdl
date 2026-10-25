@@ -1,0 +1,70 @@
+// The go profile: Go modules, their packages, and main packages that build
+// binaries. go.mod carries no version: a module's versions exist only in
+// release records and tags. One part template serves the pkg/go/* and
+// pkg/* layouts alike.
+profile go layer=ecosystem {
+    about "Go workspaces, modules, and packages"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag go description="Go modules"
+    }
+
+    class go-module-manifest {
+        tags go manifest
+        glob "go.mod"
+    }
+    class go-lock {
+        tags go generated
+        glob "go.sum"
+    }
+    class go-source {
+        tags go code source
+        glob "*.go"
+    }
+    class go-test {
+        tags go test
+        glob "*_test.go"
+        overrides go-source
+    }
+
+    workspace go-workspace {
+        tags go
+        marker "go.work"
+        manifests go-module-manifest
+    }
+
+    component go-module {
+        tags go
+        marker "go.mod"
+        within go-workspace
+        manifests go-module-manifest go-lock
+        identity {
+            id line "go.mod" #"^module\s+(?<id>\S+)"# capture=id
+        }
+        infer manifest line "go.mod" require kind=build
+    }
+
+    part go-package {
+        tags go
+        contains go-source go-test
+        within go-module
+        identity {
+            id template="{component.id}/{path}"
+        }
+        infer imports lang=go kind=build
+    }
+
+    // A main package that builds its own binary. It stays a part of its
+    // module, so a change to a shared package reaches both.
+    component go-binary {
+        tags go
+        within go-module
+        contains go-source
+        identity {
+            id template="{component.id}/{path}"
+            binary template="{path|basename}"
+        }
+        infer imports lang=go kind=build
+    }
+}

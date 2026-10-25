@@ -1,0 +1,17 @@
+// Each edge kind carries a default transfer table: build caps breaking at
+// public, and ships always releases the shipper.
+// Edges inference cannot see, and the one inferred edge this repository
+// overrides. Direction: the consumer first, the dependency second.
+repo tern {
+    // The cloudflare profile infers this from assets.directory; restated
+    // so the example shows the declared form.
+    edge "services/api" "apps/console" kind=ships
+    // The docs site is rendered by tern-gen: a generator rebuild makes the
+    // site stale, but only a content release deploys it.
+    edge "content/docs" "tools/tern-gen" kind=generates
+    // @tern/runtime finds the tern binary on PATH when it runs.
+    edge "pkg/es/runtime" "tools/tern" kind=runtime
+    // The npm wrapper's optionalDependencies on the carriers are inferred
+    // as build edges; publishing order follows them.
+    suppress "apps/console" "pkg/es/runtime" reason="devDependency of the console's e2e harness; never bundled"
+}

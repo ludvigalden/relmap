@@ -1,0 +1,11 @@
+{
+  "name": "console",
+  "private": true,
+  "dependencies": {
+    "@tern/api-client": "workspace:*",
+    "vite": "6.0.0"
+  },
+  "devDependencies": {
+    "@tern/runtime": "workspace:*"
+  }
+}

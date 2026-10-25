@@ -1,0 +1,10 @@
+// syncd is an internal tool: this rebuilds it and releases nothing. Its
+// package is also a part of go-sdk, so the commit is in line go-sdk's
+// coverage scope; the internal impact keeps go-sdk from releasing.
+change syncd-batch-size {
+    summary "Raise syncd's batch size to 500"
+    category internal
+    impact internal
+    touches "tools/syncd/main.go"
+    commit "c0ffee0000000000000000000000000000000027"
+}

@@ -1,0 +1,41 @@
+// Declared dependency edges: what inference cannot see, and suppressions
+// of what it sees wrongly. The consumer comes first, the dependency second.
+schema relmap-map version="0" {
+    types {
+        // Narrows or widens what an edge implies for its consumer.
+        enum EdgeEffect {
+            member always
+            member if-public
+            member never
+        }
+
+        object Edge {
+            field consumer String
+            field dependency String
+            field kind EdgeKind
+            field rebuild "optional<EdgeEffect>"
+            field release "optional<EdgeEffect>"
+        }
+        object Suppress {
+            field consumer String
+            field dependency String
+            field reason Text
+        }
+    }
+
+    node edge role=record type=Edge {
+        parents repo
+        field consumer arg=0
+        field dependency arg=1
+        field kind property=kind
+        field rebuild property=rebuild
+        field release property=release
+    }
+
+    node suppress role=record type=Suppress {
+        parents repo
+        field consumer arg=0
+        field dependency arg=1
+        field reason property=reason
+    }
+}

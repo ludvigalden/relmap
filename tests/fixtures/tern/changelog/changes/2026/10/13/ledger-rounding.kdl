@@ -1,0 +1,13 @@
+// Ledger totals rounded half-up, which drifted from exported CSV totals on
+// large batches; they now round half-even everywhere. The committer time
+// is 2026-10-14 00:30 +02:00, so its UTC date directory is 10/13. The
+// committer date places a change, never the author date.
+change ledger-rounding {
+    summary "Round ledger totals half-even"
+    category fixed
+    impact public
+    touches "pkg/rs/ledger/src/round.rs" "pkg/rs/ledger/src/total.rs"
+    commit "c0ffee0000000000000000000000000000000016"
+    detail "Totals previously rounded half-up, which drifted from the exported CSV totals on large batches."
+    note "tools/tern" "tern report totals now match exported CSV files."
+}
