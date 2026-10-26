@@ -1,0 +1,15 @@
+[package]
+name = "relmap"
+version = "0.1.0"
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+changelog-proc = { path = "../../pkg/rs/changelog-proc" }
+clap = { workspace = true }
+kdlith-diagnostic = { workspace = true }
+kdlith-engine = { workspace = true }
+map-proc = { path = "../../pkg/rs/map-proc" }
