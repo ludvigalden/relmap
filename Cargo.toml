@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = [
+    "pkg/rs/changelog-proc",
+    "pkg/rs/map-proc",
+    "tests/tools/relmap-fixtures",
+    "tools/relmap",
+]
+exclude = ["tests/fixtures"]
+
+[workspace.package]
+edition = "2024"
+
+[workspace.dependencies]
+clap = { version = "=4.6.7", features = ["derive"] }
+kdlith-diagnostic = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
+kdlith-engine = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
+kdlith-model = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
+kdlith-superproc = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }

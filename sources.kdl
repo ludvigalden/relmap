@@ -1,0 +1,8 @@
+// Named sources for this repository. kdlith supplies the kdlith-* crates
+// the generated readers depend on; $relmap is the built-in profile library.
+sources {
+    source kdlith {
+        origin git="https://github.com/ludvigalden/kdlith" rev="e4c3e6b187a7f7428e412e620db0a3d26dc38f3c"
+    }
+    source relmap dir="pkg/kdl"
+}
