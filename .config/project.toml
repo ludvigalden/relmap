@@ -4,3 +4,11 @@ layout = 'tree'
 [environments]
 disabled = []
 forced = []
+
+[generators]
+disabled = ['tflint']
+
+[managed_files]
+[managed_files.exempt]
+'clippy.toml' = 'hand-own'
+'rustfmt.toml' = 'hand-own'

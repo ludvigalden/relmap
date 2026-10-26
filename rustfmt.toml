@@ -1,0 +1,3 @@
+# Standalone rustfmt defaults to the 2015 style edition; pin the style
+# every crate's edition 2024 implies.
+style_edition = "2024"

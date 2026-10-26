@@ -7,7 +7,8 @@ schema_version = 1
 # kdlith schema definitions for map and changelog declarations
 # (pkg/kdl/schemas/map/, pkg/kdl/schemas/changelog/), the fixture
 # harness and its fixture suite (tests/), the Cargo manifests, the root
-# TOML formatter config (taplo.toml), the committed consumer context
+# sources manifest (sources.kdl), the root TOML formatter config
+# (taplo.toml), the committed consumer context
 # module (context/), README.md, and the LICENSE. The repository
 # configuration (.config/) is committed too: its TOML files are
 # hand-authored inputs (project.toml's [environments] block excepted --
@@ -20,15 +21,15 @@ schema_version = 1
 # hidden wholesale via skip_dirs or left uncommittable under the
 # deny-by-default root /*.
 #
-# Cargo.lock is committed deliberately (workspace dependencies are
-# exact-pinned and builds must be reproducible offline): the bare-name
-# include pin rescues it from the root /*.
+# Cargo.lock and .cargo/config.toml stay uncommitted: the lock is not
+# committed until the kdlith origin is public, and .cargo/config.toml
+# is the generated local-checkout patch, device-local like
+# sources.local.kdl.
 
 [include]
 patterns = [
   "Cargo.toml",
-  "Cargo.lock",
-  ".cargo/config.toml",
+  "sources.kdl",
   "pkg/rs/*/Cargo.toml",
   "pkg/rs/*/src/**",
   "tools/*/Cargo.toml",
@@ -46,6 +47,11 @@ patterns = [
   "README.md",
   "LICENSE",
 ]
+
+# The generated local-checkout patch lives in .cargo/; excluding the
+# directory keeps the untracked-source carve from re-including it.
+[exclude]
+patterns = [".cargo/"]
 
 [gitignore]
 # The .gitignore is itself uncommitted (the whitelist names every
