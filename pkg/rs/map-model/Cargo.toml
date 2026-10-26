@@ -1,0 +1,15 @@
+[package]
+name = "map-model"
+version = "0.1.0"
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+map-proc = { path = "../map-proc" }
+granit-parser = { workspace = true }
+regex = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }

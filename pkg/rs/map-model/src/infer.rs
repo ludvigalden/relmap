@@ -1,0 +1,376 @@
+//! Edges read from files: each component kind's manifest inferences,
+//! and the literal bindings a topology input's stack declares. Only
+//! declared structure is read; nothing is evaluated or run.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use map_proc::types::{InferMode, InferenceDef, Input};
+
+use crate::classify::Classification;
+use crate::graph::{Edge, edge_of};
+use crate::identity::Identities;
+use crate::identity::source::{strip_line_comments, yaml};
+use crate::{Catalog, Finding, Site, Tree, glob};
+
+/// A manifest an inference reads cannot be parsed.
+const UNREADABLE_MANIFEST: &str = "RELMAP-MAP012";
+
+/// Every unit by the identifiers it is known by, per dimension.
+struct Names {
+    by: BTreeMap<(String, String), BTreeSet<String>>,
+}
+
+impl Names {
+    fn new(identities: &Identities) -> Self {
+        let mut by: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+        for (path, unit) in identities.units() {
+            for claim in &unit.claims {
+                for id in claim.id.iter().chain(&unit.declared) {
+                    by.entry((claim.dimension.clone(), id.clone()))
+                        .or_default()
+                        .insert(path.to_owned());
+                }
+            }
+        }
+        Self { by }
+    }
+
+    fn find(&self, dimension: &str, name: &str) -> impl Iterator<Item = &String> {
+        self.by
+            .get(&(dimension.to_owned(), name.to_owned()))
+            .into_iter()
+            .flatten()
+    }
+}
+
+/// The edges each component's kinds infer from its manifests. A name a
+/// manifest lists is a unit known by that name in the kind's dimension;
+/// a path it lists is the component holding the path. A name no unit
+/// is known by is outside the map and makes no edge.
+pub(crate) fn manifests(
+    catalog: &Catalog,
+    tree: &Tree,
+    classified: &Classification,
+    identities: &Identities,
+    findings: &mut Vec<Finding>,
+) -> Vec<Edge> {
+    let names = Names::new(identities);
+    let mut edges = Vec::new();
+    for (path, component) in classified.components() {
+        for kind in component.kinds() {
+            let Some(decl) = catalog.kinds.get(kind) else {
+                continue;
+            };
+            let dimension = catalog.dimension(kind);
+            for inference in decl.infers.iter().filter(|i| i.mode == InferMode::Manifest) {
+                let Some(edge_kind) = inference.kind else {
+                    continue;
+                };
+                let origin = format!("manifest:{kind}");
+                for target in read(&inference.operands, path, tree, findings) {
+                    let dependencies: Vec<String> = match target {
+                        Target::Name(name) => names.find(&dimension, &name).cloned().collect(),
+                        Target::Path(at) => holder(classified, &at).into_iter().collect(),
+                    };
+                    for dependency in dependencies {
+                        edges.push(edge_of(path, &dependency, edge_kind, &origin));
+                    }
+                }
+            }
+        }
+    }
+    edges
+}
+
+/// What one manifest entry names: a unit by its identifier, or a path.
+enum Target {
+    Name(String),
+    Path(String),
+}
+
+/// Every target an inference (`method file query`) selects in the
+/// manifest of the component at `at`: a table's keys, a list's names, a
+/// string as a path from `at`, or each `line` directive's module.
+fn read(operands: &[String], at: &str, tree: &Tree, findings: &mut Vec<Finding>) -> Vec<Target> {
+    let [method, file, query, ..] = operands else {
+        return Vec::new();
+    };
+    let path = glob::join(at, file);
+    if !tree.has(&path) {
+        return Vec::new();
+    }
+    let mut unreadable = |why: String| {
+        findings.push(Finding::new(
+            UNREADABLE_MANIFEST,
+            format!("{path} cannot be read for its dependencies: {why}"),
+            Site::new(path.clone(), None),
+        ));
+        Vec::new()
+    };
+    let text = match tree.text(&path) {
+        Ok(text) => text,
+        Err(error) => return unreadable(error.to_string()),
+    };
+    let (value, segments): (serde_json::Value, Vec<&str>) = match method.as_str() {
+        "line" => return directives(&text, query),
+        "toml" => match text.parse::<toml::Table>() {
+            Ok(table) => (
+                serde_json::to_value(table).unwrap_or_default(),
+                query.split('.').collect(),
+            ),
+            Err(error) => return unreadable(error.message().to_owned()),
+        },
+        "json" => match serde_json::from_str(&strip_line_comments(&text)) {
+            Ok(value) => (value, pointer(query)),
+            Err(error) => return unreadable(error.to_string()),
+        },
+        "yaml" => match yaml(&text) {
+            Ok(value) => (value, pointer(query)),
+            Err(why) => return unreadable(why),
+        },
+        _ => return Vec::new(),
+    };
+    let segments = match segments.split_last() {
+        Some((&"*", rest)) => rest.to_vec(),
+        _ => segments,
+    };
+    let mut selected = &value;
+    for segment in segments {
+        match selected.get(segment) {
+            Some(next) => selected = next,
+            None => return Vec::new(),
+        }
+    }
+    match selected {
+        serde_json::Value::Object(members) => members.keys().cloned().map(Target::Name).collect(),
+        serde_json::Value::Array(items) => items
+            .iter()
+            .filter_map(|item| item.as_str().map(|name| Target::Name(name.to_owned())))
+            .collect(),
+        serde_json::Value::String(relative) => normalize(at, relative)
+            .map(Target::Path)
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn pointer(query: &str) -> Vec<&str> {
+    query
+        .strip_prefix('/')
+        .unwrap_or(query)
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect()
+}
+
+/// The first word of each `directive` line, or of each line of a
+/// `directive ( … )` block: the modules a `go.mod` requires.
+fn directives(text: &str, directive: &str) -> Vec<Target> {
+    let mut found = Vec::new();
+    let mut in_block = false;
+    for line in text.lines().map(str::trim) {
+        if in_block {
+            if line.starts_with(')') {
+                in_block = false;
+            } else if let Some(word) = line.split_whitespace().next() {
+                found.push(Target::Name(word.to_owned()));
+            }
+            continue;
+        }
+        let Some(rest) = line.strip_prefix(directive) else {
+            continue;
+        };
+        let rest = rest.trim();
+        if rest.starts_with('(') {
+            in_block = true;
+        } else if let Some(word) = rest.split_whitespace().next() {
+            found.push(Target::Name(word.to_owned()));
+        }
+    }
+    found
+}
+
+/// `relative`, read from the directory `at`, as a root-relative path;
+/// `None` when it leaves the repository.
+fn normalize(at: &str, relative: &str) -> Option<String> {
+    let mut segments: Vec<&str> = if at == "." {
+        Vec::new()
+    } else {
+        at.split('/').collect()
+    };
+    for segment in relative.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            name => segments.push(name),
+        }
+    }
+    Some(if segments.is_empty() {
+        ".".to_owned()
+    } else {
+        segments.join("/")
+    })
+}
+
+/// The deepest component at or above `path`.
+fn holder(classified: &Classification, path: &str) -> Option<String> {
+    classified
+        .components()
+        .map(|(at, _)| at)
+        .filter(|at| glob::at_or_below(path, at))
+        .max_by_key(|at| glob::depth(at))
+        .map(str::to_owned)
+}
+
+/// The edges a topology input's stack files declare through the named
+/// inference: a binding block in a resource whose `name` is a worker's
+/// identifier, naming another worker by a literal `service`, becomes an
+/// edge of the binding's kind between the two. A binding naming no
+/// unit (a database, a namespace) makes no edge.
+pub(crate) fn bindings(
+    input: &Input,
+    definition: &InferenceDef,
+    tree: &Tree,
+    identities: &Identities,
+    findings: &mut Vec<Finding>,
+) -> Vec<Edge> {
+    let mut by_id: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for (path, unit) in identities.units() {
+        for claim in &unit.claims {
+            if let Some(id) = &claim.id {
+                by_id.entry(id).or_default().insert(path);
+            }
+        }
+    }
+    let files: Vec<&str> = tree
+        .files()
+        .filter(|path| {
+            input.globs.iter().any(|glob| {
+                let anchor = glob.in_dir.as_ref().map_or(".", |dir| dir.as_str());
+                glob.patterns
+                    .iter()
+                    .any(|pattern| glob::file(pattern, anchor, path))
+            }) || input
+                .paths
+                .iter()
+                .any(|root| glob::at_or_below(path, root.as_str()))
+        })
+        .collect();
+    let origin = format!("input:{}", input.name.as_str());
+    let mut edges = Vec::new();
+    for file in files {
+        let text = match tree.text(file) {
+            Ok(text) => text,
+            Err(error) => {
+                findings.push(Finding::new(
+                    UNREADABLE_MANIFEST,
+                    format!("{file} cannot be read for its bindings: {error}"),
+                    Site::new(file.to_owned(), None),
+                ));
+                continue;
+            }
+        };
+        for binding in hcl_bindings(&text) {
+            let Some(declared) = definition.bindings.get(&binding.kind) else {
+                continue;
+            };
+            let (Some(caller), Some(callee)) = (&binding.caller, &binding.service) else {
+                continue;
+            };
+            for consumer in by_id.get(caller.as_str()).into_iter().flatten() {
+                for dependency in by_id.get(callee.as_str()).into_iter().flatten() {
+                    let mut edge = edge_of(consumer, dependency, declared.kind, &origin);
+                    edge.origins.insert(format!("binding:{}", binding.kind));
+                    edge.ordering = declared.ordering.map(|o| o.member().to_owned());
+                    edges.push(edge);
+                }
+            }
+        }
+    }
+    edges.sort_by(|a, b| {
+        (&a.consumer, &a.dependency, a.kind.member()).cmp(&(
+            &b.consumer,
+            &b.dependency,
+            b.kind.member(),
+        ))
+    });
+    edges
+}
+
+/// One binding block of a stack resource, by its kind: the first word
+/// of a block named `<kind>_…binding`.
+struct Binding {
+    kind: String,
+    caller: Option<String>,
+    service: Option<String>,
+}
+
+/// Every binding block of every top-level resource of a stack file,
+/// read from literal attributes only: a resource's own `name`, and a
+/// binding's `service`.
+fn hcl_bindings(text: &str) -> Vec<Binding> {
+    let mut found = Vec::new();
+    let mut depth = 0usize;
+    let mut caller: Option<String> = None;
+    let mut open: Option<Binding> = None;
+    let mut first_in_resource = 0usize;
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') || line.starts_with("//") {
+            continue;
+        }
+        if let Some(block) = line.strip_suffix('{').map(str::trim) {
+            depth += 1;
+            if depth == 1 {
+                caller = None;
+                first_in_resource = found.len();
+            } else if depth == 2
+                && let Some(name) = block.split_whitespace().next()
+                && name.ends_with("binding")
+            {
+                let kind = name.split('_').next().unwrap_or(name).to_owned();
+                open = Some(Binding {
+                    kind,
+                    caller: None,
+                    service: None,
+                });
+            }
+            continue;
+        }
+        if line == "}" {
+            if depth == 2
+                && let Some(binding) = open.take()
+            {
+                found.push(binding);
+            }
+            if depth == 1 {
+                for binding in &mut found[first_in_resource..] {
+                    binding.caller.clone_from(&caller);
+                }
+            }
+            depth = depth.saturating_sub(1);
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let Some(value) = literal(value) else {
+            continue;
+        };
+        match (depth, key.trim(), open.as_mut()) {
+            (1, "name", _) => caller = Some(value),
+            (2, "service", Some(binding)) => binding.service = Some(value),
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The text of a quoted literal; `None` for anything an expression
+/// would have to compute.
+fn literal(value: &str) -> Option<String> {
+    let inner = value.trim().strip_prefix('"')?.strip_suffix('"')?;
+    (!inner.contains("${") && !inner.contains('"')).then(|| inner.to_owned())
+}

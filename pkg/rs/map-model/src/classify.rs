@@ -1,0 +1,724 @@
+//! Classification: the model meets the file tree. Profiles are enabled
+//! by markers or by the map, each file is placed, and each selector the
+//! map writes is expanded over the components found.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use map_proc::types::{Marker, Severity};
+
+use crate::catalog::{BASE_PROFILE, Catalog, KindDecl, Role, Tier};
+use crate::finding::Level;
+use crate::{Finding, Form, Model, Site, Tree, glob};
+
+/// A selector the map writes matches no component.
+const EMPTY_SELECTOR: &str = "RELMAP-MAP004";
+
+/// A file is matched by no class.
+const UNKNOWN_UNIT: &str = "RELMAP-MAP005";
+
+/// A file matches several classes equally, and no `overrides` orders
+/// them.
+const AMBIGUOUS_CLASS: &str = "RELMAP-MAP006";
+
+/// A marker file that must hold a key cannot be parsed.
+const UNREADABLE_MARKER: &str = "RELMAP-MAP007";
+
+/// An `apply` names a profile the library does not hold.
+const UNKNOWN_PROFILE: &str = "RELMAP-MAP008";
+
+/// The model of a repository classified against its file tree.
+#[derive(Clone, Debug)]
+pub struct Classification {
+    profiles: BTreeMap<String, Vec<String>>,
+    pub(crate) components: BTreeMap<String, Component>,
+    parts: BTreeMap<String, BTreeSet<String>>,
+    /// Each part's kind and the component it sits within, by part path.
+    pub(crate) homes: BTreeMap<String, Home>,
+    files: BTreeMap<String, Placement>,
+    selections: Vec<Selection>,
+    findings: Vec<Finding>,
+}
+
+/// The kind a part takes and the component of its kind's `within` kind
+/// it sits in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Home {
+    pub(crate) kind: String,
+    pub(crate) component: String,
+}
+
+/// A component: a directory some kind places, or one the map declares.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Component {
+    kinds: BTreeSet<String>,
+    /// Whether a kind placed here is also a workspace root, so the
+    /// component claims only the classes its kinds name.
+    at_workspace: bool,
+}
+
+impl Component {
+    /// The kinds placed at the component's path.
+    pub fn kinds(&self) -> impl Iterator<Item = &str> {
+        self.kinds.iter().map(String::as_str)
+    }
+}
+
+/// Where one file sits in the map.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Placement {
+    pub class: Option<String>,
+    pub part: Option<String>,
+    pub components: BTreeSet<String>,
+    /// Each workspace the file is a marker or manifest of, as
+    /// (path, kind).
+    pub workspaces: BTreeSet<(String, String)>,
+    pub inputs: BTreeSet<String>,
+}
+
+/// What one selector of the map expands to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selection {
+    form: Form,
+    pattern: String,
+    components: BTreeSet<String>,
+}
+
+impl Selection {
+    /// `glob` for a path pattern, `under` for every unit at or below a
+    /// path.
+    pub fn form(&self) -> &'static str {
+        match self.form {
+            Form::Glob => "glob",
+            Form::Under => "under",
+        }
+    }
+
+    pub fn pattern(&self) -> &str {
+        &self.pattern
+    }
+
+    /// The components the selector picks, by path.
+    pub fn components(&self) -> impl Iterator<Item = &str> {
+        self.components.iter().map(String::as_str)
+    }
+}
+
+/// How a file relates to the map when it is not placed in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileClass<'m> {
+    Excluded(&'m str),
+    Untracked(&'m str),
+    Placed,
+}
+
+impl Classification {
+    /// Each library profile with why it is in effect: `import`, `apply`,
+    /// `base`, or `marker <file>`; an empty list for one that is not.
+    pub fn profiles(&self) -> impl Iterator<Item = (&str, &[String])> {
+        self.profiles
+            .iter()
+            .map(|(name, reasons)| (name.as_str(), reasons.as_slice()))
+    }
+
+    /// Every component, by path.
+    pub fn components(&self) -> impl Iterator<Item = (&str, &Component)> {
+        self.components
+            .iter()
+            .map(|(path, component)| (path.as_str(), component))
+    }
+
+    /// Every part, with each component that contains it.
+    pub fn parts(&self) -> impl Iterator<Item = (&str, impl Iterator<Item = &str>)> {
+        self.parts
+            .iter()
+            .map(|(path, within)| (path.as_str(), within.iter().map(String::as_str)))
+    }
+
+    /// The placement of every file of the tree, by path.
+    pub fn files(&self) -> impl Iterator<Item = (&str, &Placement)> {
+        self.files
+            .iter()
+            .map(|(path, placed)| (path.as_str(), placed))
+    }
+
+    /// The placement of the tree's file at `path`.
+    pub fn file(&self, path: &str) -> Option<&Placement> {
+        self.files.get(path)
+    }
+
+    /// Each distinct selector the map writes, with its expansion.
+    pub fn selections(&self) -> &[Selection] {
+        &self.selections
+    }
+
+    /// Every finding, ordered by site.
+    pub fn findings(&self) -> &[Finding] {
+        &self.findings
+    }
+}
+
+/// Whether `path` is excluded, declared untracked, or placed in the
+/// map; a path need not exist to be asked about.
+pub fn status<'m>(model: &'m Model, path: &str) -> FileClass<'m> {
+    if let Some(reason) = model.untracked(path) {
+        FileClass::Untracked(reason)
+    } else if let Some(reason) = model.excluded(path) {
+        FileClass::Excluded(reason)
+    } else {
+        FileClass::Placed
+    }
+}
+
+/// Classify the tree against the model and the catalog.
+pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification {
+    let mut findings = Vec::new();
+    let profiles = enable(model, catalog, tree, &mut findings);
+    let on = |kind: &KindDecl| {
+        kind.profile
+            .as_ref()
+            .is_none_or(|profile| profiles.get(profile).is_some_and(|why| !why.is_empty()))
+    };
+    let mut components: BTreeMap<String, Component> = BTreeMap::new();
+    let mut workspaces: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (name, kind) in catalog.kinds.iter().filter(|(_, kind)| on(kind)) {
+        for dir in marked(kind, tree, &mut findings) {
+            match kind.role {
+                Role::Workspace => {
+                    workspaces.entry(dir).or_default().insert(name.clone());
+                }
+                Role::Component => {
+                    components
+                        .entry(dir)
+                        .or_default()
+                        .kinds
+                        .insert(name.clone());
+                }
+                Role::Part => {}
+            }
+        }
+    }
+    for (apply, _) in &model.applies {
+        for (name, _) in catalog.kinds.iter().filter(|(_, kind)| {
+            kind.role == Role::Component && kind.profile.as_deref() == Some(apply.profile.as_str())
+        }) {
+            for at in &apply.at {
+                components
+                    .entry(at.as_str().to_owned())
+                    .or_default()
+                    .kinds
+                    .insert(name.clone());
+            }
+        }
+    }
+    // A declared component kind replaces whatever the markers inferred
+    // at its path: the map's word is the last one.
+    for (path, (unit, _)) in &model.units {
+        if let Some(component) = unit.component.as_ref().filter(|_| tree.holds(path)) {
+            components.entry(path.clone()).or_default().kinds =
+                BTreeSet::from([component.kind.written().to_owned()]);
+        }
+    }
+    // A path the map names as a component is one only where the tree
+    // holds it; a name that matches nothing is a link error, never an
+    // empty component.
+    for path in model.components.iter().filter(|path| tree.holds(path)) {
+        components.entry(path.clone()).or_default();
+    }
+    for (path, component) in &mut components {
+        component.at_workspace = workspaces.contains_key(path);
+    }
+    let placer = Placer {
+        model,
+        catalog,
+        profiles: &profiles,
+        components: &components,
+        workspaces: &workspaces,
+    };
+    let mut files = BTreeMap::new();
+    let mut homes = BTreeMap::new();
+    let mut parts: BTreeMap<String, BTreeSet<String>> = model.parts.clone();
+    for path in tree.files() {
+        let (placed, home) = placer.place(path, &mut findings);
+        if let (Some(part), Some(home)) = (&placed.part, home) {
+            homes.insert(part.clone(), home);
+        }
+        if let Some(part) = &placed.part {
+            parts
+                .entry(part.clone())
+                .or_default()
+                .extend(placed.components.iter().cloned());
+        }
+        if placed.class.is_none() {
+            unknown(model.unknown_unit, path, &mut findings);
+        }
+        files.insert(path.to_owned(), placed);
+    }
+    let selections = select(model, &components, &mut findings);
+    findings.sort();
+    findings.dedup();
+    Classification {
+        profiles,
+        components,
+        parts,
+        homes,
+        files,
+        selections,
+        findings,
+    }
+}
+
+/// Each library profile with why it is in effect. The base profile
+/// always is; the map turns one on by importing or applying it; any
+/// other is on when a file of the tree matches one of its kinds'
+/// markers.
+fn enable(
+    model: &Model,
+    catalog: &Catalog,
+    tree: &Tree,
+    findings: &mut Vec<Finding>,
+) -> BTreeMap<String, Vec<String>> {
+    let mut profiles = BTreeMap::new();
+    for profile in &catalog.profiles {
+        let mut why = Vec::new();
+        if profile == BASE_PROFILE {
+            why.push("base".to_owned());
+        }
+        if model.imported.contains(profile) {
+            why.push("import".to_owned());
+        }
+        if model
+            .applies
+            .iter()
+            .any(|(apply, _)| apply.profile.as_str() == profile)
+        {
+            why.push("apply".to_owned());
+        }
+        let first = catalog
+            .kinds
+            .values()
+            .filter(|kind| kind.profile.as_ref() == Some(profile))
+            .flat_map(|kind| {
+                let mut silent = Vec::new();
+                marker_files(kind, tree, &mut silent)
+            })
+            .min();
+        if let Some(file) = first {
+            why.push(format!("marker {file}"));
+        }
+        profiles.insert(profile.clone(), why);
+    }
+    for (apply, site) in &model.applies {
+        if !catalog.profiles.contains(apply.profile.as_str()) {
+            findings.push(Finding::new(
+                UNKNOWN_PROFILE,
+                format!(
+                    "apply names profile {}, which the profile library does not hold",
+                    apply.profile
+                ),
+                site.clone(),
+            ));
+        }
+    }
+    profiles
+}
+
+/// The directory of every file matching one of `kind`'s markers.
+fn marked(kind: &KindDecl, tree: &Tree, findings: &mut Vec<Finding>) -> BTreeSet<String> {
+    marker_files(kind, tree, findings)
+        .into_iter()
+        .map(|file| glob::parent(&file).to_owned())
+        .collect()
+}
+
+/// Every file of the tree matching one of `kind`'s markers: named as
+/// the marker names it, and holding its key when it names one.
+fn marker_files(kind: &KindDecl, tree: &Tree, findings: &mut Vec<Finding>) -> Vec<String> {
+    let mut found = Vec::new();
+    for marker in &kind.markers {
+        for path in tree.files() {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            if name == marker.file && holds_key(marker, tree, path, findings) {
+                found.push(path.to_owned());
+            }
+        }
+    }
+    found
+}
+
+/// Whether the marker file at `path` holds the key its marker names; a
+/// marker naming none holds by the file's presence.
+fn holds_key(marker: &Marker, tree: &Tree, path: &str, findings: &mut Vec<Finding>) -> bool {
+    if marker.toml.is_none() && marker.json.is_none() {
+        return true;
+    }
+    let unreadable = |findings: &mut Vec<Finding>, why: String| {
+        findings.push(Finding::new(
+            UNREADABLE_MARKER,
+            format!("marker {path} cannot be read for its key: {why}"),
+            Site::new(path.to_owned(), None),
+        ));
+        false
+    };
+    let text = match tree.text(path) {
+        Ok(text) => text,
+        Err(error) => return unreadable(findings, error.to_string()),
+    };
+    if let Some(key) = &marker.toml {
+        return match text.parse::<toml::Table>() {
+            Ok(table) => toml_has(&table, key),
+            Err(error) => unreadable(findings, error.message().to_owned()),
+        };
+    }
+    if let Some(pointer) = &marker.json {
+        return match serde_json::from_str::<serde_json::Value>(&text) {
+            Ok(value) => value.pointer(pointer).is_some(),
+            Err(error) => unreadable(findings, error.to_string()),
+        };
+    }
+    true
+}
+
+/// Whether a dotted key path names a value of `table`.
+fn toml_has(table: &toml::Table, key: &str) -> bool {
+    let mut segments = key.split('.');
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    let mut value = table.get(first);
+    for segment in segments {
+        value = value
+            .and_then(|value| value.as_table())
+            .and_then(|t| t.get(segment));
+    }
+    value.is_some()
+}
+
+fn unknown(severity: Severity, path: &str, findings: &mut Vec<Finding>) {
+    let level = match severity {
+        Severity::Error => Level::Error,
+        Severity::Warn => Level::Warning,
+        _ => return,
+    };
+    findings.push(
+        Finding::new(
+            UNKNOWN_UNIT,
+            format!("{path} is matched by no class; declare one, or exclude the path"),
+            Site::new(path.to_owned(), None),
+        )
+        .with_level(level),
+    );
+}
+
+/// Expand each distinct selector over the components; one that picks
+/// none is reported at every place it is written.
+fn select(
+    model: &Model,
+    components: &BTreeMap<String, Component>,
+    findings: &mut Vec<Finding>,
+) -> Vec<Selection> {
+    let mut selections: BTreeMap<(Form, &str), Selection> = BTreeMap::new();
+    for used in &model.selectors {
+        let selection = selections
+            .entry((used.form, used.pattern.as_str()))
+            .or_insert_with(|| Selection {
+                form: used.form,
+                pattern: used.pattern.clone(),
+                components: components
+                    .keys()
+                    .filter(|path| match used.form {
+                        Form::Glob => glob::unit(&used.pattern, path),
+                        Form::Under => {
+                            path.as_str() != "." && glob::at_or_below(path, &used.pattern)
+                        }
+                    })
+                    .cloned()
+                    .collect(),
+            });
+        if selection.components.is_empty() {
+            findings.push(Finding::new(
+                EMPTY_SELECTOR,
+                format!(
+                    "selector {} \"{}\" matches no component",
+                    selection.form(),
+                    used.pattern
+                ),
+                used.site.clone(),
+            ));
+        }
+    }
+    selections.into_values().collect()
+}
+
+/// The directories a class glob is read from. A repository's class
+/// reads `in-dir` from the root; a profile cannot know where its kinds
+/// sit, so its `in-dir` names a directory at any depth.
+fn anchors(path: &str, in_dir: Option<&str>, tier: Tier) -> Vec<String> {
+    let Some(in_dir) = in_dir else {
+        return vec![".".to_owned()];
+    };
+    if tier == Tier::Repository {
+        return vec![in_dir.to_owned()];
+    }
+    let mut found = Vec::new();
+    let mut dir = glob::parent(path);
+    while dir != "." {
+        if dir == in_dir || dir.ends_with(&format!("/{in_dir}")) {
+            found.push(dir.to_owned());
+        }
+        dir = glob::parent(dir);
+    }
+    found
+}
+
+/// Places single files once the tree's components and workspaces are
+/// known.
+struct Placer<'a> {
+    model: &'a Model,
+    catalog: &'a Catalog,
+    profiles: &'a BTreeMap<String, Vec<String>>,
+    components: &'a BTreeMap<String, Component>,
+    workspaces: &'a BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Placer<'_> {
+    fn place(&self, path: &str, findings: &mut Vec<Finding>) -> (Placement, Option<Home>) {
+        let class = self.class(path, findings);
+        let mut placed = Placement {
+            inputs: self.inputs(path),
+            ..Placement::default()
+        };
+        let name = path.rsplit('/').next().unwrap_or(path);
+        for (dir, kinds) in self.workspaces {
+            if glob::parent(path) != dir.as_str() {
+                continue;
+            }
+            for kind in kinds {
+                if self.catalog.kinds.get(kind).is_some_and(|decl| {
+                    decl.markers.iter().any(|marker| marker.file == name)
+                        || class
+                            .as_ref()
+                            .is_some_and(|class| decl.manifests.contains(class))
+                }) {
+                    placed.workspaces.insert((dir.clone(), kind.clone()));
+                }
+            }
+        }
+        let mut home = None;
+        if let Some(class) = &class
+            && let Some((part, within, at)) = self.part(path, class)
+        {
+            placed.part = Some(part);
+            placed.components = within;
+            home = Some(at);
+        }
+        if placed.part.is_none()
+            && let Some(component) = self.claimer(path, class.as_deref())
+        {
+            placed.components.insert(component);
+        }
+        placed.class = class;
+        (placed, home)
+    }
+
+    /// The class a file takes: of every class whose globs match it,
+    /// those no other match overrides, then the heaviest; several left
+    /// is ambiguous.
+    fn class(&self, path: &str, findings: &mut Vec<Finding>) -> Option<String> {
+        let matching: BTreeSet<&str> = self
+            .catalog
+            .classes
+            .iter()
+            .filter(|(_, class)| {
+                class.profile.as_ref().is_none_or(|profile| {
+                    self.profiles
+                        .get(profile)
+                        .is_some_and(|why| !why.is_empty())
+                })
+            })
+            .filter(|(_, class)| {
+                class.globs.iter().any(|(patterns, in_dir)| {
+                    anchors(path, in_dir.as_deref(), class.tier)
+                        .iter()
+                        .any(|anchor| {
+                            patterns
+                                .iter()
+                                .any(|pattern| glob::file(pattern, anchor, path))
+                        })
+                })
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        let overridden: BTreeSet<&str> = matching
+            .iter()
+            .flat_map(|name| self.overrides(name))
+            .collect();
+        let standing: Vec<&str> = matching
+            .iter()
+            .copied()
+            .filter(|name| !overridden.contains(name))
+            .collect();
+        let heaviest = standing
+            .iter()
+            .filter_map(|name| self.catalog.classes.get(*name).map(|class| class.tier))
+            .max()?;
+        let top: Vec<&str> = standing
+            .into_iter()
+            .filter(|name| {
+                self.catalog
+                    .classes
+                    .get(*name)
+                    .is_some_and(|class| class.tier == heaviest)
+            })
+            .collect();
+        if let [only] = top.as_slice() {
+            return Some((*only).to_owned());
+        }
+        findings.push(Finding::new(
+            AMBIGUOUS_CLASS,
+            format!(
+                "{path} matches classes {} equally; declare which overrides the other",
+                top.join(" and ")
+            ),
+            Site::new(path.to_owned(), None),
+        ));
+        None
+    }
+
+    /// Every class `name` overrides, directly or through the classes it
+    /// overrides.
+    fn overrides(&self, name: &str) -> Vec<&str> {
+        let mut found = Vec::new();
+        let mut next = self
+            .catalog
+            .classes
+            .get(name)
+            .and_then(|class| class.overrides.as_deref());
+        while let Some(overridden) = next {
+            if found.contains(&overridden) {
+                break;
+            }
+            found.push(overridden);
+            next = self
+                .catalog
+                .classes
+                .get(overridden)
+                .and_then(|class| class.overrides.as_deref());
+        }
+        found
+    }
+
+    /// The part a file of `class` belongs to, and every component that
+    /// contains the part: the nearest component of the kind the part's
+    /// kind sits within, any component at the part's own path whose kind
+    /// contains the class, and every component that includes it; with
+    /// the part's kind and the first of those components.
+    fn part(&self, path: &str, class: &str) -> Option<(String, BTreeSet<String>, Home)> {
+        let (name, kind, home) = self
+            .catalog
+            .kinds
+            .iter()
+            .filter(|(_, kind)| kind.role == Role::Part && kind.contains.contains(class))
+            .filter(|(_, kind)| self.on(kind))
+            .find_map(|(name, kind)| {
+                let within = kind.within.as_deref()?;
+                let home = self.nearest(path, |component| component.kinds.contains(within))?;
+                Some((name, kind, home))
+            })?;
+        let part = if kind.per_file {
+            path.to_owned()
+        } else {
+            glob::parent(path).to_owned()
+        };
+        let mut components = BTreeSet::from([home.clone()]);
+        if let Some(own) = self.components.get(&part)
+            && own.kinds.iter().any(|name| {
+                self.catalog
+                    .kinds
+                    .get(name)
+                    .is_some_and(|decl| decl.contains.contains(class))
+            })
+        {
+            components.insert(part.clone());
+        }
+        if let Some(including) = self.model.parts.get(&part) {
+            components.extend(including.iter().cloned());
+        }
+        let home = Home {
+            kind: name.clone(),
+            component: home,
+        };
+        Some((part, components, home))
+    }
+
+    /// The component a file outside every part belongs to: the nearest
+    /// whose kinds name its class or its marker; else the nearest that
+    /// is not also a workspace root, which claims every file below it.
+    fn claimer(&self, path: &str, class: Option<&str>) -> Option<String> {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let dir = glob::parent(path);
+        self.nearest(path, |component| {
+            component.kinds.iter().any(|kind| {
+                self.catalog.kinds.get(kind).is_some_and(|decl| {
+                    class.is_some_and(|class| {
+                        decl.contains.contains(class) || decl.manifests.contains(class)
+                    })
+                })
+            })
+        })
+        .or_else(|| {
+            self.components
+                .iter()
+                .filter(|(at, component)| {
+                    *at == dir
+                        && component.kinds.iter().any(|kind| {
+                            self.catalog.kinds.get(kind).is_some_and(|decl| {
+                                decl.markers.iter().any(|marker| marker.file == name)
+                            })
+                        })
+                })
+                .map(|(at, _)| at.clone())
+                .next()
+        })
+        .or_else(|| self.nearest(path, |component| !component.at_workspace))
+    }
+
+    /// The deepest component at or above the directory of `path` that
+    /// `accept` admits.
+    fn nearest(&self, path: &str, accept: impl Fn(&Component) -> bool) -> Option<String> {
+        let dir = glob::parent(path);
+        self.components
+            .iter()
+            .filter(|(at, component)| glob::at_or_below(dir, at) && accept(component))
+            .max_by_key(|(at, _)| glob::depth(at))
+            .map(|(at, _)| at.clone())
+    }
+
+    fn on(&self, kind: &KindDecl) -> bool {
+        kind.profile.as_ref().is_none_or(|profile| {
+            self.profiles
+                .get(profile)
+                .is_some_and(|why| !why.is_empty())
+        })
+    }
+
+    /// Every input whose globs or paths name the file.
+    fn inputs(&self, path: &str) -> BTreeSet<String> {
+        self.model
+            .inputs()
+            .filter(|input| {
+                input
+                    .paths
+                    .iter()
+                    .any(|root| glob::at_or_below(path, root.as_str()))
+                    || input.globs.iter().any(|glob| {
+                        let anchor = glob.in_dir.as_ref().map_or(".", |dir| dir.as_str());
+                        glob.patterns
+                            .iter()
+                            .any(|pattern| glob::file(pattern, anchor, path))
+                    })
+            })
+            .map(|input| input.name.as_str().to_owned())
+            .collect()
+    }
+}

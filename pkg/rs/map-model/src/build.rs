@@ -1,0 +1,305 @@
+//! Building the model from a linked reading of `map/`. Components are
+//! the paths the map names as components; selectors such as `pkg/rs/*`
+//! stay as written here and expand when the model meets the file tree.
+
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+
+use map_proc::types::{Kind, Selector, Severity, Unit};
+use map_proc::{Item, Location, Origin, Reading, TypedItem};
+
+use crate::catalog::library_profile;
+use crate::{Declared, Finding, Form, Model, SelectorUse, Site};
+
+/// A workspace override repeats the path and kind of an earlier one.
+const REPEATED_WORKSPACE: &str = "RELMAP-MAP001";
+
+/// A unit override repeats the path or selector of an earlier one.
+const REPEATED_UNIT: &str = "RELMAP-MAP002";
+
+/// A unit selector names parts to include, which no single component
+/// could contain.
+const SELECTOR_INCLUDES: &str = "RELMAP-MAP003";
+
+/// Build the model of a linked reading, or every rejection it holds,
+/// ordered by site.
+pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
+    let mut model = Model {
+        workspaces: BTreeMap::new(),
+        units: BTreeMap::new(),
+        components: BTreeSet::new(),
+        parts: BTreeMap::new(),
+        lines: BTreeMap::new(),
+        inputs: BTreeMap::new(),
+        edges: Vec::new(),
+        suppressions: Vec::new(),
+        artifacts: Vec::new(),
+        vias: Vec::new(),
+        imported: BTreeSet::new(),
+        applies: Vec::new(),
+        excludes: Vec::new(),
+        untracked: Vec::new(),
+        selectors: Vec::new(),
+        unknown_unit: Severity::Error,
+    };
+    let mut workspace_sites: BTreeMap<(String, String), Site> = BTreeMap::new();
+    let mut unit_sites: BTreeMap<String, Site> = BTreeMap::new();
+    let mut findings = Vec::new();
+    for item in reading.items() {
+        if let TypedItem::Import(request) = item {
+            model.imported.extend(
+                request
+                    .targets
+                    .iter()
+                    .filter_map(|target| library_profile(target))
+                    .map(str::to_owned),
+            );
+            continue;
+        }
+        let (value, site) = match item {
+            TypedItem::Record {
+                value,
+                site,
+                origin,
+                ..
+            }
+            | TypedItem::Declaration {
+                value,
+                site,
+                origin,
+                ..
+            } => (value, site_of(origin, *site)),
+            _ => continue,
+        };
+        match value {
+            Item::WorkspaceRecord(workspace) => {
+                let key = (
+                    workspace.path.as_str().to_owned(),
+                    workspace.kind.written().to_owned(),
+                );
+                match workspace_sites.entry(key) {
+                    Entry::Occupied(earlier) => findings.push(
+                        Finding::new(
+                            REPEATED_WORKSPACE,
+                            format!(
+                                "workspace \"{}\" kind={} is overridden more than once; merge the overrides into one node",
+                                earlier.key().0,
+                                earlier.key().1
+                            ),
+                            site,
+                        )
+                        .with_earlier(earlier.get().clone()),
+                    ),
+                    Entry::Vacant(slot) => {
+                        model
+                            .workspaces
+                            .insert(slot.key().clone(), (workspace.clone(), site.clone()));
+                        slot.insert(site.clone());
+                    }
+                }
+            }
+            Item::Unit(unit) => {
+                if is_selector(&unit.path) {
+                    model.selectors.push(SelectorUse {
+                        form: Form::Glob,
+                        pattern: unit.path.clone(),
+                        site: site.clone(),
+                    });
+                }
+                if is_selector(&unit.path) && !unit.includes.is_empty() {
+                    findings.push(Finding::new(
+                        SELECTOR_INCLUDES,
+                        format!(
+                            "unit \"{}\" is a selector and cannot include parts; declare includes on one component path",
+                            unit.path
+                        ),
+                        site.clone(),
+                    ));
+                }
+                match unit_sites.entry(unit.path.clone()) {
+                    Entry::Occupied(earlier) => findings.push(
+                        Finding::new(
+                            REPEATED_UNIT,
+                            format!(
+                                "unit \"{}\" is overridden more than once; merge the overrides into one node",
+                                unit.path
+                            ),
+                            site,
+                        )
+                        .with_earlier(earlier.get().clone()),
+                    ),
+                    Entry::Vacant(slot) => {
+                        slot.insert(site.clone());
+                        model
+                            .units
+                            .insert(unit.path.clone(), (unit.clone(), site));
+                    }
+                }
+            }
+            Item::Artifact(artifact) => {
+                model.components.extend(artifact.component.iter().cloned());
+                model.artifacts.push(Declared::new(artifact.clone(), site));
+            }
+            Item::Edge(edge) => model.edges.push(Declared::new(edge.clone(), site)),
+            Item::Suppress(suppress) => {
+                model
+                    .suppressions
+                    .push(Declared::new(suppress.clone(), site));
+            }
+            Item::Line(line) => {
+                model.selectors.extend(
+                    line.components
+                        .iter()
+                        .filter(|path| is_selector(path))
+                        .map(|path| SelectorUse {
+                            form: Form::Glob,
+                            pattern: path.clone(),
+                            site: site.clone(),
+                        }),
+                );
+                model.components.extend(
+                    line.components
+                        .iter()
+                        .filter(|path| !is_selector(path))
+                        .cloned(),
+                );
+                model.lines.insert(
+                    line.name.as_str().to_owned(),
+                    Declared::new(line.clone(), site),
+                );
+            }
+            Item::Input(input) => {
+                model.inputs.insert(
+                    input.name.as_str().to_owned(),
+                    Declared::new(input.clone(), site),
+                );
+            }
+            Item::Rule(rule) => {
+                let mut under = Vec::new();
+                for selector in [Some(&rule.from), rule.forbid.as_ref(), rule.allow.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    unders(selector, &mut under);
+                }
+                model.vias.extend(
+                    rule.via
+                        .iter()
+                        .map(|via| Declared::new(via.clone(), site.clone())),
+                );
+                model
+                    .selectors
+                    .extend(under.into_iter().map(|pattern| SelectorUse {
+                        form: Form::Under,
+                        pattern,
+                        site: site.clone(),
+                    }));
+            }
+            Item::Apply(apply) => model.applies.push((apply.clone(), site)),
+            Item::Exclude(exclude) => model.excludes.push(exclude.clone()),
+            Item::Untracked(untracked) => model.untracked.push(untracked.clone()),
+            Item::Policy(policy) => {
+                if let Some(severity) = policy.unknown_unit {
+                    model.unknown_unit = severity;
+                }
+            }
+            _ => {}
+        }
+    }
+    if !findings.is_empty() {
+        findings.sort();
+        return Err(findings);
+    }
+    for (workspace, site) in model.workspaces.values() {
+        if let Some(scope) = &workspace.default_scope {
+            model
+                .selectors
+                .extend(scope.members.iter().map(|pattern| SelectorUse {
+                    form: Form::Glob,
+                    pattern: pattern.clone(),
+                    site: site.clone(),
+                }));
+        }
+    }
+    model.selectors.sort();
+    model.components.extend(
+        model
+            .units
+            .values()
+            .map(|(unit, _)| unit)
+            .filter(|unit| {
+                !is_selector(&unit.path) && (unit.component.is_some() || !unit.includes.is_empty())
+            })
+            .map(|unit| unit.path.clone()),
+    );
+    for (unit, _) in model.units.values() {
+        let nested = nested(reading, unit);
+        for part in &unit.includes {
+            let within = model.parts.entry(part.as_str().to_owned()).or_default();
+            within.insert(unit.path.clone());
+            if nested && let Some(module) = enclosing(&model.components, part.as_str(), &unit.path)
+            {
+                within.insert(module.to_owned());
+            }
+        }
+    }
+    Ok(model)
+}
+
+/// Every `under` path a selector names, its `any` branches included.
+fn unders(selector: &Selector, found: &mut Vec<String>) {
+    found.extend(selector.under.iter().cloned());
+    for branch in &selector.any {
+        unders(branch, found);
+    }
+}
+
+/// Whether `unit` declares a component kind that sits within another
+/// kind, such as a Go main package within its module. The parts such a
+/// component includes stay parts of the component enclosing them.
+fn nested(reading: &Reading<Item>, unit: &Unit) -> bool {
+    unit.component.as_ref().is_some_and(|component| {
+        reading
+            .resolve::<Kind>(&component.kind)
+            .is_ok_and(|kind| kind.within.is_some())
+    })
+}
+
+/// The deepest component other than `except` whose path encloses `path`;
+/// `.` is the repository root and encloses every path.
+fn enclosing<'a>(components: &'a BTreeSet<String>, path: &str, except: &str) -> Option<&'a str> {
+    components
+        .iter()
+        .map(String::as_str)
+        .filter(|candidate| *candidate != except && encloses(candidate, path))
+        .max_by_key(|candidate| depth(candidate))
+}
+
+fn encloses(ancestor: &str, path: &str) -> bool {
+    ancestor == "."
+        || path == ancestor
+        || path
+            .strip_prefix(ancestor)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The number of path segments; the root `.` has none.
+fn depth(path: &str) -> usize {
+    if path == "." {
+        0
+    } else {
+        path.split('/').count()
+    }
+}
+
+/// Whether a unit key is a selector over paths rather than one path.
+fn is_selector(path: &str) -> bool {
+    path.contains('*')
+}
+
+fn site_of(origin: &Origin, site: Option<Location>) -> Site {
+    Site::new(
+        origin.path.clone(),
+        site.map(|at| (at.span.start.line, at.span.start.column)),
+    )
+}
