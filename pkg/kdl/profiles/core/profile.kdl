@@ -26,4 +26,25 @@ profile core layer=core {
         tags config
         glob "*.yaml" "*.yml"
     }
+    // KDL documents, relmap's own map and changelog among them.
+    class kdl-config {
+        tags config
+        glob "*.kdl"
+    }
+    class markdown {
+        tags docs source
+        glob "*.md"
+    }
+    class csv-data {
+        tags source
+        glob "*.csv"
+    }
+    class sql-source {
+        tags code source
+        glob "*.sql"
+    }
+    class patch {
+        tags source
+        glob "*.patch"
+    }
 }
