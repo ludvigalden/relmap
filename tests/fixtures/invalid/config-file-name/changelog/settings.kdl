@@ -1,0 +1,4 @@
+// Changelog configuration under a file name other than config.kdl.
+changelog {
+    same-commit-code warn
+}

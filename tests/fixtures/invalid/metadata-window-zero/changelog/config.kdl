@@ -1,0 +1,18 @@
+// The metadata window must hold at least one stable version.
+changelog {
+    import "$relmap/profiles/core/changelog.kdl"
+
+    category dependencies label="Dependencies" bump=patch
+
+    channel rc prerelease="rc" branch="main"
+    channel beta prerelease="beta" branch="beta"
+    channel preview prerelease="pre.{branch-slug}" branch="feature/*" ephemeral=#true
+
+    exempt revert subject="Revert \""
+    locks granularity=month
+    same-commit-code error
+
+    metadata {
+        window 0
+    }
+}

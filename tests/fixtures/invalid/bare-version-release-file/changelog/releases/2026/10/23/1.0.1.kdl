@@ -1,0 +1,5 @@
+// A release file named by its bare version: the line prefix is missing.
+release notify version="1.0.1" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

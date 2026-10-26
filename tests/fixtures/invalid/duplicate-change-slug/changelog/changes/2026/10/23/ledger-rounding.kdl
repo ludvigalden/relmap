@@ -1,0 +1,8 @@
+// A second change declared with a slug already used on another date.
+// Slugs identify changes across the whole changelog.
+change ledger-rounding {
+    summary "Round ledger subtotals half-even"
+    category fixed
+    touches "pkg/rs/ledger/src/round.rs"
+    commit "c0ffee0000000000000000000000000000000031"
+}

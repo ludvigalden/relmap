@@ -1,0 +1,302 @@
+# Fixture cases for tests/tools/relmap-fixtures. Each case runs in its
+# own scratch copy of the fixture, with its overlay (if any) copied over
+# it; the committed tree is only read.
+#
+# A `case NAME` line opens a case; the indented lines after it set its
+# fields. Blank lines and lines starting with `#` are ignored.
+#
+#   kind relmap|kdlith|history
+#   fixture DIR        a directory under tests/fixtures
+#   overlay NAME       optional: <fixture>/scenarios/NAME, copied over the
+#                      fixture without its expected/ directory
+#   layer DIR          optional: a directory under tests/fixtures copied
+#                      over the fixture after the overlay; it holds only
+#                      the files a control adds or replaces
+#   run ARG...         whitespace-separated arguments (relmap, kdlith)
+#   exit CODE          the expected exit status
+#   stdout TEXT        stdout contains TEXT
+#   stderr TEXT        stderr contains TEXT
+#   errors [CODE...]   the error[CODE] lines of stderr name exactly these
+#                      codes, as a multiset; warnings and notes are not
+#                      counted, and no codes means no error line
+#   absent FILE NODE   FILE in the composed tree opens no NODE node
+#
+# A case needs at least one expectation. A history case takes no run
+# line; it materialises fixtures/history.tsv as a git repository and
+# checks commits, parents, committer dates, subjects, changed paths,
+# merge trees and the committer dates rewrite records carry.
+#
+# Expected document counts are the number of .kdl files under the
+# family directory of the composed tree.
+
+case tern-vet-map
+    kind relmap
+    fixture tern
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7
+
+case tern-vet-changelog
+    kind relmap
+    fixture tern
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+
+# The feature branch tip before the forge squashed it: the preview
+# release and its two changes with their original branch hashes.
+case feature-ledger-v2-vet-changelog
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+
+# HEAD before any release was sealed.
+case no-release-vet-changelog
+    kind relmap
+    fixture tern
+    overlay no-release
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+
+# Layered configuration: the repository's changelog config imports the
+# core profile, the resolution lists both layers in order, and the
+# metadata window comes from core, because the repository layer declares
+# no metadata node.
+case changelog-config-layers
+    kind kdlith
+    fixture tern
+    run read data --sources sources.kdl --schema ../../../pkg/kdl/schemas/changelog/root.kdl changelog/config.kdl changelog
+    exit 0
+    stdout "layers":["repo","core"]
+    stdout {"key":"metadata","value":{"kind":"map","value":[{"key":"window","value":{"kind":"number","value":"5"}}]}}
+    absent changelog/config.kdl metadata
+
+case tern-history
+    kind history
+    fixture tern
+    exit 0
+
+# Controls. Each layer under invalid/ breaks one rule of the changelog
+# schema or of relmap's own path checks, and the run must fail for that
+# reason alone: the exact set of error codes is asserted, together with a
+# fragment of the message that names the offending value or path.
+
+# A release file named by its bare version, with no line prefix.
+case invalid-bare-version-release-file
+    kind relmap
+    fixture tern
+    layer invalid/bare-version-release-file
+    run vet changelog
+    exit 1
+    errors KDLITH-BND003
+    stderr slug expects FileStem, found string "1.0.1"
+
+# The same, inside a directory named after the line.
+case invalid-bare-version-under-line-dir
+    kind relmap
+    fixture tern
+    layer invalid/bare-version-under-line-dir
+    run vet changelog
+    exit 1
+    errors KDLITH-BND003
+    stderr slug expects FileStem, found string "1.0.1"
+
+# The old directory form <line>/<version>/release.kdl. The schema binds
+# it, because the file stem is `release`, so kdlith alone accepts it;
+# relmap rejects the path.
+case bare-version-release-dir-binds-in-kdlith
+    kind kdlith
+    fixture tern
+    layer invalid/bare-version-release-dir
+    run vet data --sources sources.kdl --schema ../../../pkg/kdl/schemas/changelog/root.kdl changelog/releases/2026/10/23/notify/1.0.1/release.kdl
+    exit 0
+    errors
+
+case invalid-bare-version-release-dir
+    kind relmap
+    fixture tern
+    layer invalid/bare-version-release-dir
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH001
+    stderr --> changelog/releases/2026/10/23/notify/1.0.1/release.kdl
+
+# Changelog configuration lives only at changelog/config.kdl.
+case invalid-config-file-name
+    kind relmap
+    fixture tern
+    layer invalid/config-file-name
+    run vet changelog
+    exit 1
+    errors KDLITH-BND002 KDLITH-SCH011
+    stderr --> changelog/settings.kdl:2:1
+
+case invalid-config-file-location
+    kind relmap
+    fixture tern
+    layer invalid/config-file-location
+    run vet changelog
+    exit 1
+    errors KDLITH-BND002 KDLITH-SCH011
+    stderr --> changelog/extra/config.kdl:2:1
+
+# One line and version released on two dates. Uniqueness is a property
+# of the whole changelog, so naming only the new file still fails.
+case invalid-duplicate-release
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-release
+    run vet changelog
+    exit 1
+    errors KDLITH-REF002
+    stderr releases notify.1.0.0 declared more than once
+
+case invalid-duplicate-release-one-file-named
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-release
+    run vet changelog changelog/releases/2026/10/23/notify-1.0.0.kdl
+    exit 1
+    errors KDLITH-REF002
+    stderr releases notify.1.0.0 declared more than once
+
+case invalid-duplicate-release-other-file-named
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-release
+    run vet changelog changelog/releases/2026/10/05/notify-1.0.0.kdl
+    exit 1
+    errors KDLITH-REF002
+    stderr releases notify.1.0.0 declared more than once
+
+# One change slug declared on two dates; the same whole-set rule.
+case invalid-duplicate-change-slug
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-change-slug
+    run vet changelog
+    exit 1
+    errors KDLITH-REF002
+    stderr changes ledger-rounding declared more than once
+
+case invalid-duplicate-change-slug-one-file-named
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-change-slug
+    run vet changelog changelog/changes/2026/10/23/ledger-rounding.kdl
+    exit 1
+    errors KDLITH-REF002
+    stderr changes ledger-rounding declared more than once
+
+case invalid-duplicate-change-slug-other-file-named
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-change-slug
+    run vet changelog changelog/changes/2026/10/13/ledger-rounding.kdl
+    exit 1
+    errors KDLITH-REF002
+    stderr changes ledger-rounding declared more than once
+
+case invalid-rewrite-replace-without-date
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-replace-without-date
+    run vet changelog
+    exit 1
+    errors KDLITH-BND004
+    stderr replace is missing required committed
+
+case invalid-change-slug-differs-from-stem
+    kind relmap
+    fixture tern
+    layer invalid/change-slug-differs-from-stem
+    run vet changelog
+    exit 1
+    errors KDLITH-CTX002
+    stderr change.slug is string "notify-timezone" but context slug holds string "digest-timezone"
+
+case invalid-manual-rewrite-with-fallback
+    kind relmap
+    fixture tern
+    layer invalid/manual-rewrite-with-fallback
+    run vet changelog
+    exit 1
+    errors KDLITH-BND002
+    stderr fallback under rewrite occurs 1 times; expected at most 0
+
+# A commit hash of digits only must be quoted; the quoted twin passes.
+case invalid-unquoted-numeric-hash
+    kind relmap
+    fixture tern
+    layer invalid/unquoted-numeric-hash
+    run vet changelog
+    exit 1
+    errors KDLITH-BND003
+    stderr change.commits expects Hash, found number
+
+case quoted-numeric-hash
+    kind relmap
+    fixture tern
+    layer valid/quoted-numeric-hash
+    run vet changelog
+    exit 0
+    errors
+    stdout ok: vet changelog documents=36
+
+case invalid-release-includes-undeclared-change
+    kind relmap
+    fixture tern
+    layer invalid/release-includes-undeclared-change
+    run vet changelog
+    exit 1
+    errors KDLITH-REF001
+    stderr reference digest-timezone in changes does not resolve
+
+case invalid-release-under-changes
+    kind relmap
+    fixture tern
+    layer invalid/release-under-changes
+    run vet changelog
+    exit 1
+    errors KDLITH-BND001
+    stderr unknown node release under the document root
+
+case invalid-release-version-not-semver
+    kind relmap
+    fixture tern
+    layer invalid/release-version-not-semver
+    run vet changelog
+    exit 1
+    errors KDLITH-BND003
+    stderr release.version expects SemVer, found string "1.1"
+
+case invalid-duplicate-category
+    kind relmap
+    fixture tern
+    layer invalid/duplicate-category
+    run vet changelog
+    exit 1
+    errors KDLITH-BND006
+    stderr key dependencies of changelog.categories given more than once
+
+case invalid-metadata-window-zero
+    kind relmap
+    fixture tern
+    layer invalid/metadata-window-zero
+    run vet changelog
+    exit 1
+    errors KDLITH-BND012
+    stderr window holds 0, outside the bound
+
+case invalid-fallback-without-changes
+    kind relmap
+    fixture tern
+    layer invalid/fallback-without-changes
+    run vet changelog
+    exit 1
+    errors KDLITH-BND002
+    stderr changes under fallback occurs 0 times; expected at least 1

@@ -1,0 +1,4 @@
+// Changelog configuration below changelog/ instead of at its top.
+changelog {
+    same-commit-code warn
+}

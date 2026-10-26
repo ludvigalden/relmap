@@ -1,0 +1,6 @@
+// notify 1.0.0 released a second time, on a later date. A line and
+// version identify one release, whatever its date.
+release notify version="1.0.0" channel=stable {
+    summary "Daily digest emails, again"
+    paragraph "The same version declared on another day."
+}

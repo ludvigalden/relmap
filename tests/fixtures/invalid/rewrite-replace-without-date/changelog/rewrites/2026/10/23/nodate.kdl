@@ -1,0 +1,5 @@
+// A replace pair without the committer date of the replaced commit.
+rewrite nodate mode=hook {
+    reason "commit amended before the changelog commit"
+    replace from="c0ffee0000000000000000000000000000000021" to="c0ffee0000000000000000000000000000000022"
+}

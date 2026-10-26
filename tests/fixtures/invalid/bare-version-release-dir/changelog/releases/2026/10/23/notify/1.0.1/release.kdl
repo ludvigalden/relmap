@@ -1,0 +1,7 @@
+// The old directory form: a line directory holding a directory named by
+// the bare version. The schema binds it, because the file stem is
+// `release`; relmap rejects the path itself.
+release notify version="1.0.1" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

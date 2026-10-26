@@ -1,0 +1,6 @@
+// A release file named by its bare version inside a directory named
+// after the line.
+release notify version="1.0.1" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

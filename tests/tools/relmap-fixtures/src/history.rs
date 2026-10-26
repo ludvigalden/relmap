@@ -1,0 +1,615 @@
+//! Materialise `fixtures/history.tsv` as a git repository and check it.
+//! Synthetic hashes cannot be object names: each commit carries its
+//! fixture hash in a trailer, and the run writes `history-map.tsv`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::civil;
+
+const TRAILER: &str = "Fixture-Commit";
+
+struct Row {
+    hash: String,
+    parents: Vec<String>,
+    epoch: i64,
+    offset: String,
+    branch: String,
+    subject: String,
+    paths: Vec<String>,
+}
+
+pub(crate) struct Report {
+    pub(crate) detail: Vec<String>,
+    pub(crate) problems: Vec<String>,
+}
+
+/// Materialise the history of the fixture at `fixture` under `case_dir`
+/// and check it.
+pub(crate) fn check(git: &Path, fixture: &Path, case_dir: &Path) -> Result<Report, String> {
+    let file = fixture.join("fixtures").join("history.tsv");
+    let text = std::fs::read_to_string(&file)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let rows = parse(&text).map_err(|error| format!("{}: {error}", file.display()))?;
+    let git = Git::new(git, case_dir)?;
+    let map = materialise(&git, fixture, &rows)?;
+    write_map(case_dir, &rows, &map)?;
+    let mut report = Report {
+        detail: Vec::new(),
+        problems: Vec::new(),
+    };
+    compare_log(&git, &rows, &map, &mut report)?;
+    compare_paths(&git, &rows, &map, &mut report)?;
+    check_merges(&git, &rows, &map, &mut report)?;
+    check_rewrite_dates(&git, fixture, &map, &mut report)?;
+    Ok(report)
+}
+
+fn parse(text: &str) -> Result<Vec<Row>, String> {
+    let mut rows: Vec<Row> = Vec::new();
+    let mut header = false;
+    for (index, line) in text.lines().enumerate() {
+        let at = index + 1;
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if !header {
+            let want = [
+                "hash",
+                "parents",
+                "committer_epoch",
+                "committer_offset",
+                "branch",
+                "subject",
+                "paths",
+            ];
+            if fields != want {
+                return Err(format!("line {at}: the header is not {}", want.join(" ")));
+            }
+            header = true;
+            continue;
+        }
+        let [hash, parents, epoch, offset, branch, subject, paths] = fields[..] else {
+            return Err(format!(
+                "line {at}: expected 7 tab-separated fields, found {}",
+                fields.len()
+            ));
+        };
+        if hash.len() != 40 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(format!("line {at}: {hash} is not a 40-hex hash"));
+        }
+        let parents: Vec<String> = if parents == "-" {
+            Vec::new()
+        } else {
+            parents.split(' ').map(str::to_owned).collect()
+        };
+        for parent in &parents {
+            if !rows.iter().any(|row| &row.hash == parent) {
+                return Err(format!("line {at}: parent {parent} is not an earlier row"));
+            }
+        }
+        if rows.iter().any(|row| row.hash == hash) {
+            return Err(format!("line {at}: {hash} appears twice"));
+        }
+        let epoch = epoch
+            .parse()
+            .map_err(|_| format!("line {at}: epoch {epoch} is not an integer"))?;
+        let valid_offset = offset.len() == 5
+            && offset.starts_with(['+', '-'])
+            && offset[1..].bytes().all(|byte| byte.is_ascii_digit());
+        if !valid_offset {
+            return Err(format!("line {at}: offset {offset} is not ±HHMM"));
+        }
+        let paths: Vec<String> = paths.split(';').map(str::to_owned).collect();
+        if paths
+            .iter()
+            .any(|path| path.is_empty() || path.starts_with('/') || path.contains(".."))
+        {
+            return Err(format!("line {at}: a path is empty, absolute, or steps up"));
+        }
+        rows.push(Row {
+            hash: hash.to_owned(),
+            parents,
+            epoch,
+            offset: offset.to_owned(),
+            branch: branch.to_owned(),
+            subject: subject.to_owned(),
+            paths,
+        });
+    }
+    if rows.is_empty() {
+        return Err("no commit rows".to_owned());
+    }
+    Ok(rows)
+}
+
+/// A git runner with a fenced environment: no system or global config,
+/// a scratch HOME, and a fixed identity.
+struct Git {
+    binary: PathBuf,
+    repo: PathBuf,
+    home: PathBuf,
+    index: PathBuf,
+}
+
+impl Git {
+    fn new(binary: &Path, case_dir: &Path) -> Result<Self, String> {
+        let git = Self {
+            binary: binary.to_path_buf(),
+            repo: case_dir.join("history"),
+            home: case_dir.join("home"),
+            index: case_dir.join("history-index"),
+        };
+        for dir in [&git.repo, &git.home] {
+            std::fs::create_dir_all(dir)
+                .map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+        }
+        git.run(
+            &[
+                "init",
+                "--quiet",
+                "--object-format=sha1",
+                "--initial-branch=main",
+            ],
+            &[],
+            None,
+        )?;
+        Ok(git)
+    }
+
+    fn run(
+        &self,
+        args: &[&str],
+        env: &[(&str, &str)],
+        input: Option<&[u8]>,
+    ) -> Result<String, String> {
+        let mut command = Command::new(&self.binary);
+        command
+            .arg("-C")
+            .arg(&self.repo)
+            .args(args)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("HOME", &self.home)
+            .env("LC_ALL", "C")
+            .env("TZ", "UTC")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_INDEX_FILE", &self.index)
+            .envs(env.iter().copied())
+            .stdin(if input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let shown = format!("git {}", args.join(" "));
+        let mut child = command
+            .spawn()
+            .map_err(|error| format!("cannot run {shown}: {error}"))?;
+        if let (Some(bytes), Some(mut stdin)) = (input, child.stdin.take()) {
+            stdin
+                .write_all(bytes)
+                .map_err(|error| format!("cannot feed {shown}: {error}"))?;
+        }
+        let output = child
+            .wait_with_output()
+            .map_err(|error| format!("cannot wait for {shown}: {error}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "{shown} exited {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim_end()
+            ));
+        }
+        String::from_utf8(output.stdout).map_err(|_| format!("{shown} printed non-UTF-8"))
+    }
+
+    fn blob(&self, bytes: &[u8]) -> Result<String, String> {
+        Ok(self
+            .run(&["hash-object", "-w", "--stdin"], &[], Some(bytes))?
+            .trim()
+            .to_owned())
+    }
+
+    /// The blob of `path` in `commit`, if it has one.
+    fn blob_at(&self, commit: &str, path: &str) -> Result<Option<String>, String> {
+        let listing = self.run(&["ls-tree", "-z", commit, "--", path], &[], None)?;
+        Ok(listing
+            .split('\0')
+            .find_map(|entry| entry.split_once('\t').filter(|(_, name)| *name == path))
+            .and_then(|(meta, _)| meta.split(' ').nth(2).map(str::to_owned)))
+    }
+}
+
+/// Commit every row with a real tree. A named path gets the fixture's
+/// bytes when this row is its last writer, else a stub naming the path
+/// and commit; a merge takes each path from the side that changed it.
+fn materialise(
+    git: &Git,
+    fixture: &Path,
+    rows: &[Row],
+) -> Result<BTreeMap<String, String>, String> {
+    let mut last_writer: BTreeMap<&str, &str> = BTreeMap::new();
+    for row in rows.iter().filter(|row| row.parents.len() < 2) {
+        for path in &row.paths {
+            last_writer.insert(path, &row.hash);
+        }
+    }
+    let mut map: BTreeMap<String, String> = BTreeMap::new();
+    for row in rows {
+        let parents: Vec<&str> = row
+            .parents
+            .iter()
+            .map(|parent| map[parent].as_str())
+            .collect();
+        match parents.first() {
+            Some(first) => git.run(&["read-tree", first], &[], None)?,
+            None => git.run(&["read-tree", "--empty"], &[], None)?,
+        };
+        let mut index_info = String::new();
+        for path in &row.paths {
+            let blob = if parents.len() > 1 {
+                merged_blob(git, &parents, path, row)?
+            } else {
+                let own = fixture.join(path);
+                let bytes = if last_writer.get(path.as_str()) == Some(&row.hash.as_str())
+                    && own.is_file()
+                {
+                    std::fs::read(&own)
+                        .map_err(|error| format!("cannot read {}: {error}", own.display()))?
+                } else {
+                    format!("{path}\nwritten by {}\n", row.hash).into_bytes()
+                };
+                git.blob(&bytes)?
+            };
+            index_info.push_str(&format!("100644 {blob}\t{path}\n"));
+        }
+        git.run(
+            &["update-index", "--add", "--index-info"],
+            &[],
+            Some(index_info.as_bytes()),
+        )?;
+        let tree = git.run(&["write-tree"], &[], None)?.trim().to_owned();
+        let date = format!("{} {}", row.epoch, row.offset);
+        let message = format!("{}\n\n{TRAILER}: {}\n", row.subject, row.hash);
+        let mut args = vec!["commit-tree", tree.as_str()];
+        for parent in &parents {
+            args.extend(["-p", parent]);
+        }
+        let env = [
+            ("GIT_AUTHOR_NAME", "tern fixture"),
+            ("GIT_AUTHOR_EMAIL", "fixture@tern.invalid"),
+            ("GIT_COMMITTER_NAME", "tern fixture"),
+            ("GIT_COMMITTER_EMAIL", "fixture@tern.invalid"),
+            ("GIT_AUTHOR_DATE", date.as_str()),
+            ("GIT_COMMITTER_DATE", date.as_str()),
+        ];
+        args.extend(["-F", "-"]);
+        let real = git
+            .run(&args, &env, Some(message.as_bytes()))?
+            .trim()
+            .to_owned();
+        git.run(
+            &["update-ref", &format!("refs/fixture/{}", row.hash), &real],
+            &[],
+            None,
+        )?;
+        map.insert(row.hash.clone(), real);
+    }
+    let mut tips: BTreeMap<&str, &str> = BTreeMap::new();
+    for row in rows {
+        tips.insert(&row.branch, &row.hash);
+    }
+    for (branch, hash) in tips {
+        git.run(
+            &["update-ref", &format!("refs/heads/{branch}"), &map[hash]],
+            &[],
+            None,
+        )?;
+    }
+    Ok(map)
+}
+
+/// A merge's named path comes from the parent whose blob differs from
+/// the first parent's: the side that brought the change in.
+fn merged_blob(git: &Git, parents: &[&str], path: &str, row: &Row) -> Result<String, String> {
+    let first = git.blob_at(parents[0], path)?;
+    for parent in &parents[1..] {
+        let other = git.blob_at(parent, path)?;
+        if let Some(blob) = other.filter(|blob| Some(blob) != first.as_ref()) {
+            return Ok(blob);
+        }
+    }
+    Err(format!(
+        "merge {} names {path}, which no parent other than the first changed",
+        row.hash
+    ))
+}
+
+fn write_map(case_dir: &Path, rows: &[Row], map: &BTreeMap<String, String>) -> Result<(), String> {
+    let mut table = String::from("fixture\tcommit\n");
+    for row in rows {
+        table.push_str(&format!("{}\t{}\n", row.hash, map[&row.hash]));
+    }
+    let path = case_dir.join("history-map.tsv");
+    std::fs::write(&path, table)
+        .map_err(|error| format!("cannot write {}: {error}", path.display()))
+}
+
+/// `git log` over every ref, mapped back through the trailer, must list
+/// the file's rows exactly: hash, parents, committer time and offset,
+/// subject.
+fn compare_log(
+    git: &Git,
+    rows: &[Row],
+    map: &BTreeMap<String, String>,
+    report: &mut Report,
+) -> Result<(), String> {
+    let format = format!(
+        "--format=%H%x09%P%x09%ct%x09%cI%x09%s%x09%(trailers:key={TRAILER},valueonly,separator=%x2C)"
+    );
+    let log = git.run(
+        &["log", "--all", "--topo-order", "--reverse", &format],
+        &[],
+        None,
+    )?;
+    let back: BTreeMap<&str, &str> = map
+        .iter()
+        .map(|(fixture, real)| (real.as_str(), fixture.as_str()))
+        .collect();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for line in log.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [real, parents, epoch, iso, subject, trailer] = fields[..] else {
+            report
+                .problems
+                .push(format!("unexpected git log line {line:?}"));
+            continue;
+        };
+        let Some(row) = rows.iter().find(|row| row.hash == trailer) else {
+            report
+                .problems
+                .push(format!("commit {real} names no fixture row ({trailer:?})"));
+            continue;
+        };
+        seen.insert(row.hash.clone());
+        if back.get(real) != Some(&row.hash.as_str()) {
+            report
+                .problems
+                .push(format!("{}: mapped to {real}, not in the table", row.hash));
+        }
+        let parents: Vec<&str> = parents
+            .split(' ')
+            .filter(|parent| !parent.is_empty())
+            .map(|parent| back.get(parent).copied().unwrap_or(parent))
+            .collect();
+        if parents != row.parents.iter().map(String::as_str).collect::<Vec<_>>() {
+            report.problems.push(format!(
+                "{}: parents {parents:?}, expected {:?}",
+                row.hash, row.parents
+            ));
+        }
+        if epoch != row.epoch.to_string() {
+            report.problems.push(format!(
+                "{}: committer time {epoch}, expected {}",
+                row.hash, row.epoch
+            ));
+        }
+        let want_offset = format!("{}:{}", &row.offset[..3], &row.offset[3..]);
+        if !iso.ends_with(&want_offset) {
+            report.problems.push(format!(
+                "{}: committer date {iso}, expected offset {}",
+                row.hash, row.offset
+            ));
+        }
+        if subject != row.subject {
+            report.problems.push(format!(
+                "{}: subject {subject:?}, expected {:?}",
+                row.hash, row.subject
+            ));
+        }
+    }
+    for row in rows {
+        if !seen.contains(&row.hash) {
+            report.problems.push(format!(
+                "{}: not reachable in the materialised repository",
+                row.hash
+            ));
+        }
+    }
+    let count = git.run(&["rev-list", "--all", "--count"], &[], None)?;
+    let count = count.trim();
+    if count != rows.len().to_string() {
+        report.problems.push(format!(
+            "the repository holds {count} commits, the file {}",
+            rows.len()
+        ));
+    }
+    report.detail.push(format!(
+        "commits={count} rows={} log-lines={}",
+        rows.len(),
+        log.lines().count()
+    ));
+    Ok(())
+}
+
+/// Each commit changes exactly the paths its row names, against its
+/// first parent (or, for a root, holds exactly them).
+fn compare_paths(
+    git: &Git,
+    rows: &[Row],
+    map: &BTreeMap<String, String>,
+    report: &mut Report,
+) -> Result<(), String> {
+    let mut paths = 0usize;
+    for row in rows {
+        let real = &map[&row.hash];
+        let listing = match row.parents.first() {
+            Some(parent) => git.run(
+                &["diff-tree", "-r", "--name-only", "-z", &map[parent], real],
+                &[],
+                None,
+            )?,
+            None => git.run(&["ls-tree", "-r", "--name-only", "-z", real], &[], None)?,
+        };
+        let changed: BTreeSet<&str> = listing
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .collect();
+        let named: BTreeSet<&str> = row.paths.iter().map(String::as_str).collect();
+        if changed != named {
+            report.problems.push(format!(
+                "{}: tree changes {:?}, the row names {:?}",
+                row.hash, changed, named
+            ));
+        }
+        paths += named.len();
+    }
+    report.detail.push(format!(
+        "tree-check: {} commits, {paths} named paths match their trees",
+        rows.len()
+    ));
+    Ok(())
+}
+
+/// Every merge row whose tree is the clean merge of its parents is
+/// reported; one that is not is a problem.
+fn check_merges(
+    git: &Git,
+    rows: &[Row],
+    map: &BTreeMap<String, String>,
+    report: &mut Report,
+) -> Result<(), String> {
+    for row in rows.iter().filter(|row| row.parents.len() > 1) {
+        let mut args = vec!["merge-tree", "--write-tree"];
+        args.extend(row.parents.iter().map(|parent| map[parent].as_str()));
+        let clean = match git.run(&args, &[], None) {
+            Ok(output) => output.lines().next().unwrap_or_default().trim().to_owned(),
+            Err(message) => {
+                report
+                    .problems
+                    .push(format!("{}: merge-tree failed: {message}", row.hash));
+                continue;
+            }
+        };
+        let tree = git.run(
+            &["rev-parse", &format!("{}^{{tree}}", map[&row.hash])],
+            &[],
+            None,
+        )?;
+        if clean == tree.trim() {
+            report.detail.push(format!(
+                "clean-merge: {} tree equals git merge-tree of its parents",
+                row.hash
+            ));
+        } else {
+            report.problems.push(format!(
+                "{}: tree {} is not the clean merge {clean}",
+                row.hash,
+                tree.trim()
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Every commit a rewrite record names with a committer date carries
+/// that date in the repository.
+fn check_rewrite_dates(
+    git: &Git,
+    fixture: &Path,
+    map: &BTreeMap<String, String>,
+    report: &mut Report,
+) -> Result<(), String> {
+    let mut files = Vec::new();
+    collect_kdl(&fixture.join("changelog").join("rewrites"), &mut files)?;
+    let mut checked = 0usize;
+    for file in files {
+        let text = std::fs::read_to_string(&file)
+            .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+        for (hash, stamp) in dated_commits(&text) {
+            checked += 1;
+            let Some(real) = map.get(&hash) else {
+                report.problems.push(format!(
+                    "{}: names {hash}, which history.tsv lacks",
+                    file.display()
+                ));
+                continue;
+            };
+            let Some(want) = civil::parse_utc(&stamp) else {
+                report.problems.push(format!(
+                    "{}: {stamp} is not YYYY-MM-DDTHH:MM:SSZ",
+                    file.display()
+                ));
+                continue;
+            };
+            let got = git.run(&["show", "-s", "--format=%ct", real], &[], None)?;
+            if got.trim() != want.to_string() {
+                report.problems.push(format!(
+                    "{hash}: committer time {}, the rewrite records {stamp}",
+                    got.trim()
+                ));
+            }
+        }
+    }
+    if checked == 0 {
+        report
+            .problems
+            .push("no dated rewrite commit was found to check".to_owned());
+    }
+    report
+        .detail
+        .push(format!("rewrite-dates: {checked} committed= dates match"));
+    Ok(())
+}
+
+fn collect_kdl(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    if !dir.exists() {
+        return Ok(());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|error| format!("cannot read {}: {error}", dir.display()))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<_, _>>()
+        .map_err(|error| format!("cannot read {}: {error}", dir.display()))?;
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            collect_kdl(&path, out)?;
+        } else if path.extension().is_some_and(|ext| ext == "kdl") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// The `(hash, committed)` pairs of a rewrite record: the `from=` of a
+/// `replace` and the argument of a `replaced`, each with its
+/// `committed=` on the same line. Textual, for the record shapes the
+/// changelog schema admits.
+fn dated_commits(text: &str) -> Vec<(String, String)> {
+    let quoted_after = |line: &str, key: &str| {
+        let start = line.find(key)? + key.len();
+        let rest = &line[start..];
+        Some(rest[..rest.find('"')?].to_owned())
+    };
+    text.lines()
+        .map(str::trim_start)
+        .filter(|line| !line.starts_with("//"))
+        .filter_map(|line| {
+            let hash = if line.starts_with("replace ") {
+                quoted_after(line, "from=\"")?
+            } else if line.starts_with("replaced ") {
+                quoted_after(line, "replaced \"")?
+            } else {
+                return None;
+            };
+            Some((hash, quoted_after(line, "committed=\"")?))
+        })
+        .collect()
+}

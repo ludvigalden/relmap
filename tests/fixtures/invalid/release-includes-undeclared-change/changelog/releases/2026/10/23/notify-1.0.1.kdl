@@ -1,0 +1,6 @@
+// The release includes a change that no change file declares.
+release notify version="1.0.1" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+    includes digest-timezone
+}

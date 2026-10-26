@@ -1,0 +1,7 @@
+// The change slug does not match the file stem.
+change notify-timezone {
+    summary "Send digests at local midnight"
+    category fixed
+    touches "services/notify/src/digest.rs"
+    commit "c0ffee0000000000000000000000000000000031"
+}

@@ -1,0 +1,7 @@
+// A fallback record must name the changes it re-points.
+rewrite unscoped mode=fallback {
+    reason "branch squashed by the forge"
+    fallback to="c0ffee0000000000000000000000000000000022" {
+        replaced "c0ffee0000000000000000000000000000000021" committed="2026-10-20T10:00:00Z"
+    }
+}

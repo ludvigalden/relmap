@@ -1,0 +1,7 @@
+// A commit hash made only of digits, quoted, so it reads as a hash.
+change digest-timezone {
+    summary "Send digests at local midnight"
+    category fixed
+    touches "services/notify/src/digest.rs"
+    commit "1234567890123456789012345678901234567890"
+}
