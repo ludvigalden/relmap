@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "query": "fingerprint",
+  "component": "tools/tern-gen",
+  "buildprint": "blake3:aafb6b9a9cfa1581766ab93a830126da6c5aa8d2f69020e3a86d77c96f61983d",
+  "changes": [
+    "ledger-internal-cache",
+    "ledger-multi-currency",
+    "ledger-rounding",
+    "ledger-v2-schema",
+    "report-csv-escape",
+    "report-pdf-export",
+    "tern-gen-theme-tokens"
+  ]
+}

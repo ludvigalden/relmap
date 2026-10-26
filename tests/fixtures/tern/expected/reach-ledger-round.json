@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "query": "reach",
+  "paths": [
+    "pkg/rs/ledger/src/round.rs"
+  ],
+  "impact": "public",
+  "reached": [
+    {
+      "unit": "content/docs",
+      "impact": "internal",
+      "line": "site-docs",
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report",
+        "build",
+        "tools/tern-gen",
+        "generates",
+        "content/docs"
+      ]
+    },
+    {
+      "unit": "input:site-docs-output",
+      "impact": "internal",
+      "line": null,
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report",
+        "build",
+        "tools/tern-gen",
+        "produced-by",
+        "input:site-docs-output"
+      ]
+    },
+    {
+      "unit": "pkg/es/carrier-darwin-arm64",
+      "impact": "public",
+      "line": "tern",
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "artifact cli-tarball",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "unit": "pkg/es/carrier-linux-x64",
+      "impact": "public",
+      "line": "tern",
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "artifact cli-tarball",
+        "pkg/es/carrier-linux-x64"
+      ]
+    },
+    {
+      "unit": "pkg/es/cli",
+      "impact": "public",
+      "line": "tern",
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "artifact cli-tarball",
+        "pkg/es/carrier-darwin-arm64",
+        "build",
+        "pkg/es/cli"
+      ]
+    },
+    {
+      "unit": "pkg/rs/ledger",
+      "impact": "public",
+      "line": "tern",
+      "path": [
+        "pkg/rs/ledger"
+      ]
+    },
+    {
+      "unit": "pkg/rs/report",
+      "impact": "public",
+      "line": "tern",
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report"
+      ]
+    },
+    {
+      "unit": "tools/tern",
+      "impact": "public",
+      "line": "tern",
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern"
+      ]
+    },
+    {
+      "unit": "tools/tern-gen",
+      "impact": "public",
+      "line": null,
+      "path": [
+        "pkg/rs/ledger",
+        "build",
+        "pkg/rs/report",
+        "build",
+        "tools/tern-gen"
+      ]
+    }
+  ],
+  "stopped": [
+    {
+      "unit": "pkg/es/runtime",
+      "edge": "runtime",
+      "to": "tools/tern"
+    }
+  ],
+  "lines": [
+    "site-docs",
+    "tern"
+  ]
+}

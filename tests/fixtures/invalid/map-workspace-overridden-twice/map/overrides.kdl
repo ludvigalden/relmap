@@ -1,0 +1,8 @@
+// A second override of a workspace units.kdl already overrides.
+repo tern {
+    workspace "." kind=node-workspace {
+        default-scope "@tern" {
+            members "services/*"
+        }
+    }
+}

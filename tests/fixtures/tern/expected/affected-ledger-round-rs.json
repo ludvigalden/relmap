@@ -188,11 +188,7 @@
     {
       "line": "tern",
       "outcome": "release-required",
-      "bump": "patch",
-      "next": {
-        "rc": "0.4.0-rc.3",
-        "stable": "0.4.0 (promote) or 0.3.1 (hotfix from 0.3.0)"
-      }
+      "bump": "patch"
     }
   ],
   "release": {

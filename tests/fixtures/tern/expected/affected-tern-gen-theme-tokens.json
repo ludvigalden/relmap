@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "query": "affected",
+  "change": "tern-gen-theme-tokens",
+  "impact": "public",
+  "category": "changed",
+  "seed": {
+    "path": "tools/tern-gen/src/theme.rs",
+    "class": "rust-source",
+    "part": "tern_gen::theme",
+    "components": [
+      "tools/tern-gen"
+    ]
+  },
+  "units": [
+    {
+      "unit": "tools/tern-gen",
+      "outcome": "rebuild-only",
+      "effective_impact": "public",
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "note": "internal tool in no line: rebuilt, never released",
+      "explain": [
+        "touches tools/tern-gen/src/theme.rs",
+        "part tern_gen::theme",
+        "tools/tern-gen"
+      ]
+    },
+    {
+      "unit": "apps/console",
+      "outcome": "rebuild-only",
+      "effective_impact": "public",
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "explain": [
+        "touches design/tokens.json",
+        "input:tokens",
+        "data",
+        "apps/console"
+      ]
+    },
+    {
+      "unit": "content/docs",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "site-docs",
+      "bump": "patch",
+      "version_file": false,
+      "explain": [
+        "touches design/tokens.json",
+        "input:tokens",
+        "data",
+        "content/docs"
+      ]
+    },
+    {
+      "unit": "services/api",
+      "outcome": "release-required",
+      "effective_impact": "public",
+      "line": "api",
+      "bump": "patch",
+      "version_file": true,
+      "explain": [
+        "touches design/tokens.json",
+        "input:tokens",
+        "data",
+        "apps/console",
+        "ships",
+        "services/api"
+      ]
+    },
+    {
+      "unit": "input:site-docs-output",
+      "outcome": "stale",
+      "effective_impact": null,
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "note": "drift check fails until gen/site-docs is regenerated",
+      "explain": [
+        "touches tools/tern-gen/src/theme.rs",
+        "part tern_gen::theme",
+        "tools/tern-gen",
+        "produced-by",
+        "gen/site-docs"
+      ]
+    }
+  ],
+  "stopped": [],
+  "unaffected": [
+    ".",
+    "pkg/es/carrier-darwin-arm64",
+    "pkg/es/carrier-linux-x64",
+    "pkg/es/cli",
+    "pkg/es/client",
+    "pkg/es/runtime",
+    "pkg/rs/ledger",
+    "pkg/rs/report",
+    "services/notify",
+    "tools/syncd",
+    "tools/tern"
+  ],
+  "lines": [
+    {
+      "line": "api",
+      "outcome": "release-required",
+      "bump": "patch"
+    },
+    {
+      "line": "site-docs",
+      "outcome": "release-required",
+      "bump": "patch"
+    }
+  ],
+  "release": {
+    "components": [
+      "content/docs",
+      "services/api"
+    ],
+    "publish_order": [
+      "api-bundle",
+      "docs-bundle"
+    ]
+  },
+  "rebuild_only": [
+    "apps/console",
+    "tools/tern-gen"
+  ],
+  "artifacts_stale": [
+    "api-bundle",
+    "console-dist",
+    "docs-bundle",
+    "tern-gen-binary"
+  ]
+}

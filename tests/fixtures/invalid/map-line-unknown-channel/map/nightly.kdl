@@ -1,0 +1,9 @@
+// A line releasing on a channel the changelog configuration does not
+// declare.
+repo tern {
+    line tern-gen {
+        components "tools/tern-gen"
+        initial-version "0.1.0"
+        channels stable nightly
+    }
+}

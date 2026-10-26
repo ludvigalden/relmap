@@ -1,0 +1,6 @@
+// No component sits at pkg/go/cmd/*: the selector picks nothing.
+repo tern {
+    unit "pkg/go/cmd/*" {
+        tags internal-tool
+    }
+}

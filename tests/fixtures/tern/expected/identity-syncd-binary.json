@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "query": "identity",
+  "units": [
+    {
+      "unit": "tools/syncd",
+      "key": null,
+      "id": "github.com/tern-dev/tern/tools/syncd",
+      "source": "inferred",
+      "binaries": {
+        "names": [
+          "tern-syncd"
+        ],
+        "source": "declared"
+      },
+      "claims": [
+        {
+          "dimension": "go",
+          "kind": "go-binary",
+          "id": "github.com/tern-dev/tern/tools/syncd",
+          "binaries": [
+            "syncd"
+          ]
+        }
+      ]
+    }
+  ],
+  "parts": [
+    {
+      "part": "tools/syncd",
+      "kind": "go-package",
+      "dimension": "go",
+      "id": "github.com/tern-dev/tern/tools/syncd"
+    }
+  ]
+}

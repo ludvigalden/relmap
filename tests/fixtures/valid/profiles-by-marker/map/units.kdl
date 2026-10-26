@@ -1,0 +1,6 @@
+// Overrides that name no profile kind.
+repo tern {
+    unit "tools/tern-gen" {
+        tags internal-tool
+    }
+}

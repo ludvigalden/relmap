@@ -1,0 +1,6 @@
+// A selector cannot include parts: no single component would hold them.
+repo tern {
+    unit "services/*" {
+        includes "pkg/go/internal/wire"
+    }
+}

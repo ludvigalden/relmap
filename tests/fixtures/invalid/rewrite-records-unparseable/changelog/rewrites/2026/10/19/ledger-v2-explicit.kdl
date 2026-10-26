@@ -1,0 +1,2 @@
+// Not a KDL document: a reader that parses this record fails here.
+rewrite ledger-v2-explicit {{{

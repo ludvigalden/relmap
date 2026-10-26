@@ -42,11 +42,13 @@ repo tern {
     // change to wire reaches both components and every line either is in.
     // `component` makes a part path a component without a manifest of its
     // own; `includes` names the parts it shares. Import inference finds the
-    // same set; the declaration shows the shape.
+    // same set; the declaration shows the shape. Its binary would be
+    // named after its directory, syncd; it ships as tern-syncd.
     unit "tools/syncd" {
         tags internal-tool
         component kind=go-binary
         includes "tools/syncd" "pkg/go/internal/wire"
+        binary "tern-syncd"
     }
     unit "pkg/rs/*" {
         tags library

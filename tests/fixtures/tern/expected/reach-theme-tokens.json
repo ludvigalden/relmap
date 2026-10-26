@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "query": "reach",
+  "paths": [
+    "tools/tern-gen/src/theme.rs",
+    "design/tokens.json"
+  ],
+  "impact": "public",
+  "reached": [
+    {
+      "unit": "apps/console",
+      "impact": "public",
+      "line": null,
+      "path": [
+        "input:tokens",
+        "data",
+        "apps/console"
+      ]
+    },
+    {
+      "unit": "content/docs",
+      "impact": "public",
+      "line": "site-docs",
+      "path": [
+        "input:tokens",
+        "data",
+        "content/docs"
+      ]
+    },
+    {
+      "unit": "input:site-docs-output",
+      "impact": "internal",
+      "line": null,
+      "path": [
+        "tools/tern-gen",
+        "produced-by",
+        "input:site-docs-output"
+      ]
+    },
+    {
+      "unit": "input:tokens",
+      "impact": "public",
+      "line": null,
+      "path": [
+        "input:tokens"
+      ]
+    },
+    {
+      "unit": "services/api",
+      "impact": "public",
+      "line": "api",
+      "path": [
+        "input:tokens",
+        "data",
+        "apps/console",
+        "ships",
+        "services/api"
+      ]
+    },
+    {
+      "unit": "tools/tern-gen",
+      "impact": "public",
+      "line": null,
+      "path": [
+        "tools/tern-gen"
+      ]
+    }
+  ],
+  "stopped": [],
+  "lines": [
+    "api",
+    "site-docs"
+  ]
+}

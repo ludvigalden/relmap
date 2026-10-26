@@ -1,0 +1,6 @@
+// A second override of a unit units.kdl already overrides.
+repo tern {
+    unit "tools/tern-gen" {
+        name "tern-gen"
+    }
+}

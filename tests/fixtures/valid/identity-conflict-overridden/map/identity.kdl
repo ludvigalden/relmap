@@ -1,0 +1,10 @@
+// The same two ids in one dimension as the conflict control, settled by
+// declaring the one the unit publishes under.
+repo tern {
+    apply go {
+        at "pkg/go/ledgerclient"
+    }
+    unit "pkg/go/ledgerclient" {
+        id "example.com/ledgerclient"
+    }
+}

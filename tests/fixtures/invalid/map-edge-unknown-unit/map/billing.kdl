@@ -1,0 +1,5 @@
+// An edge to a service the repository does not hold: unit references
+// are plain paths, and relmap links each one.
+repo tern {
+    edge "services/api" "services/billing" kind=runtime
+}

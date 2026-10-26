@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "query": "reach",
+  "paths": [
+    "contracts/openapi/api.yaml"
+  ],
+  "impact": "breaking",
+  "reached": [
+    {
+      "unit": "apps/console",
+      "impact": "public",
+      "line": null,
+      "path": [
+        "input:api-contract",
+        "contract",
+        "pkg/es/client",
+        "build",
+        "apps/console"
+      ]
+    },
+    {
+      "unit": "input:api-contract",
+      "impact": "breaking",
+      "line": null,
+      "path": [
+        "input:api-contract"
+      ]
+    },
+    {
+      "unit": "pkg/es/client",
+      "impact": "breaking",
+      "line": null,
+      "path": [
+        "input:api-contract",
+        "contract",
+        "pkg/es/client"
+      ]
+    },
+    {
+      "unit": "services/api",
+      "impact": "breaking",
+      "line": "api",
+      "path": [
+        "input:api-contract",
+        "contract",
+        "services/api"
+      ]
+    }
+  ],
+  "stopped": [],
+  "lines": [
+    "api"
+  ]
+}

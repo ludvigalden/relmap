@@ -1,0 +1,28 @@
+// The inputs, without the terraform inference.
+repo tern {
+    input rates kind=data {
+        glob "data/rates/*.csv"
+        consumers "pkg/rs/ledger"
+    }
+    input api-migrations kind=migrations {
+        glob "*.sql" {
+            in-dir "services/api/migrations"
+        }
+        consumers "services/api"
+        ordering before=code
+    }
+    input api-contract kind=contract {
+        path "contracts/openapi/api.yaml"
+        consumers "pkg/es/client" "services/api"
+    }
+    input tokens kind=data {
+        path "design/tokens.json"
+        consumers "content/docs" "apps/console"
+    }
+    input pnpm-patches kind=patch {
+        glob "*.patch" {
+            in-dir "patches"
+        }
+        consumers "apps/console"
+    }
+}

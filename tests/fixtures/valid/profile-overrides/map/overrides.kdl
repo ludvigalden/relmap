@@ -1,0 +1,11 @@
+// Overrides of what the profiles infer. pkg/es/client is a node package
+// by its marker; declaring it a worker replaces that kind. design/ has
+// no marker of any profile; applying content-site makes it a site.
+repo tern {
+    unit "pkg/es/client" {
+        component kind=cf-worker
+    }
+    apply content-site {
+        at "design"
+    }
+}

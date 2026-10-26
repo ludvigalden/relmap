@@ -1,0 +1,7 @@
+// The tern edges without the suppression: the console's devDependency
+// on the runtime is inferred again, as a tooling edge.
+repo tern {
+    edge "services/api" "apps/console" kind=ships
+    edge "content/docs" "tools/tern-gen" kind=generates
+    edge "pkg/es/runtime" "tools/tern" kind=runtime
+}

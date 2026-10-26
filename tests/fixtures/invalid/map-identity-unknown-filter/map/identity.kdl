@@ -1,0 +1,8 @@
+// A part template naming a filter relmap does not define.
+repo tern {
+    workspace "." kind=go-workspace {
+        part go-package {
+            id template="{component.id|camel}/{path}"
+        }
+    }
+}

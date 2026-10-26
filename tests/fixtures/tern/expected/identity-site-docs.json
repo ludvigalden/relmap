@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "query": "identity",
+  "units": [
+    {
+      "unit": "content/docs",
+      "key": "site-docs",
+      "id": "docs.tern.dev",
+      "source": "declared",
+      "binaries": {
+        "names": [],
+        "source": "inferred"
+      },
+      "claims": [
+        {
+          "dimension": "content-site",
+          "kind": "content-site",
+          "id": "tern-docs.workers.dev",
+          "binaries": []
+        }
+      ]
+    }
+  ],
+  "parts": []
+}

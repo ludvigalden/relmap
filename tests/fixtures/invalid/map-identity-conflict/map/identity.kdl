@@ -1,0 +1,10 @@
+// A go.mod of its own makes pkg/go/ledgerclient a module, and applying
+// the go profile there also places a go binary, a kind within the root
+// module. The two read different ids in the one go dimension: the module
+// path and the package path under the root module. The map settles
+// neither, so vet map fails.
+repo tern {
+    apply go {
+        at "pkg/go/ledgerclient"
+    }
+}

@@ -1,0 +1,10 @@
+// A second generated output, never committed, that the console builds
+// from: a change to the generator reaches the console through it, and
+// the api line through the console it ships.
+repo tern {
+    input console-theme kind=generated committed=#false {
+        path "gen/console-theme"
+        produced-by "tools/tern-gen"
+        consumers "apps/console"
+    }
+}

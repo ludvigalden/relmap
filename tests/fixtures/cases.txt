@@ -5,14 +5,21 @@
 # A `case NAME` line opens a case; the indented lines after it set its
 # fields. Blank lines and lines starting with `#` are ignored.
 #
-#   kind relmap|kdlith|history
+#   kind relmap|kdlith|program|history
 #   fixture DIR        a directory under tests/fixtures
 #   overlay NAME       optional: <fixture>/scenarios/NAME, copied over the
 #                      fixture without its expected/ directory
 #   layer DIR          optional: a directory under tests/fixtures copied
 #                      over the fixture after the overlay; it holds only
 #                      the files a control adds or replaces
-#   run ARG...         whitespace-separated arguments (relmap, kdlith)
+#   path-without PROGRAM...
+#                      optional: the case runs with the harness's PATH
+#                      minus every entry that holds one of these
+#                      programs, so none of them can be resolved
+#   run ARG...         whitespace-separated arguments (relmap, kdlith);
+#                      for a program case the first word is the program,
+#                      looked up on the case's PATH, and an unresolvable
+#                      program reads as exit 127
 #   exit CODE          the expected exit status
 #   stdout TEXT        stdout contains TEXT
 #   stderr TEXT        stderr contains TEXT
@@ -20,6 +27,10 @@
 #                      codes, as a multiset; warnings and notes are not
 #                      counted, and no codes means no error line
 #   absent FILE NODE   FILE in the composed tree opens no NODE node
+#   json FILE          stdout is one JSON document structurally equal to
+#                      FILE in the composed tree: object keys in any
+#                      order, array elements in order; the first
+#                      difference is reported by its JSON pointer
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and
@@ -300,3 +311,641 @@ case invalid-fallback-without-changes
     exit 1
     errors KDLITH-BND002
     stderr changes under fallback occurs 0 times; expected at least 1
+
+# The map model. A part may belong to several components and has no
+# owner: pkg/go/internal/wire is a part of the root Go module and of
+# tools/syncd, which is a component of its own and a part of that module.
+case tern-list-parts
+    kind relmap
+    fixture tern
+    run list parts
+    exit 0
+    stdout part pkg/go/internal/wire components [. tools/syncd]
+    stdout part tools/syncd components [. tools/syncd]
+    errors
+
+# Map controls. Each layer adds one map document that breaks a rule the
+# map model enforces and the schema cannot express.
+case invalid-map-unit-overridden-twice
+    kind relmap
+    fixture tern
+    layer invalid/map-unit-overridden-twice
+    run vet map
+    exit 1
+    errors RELMAP-MAP002
+    stderr unit "tools/tern-gen" is overridden more than once
+
+case invalid-map-workspace-overridden-twice
+    kind relmap
+    fixture tern
+    layer invalid/map-workspace-overridden-twice
+    run vet map
+    exit 1
+    errors RELMAP-MAP001
+    stderr workspace "." kind=node-workspace is overridden more than once
+
+case invalid-map-selector-includes-parts
+    kind relmap
+    fixture tern
+    layer invalid/map-selector-includes-parts
+    run vet map
+    exit 1
+    errors RELMAP-MAP003
+    stderr --> map/overrides.kdl:3:5
+
+# Classification. Every file of the tree takes a class, and a file of a
+# part also its part and every component containing the part. Shared
+# parts keep every component (wire is a part of the root Go module and of
+# tools/syncd); excluded and untracked paths say why.
+case tern-classify-seeds
+    kind relmap
+    fixture tern
+    run classify pkg/go/internal/wire/wire.go pkg/rs/ledger/src/round.rs tools/syncd/main.go
+    exit 0
+    stdout file pkg/go/internal/wire/wire.go class go-source part pkg/go/internal/wire components [. tools/syncd]
+    stdout file pkg/rs/ledger/src/round.rs class rust-source part pkg/rs/ledger/src/round.rs components [pkg/rs/ledger]
+    stdout file tools/syncd/main.go class go-source part tools/syncd components [. tools/syncd]
+    errors
+
+case tern-classify-declared-classes
+    kind relmap
+    fixture tern
+    run classify .config/generated/releases/tools-tern/0.3.0.json Cargo.toml pnpm-lock.yaml content/docs/pages/pricing.md data/rates/eur.csv
+    exit 0
+    stdout file .config/generated/releases/tools-tern/0.3.0.json class release-record part - components []
+    stdout file Cargo.toml class rust-manifest part - components [] workspaces [.:rust-workspace]
+    stdout file pnpm-lock.yaml class node-lock part - components [] workspaces [.:node-workspace]
+    stdout file content/docs/pages/pricing.md class site-page part - components [content/docs]
+    stdout file data/rates/eur.csv class csv-data part - components [] workspaces [] inputs [rates]
+    errors
+
+case tern-classify-excluded-untracked
+    kind relmap
+    fixture tern
+    run classify scenarios/no-release/expected/coverage.json expected/latest.json gen/site-docs/index.html
+    exit 0
+    stdout file scenarios/no-release/expected/coverage.json excluded "the feature-branch overlay is a second snapshot of this tree"
+    stdout file expected/latest.json excluded "probe inputs and expected outputs"
+    stdout file gen/site-docs/index.html untracked "generator output is rebuilt, never committed"
+    errors
+
+# Every tracked file is classified: vet map fails on a file no class
+# matches, so a clean run is the whole-tree check.
+case tern-vet-map-classified
+    kind relmap
+    fixture tern
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7 files=121 components=15 parts=17 edges=21
+    errors
+
+# The components classification finds: the manifest markers of each
+# enabled profile, the content site the map applies, and tools/syncd,
+# which the map declares a component. The fifteen are the units of the
+# affected expectations, affected and unaffected together.
+case tern-list-components
+    kind relmap
+    fixture tern
+    run list components
+    exit 0
+    stdout component . kinds [go-module]
+    stdout component apps/console kinds [node-package]
+    stdout component content/docs kinds [content-site]
+    stdout component pkg/es/carrier-darwin-arm64 kinds [node-package]
+    stdout component pkg/es/carrier-linux-x64 kinds [node-package]
+    stdout component pkg/es/cli kinds [node-package]
+    stdout component pkg/es/client kinds [node-package]
+    stdout component pkg/es/runtime kinds [node-package]
+    stdout component pkg/rs/ledger kinds [rust-crate]
+    stdout component pkg/rs/report kinds [rust-crate]
+    stdout component services/api kinds [cf-worker node-package]
+    stdout component services/notify kinds [cf-worker node-package]
+    stdout component tools/syncd kinds [go-binary]
+    stdout component tools/tern kinds [rust-crate]
+    stdout component tools/tern-gen kinds [rust-crate]
+    errors
+
+# Unit selectors expand over the components found: globs within one
+# path segment, under at or below a path.
+case tern-list-selectors
+    kind relmap
+    fixture tern
+    run list selectors
+    exit 0
+    stdout selector glob pkg/rs/* components [pkg/rs/ledger pkg/rs/report]
+    stdout selector glob pkg/es/carrier-* components [pkg/es/carrier-darwin-arm64 pkg/es/carrier-linux-x64]
+    stdout selector glob apps/* components [apps/console]
+    stdout selector under pkg/es components [pkg/es/carrier-darwin-arm64 pkg/es/carrier-linux-x64 pkg/es/cli pkg/es/client pkg/es/runtime]
+    stdout selector under services components [services/api services/notify]
+    stdout selector under tools components [tools/syncd tools/tern tools/tern-gen]
+    errors
+
+# Profiles. The map imports every profile it uses; terraform's marker is
+# absent from the tree, so only the import enables it, and content-site
+# is also applied by the map.
+case tern-list-profiles
+    kind relmap
+    fixture tern
+    run list profiles
+    exit 0
+    stdout profile core on [base import]
+    stdout profile rust on [import marker Cargo.toml]
+    stdout profile go on [import marker go.mod]
+    stdout profile content-site on [import apply marker content/docs/release.toml]
+    stdout profile terraform on [import]
+    errors
+
+# The same tree with a map that imports only core: each ecosystem
+# profile is enabled by its marker alone, and terraform stays off.
+case profiles-enabled-by-marker
+    kind relmap
+    fixture tern
+    layer valid/profiles-by-marker
+    run list profiles
+    exit 0
+    stdout profile rust on [marker Cargo.toml]
+    stdout profile node on [marker apps/console/package.json]
+    stdout profile cloudflare on [marker services/api/wrangler.jsonc]
+    stdout profile terraform off []
+    errors
+
+# With terraform off, the stack files match no class; this map reports
+# that as a warning, so the run still passes. tools/syncd stays a
+# component because an artifact names it.
+case profiles-enabled-by-marker-vet
+    kind relmap
+    fixture tern
+    layer valid/profiles-by-marker
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7 files=121 components=15 parts=17
+    stderr warning[RELMAP-MAP005]: infra/terraform/stack/api.tf is matched by no class
+    errors
+
+# An exclusion wins over a marker: a package.json in an excluded
+# directory makes no component.
+case excluded-marker-makes-no-component
+    kind relmap
+    fixture tern
+    layer valid/excluded-marker
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7 files=121 components=15 parts=17
+    errors
+
+# The binary's built-in library matches the checkout's.
+case library-matches-checkout
+    kind relmap
+    fixture tern
+    run library check ../../../pkg/kdl
+    exit 0
+    stdout ok: library check files=24
+    errors
+
+# Classification controls.
+case invalid-map-selector-matches-nothing
+    kind relmap
+    fixture tern
+    layer invalid/map-selector-matches-nothing
+    run vet map
+    exit 1
+    errors RELMAP-MAP004
+    stderr selector glob "pkg/go/cmd/*" matches no component
+
+case invalid-map-unclassified-file
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr NOTES.txt is matched by no class
+
+# Overrides win over inference: a declared component kind replaces the
+# kind a marker gave, and an applied profile places its component where
+# no marker is. Without the layer, tern-list-components shows the
+# inferred node-package kind and no design component.
+case profile-overrides-win
+    kind relmap
+    fixture tern
+    layer valid/profile-overrides
+    run list components
+    exit 0
+    stdout component pkg/es/client kinds [cf-worker]
+    stdout component design kinds [content-site]
+    errors
+
+case profile-overrides-classify
+    kind relmap
+    fixture tern
+    layer valid/profile-overrides
+    run classify design/tokens.json pkg/es/client/package.json
+    exit 0
+    stdout file design/tokens.json class json-config part - components [design] workspaces [] inputs [tokens]
+    stdout file pkg/es/client/package.json class package-manifest part - components [pkg/es/client]
+    errors
+
+# Identity. Each component carries the ids its kinds read, one per
+# dimension (the profile that reads it). The ledger's modules are
+# spelled as Rust spells the crate ({component.id|snake}), and the
+# tern binary's name is read from its manifest.
+case tern-identity-templates
+    kind relmap
+    fixture tern
+    run identity pkg/rs/ledger/src/round.rs pkg/rs/ledger/src/lib.rs pkg/go/internal/wire tools/tern
+    exit 0
+    stdout part pkg/rs/ledger/src/round.rs kind rust-module dimension rust id tern_ledger::round
+    stdout part pkg/rs/ledger/src/lib.rs kind rust-module dimension rust id tern_ledger
+    stdout part pkg/go/internal/wire kind go-package dimension go id github.com/tern-dev/tern/pkg/go/internal/wire
+    stdout unit tools/tern id tern-bin inferred claims [rust:rust-crate=tern-bin] binaries [tern] inferred
+    errors
+
+# A worker is a cloudflare worker and an npm package at once: one id in
+# each dimension, no conflict.
+case tern-identity-two-dimensions
+    kind relmap
+    fixture tern
+    run identity services/api apps/console
+    exit 0
+    stdout unit services/api id tern-api inferred claims [cloudflare:cf-worker=tern-api node:node-package=tern-api] binaries []
+    stdout unit apps/console id @tern/console inferred claims [node:node-package=@tern/console] binaries []
+    errors
+
+# The two dimensions may disagree: the npm package is renamed, the
+# worker is not. Each id is right in its own registry, so the map stays
+# valid and no single id is in effect.
+case identity-two-dimensions-differ
+    kind relmap
+    fixture tern
+    layer valid/identity-two-dimensions
+    run identity services/notify
+    exit 0
+    stdout unit services/notify id - - claims [cloudflare:cf-worker=tern-notify node:node-package=@tern/notify-worker] binaries []
+    errors
+
+case identity-two-dimensions-differ-vet
+    kind relmap
+    fixture tern
+    layer valid/identity-two-dimensions
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7
+    errors
+
+# The site's domain is declared; inference reads the platform host from
+# app.yaml. The declared id wins, and the inferred one stays visible.
+case identity-site-docs
+    kind relmap
+    fixture tern
+    run identity --json content/docs
+    exit 0
+    json expected/identity-site-docs.json
+
+# The go binary would be named after its directory ({path|basename});
+# the map declares tern-syncd, which wins, and the inferred name stays
+# visible in the claim.
+case identity-syncd-binary
+    kind relmap
+    fixture tern
+    run identity --json tools/syncd
+    exit 0
+    json expected/identity-syncd-binary.json
+
+# Two ids in one dimension without an override fail vet map.
+case invalid-map-identity-conflict
+    kind relmap
+    fixture tern
+    layer invalid/map-identity-conflict
+    run vet map
+    exit 1
+    errors RELMAP-MAP009
+    stderr pkg/go/ledgerclient reads ids example.com/ledgerclient and github.com/tern-dev/tern/pkg/go/ledgerclient in dimension go
+
+# The same unit with its id declared passes, and its package takes the
+# declared id as its component id.
+case identity-conflict-overridden
+    kind relmap
+    fixture tern
+    layer valid/identity-conflict-overridden
+    run identity pkg/go/ledgerclient
+    exit 0
+    stdout unit pkg/go/ledgerclient id example.com/ledgerclient declared
+    stdout part pkg/go/ledgerclient kind go-package dimension go id example.com/ledgerclient
+    errors
+
+# A template filter relmap does not define is an error, never a silent
+# pass-through.
+case invalid-map-identity-unknown-filter
+    kind relmap
+    fixture tern
+    layer invalid/map-identity-unknown-filter
+    run vet map
+    exit 1
+    errors RELMAP-MAP010
+    stderr identity template "{component.id|camel}/{path}": unknown filter camel
+    stderr --> map/identity.kdl:3:5
+
+# The dependency graph. Edges come from the manifests each component kind
+# reads, from map/edges.kdl, from each input's consumers (the input kind
+# fixes the edge kind), from an input's producer, from the literal
+# bindings of the terraform stack, and from artifacts made from another
+# component's artifact. One consumer, dependency, and kind is one edge,
+# with every source that states it; a suppression removes an inferred
+# edge.
+case tern-list-edges
+    kind relmap
+    fixture tern
+    run list edges
+    exit 0
+    stdout edge tools/tern pkg/rs/ledger kind build from [manifest:rust-crate]
+    stdout edge pkg/es/cli pkg/es/carrier-darwin-arm64 kind build from [manifest:node-package]
+    stdout edge apps/console pkg/es/client kind build from [manifest:node-package]
+    stdout edge services/api apps/console kind ships from [declared manifest:cf-worker]
+    stdout edge content/docs tools/tern-gen kind generates from [declared]
+    stdout edge pkg/es/runtime tools/tern kind runtime from [declared]
+    stdout edge services/api input:api-contract kind contract from [input:api-contract]
+    stdout edge services/api input:api-migrations kind data from [input:api-migrations]
+    stdout edge apps/console input:pnpm-patches kind build from [input:pnpm-patches]
+    stdout edge content/docs input:tokens kind data from [input:tokens]
+    stdout edge input:site-docs-output tools/tern-gen kind generates from [produced-by]
+    stdout edge services/api services/notify kind runtime from [binding:service input:stack] ordering callee-first
+    stdout edge pkg/es/carrier-linux-x64 tools/tern kind build from [artifact:cli-tarball]
+    errors
+
+# A suppression removes an inferred edge: without it, the console's
+# devDependency on the runtime is a tooling edge, one more than the
+# twenty-one tern-vet-map-classified counts.
+case edges-unsuppressed
+    kind relmap
+    fixture tern
+    layer valid/edges-unsuppressed
+    run list edges
+    exit 0
+    stdout edge apps/console pkg/es/runtime kind tooling from [manifest:node-package]
+    errors
+
+case edges-unsuppressed-vet
+    kind relmap
+    fixture tern
+    layer valid/edges-unsuppressed
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7 files=121 components=15 parts=17 edges=22
+    errors
+
+# Reach. A public fix to the ledger releases every member of line tern
+# it reaches, the carriers through the tarball they repackage; tern-gen
+# is in no line and is rebuilt; the docs site is reached only as
+# internal over generates; the runtime edge stops the walk.
+case reach-ledger-round
+    kind relmap
+    fixture tern
+    run reach --json pkg/rs/ledger/src/round.rs
+    exit 0
+    json expected/reach-ledger-round.json
+
+# A breaking contract change reaches the api directly over a contract
+# edge, still breaking; the generated client and the console are in no
+# line, so they are rebuilt.
+case reach-api-contract
+    kind relmap
+    fixture tern
+    run reach --json --impact breaking contracts/openapi/api.yaml
+    exit 0
+    json expected/reach-api-contract.json
+
+# The theme change: the tokens input releases the docs site, and the api
+# through the console it ships; tern-gen itself is rebuilt only.
+case reach-theme-tokens
+    kind relmap
+    fixture tern
+    run reach --json tools/tern-gen/src/theme.rs design/tokens.json
+    exit 0
+    json expected/reach-theme-tokens.json
+
+# A change to the generator alone reaches the line of what it generates,
+# as internal: the site is rebuilt, never released by the generator.
+case reach-generator-only
+    kind relmap
+    fixture tern
+    run reach --impact internal tools/tern-gen/src/theme.rs
+    exit 0
+    stdout reach content/docs impact internal line site-docs path [tools/tern-gen generates content/docs]
+    stdout reach input:site-docs-output impact internal line - path [tools/tern-gen produced-by input:site-docs-output]
+    errors
+
+# A generated input with consumers: the generator reaches the console
+# through the output it builds from, and line api through the console
+# the api ships.
+case reach-generated-input-consumer
+    kind relmap
+    fixture tern
+    layer valid/generated-input-consumer
+    run reach tools/tern-gen/src/theme.rs
+    exit 0
+    stdout reach apps/console impact internal line - path [tools/tern-gen produced-by input:console-theme generates apps/console]
+    stdout reach services/api impact public line api path [tools/tern-gen produced-by input:console-theme generates apps/console ships services/api]
+    errors
+
+# Link controls. Unit references are plain paths that relmap links, and
+# line channels name channels of the changelog configuration.
+case invalid-map-edge-unknown-unit
+    kind relmap
+    fixture tern
+    layer invalid/map-edge-unknown-unit
+    run vet map
+    exit 1
+    errors RELMAP-LINK001
+    stderr an edge names unit "services/billing", which the map does not hold
+    stderr --> map/billing.kdl:4:5
+
+case invalid-map-line-unknown-channel
+    kind relmap
+    fixture tern
+    layer invalid/map-line-unknown-channel
+    run vet map
+    exit 1
+    errors RELMAP-LINK002
+    stderr line tern-gen names channel nightly, which changelog/config.kdl does not declare (declared: beta preview rc stable)
+    stderr --> map/nightly.kdl:4:5
+
+# relmap affected: one change judged from the map and the changelog's
+# declarations alone. A declared change is named by id; a hypothetical
+# one by the paths it touches.
+case affected-ledger-round
+    kind relmap
+    fixture tern
+    run affected ledger-rounding
+    exit 0
+    json expected/affected-ledger-round-rs.json
+
+# The same change as internal: everything is rebuilt, nothing released,
+# and line tern must include or defer it.
+case affected-ledger-round-internal
+    kind relmap
+    fixture tern
+    run affected ledger-rounding --impact internal
+    exit 0
+    json expected/affected-ledger-round-rs-internal.json
+
+# A shared part: wire belongs to the root module and to tools/syncd, so
+# go-sdk releases a patch and syncd is rebuilt.
+case affected-go-wire
+    kind relmap
+    fixture tern
+    run affected --path pkg/go/internal/wire/wire.go --impact public --category fixed
+    exit 0
+    json expected/affected-go-wire.json
+
+# A breaking contract change: api takes the major bump over its
+# contract edge; the client and the console are rebuilt only.
+case affected-api-contract-pagination
+    kind relmap
+    fixture tern
+    run affected api-contract-pagination
+    exit 0
+    json expected/affected-api-contract-pagination.json
+
+# The theme change: the tokens input releases site-docs, and api through
+# the console it ships; tern-gen is rebuilt and its output is stale.
+case affected-tern-gen-theme-tokens
+    kind relmap
+    fixture tern
+    run affected tern-gen-theme-tokens
+    exit 0
+    json expected/affected-tern-gen-theme-tokens.json
+
+case affected-unknown-change
+    kind relmap
+    fixture tern
+    run affected ledger-rounding-v3
+    exit 2
+    stderr no change ledger-rounding-v3 is declared under changelog/changes/
+
+case affected-unmapped-path
+    kind relmap
+    fixture tern
+    run affected --path expected/latest.json --impact public --category fixed
+    exit 1
+    stderr the change touches expected/latest.json, which belongs to no component or input of the map
+
+# relmap fingerprint: a buildprint over the declared changes that reach
+# a component, the edges its build reads through, and its identifiers.
+case fingerprint-tern-gen
+    kind relmap
+    fixture tern
+    run fingerprint --json tools/tern-gen
+    exit 0
+    json expected/fingerprint-tern-gen.json
+
+# Editing a change that reaches the component moves the buildprint.
+case fingerprint-summary-edited
+    kind relmap
+    fixture tern
+    layer valid/fingerprint-summary-edited
+    run fingerprint tools/tern-gen
+    exit 0
+    stdout fingerprint tools/tern-gen blake3:4d34c06a62348471ed21b38002d11173c2c6a9761d579a66382ad8595bdc3185
+
+# Editing a change that does not reach it leaves the buildprint as it is.
+case fingerprint-unrelated-edited
+    kind relmap
+    fixture tern
+    layer valid/fingerprint-unrelated-edited
+    run fingerprint tools/tern-gen
+    exit 0
+    stdout fingerprint tools/tern-gen blake3:aafb6b9a9cfa1581766ab93a830126da6c5aa8d2f69020e3a86d77c96f61983d
+
+# A source edit no change declares leaves it as it is too: change is
+# tracked by the changelog, never by the files.
+case fingerprint-source-edited
+    kind relmap
+    fixture tern
+    layer valid/fingerprint-source-edited
+    run fingerprint tools/tern-gen
+    exit 0
+    stdout fingerprint tools/tern-gen blake3:aafb6b9a9cfa1581766ab93a830126da6c5aa8d2f69020e3a86d77c96f61983d
+
+# Without git: map operations answer from declarations alone. The
+# control shows the case PATH really cannot resolve git; the cases after
+# it run vet map and affected under that PATH.
+case no-git-path-control
+    kind program
+    fixture tern
+    path-without git
+    run git --version
+    exit 127
+
+case no-git-vet-map
+    kind relmap
+    fixture tern
+    path-without git
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7 files=121 components=15 parts=17 edges=21
+    errors
+
+case no-git-affected-ledger-round
+    kind relmap
+    fixture tern
+    path-without git
+    run affected ledger-rounding
+    exit 0
+    json expected/affected-ledger-round-rs.json
+
+case no-git-affected-go-wire
+    kind relmap
+    fixture tern
+    path-without git
+    run affected --path pkg/go/internal/wire/wire.go --impact public --category fixed
+    exit 0
+    json expected/affected-go-wire.json
+
+# Rewrite records are never parsed by map operations: with every record
+# replaced by text that is not KDL, vet changelog fails on them, while
+# vet map, affected and fingerprint still answer exactly as before.
+case invalid-rewrite-records-unparseable
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    run vet changelog
+    exit 1
+    errors KDLITH-SYN001 KDLITH-SYN001 KDLITH-SYN001
+    stderr --> changelog/rewrites/2026/10/19/ledger-v2-squash.kdl:2:27
+
+case no-git-rewrites-unparseable-vet-map
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    path-without git
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7 files=121 components=15 parts=17 edges=21
+    errors
+
+case no-git-rewrites-unparseable-affected-ledger-round
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    path-without git
+    run affected ledger-rounding
+    exit 0
+    json expected/affected-ledger-round-rs.json
+
+case no-git-rewrites-unparseable-affected-go-wire
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    path-without git
+    run affected --path pkg/go/internal/wire/wire.go --impact public --category fixed
+    exit 0
+    json expected/affected-go-wire.json
+
+case no-git-rewrites-unparseable-fingerprint
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    path-without git
+    run fingerprint --json tools/tern-gen
+    exit 0
+    json expected/fingerprint-tern-gen.json

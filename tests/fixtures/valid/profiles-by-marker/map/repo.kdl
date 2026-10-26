@@ -1,0 +1,30 @@
+// The tern map with no ecosystem profile imported: each profile is
+// enabled by the marker files it finds. Terraform's marker is absent, so
+// it stays off and the stack files match no class, which this map
+// reports as a warning.
+repo tern {
+    import "$relmap/profiles/core/profile.kdl"
+
+    policy {
+        unknown-unit warn
+    }
+
+    facet role {
+        tag internal-tool parent=code description="Built for this repository, never published"
+    }
+
+    class release-record {
+        tags config generated
+        glob "*.json" {
+            in-dir ".config/generated/releases"
+        }
+        overrides json-config
+    }
+
+    exclude "the feature-branch overlay is a second snapshot of this tree" {
+        dir "scenarios"
+    }
+    exclude "probe inputs and expected outputs" {
+        path "fixtures" "expected"
+    }
+}

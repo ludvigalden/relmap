@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "query": "affected",
+  "change": "api-contract-pagination",
+  "impact": "breaking",
+  "category": "breaking",
+  "seed": {
+    "path": "contracts/openapi/api.yaml",
+    "class": "yaml-config",
+    "part": null,
+    "components": []
+  },
+  "units": [
+    {
+      "unit": "services/api",
+      "outcome": "release-required",
+      "effective_impact": "breaking",
+      "line": "api",
+      "bump": "major",
+      "version_file": true,
+      "explain": [
+        "touches services/api/src/routes/ledger.ts",
+        "services/api"
+      ]
+    },
+    {
+      "unit": "pkg/es/client",
+      "outcome": "rebuild-only",
+      "effective_impact": "breaking",
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "explain": [
+        "touches contracts/openapi/api.yaml",
+        "input:api-contract",
+        "contract",
+        "pkg/es/client"
+      ]
+    },
+    {
+      "unit": "apps/console",
+      "outcome": "rebuild-only",
+      "effective_impact": "public",
+      "line": null,
+      "bump": null,
+      "version_file": false,
+      "explain": [
+        "touches contracts/openapi/api.yaml",
+        "input:api-contract",
+        "contract",
+        "pkg/es/client",
+        "build",
+        "apps/console"
+      ]
+    }
+  ],
+  "stopped": [],
+  "unaffected": [
+    ".",
+    "content/docs",
+    "pkg/es/carrier-darwin-arm64",
+    "pkg/es/carrier-linux-x64",
+    "pkg/es/cli",
+    "pkg/es/runtime",
+    "pkg/rs/ledger",
+    "pkg/rs/report",
+    "services/notify",
+    "tools/syncd",
+    "tools/tern",
+    "tools/tern-gen"
+  ],
+  "lines": [
+    {
+      "line": "api",
+      "outcome": "release-required",
+      "bump": "major"
+    }
+  ],
+  "release": {
+    "components": [
+      "services/api"
+    ],
+    "publish_order": [
+      "api-bundle"
+    ]
+  },
+  "rebuild_only": [
+    "apps/console",
+    "pkg/es/client"
+  ],
+  "artifacts_stale": [
+    "api-bundle",
+    "console-dist"
+  ]
+}
