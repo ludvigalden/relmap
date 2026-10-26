@@ -5,6 +5,7 @@
 mod args;
 mod civil;
 mod history;
+mod json;
 mod manifest;
 mod scratch;
 
@@ -106,7 +107,7 @@ fn prepare(options: &Options) -> Result<Vec<Case>, String> {
             library.display()
         ));
     }
-    for kind in [Kind::Relmap, Kind::Kdlith, Kind::History] {
+    for kind in [Kind::Relmap, Kind::Kdlith, Kind::History, Kind::Program] {
         if cases.iter().any(|case| case.kind == kind) {
             require_tool(options, kind)?;
         }
@@ -151,6 +152,7 @@ fn require_tool(options: &Options, kind: Kind) -> Result<(), String> {
                 ))
             }
         }
+        Kind::Program => Ok(()),
     }
 }
 
@@ -242,29 +244,65 @@ fn run_case(
                 Err(problems)
             }
         }
-        Kind::Relmap | Kind::Kdlith => {
-            let binary = match case.kind {
-                Kind::Relmap => options.relmap.as_deref(),
-                _ => options.kdlith.as_deref(),
+        Kind::Relmap | Kind::Kdlith | Kind::Program => {
+            let (program, args) = match case.kind {
+                Kind::Relmap => (options.relmap.clone(), case.command.as_slice()),
+                Kind::Kdlith => (options.kdlith.clone(), case.command.as_slice()),
+                _ => match case.command.split_first() {
+                    Some((first, rest)) => (Some(PathBuf::from(first)), rest),
+                    None => (None, case.command.as_slice()),
+                },
             };
-            let Some(binary) = binary else {
+            let Some(program) = program else {
                 return Err(vec!["binary not given".to_owned()]);
             };
-            let output = Command::new(binary)
-                .args(&case.command)
-                .current_dir(&dir)
-                .output()
-                .map_err(|error| vec![format!("cannot run {}: {error}", binary.display())])?;
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let problems = check_run(case, output.status.code(), &stdout, &stderr, &dir);
+            let mut command = Command::new(&program);
+            command.args(args).current_dir(&dir);
+            if !case.path_without.is_empty() {
+                let path = path_without(&case.path_without).map_err(|message| vec![message])?;
+                command.env("PATH", path);
+            }
+            let (code, stdout, stderr) = match command.output() {
+                Ok(output) => (
+                    output.status.code(),
+                    String::from_utf8_lossy(&output.stdout).into_owned(),
+                    String::from_utf8_lossy(&output.stderr).into_owned(),
+                ),
+                // A program the case PATH cannot resolve reads as the
+                // shell's 127, so a case can expect it.
+                Err(error)
+                    if case.kind == Kind::Program
+                        && error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    (
+                        Some(127),
+                        String::new(),
+                        format!("{}: not found on the case PATH", program.display()),
+                    )
+                }
+                Err(error) => {
+                    return Err(vec![format!("cannot run {}: {error}", program.display())]);
+                }
+            };
+            let problems = check_run(case, code, &stdout, &stderr, &dir);
             if problems.is_empty() {
-                Ok(vec![format!("exit={}", output.status.code().unwrap_or(-1))])
+                Ok(vec![format!("exit={}", code.unwrap_or(-1))])
             } else {
                 Err(problems)
             }
         }
     }
+}
+
+/// The harness's own PATH minus every entry holding one of `programs`,
+/// so a case runs where none of them resolve. A directory aliasing a
+/// dropped one holds the program too, so the same test drops it.
+fn path_without(programs: &[String]) -> Result<OsString, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let kept: Vec<PathBuf> = std::env::split_paths(&path)
+        .filter(|dir| !programs.iter().any(|program| dir.join(program).exists()))
+        .collect();
+    std::env::join_paths(kept).map_err(|error| format!("cannot build the case PATH: {error}"))
 }
 
 fn check_run(
@@ -303,6 +341,11 @@ fn check_run(
                 Ok(true) => problems.push(format!("{file} declares a {node} node")),
                 Err(message) => problems.push(message),
             },
+            Expect::Json(file) => {
+                if let Err(message) = json::matches(stdout, &dir.join(file)) {
+                    problems.push(format!("stdout differs from {file}: {message}"));
+                }
+            }
         }
     }
     if !problems.is_empty() {

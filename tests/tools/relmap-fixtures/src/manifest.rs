@@ -6,6 +6,9 @@ pub(crate) enum Kind {
     Relmap,
     Kdlith,
     History,
+    /// The first `run` word is a program resolved through the case's
+    /// PATH; used to show what a case environment can and cannot run.
+    Program,
 }
 
 #[derive(Debug)]
@@ -19,6 +22,9 @@ pub(crate) enum Expect {
         file: String,
         node: String,
     },
+    /// Stdout is one JSON document equal to the one in this file of the
+    /// composed tree: objects compare as maps, arrays in order.
+    Json(String),
 }
 
 #[derive(Debug)]
@@ -28,6 +34,8 @@ pub(crate) struct Case {
     pub(crate) fixture: String,
     pub(crate) overlay: Option<String>,
     pub(crate) layer: Option<String>,
+    /// Programs the case's PATH must not resolve.
+    pub(crate) path_without: Vec<String>,
     pub(crate) command: Vec<String>,
     pub(crate) expects: Vec<Expect>,
 }
@@ -39,6 +47,7 @@ struct Draft {
     fixture: Option<String>,
     overlay: Option<String>,
     layer: Option<String>,
+    path_without: Vec<String>,
     command: Vec<String>,
     expects: Vec<Expect>,
 }
@@ -59,12 +68,16 @@ impl Draft {
         if kind == Kind::History && !self.command.is_empty() {
             return Err(at("a history case takes no run line"));
         }
+        if kind == Kind::History && !self.path_without.is_empty() {
+            return Err(at("a history case needs git; it takes no path-without"));
+        }
         Ok(Case {
             name: self.name,
             kind,
             fixture,
             overlay: self.overlay,
             layer: self.layer,
+            path_without: self.path_without,
             command: self.command,
             expects: self.expects,
         })
@@ -99,6 +112,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 fixture: None,
                 overlay: None,
                 layer: None,
+                path_without: Vec::new(),
                 command: Vec::new(),
                 expects: Vec::new(),
             });
@@ -120,12 +134,23 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     "relmap" => Kind::Relmap,
                     "kdlith" => Kind::Kdlith,
                     "history" => Kind::History,
+                    "program" => Kind::Program,
                     other => return Err(format!("line {line}: unknown kind {other}")),
                 });
             }
             "fixture" => current.fixture = Some(safe_relative(line, &need("a directory")?)?),
             "overlay" => current.overlay = Some(safe_relative(line, &need("a name")?)?),
             "layer" => current.layer = Some(safe_relative(line, &need("a directory")?)?),
+            "path-without" => {
+                for program in need("program names")?.split_whitespace() {
+                    if program.contains('/') {
+                        return Err(format!(
+                            "line {line}: {program} must be a bare program name"
+                        ));
+                    }
+                    current.path_without.push(program.to_owned());
+                }
+            }
             "run" => {
                 current.command = need("arguments")?
                     .split_whitespace()
@@ -157,6 +182,9 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     node: node.trim().to_owned(),
                 });
             }
+            "json" => current
+                .expects
+                .push(Expect::Json(safe_relative(line, &need("a file")?)?)),
             other => return Err(format!("line {line}: unknown field {other}")),
         }
     }

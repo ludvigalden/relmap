@@ -6,3 +6,6 @@ autotests = false
 
 [lints]
 workspace = true
+
+[dependencies]
+serde_json = { workspace = true }

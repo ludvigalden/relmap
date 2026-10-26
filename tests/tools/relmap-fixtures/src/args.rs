@@ -12,8 +12,9 @@ Usage: relmap-fixtures [OPTIONS] [CASE...]
 Runs every case of the manifest, or the named ones, each in its own
 scratch directory, and prints one line per case and a summary. The
 committed tree is only read. Cases of kind relmap and kdlith run the
-named binary; cases of kind history materialise the fixture's commit
-history as a scratch git repository and check it.
+named binary; cases of kind program run a program found on the case's
+PATH; cases of kind history materialise the fixture's commit history
+as a scratch git repository and check it.
 
 Options:
   --repo DIR       the relmap checkout (default: the current directory)
