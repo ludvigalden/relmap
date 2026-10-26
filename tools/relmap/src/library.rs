@@ -1,0 +1,154 @@
+//! The schemas and the built-in profile library, compiled into the
+//! binary as the `$relmap` source, so relmap runs with no relmap source
+//! tree beside it; and `relmap library check`, which compares those
+//! bytes with a tree.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use kdlith_engine::{Source, SourceTree};
+
+use crate::Exit;
+use crate::paths;
+
+/// The name maps and the schemas address the library by.
+pub(crate) const SOURCE: &str = "relmap";
+
+/// Each file of `pkg/kdl`, keyed by its path under it.
+macro_rules! embed {
+    ($($path:literal),* $(,)?) => {
+        &[$(($path, include_str!(concat!("../../../pkg/kdl/", $path)))),*]
+    };
+}
+
+const FILES: &[(&str, &str)] = embed![
+    "profiles/cloudflare/profile.kdl",
+    "profiles/content-site/profile.kdl",
+    "profiles/core/changelog.kdl",
+    "profiles/core/profile.kdl",
+    "profiles/go/profile.kdl",
+    "profiles/go/tools.kdl",
+    "profiles/node/profile.kdl",
+    "profiles/node/tools.kdl",
+    "profiles/rust/profile.kdl",
+    "profiles/rust/tools.kdl",
+    "profiles/terraform/profile.kdl",
+    "schemas/changelog/changes.kdl",
+    "schemas/changelog/config.kdl",
+    "schemas/changelog/releases.kdl",
+    "schemas/changelog/rewrites.kdl",
+    "schemas/changelog/root.kdl",
+    "schemas/map/artifacts.kdl",
+    "schemas/map/edges.kdl",
+    "schemas/map/inputs.kdl",
+    "schemas/map/lines.kdl",
+    "schemas/map/profiles.kdl",
+    "schemas/map/root.kdl",
+    "schemas/map/rules.kdl",
+    "schemas/map/workspace.kdl",
+];
+
+/// The embedded library as a named source tree.
+pub(crate) fn tree() -> SourceTree {
+    SourceTree::embedded(FILES.iter().copied())
+}
+
+/// The entry a schema loads from: a document held in memory that
+/// declares the schema the generated reader was built for and imports
+/// its root from the embedded library. An in-memory document reaches
+/// files only through a named source, so the root cannot be the entry.
+pub(crate) fn schema_entry(family: &str, name: &str, version: &str) -> Source {
+    Source::new(
+        format!("{family}.kdl"),
+        format!(
+            "schema {name} version=\"{version}\" {{\n    import \"${SOURCE}/schemas/{family}/root.kdl\"\n}}\n"
+        ),
+    )
+}
+
+/// A document held in memory that imports every profile of the
+/// library, read under the map schema's `library` profile: the catalog
+/// classification draws on, whichever profiles a map imports.
+pub(crate) fn profiles_entry() -> Source {
+    let imports: String = FILES
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix("profiles/"))
+        .filter(|path| path.ends_with("/profile.kdl"))
+        .map(|path| format!("    import \"${SOURCE}/profiles/{path}\" repeated=coalesce\n"))
+        .collect();
+    Source::new(
+        "profiles.kdl",
+        format!("profile relmap-library {{\n{imports}}}\n"),
+    )
+}
+
+/// A changelog configuration held in memory, at `path`, that adds
+/// nothing to the built-in core layer: what a repository without its
+/// own configuration is read under.
+pub(crate) fn core_changelog_entry(path: &str) -> Source {
+    Source::new(
+        path,
+        format!("changelog {{\n    import \"${SOURCE}/profiles/core/changelog.kdl\"\n}}\n"),
+    )
+}
+
+/// Compare the embedded library with the files under `dir`, printing
+/// each difference; findings when any file differs, is missing from the
+/// binary, or is missing from the tree.
+pub(crate) fn check(dir: &Path) -> Exit {
+    let mut tree: BTreeMap<String, PathBuf> = BTreeMap::new();
+    if let Err(error) = walk(dir, dir, &mut tree) {
+        eprintln!("relmap: cannot read {}: {error}", dir.display());
+        return Exit::Usage;
+    }
+    let embedded: BTreeMap<&str, &str> = FILES.iter().copied().collect();
+    let mut drift = 0usize;
+    for (path, text) in &embedded {
+        match tree.get(*path).map(std::fs::read) {
+            None => {
+                drift += 1;
+                println!("drift {path}: in the binary, not in the tree");
+            }
+            Some(Err(error)) => {
+                drift += 1;
+                println!("drift {path}: unreadable in the tree: {error}");
+            }
+            Some(Ok(bytes)) if bytes != text.as_bytes() => {
+                drift += 1;
+                println!("drift {path}: the tree's bytes differ from the binary's");
+            }
+            Some(Ok(_)) => {}
+        }
+    }
+    for path in tree
+        .keys()
+        .filter(|path| !embedded.contains_key(path.as_str()))
+    {
+        drift += 1;
+        println!("drift {path}: in the tree, not in the binary");
+    }
+    if drift == 0 {
+        println!("ok: library check files={}", embedded.len());
+        Exit::Clean
+    } else {
+        println!(
+            "failed: library check files={} drift={drift}",
+            embedded.len()
+        );
+        Exit::Findings
+    }
+}
+
+/// Every file under `dir`, keyed by its `/`-separated path under `root`.
+fn walk(root: &Path, dir: &Path, found: &mut BTreeMap<String, PathBuf>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            walk(root, &path, found)?;
+        } else {
+            found.insert(paths::shown(root, &path), path);
+        }
+    }
+    Ok(())
+}
