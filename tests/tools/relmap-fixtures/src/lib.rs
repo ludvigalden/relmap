@@ -8,6 +8,7 @@ mod history;
 mod json;
 mod manifest;
 mod scratch;
+mod translate;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -108,7 +109,10 @@ fn prepare(options: &Options) -> Result<Vec<Case>, String> {
         ));
     }
     for kind in [Kind::Relmap, Kind::Kdlith, Kind::History, Kind::Program] {
-        if cases.iter().any(|case| case.kind == kind) {
+        let needed = cases
+            .iter()
+            .any(|case| case.kind == kind || (kind == Kind::History && case.in_history.is_some()));
+        if needed {
             require_tool(options, kind)?;
         }
     }
@@ -227,6 +231,21 @@ fn run_case(
     let dir = root
         .compose(index, case, &options.fixtures(), &options.library())
         .map_err(|message| vec![message])?;
+    for file in &case.remove {
+        let path = dir.join(file);
+        std::fs::remove_file(&path)
+            .map_err(|error| vec![format!("cannot remove {}: {error}", path.display())])?;
+    }
+    let history = match &case.in_history {
+        Some(head) => {
+            let map =
+                history::materialise_in(&options.git, &dir, &root.case_dir(index), head.as_deref())
+                    .map_err(|message| vec![message])?;
+            translate::into_tree(&dir.join("changelog"), &map).map_err(|message| vec![message])?;
+            Some(map)
+        }
+        None => None,
+    };
     match case.kind {
         Kind::History => {
             let report = history::check(&options.git, &dir, &root.case_dir(index))
@@ -258,6 +277,9 @@ fn run_case(
             };
             let mut command = Command::new(&program);
             command.args(args).current_dir(&dir);
+            if history.is_some() {
+                command.envs(history::fenced_env(&root.case_dir(index)));
+            }
             if !case.path_without.is_empty() {
                 let path = path_without(&case.path_without).map_err(|message| vec![message])?;
                 command.env("PATH", path);
@@ -283,6 +305,13 @@ fn run_case(
                 Err(error) => {
                     return Err(vec![format!("cannot run {}: {error}", program.display())]);
                 }
+            };
+            let (stdout, stderr) = match &history {
+                Some(map) => (
+                    translate::out_of(&stdout, map),
+                    translate::out_of(&stderr, map),
+                ),
+                None => (stdout, stderr),
             };
             let problems = check_run(case, code, &stdout, &stderr, &dir);
             if problems.is_empty() {
@@ -330,6 +359,11 @@ fn check_run(
                     problems.push(format!("stderr lacks {text:?}"));
                 }
             }
+            Expect::StderrLacks(text) => {
+                if stderr.contains(text.as_str()) {
+                    problems.push(format!("stderr holds {text:?}"));
+                }
+            }
             Expect::Errors(want) => {
                 let found = error_codes(stderr);
                 if &found != want {
@@ -343,6 +377,11 @@ fn check_run(
             },
             Expect::Json(file) => {
                 if let Err(message) = json::matches(stdout, &dir.join(file)) {
+                    problems.push(format!("stdout differs from {file}: {message}"));
+                }
+            }
+            Expect::JsonAt { file, pointer } => {
+                if let Err(message) = json::matches_at(stdout, &dir.join(file), pointer) {
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }

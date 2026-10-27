@@ -16,6 +16,8 @@ pub(crate) enum Expect {
     Exit(i32),
     Stdout(String),
     Stderr(String),
+    /// Stderr does not contain this text.
+    StderrLacks(String),
     /// The `error[CODE]` lines of stderr name exactly these codes, sorted.
     Errors(Vec<String>),
     NoNode {
@@ -25,6 +27,12 @@ pub(crate) enum Expect {
     /// Stdout is one JSON document equal to the one in this file of the
     /// composed tree: objects compare as maps, arrays in order.
     Json(String),
+    /// The value one JSON pointer selects in stdout equals the value
+    /// the same pointer selects in this file of the composed tree.
+    JsonAt {
+        file: String,
+        pointer: String,
+    },
 }
 
 #[derive(Debug)]
@@ -36,6 +44,12 @@ pub(crate) struct Case {
     pub(crate) layer: Option<String>,
     /// Programs the case's PATH must not resolve.
     pub(crate) path_without: Vec<String>,
+    /// Files of the composed tree removed before the case runs.
+    pub(crate) remove: Vec<String>,
+    /// Run inside the fixture's materialised history: `Some(None)` at
+    /// the main branch, `Some(Some(hash))` with HEAD at that fixture
+    /// commit.
+    pub(crate) in_history: Option<Option<String>>,
     pub(crate) command: Vec<String>,
     pub(crate) expects: Vec<Expect>,
 }
@@ -48,6 +62,8 @@ struct Draft {
     overlay: Option<String>,
     layer: Option<String>,
     path_without: Vec<String>,
+    remove: Vec<String>,
+    in_history: Option<Option<String>>,
     command: Vec<String>,
     expects: Vec<Expect>,
 }
@@ -71,6 +87,9 @@ impl Draft {
         if kind == Kind::History && !self.path_without.is_empty() {
             return Err(at("a history case needs git; it takes no path-without"));
         }
+        if kind != Kind::Relmap && self.in_history.is_some() {
+            return Err(at("only a relmap case runs in history"));
+        }
         Ok(Case {
             name: self.name,
             kind,
@@ -78,6 +97,8 @@ impl Draft {
             overlay: self.overlay,
             layer: self.layer,
             path_without: self.path_without,
+            remove: self.remove,
+            in_history: self.in_history,
             command: self.command,
             expects: self.expects,
         })
@@ -113,6 +134,8 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 overlay: None,
                 layer: None,
                 path_without: Vec::new(),
+                remove: Vec::new(),
+                in_history: None,
                 command: Vec::new(),
                 expects: Vec::new(),
             });
@@ -151,6 +174,21 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     current.path_without.push(program.to_owned());
                 }
             }
+            "remove" => current.remove.push(safe_relative(line, &need("a file")?)?),
+            "in-history" => {
+                if current.in_history.is_some() {
+                    return Err(format!("line {line}: `in-history` is given twice"));
+                }
+                current.in_history = Some(if rest.is_empty() {
+                    None
+                } else if rest.len() == 40 && rest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    Some(rest.to_owned())
+                } else {
+                    return Err(format!(
+                        "line {line}: `in-history` takes nothing or a 40-hex fixture hash"
+                    ));
+                });
+            }
             "run" => {
                 current.command = need("arguments")?
                     .split_whitespace()
@@ -166,6 +204,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             }
             "stdout" => current.expects.push(Expect::Stdout(need("text")?)),
             "stderr" => current.expects.push(Expect::Stderr(need("text")?)),
+            "stderr-lacks" => current.expects.push(Expect::StderrLacks(need("text")?)),
             "errors" => {
                 // No codes asserts a run without any error line.
                 let mut codes: Vec<String> = rest.split_whitespace().map(str::to_owned).collect();
@@ -185,6 +224,22 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             "json" => current
                 .expects
                 .push(Expect::Json(safe_relative(line, &need("a file")?)?)),
+            "json-at" => {
+                let value = need("a file and a JSON pointer")?;
+                let (file, pointer) = value.split_once(' ').ok_or_else(|| {
+                    format!("line {line}: `json-at` needs a file and a JSON pointer")
+                })?;
+                let pointer = pointer.trim().to_owned();
+                if !pointer.starts_with('/') {
+                    return Err(format!(
+                        "line {line}: the JSON pointer {pointer} must start with /"
+                    ));
+                }
+                current.expects.push(Expect::JsonAt {
+                    file: safe_relative(line, file)?,
+                    pointer,
+                });
+            }
             other => return Err(format!("line {line}: unknown field {other}")),
         }
     }

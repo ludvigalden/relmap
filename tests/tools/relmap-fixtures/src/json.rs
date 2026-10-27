@@ -9,13 +9,45 @@ use serde_json::Value;
 /// `Ok` when `stdout` is the document `expected` holds; otherwise the
 /// JSON pointer of the first difference and both values there.
 pub(crate) fn matches(stdout: &str, expected: &Path) -> Result<(), String> {
+    let want = load(expected)?;
+    let got = parse(stdout, "stdout")?;
+    difference(&got, &want, String::new())
+}
+
+/// `Ok` when the value `pointer` selects in `stdout` equals the value
+/// the same pointer selects in `expected`; one pointer, two documents,
+/// so an expected file can carry more than the run answers.
+pub(crate) fn matches_at(stdout: &str, expected: &Path, pointer: &str) -> Result<(), String> {
+    let document = load(expected)?;
+    let named = expected.display().to_string();
+    let want = at(&document, pointer, &named)?;
+    let answer = parse(stdout, "stdout")?;
+    let got = at(&answer, pointer, "stdout")?;
+    difference(got, want, format!("/{}", pointer.trim_start_matches('/')))
+}
+
+/// The JSON document `expected` holds.
+fn load(expected: &Path) -> Result<Value, String> {
     let text = std::fs::read_to_string(expected)
         .map_err(|error| format!("cannot read {}: {error}", expected.display()))?;
-    let want: Value = serde_json::from_str(&text)
-        .map_err(|error| format!("{} is not JSON: {error}", expected.display()))?;
-    let got: Value =
-        serde_json::from_str(stdout).map_err(|error| format!("stdout is not JSON: {error}"))?;
-    match first_difference(&got, &want, String::new()) {
+    parse(&text, &expected.display().to_string())
+}
+
+/// `text` as one JSON document, or why it is none.
+fn parse(text: &str, named: &str) -> Result<Value, String> {
+    serde_json::from_str(text).map_err(|error| format!("{named} is not JSON: {error}"))
+}
+
+/// The value `pointer` selects in `document`.
+fn at<'a>(document: &'a Value, pointer: &str, named: &str) -> Result<&'a Value, String> {
+    document
+        .pointer(pointer)
+        .ok_or_else(|| format!("{named} holds nothing at {pointer}"))
+}
+
+/// The first difference of two values, walking them alike.
+fn difference(got: &Value, want: &Value, at: String) -> Result<(), String> {
+    match first_difference(got, want, at) {
         None => Ok(()),
         Some((at, got, want)) => Err(format!(
             "at {} found {got}, expected {want}",

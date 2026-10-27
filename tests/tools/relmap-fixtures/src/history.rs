@@ -33,7 +33,7 @@ pub(crate) fn check(git: &Path, fixture: &Path, case_dir: &Path) -> Result<Repor
     let text = std::fs::read_to_string(&file)
         .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let rows = parse(&text).map_err(|error| format!("{}: {error}", file.display()))?;
-    let git = Git::new(git, case_dir)?;
+    let git = Git::new(git, &case_dir.join("history"), case_dir)?;
     let map = materialise(&git, fixture, &rows)?;
     write_map(case_dir, &rows, &map)?;
     let mut report = Report {
@@ -45,6 +45,45 @@ pub(crate) fn check(git: &Path, fixture: &Path, case_dir: &Path) -> Result<Repor
     check_merges(&git, &rows, &map, &mut report)?;
     check_rewrite_dates(&git, fixture, &map, &mut report)?;
     Ok(report)
+}
+
+/// Materialise the history of the composed tree at `tree` with `tree`
+/// itself as the work tree, so a command run there reads that
+/// repository. HEAD names `head` (a fixture hash), detached, when one
+/// is given, and the main branch otherwise. Returns the map from each
+/// fixture hash to its real commit, also written to `history-map.tsv`
+/// under `case_dir`.
+pub(crate) fn materialise_in(
+    git: &Path,
+    tree: &Path,
+    case_dir: &Path,
+    head: Option<&str>,
+) -> Result<BTreeMap<String, String>, String> {
+    let file = tree.join("fixtures").join("history.tsv");
+    let text = std::fs::read_to_string(&file)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let rows = parse(&text).map_err(|error| format!("{}: {error}", file.display()))?;
+    let git = Git::new(git, tree, case_dir)?;
+    let map = materialise(&git, tree, &rows)?;
+    write_map(case_dir, &rows, &map)?;
+    if let Some(head) = head {
+        let real = map
+            .get(head)
+            .ok_or_else(|| format!("in-history names {head}, which history.tsv lacks"))?;
+        git.run(&["update-ref", "--no-deref", "HEAD", real], &[], None)?;
+    }
+    Ok(map)
+}
+
+/// The environment a command run inside a materialised history gets for
+/// git: no system or global configuration, and a scratch HOME.
+pub(crate) fn fenced_env(case_dir: &Path) -> Vec<(&'static str, PathBuf)> {
+    vec![
+        ("HOME", case_dir.join("home")),
+        ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
+        ("GIT_CONFIG_GLOBAL", PathBuf::from("/dev/null")),
+        ("TZ", PathBuf::from("UTC")),
+    ]
 }
 
 fn parse(text: &str) -> Result<Vec<Row>, String> {
@@ -136,10 +175,10 @@ struct Git {
 }
 
 impl Git {
-    fn new(binary: &Path, case_dir: &Path) -> Result<Self, String> {
+    fn new(binary: &Path, repo: &Path, case_dir: &Path) -> Result<Self, String> {
         let git = Self {
             binary: binary.to_path_buf(),
-            repo: case_dir.join("history"),
+            repo: repo.to_path_buf(),
             home: case_dir.join("home"),
             index: case_dir.join("history-index"),
         };
