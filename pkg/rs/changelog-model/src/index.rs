@@ -1,0 +1,418 @@
+//! The index of a changelog's dated families, each document read on
+//! its own by one worker of a pool of the caller's size.
+
+use std::io;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Barrier;
+
+use changelog_proc::{DiagnosticRecord, ItemKind, ReadError, ReadOptions, TypedItem};
+use kdlith_engine::Definition;
+
+use crate::walk;
+
+/// The changelog directory holding rewrite records.
+const REWRITES: &str = "rewrites";
+
+/// The changelog configuration document, relative to the changelog.
+const CONFIG: &str = "config.kdl";
+
+/// Where a document sits in the changelog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Family {
+    Changes,
+    Releases,
+    Rewrites,
+    Config,
+    /// Any other document under the changelog; the schema decides
+    /// whether it may be there.
+    Other,
+}
+
+impl Family {
+    /// Every family, in the order an index reports them.
+    pub const ALL: [Family; 5] = [
+        Family::Changes,
+        Family::Releases,
+        Family::Rewrites,
+        Family::Config,
+        Family::Other,
+    ];
+
+    /// The family's name, as an index reports it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Family::Changes => "changes",
+            Family::Releases => "releases",
+            Family::Rewrites => "rewrites",
+            Family::Config => "config",
+            Family::Other => "other",
+        }
+    }
+}
+
+/// Which families an operation reads. Rewrite records are read only by
+/// operations that resolve commits; every other document is always
+/// read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Families {
+    /// Every document, rewrite records first.
+    All,
+    /// Every document except rewrite records, which are not read.
+    WithoutRewrites,
+}
+
+/// What a document's place names: a change or rewrite by slug, a
+/// release record or a component's notes in a release by line and
+/// version.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Identity {
+    Slug(String),
+    Release {
+        line: String,
+        version: String,
+    },
+    Notes {
+        line: String,
+        version: String,
+        unit: String,
+    },
+}
+
+/// One indexed document.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    family: Family,
+    date: Option<String>,
+    identity: Option<Identity>,
+    path: PathBuf,
+    values: Vec<ItemKind>,
+    diagnostics: Vec<DiagnosticRecord>,
+    failed: bool,
+    worker: usize,
+}
+
+impl Entry {
+    pub fn family(&self) -> Family {
+        self.family
+    }
+
+    /// The `YYYY/MM/DD` date directory the document is filed under.
+    pub fn date(&self) -> Option<&str> {
+        self.date.as_deref()
+    }
+
+    /// What the document's place names; `None` where the path names
+    /// nothing a dated family recognises.
+    pub fn identity(&self) -> Option<&Identity> {
+        self.identity.as_ref()
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// The records and declarations the document holds, read on its own.
+    pub fn values(&self) -> &[ItemKind] {
+        &self.values
+    }
+
+    /// The diagnostics of reading the document on its own.
+    pub fn diagnostics(&self) -> &[DiagnosticRecord] {
+        &self.diagnostics
+    }
+
+    /// Whether reading the document on its own failed.
+    pub fn failed(&self) -> bool {
+        self.failed
+    }
+
+    /// The worker that read the document.
+    pub fn worker(&self) -> usize {
+        self.worker
+    }
+}
+
+/// One phase of an indexing run: the documents it read, as positions in
+/// the index, and how many workers met before reading any of them.
+#[derive(Clone, Debug)]
+pub struct Phase {
+    name: &'static str,
+    entries: Vec<usize>,
+    workers: usize,
+}
+
+impl Phase {
+    /// `rewrites` or `documents`.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// The positions in [`Index::entries`] of the documents the phase
+    /// read, in path order.
+    pub fn entries(&self) -> &[usize] {
+        &self.entries
+    }
+
+    /// How many workers were running at once: each waits until all have
+    /// started before it reads a document.
+    pub fn workers(&self) -> usize {
+        self.workers
+    }
+}
+
+/// The changelog's documents, in path order, and the phases that read
+/// them.
+#[derive(Clone, Debug)]
+pub struct Index {
+    dir: PathBuf,
+    entries: Vec<Entry>,
+    phases: Vec<Phase>,
+    jobs: usize,
+}
+
+impl Index {
+    /// The changelog directory the index was read from.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Every document, in byte order of their paths.
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// The phases, in the order they ran.
+    pub fn phases(&self) -> &[Phase] {
+        &self.phases
+    }
+
+    /// The pool size the run was given.
+    pub fn jobs(&self) -> usize {
+        self.jobs
+    }
+
+    /// Every document of `family`, in path order.
+    pub fn family(&self, family: Family) -> impl Iterator<Item = &Entry> {
+        self.entries
+            .iter()
+            .filter(move |entry| entry.family == family)
+    }
+
+    /// Every document's path, in path order.
+    pub fn paths(&self) -> Vec<&Path> {
+        self.entries
+            .iter()
+            .map(|entry| entry.path.as_path())
+            .collect()
+    }
+}
+
+/// Why indexing stopped.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum IndexError {
+    /// The changelog directory cannot be walked.
+    Walk(io::Error),
+    /// The reader does not conform to the schema.
+    Reader(Vec<DiagnosticRecord>),
+    /// A document cannot be read at all.
+    Read { path: PathBuf, error: ReadError },
+    /// The worker pool cannot be started.
+    Pool(String),
+}
+
+/// Index the changelog at `dir` with `jobs` workers: every document of
+/// `families`, each read on its own under `options`. Rewrite records
+/// are read first, in a phase that ends before any other read begins.
+pub fn index(
+    dir: &Path,
+    families: Families,
+    definition: &Definition,
+    options: &ReadOptions,
+    jobs: usize,
+) -> Result<Index, IndexError> {
+    let jobs = jobs.max(1);
+    changelog_proc::reader(definition).map_err(IndexError::Reader)?;
+    let rewrites = dir.join(REWRITES);
+    let mut paths = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(IndexError::Walk)? {
+        let entry = entry.map_err(IndexError::Walk)?;
+        let path = entry.path();
+        let kind = entry.file_type().map_err(IndexError::Walk)?;
+        if kind.is_dir() {
+            if families == Families::WithoutRewrites && path == rewrites {
+                continue;
+            }
+            paths.extend(walk::documents(&path).map_err(IndexError::Walk)?);
+        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "kdl") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+    let mut entries: Vec<Entry> = paths.into_iter().map(|path| place(dir, path)).collect();
+    let (first, rest): (Vec<usize>, Vec<usize>) =
+        (0..entries.len()).partition(|&at| entries[at].family == Family::Rewrites);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(jobs)
+        .thread_name(|worker| format!("relmap-index-{worker}"))
+        .build()
+        .map_err(|error| IndexError::Pool(error.to_string()))?;
+    let mut phases = Vec::new();
+    for (name, positions) in [("rewrites", first), ("documents", rest)] {
+        if positions.is_empty() {
+            continue;
+        }
+        let workers = read_phase(&pool, definition, options, &mut entries, &positions)?;
+        phases.push(Phase {
+            name,
+            entries: positions,
+            workers,
+        });
+    }
+    Ok(Index {
+        dir: dir.to_path_buf(),
+        entries,
+        phases,
+        jobs,
+    })
+}
+
+/// Read the documents at `positions` on every worker of `pool`; how
+/// many workers met before any read. Worker `w` of `n` reads every
+/// `n`th document from the `w`th, so scheduling never moves a read.
+fn read_phase(
+    pool: &rayon::ThreadPool,
+    definition: &Definition,
+    options: &ReadOptions,
+    entries: &mut [Entry],
+    positions: &[usize],
+) -> Result<usize, IndexError> {
+    let paths: Vec<PathBuf> = positions
+        .iter()
+        .map(|&at| entries[at].path.clone())
+        .collect();
+    let met = Barrier::new(pool.current_num_threads());
+    let dealt = pool.broadcast(|context| {
+        met.wait();
+        let worker = context.index();
+        let workers = context.num_threads();
+        let reader = changelog_proc::reader(definition)
+            .map_err(IndexError::Reader)?
+            .with_options(options.clone());
+        let mut read = Vec::new();
+        for (at, path) in paths.iter().enumerate().skip(worker).step_by(workers) {
+            let mut items = Vec::new();
+            let failed = reader
+                .read_local(&[path.as_path()], &mut |item| items.push(item))
+                .map_err(|error| IndexError::Read {
+                    path: path.clone(),
+                    error,
+                })?;
+            read.push((at, worker, failed, items));
+        }
+        Ok::<_, IndexError>(read)
+    });
+    let workers = dealt.len();
+    for read in dealt {
+        for (at, worker, failed, items) in read? {
+            let entry = &mut entries[positions[at]];
+            entry.worker = worker;
+            entry.failed = failed;
+            for item in items {
+                match item {
+                    TypedItem::Record { value, .. } | TypedItem::Declaration { value, .. } => {
+                        entry.values.push(value);
+                    }
+                    TypedItem::Diagnostic(record) => entry.diagnostics.push(*record),
+                    _ => {}
+                }
+            }
+        }
+    }
+    Ok(workers)
+}
+
+/// The entry for the document at `path`, placed by its path alone.
+fn place(dir: &Path, path: PathBuf) -> Entry {
+    let parts: Vec<String> = path
+        .strip_prefix(dir)
+        .unwrap_or(&path)
+        .components()
+        .filter_map(|part| match part {
+            Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .collect();
+    let family = match parts.first().map(String::as_str) {
+        Some("changes") if parts.len() > 1 => Family::Changes,
+        Some("releases") if parts.len() > 1 => Family::Releases,
+        Some(REWRITES) if parts.len() > 1 => Family::Rewrites,
+        Some(CONFIG) if parts.len() == 1 => Family::Config,
+        _ => Family::Other,
+    };
+    let dated = matches!(
+        family,
+        Family::Changes | Family::Releases | Family::Rewrites
+    ) && parts.len() > 4
+        && is_digits(&parts[1], 4)
+        && is_digits(&parts[2], 2)
+        && is_digits(&parts[3], 2);
+    let date = dated.then(|| parts[1..4].join("/"));
+    let identity = if dated {
+        identify(family, &parts[4..])
+    } else {
+        None
+    };
+    Entry {
+        family,
+        date,
+        identity,
+        path,
+        values: Vec::new(),
+        diagnostics: Vec::new(),
+        failed: false,
+        worker: 0,
+    }
+}
+
+/// What the path under a date directory names in `family`.
+fn identify(family: Family, under: &[String]) -> Option<Identity> {
+    let stem = |file: &str| file.strip_suffix(".kdl").map(str::to_owned);
+    match (family, under) {
+        (Family::Changes | Family::Rewrites, [file]) => stem(file).map(Identity::Slug),
+        (Family::Releases, [file]) => {
+            let (line, version) = line_version(&stem(file)?)?;
+            Some(Identity::Release { line, version })
+        }
+        (Family::Releases, [dir, file]) if file == "release.kdl" => {
+            let (line, version) = line_version(dir)?;
+            Some(Identity::Release { line, version })
+        }
+        (Family::Releases, [dir, unit @ ..]) if !unit.is_empty() => {
+            let (line, version) = line_version(dir)?;
+            let mut unit = unit.join("/");
+            unit.truncate(unit.strip_suffix(".kdl")?.len());
+            Some(Identity::Notes {
+                line,
+                version,
+                unit,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// `<line>-<version>` split where the version begins: at the first `-`
+/// followed by a digit, so a line name may hold `-` itself.
+pub(crate) fn line_version(name: &str) -> Option<(String, String)> {
+    let bytes = name.as_bytes();
+    let at = (1..bytes.len()).find(|&at| bytes[at - 1] == b'-' && bytes[at].is_ascii_digit())?;
+    Some((name[..at - 1].to_owned(), name[at..].to_owned()))
+}
+
+fn is_digits(text: &str, len: usize) -> bool {
+    text.len() == len && text.bytes().all(|byte| byte.is_ascii_digit())
+}

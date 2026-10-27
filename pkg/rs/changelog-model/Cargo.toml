@@ -1,0 +1,15 @@
+[package]
+name = "changelog-model"
+version = "0.1.0"
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+changelog-proc = { path = "../changelog-proc" }
+diagnostics = { path = "../diagnostics" }
+kdlith-engine = { workspace = true }
+rayon = { workspace = true }
+unicode-segmentation = { workspace = true }
