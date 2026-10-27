@@ -106,12 +106,19 @@
     {
       "line": "api",
       "outcome": "release-required",
-      "bump": "patch"
+      "bump": "patch",
+      "next": {
+        "stable": "2.7.1",
+        "rc": "2.7.1-rc.1"
+      }
     },
     {
       "line": "site-docs",
       "outcome": "release-required",
-      "bump": "patch"
+      "bump": "patch",
+      "next": {
+        "stable": "1.5.1"
+      }
     }
   ],
   "release": {

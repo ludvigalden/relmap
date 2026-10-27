@@ -188,7 +188,8 @@
     {
       "line": "tern",
       "outcome": "include-or-defer",
-      "bump": null
+      "bump": null,
+      "next": null
     }
   ],
   "release": {

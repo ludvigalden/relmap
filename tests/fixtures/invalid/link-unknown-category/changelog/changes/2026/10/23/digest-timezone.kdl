@@ -1,0 +1,7 @@
+// A change in a category the changelog configuration does not declare.
+change digest-timezone {
+    summary "Send digests at local midnight"
+    category cosmetic
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000031"
+}

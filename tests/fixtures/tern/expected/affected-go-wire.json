@@ -65,7 +65,10 @@
     {
       "line": "go-sdk",
       "outcome": "release-required",
-      "bump": "patch"
+      "bump": "patch",
+      "next": {
+        "stable": "0.9.1"
+      }
     }
   ],
   "release": {

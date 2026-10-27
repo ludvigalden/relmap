@@ -1,0 +1,6 @@
+// A compat range against a line the map does not declare.
+release es-runtime version="1.2.1" channel=stable {
+    summary "Runtime retry fix"
+    paragraph "Retries back off with jitter."
+    compat ghost ">=1.0.0 <2.0.0"
+}

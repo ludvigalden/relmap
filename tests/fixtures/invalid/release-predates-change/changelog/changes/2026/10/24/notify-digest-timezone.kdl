@@ -1,0 +1,9 @@
+// A change whose last commit lands the day after the release that
+// includes it.
+change notify-digest-timezone {
+    summary "Send digests at local midnight"
+    category fixed
+    impact public
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000041"
+}

@@ -1,0 +1,6 @@
+// api and notify both release 2.8.0 on the same day. The line prefix of
+// each file name keeps the two records apart.
+release api version="2.8.0" channel=stable {
+    summary "Ledger write retries"
+    paragraph "The API retries a ledger write once when the store is busy."
+}

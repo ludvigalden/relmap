@@ -1,0 +1,16 @@
+// tern's changelog configuration with the change summary limit
+// lowered to 50 graphemes: the 51-grapheme cli-carriers summary, within
+// the core limit of 72, no longer fits.
+changelog {
+    import "$relmap/profiles/core/changelog.kdl"
+    category dependencies label="Dependencies" bump=patch
+    channel rc prerelease="rc" branch="main"
+    channel beta prerelease="beta" branch="beta"
+    channel preview prerelease="pre.{branch-slug}" branch="feature/*" ephemeral=#true
+    exempt revert subject="Revert \""
+    locks granularity=month
+    same-commit-code error
+    limits unit=graphemes {
+        change-summary max=50
+    }
+}

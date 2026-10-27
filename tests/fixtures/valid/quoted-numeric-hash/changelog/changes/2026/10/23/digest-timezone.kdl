@@ -2,6 +2,6 @@
 change digest-timezone {
     summary "Send digests at local midnight"
     category fixed
-    touches "services/notify/src/digest.rs"
+    touches "services/notify/src/digest.ts"
     commit "1234567890123456789012345678901234567890"
 }

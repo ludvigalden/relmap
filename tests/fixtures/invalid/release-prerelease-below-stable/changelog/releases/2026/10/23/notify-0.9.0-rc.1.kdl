@@ -1,0 +1,7 @@
+// A release candidate below notify's stable release: 0.9.0-rc.1 is
+// dated after 1.0.0, so a prerelease hygiene rule fires even though
+// the line's channel order is itself fine.
+release notify version="0.9.0-rc.1" channel=rc {
+    summary "Retry jitter"
+    paragraph "Notifications add jitter to their retry schedule, so a burst of failures does not retry in lockstep."
+}

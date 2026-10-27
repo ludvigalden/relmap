@@ -1,0 +1,5 @@
+// A release on a channel the changelog configuration does not declare.
+release notify version="1.0.1" channel=nightly {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

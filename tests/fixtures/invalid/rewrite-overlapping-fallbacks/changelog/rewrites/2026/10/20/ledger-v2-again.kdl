@@ -1,0 +1,9 @@
+// A second fallback over ledger-v2-schema, which ledger-v2-squash
+// already re-points to 0023, aimed at another commit.
+rewrite ledger-v2-again mode=fallback {
+    reason "the ledger v2 schema landed in another squash"
+    fallback to="c0ffee0000000000000000000000000000000024" {
+        changes ledger-v2-schema
+        replaced "f00d000000000000000000000000000000000001" committed="2026-10-17T09:00:00Z"
+    }
+}

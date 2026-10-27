@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "query": "refs check",
+  "head": "c0ffee0000000000000000000000000000000024",
+  "unresolved_refs": [
+    {
+      "file": "changelog/changes/2026/10/17/ledger-v2-schema.kdl",
+      "ref": "f00d000000000000000000000000000000000001",
+      "reason": "not an ancestor of HEAD",
+      "suggest": "relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes 'ledger-v2-*'"
+    },
+    {
+      "file": "changelog/changes/2026/10/17/ledger-v2-schema.kdl",
+      "ref": "f00d000000000000000000000000000000000002",
+      "reason": "not an ancestor of HEAD",
+      "suggest": "relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes 'ledger-v2-*'"
+    },
+    {
+      "file": "changelog/changes/2026/10/18/ledger-v2-migrate-command.kdl",
+      "ref": "f00d000000000000000000000000000000000003",
+      "reason": "not an ancestor of HEAD",
+      "suggest": "relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes 'ledger-v2-*'"
+    },
+    {
+      "file": "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl",
+      "ref": "f00d000000000000000000000000000000000004",
+      "field": "sealed at",
+      "reason": "not an ancestor of HEAD",
+      "suggest": "relmap rewrites add ledger-v2-explicit --replace f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023: a changes-scoped fallback does not cover release refs"
+    }
+  ]
+}

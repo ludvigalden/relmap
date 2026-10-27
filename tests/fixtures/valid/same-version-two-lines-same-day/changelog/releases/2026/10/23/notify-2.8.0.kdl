@@ -1,0 +1,5 @@
+// notify releases the same version as api on the same day.
+release notify version="2.8.0" channel=stable {
+    summary "Digest batching"
+    paragraph "Digests for one workspace are sent as one email."
+}

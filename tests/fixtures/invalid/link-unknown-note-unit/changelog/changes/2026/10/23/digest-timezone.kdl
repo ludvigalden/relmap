@@ -1,0 +1,8 @@
+// A change with a note for a unit the map does not hold.
+change digest-timezone {
+    summary "Send digests at local midnight"
+    category fixed
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000031"
+    note "services/billing" "Invoices follow the digest's timezone."
+}

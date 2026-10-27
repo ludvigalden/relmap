@@ -16,6 +16,16 @@
 #                      optional: the case runs with the harness's PATH
 #                      minus every entry that holds one of these
 #                      programs, so none of them can be resolved
+#   remove FILE        optional, repeatable: a file of the composed
+#                      tree removed before the case runs
+#   in-history [HASH]  optional, relmap cases: the composed tree's
+#                      fixtures/history.tsv is materialised as a git
+#                      repository whose work tree is the composed tree,
+#                      with HEAD at the fixture commit HASH (detached)
+#                      or at main. Every fixture hash in the changelog
+#                      is replaced by its real commit before the run,
+#                      and every real commit in stdout and stderr is
+#                      mapped back before the expectations are checked
 #   run ARG...         whitespace-separated arguments (relmap, kdlith);
 #                      for a program case the first word is the program,
 #                      looked up on the case's PATH, and an unresolvable
@@ -23,6 +33,7 @@
 #   exit CODE          the expected exit status
 #   stdout TEXT        stdout contains TEXT
 #   stderr TEXT        stderr contains TEXT
+#   stderr-lacks TEXT  stderr does not contain TEXT
 #   errors [CODE...]   the error[CODE] lines of stderr name exactly these
 #                      codes, as a multiset; warnings and notes are not
 #                      counted, and no codes means no error line
@@ -31,6 +42,10 @@
 #                      FILE in the composed tree: object keys in any
 #                      order, array elements in order; the first
 #                      difference is reported by its JSON pointer
+#   json-at FILE POINTER
+#                      the value POINTER selects in stdout equals the
+#                      value the same pointer selects in FILE, so one
+#                      expected file can carry more than the run answers
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and
@@ -949,3 +964,775 @@ case no-git-rewrites-unparseable-fingerprint
     run fingerprint --json tools/tern-gen
     exit 0
     json expected/fingerprint-tern-gen.json
+
+# The changelog index, every family, with a fixed worker count: each
+# family's document count, and one document of each family with its
+# date directory and identity.
+case tern-list-changelog
+    kind relmap
+    fixture tern
+    run --jobs 4 list changelog
+    exit 0
+    stdout family changes documents=17
+    stdout family releases documents=14
+    stdout family rewrites documents=3
+    stdout family config documents=1
+    stdout family other documents=0
+    stdout document changes 2026/10/13 ledger-rounding changelog/changes/2026/10/13/ledger-rounding.kdl
+    stdout document releases 2026/10/18 tern@0.4.0-rc.2 changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    stdout document releases 2026/10/02 tern@0.3.0:tools/tern changelog/releases/2026/10/02/tern-0.3.0/tools/tern.kdl
+    stdout document rewrites 2026/10/19 ledger-v2-squash changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    stdout document config - - changelog/config.kdl
+    errors
+
+# The index runs on four workers that were all running at once before
+# any document was read: the trace names each phase's worker count,
+# each document's worker, and the run's.
+case tern-index-trace-workers
+    kind relmap
+    fixture tern
+    run --jobs 4 --trace vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+    stderr trace: index done jobs=4 workers=4 documents=35
+    stderr trace: index worker=3 family=changes path=changelog/changes/2026/10/05/notify-digest.kdl
+    errors
+
+# A run that reads every family indexes the rewrite records first, in a
+# phase that ends before any other document is read.
+case tern-index-trace-rewrites-first
+    kind relmap
+    fixture tern
+    run --jobs 4 --trace vet changelog
+    exit 0
+    stderr trace: index phase 1 of 2: rewrites workers=4 documents=3
+    stderr trace: index worker=2 family=rewrites path=changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    stderr trace: index phase 2 of 2: documents workers=4 documents=32
+    errors
+
+# affected resolves no commit, so its index reads no rewrite record:
+# one phase, over the other 32 documents.
+case tern-index-trace-affected-no-rewrites
+    kind relmap
+    fixture tern
+    run --jobs 4 --trace affected ledger-rounding
+    exit 0
+    json expected/affected-ledger-round-rs.json
+    stderr trace: index phase 1 of 1: documents workers=4 documents=32
+    stderr trace: index done jobs=4 workers=4 documents=32
+    stderr-lacks rewrites
+    errors
+
+# The same for fingerprint.
+case tern-index-trace-fingerprint-no-rewrites
+    kind relmap
+    fixture tern
+    run --jobs 4 --trace fingerprint --json tools/tern-gen
+    exit 0
+    json expected/fingerprint-tern-gen.json
+    stderr trace: index phase 1 of 1: documents workers=4 documents=32
+    stderr-lacks rewrites
+    errors
+
+# One worker reads the same set with the same verdict; the trace is
+# off unless asked for.
+case tern-index-one-worker
+    kind relmap
+    fixture tern
+    run --jobs 1 vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+    stderr-lacks trace:
+    errors
+
+# A worker count of zero is a usage error.
+case invalid-index-zero-workers
+    kind relmap
+    fixture tern
+    run --jobs 0 vet changelog
+    exit 2
+    errors
+
+# The release index: each line's records newest first, by date
+# directory and then by version within a day, with each record's date,
+# channel and seal. tern's rc.2 and its preview share a day; the rc
+# sorts first because it is the greater version.
+case tern-list-releases
+    kind relmap
+    fixture tern
+    run list releases
+    exit 0
+    stdout line tern releases [0.4.0-rc.2 0.4.0-pre.ledger-v2.1 0.4.0-rc.1 0.3.0]
+    stdout line es-runtime releases [1.2.0 1.2.0-beta.1]
+    stdout release tern 0.4.0-rc.2 date 2026/10/18 channel rc sealed - changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    stdout release tern 0.3.0 date 2026/10/02 channel stable sealed c0ffee0000000000000000000000000000000003 changelog/releases/2026/10/02/tern-0.3.0/release.kdl
+    errors
+
+# The release index refuses a changelog with a release problem.
+case invalid-list-releases-bare-version-release-dir
+    kind relmap
+    fixture tern
+    layer invalid/bare-version-release-dir
+    run list releases
+    exit 1
+    errors RELMAP-PATH001
+    stderr --> changelog/releases/2026/10/23/notify/1.0.1/release.kdl
+
+# A record whose version disagrees with its file name.
+case invalid-release-path-mismatch
+    kind relmap
+    fixture tern
+    layer invalid/release-path-mismatch
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH002
+    stderr release record declares notify 1.0.2, but its path names notify 1.0.1
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1.kdl
+
+# A release dated the day before a change it includes.
+case invalid-release-predates-change
+    kind relmap
+    fixture tern
+    layer invalid/release-predates-change
+    run vet changelog
+    exit 1
+    errors RELMAP-REL001
+    stderr release notify 1.0.1 is dated 2026/10/23, before change notify-digest-timezone it includes (dated 2026/10/24)
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1.kdl
+
+# A stable tern release lower than 0.3.0, dated after it.
+case invalid-release-out-of-order
+    kind relmap
+    fixture tern
+    layer invalid/release-out-of-order
+    run vet changelog
+    exit 1
+    errors RELMAP-REL002
+    stderr release tern 0.2.9 on channel stable is dated 2026/10/23, but is not greater than 0.3.0 (dated 2026/10/02)
+    stderr --> changelog/releases/2026/10/23/tern-0.2.9.kdl
+
+# Two lines release the same version on the same day: the line prefix
+# makes them two paths and two identities.
+case same-version-two-lines-same-day
+    kind relmap
+    fixture tern
+    layer valid/same-version-two-lines-same-day
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=37
+    errors
+
+case same-version-two-lines-same-day-list-releases
+    kind relmap
+    fixture tern
+    layer valid/same-version-two-lines-same-day
+    run list releases
+    exit 0
+    stdout line api releases [2.8.0 2.7.0]
+    stdout line notify releases [2.8.0 1.0.0]
+    errors
+
+# The changelog configuration in effect: the repository's
+# changelog/config.kdl merged over the built-in core layer. Keyed
+# entries keep declaration order across layers, core's first; a value
+# both layers set is the repository's; each value names its layer.
+case tern-config
+    kind relmap
+    fixture tern
+    run config --json
+    exit 0
+    json expected/config-tern.json
+
+case tern-config-text
+    kind relmap
+    fixture tern
+    run config
+    exit 0
+    stdout layers [repo core]
+    stdout categories [breaking added changed fixed performance security docs internal dependencies]
+    stdout channels [stable rc beta preview]
+    stdout set /channels/preview/ephemeral true from repo
+    stdout set /same-commit-code "error" from repo
+    stdout set /metadata/window 5 from core
+    errors
+
+# Without changelog/config.kdl the core layer is the whole
+# configuration: the stable channel alone and same-commit-code warn.
+case no-changelog-config
+    kind relmap
+    fixture valid/no-changelog-config
+    run config
+    exit 0
+    stdout layers [core]
+    stdout channels [stable]
+    stdout set /same-commit-code "warn" from core
+    stdout set /channels/stable/branch "main" from core
+    errors
+
+case no-changelog-config-vet
+    kind relmap
+    fixture valid/no-changelog-config
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=1
+    errors
+
+# A repository category that shares a core category's name merges into
+# it by key: one fixed category, in core's place, with the repository's
+# bump, which affected then applies.
+case category-bump-override
+    kind relmap
+    fixture tern
+    layer valid/category-bump-override
+    run config
+    exit 0
+    stdout categories [breaking added changed fixed performance security docs internal dependencies]
+    stdout set /categories/fixed/bump "minor" from repo
+    stdout set /categories/fixed/label "Fixed" from repo
+    stdout set /categories/added/bump "minor" from core
+    errors
+
+case category-bump-override-affected
+    kind relmap
+    fixture tern
+    layer valid/category-bump-override
+    run affected ledger-rounding
+    exit 0
+    stdout "line": "tern",
+    stdout "outcome": "release-required",
+    stdout "bump": "minor"
+    stderr-lacks error[
+
+# Rewrite records and commit refs. Each ref a change or release record
+# writes is followed through the replace pairs first, then checked in
+# the materialised history; a change ref still unresolved takes the
+# fallback covering its change. A release ref never takes a fallback.
+case tern-refs
+    kind relmap
+    fixture tern
+    in-history
+    run list refs
+    exit 0
+    errors
+    stdout head c0ffee0000000000000000000000000000000030
+    stdout ref changelog/changes/2026/10/13/ledger-internal-cache.kdl commit c0ffee0000000000000000000000000000000017 -> c0ffee0000000000000000000000000000000018 via replace:rc1-amend
+    stdout ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000002 -> c0ffee0000000000000000000000000000000023 via replace:ledger-v2-explicit
+    stdout ref changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl sealed-at f00d000000000000000000000000000000000004 -> c0ffee0000000000000000000000000000000023 via replace:ledger-v2-explicit
+    stdout ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000001 -> c0ffee0000000000000000000000000000000023 via fallback:ledger-v2-squash
+    stdout ref changelog/changes/2026/10/18/ledger-v2-migrate-command.kdl commit f00d000000000000000000000000000000000003 -> c0ffee0000000000000000000000000000000023 via fallback:ledger-v2-squash
+    stdout ref changelog/changes/2026/10/13/ledger-rounding.kdl commit c0ffee0000000000000000000000000000000016 -> c0ffee0000000000000000000000000000000016 via direct
+    stdout squash c0ffee0000000000000000000000000000000018 records [rc1-amend]
+    stdout squash c0ffee0000000000000000000000000000000023 records [ledger-v2-explicit ledger-v2-squash]
+    stdout refs total=27 resolved=27 unresolved=0
+
+# Every commit a rewrite record replaces carries the committer date the
+# record stores, and the materialised history holds the same date.
+case tern-refs-replaced-dates
+    kind relmap
+    fixture tern
+    in-history
+    run list refs
+    exit 0
+    stdout replaced c0ffee0000000000000000000000000000000017 stored 2026-10-13T22:40:00Z repository 2026-10-13T22:40:00Z match
+    stdout replaced f00d000000000000000000000000000000000001 stored 2026-10-17T09:00:00Z repository 2026-10-17T09:00:00Z match
+    stdout replaced f00d000000000000000000000000000000000002 stored 2026-10-17T15:00:00Z repository 2026-10-17T15:00:00Z match
+    stdout replaced f00d000000000000000000000000000000000003 stored 2026-10-18T09:00:00Z repository 2026-10-18T09:00:00Z match
+    stdout replaced f00d000000000000000000000000000000000004 stored 2026-10-18T12:00:00Z repository 2026-10-18T12:00:00Z match
+
+# One resolution asks git twice, however many refs there are: one
+# cat-file --batch and one rev-list --stdin.
+case tern-refs-batched
+    kind relmap
+    fixture tern
+    in-history
+    run --trace --jobs 2 list refs
+    exit 0
+    stderr trace: refs git cat-file --batch names=28
+    stderr trace: refs git rev-list --stdin ^HEAD names=27
+    stderr trace: refs done rounds=1 git-processes=2
+
+# main at 0024, after the squash and before the correction commit: the
+# ledger-v2 rewrite records and the later changes are not there yet, so
+# the three change refs and the preview's seal do not resolve.
+case feature-ledger-v2-refs-before-correction
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    in-history c0ffee0000000000000000000000000000000024
+    run list refs
+    exit 1
+    errors
+    stdout head c0ffee0000000000000000000000000000000024
+    stdout ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000001 unresolved not an ancestor of HEAD
+    stdout ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000002 unresolved not an ancestor of HEAD
+    stdout ref changelog/changes/2026/10/18/ledger-v2-migrate-command.kdl commit f00d000000000000000000000000000000000003 unresolved not an ancestor of HEAD
+    stdout ref changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl sealed-at f00d000000000000000000000000000000000004 unresolved not an ancestor of HEAD
+    stdout refs total=24 resolved=20 unresolved=4
+
+# With the fallback alone, every ledger-v2 change ref resolves through
+# it, but the preview's seal does not: a fallback scoped to changes never
+# covers a release ref, so the seal needs the explicit pair.
+case refs-fallback-skips-release-ref
+    kind relmap
+    fixture tern
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    in-history
+    run list refs
+    exit 1
+    stdout ref changelog/changes/2026/10/17/ledger-v2-schema.kdl commit f00d000000000000000000000000000000000002 -> c0ffee0000000000000000000000000000000023 via fallback:ledger-v2-squash
+    stdout ref changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl sealed-at f00d000000000000000000000000000000000004 unresolved not an ancestor of HEAD
+    stdout refs total=27 resolved=26 unresolved=1
+
+# Resolving refs needs git: without it the run fails and says so.
+case list-refs-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list refs
+    exit 1
+    stderr relmap: git cannot be run
+    stderr resolving commit refs needs git
+
+# Controls. A rewrite record holds only what its mode allows: a hook or
+# manual record replace pairs, a fallback record one fallback.
+case invalid-hook-rewrite-with-fallback
+    kind relmap
+    fixture tern
+    layer invalid/hook-rewrite-with-fallback
+    run vet changelog
+    exit 1
+    errors KDLITH-BND002
+    stderr fallback under rewrite occurs 1 times; expected at most 0
+    stderr --> changelog/rewrites/2026/10/20/amended.kdl:2:1
+
+case invalid-fallback-rewrite-with-replace
+    kind relmap
+    fixture tern
+    layer invalid/fallback-rewrite-with-replace
+    run vet changelog
+    exit 1
+    errors KDLITH-BND002
+    stderr replace under rewrite occurs 1 times; expected at most 0
+    stderr --> changelog/rewrites/2026/10/20/squashed.kdl:2:1
+
+# Controls. Rewrite records that disagree with each other.
+case invalid-rewrite-conflicting-replacement
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-conflicting-replacement
+    run vet changelog
+    exit 1
+    errors RELMAP-RWR001
+    stderr rewrite cache-again maps c0ffee0000000000000000000000000000000017 to c0ffee0000000000000000000000000000000019, but rewrite rc1-amend maps it to c0ffee0000000000000000000000000000000018
+    stderr --> changelog/rewrites/2026/10/20/cache-again.kdl
+
+case invalid-rewrite-overlapping-fallbacks
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-overlapping-fallbacks
+    run vet changelog
+    exit 1
+    errors RELMAP-RWR002
+    stderr fallbacks of rewrites ledger-v2-squash and ledger-v2-again both cover change ledger-v2-schema
+    stderr --> changelog/rewrites/2026/10/20/ledger-v2-again.kdl
+
+case invalid-rewrite-replace-cycle
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-replace-cycle
+    run vet changelog
+    exit 1
+    errors RELMAP-RWR003
+    stderr the replace chain c0ffee0000000000000000000000000000000017 -> c0ffee0000000000000000000000000000000018 -> c0ffee0000000000000000000000000000000017 loops
+
+# The conflicts are found while indexing, before git is asked.
+case invalid-rewrite-replace-cycle-list-refs
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-replace-cycle
+    in-history
+    run list refs
+    exit 1
+    errors RELMAP-RWR003
+    stderr-lacks trace: refs
+
+# A fallback target the history does not hold fails against its record.
+# vet changelog reads no git, so it passes the same tree.
+case invalid-rewrite-unresolved-fallback-target
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-unresolved-fallback-target
+    in-history
+    run list refs
+    exit 1
+    errors RELMAP-RWR004
+    stderr rewrite lost-squash falls back to dead000000000000000000000000000000000001, which does not resolve: no such commit
+    stderr --> changelog/rewrites/2026/10/20/lost-squash.kdl
+
+case rewrite-unresolved-fallback-target-vet
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-unresolved-fallback-target
+    path-without git
+    run vet changelog
+    exit 0
+    errors
+
+# Every name a changelog document uses resolves against the map or the
+# configuration, and every text is within its limit, on the fixture and
+# both scenarios: the clean runs above stay clean with no error line.
+case tern-vet-changelog-links-clean
+    kind relmap
+    fixture tern
+    path-without git
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+    errors
+
+case feature-ledger-v2-vet-changelog-links-clean
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    path-without git
+    run vet changelog
+    exit 0
+    errors
+
+case no-release-vet-changelog-links-clean
+    kind relmap
+    fixture tern
+    overlay no-release
+    path-without git
+    run vet changelog
+    exit 0
+    errors
+
+# A release of a line the map does not declare.
+case invalid-link-unknown-release-line
+    kind relmap
+    fixture tern
+    layer invalid/link-unknown-release-line
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK003
+    stderr error[RELMAP-LINK003]: release ghost 1.0.0 names line ghost, which the map does not declare
+    stderr --> changelog/releases/2026/10/23/ghost-1.0.0.kdl
+
+# A compat range against a line the map does not declare.
+case invalid-link-unknown-compat-line
+    kind relmap
+    fixture tern
+    layer invalid/link-unknown-compat-line
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK004
+    stderr error[RELMAP-LINK004]: release es-runtime 1.2.1 declares compat with line ghost, which the map does not declare
+    stderr --> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl
+
+# A release on a channel the configuration lacks is reported as such,
+# once, and not again against its line.
+case invalid-link-release-channel-undeclared
+    kind relmap
+    fixture tern
+    layer invalid/link-release-channel-undeclared
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK005
+    stderr error[RELMAP-LINK005]: release notify 1.0.1 is on channel nightly, which changelog/config.kdl does not declare (declared: stable rc beta preview)
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1.kdl
+
+# A release on a declared channel its line does not list.
+case invalid-link-release-channel-not-on-line
+    kind relmap
+    fixture tern
+    layer invalid/link-release-channel-not-on-line
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK006
+    stderr error[RELMAP-LINK006]: release notify 1.0.1 is on channel beta, which line notify does not list (listed: stable rc)
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1.kdl
+
+# A change in a category the configuration does not declare.
+case invalid-link-unknown-category
+    kind relmap
+    fixture tern
+    layer invalid/link-unknown-category
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK007
+    stderr error[RELMAP-LINK007]: change digest-timezone names category cosmetic, which changelog/config.kdl does not declare (declared: breaking added changed fixed performance security docs internal dependencies)
+    stderr --> changelog/changes/2026/10/23/digest-timezone.kdl
+
+# A change touching a path no component, part, or input claims; the
+# touched path that a component claims is not reported.
+case invalid-link-unclaimed-touch
+    kind relmap
+    fixture tern
+    layer invalid/link-unclaimed-touch
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK008
+    stderr error[RELMAP-LINK008]: change digest-timezone touches services/billing/src/invoice.ts, which no component, part, or input of the map claims
+    stderr --> changelog/changes/2026/10/23/digest-timezone.kdl
+    stderr-lacks touches services/notify/src/digest.ts
+
+# A change with a note for a unit the map does not hold.
+case invalid-link-unknown-note-unit
+    kind relmap
+    fixture tern
+    layer invalid/link-unknown-note-unit
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK009
+    stderr error[RELMAP-LINK009]: change digest-timezone has a note for unit "services/billing", which the map does not hold
+    stderr --> changelog/changes/2026/10/23/digest-timezone.kdl
+
+# A release's notes file for a component of another line.
+case invalid-link-notes-outside-line
+    kind relmap
+    fixture tern
+    layer invalid/link-notes-outside-line
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK010
+    stderr error[RELMAP-LINK010]: release notify 1.0.1 has notes for "services/api", which is not a component of line notify
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1/services/api.kdl
+
+# Texts exactly at the core limits pass. Each is built with combining
+# marks, so its code-point count is over the limit while its grapheme
+# count is not: change summary 72 graphemes in 107 code points, release
+# summary 49 in 71, release paragraph 249 in 430.
+case limits-at-max
+    kind relmap
+    fixture tern
+    layer valid/limits-at-max
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=37
+    errors
+
+# One grapheme over each limit fails with the limit code.
+case invalid-limit-change-summary
+    kind relmap
+    fixture tern
+    layer invalid/limit-change-summary
+    run vet changelog
+    exit 1
+    errors RELMAP-LEN001
+    stderr error[RELMAP-LEN001]: the summary of change digest-timezone is 73 graphemes, over the limit of 72
+    stderr --> changelog/changes/2026/10/23/digest-timezone.kdl
+
+case invalid-limit-release-summary
+    kind relmap
+    fixture tern
+    layer invalid/limit-release-summary
+    run vet changelog
+    exit 1
+    errors RELMAP-LEN001
+    stderr error[RELMAP-LEN001]: the summary of release notify 1.0.1 is 50 graphemes, over the limit of 49
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1.kdl
+
+case invalid-limit-release-paragraph
+    kind relmap
+    fixture tern
+    layer invalid/limit-release-paragraph
+    run vet changelog
+    exit 1
+    errors RELMAP-LEN001
+    stderr error[RELMAP-LEN001]: the paragraph of release notify 1.0.1 is 250 graphemes, over the limit of 249
+    stderr --> changelog/releases/2026/10/23/notify-1.0.1.kdl
+
+# The limit is the settled configuration's: lowering the change summary
+# limit to 50 makes the fixture's 51-grapheme cli-carriers summary fail,
+# while the other limits keep the core values.
+case invalid-limit-lowered-by-config
+    kind relmap
+    fixture tern
+    layer invalid/limit-lowered-by-config
+    run vet changelog
+    exit 1
+    errors RELMAP-LEN001
+    stderr error[RELMAP-LEN001]: the summary of change cli-carriers is 51 graphemes, over the limit of 50
+    stderr --> changelog/changes/2026/10/16/cli-carriers.kdl
+
+case limit-lowered-by-config-settles
+    kind relmap
+    fixture tern
+    layer invalid/limit-lowered-by-config
+    run config
+    exit 0
+    stdout set /limits/change-summary/max 50 from repo
+    stdout set /limits/release-summary/max 49 from core
+    stdout set /limits/release-paragraph/max 249 from core
+
+# The descending release walk: every line the map declares with a
+# release record, one row per channel, and the coverage boundary. The
+# walk reads no git, no rewrites, and no changes.
+case tern-latest
+    kind relmap
+    fixture tern
+    run latest --json
+    exit 0
+    json expected/latest.json
+
+case tern-latest-channel
+    kind relmap
+    fixture tern
+    run latest tern --channel stable
+    exit 0
+    stdout latest tern stable 0.3.0
+
+case tern-latest-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run latest --json
+    exit 0
+    json expected/latest.json
+
+case tern-latest-rewrites-unparseable
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    run latest --json
+    exit 0
+    json expected/latest.json
+
+# The changes no release includes: the deferred ledger-v2 changes stay
+# pending, and the ephemeral preview that names them includes nothing.
+case tern-pending
+    kind relmap
+    fixture tern
+    run pending
+    exit 0
+    stdout pending 5 changes
+    stdout change api-contract-pagination
+    stdout change ledger-v2-migrate-command
+    stdout change ledger-v2-schema
+    stdout change syncd-batch-size
+    stdout change tern-gen-theme-tokens
+
+case tern-pending-json
+    kind relmap
+    fixture tern
+    run pending --json
+    exit 0
+    json expected/pending-main.json
+
+case tern-pending-line-api
+    kind relmap
+    fixture tern
+    run pending --line api
+    exit 0
+    stdout pending 2 changes
+    stdout change api-contract-pagination
+    stdout change tern-gen-theme-tokens
+
+case tern-pending-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run pending
+    exit 0
+    stdout pending 5 changes
+
+case tern-pending-rewrites-unparseable
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-records-unparseable
+    run pending
+    exit 0
+    stdout pending 5 changes
+
+# Every ref resolves on the corrected main history: the two ledger-v2
+# rewrite records put each ref where the squash left it, and no replace
+# pair is unused.
+case tern-refs-check
+    kind relmap
+    fixture tern
+    in-history
+    run refs check
+    exit 0
+    errors
+    stdout head c0ffee0000000000000000000000000000000030
+    stdout refs check total=27 resolved=27 unresolved=0 unused=0
+
+# Before the correction: the four refs the squash orphaned, each with
+# the record that would resolve it, compared against the committed
+# combined expectation's refs-check parts.
+case feature-ledger-v2-refs-check-before-correction
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    in-history c0ffee0000000000000000000000000000000024
+    run refs check --json
+    exit 1
+    json-at expected/refs-check-before-correction.json /head
+    json-at expected/refs-check-before-correction.json /unresolved_refs
+
+case refs-check-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run refs check
+    exit 1
+    stderr relmap: git cannot be run
+    stderr resolving commit refs needs git
+
+# The changelog's version is authoritative: every version file a line
+# declares is checked against the line's latest non-ephemeral release.
+case tern-versions
+    kind relmap
+    fixture tern
+    run versions
+    exit 0
+    errors
+    stdout line tern 0.4.0-rc.2
+    stdout manifest Cargo.toml 0.4.0-rc.2 agrees
+    stdout manifest pkg/es/carrier-linux-x64/package.json 0.4.0-rc.2 agrees
+    stdout line es-runtime 1.2.0
+
+case invalid-versions-drift
+    kind relmap
+    fixture tern
+    layer invalid/version-drift
+    run versions
+    exit 1
+    errors RELMAP-VER001
+    stderr error[RELMAP-VER001]: version file pkg/es/cli/package.json of line tern says 0.4.1, but the changelog's latest release of that line is 0.4.0-rc.2
+    stderr --> pkg/es/cli/package.json
+    stdout line tern 0.4.0-rc.2
+
+# A prerelease below the line's stable release, dated after it.
+case invalid-release-prerelease-below-stable
+    kind relmap
+    fixture tern
+    layer invalid/release-prerelease-below-stable
+    run vet changelog
+    exit 1
+    errors RELMAP-REL003
+    stderr error[RELMAP-REL003]: release notify 0.9.0-rc.1 on channel rc is dated 2026/10/23, but is not greater than the line's stable 1.0.0
+    stderr --> changelog/releases/2026/10/23/notify-0.9.0-rc.1.kdl
+
+# A replace pair no ref names is reported and kept; the run still
+# passes, because another branch may hold the items it corrects.
+case invalid-rewrite-unused-replacement
+    kind relmap
+    fixture tern
+    layer invalid/rewrite-unused-replacement
+    run vet changelog
+    exit 0
+    errors
+    stderr info[RELMAP-RWR005]: rewrite unused-pair replaces f00d000000000000000000000000000000000099, which no change or release ref names
+    stderr --> changelog/rewrites/2026/10/23/unused-pair.kdl

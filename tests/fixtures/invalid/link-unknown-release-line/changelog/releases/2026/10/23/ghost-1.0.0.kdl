@@ -1,0 +1,5 @@
+// A release of a line the map does not declare.
+release ghost version="1.0.0" channel=stable {
+    summary "First ghost release"
+    paragraph "The ghost line is not in the map."
+}

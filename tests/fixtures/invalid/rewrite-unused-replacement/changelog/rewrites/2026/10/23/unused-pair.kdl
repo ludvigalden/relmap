@@ -1,0 +1,8 @@
+// A correction pair for a commit no change or release ref names. The
+// branch it was written for never landed here, so the pair resolves
+// nothing in this repository; it is reported and kept, because another
+// branch may still hold items that reference it.
+rewrite unused-pair mode=manual {
+    reason "rebase on a branch that was never merged"
+    replace from="f00d000000000000000000000000000000000099" to="c0ffee0000000000000000000000000000000023" committed="2026-10-20T12:00:00Z"
+}

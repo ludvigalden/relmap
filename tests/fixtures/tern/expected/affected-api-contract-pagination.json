@@ -73,7 +73,11 @@
     {
       "line": "api",
       "outcome": "release-required",
-      "bump": "major"
+      "bump": "major",
+      "next": {
+        "stable": "3.0.0",
+        "rc": "3.0.0-rc.1"
+      }
     }
   ],
   "release": {

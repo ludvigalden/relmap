@@ -1,0 +1,10 @@
+// A release dated the day before a change it includes: a release
+// cannot predate its own changes.
+release notify version="1.0.1" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+    includes notify-digest-timezone
+    section fixed {
+        item "Digests are sent at local midnight" covers=notify-digest-timezone
+    }
+}

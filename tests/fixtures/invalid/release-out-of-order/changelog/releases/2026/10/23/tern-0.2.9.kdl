@@ -1,0 +1,7 @@
+// A stable tern release lower than 0.3.0, dated after it. A hotfix of
+// an older minor belongs on a channel of its own, so stable date order
+// and version order agree.
+release tern version="0.2.9" channel=stable {
+    summary "Ledger import fix"
+    paragraph "Ledger imports accept a trailing newline."
+}

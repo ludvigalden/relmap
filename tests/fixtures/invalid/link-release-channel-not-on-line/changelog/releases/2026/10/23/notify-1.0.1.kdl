@@ -1,0 +1,6 @@
+// A release on a declared channel its line does not list: notify
+// releases on stable and rc, not beta.
+release notify version="1.0.1" channel=beta {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

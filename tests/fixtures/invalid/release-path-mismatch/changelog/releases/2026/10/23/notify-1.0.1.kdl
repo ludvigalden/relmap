@@ -1,0 +1,6 @@
+// The record declares a version its file name does not: the path names
+// notify 1.0.1, the record notify 1.0.2.
+release notify version="1.0.2" channel=stable {
+    summary "Digest timezone fix"
+    paragraph "Digests are sent at local midnight."
+}

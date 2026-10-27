@@ -1,0 +1,7 @@
+// A change touching a path no component, part, or input claims.
+change digest-timezone {
+    summary "Send digests at local midnight"
+    category fixed
+    touches "services/notify/src/digest.ts" "services/billing/src/invoice.ts"
+    commit "c0ffee0000000000000000000000000000000031"
+}

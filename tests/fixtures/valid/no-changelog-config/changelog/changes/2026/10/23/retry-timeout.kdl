@@ -1,0 +1,9 @@
+// A repository with no changelog/config.kdl: its changes are read under
+// the built-in core configuration alone.
+change retry-timeout {
+    summary "Retry a timed-out upload once"
+    category fixed
+    impact public
+    touches "src/upload.rs"
+    commit "c0ffee0000000000000000000000000000000101"
+}

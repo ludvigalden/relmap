@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "query": "config",
+  "layers": [
+    "repo",
+    "core"
+  ],
+  "categories": [
+    {
+      "name": "breaking",
+      "label": "Breaking",
+      "bump": "major"
+    },
+    {
+      "name": "added",
+      "label": "Added",
+      "bump": "minor"
+    },
+    {
+      "name": "changed",
+      "label": "Changed",
+      "bump": "patch"
+    },
+    {
+      "name": "fixed",
+      "label": "Fixed",
+      "bump": "patch"
+    },
+    {
+      "name": "performance",
+      "label": "Performance",
+      "bump": "patch"
+    },
+    {
+      "name": "security",
+      "label": "Security",
+      "bump": "patch"
+    },
+    {
+      "name": "docs",
+      "label": "Documentation",
+      "bump": "patch"
+    },
+    {
+      "name": "internal",
+      "label": "Internal",
+      "bump": "none"
+    },
+    {
+      "name": "dependencies",
+      "label": "Dependencies",
+      "bump": "patch"
+    }
+  ],
+  "zero-major": {
+    "breaking": "minor"
+  },
+  "limits": {
+    "unit": "graphemes",
+    "release-summary": {
+      "max": 49
+    },
+    "release-paragraph": {
+      "max": 249
+    },
+    "change-summary": {
+      "max": 72
+    }
+  },
+  "defaults": {
+    "category": "changed",
+    "impact": "public"
+  },
+  "channels": [
+    {
+      "name": "stable",
+      "branch": "main"
+    },
+    {
+      "name": "rc",
+      "prerelease": "rc",
+      "branch": "main"
+    },
+    {
+      "name": "beta",
+      "prerelease": "beta",
+      "branch": "beta"
+    },
+    {
+      "name": "preview",
+      "prerelease": "pre.{branch-slug}",
+      "branch": "feature/*",
+      "ephemeral": true
+    }
+  ],
+  "exemptions": [
+    {
+      "name": "changelog",
+      "subject": "changelog: ",
+      "scoped": true
+    },
+    {
+      "name": "chore",
+      "subject": "chore: ",
+      "scoped": true
+    },
+    {
+      "name": "docs",
+      "subject": "docs: ",
+      "scoped": true
+    },
+    {
+      "name": "revert",
+      "subject": "Revert \""
+    }
+  ],
+  "coverage": {
+    "policy": "error"
+  },
+  "locks": {
+    "granularity": "month"
+  },
+  "same-commit-code": "error",
+  "metadata": {
+    "window": 5
+  },
+  "from": {
+    "/categories/breaking/label": "core",
+    "/categories/breaking/bump": "core",
+    "/categories/added/label": "core",
+    "/categories/added/bump": "core",
+    "/categories/changed/label": "core",
+    "/categories/changed/bump": "core",
+    "/categories/fixed/label": "core",
+    "/categories/fixed/bump": "core",
+    "/categories/performance/label": "core",
+    "/categories/performance/bump": "core",
+    "/categories/security/label": "core",
+    "/categories/security/bump": "core",
+    "/categories/docs/label": "core",
+    "/categories/docs/bump": "core",
+    "/categories/internal/label": "core",
+    "/categories/internal/bump": "core",
+    "/categories/dependencies/label": "repo",
+    "/categories/dependencies/bump": "repo",
+    "/zero-major/breaking": "core",
+    "/limits/unit": "core",
+    "/limits/release-summary/max": "core",
+    "/limits/release-paragraph/max": "core",
+    "/limits/change-summary/max": "core",
+    "/defaults/category": "core",
+    "/defaults/impact": "core",
+    "/channels/stable/branch": "core",
+    "/channels/rc/prerelease": "repo",
+    "/channels/rc/branch": "repo",
+    "/channels/beta/prerelease": "repo",
+    "/channels/beta/branch": "repo",
+    "/channels/preview/prerelease": "repo",
+    "/channels/preview/branch": "repo",
+    "/channels/preview/ephemeral": "repo",
+    "/exemptions/changelog/subject": "core",
+    "/exemptions/changelog/scoped": "core",
+    "/exemptions/chore/subject": "core",
+    "/exemptions/chore/scoped": "core",
+    "/exemptions/docs/subject": "core",
+    "/exemptions/docs/scoped": "core",
+    "/exemptions/revert/subject": "repo",
+    "/coverage/policy": "core",
+    "/locks/granularity": "repo",
+    "/same-commit-code": "repo",
+    "/metadata/window": "core"
+  }
+}
