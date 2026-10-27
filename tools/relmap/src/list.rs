@@ -4,8 +4,11 @@
 
 use std::path::PathBuf;
 
-use crate::Exit;
+use changelog_model::{Families, Family, Identity};
+
+use crate::paths;
 use crate::vet;
+use crate::{Exit, Indexing};
 
 /// `part <path> components [<component>...]` for every part.
 pub(crate) fn parts(root: Option<PathBuf>) -> Exit {
@@ -87,6 +90,71 @@ pub(crate) fn edges(root: Option<PathBuf>) -> Exit {
             edge.kind,
             origins.join(" ")
         );
+    }
+    Exit::Clean
+}
+
+/// `document <family> <date|-> <identity|-> <path>` for every document
+/// the changelog index holds, rewrite records among them, in path
+/// order; then `family <family> documents=<n>` for every family.
+pub(crate) fn changelog(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
+    let (root, index) = match vet::indexed(root, Families::All, indexing) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    for entry in index.entries() {
+        let identity = match entry.identity() {
+            Some(Identity::Slug(slug)) => slug.clone(),
+            Some(Identity::Release { line, version }) => format!("{line}@{version}"),
+            Some(Identity::Notes {
+                line,
+                version,
+                unit,
+            }) => format!("{line}@{version}:{unit}"),
+            _ => "-".to_owned(),
+        };
+        println!(
+            "document {} {} {identity} {}",
+            entry.family().as_str(),
+            entry.date().unwrap_or("-"),
+            paths::shown(&root, entry.path())
+        );
+    }
+    for family in Family::ALL {
+        println!(
+            "family {} documents={}",
+            family.as_str(),
+            index.family(family).count()
+        );
+    }
+    Exit::Clean
+}
+
+/// `line <line> releases [<version>...]` for every line with a release
+/// record, its versions newest first: by date directory, then by
+/// version within a day. Then `release <line> <version> date <date>
+/// channel <channel> sealed <commit|-> <path>` for each record, in the
+/// same order.
+pub(crate) fn releases(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
+    let (root, releases) = match vet::releases(root, indexing) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    for (line, records) in releases.lines() {
+        let versions: Vec<&str> = records.iter().map(|record| record.version()).collect();
+        println!("line {line} releases [{}]", versions.join(" "));
+    }
+    for (line, records) in releases.lines() {
+        for record in records {
+            println!(
+                "release {line} {} date {} channel {} sealed {} {}",
+                record.version(),
+                record.date(),
+                record.channel(),
+                record.sealed().unwrap_or("-"),
+                paths::shown(&root, record.path())
+            );
+        }
     }
     Exit::Clean
 }

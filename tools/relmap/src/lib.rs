@@ -1,16 +1,21 @@
 //! relmap: release and rebuild decisions from declared maps and
-//! changelogs. relmap reads declared files only: it never invokes git,
-//! never builds, and never publishes.
+//! changelogs. Changes are what the changelog declares: relmap reads
+//! git only to resolve the commit refs declarations write, and never
+//! builds or publishes.
 
 mod affected;
+mod authority;
 mod classify;
+mod config;
 mod fingerprint;
 mod identity;
+mod latest;
 mod library;
 mod list;
 mod paths;
+mod pending;
 mod reach;
-mod version;
+mod refs;
 mod vet;
 
 use std::path::PathBuf;
@@ -45,8 +50,23 @@ impl From<Exit> for std::process::ExitCode {
     about = "Release and rebuild decisions from declared maps and changelogs"
 )]
 pub struct Cli {
+    /// Index the changelog with this many workers (default: the
+    /// available parallelism)
+    #[arg(long, global = true, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    jobs: Option<u16>,
+    /// Trace the changelog index to stderr: each phase, each document
+    /// with the worker that read it, and a summary
+    #[arg(long, global = true)]
+    trace: bool,
     #[command(subcommand)]
     command: Command,
+}
+
+/// How the changelog is indexed: the worker count, and whether the
+/// index is traced.
+pub(crate) struct Indexing {
+    pub(crate) jobs: usize,
+    pub(crate) trace: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -57,6 +77,10 @@ enum Command {
     /// List what the map model holds
     #[command(subcommand)]
     List(ListCommand),
+    /// Follow every commit ref of the changelog through the rewrites
+    /// and the repository's history
+    #[command(subcommand)]
+    Refs(RefsCommand),
     /// Show where each named path sits in the map: its class, part,
     /// components, workspaces, and inputs; every file when none is named
     Classify(ClassifyArgs),
@@ -69,17 +93,39 @@ enum Command {
     /// line, and the path that brought it, and every edge it stopped at
     Reach(ReachArgs),
     /// Show what one change means for every unit (release or rebuild,
-    /// impact, bump, and why), each line's verdict, the release set, and
-    /// the stale artifacts; a declared change by id, or a hypothetical
-    /// one by the paths it touches
+    /// impact, bump, next version, and why), each line's verdict, the
+    /// release set, and the stale artifacts; a declared change by id, or
+    /// a hypothetical one by the paths it touches
     Affected(AffectedArgs),
     /// Show a component's buildprint: a hash over the declared changes
     /// that reach it, the edges its build reads through, and its
     /// identifiers, which an undeclared edit never moves
     Fingerprint(FingerprintArgs),
+    /// Show the changelog configuration in effect: the repository's
+    /// changelog/config.kdl merged over the built-in core layer, with the
+    /// layer each value was taken from
+    Config(ConfigArgs),
+    /// Show the newest release record of each line, per channel, and
+    /// the coverage boundary, found by a descending walk over the
+    /// release records alone
+    Latest(LatestArgs),
+    /// Show the changes no release record includes, optionally narrowed
+    /// to the ones reaching one line
+    Pending(PendingArgs),
+    /// Check every version file a line declares against the changelog's
+    /// latest release of that line; the changelog's version is the one
+    /// every output states
+    Versions(VersionsArgs),
     /// Inspect the schemas and profile library built into this binary
     #[command(subcommand)]
     Library(LibraryCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum RefsCommand {
+    /// Resolve every ref and report the ones that do not, each with the
+    /// correction record that would resolve it; reads git
+    Check(CheckArgs),
 }
 
 #[derive(Debug, Subcommand)]
@@ -94,6 +140,17 @@ enum ListCommand {
     Selectors(RootArgs),
     /// Every dependency edge, with its kind and each source stating it
     Edges(RootArgs),
+    /// Every document the changelog index holds, with its family, date
+    /// directory and identity, then each family's count
+    Changelog(RootArgs),
+    /// Every line's release records, newest first: by date directory,
+    /// then by version within a day; with each record's date, channel
+    /// and seal
+    Releases(RootArgs),
+    /// Every commit ref the changelog writes, followed through the
+    /// rewrite records and resolved in the repository's git history,
+    /// with the committer dates the records store; reads git
+    Refs(RootArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -146,6 +203,71 @@ struct FingerprintArgs {
     /// The component, by path
     #[arg(value_name = "COMPONENT")]
     component: String,
+}
+
+#[derive(Debug, clap::Args)]
+struct ConfigArgs {
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document instead of one line per value
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct LatestArgs {
+    /// The repository root holding changelog/ and map/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// A channel the walk stops at the line's first record of
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// Write one JSON document instead of one line per row
+    #[arg(long)]
+    json: bool,
+    /// A release line; every line the map declares with a release
+    /// record when none is named
+    #[arg(value_name = "LINE")]
+    line: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct PendingArgs {
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Only the changes the walk of which reaches this line
+    #[arg(long, value_name = "LINE")]
+    line: Option<String>,
+    /// Only releases of this channel include a change
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// Write one JSON document instead of one line per change
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct VersionsArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct CheckArgs {
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document instead of one line per ref
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -211,16 +333,35 @@ struct VetArgs {
 
 /// Run a parsed command line.
 pub fn run(cli: Cli) -> Exit {
+    let indexing = Indexing {
+        jobs: cli.jobs.map_or_else(
+            || std::thread::available_parallelism().map_or(1, usize::from),
+            usize::from,
+        ),
+        trace: cli.trace,
+    };
     match cli.command {
-        Command::Vet(VetCommand::Map(args)) => vet::run(Family::Map, args.root, &args.files),
+        Command::Vet(VetCommand::Map(args)) => {
+            vet::run(Family::Map, args.root, &args.files, &indexing)
+        }
         Command::Vet(VetCommand::Changelog(args)) => {
-            vet::run(Family::Changelog, args.root, &args.files)
+            vet::run(Family::Changelog, args.root, &args.files, &indexing)
         }
         Command::List(ListCommand::Parts(args)) => list::parts(args.root),
         Command::List(ListCommand::Components(args)) => list::components(args.root),
         Command::List(ListCommand::Profiles(args)) => list::profiles(args.root),
         Command::List(ListCommand::Selectors(args)) => list::selectors(args.root),
         Command::List(ListCommand::Edges(args)) => list::edges(args.root),
+        Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
+        Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),
+        Command::List(ListCommand::Refs(args)) => refs::run(args.root, &indexing),
+        Command::Refs(RefsCommand::Check(args)) => refs::check(
+            refs::CheckArgs {
+                root: args.root,
+                json: args.json,
+            },
+            &indexing,
+        ),
         Command::Reach(args) => reach::run(args.root, &args.impact, args.json, &args.paths),
         Command::Affected(args) => affected::run(affected::Args {
             root: args.root,
@@ -228,8 +369,29 @@ pub fn run(cli: Cli) -> Exit {
             paths: args.paths,
             impact: args.impact,
             category: args.category,
+            indexing: &indexing,
         }),
-        Command::Fingerprint(args) => fingerprint::run(args.root, &args.component, args.json),
+        Command::Fingerprint(args) => {
+            fingerprint::run(args.root, &args.component, args.json, &indexing)
+        }
+        Command::Config(args) => config::run(args.root, args.json),
+        Command::Latest(args) => latest::run(latest::Args {
+            root: args.root,
+            line: args.line,
+            channel: args.channel,
+            json: args.json,
+        }),
+        Command::Pending(args) => pending::run(pending::Args {
+            root: args.root,
+            line: args.line,
+            channel: args.channel,
+            json: args.json,
+            indexing: &indexing,
+        }),
+        Command::Versions(args) => authority::run(authority::Args {
+            root: args.root,
+            indexing: &indexing,
+        }),
         Command::Classify(args) => classify::run(args.root, &args.paths),
         Command::Identity(args) => identity::run(args.root, args.json, &args.paths),
         Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),

@@ -6,9 +6,9 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::Exit;
 use crate::affected::{self, Args};
 use crate::vet::{self, Declared, Mapped};
+use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
@@ -17,12 +17,12 @@ const SCHEMA: u32 = 1;
 /// equals a hash taken for another purpose over the same bytes.
 const DOMAIN: &str = "relmap buildprint v1";
 
-pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool) -> Exit {
+pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: &Indexing) -> Exit {
     let mapped = match vet::classified(root.clone()) {
         Ok(mapped) => mapped,
         Err(exit) => return exit,
     };
-    let declared = match vet::declared(root) {
+    let declared = match vet::declared(root, indexing) {
         Ok(declared) => declared,
         Err(exit) => return exit,
     };
@@ -34,7 +34,7 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool) -> Exit {
         eprintln!("relmap: {component} is not a component of the map");
         return Exit::Usage;
     }
-    let reaching = match reaching(&mapped, &declared, component) {
+    let reaching = match reaching(&mapped, &declared, component, indexing) {
         Ok(reaching) => reaching,
         Err(message) => {
             eprintln!("relmap: {message}");
@@ -66,7 +66,12 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool) -> Exit {
 }
 
 /// Every declared change whose walk reaches `component`, by id.
-fn reaching(mapped: &Mapped, declared: &Declared, component: &str) -> Result<Vec<String>, String> {
+fn reaching(
+    mapped: &Mapped,
+    declared: &Declared,
+    component: &str,
+    indexing: &Indexing,
+) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
     for (id, change) in &declared.changes {
         let args = Args {
@@ -75,6 +80,7 @@ fn reaching(mapped: &Mapped, declared: &Declared, component: &str) -> Result<Vec
             paths: Vec::new(),
             impact: None,
             category: None,
+            indexing,
         };
         let judged = affected::judge(declared, Some(change), &args)
             .map_err(|message| format!("change {id}: {message}"))?;

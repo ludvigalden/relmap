@@ -1,23 +1,26 @@
-//! `relmap vet map|changelog`. A family is always read whole, so identity
-//! and reference checks span every document even when one is named; a
-//! map reading is also built into the map model and classified against
-//! the repository's files.
+//! `relmap vet map|changelog`. A family is always read whole, so
+//! identity and reference checks span every document even when one is
+//! named; the changelog is indexed in parallel, then read whole and
+//! linked to the map.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use changelog_model::{
+    ConfigProblem, Families, Index, IndexError, MapNames, Problem, ReadingError, Releases,
+    Rewrites, Settled,
+};
 use kdlith_diagnostic::{DiagnosticRecord, ExitStatus};
 use kdlith_engine::{
-    CheckScope, Definition, Extensions, LAYERED, Layered, ReadOptions, Reading, Source, TypedItem,
-    TypedReader,
+    CheckScope, Definition, Extensions, LAYERED, Layered, ReadOptions, Reading, Source, TypedReader,
 };
 use map_model::{Catalog, Classification, Finding, Graph, Identities, Level, Model, Tree};
 
-use crate::Exit;
 use crate::library;
 use crate::paths;
+use crate::{Exit, Indexing};
 
 /// The sources manifest a repository may keep at its root, naming where
 /// `$relmap/` and any other named source resolve.
@@ -26,15 +29,8 @@ const SOURCES_MANIFEST: &str = "sources.kdl";
 /// The changelog configuration line channels are declared in.
 const CHANGELOG_CONFIG: &str = "changelog/config.kdl";
 
-/// The changelog directory holding rewrite records.
-const REWRITES: &str = "rewrites";
-
 /// The changelog schema profile that reads the configuration.
 const CONFIG_PROFILE: &str = "config";
-
-/// The release directory named by a bare version instead of
-/// `<line>-<version>`.
-const BARE_VERSION_RELEASE: &str = "RELMAP-PATH001";
 
 /// A declaration family: the directory its documents live under and the
 /// schema they are read against.
@@ -56,7 +52,12 @@ impl Family {
 /// Vet the whole `family` of the repository at `root` (the current
 /// directory when `None`); each of `named` must be a document of the
 /// family and is read as part of it.
-pub(crate) fn run(family: Family, root: Option<PathBuf>, named: &[PathBuf]) -> Exit {
+pub(crate) fn run(
+    family: Family,
+    root: Option<PathBuf>,
+    named: &[PathBuf],
+    indexing: &Indexing,
+) -> Exit {
     let set = match DocumentSet::open(family, root, named) {
         Ok(set) => set,
         Err(exit) => return exit,
@@ -75,7 +76,7 @@ pub(crate) fn run(family: Family, root: Option<PathBuf>, named: &[PathBuf]) -> E
             ),
             Err(exit) => (exit, String::new()),
         },
-        Family::Changelog => (set.changelog(), String::new()),
+        Family::Changelog => (set.changelog(indexing), String::new()),
     };
     let verdict = if exit == Exit::Clean { "ok" } else { "failed" };
     println!(
@@ -98,16 +99,98 @@ pub(crate) fn classified(root: Option<PathBuf>) -> Result<Mapped, Exit> {
 /// The declared changes and releases of the repository at `root`, with
 /// its settled changelog configuration. The whole changelog is read
 /// except rewrite records: nothing here resolves a commit reference.
-pub(crate) fn declared(root: Option<PathBuf>) -> Result<Declared, Exit> {
-    DocumentSet::open(Family::Changelog, root, &[])?.declared()
+pub(crate) fn declared(root: Option<PathBuf>, indexing: &Indexing) -> Result<Declared, Exit> {
+    DocumentSet::open(Family::Changelog, root, &[])?.declared(indexing)
 }
 
-/// What a repository's changelog declares, read without rewrites.
-pub(crate) struct Declared {
-    pub(crate) changes: BTreeMap<String, changelog_proc::types::Change>,
-    pub(crate) releases: Vec<changelog_proc::types::Release>,
-    pub(crate) config: changelog_proc::types::Config,
+/// The changelog index of the repository at `root`, the `families`
+/// asked for read, rewrite records first, with the root it was read
+/// under.
+pub(crate) fn indexed(
+    root: Option<PathBuf>,
+    families: Families,
+    indexing: &Indexing,
+) -> Result<(PathBuf, Index), Exit> {
+    let set = DocumentSet::open(Family::Changelog, root, &[])?;
+    let definition = set.report_loaded(changelog_schema())?;
+    let index = set.index(&definition, families, indexing)?;
+    Ok((set.root, index))
 }
+
+/// The release index of `root`, each line's records newest first, with
+/// the index's release problems rendered. The `families` asked for are
+/// read, rewrite records first when they are; the set is then read
+/// whole, and any error finding fails the run.
+fn release_set(
+    root: Option<PathBuf>,
+    families: Families,
+    indexing: &Indexing,
+) -> Result<(PathBuf, Index, Releases), Exit> {
+    let set = DocumentSet::open(Family::Changelog, root, &[])?;
+    let definition = set.report_loaded(changelog_schema())?;
+    let index = set.index(&definition, families, indexing)?;
+    let (releases, found) = release_problems(&set.root, &index);
+    set.whole(&definition, &index.paths())?;
+    if found
+        .iter()
+        .any(|problem| problem.code().level() == Level::Error)
+    {
+        return Err(Exit::Findings);
+    }
+    Ok((set.root, index, releases))
+}
+
+/// The release index of the repository at `root`, each line's records
+/// newest first. The changelog is vetted as `vet changelog` vets it,
+/// rewrite records left unread, and every finding is written to
+/// stderr; the exit to end with when there is one. The names the
+/// changelog uses and its text limits are left to `vet changelog`.
+pub(crate) fn releases(
+    root: Option<PathBuf>,
+    indexing: &Indexing,
+) -> Result<(PathBuf, Releases), Exit> {
+    release_set(root, Families::WithoutRewrites, indexing)
+        .map(|(root, _, releases)| (root, releases))
+}
+
+/// The changelog index of the repository at `root` with every family
+/// read, rewrite records first, and its rewrite index. The changelog is
+/// vetted as `vet changelog` vets it, apart from the names it uses and
+/// its text limits, and every finding is written to stderr; the exit to
+/// end with when there is one.
+pub(crate) fn rewritten(
+    root: Option<PathBuf>,
+    indexing: &Indexing,
+) -> Result<(PathBuf, Index, Rewrites), Exit> {
+    let (root, index, _) = release_set(root, Families::All, indexing)?;
+    let (rewrites, problems) = rewrite_problems(&root, &index);
+    if problems
+        .iter()
+        .any(|problem| problem.code().level() == Level::Error)
+    {
+        return Err(Exit::Findings);
+    }
+    Ok((root, index, rewrites))
+}
+
+/// The changelog configuration of the repository at `root`, its layers
+/// merged over the built-in core layer; only the configuration is read.
+pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
+    let root = root.unwrap_or_else(|| PathBuf::from("."));
+    let root = root.canonicalize().map_err(|error| {
+        eprintln!("relmap: cannot open root {}: {error}", root.display());
+        Exit::Usage
+    })?;
+    let set = DocumentSet {
+        dir: root.join(Family::Changelog.dir()),
+        root,
+        entries: Vec::new(),
+        shown: RefCell::new(BTreeSet::new()),
+    };
+    set.settled()
+}
+
+pub(crate) use changelog_model::Declared;
 
 /// Everything relmap derives from a repository's map.
 pub(crate) struct Mapped {
@@ -115,6 +198,30 @@ pub(crate) struct Mapped {
     pub(crate) classified: Classification,
     pub(crate) identities: Identities,
     pub(crate) graph: Graph,
+}
+
+/// The map's names as the changelog's link checks ask for them.
+impl MapNames for Mapped {
+    fn line_channels(&self, line: &str) -> Option<Vec<&str>> {
+        self.model
+            .lines()
+            .find(|declared| declared.name.as_str() == line)
+            .map(|declared| declared.channels.iter().map(|c| c.as_str()).collect())
+    }
+
+    fn line_holds(&self, line: &str, unit: &str) -> bool {
+        self.graph.line(unit) == Some(line)
+    }
+
+    fn holds_unit(&self, path: &str) -> bool {
+        self.classified.components().any(|(at, _)| at == path)
+            || self.classified.parts().any(|(at, _)| at == path)
+    }
+
+    fn claims(&self, touch: &str) -> bool {
+        self.holds_unit(touch)
+            || !map_model::seed(&self.model, &self.classified, &self.graph, touch).is_empty()
+    }
 }
 
 /// Every document of one family under a repository root.
@@ -137,7 +244,7 @@ impl DocumentSet {
             Exit::Usage
         })?;
         let dir = root.join(family.dir());
-        let entries = paths::documents(&dir).map_err(|error| {
+        let entries = changelog_model::documents(&dir).map_err(|error| {
             eprintln!("relmap: cannot read {}/: {error}", family.dir());
             Exit::Findings
         })?;
@@ -161,105 +268,150 @@ impl DocumentSet {
         })
     }
 
-    /// Read the changelog family and report every finding.
-    fn changelog(&self) -> Exit {
-        let found = release_path_findings(&self.root, &self.dir, &self.entries);
-        for line in &found {
-            eprintln!("{line}");
+    /// Index the changelog family, read it whole over the indexed
+    /// documents, resolve the names it uses against the map and the
+    /// configuration, check its texts against the configured limits,
+    /// and report every finding.
+    fn changelog(&self, indexing: &Indexing) -> Exit {
+        let definition = match self.report_loaded(changelog_schema()) {
+            Ok(definition) => definition,
+            Err(exit) => return exit,
+        };
+        let index = match self.index(&definition, Families::All, indexing) {
+            Ok(index) => index,
+            Err(exit) => return exit,
+        };
+        let mut found = release_problems(&self.root, &index).1;
+        found.extend(rewrite_problems(&self.root, &index).1);
+        if let Err(exit) = self.whole(&definition, &index.paths()) {
+            return exit;
         }
-        let declared = &changelog_proc::DECLARATIONS;
-        let read = read(
-            changelog_proc::load_sources_with(
-                &[library::schema_entry(
-                    "changelog",
-                    declared.name,
-                    declared.version,
-                )],
-                &extensions(),
-                CheckScope::Complete,
-                schema_options(),
-            ),
-            changelog_proc::reader,
-            read_options(&self.root),
-            Entries::Paths(&self.paths()),
-        );
-        match self.report(read) {
-            Ok(_) if found.is_empty() => Exit::Clean,
-            Ok(_) => Exit::Findings,
-            Err(exit) => exit,
+        let settled = match self.settled() {
+            Ok(settled) => settled,
+            Err(exit) => return exit,
+        };
+        let mapped = match self.mapped() {
+            Ok(mapped) => mapped,
+            Err(exit) => return exit,
+        };
+        let names = mapped.as_ref().map(|mapped| mapped as &dyn MapNames);
+        let mut crossing = changelog_model::links(&index, &settled, names);
+        crossing.extend(changelog_model::limits(&index, &settled));
+        crossing.sort();
+        render_problems(&self.root, &crossing);
+        let failed = |problems: &[Problem]| {
+            problems
+                .iter()
+                .any(|problem| problem.code().level() == Level::Error)
+        };
+        if failed(&found) || failed(&crossing) {
+            Exit::Findings
+        } else {
+            Exit::Clean
         }
     }
 
-    /// Read every change, release, and configuration document, leaving
-    /// rewrite records unread, and report every finding.
-    fn declared(&self) -> Result<Declared, Exit> {
-        let rewrites = self.dir.join(REWRITES);
-        let paths: Vec<&Path> = self
-            .entries
-            .iter()
-            .filter(|entry| !entry.starts_with(&rewrites))
-            .map(PathBuf::as_path)
-            .collect();
-        let found = release_path_findings(&self.root, &self.dir, &self.entries);
-        for line in &found {
-            eprintln!("{line}");
+    /// The repository's map, classified, when it has a `map/` directory;
+    /// its findings are reported as `vet map` reports them.
+    fn mapped(&self) -> Result<Option<Mapped>, Exit> {
+        if !self.root.join(Family::Map.dir()).is_dir() {
+            return Ok(None);
         }
-        if !found.is_empty() {
+        let map = DocumentSet::open(Family::Map, Some(self.root.clone()), &[])?;
+        map.shown.replace(self.shown.borrow().clone());
+        map.classified().map(Some)
+    }
+
+    /// Index every change, release, and configuration document, leaving
+    /// rewrite records unread, read them whole, and report every
+    /// finding.
+    fn declared(&self, indexing: &Indexing) -> Result<Declared, Exit> {
+        let definition = self.report_loaded(changelog_schema())?;
+        let index = self.index(&definition, Families::WithoutRewrites, indexing)?;
+        let (records, found) = release_problems(&self.root, &index);
+        if found
+            .iter()
+            .any(|problem| problem.code().level() == Level::Error)
+        {
             return Err(Exit::Findings);
         }
-        let declared = &changelog_proc::DECLARATIONS;
-        let reading = self.report(read(
-            changelog_proc::load_sources_with(
-                &[library::schema_entry(
-                    "changelog",
-                    declared.name,
-                    declared.version,
-                )],
-                &extensions(),
-                CheckScope::Complete,
-                schema_options(),
-            ),
-            changelog_proc::reader,
-            read_options(&self.root),
-            Entries::Paths(&paths),
-        ))?;
-        let mut changes = BTreeMap::new();
-        let mut releases = Vec::new();
-        let mut config = None;
-        for item in reading.items() {
-            match item {
-                TypedItem::Record { value, .. } | TypedItem::Declaration { value, .. } => {
-                    match value {
-                        changelog_proc::ItemKind::Change(change) => {
-                            changes.insert(change.slug.as_str().to_owned(), change.clone());
-                        }
-                        changelog_proc::ItemKind::Release(release) => {
-                            releases.push(release.clone());
-                        }
-                        _ => {}
+        let reading = self.whole(&definition, &index.paths())?;
+        // A changelog without its own configuration reads under the
+        // core layer alone, which no document of the set contributes.
+        let config = if self.root.join(CHANGELOG_CONFIG).is_file() {
+            None
+        } else {
+            Some(self.settled()?)
+        };
+        let mut declared = changelog_model::declared(&reading, config).map_err(|problem| {
+            config_problem(&problem);
+            Exit::Findings
+        })?;
+        declared.records = records;
+        Ok(declared)
+    }
+
+    /// Index the changelog's `families` with the run's worker count,
+    /// writing the trace when it is asked for.
+    fn index(
+        &self,
+        definition: &Definition,
+        families: Families,
+        indexing: &Indexing,
+    ) -> Result<Index, Exit> {
+        let index = changelog_model::index(
+            &self.dir,
+            families,
+            definition,
+            &read_options(&self.root),
+            indexing.jobs,
+        )
+        .map_err(|error| {
+            match error {
+                IndexError::Walk(error) => eprintln!("relmap: cannot read changelog/: {error}"),
+                IndexError::Reader(records) => {
+                    for record in records {
+                        eprintln!("{}", relative_to(&self.root, record).render());
                     }
                 }
-                TypedItem::Resolution(_) => {
-                    config = item.contribution::<changelog_proc::types::Config>();
+                IndexError::Read { path, error } => {
+                    eprintln!(
+                        "relmap: cannot read {}: {error}",
+                        paths::shown(&self.root, &path)
+                    );
                 }
-                _ => {}
+                IndexError::Pool(error) => {
+                    eprintln!("relmap: cannot start the index workers: {error}");
+                }
+                _ => eprintln!("relmap: cannot index changelog/"),
             }
+            Exit::Findings
+        })?;
+        if indexing.trace {
+            trace(&self.root, &index);
         }
-        match config {
-            Some(Ok(config)) => Ok(Declared {
-                changes,
-                releases,
-                config,
+        Ok(index)
+    }
+
+    /// Read `paths` as one linked changelog set and report every finding.
+    fn whole(
+        &self,
+        definition: &Definition,
+        paths: &[&Path],
+    ) -> Result<Reading<changelog_proc::ItemKind>, Exit> {
+        let read = match changelog_model::read(definition, read_options(&self.root), paths) {
+            Ok(reading) => Ok(Read {
+                diagnostics: reading.diagnostics().to_vec(),
+                reading: (!reading.failed()).then_some(reading),
             }),
-            Some(Err(mismatch)) => {
-                eprintln!("relmap: {CHANGELOG_CONFIG} does not settle: {mismatch:?}");
-                Err(Exit::Findings)
-            }
-            None => {
-                eprintln!("relmap: {CHANGELOG_CONFIG} settles no configuration");
-                Err(Exit::Findings)
-            }
-        }
+            Err(ReadingError::Reader(records)) => Ok(Read {
+                diagnostics: records,
+                reading: None,
+            }),
+            Err(ReadingError::Read(error)) => Err(error.to_string()),
+            Err(_) => Err("the changelog cannot be read".to_owned()),
+        };
+        self.report(read)
     }
 
     /// Read the map family, build its model, classify the repository's
@@ -315,21 +467,22 @@ impl DocumentSet {
     }
 
     /// The channel names the repository's changelog configuration
-    /// settles on, its layers merged; the built-in core layer alone
-    /// when the repository has no configuration.
+    /// settles on.
     fn channels(&self) -> Result<BTreeSet<String>, Exit> {
+        let settled = self.settled()?;
+        Ok(settled
+            .channel_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect())
+    }
+
+    /// The changelog configuration of the repository, its layers
+    /// merged; the built-in core layer alone when the repository has no
+    /// configuration. Only the configuration is read.
+    fn settled(&self) -> Result<Settled, Exit> {
         let path = self.root.join(CHANGELOG_CONFIG);
-        let declared = &changelog_proc::DECLARATIONS;
-        let loaded = changelog_proc::load_sources_with(
-            &[library::schema_entry(
-                "changelog",
-                declared.name,
-                declared.version,
-            )],
-            &extensions(),
-            CheckScope::Complete,
-            schema_options(),
-        );
+        let loaded = changelog_schema();
         let config = [library::core_changelog_entry(CHANGELOG_CONFIG)];
         let paths = [path.as_path()];
         let (entries, options) = if path.is_file() {
@@ -341,21 +494,10 @@ impl DocumentSet {
             )
         };
         let reading = self.report(read(loaded, changelog_proc::reader, options, entries))?;
-        let settled = reading.items().iter().rev().find_map(|item| match item {
-            TypedItem::Resolution(_) => item.contribution::<changelog_proc::types::Config>(),
-            _ => None,
-        });
-        match settled {
-            Some(Ok(config)) => Ok(config.channels.into_keys().collect()),
-            Some(Err(mismatch)) => {
-                eprintln!("relmap: {CHANGELOG_CONFIG} does not settle: {mismatch:?}");
-                Err(Exit::Findings)
-            }
-            None => {
-                eprintln!("relmap: {CHANGELOG_CONFIG} settles no configuration");
-                Err(Exit::Findings)
-            }
-        }
+        changelog_model::settle(&reading).map_err(|problem| {
+            config_problem(&problem);
+            Exit::Findings
+        })
     }
 
     fn render_all(&self, findings: &[Finding]) {
@@ -444,47 +586,154 @@ fn shown(root: &Path, path: &str) -> String {
     }
 }
 
-/// A model finding in the shape kdlith renders its diagnostics in.
+/// The release records one changelog document declares, read on its
+/// own, with its diagnostics written relative to `root`; a document
+/// that fails its schema is an error.
+pub(crate) fn one_file(
+    root: &Path,
+    path: &Path,
+) -> Result<Vec<changelog_proc::types::Release>, String> {
+    let definition = changelog_schema().map_err(|records| {
+        for record in records {
+            eprintln!("{}", relative_to(root, record).render());
+        }
+        "the changelog schema does not load".to_owned()
+    })?;
+    let reader = changelog_proc::reader(&definition)
+        .map_err(|_| "the changelog reader does not build".to_owned())?
+        .with_options(read_options(root));
+    let mut items = Vec::new();
+    let failed = reader
+        .read_local(std::slice::from_ref(&path), &mut |item| items.push(item))
+        .map_err(|error| error.to_string())?;
+    for item in &items {
+        if let changelog_proc::TypedItem::Diagnostic(record) = item {
+            eprintln!("{}", relative_to(root, (**record).clone()).render());
+        }
+    }
+    if failed {
+        return Err(format!(
+            "{} does not read as a changelog document",
+            paths::shown(root, path)
+        ));
+    }
+    let mut releases = Vec::new();
+    for item in items {
+        if let changelog_proc::TypedItem::Record { value, .. }
+        | changelog_proc::TypedItem::Declaration { value, .. } = item
+            && let changelog_proc::ItemKind::Release(release) = value
+        {
+            releases.push(release);
+        }
+    }
+    Ok(releases)
+}
+
+/// A model finding through the relmap code registry.
 fn render(root: &Path, finding: &Finding) -> String {
     let at = |site: &map_model::Site| match site.position() {
         Some((line, col)) => format!("{}:{line}:{col}", shown(root, site.path())),
         None => shown(root, site.path()),
     };
-    let level = match finding.level() {
-        Level::Error => "error",
-        _ => "warning",
-    };
-    let mut line = format!(
-        "{level}[{}]: {}\n  --> {}",
+    diagnostics::render(
+        finding.level(),
         finding.code(),
         finding.message(),
-        at(finding.site())
-    );
-    if let Some(earlier) = finding.earlier() {
-        line.push_str(&format!("\n  note: first declared here ({})", at(earlier)));
-    }
-    line
+        &at(finding.site()),
+        finding.earlier().map(at).as_deref(),
+    )
 }
 
-/// The relmap path diagnostics for the changelog family: a release
-/// record in a directory named by a bare version is rejected even though
-/// the schema binds it.
-fn release_path_findings(root: &Path, dir: &Path, entries: &[PathBuf]) -> Vec<String> {
-    let releases = dir.join("releases");
-    entries
-        .iter()
-        .filter(|entry| {
-            entry
-                .strip_prefix(&releases)
-                .is_ok_and(paths::bare_version_release)
-        })
-        .map(|entry| {
-            format!(
-                "error[{BARE_VERSION_RELEASE}]: a release directory is named by a bare version; name it <line>-<version>\n  --> {}",
-                paths::shown(root, entry)
+/// The index trace: each phase in run order with its worker count and
+/// each document by the worker that read it, then a summary. It goes to
+/// stderr, so standard output stays the command's own.
+fn trace(root: &Path, index: &Index) {
+    let phases = index.phases().len();
+    for (number, phase) in index.phases().iter().enumerate() {
+        eprintln!(
+            "trace: index phase {} of {phases}: {} workers={} documents={}",
+            number + 1,
+            phase.name(),
+            phase.workers(),
+            phase.entries().len()
+        );
+        for &at in phase.entries() {
+            let entry = &index.entries()[at];
+            eprintln!(
+                "trace: index worker={} family={} path={}",
+                entry.worker(),
+                entry.family().as_str(),
+                paths::shown(root, entry.path())
+            );
+        }
+    }
+    let workers = index.phases().iter().map(|phase| phase.workers()).min();
+    eprintln!(
+        "trace: index done jobs={} workers={} documents={}",
+        index.jobs(),
+        workers.unwrap_or(0),
+        index.entries().len()
+    );
+}
+
+/// Write why the configuration does not settle to stderr.
+fn config_problem(problem: &ConfigProblem) {
+    match problem {
+        ConfigProblem::Unsettled(mismatch) => {
+            eprintln!("relmap: {CHANGELOG_CONFIG} does not settle: {mismatch:?}");
+        }
+        _ => eprintln!("relmap: {CHANGELOG_CONFIG} settles no configuration"),
+    }
+}
+
+/// The release index of `index`, and its problems, each written to
+/// stderr through the relmap code registry: paths the schema binds but
+/// relmap rejects, and records that break their path or the line's
+/// dates and order.
+fn release_problems(root: &Path, index: &Index) -> (Releases, Vec<Problem>) {
+    let (releases, problems) = changelog_model::releases(index);
+    render_problems(root, &problems);
+    (releases, problems)
+}
+
+/// The rewrite index and its conflicts, each conflict written to stderr
+/// through the relmap code registry.
+fn rewrite_problems(root: &Path, index: &Index) -> (Rewrites, Vec<Problem>) {
+    let (rewrites, problems) = changelog_model::rewrites(index);
+    render_problems(root, &problems);
+    (rewrites, problems)
+}
+
+/// Write each engine problem to stderr, sited at its document.
+pub(crate) fn render_problems(root: &Path, problems: &[Problem]) {
+    for problem in problems {
+        let code = problem.code();
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                code.level(),
+                code,
+                problem.message(),
+                &paths::shown(root, problem.path()),
+                None,
             )
-        })
-        .collect()
+        );
+    }
+}
+
+/// The changelog schema, loaded from the embedded library.
+fn changelog_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
+    let declared = &changelog_proc::DECLARATIONS;
+    changelog_proc::load_sources_with(
+        &[library::schema_entry(
+            "changelog",
+            declared.name,
+            declared.version,
+        )],
+        &extensions(),
+        CheckScope::Complete,
+        schema_options(),
+    )
 }
 
 /// The map schema profile that reads profile documents on their own.

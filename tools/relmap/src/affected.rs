@@ -6,24 +6,26 @@
 use std::path::PathBuf;
 
 use changelog_proc::types::Change;
-use map_model::{Affected, Bump, Impact, Outcome, Request, Seed, StopReason, UnitOutcome};
+use map_model::{
+    Affected, Bump, Impact, LineVerdict, Outcome, Request, Seed, StopReason, UnitOutcome,
+};
 use map_proc::types::ArtifactKind;
 use serde_json::{Map, Value, json};
 
-use crate::Exit;
-use crate::version;
 use crate::vet::{self, Declared, Mapped};
+use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
 /// What to judge, as the command line gives it.
-pub(crate) struct Args {
+pub(crate) struct Args<'a> {
     pub(crate) root: Option<PathBuf>,
     pub(crate) change: Option<String>,
     pub(crate) paths: Vec<String>,
     pub(crate) impact: Option<String>,
     pub(crate) category: Option<String>,
+    pub(crate) indexing: &'a Indexing,
 }
 
 /// One change, resolved to what the walk needs.
@@ -38,7 +40,7 @@ pub(crate) fn run(args: Args) -> Exit {
         Ok(mapped) => mapped,
         Err(exit) => return exit,
     };
-    let declared = match vet::declared(args.root.clone()) {
+    let declared = match vet::declared(args.root.clone(), args.indexing) {
         Ok(declared) => declared,
         Err(exit) => return exit,
     };
@@ -67,7 +69,7 @@ pub(crate) fn run(args: Args) -> Exit {
         }
     };
     let affected = map_model::affected(&mapped.model, &mapped.graph, &request);
-    let document = render(&mapped, &args, &judged, &request, &affected);
+    let document = render(&mapped, &declared, &args, &judged, &request, &affected);
     println!(
         "{}",
         serde_json::to_string_pretty(&document).unwrap_or_default()
@@ -83,7 +85,7 @@ pub(crate) fn judge(
     change: Option<&Change>,
     args: &Args,
 ) -> Result<Judged, String> {
-    let defaults = declared.config.defaults.as_ref();
+    let defaults = declared.config.defaults();
     let impact = args
         .impact
         .clone()
@@ -110,7 +112,7 @@ pub(crate) fn judge(
                 .map(|c| c.as_str().to_owned())
         })
         .ok_or("no category is given and the configuration sets no default")?;
-    if !declared.config.categories.contains_key(&category) {
+    if declared.config.category(&category).is_none() {
         return Err(format!(
             "category {category} is not declared by the changelog configuration"
         ));
@@ -151,23 +153,24 @@ pub(crate) fn request(
     }
     let category_bump = declared
         .config
-        .categories
-        .get(&judged.category)
+        .category(&judged.category)
         .and_then(|category| Bump::parse(category.bump.member()))
         .unwrap_or(Bump::Patch);
     let zero_major = declared
         .config
-        .zero_major
-        .as_ref()
-        .and_then(|zero| Bump::parse(zero.breaking.member()))
+        .zero_major_breaking()
+        .and_then(|breaking| Bump::parse(breaking.member()))
         .unwrap_or(Bump::Major);
     let breaking_bump = mapped
         .model
         .lines()
         .map(|line| {
             let name = line.name.as_str();
-            let major = version::latest(&declared.releases, &declared.config, name)
-                .or_else(|| version::Version::parse(line.initial_version.as_str()))
+            let major = declared
+                .records
+                .latest_any(name, &declared.config)
+                .and_then(|release| changelog_model::Version::parse(release.version()))
+                .or_else(|| changelog_model::Version::parse(line.initial_version.as_str()))
                 .map_or(1, |version| version.major());
             let bump = if major == 0 { zero_major } else { Bump::Major };
             (name.to_owned(), bump)
@@ -183,6 +186,7 @@ pub(crate) fn request(
 
 fn render(
     mapped: &Mapped,
+    declared: &Declared,
     args: &Args,
     judged: &Judged,
     request: &Request,
@@ -241,11 +245,12 @@ fn render(
         .lines
         .iter()
         .map(|verdict| {
-            json!({
-                "line": verdict.line,
-                "outcome": verdict.outcome.as_str(),
-                "bump": verdict.bump.map(Bump::as_str),
-            })
+            let mut value = Map::new();
+            value.insert("line".into(), json!(verdict.line));
+            value.insert("outcome".into(), json!(verdict.outcome.as_str()));
+            value.insert("bump".into(), json!(verdict.bump.map(Bump::as_str)));
+            value.insert("next".into(), next(mapped, declared, verdict));
+            Value::Object(value)
         })
         .collect();
     document.insert("lines".into(), json!(lines));
@@ -259,6 +264,44 @@ fn render(
     document.insert("rebuild_only".into(), json!(affected.rebuild_only));
     document.insert("artifacts_stale".into(), json!(affected.artifacts_stale));
     Value::Object(document)
+}
+
+/// The next version each non-ephemeral channel of a released line
+/// takes, from the line's release records alone; `null` for a line the
+/// walk releases no version of.
+fn next(mapped: &Mapped, declared: &Declared, verdict: &LineVerdict) -> Value {
+    let Some(bump) = verdict
+        .bump
+        .and_then(|bump| changelog_model::Bump::parse(bump.as_str()))
+    else {
+        return Value::Null;
+    };
+    let Some(line) = mapped
+        .model
+        .lines()
+        .find(|line| line.name.as_str() == verdict.line)
+    else {
+        return Value::Null;
+    };
+    let mut channels = Map::new();
+    for channel in &line.channels {
+        let next = changelog_model::next_on(
+            &declared.records,
+            &declared.config,
+            &verdict.line,
+            channel.as_str(),
+            bump,
+            line.initial_version.as_str(),
+        );
+        if let Some(next) = next {
+            channels.insert(channel.as_str().to_owned(), json!(next));
+        }
+    }
+    if channels.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(channels)
+    }
 }
 
 fn unit_json(mapped: &Mapped, unit: &UnitOutcome) -> Value {
