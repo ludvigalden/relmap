@@ -11,16 +11,6 @@ use map_proc::{Item, Location, Origin, Reading, TypedItem};
 use crate::catalog::library_profile;
 use crate::{Declared, Finding, Form, Model, SelectorUse, Site};
 
-/// A workspace override repeats the path and kind of an earlier one.
-const REPEATED_WORKSPACE: &str = "RELMAP-MAP001";
-
-/// A unit override repeats the path or selector of an earlier one.
-const REPEATED_UNIT: &str = "RELMAP-MAP002";
-
-/// A unit selector names parts to include, which no single component
-/// could contain.
-const SELECTOR_INCLUDES: &str = "RELMAP-MAP003";
-
 /// Build the model of a linked reading, or every rejection it holds,
 /// ordered by site.
 pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
@@ -80,7 +70,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                 match workspace_sites.entry(key) {
                     Entry::Occupied(earlier) => findings.push(
                         Finding::new(
-                            REPEATED_WORKSPACE,
+                            &diagnostics::REPEATED_WORKSPACE,
                             format!(
                                 "workspace \"{}\" kind={} is overridden more than once; merge the overrides into one node",
                                 earlier.key().0,
@@ -108,7 +98,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                 }
                 if is_selector(&unit.path) && !unit.includes.is_empty() {
                     findings.push(Finding::new(
-                        SELECTOR_INCLUDES,
+                        &diagnostics::SELECTOR_INCLUDES,
                         format!(
                             "unit \"{}\" is a selector and cannot include parts; declare includes on one component path",
                             unit.path
@@ -119,7 +109,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                 match unit_sites.entry(unit.path.clone()) {
                     Entry::Occupied(earlier) => findings.push(
                         Finding::new(
-                            REPEATED_UNIT,
+                            &diagnostics::REPEATED_UNIT,
                             format!(
                                 "unit \"{}\" is overridden more than once; merge the overrides into one node",
                                 unit.path

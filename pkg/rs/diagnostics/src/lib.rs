@@ -1,0 +1,208 @@
+//! relmap's diagnostic codes and the renderer that writes them in
+//! kdlith's shape. A code is never renumbered or reused.
+
+/// How much a diagnostic weighs: an error fails the run, a warning is
+/// reported and never does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
+pub enum Level {
+    Error,
+    Warning,
+    /// A note that never fails a run.
+    Info,
+}
+
+impl Level {
+    /// The level as a rendered diagnostic spells it.
+    pub fn spelled(self) -> &'static str {
+        match self {
+            Level::Error => "error",
+            Level::Warning => "warning",
+            Level::Info => "info",
+        }
+    }
+}
+
+/// One registered code.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Code {
+    code: &'static str,
+    label: &'static str,
+    level: Level,
+    shape: &'static str,
+}
+
+impl Code {
+    /// The code, as `RELMAP-<AREA><NNN>`.
+    pub fn code(&self) -> &'static str {
+        self.code
+    }
+
+    /// The condition's stable kebab-case name.
+    pub fn label(&self) -> &'static str {
+        self.label
+    }
+
+    /// The level a diagnostic of this code takes unless the map sets
+    /// the condition's severity itself.
+    pub fn level(&self) -> Level {
+        self.level
+    }
+
+    /// What a message of this code says, with `<placeholders>` for the
+    /// values it names.
+    pub fn shape(&self) -> &'static str {
+        self.shape
+    }
+}
+
+macro_rules! codes {
+    ($($(#[$doc:meta])* $name:ident = $code:literal, $label:literal, $level:ident, $shape:literal;)*) => {
+        $(
+            $(#[$doc])*
+            pub static $name: Code = Code {
+                code: $code,
+                label: $label,
+                level: Level::$level,
+                shape: $shape,
+            };
+        )*
+
+        /// Every registered code, in code order.
+        pub static CODES: &[&Code] = &[$(&$name),*];
+    };
+}
+
+codes! {
+    /// A workspace override repeats the path and kind of an earlier one.
+    REPEATED_WORKSPACE = "RELMAP-MAP001", "repeated-workspace-override", Error,
+        "workspace \"<path>\" kind=<kind> is overridden more than once; merge the overrides into one node";
+    /// A unit override repeats the path or selector of an earlier one.
+    REPEATED_UNIT = "RELMAP-MAP002", "repeated-unit-override", Error,
+        "unit \"<path>\" is overridden more than once; merge the overrides into one node";
+    /// A unit selector names parts to include, which no single component
+    /// could contain.
+    SELECTOR_INCLUDES = "RELMAP-MAP003", "selector-includes", Error,
+        "unit \"<selector>\" is a selector and cannot include parts; declare includes on one component path";
+    /// A selector the map writes matches no component.
+    EMPTY_SELECTOR = "RELMAP-MAP004", "empty-selector", Error,
+        "selector <form> \"<pattern>\" matches no component";
+    /// A file is matched by no class; the map's unknown-unit policy
+    /// decides its level.
+    UNCLASSIFIED_PATH = "RELMAP-MAP005", "unclassified-path", Error,
+        "<path> is matched by no class; declare one, or exclude the path";
+    /// A file matches several classes equally, and no `overrides` orders
+    /// them.
+    AMBIGUOUS_CLASS = "RELMAP-MAP006", "ambiguous-class", Error,
+        "<path> matches classes <class> and <class> equally; declare which overrides the other";
+    /// A marker file that must hold a key cannot be parsed.
+    UNREADABLE_MARKER = "RELMAP-MAP007", "unreadable-marker", Error,
+        "marker <path> cannot be read for its key: <reason>";
+    /// An `apply` names a profile the library does not hold.
+    UNKNOWN_PROFILE = "RELMAP-MAP008", "unknown-profile", Error,
+        "apply names profile <profile>, which the profile library does not hold";
+    /// A unit claims two identifiers in one dimension and the map
+    /// declares none to settle it.
+    IDENTITY_CONFLICT = "RELMAP-MAP009", "identity-conflict", Error,
+        "<path> reads ids <id> and <id> in dimension <dimension> (kinds <kind> and <kind>); declare its id in a unit override";
+    /// An identity template names a variable or filter relmap does not
+    /// know.
+    BAD_TEMPLATE = "RELMAP-MAP010", "bad-identity-template", Error,
+        "identity template \"<template>\": <reason>";
+    /// A file an identity rule reads cannot be parsed.
+    UNREADABLE_IDENTITY_SOURCE = "RELMAP-MAP011", "unreadable-identity-source", Error,
+        "<path> cannot be read for its identity: <reason>";
+    /// A manifest an inference reads cannot be parsed.
+    UNREADABLE_MANIFEST = "RELMAP-MAP012", "unreadable-manifest", Error,
+        "<path> cannot be read for its <dependencies|bindings>: <reason>";
+    /// A unit reference names no component, or a part path no file.
+    UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
+        "<what> names unit \"<path>\", which the map does not hold";
+    /// A line names a channel the changelog configuration does not
+    /// declare.
+    UNKNOWN_CHANNEL = "RELMAP-LINK002", "unknown-channel", Error,
+        "line <line> names channel <channel>, which changelog/config.kdl does not declare (declared: <channel>...)";
+    /// A release record names a line the map does not declare.
+    UNKNOWN_RELEASE_LINE = "RELMAP-LINK003", "unknown-release-line", Error,
+        "release <line> <version> names line <line>, which the map does not declare";
+    /// A release's compatibility entry names a line the map does not
+    /// declare.
+    UNKNOWN_COMPAT_LINE = "RELMAP-LINK004", "unknown-compat-line", Error,
+        "release <line> <version> declares compat with line <line>, which the map does not declare";
+    /// A release is on a channel the changelog configuration does not
+    /// declare.
+    UNKNOWN_RELEASE_CHANNEL = "RELMAP-LINK005", "unknown-release-channel", Error,
+        "release <line> <version> is on channel <channel>, which changelog/config.kdl does not declare (declared: <channel>...)";
+    /// A release is on a channel its line does not list.
+    CHANNEL_NOT_ON_LINE = "RELMAP-LINK006", "channel-not-on-line", Error,
+        "release <line> <version> is on channel <channel>, which line <line> does not list (listed: <channel>...)";
+    /// A change names a category the changelog configuration does not
+    /// declare.
+    UNKNOWN_CATEGORY = "RELMAP-LINK007", "unknown-category", Error,
+        "change <slug> names category <category>, which changelog/config.kdl does not declare (declared: <category>...)";
+    /// A change touches a path no component, part, or input claims.
+    UNCLAIMED_TOUCH = "RELMAP-LINK008", "unclaimed-touch", Error,
+        "change <slug> touches <path>, which no component, part, or input of the map claims";
+    /// A change carries a note for a unit the map does not hold.
+    UNKNOWN_NOTE_UNIT = "RELMAP-LINK009", "unknown-note-unit", Error,
+        "change <slug> has a note for unit \"<path>\", which the map does not hold";
+    /// A release's notes file is for a component outside the release's
+    /// line.
+    NOTES_OUTSIDE_LINE = "RELMAP-LINK010", "notes-outside-line", Error,
+        "release <line> <version> has notes for \"<path>\", which is not a component of line <line>";
+    /// A text is longer than the changelog configuration allows.
+    TEXT_OVER_LIMIT = "RELMAP-LEN001", "text-over-limit", Error,
+        "the <field> of <what> is <n> graphemes, over the limit of <max>";
+    /// A release record sits in a directory named by a bare version
+    /// instead of `<line>-<version>`.
+    BARE_VERSION_RELEASE = "RELMAP-PATH001", "bare-version-release-dir", Error,
+        "a release directory is named by a bare version; name it <line>-<version>";
+    /// A release record declares a line or version its path does not
+    /// name.
+    RELEASE_PATH_MISMATCH = "RELMAP-PATH002", "release-path-mismatch", Error,
+        "release record declares <line> <version>, but its path names <line> <version>";
+    /// A release is dated before a change it includes.
+    RELEASE_PREDATES_CHANGE = "RELMAP-REL001", "release-predates-change", Error,
+        "release <line> <version> is dated <date>, before change <slug> it includes (dated <date>)";
+    /// A release is not greater than a release dated earlier in its
+    /// line and channel.
+    RELEASE_OUT_OF_ORDER = "RELMAP-REL002", "release-out-of-order", Error,
+        "release <line> <version> on channel <channel> is dated <date>, but is not greater than <version> (dated <date>)";
+    /// A prerelease is not greater than the line's stable releases
+    /// dated earlier.
+    PRERELEASE_BELOW_STABLE = "RELMAP-REL003", "prerelease-below-stable", Error,
+        "release <line> <version> on channel <channel> is dated <date>, but is not greater than the line's stable <version>";
+    /// Two rewrite records map one old commit to different
+    /// replacements.
+    CONFLICTING_REPLACEMENT = "RELMAP-RWR001", "conflicting-replacement", Error,
+        "rewrite <slug> maps <commit> to <commit>, but rewrite <slug> maps it to <commit>";
+    /// Two fallbacks with different targets cover one declared change.
+    OVERLAPPING_FALLBACKS = "RELMAP-RWR002", "overlapping-fallbacks", Error,
+        "fallbacks of rewrites <slug> and <slug> both cover change <slug>, but re-point it to <commit> and <commit>";
+    /// A replace chain returns to a commit it passed, or is too long.
+    REPLACE_CYCLE = "RELMAP-RWR003", "replace-cycle", Error,
+        "the replace chain <commit> -> ... -> <commit> loops";
+    /// A fallback re-points refs to a commit that does not resolve.
+    UNRESOLVED_FALLBACK = "RELMAP-RWR004", "unresolved-fallback-target", Error,
+        "rewrite <slug> falls back to <commit>, which does not resolve: <reason>";
+    /// A replace pair names a commit no change or release ref writes.
+    UNUSED_REPLACEMENT = "RELMAP-RWR005", "unused-replacement", Info,
+        "rewrite <slug> replaces <commit>, which no change or release ref names";
+    /// A manifest version disagrees with the changelog's latest
+    /// release of its line.
+    VERSION_DRIFT = "RELMAP-VER001", "version-drift", Error,
+        "version file <path> of line <line> says <version>, but the changelog's latest release of that line is <version>";
+    /// A version file cannot be read for its version.
+    UNREADABLE_VERSION_FILE = "RELMAP-VER002", "unreadable-version-file", Error,
+        "version file <path> of line <line> cannot be read for its version: <reason>";
+}
+
+/// One diagnostic of `code` at `level`, sited at `at` (a path, with
+/// `:line:col` when known), with the earlier site it conflicts with.
+pub fn render(level: Level, code: &Code, message: &str, at: &str, earlier: Option<&str>) -> String {
+    let mut line = format!("{}[{}]: {message}\n  --> {at}", level.spelled(), code.code);
+    if let Some(earlier) = earlier {
+        line.push_str(&format!("\n  note: first declared here ({earlier})"));
+    }
+    line
+}

@@ -11,16 +11,6 @@ use crate::classify::{Classification, Home};
 use crate::template::{self, Vars};
 use crate::{Finding, Model, Site, Tree, glob};
 
-/// A unit claims two identifiers in one dimension and the map declares
-/// none to settle it.
-const CONFLICT: &str = "RELMAP-MAP009";
-
-/// An identity template names a variable or filter relmap does not know.
-const BAD_TEMPLATE: &str = "RELMAP-MAP010";
-
-/// A file an identity rule reads cannot be parsed.
-const UNREADABLE_SOURCE: &str = "RELMAP-MAP011";
-
 /// The identifiers of every component and part of a classified map.
 #[derive(Clone, Debug, Default)]
 pub struct Identities {
@@ -200,7 +190,7 @@ fn conflicts(path: &str, unit: &UnitIdentity, findings: &mut Vec<Finding>) {
         let kinds: Vec<&str> = claims.iter().map(|c| c.kind.as_str()).collect();
         let ids: Vec<&str> = ids.into_iter().collect();
         findings.push(Finding::new(
-            CONFLICT,
+            &diagnostics::IDENTITY_CONFLICT,
             format!(
                 "{path} reads ids {} in dimension {dimension} (kinds {}); declare its id in a unit override",
                 ids.join(" and "),
@@ -462,7 +452,7 @@ impl Reader<'_> {
         };
         read.unwrap_or_else(|why| {
             self.findings.push(Finding::new(
-                UNREADABLE_SOURCE,
+                &diagnostics::UNREADABLE_IDENTITY_SOURCE,
                 format!("{path} cannot be read for its identity: {why}"),
                 Site::new(path, None),
             ));
@@ -478,7 +468,7 @@ impl Reader<'_> {
             Err(why) => {
                 if self.bad_templates.insert(template.to_owned()) {
                     self.findings.push(Finding::new(
-                        BAD_TEMPLATE,
+                        &diagnostics::BAD_TEMPLATE,
                         format!("identity template \"{template}\": {why}"),
                         site,
                     ));

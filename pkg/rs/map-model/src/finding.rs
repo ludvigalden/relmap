@@ -25,34 +25,28 @@ impl Site {
     }
 }
 
-/// How much a finding weighs: an error fails the run, a warning is
-/// reported and never does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-#[non_exhaustive]
-pub enum Level {
-    Error,
-    Warning,
-}
+use diagnostics::Code;
+pub use diagnostics::Level;
 
 /// One finding: the offending declaration's or file's site, and the
 /// earlier declaration it conflicts with, when there is one.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Finding {
     site: Site,
-    code: &'static str,
+    code: &'static Code,
     message: String,
     earlier: Option<Site>,
     level: Level,
 }
 
 impl Finding {
-    pub(crate) fn new(code: &'static str, message: String, site: Site) -> Self {
+    pub(crate) fn new(code: &'static Code, message: String, site: Site) -> Self {
         Self {
             site,
             code,
             message,
             earlier: None,
-            level: Level::Error,
+            level: code.level(),
         }
     }
 
@@ -71,8 +65,8 @@ impl Finding {
         self.level
     }
 
-    /// The stable code of the broken rule.
-    pub fn code(&self) -> &'static str {
+    /// The registered code of the broken rule.
+    pub fn code(&self) -> &'static Code {
         self.code
     }
 

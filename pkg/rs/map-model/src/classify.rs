@@ -10,22 +10,6 @@ use crate::catalog::{BASE_PROFILE, Catalog, KindDecl, Role, Tier};
 use crate::finding::Level;
 use crate::{Finding, Form, Model, Site, Tree, glob};
 
-/// A selector the map writes matches no component.
-const EMPTY_SELECTOR: &str = "RELMAP-MAP004";
-
-/// A file is matched by no class.
-const UNKNOWN_UNIT: &str = "RELMAP-MAP005";
-
-/// A file matches several classes equally, and no `overrides` orders
-/// them.
-const AMBIGUOUS_CLASS: &str = "RELMAP-MAP006";
-
-/// A marker file that must hold a key cannot be parsed.
-const UNREADABLE_MARKER: &str = "RELMAP-MAP007";
-
-/// An `apply` names a profile the library does not hold.
-const UNKNOWN_PROFILE: &str = "RELMAP-MAP008";
-
 /// The model of a repository classified against its file tree.
 #[derive(Clone, Debug)]
 pub struct Classification {
@@ -311,7 +295,7 @@ fn enable(
     for (apply, site) in &model.applies {
         if !catalog.profiles.contains(apply.profile.as_str()) {
             findings.push(Finding::new(
-                UNKNOWN_PROFILE,
+                &diagnostics::UNKNOWN_PROFILE,
                 format!(
                     "apply names profile {}, which the profile library does not hold",
                     apply.profile
@@ -354,7 +338,7 @@ fn holds_key(marker: &Marker, tree: &Tree, path: &str, findings: &mut Vec<Findin
     }
     let unreadable = |findings: &mut Vec<Finding>, why: String| {
         findings.push(Finding::new(
-            UNREADABLE_MARKER,
+            &diagnostics::UNREADABLE_MARKER,
             format!("marker {path} cannot be read for its key: {why}"),
             Site::new(path.to_owned(), None),
         ));
@@ -402,7 +386,7 @@ fn unknown(severity: Severity, path: &str, findings: &mut Vec<Finding>) {
     };
     findings.push(
         Finding::new(
-            UNKNOWN_UNIT,
+            &diagnostics::UNCLASSIFIED_PATH,
             format!("{path} is matched by no class; declare one, or exclude the path"),
             Site::new(path.to_owned(), None),
         )
@@ -437,7 +421,7 @@ fn select(
             });
         if selection.components.is_empty() {
             findings.push(Finding::new(
-                EMPTY_SELECTOR,
+                &diagnostics::EMPTY_SELECTOR,
                 format!(
                     "selector {} \"{}\" matches no component",
                     selection.form(),
@@ -575,7 +559,7 @@ impl Placer<'_> {
             return Some((*only).to_owned());
         }
         findings.push(Finding::new(
-            AMBIGUOUS_CLASS,
+            &diagnostics::AMBIGUOUS_CLASS,
             format!(
                 "{path} matches classes {} equally; declare which overrides the other",
                 top.join(" and ")

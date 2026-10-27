@@ -29,6 +29,7 @@ pub use build::build;
 pub use catalog::Catalog;
 pub use classify::{Classification, Component, FileClass, Placement, Selection, classify, status};
 pub use finding::{Finding, Level, Site};
+pub use glob::matches;
 pub use graph::{
     Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Reach, Reached, StopReason, Stopped, connect,
 };

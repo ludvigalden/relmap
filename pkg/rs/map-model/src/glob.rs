@@ -1,6 +1,26 @@
 //! Path matching for the selector language. Paths are `/`-separated
 //! and relative to the repository root, which is `.`.
 
+/// Whether `path` matches `pattern`, where `*` stands for any run of
+/// characters and every other character for itself.
+pub fn matches(pattern: &str, path: &str) -> bool {
+    let Some((head, rest)) = pattern.split_once('*') else {
+        return pattern == path;
+    };
+    let Some(mut tail) = path.strip_prefix(head) else {
+        return false;
+    };
+    let mut parts: Vec<&str> = rest.split('*').collect();
+    let last = parts.pop().unwrap_or_default();
+    for part in parts {
+        match tail.find(part) {
+            Some(at) => tail = &tail[at + part.len()..],
+            None => return false,
+        }
+    }
+    tail.len() >= last.len() && tail.ends_with(last)
+}
+
 /// Whether `path` is `root` or lies below it; the root `.` holds every
 /// path.
 pub(crate) fn at_or_below(path: &str, root: &str) -> bool {

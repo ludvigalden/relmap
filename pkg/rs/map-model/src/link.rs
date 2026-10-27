@@ -7,12 +7,6 @@ use std::collections::BTreeSet;
 use crate::classify::Classification;
 use crate::{Finding, Model, Site, Tree};
 
-/// A unit reference names no component, or a part path no file.
-const UNKNOWN_UNIT: &str = "RELMAP-LINK001";
-
-/// A line names a channel the changelog configuration does not declare.
-const UNKNOWN_CHANNEL: &str = "RELMAP-LINK002";
-
 /// Every unit the map names by path that does not exist: an edge's or a
 /// suppression's ends, a line's components, an artifact's component, an
 /// input's consumers and producer, a rule's `via`, and the parts a unit
@@ -24,7 +18,7 @@ pub fn link(model: &Model, classified: &Classification, tree: &Tree) -> Vec<Find
     let mut check = |what: &str, path: &str, exists: bool, site: &Site| {
         if !exists {
             findings.push(Finding::new(
-                UNKNOWN_UNIT,
+                &diagnostics::UNKNOWN_UNIT,
                 format!("{what} names unit \"{path}\", which the map does not hold"),
                 site.clone(),
             ));
@@ -85,7 +79,7 @@ pub fn channels(model: &Model, declared: &BTreeSet<String>) -> Vec<Finding> {
                 .filter(|channel| !declared.contains(channel.as_str()))
                 .map(|channel| {
                     Finding::new(
-                        UNKNOWN_CHANNEL,
+                        &diagnostics::UNKNOWN_CHANNEL,
                         format!(
                             "line {} names channel {}, which changelog/config.kdl does not declare (declared: {})",
                             line.value.name.as_str(),

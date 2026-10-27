@@ -12,9 +12,6 @@ use crate::identity::Identities;
 use crate::identity::source::{strip_line_comments, yaml};
 use crate::{Catalog, Finding, Site, Tree, glob};
 
-/// A manifest an inference reads cannot be parsed.
-const UNREADABLE_MANIFEST: &str = "RELMAP-MAP012";
-
 /// Every unit by the identifiers it is known by, per dimension.
 struct Names {
     by: BTreeMap<(String, String), BTreeSet<String>>,
@@ -101,7 +98,7 @@ fn read(operands: &[String], at: &str, tree: &Tree, findings: &mut Vec<Finding>)
     }
     let mut unreadable = |why: String| {
         findings.push(Finding::new(
-            UNREADABLE_MANIFEST,
+            &diagnostics::UNREADABLE_MANIFEST,
             format!("{path} cannot be read for its dependencies: {why}"),
             Site::new(path.clone(), None),
         ));
@@ -266,7 +263,7 @@ pub(crate) fn bindings(
             Ok(text) => text,
             Err(error) => {
                 findings.push(Finding::new(
-                    UNREADABLE_MANIFEST,
+                    &diagnostics::UNREADABLE_MANIFEST,
                     format!("{file} cannot be read for its bindings: {error}"),
                     Site::new(file.to_owned(), None),
                 ));
