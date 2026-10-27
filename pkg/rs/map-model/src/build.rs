@@ -251,7 +251,11 @@ fn nested(reading: &Reading<Item>, unit: &Unit) -> bool {
     unit.component.as_ref().is_some_and(|component| {
         reading
             .resolve::<Kind>(&component.kind)
-            .is_ok_and(|kind| kind.within.is_some())
+            .is_ok_and(|resolved| {
+                resolved
+                    .declaration()
+                    .is_some_and(|kind| kind.within.is_some())
+            })
     })
 }
 
