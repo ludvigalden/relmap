@@ -297,6 +297,21 @@ impl DocumentSet {
         let names = mapped.as_ref().map(|mapped| mapped as &dyn MapNames);
         let mut crossing = changelog_model::links(&index, &settled, names);
         crossing.extend(changelog_model::limits(&index, &settled));
+        let lines: Option<Vec<String>> = mapped.as_ref().map(|mapped| {
+            mapped
+                .model
+                .lines()
+                .map(|line| line.name.as_str().to_owned())
+                .collect()
+        });
+        crossing.extend(
+            changelog_model::Exemptions::new(
+                &settled,
+                &self.root.join(CHANGELOG_CONFIG),
+                lines.as_deref(),
+            )
+            .1,
+        );
         crossing.sort();
         render_problems(&self.root, &crossing);
         let failed = |problems: &[Problem]| {

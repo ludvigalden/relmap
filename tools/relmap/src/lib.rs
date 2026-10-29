@@ -1,12 +1,13 @@
 //! relmap: release and rebuild decisions from declared maps and
 //! changelogs. Changes are what the changelog declares: relmap reads
-//! git only to resolve the commit refs declarations write, and never
-//! builds or publishes.
+//! git only for the commit refs declarations write and for coverage's
+//! commits, and never builds or publishes.
 
 mod affected;
 mod authority;
 mod classify;
 mod config;
+mod coverage;
 mod fingerprint;
 mod identity;
 mod latest;
@@ -116,6 +117,10 @@ enum Command {
     /// latest release of that line; the changelog's version is the one
     /// every output states
     Versions(VersionsArgs),
+    /// Show every commit since each line's last sealed release that no
+    /// declared change accounts for, and fail when one is uncovered
+    /// under the error policy; reads git
+    Coverage(CoverageArgs),
     /// Inspect the schemas and profile library built into this binary
     #[command(subcommand)]
     Library(LibraryCommand),
@@ -260,6 +265,17 @@ struct VersionsArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct CoverageArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document instead of one line per fact
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
 struct CheckArgs {
     /// The repository root holding changelog/ (default: the current
     /// directory)
@@ -390,6 +406,11 @@ pub fn run(cli: Cli) -> Exit {
         }),
         Command::Versions(args) => authority::run(authority::Args {
             root: args.root,
+            indexing: &indexing,
+        }),
+        Command::Coverage(args) => coverage::run(coverage::Args {
+            root: args.root,
+            json: args.json,
             indexing: &indexing,
         }),
         Command::Classify(args) => classify::run(args.root, &args.paths),
