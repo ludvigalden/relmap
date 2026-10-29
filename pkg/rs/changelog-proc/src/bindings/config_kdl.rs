@@ -35,6 +35,7 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("exempt")
         .under(&["changelog"])
         .ty("Exemption"),
+    NodeShape::new("unless").under(&["exempt"]).ty("Guard"),
     NodeShape::new("coverage")
         .under(&["changelog"])
         .ty("Coverage"),

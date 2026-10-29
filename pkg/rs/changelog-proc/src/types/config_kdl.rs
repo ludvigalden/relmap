@@ -136,6 +136,17 @@ object_type! {
     pub struct Exemption {
         "subject" => subject: Text,
         "scoped" => scoped: ::core::option::Option<bool>,
+        "negate" => negate: ::core::option::Option<bool>,
+        "enabled" => enabled: ::core::option::Option<bool>,
+        "unless" => unless: ::core::option::Option<Guard>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Guard {
+        "lines" => lines: ::std::vec::Vec<String>,
+        "paths" => paths: ::std::vec::Vec<String>,
     }
 }
 
@@ -178,6 +189,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Defaults as ::kdlith_engine::Shaped>::SHAPE,
     <Channel as ::kdlith_engine::Shaped>::SHAPE,
     <Exemption as ::kdlith_engine::Shaped>::SHAPE,
+    <Guard as ::kdlith_engine::Shaped>::SHAPE,
     <Coverage as ::kdlith_engine::Shaped>::SHAPE,
     <Locks as ::kdlith_engine::Shaped>::SHAPE,
     <Metadata as ::kdlith_engine::Shaped>::SHAPE,

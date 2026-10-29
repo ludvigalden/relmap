@@ -89,11 +89,25 @@ schema relmap-changelog version="0" {
             // Ephemeral releases are kept for audit and left out of exports.
             field ephemeral "optional<Bool>"
         }
-        // A commit whose subject starts with the prefix needs no change.
-        // A scoped exemption also matches the prefix's `type(scope): ` form.
+        // A commit whose subject starts with the prefix needs no change;
+        // `(*)` in the prefix stands for any one scope. A scoped exemption
+        // also matches the `type(scope): ` form of a `type: ` prefix. A
+        // negated exemption keeps every commit it matches from being
+        // exempt by subject, and a guarded one does not exempt a commit
+        // its guard holds for.
         object Exemption {
             field subject Text
             field scoped "optional<Bool>"
+            field negate "optional<Bool>"
+            field enabled "optional<Bool>"
+            field unless "optional<Guard>"
+        }
+        // Holds for a commit that reaches one of the lines or changes a
+        // path one of the patterns matches; `*` stands for any run of
+        // characters.
+        object Guard {
+            field lines "list<String>"
+            field paths "list<String>"
         }
         object Coverage {
             field policy "optional<Severity>"
@@ -197,6 +211,26 @@ schema relmap-changelog version="0" {
     node exempt type=Exemption parent=changelog {
         field subject property=subject
         field scoped property=scoped
+        field negate property=negate
+        field enabled property=enabled
+        field unless child=unless
+    }
+
+    node unless type=Guard parent=exempt {
+        field lines {
+            from {
+                children line {
+                    args
+                }
+            }
+        }
+        field paths {
+            from {
+                children path {
+                    args
+                }
+            }
+        }
     }
 
     node coverage type=Coverage parent=changelog {
