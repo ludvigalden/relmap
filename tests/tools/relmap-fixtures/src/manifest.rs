@@ -16,6 +16,8 @@ pub(crate) enum Expect {
     Exit(i32),
     Stdout(String),
     Stderr(String),
+    /// Stdout does not contain this text.
+    StdoutLacks(String),
     /// Stderr does not contain this text.
     StderrLacks(String),
     /// The `error[CODE]` lines of stderr name exactly these codes, sorted.
@@ -204,6 +206,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             }
             "stdout" => current.expects.push(Expect::Stdout(need("text")?)),
             "stderr" => current.expects.push(Expect::Stderr(need("text")?)),
+            "stdout-lacks" => current.expects.push(Expect::StdoutLacks(need("text")?)),
             "stderr-lacks" => current.expects.push(Expect::StderrLacks(need("text")?)),
             "errors" => {
                 // No codes asserts a run without any error line.

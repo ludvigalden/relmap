@@ -359,6 +359,11 @@ fn check_run(
                     problems.push(format!("stderr lacks {text:?}"));
                 }
             }
+            Expect::StdoutLacks(text) => {
+                if stdout.contains(text.as_str()) {
+                    problems.push(format!("stdout holds {text:?}"));
+                }
+            }
             Expect::StderrLacks(text) => {
                 if stderr.contains(text.as_str()) {
                     problems.push(format!("stderr holds {text:?}"));
