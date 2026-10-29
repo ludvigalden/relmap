@@ -33,6 +33,7 @@
 #   exit CODE          the expected exit status
 #   stdout TEXT        stdout contains TEXT
 #   stderr TEXT        stderr contains TEXT
+#   stdout-lacks TEXT  stdout does not contain TEXT
 #   stderr-lacks TEXT  stderr does not contain TEXT
 #   errors [CODE...]   the error[CODE] lines of stderr name exactly these
 #                      codes, as a multiset; warnings and notes are not
@@ -1736,3 +1737,289 @@ case invalid-rewrite-unused-replacement
     errors
     stderr info[RELMAP-RWR005]: rewrite unused-pair replaces f00d000000000000000000000000000000000099, which no change or release ref names
     stderr --> changelog/rewrites/2026/10/23/unused-pair.kdl
+
+# Coverage. The committed coverage oracles are reproduced through
+# `relmap coverage` on the materialised history: the harness maps the
+# fixture hashes in and the real hashes back out, so the cases assert
+# fixture hashes. The no-release state is the no-release overlay plus
+# removals of every later release record; the harness drops a
+# scenario's expected/ directory, so the oracle reaches the composed
+# tree through a layer instead.
+case tern-coverage
+    kind relmap
+    fixture tern
+    in-history
+    run coverage --json
+    exit 1
+    json expected/coverage.json
+    errors RELMAP-COV008
+
+case tern-coverage-text
+    kind relmap
+    fixture tern
+    in-history
+    run coverage
+    exit 1
+    stdout head c0ffee0000000000000000000000000000000030
+    stdout boundary tern 0.4.0-rc.1 sealed-at c0ffee0000000000000000000000000000000020
+    stdout boundary-for-lineless tern 0.4.0-rc.1 sealed-at c0ffee0000000000000000000000000000000020
+    stdout commit c0ffee0000000000000000000000000000000023 lines [tern] referenced by [ledger-v2-migrate-command ledger-v2-schema] via [ledger-v2-explicit ledger-v2-squash]
+    stdout commit c0ffee0000000000000000000000000000000024 lines [site-docs] exempt docs
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] uncovered
+    stdout uncovered c0ffee0000000000000000000000000000000029 2026-10-21 lines [api] units [@repo apps/console]
+    stdout suggest relmap change new --commit c0ffee0000000000000000000000000000000029 --touches apps/console/package.json pnpm-lock.yaml
+    stdout coverage verdict=fail policy=error in-scope=10 uncovered=1 touches-warnings=0
+    stderr error[RELMAP-COV008]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) reaches api but no change references it and no exemption covers it
+
+case tern-coverage-batched
+    kind relmap
+    fixture tern
+    in-history
+    run --trace coverage
+    exit 1
+    stderr trace: coverage git cat-file --batch names=28
+    stderr trace: coverage git rev-list --stdin --parents names=28
+    stderr trace: coverage git diff-tree --stdin names=23
+    stderr trace: coverage git merge-tree --write-tree --stdin names=1
+    stderr trace: coverage done candidates=23 git-processes=4
+
+case no-release-coverage
+    kind relmap
+    fixture tern
+    overlay no-release
+    layer valid/no-release-oracle
+    remove changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    remove changelog/releases/2026/10/05/api-2.7.0/services/api.kdl
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    remove changelog/releases/2026/10/07/go-sdk-0.9.0.kdl
+    remove changelog/releases/2026/10/07/site-docs-1.5.0.kdl
+    remove changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl
+    remove changelog/releases/2026/10/10/es-runtime-1.2.0.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    in-history c0ffee0000000000000000000000000000000003
+    run coverage --json
+    exit 1
+    json expected/coverage-no-release.json
+    errors RELMAP-COV008
+
+# The clean merge needs no reference: its tree is the merge of its
+# parents, so relmap exempts it without any rewrite record naming it.
+case coverage-clean-merge
+    kind relmap
+    fixture tern
+    overlay no-release
+    remove changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    remove changelog/releases/2026/10/05/api-2.7.0/services/api.kdl
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    remove changelog/releases/2026/10/07/go-sdk-0.9.0.kdl
+    remove changelog/releases/2026/10/07/site-docs-1.5.0.kdl
+    remove changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl
+    remove changelog/releases/2026/10/10/es-runtime-1.2.0.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    in-history c0ffee0000000000000000000000000000000014
+    run coverage
+    exit 1
+    stdout commit c0ffee0000000000000000000000000000000014 lines [es-runtime] exempt clean-merge
+    stdout coverage verdict=fail policy=error in-scope=15 uncovered=1 touches-warnings=0
+
+# A merge that conflicts (main also edited the stream source after the
+# branch point) is not a clean merge: unreferenced and not exempt, it
+# is uncovered.
+case coverage-conflicting-merge
+    kind relmap
+    fixture tern
+    overlay conflicting-merge
+    layer valid/no-release-releases
+    remove changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    remove changelog/releases/2026/10/05/api-2.7.0/services/api.kdl
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    remove changelog/releases/2026/10/07/go-sdk-0.9.0.kdl
+    remove changelog/releases/2026/10/07/site-docs-1.5.0.kdl
+    remove changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl
+    remove changelog/releases/2026/10/10/es-runtime-1.2.0.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    in-history c0ffee0000000000000000000000000000000014
+    run coverage
+    exit 1
+    stdout commit c0ffee00000000000000000000000000000009a1 lines [es-runtime] uncovered
+    stdout commit c0ffee0000000000000000000000000000000014 lines [es-runtime] uncovered
+    stdout coverage verdict=fail policy=error in-scope=16 uncovered=3 touches-warnings=0
+
+# Same-commit-code: a squash commit and a merge commit each stage their
+# change records with the code those changes touch, and pass, while an
+# ordinary commit doing the same fails with the configured level. The
+# pass case runs the whole history, so both the squash and the merge
+# are in scope.
+case same-commit-code-squash-and-merge-pass
+    kind relmap
+    fixture tern
+    overlay no-release
+    remove changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    remove changelog/releases/2026/10/05/api-2.7.0/services/api.kdl
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    remove changelog/releases/2026/10/07/go-sdk-0.9.0.kdl
+    remove changelog/releases/2026/10/07/site-docs-1.5.0.kdl
+    remove changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl
+    remove changelog/releases/2026/10/10/es-runtime-1.2.0.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/pkg/es/cli.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl
+    remove changelog/releases/2026/10/16/tern-0.4.0-rc.1/tools/tern.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV008 RELMAP-COV008
+    stderr-lacks RELMAP-COV006
+    stdout commit c0ffee0000000000000000000000000000000014 lines [es-runtime] exempt clean-merge
+    stdout commit c0ffee0000000000000000000000000000000023 lines [tern] referenced by [ledger-v2-migrate-command ledger-v2-schema] via [ledger-v2-explicit ledger-v2-squash]
+
+case same-commit-code-control-fails
+    kind relmap
+    fixture tern
+    overlay same-commit-code
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV006 RELMAP-COV008
+    stdout commit c0ffee0000000000000000000000000000000021 lines [tern] referenced by [report-csv-escape]
+    stderr error[RELMAP-COV006]: commit c0ffee0000000000000000000000000000000021 adds change report-csv-escape and stages pkg/rs/report/src/csv.rs, which the change touches; commit the code first
+    stderr --> changelog/changes/2026/10/17/report-csv-escape.kdl
+
+# Configured exemptions. A pattern the configuration adds exempts the
+# dependency bump; redeclaring a built-in by name replaces it; a guard
+# closes the docs trap; negation takes the exemption away from a commit
+# whose subject a built-in would otherwise cover.
+case coverage-exempt-build
+    kind relmap
+    fixture tern
+    layer valid/coverage-exempt-build
+    in-history
+    run coverage
+    exit 0
+    errors
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] exempt build
+    stdout coverage verdict=pass policy=error in-scope=10 uncovered=0 touches-warnings=0
+
+case coverage-docs-guarded
+    kind relmap
+    fixture tern
+    layer valid/coverage-docs-guarded
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV008 RELMAP-COV008
+    stdout commit c0ffee0000000000000000000000000000000024 lines [site-docs] uncovered
+    stdout coverage verdict=fail policy=error in-scope=10 uncovered=2 touches-warnings=0
+
+case coverage-docs-reworded
+    kind relmap
+    fixture tern
+    layer valid/coverage-docs-reworded
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV008 RELMAP-COV008
+    stdout commit c0ffee0000000000000000000000000000000024 lines [site-docs] uncovered
+    stdout coverage verdict=fail policy=error in-scope=10 uncovered=2 touches-warnings=0
+
+# The dependency bump reads as a chore, so the built-in chore
+# exemption covers it; a negated chore(deps) pattern takes that away.
+case coverage-chore-deps-trap
+    kind relmap
+    fixture tern
+    overlay chore-deps-trap
+    in-history
+    run coverage
+    exit 0
+    errors
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] exempt chore
+    stdout coverage verdict=pass policy=error in-scope=10 uncovered=0 touches-warnings=0
+
+case coverage-chore-deps-negated
+    kind relmap
+    fixture tern
+    overlay chore-deps-trap
+    layer valid/coverage-chore-deps-negated
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV008
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] uncovered
+    stdout coverage verdict=fail policy=error in-scope=10 uncovered=1 touches-warnings=0
+
+# A floor past the boundaries narrows the scope to the commits after
+# it; it never widens it.
+case coverage-since-floor
+    kind relmap
+    fixture tern
+    layer valid/coverage-since-floor
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV008
+    stdout commit c0ffee0000000000000000000000000000000027 lines [go-sdk] referenced by [syncd-batch-size]
+    stdout coverage verdict=fail policy=error in-scope=4 uncovered=1 touches-warnings=0
+
+# Under the warn policy an uncovered commit is a warning and the run
+# passes; under ignore it is not reported at all.
+case coverage-policy-warn
+    kind relmap
+    fixture tern
+    layer valid/coverage-policy-warn
+    in-history
+    run coverage --json
+    exit 0
+    errors
+    stderr warning[RELMAP-COV008]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) reaches api but no change references it and no exemption covers it
+    stdout "verdict": "pass"
+    stdout "policy": "warn"
+    stdout "commit": "c0ffee0000000000000000000000000000000029"
+
+case coverage-policy-ignore
+    kind relmap
+    fixture tern
+    layer valid/coverage-policy-ignore
+    in-history
+    run coverage
+    exit 0
+    errors
+    stderr-lacks RELMAP-COV008
+    stdout coverage verdict=pass policy=ignore in-scope=10 uncovered=1 touches-warnings=0
+
+# A subject that itself carries the breaking marker can never exempt
+# anything: the configuration is rejected before any git read.
+case invalid-exempt-breaking-subject
+    kind relmap
+    fixture tern
+    layer invalid/exempt-breaking-subject
+    run coverage
+    exit 1
+    errors RELMAP-COV001
+    stderr exemption hot subject "fix!: " carries the breaking marker, which is never exempt
+    stderr --> changelog/config.kdl
+    stderr-lacks git cannot be run
+
+# Coverage needs git: with git unresolvable on PATH the run fails
+# closed, naming git, and prints no verdict line.
+case coverage-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run coverage
+    exit 1
+    stderr relmap: git cannot be run
+    stderr coverage needs git
+    stdout-lacks coverage verdict=

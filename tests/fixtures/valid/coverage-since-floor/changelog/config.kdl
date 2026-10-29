@@ -1,0 +1,34 @@
+// Changelog configuration for tern, with a coverage floor: the run
+// only judges commits after the named commit, however far back the
+// last sealed release of each line sits. A floor narrows the scope;
+// it never widens it.
+changelog {
+    import "$relmap/profiles/core/changelog.kdl"
+
+    // Display order follows declaration order across layers; this
+    // category lands after the core ones.
+    category dependencies label="Dependencies" bump=patch
+
+    // Channels beyond the core stable channel (lines name the ones they use).
+    channel rc prerelease="rc" branch="main"
+    channel beta prerelease="beta" branch="beta"
+    // Ephemeral preview records are kept for audit and left out of bundles.
+    channel preview prerelease="pre.{branch-slug}" branch="feature/*" ephemeral=#true
+
+    // Built-in subject exemptions stay as they are; add one for the
+    // forge's revert commits, which are always paired with a change for
+    // the commit they revert.
+    exempt revert subject="Revert \""
+
+    // Lock closed months. Locks are rkyv archives that are re-created
+    // whenever they are stale or unreadable, so they carry no format or
+    // sources option: sources always stay as ordinary files.
+    locks granularity=month
+
+    // A changelog commit must not stage the code it describes.
+    same-commit-code error
+
+    coverage {
+        since "c0ffee0000000000000000000000000000000026"
+    }
+}
