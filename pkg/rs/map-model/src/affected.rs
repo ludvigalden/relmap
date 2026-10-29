@@ -442,3 +442,56 @@ fn publish_order(model: &Model, graph: &Graph, components: &BTreeSet<String>) ->
     }
     order
 }
+
+/// The release lines a commit changing `paths` reaches: each path
+/// seeded and walked as one public change, the lines whose verdict
+/// names them, and the line of each version file a path is. In a
+/// commit that writes a release record, version files are what the
+/// release itself stamps, so they reach nothing.
+pub fn lines_reached(
+    model: &Model,
+    classified: &Classification,
+    graph: &Graph,
+    paths: &[String],
+    stamps_release: bool,
+) -> Vec<String> {
+    let version_line = |path: &str| {
+        model.lines().find(|line| {
+            line.version_files
+                .iter()
+                .any(|file| glob::matches(&file.path, path))
+        })
+    };
+    let mut lines: BTreeSet<String> = BTreeSet::new();
+    let mut seeds = Vec::new();
+    for path in paths {
+        if let Some(line) = version_line(path) {
+            if stamps_release {
+                continue;
+            }
+            lines.insert(line.name.as_str().to_owned());
+        }
+        let units = seed(model, classified, graph, path);
+        if !units.is_empty() {
+            seeds.push(Seed {
+                path: path.clone(),
+                units,
+            });
+        }
+    }
+    if !seeds.is_empty() {
+        let request = Request {
+            seeds,
+            impact: Impact::Public,
+            category_bump: Bump::Patch,
+            breaking_bump: BTreeMap::new(),
+        };
+        lines.extend(
+            affected(model, graph, &request)
+                .lines
+                .into_iter()
+                .map(|verdict| verdict.line),
+        );
+    }
+    lines.into_iter().collect()
+}

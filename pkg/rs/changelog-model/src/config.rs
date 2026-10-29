@@ -2,7 +2,7 @@
 //! the rest of the engine reads, the keyed entries in declaration order
 //! across layers, and the layer each value was taken from.
 
-use changelog_proc::types::{Bump, Category, Channel, Config, Defaults, Exemption};
+use changelog_proc::types::{Bump, Category, Channel, Config, Coverage, Defaults, Exemption};
 use changelog_proc::{FromValue, ItemKind, Reading, TypedItem, Value};
 
 use crate::declared::ConfigProblem;
@@ -93,6 +93,19 @@ impl Settled {
 
     pub fn defaults(&self) -> Option<&Defaults> {
         self.config.defaults.as_ref()
+    }
+
+    /// The coverage settings, when the configuration declares any:
+    /// the uncovered policy and the `since` floor.
+    pub fn coverage(&self) -> Option<&Coverage> {
+        self.config.coverage.as_ref()
+    }
+
+    /// The commit the coverage floor names, when one is set.
+    pub fn coverage_since(&self) -> Option<&str> {
+        self.coverage()
+            .and_then(|coverage| coverage.since.as_ref())
+            .map(|since| since.as_str())
     }
 
     /// The bump a breaking change takes in a line still at major 0.

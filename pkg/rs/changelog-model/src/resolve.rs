@@ -1,6 +1,7 @@
 //! Commit-ref resolution: each ref followed through the rewrite index,
-//! then checked in one batched git round. The only place the engine
-//! runs git, and only for operations that need commit hashes.
+//! then checked in one batched git round. With the coverage reader
+//! beside it, the only place the engine runs git, and only for
+//! operations that need commit hashes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write as _};
@@ -76,6 +77,9 @@ pub struct Ref {
     path: PathBuf,
     owner: Owner,
     raw: String,
+    /// The name the ref follows to, when the repository holds it as a
+    /// commit, ancestor of HEAD or not.
+    followed: Option<String>,
     outcome: Result<(String, Via), Unresolved>,
 }
 
@@ -100,6 +104,14 @@ impl Ref {
             Ok((commit, via)) => Ok((commit, via)),
             Err(why) => Err(*why),
         }
+    }
+
+    /// The name the ref follows to through the replace pairs, when the
+    /// repository holds that name as a commit. A commit no ancestor of
+    /// HEAD is still named: coverage accepts such a seal as a line's
+    /// boundary.
+    pub fn followed(&self) -> Option<&str> {
+        self.followed.as_deref()
     }
 }
 
@@ -127,6 +139,10 @@ pub struct Probe {
 }
 
 impl Probe {
+    pub(crate) fn new(command: &'static str, inputs: usize) -> Self {
+        Self { command, inputs }
+    }
+
     /// The git subcommand and its fixed arguments.
     pub fn command(&self) -> &'static str {
         self.command
@@ -199,6 +215,31 @@ pub enum GitError {
 /// does not resolve takes the fallback covering its change; a release
 /// ref never does.
 pub fn resolve(root: &Path, index: &Index, rewrites: &Rewrites) -> Result<Resolution, GitError> {
+    resolve_in(root, index, rewrites, false).map(|(resolution, _)| resolution)
+}
+
+/// [`resolve`], its second process walking the history from HEAD and
+/// every named commit instead of only testing ancestry; returns the
+/// walked graph too. Still two git processes.
+pub fn resolve_walking(
+    root: &Path,
+    index: &Index,
+    rewrites: &Rewrites,
+) -> Result<(Resolution, Walked), GitError> {
+    resolve_in(root, index, rewrites, true)
+        .map(|(resolution, graph)| (resolution, graph.unwrap_or_default()))
+}
+
+/// The commit graph a walking round reads: each commit with its
+/// parents, oldest first and parents before children.
+pub type Walked = Vec<(String, Vec<String>)>;
+
+fn resolve_in(
+    root: &Path,
+    index: &Index,
+    rewrites: &Rewrites,
+    walking: bool,
+) -> Result<(Resolution, Option<Walked>), GitError> {
     let written = written(index);
     let mut names: BTreeSet<String> = BTreeSet::new();
     for (_, _, raw) in &written {
@@ -211,7 +252,7 @@ pub fn resolve(root: &Path, index: &Index, rewrites: &Rewrites) -> Result<Resolu
         names.insert(replaced.hash().to_owned());
     }
     let mut probes = Vec::new();
-    let (head, objects) = ask(root, &names, &mut probes)?;
+    let (head, objects, walked) = ask(root, &names, walking, &mut probes)?;
     let check = |hash: &str| match objects.get(hash) {
         Some(Object::Commit(commit)) if commit.ancestor => Ok(()),
         Some(Object::Commit(_)) => Err(Unresolved::NotAncestor),
@@ -238,12 +279,16 @@ pub fn resolve(root: &Path, index: &Index, rewrites: &Rewrites) -> Result<Resolu
                 };
                 (followed.to_owned(), via)
             });
+            // The repository holds the followed name as a commit even
+            // when it is no ancestor of HEAD.
+            let mut named = is_commit(&objects, followed).then(|| followed.to_owned());
             let outcome = match (&owner, direct) {
                 (Owner::Change(slug), Err(why)) => rewrites
                     .fallbacks_for(slug)
                     .find_map(|fallback| {
                         let (target, _) = rewrites.follow(fallback.to());
                         check(target).ok().map(|()| {
+                            named = Some(target.to_owned());
                             (
                                 target.to_owned(),
                                 Via::Fallback {
@@ -260,6 +305,7 @@ pub fn resolve(root: &Path, index: &Index, rewrites: &Rewrites) -> Result<Resolu
                 path,
                 owner,
                 raw,
+                followed: named,
                 outcome,
             }
         })
@@ -275,13 +321,21 @@ pub fn resolve(root: &Path, index: &Index, rewrites: &Rewrites) -> Result<Resolu
             (replaced.hash().to_owned(), date)
         })
         .collect();
-    Ok(Resolution {
-        head,
-        refs,
-        dates,
-        unresolved_targets,
-        probes,
-    })
+    Ok((
+        Resolution {
+            head,
+            refs,
+            dates,
+            unresolved_targets,
+            probes,
+        },
+        walked,
+    ))
+}
+
+/// Whether `objects` holds `hash` as a commit, ancestor of HEAD or not.
+fn is_commit(objects: &BTreeMap<String, Object>, hash: &str) -> bool {
+    matches!(objects.get(hash), Some(Object::Commit(_)))
 }
 
 /// Every ref the change and release records of `index` write, in path
@@ -319,14 +373,15 @@ fn written(index: &Index) -> Vec<(PathBuf, Owner, String)> {
     found
 }
 
-/// HEAD and what each of `names` is: one `cat-file --batch` for HEAD
-/// and every name, then one `rev-list --stdin` over the commits found,
-/// for ancestry of HEAD.
+/// HEAD and what each of `names` is: one `cat-file --batch`, then one
+/// `rev-list --stdin` for ancestry of HEAD. When `walking`, the
+/// `rev-list` walks the history and ancestry is read off its graph.
 fn ask(
     root: &Path,
     names: &BTreeSet<String>,
+    walking: bool,
     probes: &mut Vec<Probe>,
-) -> Result<(String, BTreeMap<String, Object>), GitError> {
+) -> Result<Asked, GitError> {
     const CAT_FILE: &str = "cat-file --batch";
     let mut input = String::from("HEAD\n");
     for name in names {
@@ -362,7 +417,17 @@ fn ask(
         .map(|(name, _)| name.as_str())
         .collect();
     let mut outside: BTreeSet<String> = BTreeSet::new();
-    if !commits.is_empty() {
+    let mut walked = None;
+    if walking {
+        let graph = walk(root, &head, &commits, probes)?;
+        let behind = reachable(&graph, &head);
+        outside = commits
+            .iter()
+            .filter(|commit| !behind.contains(**commit))
+            .map(|commit| (*commit).to_owned())
+            .collect();
+        walked = Some(graph);
+    } else if !commits.is_empty() {
         const REV_LIST: &str = "rev-list --stdin ^HEAD";
         probes.push(Probe {
             command: REV_LIST,
@@ -395,8 +460,73 @@ fn ask(
             (name.clone(), object)
         })
         .collect();
-    Ok((head, objects))
+    Ok((head, objects, walked))
 }
+
+/// The commit graph reachable from `head` and `commits`, oldest first
+/// and parents before children: one `rev-list --stdin --parents`.
+fn walk(
+    root: &Path,
+    head: &str,
+    commits: &[&str],
+    probes: &mut Vec<Probe>,
+) -> Result<Walked, GitError> {
+    const WALK: &str = "rev-list --stdin --parents";
+    let mut input = format!("{head}\n");
+    for commit in commits {
+        input.push_str(commit);
+        input.push('\n');
+    }
+    probes.push(Probe {
+        command: WALK,
+        inputs: commits.len() + 1,
+    });
+    let listed = git(
+        root,
+        &[
+            "rev-list",
+            "--stdin",
+            "--parents",
+            "--topo-order",
+            "--reverse",
+        ],
+        input.as_bytes(),
+    )?;
+    let listed = String::from_utf8(listed).map_err(|_| GitError::Output {
+        command: WALK.to_owned(),
+        detail: "non-UTF-8 output".to_owned(),
+    })?;
+    Ok(listed
+        .lines()
+        .filter_map(|line| {
+            let mut hashes = line.split(' ').map(str::to_owned);
+            let commit = hashes.next().filter(|hash| !hash.is_empty())?;
+            Some((commit, hashes.collect()))
+        })
+        .collect())
+}
+
+/// Every commit of `graph` reachable from `from`, `from` included.
+pub(crate) fn reachable(graph: &[(String, Vec<String>)], from: &str) -> BTreeSet<String> {
+    let parents: BTreeMap<&str, &[String]> = graph
+        .iter()
+        .map(|(commit, parents)| (commit.as_str(), parents.as_slice()))
+        .collect();
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let mut queue: Vec<&str> = vec![from];
+    while let Some(hash) = queue.pop() {
+        if !found.insert(hash.to_owned()) {
+            continue;
+        }
+        for parent in parents.get(hash).copied().unwrap_or_default() {
+            queue.push(parent);
+        }
+    }
+    found
+}
+
+/// HEAD, what each name is, and the walked graph when one was walked.
+type Asked = (String, BTreeMap<String, Object>, Option<Walked>);
 
 /// One `cat-file --batch` answer.
 enum Answer {
@@ -462,7 +592,7 @@ fn committer_date(content: &[u8]) -> Option<String> {
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` for seconds since the epoch.
-fn utc(epoch: i64) -> String {
+pub(crate) fn utc(epoch: i64) -> String {
     let days = epoch.div_euclid(86_400);
     let seconds = epoch.rem_euclid(86_400);
     // Days to a civil date in the proleptic Gregorian calendar.
@@ -528,7 +658,7 @@ pub fn adders(
 }
 
 /// Run `git -C root ARGS` with `input` on stdin; its stdout.
-fn git(root: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, GitError> {
+pub(crate) fn git(root: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, GitError> {
     let mut child = Command::new("git")
         .arg("-C")
         .arg(root)

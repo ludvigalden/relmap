@@ -150,6 +150,34 @@ codes! {
     /// line.
     NOTES_OUTSIDE_LINE = "RELMAP-LINK010", "notes-outside-line", Error,
         "release <line> <version> has notes for \"<path>\", which is not a component of line <line>";
+    /// An exemption subject carries the breaking marker, which no
+    /// exemption may cover.
+    EXEMPTION_BREAKING = "RELMAP-COV001", "exemption-breaking-marker", Error,
+        "exemption <name> subject \"<subject>\" carries the breaking marker, which is never exempt";
+    /// An exemption subject has no form the matcher accepts.
+    EXEMPTION_SUBJECT = "RELMAP-COV002", "malformed-exemption-subject", Error,
+        "exemption <name> subject \"<subject>\": <reason>";
+    /// An exemption guard names no line and no path, so it never holds.
+    EMPTY_GUARD = "RELMAP-COV003", "empty-exemption-guard", Error,
+        "exemption <name> has an unless guard that names no line and no path";
+    /// A negated exemption carries a guard, which it cannot use.
+    NEGATED_GUARD = "RELMAP-COV004", "negated-exemption-guard", Error,
+        "exemption <name> is negated and guarded; a negated exemption takes no unless guard";
+    /// An exemption guard names a line the map does not declare.
+    UNKNOWN_GUARD_LINE = "RELMAP-COV005", "unknown-guard-line", Error,
+        "exemption <name> guards line <line>, which the map does not declare";
+    /// A commit adds a change record and stages a path that change
+    /// touches.
+    SAME_COMMIT_CODE = "RELMAP-COV006", "same-commit-code", Error,
+        "commit <commit> adds change <slug> and stages <path>, which the change touches; commit the code first";
+    /// A referenced commit changes a unit no change referencing it
+    /// touches.
+    TOUCHES_INCONSISTENT = "RELMAP-COV007", "touches-inconsistent", Warning,
+        "commit <commit> changes <unit>, but no change referencing it touches <unit>";
+    /// An in-scope commit that reaches a release line is accounted for
+    /// by no change and no exemption.
+    UNCOVERED_COMMIT = "RELMAP-COV008", "uncovered-commit", Error,
+        "commit <commit> (<subject>) reaches <line>... but no change references it and no exemption covers it";
     /// A text is longer than the changelog configuration allows.
     TEXT_OVER_LIMIT = "RELMAP-LEN001", "text-over-limit", Error,
         "the <field> of <what> is <n> graphemes, over the limit of <max>";
