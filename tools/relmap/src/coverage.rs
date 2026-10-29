@@ -76,6 +76,21 @@ pub(crate) fn run(args: Args) -> Exit {
             return Exit::Findings;
         }
     };
+    if let Some(since) = &read.since_unknown {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::UNKNOWN_SINCE_COMMIT,
+                &format!(
+                    "coverage {{ since \"{since}\" }} names commit {since}, which the repository's history does not hold"
+                ),
+                CHANGELOG_CONFIG,
+                None,
+            )
+        );
+        return Exit::Findings;
+    }
     if args.indexing.trace {
         for probe in &read.probes {
             eprintln!(
@@ -205,6 +220,9 @@ struct HistoryRead {
     resolution: changelog_model::Resolution,
     commits: Vec<Commit>,
     clean: Vec<String>,
+    /// A configured floor the walked history does not hold, named so
+    /// the run can reject it instead of excluding nothing.
+    since_unknown: Option<String>,
     candidates: usize,
     probes: Vec<Probe>,
 }
@@ -223,6 +241,10 @@ fn read_history(
     let (resolution, graph) = changelog_model::resolve_walking(root, index, rewrites)?;
     let mut probes: Vec<Probe> = resolution.probes().to_vec();
     let boundaries = changelog_model::boundaries(facts, &resolution, settled, lines);
+    let since_unknown = boundaries
+        .since()
+        .filter(|since| !graph.iter().any(|(commit, _)| commit == since))
+        .map(str::to_owned);
     let candidates = changelog_model::candidates(&boundaries, lines, &graph, resolution.head());
     let wanted: Vec<String> = graph
         .iter()
@@ -261,6 +283,7 @@ fn read_history(
         resolution,
         commits,
         clean,
+        since_unknown,
         candidates: wanted.len(),
         probes,
     })

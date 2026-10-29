@@ -1973,6 +1973,21 @@ case coverage-since-floor
     stdout commit c0ffee0000000000000000000000000000000027 lines [go-sdk] referenced by [syncd-batch-size]
     stdout coverage verdict=fail policy=error in-scope=4 uncovered=1 touches-warnings=0
 
+# A floor naming a commit outside the repository's history is a
+# configuration error: the run fails closed instead of silently
+# excluding nothing.
+case invalid-coverage-since-unknown
+    kind relmap
+    fixture tern
+    layer invalid/coverage-since-unknown
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV009
+    stderr error[RELMAP-COV009]: coverage { since "c0ffee0000000000000000000000000000000099" } names commit c0ffee0000000000000000000000000000000099, which the repository's history does not hold
+    stderr --> changelog/config.kdl
+    stdout-lacks coverage verdict=
+
 # Under the warn policy an uncovered commit is a warning and the run
 # passes; under ignore it is not reported at all.
 case coverage-policy-warn

@@ -178,6 +178,10 @@ codes! {
     /// by no change and no exemption.
     UNCOVERED_COMMIT = "RELMAP-COV008", "uncovered-commit", Error,
         "commit <commit> (<subject>) reaches <line>... but no change references it and no exemption covers it";
+    /// The configured coverage floor names a commit the repository's
+    /// history does not hold.
+    UNKNOWN_SINCE_COMMIT = "RELMAP-COV009", "unknown-since-commit", Error,
+        "coverage {{ since \"<commit>\" }} names commit <commit>, which the repository's history does not hold";
     /// A text is longer than the changelog configuration allows.
     TEXT_OVER_LIMIT = "RELMAP-LEN001", "text-over-limit", Error,
         "the <field> of <what> is <n> graphemes, over the limit of <max>";
