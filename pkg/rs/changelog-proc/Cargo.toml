@@ -4,6 +4,7 @@
 name = "changelog-proc"
 version = "0.1.0"
 description = "Generated kdlith processor for the relmap-changelog schema."
+license.workspace = true
 edition = "2024"
 rust-version = "1.85"
 autotests = false
