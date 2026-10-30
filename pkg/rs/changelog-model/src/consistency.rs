@@ -53,19 +53,7 @@ pub fn same_commit_code(
         _ => Level::Error,
     };
     let squashes = rewrites.squashes();
-    let records: BTreeMap<String, (&str, &[String])> = index
-        .family(Family::Changes)
-        .flat_map(|entry| {
-            let record = shown(root, entry.path());
-            entry.values().iter().filter_map(move |value| match value {
-                ItemKind::Change(change) => Some((
-                    record.clone(),
-                    (change.slug.as_str(), change.touches.as_slice()),
-                )),
-                _ => None,
-            })
-        })
-        .collect();
+    let records = change_records(root, index);
     let mut found = Vec::new();
     for commit in commits {
         if commit.parents.len() == 2 || squashes.contains_key(commit.hash.as_str()) {
@@ -89,6 +77,61 @@ pub fn same_commit_code(
         }
     }
     found
+}
+
+/// Every staged change record of `staged` together with each other
+/// staged path its change touches, at the configured level (none under
+/// `ignore`). `staged` is the index's staged paths, read for commit
+/// hygiene only; the commit field of each row is empty, since the
+/// commit does not exist yet.
+pub fn same_commit_staged(
+    staged: &[String],
+    root: &Path,
+    index: &Index,
+    config: &Settled,
+) -> Vec<SameCommit> {
+    let level = match config.config().same_commit_code {
+        Some(Severity::Ignore) => return Vec::new(),
+        Some(Severity::Warn) => Level::Warning,
+        _ => Level::Error,
+    };
+    let records = change_records(root, index);
+    let mut found = Vec::new();
+    for record in staged {
+        let Some((slug, touches)) = records.get(record) else {
+            continue;
+        };
+        for path in staged {
+            if touches.iter().any(|touch| path_matches(touch, path)) {
+                found.push(SameCommit {
+                    commit: String::new(),
+                    change: (*slug).to_owned(),
+                    record: record.clone(),
+                    path: path.clone(),
+                    level,
+                });
+            }
+        }
+    }
+    found
+}
+
+/// Every change record of `index`, by its path from `root`, with its
+/// slug and touches.
+fn change_records<'a>(root: &Path, index: &'a Index) -> BTreeMap<String, (&'a str, &'a [String])> {
+    index
+        .family(Family::Changes)
+        .flat_map(|entry| {
+            let record = shown(root, entry.path());
+            entry.values().iter().filter_map(move |value| match value {
+                ItemKind::Change(change) => Some((
+                    record.clone(),
+                    (change.slug.as_str(), change.touches.as_slice()),
+                )),
+                _ => None,
+            })
+        })
+        .collect()
 }
 
 /// Every unit a referenced in-scope commit changes that no change

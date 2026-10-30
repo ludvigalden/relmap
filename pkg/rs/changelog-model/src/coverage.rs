@@ -200,12 +200,25 @@ pub fn candidates(
     graph: &[(String, Vec<String>)],
     head: &str,
 ) -> BTreeSet<String> {
+    candidates_from(boundaries, lines, graph, head, None)
+}
+
+/// [`candidates`] with every line's boundary floored at `watermark`: a
+/// commit the watermark reaches was already judged, so only the commits
+/// after it are walked.
+pub fn candidates_from(
+    boundaries: &Boundaries,
+    lines: &[String],
+    graph: &[(String, Vec<String>)],
+    head: &str,
+    watermark: Option<&str>,
+) -> BTreeSet<String> {
     let mut found = reachable_in(graph, head);
-    if let Some(since) = boundaries.since()
-        && graph.iter().any(|(commit, _)| commit == since)
-    {
-        for behind in reachable_in(graph, since) {
-            found.remove(&behind);
+    for floor in boundaries.since().into_iter().chain(watermark) {
+        if graph.iter().any(|(commit, _)| commit == floor) {
+            for behind in reachable_in(graph, floor) {
+                found.remove(&behind);
+            }
         }
     }
     let bounded = lines.iter().all(|line| boundaries.of(line).is_some());
@@ -237,6 +250,20 @@ pub fn report(
     lines: &[String],
     inputs: &Inputs<'_>,
 ) -> Report {
+    report_from(facts, resolution, config, lines, inputs, None)
+}
+
+/// [`report`] with every line's boundary floored at `watermark`: the
+/// watermark and its ancestors are out of scope, as an earlier run at
+/// the watermark already judged them.
+pub fn report_from(
+    facts: &[Fact],
+    resolution: &Resolution,
+    config: &Settled,
+    lines: &[String],
+    inputs: &Inputs<'_>,
+    watermark: Option<&str>,
+) -> Report {
     let boundaries = boundaries(facts, resolution, config, lines);
     let whole_history = boundaries.per_line.is_empty();
     let commits: BTreeMap<&str, &Commit> = inputs
@@ -246,11 +273,13 @@ pub fn report(
         .collect();
     let from_head = reachable(&commits, resolution.head());
     // A floor the provided history does not contain excludes nothing.
-    let floored = boundaries
+    let floored: BTreeSet<String> = boundaries
         .since()
-        .and_then(|since| commits.get(since).copied())
-        .map(|since| ancestors(&commits, since.hash.as_str()))
-        .unwrap_or_default();
+        .into_iter()
+        .chain(watermark)
+        .filter_map(|floor| commits.get(floor).copied())
+        .flat_map(|floor| ancestors(&commits, floor.hash.as_str()))
+        .collect();
     // Each boundary's ancestors, computed once per distinct commit.
     let mut behind: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for row in boundaries.per_line.iter().chain(&boundaries.for_lineless) {

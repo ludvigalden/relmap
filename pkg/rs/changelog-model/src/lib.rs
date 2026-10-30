@@ -1,7 +1,7 @@
-//! The changelog engine: the dated families indexed in parallel, the
-//! release and rewrite indexes, refs resolved through the rewrites,
-//! the settled configuration, the coverage predicate and its
-//! exemptions, and the links.
+//! The changelog engine: dated families indexed in parallel, release
+//! and rewrite indexes, refs resolved through rewrites, the settled
+//! configuration, coverage and exemptions, links, hook git calls, and
+//! remote tags read without fetching.
 
 mod config;
 mod consistency;
@@ -15,16 +15,19 @@ mod links;
 mod problem;
 mod reading;
 mod releases;
+mod remote;
 mod resolve;
 mod rewrites;
 mod version;
 mod walk;
+mod worktree;
 
 pub use config::{Setting, Settled, settle};
-pub use consistency::{SameCommit, same_commit_code, touches_warnings};
+pub use consistency::{SameCommit, same_commit_code, same_commit_staged, touches_warnings};
 pub use coverage::{
     Boundaries, BoundaryRow, Commit, InScope, Inputs, NO_LINE, Outcome, Report, UncoveredRow,
-    Verdict, WHOLE_HISTORY, boundaries, candidates, report, stamps_release,
+    Verdict, WHOLE_HISTORY, boundaries, candidates, candidates_from, report, report_from,
+    stamps_release,
 };
 pub use declared::{ConfigProblem, Declared, declared};
 pub use exempt::{CLEAN_MERGE, Exemptions, clean_merge};
@@ -35,6 +38,7 @@ pub use links::{MapNames, limits, links};
 pub use problem::Problem;
 pub use reading::{ReadingError, read};
 pub use releases::{Release, Releases, releases};
+pub use remote::{RemoteTag, TagObject, remote_tags, tag_objects};
 pub use resolve::{
     GitError, Owner, Probe, Ref, Resolution, Unresolved, Via, Walked, adders, resolve,
     resolve_walking,
@@ -42,3 +46,4 @@ pub use resolve::{
 pub use rewrites::{Fallback, MAX_CHAIN, Replaced, Replacement, Rewrites, rewrites, unused};
 pub use version::{Bump, Version, next_on};
 pub use walk::documents;
+pub use worktree::{Staged, commit_named, committer_dates, hooks_dir, repository, stage, staged};

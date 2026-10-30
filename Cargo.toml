@@ -6,6 +6,7 @@ members = [
     "pkg/rs/diagnostics",
     "pkg/rs/map-model",
     "pkg/rs/map-proc",
+    "pkg/rs/release-model",
     "tests/tools/relmap-fixtures",
     "tools/relmap",
 ]

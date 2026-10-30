@@ -24,6 +24,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         edges: Vec::new(),
         suppressions: Vec::new(),
         artifacts: Vec::new(),
+        targets: BTreeMap::new(),
         vias: Vec::new(),
         imported: BTreeSet::new(),
         applies: Vec::new(),
@@ -129,6 +130,12 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
             Item::Artifact(artifact) => {
                 model.components.extend(artifact.component.iter().cloned());
                 model.artifacts.push(Declared::new(artifact.clone(), site));
+            }
+            Item::Target(target) => {
+                model.targets.insert(
+                    target.name.as_str().to_owned(),
+                    Declared::new(target.clone(), site),
+                );
             }
             Item::Edge(edge) => model.edges.push(Declared::new(edge.clone(), site)),
             Item::Suppress(suppress) => {

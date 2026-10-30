@@ -182,6 +182,36 @@ codes! {
     /// history does not hold.
     UNKNOWN_SINCE_COMMIT = "RELMAP-COV009", "unknown-since-commit", Error,
         "coverage {{ since \"<commit>\" }} names commit <commit>, which the repository's history does not hold";
+    /// A staged change or rewrite record names a commit that is not an
+    /// ancestor of HEAD.
+    STAGED_REF_NOT_ANCESTOR = "RELMAP-HOOK001", "staged-ref-not-ancestor", Error,
+        "staged <path> names commit <commit>, which does not resolve to an ancestor of HEAD: <reason>";
+    /// A change record is staged together with a path it touches.
+    STAGED_SAME_COMMIT_CODE = "RELMAP-HOOK002", "staged-same-commit-code", Error,
+        "change <slug> is staged together with <path>, which it touches; commit the code first";
+    /// A release record is staged while its line has uncovered commits.
+    STAGED_RELEASE_UNCOVERED = "RELMAP-HOOK003", "staged-release-uncovered", Error,
+        "staged release <path> of line <line> cannot be committed: commit <commit> of that line is uncovered";
+    /// A hook file exists that relmap did not write.
+    FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
+        "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
+    /// A remote tag's object is not in the repository, so its
+    /// annotation cannot be read without a fetch relmap never makes.
+    TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
+        "the repository does not hold the object of tag <tag> (<object>); run git fetch --tags <remote> first: relmap reads tags and never fetches";
+    /// A remote tag is lightweight or names no tag object, so it carries
+    /// no identity annotation.
+    TAG_NOT_ANNOTATED = "RELMAP-TAG002", "tag-not-annotated", Error,
+        "tag <tag> of remote <remote> carries no identity to compare";
+    /// The commit coverage is assumed at names no commit.
+    UNKNOWN_WATERMARK = "RELMAP-DEC001", "unknown-watermark", Error,
+        "--assume-covered <name> names no commit of the repository; coverage cannot be assumed at it";
+    /// The commit coverage is assumed at is no ancestor of HEAD.
+    WATERMARK_NOT_ANCESTOR = "RELMAP-DEC002", "watermark-not-ancestor", Error,
+        "--assume-covered <name> names commit <commit>, which is no ancestor of HEAD; coverage cannot be assumed at it";
+    /// The runtime edges between lines order them in a cycle.
+    DELIVERY_CYCLE = "RELMAP-DEC003", "delivery-cycle", Error,
+        "the lines cannot be delivered in order: <cycle>";
     /// A text is longer than the changelog configuration allows.
     TEXT_OVER_LIMIT = "RELMAP-LEN001", "text-over-limit", Error,
         "the <field> of <what> is <n> graphemes, over the limit of <max>";
@@ -227,6 +257,25 @@ codes! {
     /// A version file cannot be read for its version.
     UNREADABLE_VERSION_FILE = "RELMAP-VER002", "unreadable-version-file", Error,
         "version file <path> of line <line> cannot be read for its version: <reason>";
+    /// A per-version file differs from what the changelog derives.
+    STALE_RELEASE_FILE = "RELMAP-GEN001", "stale-release-file", Error,
+        "version file <path> differs from what the changelog derives; run relmap map";
+    /// A per-version file the changelog derives is not written.
+    MISSING_RELEASE_FILE = "RELMAP-GEN002", "missing-release-file", Error,
+        "version file <path> is derived but not written; run relmap map";
+    /// A per-version file is written that no release derives.
+    ORPHANED_RELEASE_FILE = "RELMAP-GEN003", "orphaned-release-file", Error,
+        "version file <path> is written but no release derives it; run relmap map";
+    /// A sealed release no longer derives one of its written files,
+    /// which is never deleted.
+    SEALED_RELEASE_FILE_ORPHANED = "RELMAP-GEN004", "sealed-release-file-orphaned", Error,
+        "version file <path> names sealed release <path>, which no longer derives it; a sealed release's version files are never deleted";
+    /// The written per-version files cannot be read.
+    UNREADABLE_RELEASE_FILE = "RELMAP-GEN005", "unreadable-release-file", Error,
+        "<path>: <reason>";
+    /// A release's per-version records cannot be derived.
+    UNDERIVABLE_RELEASE = "RELMAP-GEN006", "underivable-release", Error,
+        "release <path> derives no version files: <reason>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

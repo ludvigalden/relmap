@@ -18,8 +18,8 @@ mod tree;
 use std::collections::{BTreeMap, BTreeSet};
 
 use map_proc::types::{
-    Apply, Artifact, Edge as EdgeDecl, Exclude, Input, Line, Severity, Suppress, Unit, Untracked,
-    Workspace,
+    Apply, Artifact, Edge as EdgeDecl, Exclude, Input, Line, Severity, Suppress, Target, Unit,
+    Untracked, Workspace,
 };
 
 pub use affected::{
@@ -52,6 +52,7 @@ pub struct Model {
     edges: Vec<Declared<EdgeDecl>>,
     suppressions: Vec<Declared<Suppress>>,
     artifacts: Vec<Declared<Artifact>>,
+    targets: BTreeMap<String, Declared<Target>>,
     /// Each unit a rule requires its edges to pass through.
     vias: Vec<Declared<String>>,
     imported: BTreeSet<String>,
@@ -138,6 +139,11 @@ impl Model {
     /// Each artifact, in declaration order.
     pub fn artifacts(&self) -> impl Iterator<Item = &Artifact> {
         self.artifacts.iter().map(|artifact| &artifact.value)
+    }
+
+    /// The delivery target named `name`.
+    pub fn target(&self, name: &str) -> Option<&Target> {
+        self.targets.get(name).map(|target| &target.value)
     }
 
     /// The reason a file is excluded from the map, when an `exclude`

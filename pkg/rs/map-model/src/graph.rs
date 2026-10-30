@@ -87,6 +87,8 @@ pub struct Graph {
 pub struct Reached {
     pub impact: Impact,
     pub path: Vec<String>,
+    /// The same path with every edge named by its kind alone.
+    pub via: Vec<String>,
     /// The most impact that arrived where it counts toward a release:
     /// at a seed, or over an edge whose release effect is `if-public`.
     pub releasing: Impact,
@@ -193,7 +195,8 @@ impl Graph {
                 contract_breaking: false,
                 built: true,
             };
-            raise(&mut reach, &mut queue, unit, arrival, vec![unit.clone()]);
+            let path = vec![unit.clone()];
+            raise(&mut reach, &mut queue, unit, arrival, (path.clone(), path));
         }
         while let Some(unit) = queue.pop_front() {
             let Some(from) = reach.reached.get(&unit).cloned() else {
@@ -215,7 +218,10 @@ impl Graph {
                 let mut path = from.path.clone();
                 path.push(edge.label());
                 path.push(edge.consumer.clone());
-                raise(&mut reach, &mut queue, &edge.consumer, arrival, path);
+                let mut via = from.via.clone();
+                via.push(edge.kind.member().to_owned());
+                via.push(edge.consumer.clone());
+                raise(&mut reach, &mut queue, &edge.consumer, arrival, (path, via));
             }
         }
         reach
@@ -240,7 +246,7 @@ fn raise(
     queue: &mut VecDeque<String>,
     unit: &str,
     arrival: Arrival,
-    path: Vec<String>,
+    (path, via): (Vec<String>, Vec<String>),
 ) {
     if let Some(held) = reach.reached.get_mut(unit) {
         held.releasing = held.releasing.max(arrival.releasing);
@@ -252,12 +258,14 @@ fn raise(
         }
         held.impact = arrival.impact;
         held.path = path;
+        held.via = via;
     } else {
         reach.reached.insert(
             unit.to_owned(),
             Reached {
                 impact: arrival.impact,
                 path,
+                via,
                 releasing: arrival.releasing,
                 forced: arrival.forced,
                 contract_breaking: arrival.contract_breaking,

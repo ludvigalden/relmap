@@ -664,6 +664,9 @@ pub(crate) fn git(root: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, G
         .arg(root)
         .args(args)
         .env("LC_ALL", "C")
+        // relmap runs unattended: a remote asking for credentials fails
+        // instead of waiting on a prompt.
+        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

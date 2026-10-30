@@ -1,0 +1,112 @@
+//! The committed version files read back as pins: a sealed release's
+//! propagation results are carried from its file, never re-derived
+//! from a map that may have changed since it was published.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use serde_json::Value;
+
+/// Where version files live, from the repository root.
+pub const PINS_DIR: &str = ".config/generated/releases";
+
+/// What a version file pins: each change with its explanation path,
+/// the artifacts, the bump and the reason.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pin {
+    pub changes: Vec<(String, Vec<String>)>,
+    pub artifacts: Vec<String>,
+    pub bump: String,
+    pub reason: String,
+}
+
+/// Every version file under a root, by component key and version.
+#[derive(Clone, Debug, Default)]
+pub struct Pins {
+    pins: BTreeMap<(String, String), Pin>,
+}
+
+impl Pins {
+    /// The version files under `root`. No directory reads as no pins;
+    /// a file that is not a version record is an error naming it.
+    pub fn read(root: &Path) -> Result<Self, String> {
+        let dir = root.join(PINS_DIR);
+        let mut pins = BTreeMap::new();
+        let components = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Self::default());
+            }
+            Err(error) => return Err(format!("cannot read {PINS_DIR}: {error}")),
+        };
+        for component in components {
+            let component =
+                component.map_err(|error| format!("cannot read {PINS_DIR}: {error}"))?;
+            if !component.path().is_dir() {
+                continue;
+            }
+            let key = component.file_name().to_string_lossy().into_owned();
+            let files = std::fs::read_dir(component.path())
+                .map_err(|error| format!("cannot read {PINS_DIR}/{key}: {error}"))?;
+            for file in files {
+                let file =
+                    file.map_err(|error| format!("cannot read {PINS_DIR}/{key}: {error}"))?;
+                let name = file.file_name().to_string_lossy().into_owned();
+                let Some(version) = name.strip_suffix(".json") else {
+                    continue;
+                };
+                let shown = format!("{PINS_DIR}/{key}/{name}");
+                let text = std::fs::read_to_string(file.path())
+                    .map_err(|error| format!("cannot read {shown}: {error}"))?;
+                let pin = parse(&text).map_err(|why| format!("{shown}: {why}"))?;
+                pins.insert((key.clone(), version.to_owned()), pin);
+            }
+        }
+        Ok(Self { pins })
+    }
+
+    /// The pin of `component` at `version`.
+    pub fn get(&self, component: &str, version: &str) -> Option<&Pin> {
+        self.pins.get(&(component.to_owned(), version.to_owned()))
+    }
+}
+
+fn parse(text: &str) -> Result<Pin, String> {
+    let value: Value = serde_json::from_str(text).map_err(|error| format!("not JSON ({error})"))?;
+    let strings = |value: &Value, field: &str| -> Result<Vec<String>, String> {
+        value
+            .as_array()
+            .ok_or_else(|| format!("{field} is not an array"))?
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::to_owned)
+                    .ok_or_else(|| format!("{field} holds a non-string"))
+            })
+            .collect()
+    };
+    let text_of = |field: &str| -> Result<String, String> {
+        value[field]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("{field} is not a string"))
+    };
+    let changes = value["changes"]
+        .as_array()
+        .ok_or("changes is not an array")?
+        .iter()
+        .map(|change| {
+            let id = change["id"]
+                .as_str()
+                .ok_or("a change without an id")?
+                .to_owned();
+            Ok((id, strings(&change["via"], "via")?))
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(Pin {
+        changes,
+        artifacts: strings(&value["artifacts"], "artifacts")?,
+        bump: text_of("bump")?,
+        reason: text_of("reason")?,
+    })
+}
