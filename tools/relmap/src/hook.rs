@@ -1,0 +1,801 @@
+//! `relmap hook run|install`: the git hooks, each an ordered list of
+//! duties from one registry. A hook writes only changelog records and
+//! version files, runs only git, and reads the index for hygiene.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+
+use changelog_model::{Family, GitError, Index, Probe, Rewrites, Settled, Staged, Verdict};
+use changelog_proc::ItemKind;
+use diagnostics::{Code, Level};
+
+use crate::coverage;
+use crate::map;
+use crate::paths;
+use crate::vet::{self, Mapped};
+use crate::{Exit, Indexing};
+
+/// The hooks relmap provides, as git names them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
+pub(crate) enum Which {
+    PreCommit,
+    PostRewrite,
+    PostMerge,
+}
+
+impl Which {
+    const ALL: [Which; 3] = [Which::PreCommit, Which::PostRewrite, Which::PostMerge];
+
+    fn name(self) -> &'static str {
+        match self {
+            Which::PreCommit => "pre-commit",
+            Which::PostRewrite => "post-rewrite",
+            Which::PostMerge => "post-merge",
+        }
+    }
+
+    /// The duties the hook runs, in order.
+    fn duties(self) -> &'static [Duty] {
+        match self {
+            Which::PreCommit => PRE_COMMIT,
+            Which::PostRewrite => POST_REWRITE,
+            Which::PostMerge => POST_MERGE,
+        }
+    }
+}
+
+/// One duty of a hook: a name for the trace, and the step it runs.
+struct Duty {
+    name: &'static str,
+    run: fn(&mut Run) -> Step,
+}
+
+/// Whether the hook goes on after a duty.
+enum Step {
+    Next,
+    Stop(Exit),
+}
+
+const PRE_COMMIT: &[Duty] = &[
+    Duty {
+        name: "validate",
+        run: validate,
+    },
+    Duty {
+        name: "staged-refs",
+        run: staged_refs,
+    },
+    Duty {
+        name: "same-commit-code",
+        run: same_commit_code,
+    },
+    Duty {
+        name: "coverage",
+        run: staged_coverage,
+    },
+    Duty {
+        name: "refuse",
+        run: refuse,
+    },
+    Duty {
+        name: "regenerate",
+        run: regenerate,
+    },
+    Duty {
+        name: "stage",
+        run: stage,
+    },
+];
+
+const POST_REWRITE: &[Duty] = &[
+    Duty {
+        name: "record-rewrites",
+        run: record_rewrites,
+    },
+    Duty {
+        name: "regenerate",
+        run: regenerate,
+    },
+    Duty {
+        name: "stage",
+        run: stage,
+    },
+];
+
+const POST_MERGE: &[Duty] = &[Duty {
+    name: "regenerate",
+    run: regenerate,
+}];
+
+/// The prefix of a staged change record's path.
+const CHANGES: &str = "changelog/changes/";
+/// The prefix of a staged rewrite record's path.
+const REWRITES: &str = "changelog/rewrites/";
+/// The prefix of a staged release record's path.
+const RELEASES: &str = "changelog/releases/";
+
+/// What one hook run holds between its duties.
+struct Run<'a> {
+    which: Which,
+    root: PathBuf,
+    indexing: &'a Indexing,
+    /// The arguments git passed the hook.
+    args: Vec<String>,
+    /// The staged paths, read once for hygiene.
+    staged: Option<Vec<Staged>>,
+    loaded: Option<Loaded>,
+    /// Hygiene findings so far; any one refuses the commit.
+    refusals: usize,
+    /// The files written or deleted, from the root, to stage.
+    touched: Vec<String>,
+}
+
+/// The repository's declarations, read once a duty needs them.
+struct Loaded {
+    index: Index,
+    rewrites: Rewrites,
+    settled: Settled,
+    mapped: Mapped,
+    coverage: Option<(changelog_model::Report, coverage::HistoryRead)>,
+}
+
+/// Run hook `which` in the repository at `root`.
+pub(crate) fn run(
+    which: Which,
+    root: Option<PathBuf>,
+    args: Vec<String>,
+    indexing: &Indexing,
+) -> Exit {
+    let root = root.unwrap_or_else(|| PathBuf::from("."));
+    let root = match root.canonicalize() {
+        Ok(root) => root,
+        Err(error) => {
+            eprintln!("relmap: cannot open root {}: {error}", root.display());
+            return Exit::Usage;
+        }
+    };
+    match changelog_model::repository(&root) {
+        Ok((_, probe)) => trace_git(indexing, which, &probe, "the repository exists"),
+        Err(error) => return git_failed(which, &error),
+    }
+    let mut run = Run {
+        which,
+        root,
+        indexing,
+        args,
+        staged: None,
+        loaded: None,
+        refusals: 0,
+        touched: Vec::new(),
+    };
+    for duty in which.duties() {
+        if indexing.trace {
+            eprintln!("trace: hook {} duty {}", which.name(), duty.name);
+        }
+        if let Step::Stop(exit) = (duty.run)(&mut run) {
+            println!("hook {}: refused", which.name());
+            return exit;
+        }
+    }
+    println!("hook {}: ok touched={}", which.name(), run.touched.len());
+    Exit::Clean
+}
+
+impl Run<'_> {
+    /// The repository's declarations, read and vetted on first use.
+    fn loaded(&mut self) -> Result<&mut Loaded, Exit> {
+        if self.loaded.is_none() {
+            let (_, index, rewrites) = vet::rewritten(Some(self.root.clone()), self.indexing)?;
+            let settled = vet::settled(Some(self.root.clone()))?;
+            let mapped = vet::classified(Some(self.root.clone()))?;
+            self.loaded = Some(Loaded {
+                index,
+                rewrites,
+                settled,
+                mapped,
+                coverage: None,
+            });
+        }
+        Ok(self.loaded.as_mut().expect("loaded just above"))
+    }
+
+    /// The staged paths, read once. The index is asked only here, and
+    /// only for the hygiene checks.
+    fn staged(&mut self) -> Result<&[Staged], Exit> {
+        if self.staged.is_none() {
+            match changelog_model::staged(&self.root) {
+                Ok((staged, probe)) => {
+                    trace_git(
+                        self.indexing,
+                        self.which,
+                        &probe,
+                        "index read for hygiene: staged records and same-commit-code",
+                    );
+                    self.staged = Some(staged);
+                }
+                Err(error) => return Err(git_failed(self.which, &error)),
+            }
+        }
+        Ok(self.staged.as_deref().unwrap_or_default())
+    }
+
+    /// The staged, not deleted, `.kdl` records under `prefix`.
+    fn staged_records(&mut self, prefix: &str) -> Result<Vec<String>, Exit> {
+        Ok(self
+            .staged()?
+            .iter()
+            .filter(|staged| {
+                !staged.deleted && staged.path.starts_with(prefix) && staged.path.ends_with(".kdl")
+            })
+            .map(|staged| staged.path.clone())
+            .collect())
+    }
+
+    /// Coverage at HEAD, assessed once.
+    fn coverage(&mut self) -> Result<&(changelog_model::Report, coverage::HistoryRead), Exit> {
+        let root = self.root.clone();
+        let which = self.which;
+        let indexing = self.indexing;
+        let loaded = self.loaded()?;
+        if loaded.coverage.is_none() {
+            let assessed = coverage::assess(
+                &root,
+                &loaded.index,
+                &loaded.rewrites,
+                &loaded.settled,
+                &loaded.mapped,
+                None,
+            )?;
+            for probe in &assessed.1.probes {
+                trace_git(indexing, which, probe, "history read for refs and coverage");
+            }
+            loaded.coverage = Some(assessed);
+        }
+        Ok(loaded.coverage.as_ref().expect("assessed just above"))
+    }
+
+    fn refuse(&mut self, code: &Code, message: &str, at: &str) {
+        eprintln!(
+            "{}",
+            diagnostics::render(Level::Error, code, message, at, None)
+        );
+        self.refusals += 1;
+    }
+}
+
+/// Step 1: both families vetted whole, as `vet map` and `vet
+/// changelog` vet them; the work tree's documents are read.
+fn validate(run: &mut Run) -> Step {
+    for family in [vet::Family::Map, vet::Family::Changelog] {
+        let exit = vet::run(family, Some(run.root.clone()), &[], run.indexing);
+        if exit != Exit::Clean {
+            return Step::Stop(exit);
+        }
+    }
+    Step::Next
+}
+
+/// Step 3: every ref a staged change or rewrite record writes resolves,
+/// through the rewrites, to an ancestor of HEAD.
+fn staged_refs(run: &mut Run) -> Step {
+    let changes = match run.staged_records(CHANGES) {
+        Ok(found) => found,
+        Err(exit) => return Step::Stop(exit),
+    };
+    let rewrites = match run.staged_records(REWRITES) {
+        Ok(found) => found,
+        Err(exit) => return Step::Stop(exit),
+    };
+    if changes.is_empty() && rewrites.is_empty() {
+        return Step::Next;
+    }
+    let root = run.root.clone();
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    {
+        let (slugs, pairs) = match run.loaded() {
+            Ok(loaded) => (
+                rewrite_slugs(&root, &loaded.index, &rewrites),
+                replace_targets(&root, &loaded.rewrites, &rewrites),
+            ),
+            Err(exit) => return Step::Stop(exit),
+        };
+        let (_, read) = match run.coverage() {
+            Ok(assessed) => assessed,
+            Err(exit) => return Step::Stop(exit),
+        };
+        let resolution = &read.resolution;
+        for written in resolution.refs() {
+            let at = paths::shown(&root, written.path());
+            let through_staged = match written.outcome() {
+                Ok((_, changelog_model::Via::Replace(records))) => {
+                    records.iter().any(|record| slugs.contains(record))
+                }
+                Ok((_, changelog_model::Via::Fallback { replaced, record })) => {
+                    slugs.contains(record) || replaced.iter().any(|r| slugs.contains(r))
+                }
+                _ => false,
+            };
+            if !changes.contains(&at) && !through_staged {
+                continue;
+            }
+            if let Err(why) = written.outcome() {
+                found.push((at, written.raw().to_owned(), why.reason().to_owned()));
+            }
+        }
+        for (record, target, why) in resolution.unresolved_targets() {
+            if slugs.contains(record) {
+                found.push((record.clone(), target.clone(), why.reason().to_owned()));
+            }
+        }
+        let behind = ancestors(&read.commits, resolution.head());
+        for (at, target) in pairs {
+            if !behind.contains(&target) {
+                found.push((at, target, "not an ancestor of HEAD".to_owned()));
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    for (at, commit, why) in found {
+        run.refuse(
+            &diagnostics::STAGED_REF_NOT_ANCESTOR,
+            &format!(
+                "staged {at} names commit {commit}, which does not resolve to an ancestor of HEAD: {why}"
+            ),
+            &at,
+        );
+    }
+    Step::Next
+}
+
+/// The slugs of the rewrite records at `staged`.
+fn rewrite_slugs(root: &Path, index: &Index, staged: &[String]) -> BTreeSet<String> {
+    index
+        .family(Family::Rewrites)
+        .filter(|entry| staged.contains(&paths::shown(root, entry.path())))
+        .flat_map(|entry| entry.values().iter())
+        .filter_map(|value| match value {
+            ItemKind::Rewrite(rewrite) => Some(rewrite.slug.as_str().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every replacement target a staged rewrite record names, with the
+/// record's path.
+fn replace_targets(root: &Path, rewrites: &Rewrites, staged: &[String]) -> Vec<(String, String)> {
+    rewrites
+        .replacements()
+        .map(|pair| (paths::shown(root, pair.path()), pair.to().to_owned()))
+        .filter(|(at, _)| staged.contains(at))
+        .collect()
+}
+
+/// Every commit of the walked history behind `head`, `head` included.
+fn ancestors(commits: &[changelog_model::Commit], head: &str) -> BTreeSet<String> {
+    let parents: BTreeMap<&str, &[String]> = commits
+        .iter()
+        .map(|commit| (commit.hash.as_str(), commit.parents.as_slice()))
+        .collect();
+    let mut found = BTreeSet::new();
+    let mut queue = vec![head.to_owned()];
+    while let Some(hash) = queue.pop() {
+        if let Some(next) = parents.get(hash.as_str()) {
+            queue.extend(next.iter().filter(|p| !found.contains(*p)).cloned());
+        }
+        found.insert(hash);
+    }
+    found
+}
+
+/// Step 4: a change record staged together with a path it touches is
+/// refused under `same-commit-code error`, reported under `warn`.
+fn same_commit_code(run: &mut Run) -> Step {
+    let staged: Vec<String> = match run.staged() {
+        Ok(staged) => staged
+            .iter()
+            .filter(|staged| !staged.deleted)
+            .map(|staged| staged.path.clone())
+            .collect(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    let root = run.root.clone();
+    let found = match run.loaded() {
+        Ok(loaded) => {
+            changelog_model::same_commit_staged(&staged, &root, &loaded.index, &loaded.settled)
+        }
+        Err(exit) => return Step::Stop(exit),
+    };
+    for row in found {
+        let message = format!(
+            "change {} is staged together with {}, which it touches; commit the code first",
+            row.change, row.path
+        );
+        if row.level == Level::Error {
+            run.refuse(&diagnostics::STAGED_SAME_COMMIT_CODE, &message, &row.record);
+        } else {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    row.level,
+                    &diagnostics::STAGED_SAME_COMMIT_CODE,
+                    &message,
+                    &row.record,
+                    None
+                )
+            );
+        }
+    }
+    Step::Next
+}
+
+/// Step 5: coverage at HEAD. Uncovered commits are warnings, since code
+/// commits come before their changelog commit; a staged release record
+/// whose line holds an uncovered commit is refused.
+fn staged_coverage(run: &mut Run) -> Step {
+    let releases = match run.staged_records(RELEASES) {
+        Ok(found) => found,
+        Err(exit) => return Step::Stop(exit),
+    };
+    let root = run.root.clone();
+    let staged_lines: Vec<(String, String)> = match run.loaded() {
+        Ok(loaded) => loaded
+            .index
+            .family(Family::Releases)
+            .filter_map(|entry| {
+                let at = paths::shown(&root, entry.path());
+                releases.contains(&at).then_some((at, entry))
+            })
+            .flat_map(|(at, entry)| {
+                entry.values().iter().filter_map(move |value| match value {
+                    ItemKind::Release(release) => {
+                        Some((at.clone(), release.line.as_str().to_owned()))
+                    }
+                    _ => None,
+                })
+            })
+            .collect(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    let (report, _) = match run.coverage() {
+        Ok(assessed) => assessed,
+        Err(exit) => return Step::Stop(exit),
+    };
+    let uncovered: Vec<(String, String, Vec<String>)> = report
+        .in_scope
+        .iter()
+        .filter(|row| row.verdict == Verdict::Uncovered)
+        .map(|row| (row.commit.clone(), row.subject.clone(), row.lines.clone()))
+        .collect();
+    if report.policy != "ignore" {
+        for (commit, subject, lines) in &uncovered {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    Level::Warning,
+                    &diagnostics::UNCOVERED_COMMIT,
+                    &format!(
+                        "commit {commit} ({subject}) reaches {} but no change references it and no exemption covers it",
+                        lines.join(" ")
+                    ),
+                    CHANGES.trim_end_matches('/'),
+                    None,
+                )
+            );
+        }
+    }
+    for (at, line) in staged_lines {
+        for (commit, _, lines) in &uncovered {
+            if lines.contains(&line) {
+                run.refuse(
+                    &diagnostics::STAGED_RELEASE_UNCOVERED,
+                    &format!(
+                        "staged release {at} of line {line} cannot be committed: commit {commit} of that line is uncovered"
+                    ),
+                    &at,
+                );
+            }
+        }
+    }
+    Step::Next
+}
+
+/// Stop before anything is written when a hygiene check refused.
+fn refuse(run: &mut Run) -> Step {
+    if run.refusals > 0 {
+        Step::Stop(Exit::Findings)
+    } else {
+        Step::Next
+    }
+}
+
+/// Step 7: every per-version file derived in memory; only the files
+/// whose bytes differ are written, and orphans are deleted.
+fn regenerate(run: &mut Run) -> Step {
+    let plan = match map::plan(Some(run.root.clone()), run.indexing) {
+        Ok(plan) => plan,
+        Err(exit) => return Step::Stop(exit),
+    };
+    if plan.current() {
+        return Step::Next;
+    }
+    match plan.apply() {
+        Ok(touched) => {
+            run.touched.extend(touched);
+            Step::Next
+        }
+        Err(exit) => Step::Stop(exit),
+    }
+}
+
+/// Step 8: stage exactly the files this run wrote or deleted.
+fn stage(run: &mut Run) -> Step {
+    match changelog_model::stage(&run.root, &run.touched) {
+        Ok(probe) => {
+            if let Some(probe) = probe {
+                trace_git(
+                    run.indexing,
+                    run.which,
+                    &probe,
+                    "index write: the files this run wrote",
+                );
+            }
+            Step::Next
+        }
+        Err(error) => Step::Stop(git_failed(run.which, &error)),
+    }
+}
+
+/// Post-rewrite: git's `<old> <new>` pairs, read from stdin, filtered
+/// to the old commits a change or release names (through the rewrites
+/// already recorded), written as one hook-mode rewrite record dated by
+/// its newest target.
+fn record_rewrites(run: &mut Run) -> Step {
+    let mut input = String::new();
+    if let Err(error) = std::io::stdin().read_to_string(&mut input) {
+        eprintln!("relmap: cannot read the rewritten commits from stdin: {error}");
+        return Step::Stop(Exit::Findings);
+    }
+    let kind = run
+        .args
+        .first()
+        .map_or("rewrite", String::as_str)
+        .to_owned();
+    let mut pairs: BTreeMap<String, String> = BTreeMap::new();
+    for line in input.lines().filter(|line| !line.trim().is_empty()) {
+        let mut fields = line.split_whitespace();
+        let (Some(old), Some(new)) = (fields.next(), fields.next()) else {
+            eprintln!("relmap: post-rewrite read an unreadable line {line:?}");
+            return Step::Stop(Exit::Findings);
+        };
+        if old != new {
+            pairs.insert(old.to_owned(), new.to_owned());
+        }
+    }
+    let named = match run.loaded() {
+        Ok(loaded) => named_commits(&loaded.index, &loaded.rewrites),
+        Err(exit) => return Step::Stop(exit),
+    };
+    pairs.retain(|old, _| named.contains(old));
+    if pairs.is_empty() {
+        return Step::Next;
+    }
+    let mut asked: Vec<String> = pairs.keys().chain(pairs.values()).cloned().collect();
+    asked.sort();
+    asked.dedup();
+    let dates = match changelog_model::committer_dates(&run.root, &asked) {
+        Ok((dates, probe)) => {
+            if let Some(probe) = probe {
+                trace_git(
+                    run.indexing,
+                    run.which,
+                    &probe,
+                    "committer dates of the rewritten commits",
+                );
+            }
+            dates
+        }
+        Err(error) => return Step::Stop(git_failed(run.which, &error)),
+    };
+    let Some(newest) = pairs.values().filter_map(|new| dates.get(new)).max() else {
+        eprintln!("relmap: post-rewrite cannot read the new commits' dates");
+        return Step::Stop(Exit::Findings);
+    };
+    let mut text = String::new();
+    let first = pairs.values().next().map_or("", String::as_str);
+    let slug = format!("{kind}-{}", &first[..first.len().min(12)]);
+    let reason = match kind.as_str() {
+        "amend" => "rewritten by git commit --amend",
+        "rebase" => "rewritten by git rebase",
+        _ => "rewritten by git",
+    };
+    text.push_str(&format!(
+        "rewrite {slug} mode=hook {{\n    reason \"{reason}\"\n"
+    ));
+    for (old, new) in &pairs {
+        let Some(committed) = dates.get(old) else {
+            eprintln!("relmap: post-rewrite cannot read the committer date of {old}");
+            return Step::Stop(Exit::Findings);
+        };
+        text.push_str(&format!(
+            "    replace from=\"{old}\" to=\"{new}\" committed=\"{committed}\"\n"
+        ));
+    }
+    text.push_str("}\n");
+    let file = format!(
+        "{REWRITES}{}/{}/{}/{slug}.kdl",
+        &newest[0..4],
+        &newest[5..7],
+        &newest[8..10]
+    );
+    let path = run.root.join(&file);
+    if path.exists() {
+        eprintln!("relmap: {file} exists already; record the rewrite by hand");
+        return Step::Stop(Exit::Findings);
+    }
+    let written = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&path, text));
+    if let Err(error) = written {
+        eprintln!("relmap: cannot write {file}: {error}");
+        return Step::Stop(Exit::Findings);
+    }
+    println!("wrote {file} pairs={}", pairs.len());
+    run.touched.push(file);
+    // The new record changes what the changelog resolves to.
+    run.loaded = None;
+    Step::Next
+}
+
+/// Every commit a change or release ref names, as written and as
+/// followed through the recorded rewrites.
+fn named_commits(index: &Index, rewrites: &Rewrites) -> BTreeSet<String> {
+    let mut named = BTreeSet::new();
+    for entry in index.entries() {
+        for value in entry.values() {
+            let raws: Vec<&str> = match value {
+                ItemKind::Change(change) => change.commits.iter().map(|c| c.as_str()).collect(),
+                ItemKind::Release(release) => {
+                    release.sealed.iter().map(|seal| seal.at.as_str()).collect()
+                }
+                _ => Vec::new(),
+            };
+            for raw in raws {
+                named.insert(raw.to_owned());
+                named.insert(rewrites.follow(raw).0.to_owned());
+            }
+        }
+    }
+    named
+}
+
+/// The scripts `hook install` writes, by hook. Each only hands over to
+/// `relmap hook run`, with git's arguments and stdin.
+const MARKER: &str = "# relmap hook: written by relmap hook install";
+
+fn script(which: Which) -> String {
+    let args = match which {
+        Which::PreCommit => "",
+        Which::PostRewrite | Which::PostMerge => " \"$@\"",
+    };
+    format!(
+        "#!/bin/sh\n{MARKER}\nexec relmap hook run {}{args}\n",
+        which.name()
+    )
+}
+
+/// `relmap hook install`: the three scripts written into git's hooks
+/// directory, `core.hooksPath` respected; a hook relmap did not write
+/// refuses the whole install. With `print`, the scripts are written to
+/// stdout and nothing else is touched.
+pub(crate) fn install(root: Option<PathBuf>, print: bool) -> Exit {
+    if print {
+        for which in Which::ALL {
+            println!("# {}", which.name());
+            print!("{}", script(which));
+        }
+        return Exit::Clean;
+    }
+    let root = root.unwrap_or_else(|| PathBuf::from("."));
+    let dir = match changelog_model::hooks_dir(&root) {
+        Ok(dir) => dir,
+        Err(error) => {
+            match error {
+                GitError::Spawn(error) => {
+                    eprintln!("relmap: git cannot be run ({error}); hook install needs git");
+                }
+                GitError::Failed { command, stderr } => {
+                    eprintln!("relmap: {command} failed: {stderr}; hook install needs git");
+                }
+                _ => eprintln!("relmap: git could not be read; hook install needs git"),
+            }
+            return Exit::Findings;
+        }
+    };
+    let mut foreign = false;
+    for which in Which::ALL {
+        let path = dir.join(which.name());
+        if let Ok(text) = std::fs::read_to_string(&path)
+            && !text.lines().any(|line| line == MARKER)
+        {
+            let shown = path.display().to_string();
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    Level::Error,
+                    &diagnostics::FOREIGN_HOOK,
+                    &format!(
+                        "hook {shown} was not written by relmap; remove it, or call relmap hook run {} from it",
+                        which.name()
+                    ),
+                    &shown,
+                    None
+                )
+            );
+            foreign = true;
+        } else if path.exists() && std::fs::read_to_string(&path).is_err() {
+            eprintln!("relmap: cannot read {}", path.display());
+            foreign = true;
+        }
+    }
+    if foreign {
+        return Exit::Findings;
+    }
+    if let Err(error) = std::fs::create_dir_all(&dir) {
+        eprintln!("relmap: cannot create {}: {error}", dir.display());
+        return Exit::Findings;
+    }
+    for which in Which::ALL {
+        let path = dir.join(which.name());
+        if let Err(error) = write_executable(&path, &script(which)) {
+            eprintln!("relmap: cannot write {}: {error}", path.display());
+            return Exit::Findings;
+        }
+        println!("installed {}", path.display());
+    }
+    Exit::Clean
+}
+
+fn write_executable(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(path, text)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
+}
+
+fn trace_git(indexing: &Indexing, which: Which, probe: &Probe, purpose: &str) {
+    if indexing.trace {
+        eprintln!(
+            "trace: hook {} git {} purpose={purpose}",
+            which.name(),
+            probe.command()
+        );
+    }
+}
+
+/// Write why git could not be asked; it always names git.
+fn git_failed(which: Which, error: &GitError) -> Exit {
+    match error {
+        GitError::Spawn(error) => {
+            eprintln!(
+                "relmap: git cannot be run ({error}); hook {} needs git",
+                which.name()
+            );
+        }
+        GitError::Failed { command, stderr } => {
+            eprintln!(
+                "relmap: {command} failed: {stderr}; hook {} needs git",
+                which.name()
+            );
+        }
+        GitError::Output { command, detail } => {
+            eprintln!("relmap: git {command} answered unreadably: {detail}");
+        }
+        _ => eprintln!(
+            "relmap: git could not be read; hook {} needs git",
+            which.name()
+        ),
+    }
+    Exit::Findings
+}

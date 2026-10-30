@@ -1,18 +1,22 @@
 //! relmap: release and rebuild decisions from declared maps and
-//! changelogs. Changes are what the changelog declares: relmap reads
-//! git only for the commit refs declarations write and for coverage's
-//! commits, and never builds or publishes.
+//! changelogs. git is read for commit refs, coverage and remote tags,
+//! the index only for hook hygiene; relmap never fetches, builds or
+//! publishes.
 
 mod affected;
 mod authority;
 mod classify;
 mod config;
 mod coverage;
+mod decide;
+mod explain;
 mod fingerprint;
+mod hook;
 mod identity;
 mod latest;
 mod library;
 mod list;
+mod map;
 mod paths;
 mod pending;
 mod reach;
@@ -121,9 +125,128 @@ enum Command {
     /// declared change accounts for, and fail when one is uncovered
     /// under the error policy; reads git
     Coverage(CoverageArgs),
+    /// Regenerate the per-version files under .config/generated/releases/
+    /// from the map, the changelog and the commit graph: write the files
+    /// whose bytes change, delete the ones no release derives; reads git
+    Map(MapArgs),
+    /// Decide, for each line and each channel the branch may publish on,
+    /// whether CD releases its latest version, does nothing, or is
+    /// blocked; reads git and the remote's tags, and never fetches,
+    /// tags, builds or publishes
+    Decide(DecideArgs),
+    /// Explain what is behind each decision decide makes for a line,
+    /// or behind one version file: the changes, commits, edges, bump,
+    /// remote tag, and any uncovered commits
+    Explain(ExplainArgs),
+    /// Run one git hook, or install all three; a hook writes only
+    /// changelog records and per-version files, and never commits
+    #[command(subcommand)]
+    Hook(HookCommand),
     /// Inspect the schemas and profile library built into this binary
     #[command(subcommand)]
     Library(LibraryCommand),
+}
+
+#[derive(Debug, Subcommand)]
+enum HookCommand {
+    /// Run one hook as git calls it: pre-commit validates, checks
+    /// staged records, and regenerates and stages version files;
+    /// post-rewrite records rewritten commits a change names;
+    /// post-merge regenerates version files
+    Run(HookRunArgs),
+    /// Write the three hook scripts into git's hooks directory
+    /// (core.hooksPath respected); a hook relmap did not write is never
+    /// overwritten
+    Install(HookInstallArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct HookRunArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The hook git is running
+    #[arg(value_name = "HOOK")]
+    hook: hook::Which,
+    /// The arguments git passes the hook
+    #[arg(value_name = "ARG", trailing_var_arg = true)]
+    args: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct HookInstallArgs {
+    /// The repository root (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write the scripts to stdout instead; nothing is installed
+    #[arg(long)]
+    print: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct DecideArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The branch CD builds; it selects the channels by their branch
+    #[arg(long, value_name = "BRANCH")]
+    branch: String,
+    /// The remote whose tags say what is published: a configured remote
+    /// or a URL
+    #[arg(long, value_name = "REMOTE", default_value = "origin")]
+    remote: String,
+    /// A commit, HEAD or an ancestor of it, where an earlier run
+    /// already checked coverage: only the commits after it are walked
+    #[arg(long, value_name = "COMMIT")]
+    assume_covered: Option<String>,
+    /// Write one JSON document instead of one line per decision
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ExplainArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Only this channel's decision of the line
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// The branch CD builds; required to explain a line's decisions
+    #[arg(long, value_name = "BRANCH")]
+    branch: Option<String>,
+    /// The remote whose tags say what is published: a configured remote
+    /// or a URL
+    #[arg(long, value_name = "REMOTE", default_value = "origin")]
+    remote: String,
+    /// A commit, HEAD or an ancestor of it, where an earlier run
+    /// already checked coverage, as decide takes it
+    #[arg(long, value_name = "COMMIT")]
+    assume_covered: Option<String>,
+    /// Write one JSON document instead of one line per fact
+    #[arg(long)]
+    json: bool,
+    /// A line; or, with a version, a component by key or path
+    #[arg(value_name = "LINE|COMPONENT")]
+    target: String,
+    /// The version whose file to explain
+    #[arg(value_name = "VERSION")]
+    version: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct MapArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write nothing; fail naming every file that differs from what
+    /// the changelog derives, is missing, or is no longer derived
+    #[arg(long)]
+    check: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -413,6 +536,34 @@ pub fn run(cli: Cli) -> Exit {
             json: args.json,
             indexing: &indexing,
         }),
+        Command::Map(args) => map::run(map::Args {
+            root: args.root,
+            check: args.check,
+            indexing: &indexing,
+        }),
+        Command::Decide(args) => decide::run(decide::Args {
+            root: args.root,
+            branch: args.branch,
+            remote: args.remote,
+            assume_covered: args.assume_covered,
+            json: args.json,
+            indexing: &indexing,
+        }),
+        Command::Explain(args) => explain::run(explain::Args {
+            root: args.root,
+            target: args.target,
+            version: args.version,
+            channel: args.channel,
+            branch: args.branch,
+            remote: args.remote,
+            assume_covered: args.assume_covered,
+            json: args.json,
+            indexing: &indexing,
+        }),
+        Command::Hook(HookCommand::Run(args)) => {
+            hook::run(args.hook, args.root, args.args, &indexing)
+        }
+        Command::Hook(HookCommand::Install(args)) => hook::install(args.root, args.print),
         Command::Classify(args) => classify::run(args.root, &args.paths),
         Command::Identity(args) => identity::run(args.root, args.json, &args.paths),
         Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),

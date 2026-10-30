@@ -50,47 +50,10 @@ pub(crate) fn run(args: Args) -> Exit {
         Ok(mapped) => mapped,
         Err(exit) => return exit,
     };
-    let mut lines: Vec<String> = mapped
-        .model
-        .lines()
-        .map(|line| line.name.as_str().to_owned())
-        .collect();
-    lines.sort();
-    let config_path = root.join(CHANGELOG_CONFIG);
-    let (exemptions, problems) = Exemptions::new(&settled, &config_path, Some(&lines));
-    vet::render_problems(&root, &problems);
-    if !problems.is_empty() {
-        return Exit::Findings;
-    }
-    let facts = match release_facts(&root) {
-        Ok(facts) => facts,
-        Err(message) => {
-            eprintln!("relmap: {message}");
-            return Exit::Findings;
-        }
+    let (mut report, read) = match assess(&root, &index, &rewrites, &settled, &mapped, None) {
+        Ok(assessed) => assessed,
+        Err(exit) => return exit,
     };
-    let read = match read_history(&root, &index, &rewrites, &settled, &facts, &lines) {
-        Ok(read) => read,
-        Err(error) => {
-            git_error(&error);
-            return Exit::Findings;
-        }
-    };
-    if let Some(since) = &read.since_unknown {
-        eprintln!(
-            "{}",
-            diagnostics::render(
-                Level::Error,
-                &diagnostics::UNKNOWN_SINCE_COMMIT,
-                &format!(
-                    "coverage {{ since \"{since}\" }} names commit {since}, which the repository's history does not hold"
-                ),
-                CHANGELOG_CONFIG,
-                None,
-            )
-        );
-        return Exit::Findings;
-    }
     if args.indexing.trace {
         for probe in &read.probes {
             eprintln!(
@@ -105,23 +68,6 @@ pub(crate) fn run(args: Args) -> Exit {
             read.probes.len()
         );
     }
-    let exemptions = exemptions.with_clean_merges(read.clean);
-    let lines_of = |commit: &Commit| -> Vec<String> {
-        map_model::lines_reached(
-            &mapped.model,
-            &mapped.classified,
-            &mapped.graph,
-            &commit.paths,
-            changelog_model::stamps_release(&commit.paths),
-        )
-    };
-    let exempt = |commit: &Commit, reached: &[String]| exemptions.exemption(commit, reached);
-    let inputs = Inputs {
-        commits: &read.commits,
-        lines_of: &lines_of,
-        exempt: &exempt,
-    };
-    let mut report = changelog_model::report(&facts, &read.resolution, &settled, &lines, &inputs);
     let units_of = |path: &str| units(&mapped, path);
     let scoped: BTreeSet<&str> = report
         .in_scope
@@ -210,21 +156,103 @@ pub(crate) fn run(args: Args) -> Exit {
     exit
 }
 
+/// Coverage at HEAD for the repository at `root`: its exemptions
+/// settled, its history read in a fixed number of git processes, and
+/// its report; with what was read. With a `watermark`, every line's
+/// boundary is floored at it, so only the commits after it are read
+/// and judged. Every finding that stops the assessment is written to
+/// stderr, git's absence among them.
+pub(crate) fn assess(
+    root: &Path,
+    index: &changelog_model::Index,
+    rewrites: &changelog_model::Rewrites,
+    settled: &changelog_model::Settled,
+    mapped: &Mapped,
+    watermark: Option<&str>,
+) -> Result<(Report, HistoryRead), Exit> {
+    let mut lines: Vec<String> = mapped
+        .model
+        .lines()
+        .map(|line| line.name.as_str().to_owned())
+        .collect();
+    lines.sort();
+    let config_path = root.join(CHANGELOG_CONFIG);
+    let (exemptions, problems) = Exemptions::new(settled, &config_path, Some(&lines));
+    vet::render_problems(root, &problems);
+    if !problems.is_empty() {
+        return Err(Exit::Findings);
+    }
+    let facts = match release_facts(root) {
+        Ok(facts) => facts,
+        Err(message) => {
+            eprintln!("relmap: {message}");
+            return Err(Exit::Findings);
+        }
+    };
+    let read = match read_history(root, index, rewrites, settled, &facts, &lines, watermark) {
+        Ok(read) => read,
+        Err(error) => {
+            git_error(&error);
+            return Err(Exit::Findings);
+        }
+    };
+    if let Some(since) = &read.since_unknown {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::UNKNOWN_SINCE_COMMIT,
+                &format!(
+                    "coverage {{ since \"{since}\" }} names commit {since}, which the repository's history does not hold"
+                ),
+                CHANGELOG_CONFIG,
+                None,
+            )
+        );
+        return Err(Exit::Findings);
+    }
+    let exemptions = exemptions.with_clean_merges(read.clean.clone());
+    let lines_of = |commit: &Commit| -> Vec<String> {
+        map_model::lines_reached(
+            &mapped.model,
+            &mapped.classified,
+            &mapped.graph,
+            &commit.paths,
+            changelog_model::stamps_release(&commit.paths),
+        )
+    };
+    let exempt = |commit: &Commit, reached: &[String]| exemptions.exemption(commit, reached);
+    let inputs = Inputs {
+        commits: &read.commits,
+        lines_of: &lines_of,
+        exempt: &exempt,
+    };
+    let report = changelog_model::report_from(
+        &facts,
+        &read.resolution,
+        settled,
+        &lines,
+        &inputs,
+        watermark,
+    );
+    Ok((report, read))
+}
+
 /// Where an uncovered commit's correction lands: a new change record.
 const CHANGELOG_CHANGES: &str = "changelog/changes";
 
 /// What coverage read from git: the resolution, every commit of the
 /// walked history (only candidates carry their changes), the clean
 /// merges among the candidates, and the processes it ran.
-struct HistoryRead {
-    resolution: changelog_model::Resolution,
-    commits: Vec<Commit>,
+pub(crate) struct HistoryRead {
+    pub(crate) resolution: changelog_model::Resolution,
+    pub(crate) commits: Vec<Commit>,
     clean: Vec<String>,
     /// A configured floor the walked history does not hold, named so
     /// the run can reject it instead of excluding nothing.
     since_unknown: Option<String>,
     candidates: usize,
-    probes: Vec<Probe>,
+    pub(crate) probes: Vec<Probe>,
 }
 
 /// Read what coverage needs from git: one resolution round that also
@@ -237,6 +265,7 @@ fn read_history(
     settled: &changelog_model::Settled,
     facts: &[Fact],
     lines: &[String],
+    watermark: Option<&str>,
 ) -> Result<HistoryRead, GitError> {
     let (resolution, graph) = changelog_model::resolve_walking(root, index, rewrites)?;
     let mut probes: Vec<Probe> = resolution.probes().to_vec();
@@ -245,7 +274,8 @@ fn read_history(
         .since()
         .filter(|since| !graph.iter().any(|(commit, _)| commit == since))
         .map(str::to_owned);
-    let candidates = changelog_model::candidates(&boundaries, lines, &graph, resolution.head());
+    let candidates =
+        changelog_model::candidates_from(&boundaries, lines, &graph, resolution.head(), watermark);
     let wanted: Vec<String> = graph
         .iter()
         .filter(|(commit, _)| candidates.contains(commit))
@@ -301,7 +331,7 @@ fn release_facts(root: &Path) -> Result<Vec<Fact>, String> {
     changelog_model::scan(&root.join("changelog").join("releases"), &read)
 }
 
-fn copy(commit: &Commit) -> Commit {
+pub(crate) fn copy(commit: &Commit) -> Commit {
     Commit {
         hash: commit.hash.clone(),
         subject: commit.subject.clone(),
@@ -313,7 +343,7 @@ fn copy(commit: &Commit) -> Commit {
 
 /// The units a path belongs to; the repository itself when it seeds no
 /// component or input.
-fn units(mapped: &Mapped, path: &str) -> Vec<String> {
+pub(crate) fn units(mapped: &Mapped, path: &str) -> Vec<String> {
     let found = map_model::seed(&mapped.model, &mapped.classified, &mapped.graph, path);
     if found.is_empty() {
         vec![REPOSITORY_UNIT.to_owned()]
@@ -323,7 +353,10 @@ fn units(mapped: &Mapped, path: &str) -> Vec<String> {
 }
 
 /// The units every path of an uncovered commit belongs to, sorted.
-fn units_of_paths(paths: &[String], units_of: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
+pub(crate) fn units_of_paths(
+    paths: &[String],
+    units_of: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<String> {
     let found: BTreeSet<String> = paths.iter().flat_map(|path| units_of(path)).collect();
     found.into_iter().collect()
 }
@@ -501,7 +534,7 @@ fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>) {
 }
 
 /// Write why the repository could not be asked; it always names git.
-fn git_error(error: &GitError) {
+pub(crate) fn git_error(error: &GitError) {
     match error {
         GitError::Spawn(error) => {
             eprintln!("relmap: git cannot be run ({error}); coverage needs git");
