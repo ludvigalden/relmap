@@ -45,7 +45,7 @@
     "c0ffee0000000000000000000000000000000021"
   ],
   "id": "tern-bin",
-  "identity": "sha256:07e646943b790b1e0622307cef2a170500c2bccbdc2a6504f4b1d51142b1c2ec",
+  "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
   "line": "tern",
   "path": "tools/tern",
   "promotes": null,

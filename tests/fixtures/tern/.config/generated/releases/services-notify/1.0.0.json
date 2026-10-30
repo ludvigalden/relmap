@@ -20,7 +20,7 @@
     "c0ffee0000000000000000000000000000000005"
   ],
   "id": "tern-notify",
-  "identity": "sha256:76095fef3e8eebd0db2ac35ac8fae5e04e188b47db0040cff9da8f0c83b8e7b2",
+  "identity": "blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b",
   "line": "notify",
   "path": "services/notify",
   "promotes": null,

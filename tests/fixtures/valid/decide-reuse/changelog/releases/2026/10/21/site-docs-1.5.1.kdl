@@ -1,0 +1,7 @@
+// A redeploy with no content change: rebuilt at the same commit as
+// 1.5.0, and the docs bundle does not embed its version, so 1.5.0's
+// bundle can be reused.
+release site-docs version="1.5.1" channel=stable {
+    summary "Redeploy the docs site"
+    paragraph "The docs site is redeployed with no content change."
+}

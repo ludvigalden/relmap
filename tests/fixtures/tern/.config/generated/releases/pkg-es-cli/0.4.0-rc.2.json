@@ -65,7 +65,7 @@
     "c0ffee0000000000000000000000000000000021"
   ],
   "id": "@tern/cli",
-  "identity": "sha256:dad6de562f1e5fb4d16cedd33eed77df75bfdaf886f7be7e9a7be89f1b592b9f",
+  "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
   "line": "tern",
   "path": "pkg/es/cli",
   "promotes": null,

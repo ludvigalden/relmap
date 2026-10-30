@@ -9,6 +9,63 @@
   ],
   "decisions": [
     {
+      "line": "go-sdk",
+      "channel": "stable",
+      "decision": "none",
+      "version": "0.9.0",
+      "tag": "v0.9.0",
+      "reason": "tag exists and identity matches"
+    },
+    {
+      "line": "notify",
+      "channel": "stable",
+      "decision": "none",
+      "version": "1.0.0",
+      "tag": "notify-v1.0.0",
+      "reason": "tag exists and identity matches"
+    },
+    {
+      "line": "notify",
+      "channel": "rc",
+      "decision": "none",
+      "version": null,
+      "reason": "no release on this channel"
+    },
+    {
+      "line": "api",
+      "channel": "stable",
+      "decision": "error",
+      "error": "uncovered-commits",
+      "commits": [
+        "c0ffee0000000000000000000000000000000029"
+      ]
+    },
+    {
+      "line": "api",
+      "channel": "rc",
+      "decision": "error",
+      "error": "uncovered-commits",
+      "commits": [
+        "c0ffee0000000000000000000000000000000029"
+      ]
+    },
+    {
+      "line": "site-docs",
+      "channel": "stable",
+      "decision": "none",
+      "version": "1.5.0",
+      "tag": "docs-v1.5.0",
+      "reason": "tag exists and identity matches"
+    },
+    {
+      "line": "tern",
+      "channel": "stable",
+      "decision": "none",
+      "version": "0.3.0",
+      "tag": "tern-v0.3.0",
+      "reason": "tag exists and identity matches"
+    },
+    {
       "line": "tern",
       "channel": "rc",
       "decision": "release",
@@ -22,7 +79,7 @@
         {
           "component": "tools-tern",
           "record": ".config/generated/releases/tools-tern/0.4.0-rc.2.json",
-          "identity": "sha256:07e646943b790b1e0622307cef2a170500c2bccbdc2a6504f4b1d51142b1c2ec",
+          "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
           "publish": [
             {
               "artifact": "cli-tarball",
@@ -41,7 +98,7 @@
         {
           "component": "pkg-es-carrier-darwin-arm64",
           "record": ".config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
-          "identity": "sha256:66dc7226b4c4287a7a0789ab1c6f98231f2866d75c098305ea0e04b22762362a",
+          "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
           "publish": [
             {
               "artifact": "carrier-darwin-arm64",
@@ -54,7 +111,7 @@
         {
           "component": "pkg-es-carrier-linux-x64",
           "record": ".config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
-          "identity": "sha256:e2570a38baeef43b75f4247c66f6ef064da080227d4c61a98a24b6001171e850",
+          "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
           "publish": [
             {
               "artifact": "carrier-linux-x64",
@@ -67,7 +124,7 @@
         {
           "component": "pkg-es-cli",
           "record": ".config/generated/releases/pkg-es-cli/0.4.0-rc.2.json",
-          "identity": "sha256:dad6de562f1e5fb4d16cedd33eed77df75bfdaf886f7be7e9a7be89f1b592b9f",
+          "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
           "publish": [
             {
               "artifact": "cli-wrapper",
@@ -97,68 +154,11 @@
       ]
     },
     {
-      "line": "tern",
-      "channel": "stable",
-      "decision": "none",
-      "version": "0.3.0",
-      "tag": "tern-v0.3.0",
-      "reason": "tag exists and identity matches"
-    },
-    {
-      "line": "api",
-      "channel": "stable",
-      "decision": "error",
-      "error": "uncovered-commits",
-      "commits": [
-        "c0ffee0000000000000000000000000000000029"
-      ]
-    },
-    {
-      "line": "api",
-      "channel": "rc",
-      "decision": "error",
-      "error": "uncovered-commits",
-      "commits": [
-        "c0ffee0000000000000000000000000000000029"
-      ]
-    },
-    {
       "line": "es-runtime",
       "channel": "stable",
       "decision": "none",
       "version": "1.2.0",
       "tag": "runtime-v1.2.0",
-      "reason": "tag exists and identity matches"
-    },
-    {
-      "line": "go-sdk",
-      "channel": "stable",
-      "decision": "none",
-      "version": "0.9.0",
-      "tag": "v0.9.0",
-      "reason": "tag exists and identity matches"
-    },
-    {
-      "line": "notify",
-      "channel": "stable",
-      "decision": "none",
-      "version": "1.0.0",
-      "tag": "notify-v1.0.0",
-      "reason": "tag exists and identity matches"
-    },
-    {
-      "line": "notify",
-      "channel": "rc",
-      "decision": "none",
-      "version": null,
-      "reason": "no release on this channel"
-    },
-    {
-      "line": "site-docs",
-      "channel": "stable",
-      "decision": "none",
-      "version": "1.5.0",
-      "tag": "docs-v1.5.0",
       "reason": "tag exists and identity matches"
     }
   ]

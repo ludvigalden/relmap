@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "query": "explain",
+  "branch": "main",
+  "head": "c0ffee0000000000000000000000000000000030",
+  "remote": "origin",
+  "line": "api",
+  "explanations": [
+    {
+      "line": "api",
+      "channel": "stable",
+      "decision": {
+        "line": "api",
+        "channel": "stable",
+        "decision": "error",
+        "error": "uncovered-commits",
+        "commits": [
+          "c0ffee0000000000000000000000000000000029"
+        ]
+      },
+      "delivery": {
+        "position": 3,
+        "of": 6,
+        "lines": [
+          "go-sdk",
+          "notify",
+          "api",
+          "site-docs",
+          "tern",
+          "es-runtime"
+        ]
+      },
+      "tag": null,
+      "uncovered": [
+        {
+          "commit": "c0ffee0000000000000000000000000000000029",
+          "subject": "build(deps): bump vite",
+          "date": "2026-10-21",
+          "paths": [
+            "apps/console/package.json",
+            "pnpm-lock.yaml"
+          ],
+          "units": [
+            "@repo",
+            "apps/console"
+          ],
+          "blocks": [
+            "api"
+          ],
+          "carried": [
+            {
+              "unit": "services/api",
+              "path": [
+                "apps/console",
+                "ships",
+                "services/api"
+              ],
+              "chain": "services/api ← ships ← apps/console"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "line": "api",
+      "channel": "rc",
+      "decision": {
+        "line": "api",
+        "channel": "rc",
+        "decision": "error",
+        "error": "uncovered-commits",
+        "commits": [
+          "c0ffee0000000000000000000000000000000029"
+        ]
+      },
+      "delivery": {
+        "position": 3,
+        "of": 6,
+        "lines": [
+          "go-sdk",
+          "notify",
+          "api",
+          "site-docs",
+          "tern",
+          "es-runtime"
+        ]
+      },
+      "tag": null,
+      "uncovered": [
+        {
+          "commit": "c0ffee0000000000000000000000000000000029",
+          "subject": "build(deps): bump vite",
+          "date": "2026-10-21",
+          "paths": [
+            "apps/console/package.json",
+            "pnpm-lock.yaml"
+          ],
+          "units": [
+            "@repo",
+            "apps/console"
+          ],
+          "blocks": [
+            "api"
+          ],
+          "carried": [
+            {
+              "unit": "services/api",
+              "path": [
+                "apps/console",
+                "ships",
+                "services/api"
+              ],
+              "chain": "services/api ← ships ← apps/console"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

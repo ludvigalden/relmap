@@ -55,7 +55,7 @@
     "f00d000000000000000000000000000000000003"
   ],
   "id": "tern-bin",
-  "identity": "sha256:449aea12c55fda13e5dd86a9ca06b41808da0a69f9a2d48367b604461c8a9069",
+  "identity": "blake3:df546ca7ed21ac3813d1cf925dc332b6c62dd2475debe4c7891d422c9e379977",
   "line": "tern",
   "path": "tools/tern",
   "promotes": null,

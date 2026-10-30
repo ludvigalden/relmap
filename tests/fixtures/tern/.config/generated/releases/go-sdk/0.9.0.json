@@ -20,7 +20,7 @@
     "c0ffee0000000000000000000000000000000008"
   ],
   "id": "github.com/tern-dev/tern",
-  "identity": "sha256:17d5a0d56ec8ba2605d6654ce768ae0632a21aca45602a8a44316e1207577bbb",
+  "identity": "blake3:bd9bcc3c4c73d31a5c0e6ed383cf7e425c7ca1989ecadc34560487c0088db479",
   "line": "go-sdk",
   "path": ".",
   "promotes": null,

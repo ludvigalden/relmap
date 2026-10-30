@@ -20,7 +20,7 @@
     "c0ffee0000000000000000000000000000000007"
   ],
   "id": "docs.tern.dev",
-  "identity": "sha256:d11557444d2548a48a9513cc28ec2f3c7ef8e8e5a46461f0f25d37504ec8d47d",
+  "identity": "blake3:5fe9d7f61ee272b2b137dbc941413c9a75b8d023542969ebaa241a367cb7a923",
   "line": "site-docs",
   "path": "content/docs",
   "promotes": null,

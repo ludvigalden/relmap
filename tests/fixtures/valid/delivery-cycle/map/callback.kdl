@@ -1,0 +1,6 @@
+// notify calls back into the api at run time, while the stack's
+// service binding already puts the api after notify: the two lines
+// cannot be delivered in order.
+repo tern {
+    edge "services/notify" "services/api" kind=runtime
+}

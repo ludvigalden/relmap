@@ -1,0 +1,10 @@
+// The docs take the shared design tokens: rebuilt at another commit
+// than 1.5.0, so nothing is reused.
+release site-docs version="1.5.1" channel=stable {
+    summary "Docs with the shared design tokens"
+    paragraph "Docs pages take their colours and spacing from the shared design tokens."
+    includes tern-gen-theme-tokens
+    section changed {
+        item "Docs use the shared design tokens" covers=tern-gen-theme-tokens
+    }
+}

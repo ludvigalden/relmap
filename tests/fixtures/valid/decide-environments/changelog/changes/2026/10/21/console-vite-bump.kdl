@@ -1,0 +1,8 @@
+// Accounts for the vite bump, so line api is no longer blocked.
+change console-vite-bump {
+    summary "Bump vite in the console"
+    category dependencies
+    impact public
+    touches "apps/console/package.json"
+    commit "c0ffee0000000000000000000000000000000029"
+}

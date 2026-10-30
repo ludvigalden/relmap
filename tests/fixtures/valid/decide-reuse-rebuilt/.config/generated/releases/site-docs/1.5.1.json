@@ -1,0 +1,34 @@
+{
+  "artifacts": [
+    "docs-bundle"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000028"
+      ],
+      "id": "tern-gen-theme-tokens",
+      "via": [
+        "input:tokens",
+        "data",
+        "content/docs"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "site-docs",
+  "heads": [
+    "c0ffee0000000000000000000000000000000028"
+  ],
+  "id": "docs.tern.dev",
+  "identity": "blake3:eb5e88e8b7dcdc903b3730ab16a2817a408bf28194027e5214839adf5f22faf5",
+  "line": "site-docs",
+  "path": "content/docs",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000028",
+  "release": "changelog/releases/2026/10/21/site-docs-1.5.1.kdl",
+  "schema": 1,
+  "version": "1.5.1"
+}

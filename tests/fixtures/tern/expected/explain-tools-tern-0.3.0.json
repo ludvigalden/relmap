@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "query": "explain",
+  "version_file": {
+    "component": "tools-tern",
+    "path": "tools/tern",
+    "version": "0.3.0",
+    "record": ".config/generated/releases/tools-tern/0.3.0.json",
+    "identity": "blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2",
+    "reason": "affected",
+    "pinned": true,
+    "bump": {
+      "bump": "initial",
+      "basis": "first",
+      "from": null,
+      "why": "first release of line tern",
+      "categories": [
+        {
+          "change": "ledger-multi-currency",
+          "category": "added",
+          "bump": "minor"
+        },
+        {
+          "change": "report-pdf-export",
+          "category": "added",
+          "bump": "minor"
+        }
+      ]
+    },
+    "rebuilt_at": "c0ffee0000000000000000000000000000000002",
+    "rebuilt_at_reason": null,
+    "heads": [
+      "c0ffee0000000000000000000000000000000002"
+    ],
+    "changes": [
+      {
+        "id": "ledger-multi-currency",
+        "commits": [
+          "c0ffee0000000000000000000000000000000002"
+        ],
+        "via": [
+          "pkg/rs/ledger",
+          "build",
+          "tools/tern"
+        ],
+        "chain": "tools/tern ← build ← pkg/rs/ledger"
+      },
+      {
+        "id": "report-pdf-export",
+        "commits": [
+          "c0ffee0000000000000000000000000000000001"
+        ],
+        "via": [
+          "pkg/rs/report",
+          "build",
+          "tools/tern"
+        ],
+        "chain": "tools/tern ← build ← pkg/rs/report"
+      }
+    ],
+    "artifacts": [
+      "cli-tarball",
+      "homebrew-formula"
+    ],
+    "line": "tern",
+    "channel": "stable",
+    "release": "changelog/releases/2026/10/02/tern-0.3.0/release.kdl",
+    "promotes": null
+  }
+}

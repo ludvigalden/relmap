@@ -26,6 +26,16 @@
 #                      is replaced by its real commit before the run,
 #                      and every real commit in stdout and stderr is
 #                      mapped back before the expectations are checked
+#   remote-tags FILE [unfetched]
+#                      optional, in-history cases: FILE of the composed
+#                      tree (tab-separated tag, fixture commit,
+#                      identity) is served from a bare repository in the
+#                      case's scratch, set as the work tree's origin:
+#                      the mapped commits are pushed there and each row
+#                      becomes an annotated tag on its commit with the
+#                      identity as its message. The work tree fetches
+#                      the tags unless `unfetched` is given, so their
+#                      objects exist only on the remote
 #   run ARG...         whitespace-separated arguments (relmap, kdlith);
 #                      for a program case the first word is the program,
 #                      looked up on the case's PATH, and an unresolvable
@@ -2038,3 +2048,585 @@ case coverage-without-git
     stderr relmap: git cannot be run
     stderr coverage needs git
     stdout-lacks coverage verdict=
+
+# `relmap map --check` regenerates every per-version file in memory and
+# compares it byte for byte with .config/generated/releases/; the
+# harness maps the fixture hashes in the version files to the real
+# commits, as it does the changelog's.
+case tern-map-check
+    kind relmap
+    fixture tern
+    in-history
+    run map --check
+    exit 0
+    errors
+    stdout ok: map --check records=19 differ=0
+
+# The feature branch at its tip: the preview's four files are the
+# overlay's, with the pre-squash commits; their identities equal main's.
+case feature-ledger-v2-map-check
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    remove changelog/changes/2026/10/17/report-csv-escape.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    in-history f00d000000000000000000000000000000000005
+    run map --check
+    exit 0
+    errors
+    stdout ok: map --check records=15 differ=0
+
+# One changed byte in a version file fails the check, naming the file.
+case map-check-stale-file
+    kind relmap
+    fixture tern
+    layer valid/map-stale-file
+    in-history
+    run map --check
+    exit 1
+    errors RELMAP-GEN001
+    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    stdout failed: map --check records=19 differ=1
+
+# A derived file that is not written fails the check, naming the file.
+# rc.2 is unsealed; a sealed release derives only the files it pins.
+case map-check-missing-file
+    kind relmap
+    fixture tern
+    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
+    in-history
+    run map --check
+    exit 1
+    errors RELMAP-GEN002
+    stderr version file .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json is derived but not written
+    stdout failed: map --check records=19 differ=1
+
+# A written file no release derives fails the check, naming the file.
+case map-check-orphan-file
+    kind relmap
+    fixture tern
+    layer valid/map-orphan-file
+    in-history
+    run map --check
+    exit 1
+    errors RELMAP-GEN003
+    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.9.json is written but no release derives it
+    stdout failed: map --check records=19 differ=1
+
+# A file whose release is unsealed and gone is deleted by relmap map.
+case map-deletes-orphan-file
+    kind relmap
+    fixture tern
+    layer valid/map-orphan-file
+    in-history
+    run map
+    exit 0
+    errors
+    stdout deleted .config/generated/releases/tools-tern/0.4.0-rc.9.json
+    stdout map: records=19 written=0 deleted=1 unchanged=19
+
+# A file naming a sealed release that no longer derives it is never
+# deleted: relmap map refuses, naming the file and the record.
+case invalid-map-sealed-orphan
+    kind relmap
+    fixture tern
+    layer invalid/map-sealed-orphan
+    in-history
+    run map
+    exit 1
+    errors RELMAP-GEN004
+    stderr version file .config/generated/releases/services-api-v1/2.7.0.json names sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    stdout-lacks deleted
+
+# Seals and deferrals are not content: sealing rc.2, moving rc.1's seal
+# and adding a deferral leave every file's bytes as committed.
+case map-check-mutated-seal
+    kind relmap
+    fixture tern
+    layer valid/map-mutated-seal
+    in-history
+    run map --check
+    exit 0
+    errors
+    stdout ok: map --check records=19 differ=0
+
+case map-mutated-seal-writes-nothing
+    kind relmap
+    fixture tern
+    layer valid/map-mutated-seal
+    in-history
+    run map
+    exit 0
+    errors
+    stdout map: records=19 written=0 deleted=0 unchanged=19
+    stdout-lacks wrote
+
+# Version files need the commit graph: without git the run fails closed.
+case map-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run map --check
+    exit 1
+    stderr git cannot be run
+    stderr per-version records need git
+    stdout-lacks map --check
+
+# The hook scripts are printed and nothing is written; each script
+# only hands over to relmap hook run.
+case hook-install-print
+    kind relmap
+    fixture tern
+    run hook install --print
+    exit 0
+    errors
+    stdout exec relmap hook run pre-commit
+    stdout exec relmap hook run post-rewrite "$@"
+    stdout exec relmap hook run post-merge "$@"
+    stdout-lacks installed
+
+# On the main history with current version files, a merge hook has
+# nothing to regenerate and writes nothing.
+case tern-hook-post-merge
+    kind relmap
+    fixture tern
+    in-history
+    run hook run post-merge 0
+    exit 0
+    errors
+    stdout hook post-merge: ok touched=0
+    stdout-lacks wrote
+
+# A version file that drifted is regenerated by the merge hook.
+case hook-post-merge-regenerates
+    kind relmap
+    fixture tern
+    layer valid/map-stale-file
+    in-history
+    run hook run post-merge 0
+    exit 0
+    errors
+    stdout wrote .config/generated/releases/
+    stdout hook post-merge: ok touched=1
+
+# Every hook needs git: without it each fails closed, naming git.
+case hook-pre-commit-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run hook run pre-commit
+    exit 1
+    stderr git cannot be run
+    stderr hook pre-commit needs git
+    stdout-lacks hook pre-commit: ok
+
+case hook-post-rewrite-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run hook run post-rewrite amend
+    exit 1
+    stderr hook post-rewrite needs git
+    stdout-lacks hook post-rewrite: ok
+
+case hook-post-merge-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run hook run post-merge 0
+    exit 1
+    stderr hook post-merge needs git
+    stdout-lacks hook post-merge: ok
+
+case hook-install-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run hook install
+    exit 1
+    stderr hook install needs git
+    stdout-lacks installed
+
+# relmap decide. The remote is a bare repository the harness serves
+# from fixtures/tags.txt: one annotated tag per row on its mapped
+# commit, the identity as its message. relmap reads it with ls-remote
+# and cat-file and never fetches. Decisions come in delivery order:
+# notify before api, which binds it as a service.
+case tern-decide-main
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --json
+    exit 1
+    errors
+    json expected/decide-main.json
+
+case tern-decide-beta
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch beta --json
+    exit 0
+    errors
+    json expected/decide-beta.json
+
+# The text form names each decision and both reasons a decision is none.
+case tern-decide-main-text
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
+    stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
+    stdout decision tern stable none version 0.3.0 tag tern-v0.3.0 reason tag exists and identity matches
+    stdout decision notify rc none version null reason no release on this channel
+    stdout decision api stable error uncovered-commits commits [c0ffee0000000000000000000000000000000029]
+    stdout decide branch=main head=c0ffee0000000000000000000000000000000030 channels=[rc stable] decisions=9 release=1 none=6 error=2
+
+# A published tag whose annotation is not the version's identity: the
+# released contents were edited afterwards.
+case decide-published-version-changed
+    kind relmap
+    fixture tern
+    layer valid/tags-identity-edited
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision tern stable error published-version-changed version 0.3.0 tag tern-v0.3.0
+    stdout published blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b0
+    stdout decision tern rc release 0.4.0-rc.2
+
+# Fail closed: no git, no such remote, an unreachable remote, and tags
+# whose objects were never fetched. None prints a decision.
+case decide-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run decide --branch main
+    exit 1
+    stderr git cannot be run
+    stderr decide needs git to read the tags of origin
+    stdout-lacks decision
+
+case decide-no-such-remote
+    kind relmap
+    fixture tern
+    in-history
+    run decide --branch main
+    exit 1
+    stderr relmap: cannot read the tags of remote origin: git ls-remote --tags origin failed
+    stderr decide reads tags through git and never fetches
+    stdout-lacks decision
+
+case decide-unreachable-remote
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --remote file:///relmap-fixtures-no-such-remote.git
+    exit 1
+    stderr relmap: cannot read the tags of remote file:///relmap-fixtures-no-such-remote.git
+    stdout-lacks decision
+
+case decide-tag-objects-not-fetched
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt unfetched
+    run decide --branch main
+    exit 1
+    errors RELMAP-TAG001 RELMAP-TAG001 RELMAP-TAG001 RELMAP-TAG001 RELMAP-TAG001
+    stderr the repository does not hold the object of tag tern-v0.3.0
+    stderr run git fetch --tags origin first: relmap reads tags and never fetches
+    stdout-lacks decision
+
+# A decision cites a version file's identity, so a stale file the
+# decision would cite fails the run instead of deciding on it.
+case decide-stale-version-file
+    kind relmap
+    fixture tern
+    layer valid/map-stale-file
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    errors RELMAP-GEN001
+    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    stdout-lacks decision
+
+# Deploy environments: api 3.0.0 on stable goes to every environment of
+# its worker target bound to stable, notify's rc to the one bound to rc.
+# The api's migrations are delivered before its code, and notify comes
+# before api.
+case decide-environments
+    kind relmap
+    fixture tern
+    layer valid/decide-environments
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --json
+    exit 0
+    errors
+    json expected/decide-environments.json
+
+case decide-environments-text
+    kind relmap
+    fixture tern
+    layer valid/decide-environments
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 0
+    stdout environment services-api api-bundle api-worker demo name tern-api-demo
+    stdout environment services-api api-bundle api-worker production name tern-api
+    stdout environment services-notify notify-bundle notify-worker staging name tern-notify-staging
+    stdout-lacks api-worker staging
+    stdout order [input:api-migrations api-bundle]
+
+# Reuse: site-docs 1.5.1 carries no change, so it is rebuilt at 1.5.0's
+# commit, and the docs bundle does not embed its version.
+case decide-reuse-from
+    kind relmap
+    fixture tern
+    layer valid/decide-reuse
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision site-docs stable release 1.5.1 tag docs-v1.5.1 rebuild-at c0ffee0000000000000000000000000000000007
+    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record .config/generated/releases/site-docs/1.5.0.json
+
+# The control: 1.5.1 takes the design tokens change, so it is rebuilt at
+# another commit and nothing is reused.
+case decide-reuse-rebuilt
+    kind relmap
+    fixture tern
+    layer valid/decide-reuse-rebuilt
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision site-docs stable release 1.5.1 tag docs-v1.5.1 rebuild-at c0ffee0000000000000000000000000000000028
+    stdout-lacks reuse
+
+# --assume-covered: an earlier run judged coverage at the watermark, so
+# only the commits after it are walked. At HEAD nothing is walked and
+# the uncovered vite bump is not seen; at the bump itself it is behind
+# the watermark; at its parent it is still walked and blocks api.
+case decide-assume-covered-at-head
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run --trace decide --branch main --assume-covered HEAD
+    exit 0
+    stdout decision api stable none version 2.7.0 tag api-v2.7.0
+    stdout assumed-covered-at=c0ffee0000000000000000000000000000000030
+    stderr-lacks decide coverage git diff-tree
+
+case decide-assume-covered-after-the-bump
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --assume-covered HEAD~1
+    exit 0
+    stdout decision api stable none version 2.7.0 tag api-v2.7.0
+    stdout assumed-covered-at=c0ffee0000000000000000000000000000000029
+
+case decide-assume-covered-before-the-bump
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --assume-covered HEAD~2 --json
+    exit 1
+    json-at expected/decide-main.json /decisions/3
+    json-at expected/decide-main.json /decisions/4
+
+# Fail closed: an amended-away commit is no ancestor of HEAD, and a name
+# that is no commit at all. Neither decides anything.
+case decide-assume-covered-not-ancestor
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --assume-covered refs/fixture/c0ffee0000000000000000000000000000000017
+    exit 1
+    errors RELMAP-DEC002
+    stderr names commit c0ffee0000000000000000000000000000000017, which is no ancestor of HEAD
+    stdout-lacks decision
+
+case decide-assume-covered-unknown
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --assume-covered no-such-commit
+    exit 1
+    errors RELMAP-DEC001
+    stderr --assume-covered no-such-commit names no commit of the repository
+    stdout-lacks decision
+
+# A runtime edge back from notify to api closes a cycle with the stack's
+# service binding: no delivery order exists, and nothing is decided.
+case decide-delivery-cycle
+    kind relmap
+    fixture tern
+    layer valid/delivery-cycle
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    errors RELMAP-DEC003
+    stderr api after notify (services/api runtime services/notify callee-first), notify after api (services/notify runtime services/api)
+    stdout-lacks decision
+
+# relmap explain. The line form runs the same decision decide runs and
+# renders what is behind it: each member's version file with every
+# change, its commits and its walk, the bump and the version it moved
+# from, the remote tag, and for a blocked line each uncovered commit
+# with the units it touches and the walk that carries it to the line.
+case explain-tern-rc
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain tern --channel rc --branch main --json
+    exit 0
+    errors
+    json expected/explain-tern-rc.json
+
+case explain-tern-rc-text
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain tern --channel rc --branch main
+    exit 0
+    stdout explain tern rc decision release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
+    stdout tag tern-v0.4.0-rc.2 absent on remote origin
+    stdout version pkg-es-cli 0.4.0-rc.2 file .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json identity blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae reason affected
+    stdout change pkg-es-cli ledger-internal-cache commits [c0ffee0000000000000000000000000000000018] via pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger
+    stdout bump pkg-es-cli 0.4.0-rc.2 minor: compared with 0.3.0, the newest older stable release of line tern
+    stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
+    stdout publish pkg-es-cli cli-wrapper to [npm dist-tag next] delivery 4 of 5
+    stdout pending ledger-v2-schema deferred by 0.4.0-rc.2
+
+# The published stable version: the tag on the remote carries the
+# identity the version file has, so the decision is none.
+case explain-tern-stable
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain tern --channel stable --branch main
+    exit 0
+    stdout explain tern stable decision none 0.3.0 tag tern-v0.3.0
+    stdout tag tern-v0.3.0 published on remote origin: tag exists and identity matches
+    stdout bump tools-tern 0.3.0 initial: first release of line tern
+
+# A line no release of is on the channel asked about, and a line its
+# uncovered commits block: the commit, what it touches, and the ships
+# edge that carries it to the line.
+case explain-api
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain api --branch main
+    exit 1
+    stdout explain api stable decision error blocked
+    stdout explain api rc decision error blocked
+    stdout uncovered c0ffee0000000000000000000000000000000029 2026-10-21 "build(deps): bump vite" paths [apps/console/package.json pnpm-lock.yaml] units [@repo apps/console] blocks [api]
+    stdout carries c0ffee0000000000000000000000000000000029 to api: services/api ← ships ← apps/console
+
+case explain-api-json
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain api --branch main --json
+    exit 1
+    json expected/explain-api.json
+
+case explain-notify-rc
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain notify --channel rc --branch main
+    exit 0
+    stdout explain notify rc decision none nothing
+    stdout none notify rc: no release on this channel; no release record of line notify names channel rc
+    stdout releases notify [1.0.0 stable]
+
+# The per-version form: one version file as the derivation gives it.
+case explain-tools-tern-0.3.0
+    kind relmap
+    fixture tern
+    in-history
+    run explain tools-tern 0.3.0
+    exit 0
+    stdout explain tools-tern 0.3.0 line tern channel stable release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl
+    stdout bump tools-tern 0.3.0 initial: first release of line tern; categories [ledger-multi-currency added=minor, report-pdf-export added=minor]
+    stdout change tools-tern ledger-multi-currency commits [c0ffee0000000000000000000000000000000002] via tools/tern ← build ← pkg/rs/ledger
+
+case explain-tools-tern-0.3.0-json
+    kind relmap
+    fixture tern
+    in-history
+    run explain tools-tern 0.3.0 --json
+    exit 0
+    json expected/explain-tools-tern-0.3.0.json
+
+# The edited-identity layer: the tag carries another identity, so the
+# published version changed.
+case explain-published-changed
+    kind relmap
+    fixture tern
+    layer valid/tags-identity-edited
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain tern --channel stable --branch main
+    exit 1
+    stdout tag tern-v0.3.0 published on remote origin with identity
+    stdout cut a new version
+
+# Usage: a line the map does not declare, a line without --branch, a
+# version no file is derived for.
+case explain-unknown-line
+    kind relmap
+    fixture tern
+    run explain no-such-line --branch main
+    exit 2
+    stderr relmap: the map declares no line no-such-line
+
+case explain-needs-branch
+    kind relmap
+    fixture tern
+    run explain tern --channel rc
+    exit 2
+    stderr needs --branch
+
+case explain-unknown-version
+    kind relmap
+    fixture tern
+    in-history
+    run explain tools-tern 9.9.9
+    exit 1
+    stderr relmap: tools-tern has no version file 9.9.9

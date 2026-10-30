@@ -46,7 +46,7 @@
     "c0ffee0000000000000000000000000000000019"
   ],
   "id": "@tern/cli-darwin-arm64",
-  "identity": "sha256:dd96609f61118c1203787bcb50943cbf3a6bae27f7f7dd6da8fc23f5b24c472c",
+  "identity": "blake3:0ae707db73b94d3058009a7728d7676877ea3e05f1c7a6f57556590bfff8d66f",
   "line": "tern",
   "path": "pkg/es/carrier-darwin-arm64",
   "promotes": null,

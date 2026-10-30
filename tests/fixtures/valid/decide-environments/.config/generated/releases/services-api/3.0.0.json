@@ -1,0 +1,43 @@
+{
+  "artifacts": [
+    "api-bundle"
+  ],
+  "bump": "major",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000026"
+      ],
+      "id": "api-contract-pagination",
+      "via": [
+        "services/api"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000029"
+      ],
+      "id": "console-vite-bump",
+      "via": [
+        "apps/console",
+        "ships",
+        "services/api"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "services-api",
+  "heads": [
+    "c0ffee0000000000000000000000000000000029"
+  ],
+  "id": "tern-api",
+  "identity": "blake3:728c7ceec22b6d38bf28033446511332de6f9a93b5b88db1470ab0d2994ca1e3",
+  "line": "api",
+  "path": "services/api",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000029",
+  "release": "changelog/releases/2026/10/21/api-3.0.0.kdl",
+  "schema": 1,
+  "version": "3.0.0"
+}

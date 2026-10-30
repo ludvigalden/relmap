@@ -1,0 +1,13 @@
+// Unpublished: no api-v3.0.0 tag exists, so the worker goes to every
+// environment its target binds to the stable channel.
+release api version="3.0.0" channel=stable {
+    summary "Paginated ledger listings"
+    paragraph "Ledger listings return a cursor instead of the full set, and the console ships with the new vite."
+    includes api-contract-pagination console-vite-bump
+    section breaking {
+        item "Ledger listings are paginated" covers=api-contract-pagination
+    }
+    section dependencies {
+        item "The console builds with the new vite" covers=console-vite-bump
+    }
+}

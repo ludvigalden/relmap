@@ -1,0 +1,20 @@
+{
+  "artifacts": [
+    "docs-bundle"
+  ],
+  "bump": "patch",
+  "changes": [],
+  "channel": "stable",
+  "component": "site-docs",
+  "heads": [],
+  "id": "docs.tern.dev",
+  "identity": "blake3:c8d4a5180da3150f843f9ed759251c9541fd2fd05eca6267889256d9b629f326",
+  "line": "site-docs",
+  "path": "content/docs",
+  "promotes": null,
+  "reason": "line",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000007",
+  "release": "changelog/releases/2026/10/21/site-docs-1.5.1.kdl",
+  "schema": 1,
+  "version": "1.5.1"
+}

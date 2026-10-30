@@ -1,0 +1,6 @@
+// A candidate with no change of its own: the worker goes to the
+// environment its target binds to the rc channel.
+release notify version="1.1.0-rc.1" channel=rc {
+    summary "Digest candidate"
+    paragraph "A release candidate of the notify worker for the staging environment."
+}

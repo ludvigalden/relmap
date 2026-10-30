@@ -46,7 +46,7 @@
     "c0ffee0000000000000000000000000000000019"
   ],
   "id": "@tern/cli-linux-x64",
-  "identity": "sha256:2f81ba0dad7d7cf3b56caad16a481da84d454a9c0976cae2b337f672a5999a4e",
+  "identity": "blake3:b51b9560b64eae0fd0b6110720e4d70333f6ab791b41a8b57473ff048cd1a9ec",
   "line": "tern",
   "path": "pkg/es/carrier-linux-x64",
   "promotes": null,
