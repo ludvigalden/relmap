@@ -652,3 +652,78 @@ fn dated_commits(text: &str) -> Vec<(String, String)> {
         })
         .collect()
 }
+
+/// Serve the tags of `file` (tab-separated: tag, fixture commit,
+/// identity) from a bare repository under `case_dir`, configured as the
+/// work tree's `origin`. Every mapped commit is pushed there and each
+/// row becomes an annotated tag on its commit with the identity as its
+/// message. When `fetched`, the work tree holds the tags too; otherwise
+/// their objects exist only on the remote.
+pub(crate) fn serve_remote(
+    git: &Path,
+    tree: &Path,
+    case_dir: &Path,
+    file: &Path,
+    map: &BTreeMap<String, String>,
+    fetched: bool,
+) -> Result<(), String> {
+    let text = std::fs::read_to_string(file)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let mut rows = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [tag, commit, identity] = fields[..] else {
+            return Err(format!(
+                "{} line {}: expected tag, commit and identity",
+                file.display(),
+                index + 1
+            ));
+        };
+        let real = map
+            .get(commit)
+            .ok_or_else(|| format!("{} names {commit}, which history.tsv lacks", file.display()))?;
+        rows.push((tag.to_owned(), real.clone(), identity.to_owned()));
+    }
+    let bare = case_dir.join("remote.git");
+    std::fs::create_dir_all(&bare)
+        .map_err(|error| format!("cannot create {}: {error}", bare.display()))?;
+    let remote = Git {
+        binary: git.to_path_buf(),
+        repo: bare.clone(),
+        home: case_dir.join("home"),
+        index: case_dir.join("remote-index"),
+    };
+    remote.run(
+        &["init", "--quiet", "--bare", "--object-format=sha1"],
+        &[],
+        None,
+    )?;
+    let work = Git {
+        binary: git.to_path_buf(),
+        repo: tree.to_path_buf(),
+        home: case_dir.join("home"),
+        index: case_dir.join("history-index"),
+    };
+    let bare_url = bare.to_string_lossy().into_owned();
+    work.run(&["remote", "add", "origin", &bare_url], &[], None)?;
+    work.run(
+        &["push", "--quiet", "origin", "refs/fixture/*:refs/fixture/*"],
+        &[],
+        None,
+    )?;
+    let identity = [
+        ("GIT_COMMITTER_NAME", "tern fixture"),
+        ("GIT_COMMITTER_EMAIL", "fixture@tern.invalid"),
+        ("GIT_COMMITTER_DATE", "1761004800 +0000"),
+    ];
+    for (tag, real, message) in &rows {
+        remote.run(&["tag", "-a", tag, real, "-m", message], &identity, None)?;
+    }
+    if fetched {
+        work.run(&["fetch", "--quiet", "--tags", "origin"], &[], None)?;
+    }
+    Ok(())
+}

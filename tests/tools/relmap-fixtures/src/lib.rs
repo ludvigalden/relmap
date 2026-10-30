@@ -242,6 +242,19 @@ fn run_case(
                 history::materialise_in(&options.git, &dir, &root.case_dir(index), head.as_deref())
                     .map_err(|message| vec![message])?;
             translate::into_tree(&dir.join("changelog"), &map).map_err(|message| vec![message])?;
+            translate::into_version_files(&dir.join(".config/generated/releases"), &map)
+                .map_err(|message| vec![message])?;
+            if let Some(remote) = &case.remote_tags {
+                history::serve_remote(
+                    &options.git,
+                    &dir,
+                    &root.case_dir(index),
+                    &dir.join(&remote.file),
+                    &map,
+                    remote.fetched,
+                )
+                .map_err(|message| vec![message])?;
+            }
             Some(map)
         }
         None => None,

@@ -37,6 +37,16 @@ pub(crate) enum Expect {
     },
 }
 
+/// What a case's remote holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RemoteTags {
+    /// A tab-separated file of the composed tree: tag, fixture commit,
+    /// identity.
+    pub(crate) file: String,
+    /// Whether the work tree holds the tags too, as after a fetch.
+    pub(crate) fetched: bool,
+}
+
 #[derive(Debug)]
 pub(crate) struct Case {
     pub(crate) name: String,
@@ -52,6 +62,10 @@ pub(crate) struct Case {
     /// the main branch, `Some(Some(hash))` with HEAD at that fixture
     /// commit.
     pub(crate) in_history: Option<Option<String>>,
+    /// Serve a remote for an in-history case: a bare repository with
+    /// the mapped commits and one annotated tag per row of the file, as
+    /// the work tree's `origin`; unfetched tags exist only there.
+    pub(crate) remote_tags: Option<RemoteTags>,
     pub(crate) command: Vec<String>,
     pub(crate) expects: Vec<Expect>,
 }
@@ -66,6 +80,7 @@ struct Draft {
     path_without: Vec<String>,
     remove: Vec<String>,
     in_history: Option<Option<String>>,
+    remote_tags: Option<RemoteTags>,
     command: Vec<String>,
     expects: Vec<Expect>,
 }
@@ -92,6 +107,11 @@ impl Draft {
         if kind != Kind::Relmap && self.in_history.is_some() {
             return Err(at("only a relmap case runs in history"));
         }
+        if self.remote_tags.is_some() && self.in_history.is_none() {
+            return Err(at(
+                "`remote-tags` needs `in-history`: it serves the materialised history",
+            ));
+        }
         Ok(Case {
             name: self.name,
             kind,
@@ -101,6 +121,7 @@ impl Draft {
             path_without: self.path_without,
             remove: self.remove,
             in_history: self.in_history,
+            remote_tags: self.remote_tags,
             command: self.command,
             expects: self.expects,
         })
@@ -138,6 +159,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 path_without: Vec::new(),
                 remove: Vec::new(),
                 in_history: None,
+                remote_tags: None,
                 command: Vec::new(),
                 expects: Vec::new(),
             });
@@ -190,6 +212,29 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                         "line {line}: `in-history` takes nothing or a 40-hex fixture hash"
                     ));
                 });
+            }
+            "remote-tags" => {
+                if current.remote_tags.is_some() {
+                    return Err(format!("line {line}: `remote-tags` is given twice"));
+                }
+                let value = need("a file and an optional mode")?;
+                let mut words = value.split_whitespace();
+                let file = safe_relative(line, words.next().unwrap_or_default())?;
+                let fetched = match words.next() {
+                    None => true,
+                    Some("unfetched") => false,
+                    Some(other) => {
+                        return Err(format!(
+                            "line {line}: `remote-tags` takes `unfetched`, not {other}"
+                        ));
+                    }
+                };
+                if words.next().is_some() {
+                    return Err(format!(
+                        "line {line}: `remote-tags` takes a file and one mode"
+                    ));
+                }
+                current.remote_tags = Some(RemoteTags { file, fetched });
             }
             "run" => {
                 current.command = need("arguments")?
