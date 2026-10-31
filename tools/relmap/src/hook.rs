@@ -1,6 +1,7 @@
 //! `relmap hook run|install`: the git hooks, each an ordered list of
-//! duties from one registry. A hook writes only changelog records and
-//! version files, runs only git, and reads the index for hygiene.
+//! duties from one registry. A hook writes only changelog records,
+//! version files and existing locks, runs only git, and reads the index
+//! for hygiene.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -11,6 +12,7 @@ use changelog_proc::ItemKind;
 use diagnostics::{Code, Level};
 
 use crate::coverage;
+use crate::lock;
 use crate::map;
 use crate::paths;
 use crate::vet::{self, Mapped};
@@ -79,6 +81,10 @@ const PRE_COMMIT: &[Duty] = &[
         run: refuse,
     },
     Duty {
+        name: "locks",
+        run: locks,
+    },
+    Duty {
         name: "regenerate",
         run: regenerate,
     },
@@ -94,6 +100,10 @@ const POST_REWRITE: &[Duty] = &[
         run: record_rewrites,
     },
     Duty {
+        name: "locks",
+        run: locks,
+    },
+    Duty {
         name: "regenerate",
         run: regenerate,
     },
@@ -103,10 +113,16 @@ const POST_REWRITE: &[Duty] = &[
     },
 ];
 
-const POST_MERGE: &[Duty] = &[Duty {
-    name: "regenerate",
-    run: regenerate,
-}];
+const POST_MERGE: &[Duty] = &[
+    Duty {
+        name: "locks",
+        run: locks,
+    },
+    Duty {
+        name: "regenerate",
+        run: regenerate,
+    },
+];
 
 /// The prefix of a staged change record's path.
 const CHANGES: &str = "changelog/changes/";
@@ -507,6 +523,19 @@ fn refuse(run: &mut Run) -> Step {
         Step::Stop(Exit::Findings)
     } else {
         Step::Next
+    }
+}
+
+/// Step 6: every standing lock whose sources moved is re-created, and
+/// one over an emptied period deleted; no lock is created. The sources
+/// are re-hashed to decide, never the index.
+fn locks(run: &mut Run) -> Step {
+    match lock::refresh(&run.root) {
+        Ok(touched) => {
+            run.touched.extend(touched);
+            Step::Next
+        }
+        Err(exit) => Step::Stop(exit),
     }
 }
 

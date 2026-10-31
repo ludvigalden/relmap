@@ -16,11 +16,13 @@ mod identity;
 mod latest;
 mod library;
 mod list;
+mod lock;
 mod map;
 mod paths;
 mod pending;
 mod reach;
 mod refs;
+mod suggest;
 mod vet;
 
 use std::path::PathBuf;
@@ -139,9 +141,15 @@ enum Command {
     /// remote tag, and any uncovered commits
     Explain(ExplainArgs),
     /// Run one git hook, or install all three; a hook writes only
-    /// changelog records and per-version files, and never commits
+    /// changelog records, per-version files and locks that already
+    /// stand, and never commits
     #[command(subcommand)]
     Hook(HookCommand),
+    /// Manage the rkyv lock of a changelog period: a committed
+    /// archive that serves as one period's index and contents and is
+    /// re-created from its sources whenever it is truncated, corrupt,
+    /// incompatible or stale
+    Lock(LockArgs),
     /// Inspect the schemas and profile library built into this binary
     #[command(subcommand)]
     Library(LibraryCommand),
@@ -150,9 +158,9 @@ enum Command {
 #[derive(Debug, Subcommand)]
 enum HookCommand {
     /// Run one hook as git calls it: pre-commit validates, checks
-    /// staged records, and regenerates and stages version files;
-    /// post-rewrite records rewritten commits a change names;
-    /// post-merge regenerates version files
+    /// staged records, refreshes standing locks and version files, and
+    /// stages them; post-rewrite records rewritten commits; post-merge
+    /// refreshes locks and version files
     Run(HookRunArgs),
     /// Write the three hook scripts into git's hooks directory
     /// (core.hooksPath respected); a hook relmap did not write is never
@@ -182,6 +190,63 @@ struct HookInstallArgs {
     /// Write the scripts to stdout instead; nothing is installed
     #[arg(long)]
     print: bool,
+}
+
+#[derive(Debug, clap::Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+struct LockArgs {
+    /// Judge every standing lock against its sources and fail when any
+    /// must be re-created; writes nothing and reads no git
+    #[arg(long, required = true)]
+    check: bool,
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document instead of one line per lock
+    #[arg(long)]
+    json: bool,
+    #[command(subcommand)]
+    command: Option<LockCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+enum LockCommand {
+    /// Write the locks of the named family periods from their sources,
+    /// or re-create every standing lock; a re-run that changes nothing
+    /// writes nothing, a period with no documents keeps no lock, and a
+    /// year lock replaces its year's month locks
+    Regenerate(LockRegenerateArgs),
+    /// List the closed periods no lock covers yet, at the configured
+    /// granularity, and why every other period is not closed; writes
+    /// nothing; reads git
+    Suggest(LockSuggestArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct LockRegenerateArgs {
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Re-create every lock that stands, instead of naming them
+    #[arg(long, conflicts_with = "targets")]
+    all: bool,
+    /// The family periods to lock, as `changes/2026/09` or
+    /// `changes/2026`
+    #[arg(value_name = "FAMILY/PERIOD", required_unless_present = "all")]
+    targets: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct LockSuggestArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document instead of one line per period
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -564,6 +629,23 @@ pub fn run(cli: Cli) -> Exit {
             hook::run(args.hook, args.root, args.args, &indexing)
         }
         Command::Hook(HookCommand::Install(args)) => hook::install(args.root, args.print),
+        Command::Lock(LockArgs {
+            command: Some(LockCommand::Regenerate(args)),
+            ..
+        }) => lock::regenerate(lock::RegenerateArgs {
+            root: args.root,
+            all: args.all,
+            targets: args.targets,
+        }),
+        Command::Lock(LockArgs {
+            command: Some(LockCommand::Suggest(args)),
+            ..
+        }) => suggest::run(suggest::Args {
+            root: args.root,
+            json: args.json,
+            indexing: &indexing,
+        }),
+        Command::Lock(args) => lock::check(args.root, args.json),
         Command::Classify(args) => classify::run(args.root, &args.paths),
         Command::Identity(args) => identity::run(args.root, args.json, &args.paths),
         Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),

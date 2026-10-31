@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use changelog_model::{
-    Commit, Exemptions, Fact, GitError, Inputs, Merge, Outcome, Probe, Report, Verdict,
+    Commit, Exemptions, Fact, GitError, Inputs, MapNames, Merge, Outcome, Probe, Report, Verdict,
     WHOLE_HISTORY,
 };
 use diagnostics::Level;
@@ -69,6 +69,7 @@ pub(crate) fn run(args: Args) -> Exit {
         );
     }
     let units_of = |path: &str| units(&mapped, path);
+    let claims = |path: &str| mapped.claims(path);
     let scoped: BTreeSet<&str> = report
         .in_scope
         .iter()
@@ -145,10 +146,11 @@ pub(crate) fn run(args: Args) -> Exit {
     if args.json {
         println!(
             "{}",
-            serde_json::to_string_pretty(&document(&report, &units_of)).unwrap_or_default()
+            serde_json::to_string_pretty(&document(&report, &units_of, &claims))
+                .unwrap_or_default()
         );
     } else {
-        print(&report, &units_of);
+        print(&report, &units_of, &claims);
     }
     if report.outcome == Outcome::Fail {
         exit = Exit::Findings;
@@ -321,7 +323,7 @@ fn read_history(
 
 /// Every release record's facts, newest first, each document read on
 /// its own.
-fn release_facts(root: &Path) -> Result<Vec<Fact>, String> {
+pub(crate) fn release_facts(root: &Path) -> Result<Vec<Fact>, String> {
     let read = |path: &Path| -> Result<Vec<Fact>, String> {
         Ok(vet::one_file(root, path)?
             .iter()
@@ -361,12 +363,24 @@ pub(crate) fn units_of_paths(
     found.into_iter().collect()
 }
 
-/// The command that would declare a change for an uncovered commit.
-fn suggest(commit: &str, paths: &[String]) -> String {
-    format!(
-        "relmap change new --commit {commit} --touches {}",
-        paths.join(" ")
-    )
+/// The command that would declare a change for an uncovered commit. It
+/// names only the paths the map claims: a change touching a path no
+/// unit claims, such as a workspace lock file, fails the changelog's
+/// link check.
+fn suggest(commit: &str, paths: &[String], claims: &dyn Fn(&str) -> bool) -> String {
+    let claimed: Vec<&str> = paths
+        .iter()
+        .map(String::as_str)
+        .filter(|path| claims(path))
+        .collect();
+    if claimed.is_empty() {
+        format!("relmap change new --commit {commit}")
+    } else {
+        format!(
+            "relmap change new --commit {commit} --touches {}",
+            claimed.join(" ")
+        )
+    }
 }
 
 fn boundary_json(row: &changelog_model::BoundaryRow) -> Value {
@@ -377,7 +391,11 @@ fn boundary_json(row: &changelog_model::BoundaryRow) -> Value {
     })
 }
 
-fn document(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>) -> Value {
+fn document(
+    report: &Report,
+    units_of: &dyn Fn(&str) -> Vec<String>,
+    claims: &dyn Fn(&str) -> bool,
+) -> Value {
     let mut document = Map::new();
     document.insert("schema".into(), json!(SCHEMA));
     document.insert("query".into(), json!("coverage"));
@@ -443,7 +461,7 @@ fn document(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>) -> Value {
                 "paths": row.paths,
                 "units": units_of_paths(&row.paths, units_of),
                 "blocks": blocks.get(row.commit.as_str()).copied().unwrap_or_default(),
-                "suggest": suggest(&row.commit, &row.paths),
+                "suggest": suggest(&row.commit, &row.paths, claims),
             })
         })
         .collect();
@@ -474,7 +492,7 @@ fn outcome_word(outcome: Outcome) -> &'static str {
 ///   `suggest <command>` per uncovered commit;
 /// - `coverage verdict=<pass|fail> policy=<policy> in-scope=<n>
 ///   uncovered=<n> touches-warnings=<n>`.
-fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>) {
+fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>, claims: &dyn Fn(&str) -> bool) {
     println!("head {}", report.head);
     for row in report.boundaries.per_line() {
         println!(
@@ -521,7 +539,7 @@ fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>) {
             row.date,
             units_of_paths(&row.paths, units_of).join(" ")
         );
-        println!("suggest {}", suggest(&row.commit, &row.paths));
+        println!("suggest {}", suggest(&row.commit, &row.paths, claims));
     }
     println!(
         "coverage verdict={} policy={} in-scope={} uncovered={} touches-warnings={}",

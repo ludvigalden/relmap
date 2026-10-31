@@ -81,7 +81,7 @@ pub(crate) fn run(args: Args) -> Exit {
 /// record stays pending, and an ephemeral record, kept for audit
 /// alone, includes nothing. With `channel`, only that channel's
 /// records include.
-fn pending_change(declared: &Declared, slug: &str, channel: Option<&str>) -> bool {
+pub(crate) fn pending_change(declared: &Declared, slug: &str, channel: Option<&str>) -> bool {
     !declared.releases.iter().any(|release| {
         channel.is_none_or(|asked| release.channel.as_str() == asked)
             && !declared.config.ephemeral(release.channel.as_str())

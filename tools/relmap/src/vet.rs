@@ -130,7 +130,7 @@ fn release_set(
     let definition = set.report_loaded(changelog_schema())?;
     let index = set.index(&definition, families, indexing)?;
     let (releases, found) = release_problems(&set.root, &index);
-    set.whole(&definition, &index.paths())?;
+    set.whole(&definition, &index)?;
     if found
         .iter()
         .any(|problem| problem.code().level() == Level::Error)
@@ -283,7 +283,7 @@ impl DocumentSet {
         };
         let mut found = release_problems(&self.root, &index).1;
         found.extend(rewrite_problems(&self.root, &index).1);
-        if let Err(exit) = self.whole(&definition, &index.paths()) {
+        if let Err(exit) = self.whole(&definition, &index) {
             return exit;
         }
         let settled = match self.settled() {
@@ -350,7 +350,7 @@ impl DocumentSet {
         {
             return Err(Exit::Findings);
         }
-        let reading = self.whole(&definition, &index.paths())?;
+        let reading = self.whole(&definition, &index)?;
         // A changelog without its own configuration reads under the
         // core layer alone, which no document of the set contributes.
         let config = if self.root.join(CHANGELOG_CONFIG).is_file() {
@@ -374,12 +374,13 @@ impl DocumentSet {
         families: Families,
         indexing: &Indexing,
     ) -> Result<Index, Exit> {
-        let index = changelog_model::index(
+        let index = changelog_model::index_locked(
             &self.dir,
             families,
             definition,
             &read_options(&self.root),
             indexing.jobs,
+            lock_model::compat(env!("CARGO_PKG_VERSION")),
         )
         .map_err(|error| {
             match error {
@@ -408,13 +409,14 @@ impl DocumentSet {
         Ok(index)
     }
 
-    /// Read `paths` as one linked changelog set and report every finding.
+    /// Read the indexed documents as one linked changelog set, each a
+    /// lock served from its text, and report every finding.
     fn whole(
         &self,
         definition: &Definition,
-        paths: &[&Path],
+        index: &Index,
     ) -> Result<Reading<changelog_proc::ItemKind>, Exit> {
-        let read = match changelog_model::read(definition, read_options(&self.root), paths) {
+        let read = match changelog_model::read_index(definition, read_options(&self.root), index) {
             Ok(reading) => Ok(Read {
                 diagnostics: reading.diagnostics().to_vec(),
                 reading: (!reading.failed()).then_some(reading),
@@ -663,6 +665,18 @@ fn render(root: &Path, finding: &Finding) -> String {
 /// each document by the worker that read it, then a summary. It goes to
 /// stderr, so standard output stays the command's own.
 fn trace(root: &Path, index: &Index) {
+    for used in index.locks() {
+        let lock = paths::shown(root, used.lock());
+        match used {
+            changelog_model::LockUse::Served { documents, .. } => {
+                eprintln!("trace: lock {lock} served documents={documents}");
+            }
+            changelog_model::LockUse::Passed { reason, .. } => {
+                eprintln!("trace: lock {lock} passed reason={}", reason.as_str());
+            }
+            _ => {}
+        }
+    }
     let phases = index.phases().len();
     for (number, phase) in index.phases().iter().enumerate() {
         eprintln!(

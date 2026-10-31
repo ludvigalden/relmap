@@ -17,7 +17,7 @@ use crate::vet::{self, Mapped};
 const SCHEMA: u32 = 1;
 
 /// The note every document carries, stating what a walk reads.
-const NOTE: &str = "each walk lists years, months, then days in descending order and stops at the first record of (line, channel); no lock covers releases";
+const NOTE: &str = "each walk lists years, months, then days in descending order and stops at the first record of (line, channel); it reads release files, never a lock";
 
 /// What to ask, as the command line gives it.
 pub(crate) struct Args {
