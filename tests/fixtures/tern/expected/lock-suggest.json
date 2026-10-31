@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "query": "lock suggest",
+  "granularity": "month",
+  "head_date": "2026-10-21",
+  "suggest": [
+    "changes/2026/09"
+  ],
+  "locked": [],
+  "not_closed": [
+    {
+      "period": "changes/2026/10",
+      "reasons": [
+        "not before the month of HEAD (2026-10-21)",
+        "does not end before the boundary of line api es-runtime go-sdk notify site-docs tern",
+        "holds pending changes",
+        "holds changes of unsealed tern 0.4.0-rc.2"
+      ]
+    },
+    {
+      "period": "releases/2026/10",
+      "reasons": [
+        "not before the month of HEAD (2026-10-21)",
+        "does not end before the boundary of line api es-runtime go-sdk notify site-docs tern",
+        "holds unsealed tern 0.4.0-rc.2"
+      ]
+    },
+    {
+      "period": "rewrites/2026/10",
+      "reasons": [
+        "not before the month of HEAD (2026-10-21)",
+        "does not end before the boundary of line api es-runtime go-sdk notify site-docs tern"
+      ]
+    }
+  ]
+}

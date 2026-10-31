@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "query": "latest",
-  "note": "each walk lists years, months, then days in descending order and stops at the first record of (line, channel); no lock covers releases",
+  "note": "each walk lists years, months, then days in descending order and stops at the first record of (line, channel); it reads release files, never a lock",
   "results": [
     {
       "line": "tern",

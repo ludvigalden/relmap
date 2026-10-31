@@ -64,7 +64,7 @@
         "go-sdk",
         "tern"
       ],
-      "suggest": "relmap change new --commit c0ffee0000000000000000000000000000000000 --touches Cargo.toml go.mod map/repo.kdl pnpm-workspace.yaml"
+      "suggest": "relmap change new --commit c0ffee0000000000000000000000000000000000 --touches go.mod"
     }
   ],
   "touches_warnings": [],

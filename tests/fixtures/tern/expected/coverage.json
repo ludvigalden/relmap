@@ -156,7 +156,7 @@
       "blocks": [
         "api"
       ],
-      "suggest": "relmap change new --commit c0ffee0000000000000000000000000000000029 --touches apps/console/package.json pnpm-lock.yaml"
+      "suggest": "relmap change new --commit c0ffee0000000000000000000000000000000029 --touches apps/console/package.json"
     }
   ],
   "touches_warnings": [],

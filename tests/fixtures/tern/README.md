@@ -21,7 +21,7 @@ implement; they define the behaviour those queries must reproduce.
 | `changelog/releases/YYYY/MM/DD/<line>-<version>.kdl` | A release record in flat form. |
 | `changelog/releases/YYYY/MM/DD/<line>-<version>/release.kdl` + `<component-path>.kdl` | A release record in directory form, with curated per-component notes. |
 | `changelog/rewrites/YYYY/MM/DD/<slug>.kdl` | Commit-ref corrections after an amend or a squash. |
-| `changelog/changes/2026/09.lock.rkyv` | A month lock. **Not present**: see "Locks" below. |
+| `changelog/changes/2026/09.lock.rkyv` | A month lock. **Not committed**: see "Locks" below. |
 | `.config/generated/releases/<component-key>/<version>.json` | The per-version commit maps the pre-commit hook regenerates. |
 | `fixtures/history.tsv` | The synthetic commit graph: parents, committer time, changed paths, subjects. |
 | `fixtures/tags.txt` | The remote tags CD sees, with their identity annotations. |
@@ -44,19 +44,21 @@ squashed away and exist only as raw refs.
 ## Locks
 
 Locks are **rkyv binary archives**, named `<family>/<YYYY>/<MM>.lock.rkyv`
-(month) or `<family>/<YYYY>.lock.rkyv` (year). The archive is not in this
-fixture, because fabricated bytes would prove nothing.
+(month) or `<family>/<YYYY>.lock.rkyv` (year). A repository commits its
+locks, but this fixture holds none: a lock is generated, and committed
+bytes would only go stale. The lock cases write each lock in their own
+scratch tree with `relmap lock regenerate`.
 `changelog/changes/2026/09.lock.example.md` describes what the September
-archive logically contains.
+archive contains.
 
-A lock is a regenerable cache:
+A lock is a copy of its period's sources, never the only copy:
 
-- Any incompatibility or failed validation re-creates it from the sources.
-  That covers a schema change, a tool version mismatch, an rkyv validation
-  failure, corruption, and a fingerprint mismatch.
-- There is no lock schema versioning and no migration logic.
-- Sources are always kept: a lock that must be rebuildable cannot be the
-  only copy.
+- Every read re-hashes the locked sources. A lock that is cut short,
+  corrupted, written by a different relmap build, or older than its
+  sources is passed over for the sources, so it never changes an answer.
+- There is no lock schema versioning and no migration logic. Such a lock
+  is re-created by `relmap lock regenerate` or by the hooks; a read never
+  writes one.
 - `changelog/config.kdl` therefore sets only `locks granularity=month`.
 
 ## Scenario at HEAD
@@ -67,9 +69,13 @@ A lock is a regenerable cache:
   both api channels. Tern is not blocked.
   - **Fix:** add `changelog/changes/2026/10/21/console-vite-bump.kdl` with
     `category dependencies`, `impact public`,
-    `touches "apps/console/package.json" "pnpm-lock.yaml"`, and
+    `touches "apps/console/package.json"`, and
     `commit "c0ffee0000000000000000000000000000000029"`. Api then releases a
-    patch on top of whatever else is pending.
+    patch on top of whatever else is pending. The commit also changes
+    `pnpm-lock.yaml`, but a change touches only what the map claims: the
+    lock file is a manifest of the workspace, not of a unit, so the bump
+    is declared through the package that requested it, and coverage
+    suggests exactly that path.
   - **Exemption trap:** under the subject `chore(deps): bump vite`, the
     built-in scoped `chore` exemption would match the `chore(deps): ` form,
     and the bump would ship undeclared. Exemptions match subjects only, so
@@ -96,10 +102,12 @@ A lock is a regenerable cache:
   go-sdk releases a patch and syncd is rebuilt. `syncd-batch-size` touches
   `tools/syncd/main.go`, also a part of both, so `…0027` reaches line
   go-sdk in `expected/coverage.json`; its internal impact releases nothing.
-- **Lock check.** `expected/lock-check.json` reports the September lock as
-  valid and as the only closed period. Adding a third September change
-  without regenerating would report `recreate` (stale fingerprint), never a
-  version error.
+- **Lock check.** `expected/lock-suggest.json` lists September as the only
+  closed period. Once its lock is written, `relmap lock --check` reports it
+  valid. A lock cut short, written by a different relmap build, or older
+  than an edited September change reports `recreate` with that reason,
+  never a version error, while coverage and `latest` still equal
+  `expected/coverage.json` and `expected/latest.json`.
 - **`reason: line`.** No version file here uses it. It would appear if a
   releasable with no path from the changed units (for example a
   `pkg/es/docs-viewer`) joined line `tern`.
@@ -155,4 +163,4 @@ records' `replace` pairs form one map, applied before any fallback.
 | Impact defaults to public | the core defaults imported by `changelog/config.kdl` |
 | A rewrite's mode constrains its children | `changelog/rewrites/**`, see "Rewrite modes" |
 | A fallback needs a changes scope | `changelog/rewrites/2026/10/19/ledger-v2-squash.kdl` |
-| rkyv locks are re-created when invalid | `changelog/config.kdl`, `map/repo.kdl` class `changelog-lock`, `expected/lock-check.json` |
+| rkyv locks are re-created when invalid | `changelog/config.kdl`, `map/repo.kdl` class `changelog-lock`, `expected/lock-suggest.json` and the `tern-lock-*` cases |
