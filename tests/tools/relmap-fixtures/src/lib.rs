@@ -326,7 +326,8 @@ fn run_case(
                 ),
                 None => (stdout, stderr),
             };
-            let problems = check_run(case, code, &stdout, &stderr, &dir);
+            let fixture = options.fixtures().join(&case.fixture);
+            let problems = check_run(case, code, &stdout, &stderr, &dir, &fixture);
             if problems.is_empty() {
                 Ok(vec![format!("exit={}", code.unwrap_or(-1))])
             } else {
@@ -353,6 +354,7 @@ fn check_run(
     stdout: &str,
     stderr: &str,
     dir: &Path,
+    fixture: &Path,
 ) -> Vec<String> {
     let mut problems = Vec::new();
     for expect in &case.expects {
@@ -395,6 +397,11 @@ fn check_run(
             },
             Expect::Json(file) => {
                 if let Err(message) = json::matches(stdout, &dir.join(file)) {
+                    problems.push(format!("stdout differs from {file}: {message}"));
+                }
+            }
+            Expect::JsonFixture(file) => {
+                if let Err(message) = json::matches(stdout, &fixture.join(file)) {
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }

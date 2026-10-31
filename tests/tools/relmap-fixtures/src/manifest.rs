@@ -29,6 +29,10 @@ pub(crate) enum Expect {
     /// Stdout is one JSON document equal to the one in this file of the
     /// composed tree: objects compare as maps, arrays in order.
     Json(String),
+    /// Stdout is one JSON document equal to the one in this file of the
+    /// committed fixture, read before composition, so a scenario's
+    /// `expected/` directory, which composition drops, is reachable.
+    JsonFixture(String),
     /// The value one JSON pointer selects in stdout equals the value
     /// the same pointer selects in this file of the composed tree.
     JsonAt {
@@ -272,6 +276,9 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             "json" => current
                 .expects
                 .push(Expect::Json(safe_relative(line, &need("a file")?)?)),
+            "json-fixture" => current
+                .expects
+                .push(Expect::JsonFixture(safe_relative(line, &need("a file")?)?)),
             "json-at" => {
                 let value = need("a file and a JSON pointer")?;
                 let (file, pointer) = value.split_once(' ').ok_or_else(|| {
