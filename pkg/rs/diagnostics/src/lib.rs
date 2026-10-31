@@ -276,6 +276,14 @@ codes! {
     /// A release's per-version records cannot be derived.
     UNDERIVABLE_RELEASE = "RELMAP-GEN006", "underivable-release", Error,
         "release <path> derives no version files: <reason>";
+    /// A committed lock cannot be used as it stands and must be
+    /// re-created from its sources.
+    LOCK_RECREATE = "RELMAP-LOCK001", "lock-needs-recreating", Error,
+        "lock <path> must be re-created (<reason>); run relmap lock regenerate <target>";
+    /// A month lock would be written where a year lock already covers
+    /// its year: one lock per path.
+    LOCK_UNDER_YEAR = "RELMAP-LOCK002", "lock-under-year-lock", Error,
+        "lock <target> is not written: year lock <path> already covers <family>/<year>; regenerate <family>/<year> instead";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

@@ -1,13 +1,16 @@
 //! The index of a changelog's dated families, each document read on
 //! its own by one worker of a pool of the caller's size.
 
+use std::collections::BTreeMap;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Barrier;
 
-use changelog_proc::{DiagnosticRecord, ItemKind, ReadError, ReadOptions, TypedItem};
+use changelog_proc::{DiagnosticRecord, ItemKind, ReadError, ReadOptions, Source, TypedItem};
 use kdlith_engine::Definition;
+use lock_model::Compat;
 
+use crate::locks::{self, Listed, LockUse};
 use crate::walk;
 
 /// The changelog directory holding rewrite records.
@@ -171,6 +174,8 @@ pub struct Index {
     entries: Vec<Entry>,
     phases: Vec<Phase>,
     jobs: usize,
+    locks: Vec<LockUse>,
+    held: BTreeMap<PathBuf, String>,
 }
 
 impl Index {
@@ -201,6 +206,23 @@ impl Index {
             .filter(move |entry| entry.family == family)
     }
 
+    /// What each period lock the index met did, in path order of the
+    /// locks.
+    pub fn locks(&self) -> &[LockUse] {
+        &self.locks
+    }
+
+    /// The text a lock served for the document at `path`; `None` for a
+    /// document read from its file.
+    pub fn held(&self, path: &Path) -> Option<&str> {
+        self.held.get(path).map(String::as_str)
+    }
+
+    /// Whether any document was served from a lock.
+    pub fn served(&self) -> bool {
+        !self.held.is_empty()
+    }
+
     /// Every document's path, in path order.
     pub fn paths(&self) -> Vec<&Path> {
         self.entries
@@ -227,6 +249,7 @@ pub enum IndexError {
 /// Index the changelog at `dir` with `jobs` workers: every document of
 /// `families`, each read on its own under `options`. Rewrite records
 /// are read first, in a phase that ends before any other read begins.
+/// Every document is read from its file; no lock is consulted.
 pub fn index(
     dir: &Path,
     families: Families,
@@ -234,23 +257,62 @@ pub fn index(
     options: &ReadOptions,
     jobs: usize,
 ) -> Result<Index, IndexError> {
+    index_over(dir, families, definition, options, jobs, None)
+}
+
+/// [`index`], each dated period whose lock `identity` accepts and
+/// whose sources still match it read from the lock under each
+/// document's own path. Indexing never writes a lock.
+pub fn index_locked(
+    dir: &Path,
+    families: Families,
+    definition: &Definition,
+    options: &ReadOptions,
+    jobs: usize,
+    identity: Compat,
+) -> Result<Index, IndexError> {
+    index_over(dir, families, definition, options, jobs, Some(identity))
+}
+
+fn index_over(
+    dir: &Path,
+    families: Families,
+    definition: &Definition,
+    options: &ReadOptions,
+    jobs: usize,
+    identity: Option<Compat>,
+) -> Result<Index, IndexError> {
     let jobs = jobs.max(1);
     changelog_proc::reader(definition).map_err(IndexError::Reader)?;
-    let rewrites = dir.join(REWRITES);
-    let mut paths = Vec::new();
+    let mut listed = Listed::default();
     for entry in std::fs::read_dir(dir).map_err(IndexError::Walk)? {
         let entry = entry.map_err(IndexError::Walk)?;
         let path = entry.path();
         let kind = entry.file_type().map_err(IndexError::Walk)?;
         if kind.is_dir() {
-            if families == Families::WithoutRewrites && path == rewrites {
-                continue;
+            let name = entry.file_name();
+            let dated = ["changes", "releases", REWRITES]
+                .into_iter()
+                .find(|family| name == *family);
+            match (dated, identity) {
+                (Some(REWRITES), _) if families == Families::WithoutRewrites => {}
+                (Some(family), Some(identity)) => {
+                    locks::family(dir, &path, family, identity, &mut listed)
+                        .map_err(IndexError::Walk)?;
+                }
+                _ => listed
+                    .paths
+                    .extend(walk::documents(&path).map_err(IndexError::Walk)?),
             }
-            paths.extend(walk::documents(&path).map_err(IndexError::Walk)?);
         } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "kdl") {
-            paths.push(path);
+            listed.paths.push(path);
         }
     }
+    let Listed {
+        mut paths,
+        held,
+        uses,
+    } = listed;
     paths.sort();
     let mut entries: Vec<Entry> = paths.into_iter().map(|path| place(dir, path)).collect();
     let (first, rest): (Vec<usize>, Vec<usize>) =
@@ -265,7 +327,7 @@ pub fn index(
         if positions.is_empty() {
             continue;
         }
-        let workers = read_phase(&pool, definition, options, &mut entries, &positions)?;
+        let workers = read_phase(&pool, definition, options, &held, &mut entries, &positions)?;
         phases.push(Phase {
             name,
             entries: positions,
@@ -277,16 +339,19 @@ pub fn index(
         entries,
         phases,
         jobs,
+        locks: uses,
+        held,
     })
 }
 
 /// Read the documents at `positions` on every worker of `pool`; how
 /// many workers met before any read. Worker `w` of `n` reads every
-/// `n`th document from the `w`th, so scheduling never moves a read.
+/// `n`th document from the `w`th; a `held` one from its lock text.
 fn read_phase(
     pool: &rayon::ThreadPool,
     definition: &Definition,
     options: &ReadOptions,
+    held: &BTreeMap<PathBuf, String>,
     entries: &mut [Entry],
     positions: &[usize],
 ) -> Result<usize, IndexError> {
@@ -305,12 +370,18 @@ fn read_phase(
         let mut read = Vec::new();
         for (at, path) in paths.iter().enumerate().skip(worker).step_by(workers) {
             let mut items = Vec::new();
-            let failed = reader
-                .read_local(&[path.as_path()], &mut |item| items.push(item))
-                .map_err(|error| IndexError::Read {
-                    path: path.clone(),
-                    error,
-                })?;
+            let mut sink = |item| items.push(item);
+            let failed = match held.get(path) {
+                Some(text) => reader.read_sources_local(
+                    &[Source::new(path.display().to_string(), text.as_str())],
+                    &mut sink,
+                ),
+                None => reader.read_local(&[path.as_path()], &mut sink),
+            }
+            .map_err(|error| IndexError::Read {
+                path: path.clone(),
+                error,
+            })?;
             read.push((at, worker, failed, items));
         }
         Ok::<_, IndexError>(read)

@@ -11,5 +11,6 @@ workspace = true
 changelog-proc = { path = "../changelog-proc" }
 diagnostics = { path = "../diagnostics" }
 kdlith-engine = { workspace = true }
+lock-model = { path = "../lock-model" }
 rayon = { workspace = true }
 unicode-segmentation = { workspace = true }

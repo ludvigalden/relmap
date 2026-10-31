@@ -12,6 +12,7 @@ mod history;
 mod index;
 mod latest;
 mod links;
+mod locks;
 mod problem;
 mod reading;
 mod releases;
@@ -32,11 +33,12 @@ pub use coverage::{
 pub use declared::{ConfigProblem, Declared, declared};
 pub use exempt::{CLEAN_MERGE, Exemptions, clean_merge};
 pub use history::{Changed, Merge, changed, clean_merges};
-pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index};
+pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index, index_locked};
 pub use latest::{Fact, Target, Walk, scan, walk};
 pub use links::{MapNames, limits, links};
+pub use locks::{LockUse, Passed};
 pub use problem::Problem;
-pub use reading::{ReadingError, read};
+pub use reading::{ReadingError, read, read_index};
 pub use releases::{Release, Releases, releases};
 pub use remote::{RemoteTag, TagObject, remote_tags, tag_objects};
 pub use resolve::{
