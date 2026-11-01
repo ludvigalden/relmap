@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "query": "version",
+  "component": "tools/tern",
+  "line": "tern",
+  "channel": "stable",
+  "base": "0.3.0",
+  "base_from": "channel",
+  "presented": "0.3.0",
+  "state": {
+    "unknown": false,
+    "dirty": false,
+    "undeclared_evaluated": true,
+    "undeclared": []
+  }
+}

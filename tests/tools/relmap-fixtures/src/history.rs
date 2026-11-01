@@ -75,11 +75,13 @@ pub(crate) fn materialise_in(
     Ok(map)
 }
 
-/// The environment a command run inside a materialised history gets for
-/// git: no system or global configuration, and a scratch HOME.
+/// The environment a command run inside a materialised history gets:
+/// no system or global git configuration, and a scratch HOME and user
+/// cache, so no run reads or writes the developer's device state.
 pub(crate) fn fenced_env(case_dir: &Path) -> Vec<(&'static str, PathBuf)> {
     vec![
         ("HOME", case_dir.join("home")),
+        ("XDG_CACHE_HOME", case_dir.join("cache")),
         ("GIT_CONFIG_NOSYSTEM", PathBuf::from("1")),
         ("GIT_CONFIG_GLOBAL", PathBuf::from("/dev/null")),
         ("TZ", PathBuf::from("UTC")),

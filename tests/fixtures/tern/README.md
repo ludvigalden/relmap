@@ -133,6 +133,35 @@ A lock is a copy of its period's sources, never the only copy:
   `scenarios/no-release/expected/coverage.json` reports `initial import` as
   uncovered and fails.
 
+## Presented versions
+
+`relmap version <component>` prints the version a build presents: the
+line's latest release on the targeted channel (or the line's initial
+version before any release), plus at most one marker. `+unknown.<hash>`
+means a change that needs the component's release is in no release of
+its line; the hash covers those changes' content. A bare `+unknown`
+means a commit on the line since its last release is referenced by no
+change. `+dirty` means the build was forced on this device with
+`--force`, and wins over `+unknown`. On main:
+
+| Component | Presents | Why |
+|---|---|---|
+| `content/docs` | `1.5.0+unknown.3b8dd7a17211` | `tern-gen-theme-tokens` and `ledger-v2-migrate-command` need a site-docs release; none includes them (`expected/version-docs.json`) |
+| `services/api` | `2.7.0+unknown.6fdd3f1f5edd` | `api-contract-pagination` and `tern-gen-theme-tokens` are unreleased, and `…0029` is uncovered on line api |
+| `tools/tern` | `0.3.0` (`0.4.0-rc.2` on rc) | every change needing a tern release is in rc.2 or the preview, and nothing on the line is uncovered (`expected/version-tern.json`) |
+| `.` (go-sdk), `pkg/es/runtime`, `services/notify` | `0.9.0`, `1.2.0`, `1.0.0` | nothing unreleased reaches them as release-required, and their lines are covered |
+
+Changes that only rebuild a component, such as the tern-line changes
+reaching docs through tern-gen, do not make it unknown. A forced build
+stays `+dirty` until a newly declared change needs its release.
+`scenarios/unknown-undeclared/` adds `…0031 fix(notify): retry jitter`
+with no change record, so notify presents a bare `1.0.0+unknown`.
+Finding uncovered commits needs git: when git is not on PATH, or the
+tree is in no git repository (a build from a source archive), they are
+not looked for and every build is at least a bare `+unknown`; an
+unreleased change still supplies its hash. Any other git failure is an
+error.
+
 ## Rewrite modes
 
 There is one record per mode, and the mode constrains the record's shape:

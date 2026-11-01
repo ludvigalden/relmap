@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "query": "version",
+  "component": "content/docs",
+  "line": "site-docs",
+  "channel": "stable",
+  "base": "1.5.0",
+  "base_from": "channel",
+  "presented": "1.5.0+unknown.3b8dd7a17211",
+  "state": {
+    "unknown": true,
+    "dirty": false,
+    "undeclared_evaluated": true,
+    "undeclared": [],
+    "short_hash": "3b8dd7a17211"
+  }
+}

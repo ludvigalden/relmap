@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "query": "version",
+  "component": "services/notify",
+  "line": "notify",
+  "channel": "stable",
+  "base": "1.0.0",
+  "base_from": "channel",
+  "presented": "1.0.0+unknown",
+  "state": {
+    "unknown": true,
+    "dirty": false,
+    "undeclared_evaluated": true,
+    "undeclared": [
+      {
+        "commit": "c0ffee0000000000000000000000000000000031",
+        "subject": "fix(notify): retry jitter"
+      }
+    ]
+  }
+}

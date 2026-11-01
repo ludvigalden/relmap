@@ -290,6 +290,9 @@ fn run_case(
             };
             let mut command = Command::new(&program);
             command.args(args).current_dir(&dir);
+            // git never looks above the case for a repository, so a case
+            // without one runs outside git wherever the scratch root lies.
+            command.env("GIT_CEILING_DIRECTORIES", root.case_dir(index));
             if history.is_some() {
                 command.envs(history::fenced_env(&root.case_dir(index)));
             }
