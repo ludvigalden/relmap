@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::affected::{self, Args};
+use crate::affected;
 use crate::vet::{self, Declared, Mapped};
 use crate::{Exit, Indexing};
 
@@ -34,7 +34,7 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: 
         eprintln!("relmap: {component} is not a component of the map");
         return Exit::Usage;
     }
-    let reaching = match reaching(&mapped, &declared, component, indexing) {
+    let reaching = match affected::reaching(&mapped, &declared, component) {
         Ok(reaching) => reaching,
         Err(message) => {
             eprintln!("relmap: {message}");
@@ -65,35 +65,6 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: 
     Exit::Clean
 }
 
-/// Every declared change whose walk reaches `component`, by id.
-fn reaching(
-    mapped: &Mapped,
-    declared: &Declared,
-    component: &str,
-    indexing: &Indexing,
-) -> Result<Vec<String>, String> {
-    let mut found = Vec::new();
-    for (id, change) in &declared.changes {
-        let args = Args {
-            root: None,
-            change: Some(id.clone()),
-            paths: Vec::new(),
-            impact: None,
-            category: None,
-            indexing,
-        };
-        let judged = affected::judge(declared, Some(change), &args)
-            .map_err(|message| format!("change {id}: {message}"))?;
-        let request = affected::request(mapped, declared, &judged)
-            .map_err(|message| format!("change {id}: {message}"))?;
-        let walk = map_model::affected(&mapped.model, &mapped.graph, &request);
-        if walk.units.iter().any(|unit| unit.unit == component) {
-            found.push(id.clone());
-        }
-    }
-    Ok(found)
-}
-
 /// The buildprint's input as one JSON value: each reaching change's
 /// content without its commit references (a corrected history moves
 /// refs, never what was declared), every edge of the component's
@@ -102,13 +73,7 @@ fn canonical(mapped: &Mapped, declared: &Declared, component: &str, reaching: &[
     let changes: Vec<Value> = reaching
         .iter()
         .filter_map(|id| declared.changes.get(id))
-        .map(|change| {
-            let mut value = serde_json::to_value(change).unwrap_or(Value::Null);
-            if let Value::Object(fields) = &mut value {
-                fields.remove("commits");
-            }
-            value
-        })
+        .map(affected::content)
         .collect();
     let closure: Vec<Value> = mapped
         .graph

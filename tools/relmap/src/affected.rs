@@ -184,6 +184,90 @@ pub(crate) fn request(
     })
 }
 
+/// The walk of the declared change `id`, as `relmap affected <id>`
+/// reports it.
+pub(crate) fn walk(
+    mapped: &Mapped,
+    declared: &Declared,
+    id: &str,
+    change: &Change,
+) -> Result<Affected, String> {
+    let args = Args {
+        root: None,
+        change: Some(id.to_owned()),
+        paths: Vec::new(),
+        impact: None,
+        category: None,
+        indexing: &Indexing {
+            jobs: 1,
+            trace: false,
+        },
+    };
+    let judged = judge(declared, Some(change), &args)
+        .map_err(|message| format!("change {id}: {message}"))?;
+    let request =
+        request(mapped, declared, &judged).map_err(|message| format!("change {id}: {message}"))?;
+    Ok(map_model::affected(&mapped.model, &mapped.graph, &request))
+}
+
+/// Every declared change whose walk names `component`, whatever its
+/// outcome there, by id.
+pub(crate) fn reaching(
+    mapped: &Mapped,
+    declared: &Declared,
+    component: &str,
+) -> Result<Vec<String>, String> {
+    reaching_where(mapped, declared, component, |_| true)
+}
+
+/// Every declared change whose walk names `component` with an outcome
+/// `keep` accepts, by id.
+pub(crate) fn reaching_where(
+    mapped: &Mapped,
+    declared: &Declared,
+    component: &str,
+    keep: impl Fn(Outcome) -> bool,
+) -> Result<Vec<String>, String> {
+    Ok(outcomes(mapped, declared, component)?
+        .into_iter()
+        .filter(|(_, outcomes)| outcomes.iter().any(|outcome| keep(*outcome)))
+        .map(|(id, _)| id)
+        .collect())
+}
+
+/// Every declared change whose walk names `component`, by id, with the
+/// outcomes it has there.
+pub(crate) fn outcomes(
+    mapped: &Mapped,
+    declared: &Declared,
+    component: &str,
+) -> Result<Vec<(String, Vec<Outcome>)>, String> {
+    let mut found = Vec::new();
+    for (id, change) in &declared.changes {
+        let walked = walk(mapped, declared, id, change)?;
+        let here: Vec<Outcome> = walked
+            .units
+            .iter()
+            .filter(|unit| unit.unit == component)
+            .map(|unit| unit.outcome)
+            .collect();
+        if !here.is_empty() {
+            found.push((id.clone(), here));
+        }
+    }
+    Ok(found)
+}
+
+/// A change's declared content without its commit references: a
+/// corrected history moves refs, never what was declared.
+pub(crate) fn content(change: &Change) -> Value {
+    let mut value = serde_json::to_value(change).unwrap_or(Value::Null);
+    if let Value::Object(fields) = &mut value {
+        fields.remove("commits");
+    }
+    value
+}
+
 fn render(
     mapped: &Mapped,
     declared: &Declared,

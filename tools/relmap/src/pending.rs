@@ -102,25 +102,6 @@ fn reaches(mapped: &Mapped, declared: &Declared, slug: &str, line: &str) -> bool
     let Some(change) = declared.changes.get(slug) else {
         return false;
     };
-    let args = affected::Args {
-        root: None,
-        change: Some(slug.to_owned()),
-        paths: Vec::new(),
-        impact: None,
-        category: None,
-        indexing: &Indexing {
-            jobs: 1,
-            trace: false,
-        },
-    };
-    let judged = match affected::judge(declared, Some(change), &args) {
-        Ok(judged) => judged,
-        Err(_) => return false,
-    };
-    let request = match affected::request(mapped, declared, &judged) {
-        Ok(request) => request,
-        Err(_) => return false,
-    };
-    let affected = map_model::affected(&mapped.model, &mapped.graph, &request);
-    affected.lines.iter().any(|verdict| verdict.line == line)
+    affected::walk(mapped, declared, slug, change)
+        .is_ok_and(|walked| walked.lines.iter().any(|verdict| verdict.line == line))
 }
