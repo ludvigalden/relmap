@@ -11,6 +11,7 @@ mod coverage;
 mod decide;
 mod explain;
 mod fingerprint;
+mod force;
 mod hook;
 mod identity;
 mod latest;
@@ -23,6 +24,7 @@ mod pending;
 mod reach;
 mod refs;
 mod suggest;
+mod version;
 mod vet;
 
 use std::path::PathBuf;
@@ -123,6 +125,11 @@ enum Command {
     /// latest release of that line; the changelog's version is the one
     /// every output states
     Versions(VersionsArgs),
+    /// Show the version a build of one component presents: its line's
+    /// newest release on the channel, unknown while a change it needs is
+    /// unreleased or a commit on its line undeclared (or git is absent),
+    /// dirty while forced on this device
+    Version(VersionArgs),
     /// Show every commit since each line's last sealed release that no
     /// declared change accounts for, and fail when one is uncovered
     /// under the error policy; reads git
@@ -453,6 +460,28 @@ struct VersionsArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct VersionArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The channel the build targets (default: the line's only channel,
+    /// else stable when the line releases on it)
+    #[arg(long, value_name = "CHANNEL")]
+    channel: Option<String>,
+    /// Write one JSON document instead of the version
+    #[arg(long)]
+    json: bool,
+    /// Present this device's builds of the component as dirty until a
+    /// newly declared change needs its release
+    #[arg(long)]
+    force: bool,
+    /// The component, by path
+    #[arg(value_name = "COMPONENT")]
+    component: String,
+}
+
+#[derive(Debug, clap::Args)]
 struct CoverageArgs {
     /// The repository root holding map/ and changelog/ (default: the
     /// current directory)
@@ -594,6 +623,14 @@ pub fn run(cli: Cli) -> Exit {
         }),
         Command::Versions(args) => authority::run(authority::Args {
             root: args.root,
+            indexing: &indexing,
+        }),
+        Command::Version(args) => version::run(version::Args {
+            root: args.root,
+            component: args.component,
+            channel: args.channel,
+            json: args.json,
+            force: args.force,
             indexing: &indexing,
         }),
         Command::Coverage(args) => coverage::run(coverage::Args {

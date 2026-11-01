@@ -172,6 +172,38 @@ pub(crate) fn assess(
     mapped: &Mapped,
     watermark: Option<&str>,
 ) -> Result<(Report, HistoryRead), Exit> {
+    assess_unread(root, index, rewrites, settled, mapped, watermark).map_err(|stop| match stop {
+        Stop::Exit(exit) => exit,
+        Stop::Git(error) => {
+            git_error(&error);
+            Exit::Findings
+        }
+    })
+}
+
+/// Why an assessment stopped: a finding already written to stderr, or
+/// a git failure left to the caller to report.
+pub(crate) enum Stop {
+    Exit(Exit),
+    Git(GitError),
+}
+
+impl From<Exit> for Stop {
+    fn from(exit: Exit) -> Self {
+        Self::Exit(exit)
+    }
+}
+
+/// As [`assess`], but a git failure is returned unreported, so a caller
+/// that can do without the history decides what it means.
+pub(crate) fn assess_unread(
+    root: &Path,
+    index: &changelog_model::Index,
+    rewrites: &changelog_model::Rewrites,
+    settled: &changelog_model::Settled,
+    mapped: &Mapped,
+    watermark: Option<&str>,
+) -> Result<(Report, HistoryRead), Stop> {
     let mut lines: Vec<String> = mapped
         .model
         .lines()
@@ -182,22 +214,17 @@ pub(crate) fn assess(
     let (exemptions, problems) = Exemptions::new(settled, &config_path, Some(&lines));
     vet::render_problems(root, &problems);
     if !problems.is_empty() {
-        return Err(Exit::Findings);
+        return Err(Exit::Findings.into());
     }
     let facts = match release_facts(root) {
         Ok(facts) => facts,
         Err(message) => {
             eprintln!("relmap: {message}");
-            return Err(Exit::Findings);
+            return Err(Exit::Findings.into());
         }
     };
-    let read = match read_history(root, index, rewrites, settled, &facts, &lines, watermark) {
-        Ok(read) => read,
-        Err(error) => {
-            git_error(&error);
-            return Err(Exit::Findings);
-        }
-    };
+    let read = read_history(root, index, rewrites, settled, &facts, &lines, watermark)
+        .map_err(Stop::Git)?;
     if let Some(since) = &read.since_unknown {
         eprintln!(
             "{}",
@@ -211,7 +238,7 @@ pub(crate) fn assess(
                 None,
             )
         );
-        return Err(Exit::Findings);
+        return Err(Exit::Findings.into());
     }
     let exemptions = exemptions.with_clean_merges(read.clean.clone());
     let lines_of = |commit: &Commit| -> Vec<String> {
