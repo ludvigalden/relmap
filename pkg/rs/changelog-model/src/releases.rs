@@ -8,6 +8,7 @@ use std::path::{Component, Path, PathBuf};
 use changelog_proc::ItemKind;
 
 use crate::config::Settled;
+use crate::facts::ChangeFacts;
 use crate::index::{Family, Identity, Index};
 use crate::problem::Problem;
 use crate::version::Version;
@@ -23,6 +24,9 @@ pub struct Release {
     date: String,
     sealed: Option<String>,
     includes: Vec<String>,
+    deferred: Vec<String>,
+    base: Option<String>,
+    promotes: Option<String>,
     path: PathBuf,
 }
 
@@ -58,6 +62,21 @@ impl Release {
     /// The changes the record includes, by slug.
     pub fn includes(&self) -> &[String] {
         &self.includes
+    }
+
+    /// The changes the record defers, by slug.
+    pub fn deferred(&self) -> &[String] {
+        &self.deferred
+    }
+
+    /// The version of the line's record this one is built on.
+    pub fn base(&self) -> Option<&str> {
+        self.base.as_deref()
+    }
+
+    /// The version of the line's prerelease this one promotes.
+    pub fn promotes(&self) -> Option<&str> {
+        self.promotes.as_deref()
     }
 
     pub fn path(&self) -> &Path {
@@ -109,19 +128,14 @@ impl Releases {
 /// record dated before a change it includes, and a record not greater
 /// than one dated earlier in its line and channel.
 pub fn releases(index: &Index) -> (Releases, Vec<Problem>) {
+    releases_with(index, &ChangeFacts::of(index))
+}
+
+/// [`releases`], the change records' dates taken from `changes`, so the
+/// change documents need not be in `index`.
+pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Problem>) {
     let mut problems = Vec::new();
     let under = index.dir().join("releases");
-    // A slug filed under two dates has no single date; the schema
-    // rejects the duplicate, so the date check leaves it alone.
-    let mut changes: BTreeMap<&str, Option<&str>> = BTreeMap::new();
-    for entry in index.family(Family::Changes) {
-        if let (Some(Identity::Slug(slug)), Some(date)) = (entry.identity(), entry.date()) {
-            changes
-                .entry(slug)
-                .and_modify(|dated| *dated = None)
-                .or_insert(Some(date));
-        }
-    }
     let mut lines: BTreeMap<String, Vec<Release>> = BTreeMap::new();
     for entry in index.family(Family::Releases) {
         if entry
@@ -155,6 +169,14 @@ pub fn releases(index: &Index) -> (Releases, Vec<Problem>) {
                     .iter()
                     .map(|change| change.written().to_owned())
                     .collect(),
+                deferred: record
+                    .deferrals
+                    .iter()
+                    .flat_map(|deferral| &deferral.changes)
+                    .map(|change| change.written().to_owned())
+                    .collect(),
+                base: record.base.as_ref().map(|v| v.as_str().to_owned()),
+                promotes: record.promotes.as_ref().map(|v| v.as_str().to_owned()),
                 path: entry.path().to_path_buf(),
             };
             if let Some(Identity::Release { line, version }) = entry.identity()
@@ -170,7 +192,9 @@ pub fn releases(index: &Index) -> (Releases, Vec<Problem>) {
                 ));
             }
             for slug in &release.includes {
-                if let Some(&Some(changed)) = changes.get(slug.as_str())
+                // A slug filed under two dates has no single date; the
+                // schema rejects the duplicate, so this check leaves it.
+                if let Some(changed) = changes.date(slug)
                     && changed > date
                 {
                     problems.push(Problem::new(release.path.clone(), &diagnostics::RELEASE_PREDATES_CHANGE, format!(

@@ -10,10 +10,13 @@ use serde_json::Value;
 /// Where version files live, from the repository root.
 pub const PINS_DIR: &str = ".config/generated/releases";
 
-/// What a version file pins: each change with its explanation path,
-/// the artifacts, the bump and the reason.
+/// What a version file pins: the member's map path and line, each
+/// change with its explanation path, the artifacts, the bump and the
+/// reason.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pin {
+    pub path: String,
+    pub line: String,
     pub changes: Vec<(String, Vec<String>)>,
     pub artifacts: Vec<String>,
     pub bump: String,
@@ -69,6 +72,13 @@ impl Pins {
     pub fn get(&self, component: &str, version: &str) -> Option<&Pin> {
         self.pins.get(&(component.to_owned(), version.to_owned()))
     }
+
+    /// Every pin with its component key and version, in key order.
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str, &Pin)> {
+        self.pins
+            .iter()
+            .map(|((key, version), pin)| (key.as_str(), version.as_str(), pin))
+    }
 }
 
 fn parse(text: &str) -> Result<Pin, String> {
@@ -104,6 +114,8 @@ fn parse(text: &str) -> Result<Pin, String> {
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(Pin {
+        path: text_of("path")?,
+        line: text_of("line")?,
         changes,
         artifacts: strings(&value["artifacts"], "artifacts")?,
         bump: text_of("bump")?,

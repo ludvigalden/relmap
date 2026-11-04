@@ -39,6 +39,13 @@ pub(crate) enum Expect {
         file: String,
         pointer: String,
     },
+    /// The run wrote `file` in the composed tree, and it equals
+    /// `oracle` of the committed fixture, read before composition: a
+    /// `.json` oracle compares as `json` does, any other byte for byte.
+    Written {
+        file: String,
+        oracle: String,
+    },
 }
 
 /// What a case's remote holds.
@@ -293,6 +300,20 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 current.expects.push(Expect::JsonAt {
                     file: safe_relative(line, file)?,
                     pointer,
+                });
+            }
+            "written" => {
+                let value = need("a written file and an oracle")?;
+                let mut words = value.split_whitespace();
+                let (Some(file), Some(oracle), None) = (words.next(), words.next(), words.next())
+                else {
+                    return Err(format!(
+                        "line {line}: `written` needs a written file and an oracle"
+                    ));
+                };
+                current.expects.push(Expect::Written {
+                    file: safe_relative(line, file)?,
+                    oracle: safe_relative(line, oracle)?,
                 });
             }
             other => return Err(format!("line {line}: unknown field {other}")),

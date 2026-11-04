@@ -1,0 +1,39 @@
+// Changelog configuration for tern, as the metadata-window scenario
+// changes it: a maintenance channel and a two-release metadata window.
+// The core layer supplies the categories, the length limits
+// (49/249/72 graphemes), the stable channel, and the changelog/chore/docs
+// subject exemptions; this document adds the channels tern releases on,
+// one more category, its lock policy, and its own metadata window.
+changelog {
+    import "$relmap/profiles/core/changelog.kdl"
+
+    // The metadata export lists the last two stable releases of each line.
+    metadata {
+        window 2
+    }
+
+    // Display order follows declaration order across layers; this
+    // category lands after the core ones.
+    category dependencies label="Dependencies" bump=patch
+
+    // Channels beyond the core stable channel (lines name the ones they use).
+    channel rc prerelease="rc" branch="main"
+    channel beta prerelease="beta" branch="beta"
+    // Hotfixes of older minors; they take no slot in the metadata window.
+    channel maintenance branch="maintenance/*" maintenance=#true
+    // Ephemeral preview records are kept for audit and left out of exports.
+    channel preview prerelease="pre.{branch-slug}" branch="feature/*" ephemeral=#true
+
+    // Built-in subject exemptions stay as they are; add one for the
+    // forge's revert commits, which are always paired with a change for
+    // the commit they revert.
+    exempt revert subject="Revert \""
+
+    // Lock closed months. Locks are rkyv archives that are re-created
+    // whenever they are stale or unreadable, so they carry no format or
+    // sources option: sources always stay as ordinary files.
+    locks granularity=month
+
+    // A changelog commit must not stage the code it describes.
+    same-commit-code error
+}

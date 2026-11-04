@@ -8,6 +8,7 @@ mod consistency;
 mod coverage;
 mod declared;
 mod exempt;
+mod facts;
 mod history;
 mod index;
 mod latest;
@@ -32,6 +33,7 @@ pub use coverage::{
 };
 pub use declared::{ConfigProblem, Declared, declared};
 pub use exempt::{CLEAN_MERGE, Exemptions, clean_merge};
+pub use facts::ChangeFacts;
 pub use history::{Changed, Merge, changed, clean_merges};
 pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index, index_locked};
 pub use latest::{Fact, Target, Walk, scan, walk};
@@ -39,13 +41,15 @@ pub use links::{MapNames, limits, links};
 pub use locks::{LockUse, Passed};
 pub use problem::Problem;
 pub use reading::{ReadingError, read, read_index};
-pub use releases::{Release, Releases, releases};
+pub use releases::{Release, Releases, releases, releases_with};
 pub use remote::{RemoteTag, TagObject, remote_tags, tag_objects};
 pub use resolve::{
     GitError, Owner, Probe, Ref, Resolution, Unresolved, Via, Walked, adders, resolve,
     resolve_walking,
 };
-pub use rewrites::{Fallback, MAX_CHAIN, Replaced, Replacement, Rewrites, rewrites, unused};
+pub use rewrites::{
+    Fallback, MAX_CHAIN, Replaced, Replacement, Rewrites, rewrites, rewrites_with, unused,
+};
 pub use version::{Bump, Version, next_on};
 pub use walk::documents;
 pub use worktree::{Staged, commit_named, committer_dates, hooks_dir, repository, stage, staged};

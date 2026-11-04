@@ -9,8 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use changelog_model::{
-    ConfigProblem, Families, Index, IndexError, MapNames, Problem, ReadingError, Releases,
-    Rewrites, Settled,
+    ChangeFacts, ConfigProblem, Families, Index, IndexError, MapNames, Problem, ReadingError,
+    Releases, Rewrites, Settled,
 };
 use kdlith_diagnostic::{DiagnosticRecord, ExitStatus};
 use kdlith_engine::{
@@ -171,6 +171,46 @@ pub(crate) fn rewritten(
         return Err(Exit::Findings);
     }
     Ok((root, index, rewrites))
+}
+
+/// The changelog index of the repository at `root` with every family
+/// read but the change records, rewrite records first, and its rewrite
+/// index; the change records are left to the caller. Each document is
+/// read on its own, so the references between documents are not
+/// checked; every finding of a document, of the release records, and of
+/// the rewrite records is written to stderr, and the exit to end with
+/// when one is an error.
+pub(crate) fn without_changes(
+    root: Option<PathBuf>,
+    changes: &ChangeFacts,
+    indexing: &Indexing,
+) -> Result<(PathBuf, Index, Releases, Rewrites), Exit> {
+    let set = DocumentSet::open(Family::Changelog, root, &[])?;
+    let definition = set.report_loaded(changelog_schema())?;
+    let index = set.index(&definition, Families::WithoutChanges, indexing)?;
+    let mut failed = false;
+    for entry in index.entries() {
+        for record in entry.diagnostics() {
+            let rendered = relative_to(&set.root, record.clone()).render();
+            if set.shown.borrow_mut().insert(rendered.clone()) {
+                eprintln!("{rendered}");
+            }
+        }
+        failed |= entry.failed();
+    }
+    let (releases, mut found) = changelog_model::releases_with(&index, changes);
+    let (rewrites, problems) = changelog_model::rewrites_with(&index, changes);
+    found.extend(problems);
+    found.sort();
+    render_problems(&set.root, &found);
+    if failed
+        || found
+            .iter()
+            .any(|problem| problem.code().level() == Level::Error)
+    {
+        return Err(Exit::Findings);
+    }
+    Ok((set.root, index, releases, rewrites))
 }
 
 /// The changelog configuration of the repository at `root`, its layers

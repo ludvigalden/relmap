@@ -15,6 +15,7 @@ clap = { workspace = true }
 diagnostics = { path = "../../pkg/rs/diagnostics" }
 kdlith-diagnostic = { workspace = true }
 kdlith-engine = { workspace = true }
+kdlith-parse = { workspace = true }
 lock-model = { path = "../../pkg/rs/lock-model" }
 map-model = { path = "../../pkg/rs/map-model" }
 map-proc = { path = "../../pkg/rs/map-proc" }

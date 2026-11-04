@@ -1,0 +1,7 @@
+// 0.4.0 promotes the second candidate unchanged.
+release tern version="0.4.0" channel=stable {
+    summary "Half-even rounding, npm installs, CSV fix"
+    paragraph "Promotes 0.4.0-rc.2: half-even ledger rounding, the internal ledger cache, npm installs through per-platform carriers, and quoted CSV fields."
+    promotes "0.4.0-rc.2"
+    sealed at="c0ffee0000000000000000000000000000000031"
+}

@@ -1,0 +1,8 @@
+// A fix backported to the 0.3 series on a maintenance branch.
+change tern-closed-pipe {
+    summary "Exit cleanly on a closed pipe"
+    category fixed
+    impact public
+    touches "tools/tern/src/main.rs"
+    commit "c0ffee0000000000000000000000000000000033"
+}

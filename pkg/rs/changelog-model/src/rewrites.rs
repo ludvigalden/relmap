@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 use changelog_proc::ItemKind;
 
+use crate::facts::ChangeFacts;
 use crate::index::{Family, Index};
 use crate::problem::Problem;
+use crate::resolve::Via;
 
 /// How many replacements one ref may pass through before the chain is
 /// rejected: a commit rebased more often than this is not plausible.
@@ -55,6 +57,7 @@ impl Replacement {
 pub struct Fallback {
     to: String,
     scope: Vec<String>,
+    replaced: Vec<String>,
     record: String,
     path: PathBuf,
 }
@@ -67,6 +70,11 @@ impl Fallback {
     /// The change slugs and slug patterns the fallback covers.
     pub fn scope(&self) -> &[String] {
         &self.scope
+    }
+
+    /// The commits the record lists as replaced by `to`.
+    pub fn replaced(&self) -> &[String] {
+        &self.replaced
     }
 
     /// The slug of the record holding the fallback.
@@ -149,6 +157,33 @@ impl Rewrites {
         (at, records)
     }
 
+    /// The commit `raw` stands for by the rewrite records alone, without
+    /// asking a repository: followed through the replace pairs; or, when
+    /// no pair names it, re-pointed by a fallback covering `change` that
+    /// lists it as replaced. Any other ref stands for itself as written.
+    /// A release ref, `change` of `None`, never takes a fallback.
+    pub fn declared(&self, change: Option<&str>, raw: &str) -> (String, Via) {
+        let (followed, records) = self.follow(raw);
+        let replaced: Vec<String> = records.iter().map(|&slug| slug.to_owned()).collect();
+        if !replaced.is_empty() {
+            return (followed.to_owned(), Via::Replace(replaced));
+        }
+        let listed = change.and_then(|slug| {
+            self.fallbacks_for(slug)
+                .find(|fallback| fallback.replaced.iter().any(|hash| hash == raw))
+        });
+        match listed {
+            Some(fallback) => (
+                self.follow(&fallback.to).0.to_owned(),
+                Via::Fallback {
+                    replaced,
+                    record: fallback.record.clone(),
+                },
+            ),
+            None => (raw.to_owned(), Via::Direct),
+        }
+    }
+
     /// The fallbacks covering the change `slug`, in path order.
     pub fn fallbacks_for<'a>(&'a self, slug: &'a str) -> impl Iterator<Item = &'a Fallback> {
         self.fallbacks
@@ -178,6 +213,12 @@ impl Rewrites {
 /// with different targets whose scopes cover one declared change, and a
 /// replace chain that loops or exceeds [`MAX_CHAIN`].
 pub fn rewrites(index: &Index) -> (Rewrites, Vec<Problem>) {
+    rewrites_with(index, &ChangeFacts::of(index))
+}
+
+/// [`rewrites`], the change records' slugs and refs taken from
+/// `changes`, so the change documents need not be in `index`.
+pub fn rewrites_with(index: &Index, changes: &ChangeFacts) -> (Rewrites, Vec<Problem>) {
     let mut problems = Vec::new();
     let mut rewrites = Rewrites::default();
     for entry in index.family(Family::Rewrites) {
@@ -229,6 +270,11 @@ pub fn rewrites(index: &Index) -> (Rewrites, Vec<Problem>) {
                 rewrites.fallbacks.push(Fallback {
                     to: fallback.to.as_str().to_owned(),
                     scope: fallback.changes.clone(),
+                    replaced: fallback
+                        .replaced
+                        .iter()
+                        .map(|commit| commit.hash.as_str().to_owned())
+                        .collect(),
                     record: slug.to_owned(),
                     path: entry.path().to_path_buf(),
                 });
@@ -237,18 +283,22 @@ pub fn rewrites(index: &Index) -> (Rewrites, Vec<Problem>) {
     }
     rewrites.replaced.sort();
     rewrites.replaced.dedup();
-    problems.extend(overlapping(index, &rewrites));
+    problems.extend(overlapping(changes, &rewrites));
     problems.extend(chains(&rewrites));
-    problems.extend(unused(index, &rewrites).into_iter().map(|pair| {
-        Problem::new(
-            pair.path.to_path_buf(),
-            &diagnostics::UNUSED_REPLACEMENT,
-            format!(
-                "rewrite {} replaces {}, which no change or release ref names",
-                pair.record, pair.from
-            ),
-        )
-    }));
+    problems.extend(
+        unused_with(index, changes, &rewrites)
+            .into_iter()
+            .map(|pair| {
+                Problem::new(
+                    pair.path.to_path_buf(),
+                    &diagnostics::UNUSED_REPLACEMENT,
+                    format!(
+                        "rewrite {} replaces {}, which no change or release ref names",
+                        pair.record, pair.from
+                    ),
+                )
+            }),
+    );
     problems.sort();
     (rewrites, problems)
 }
@@ -257,22 +307,24 @@ pub fn rewrites(index: &Index) -> (Rewrites, Vec<Problem>) {
 /// directly or through a chain another named ref passes. The pair
 /// stays: another branch may still hold items that reference it.
 pub fn unused<'a>(index: &Index, rewrites: &'a Rewrites) -> Vec<&'a Replacement> {
-    let named: BTreeSet<&str> = index
-        .entries()
-        .iter()
-        .filter(|entry| matches!(entry.family(), Family::Changes | Family::Releases))
-        .flat_map(|entry| entry.values())
-        .flat_map(|value| match value {
-            ItemKind::Change(change) => change.commits.iter().map(|hash| hash.as_str()).collect(),
-            ItemKind::Release(release) => release
-                .sealed
-                .as_ref()
-                .map(|seal| seal.at.as_str())
-                .into_iter()
-                .collect(),
-            _ => Vec::new(),
-        })
-        .collect();
+    unused_with(index, &ChangeFacts::of(index), rewrites)
+}
+
+fn unused_with<'a>(
+    index: &Index,
+    changes: &ChangeFacts,
+    rewrites: &'a Rewrites,
+) -> Vec<&'a Replacement> {
+    let mut named: BTreeSet<&str> = changes.refs().iter().map(String::as_str).collect();
+    named.extend(
+        index
+            .family(Family::Releases)
+            .flat_map(|entry| entry.values())
+            .filter_map(|value| match value {
+                ItemKind::Release(release) => release.sealed.as_ref().map(|seal| seal.at.as_str()),
+                _ => None,
+            }),
+    );
     let mut reported: BTreeSet<&str> = BTreeSet::new();
     for raw in &named {
         let mut at = *raw;
@@ -291,15 +343,8 @@ pub fn unused<'a>(index: &Index, rewrites: &'a Rewrites) -> Vec<&'a Replacement>
 }
 
 /// Two fallbacks with different targets that cover one declared change.
-fn overlapping(index: &Index, rewrites: &Rewrites) -> Vec<Problem> {
-    let slugs: BTreeSet<&str> = index
-        .family(Family::Changes)
-        .flat_map(|entry| entry.values())
-        .filter_map(|value| match value {
-            ItemKind::Change(change) => Some(change.slug.as_str()),
-            _ => None,
-        })
-        .collect();
+fn overlapping(changes: &ChangeFacts, rewrites: &Rewrites) -> Vec<Problem> {
+    let slugs = changes.slugs();
     let mut problems = Vec::new();
     for (at, first) in rewrites.fallbacks.iter().enumerate() {
         for second in &rewrites.fallbacks[at + 1..] {

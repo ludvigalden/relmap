@@ -413,6 +413,11 @@ fn check_run(
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }
+            Expect::Written { file, oracle } => {
+                if let Err(message) = written(&dir.join(file), &fixture.join(oracle)) {
+                    problems.push(format!("{file} differs from {oracle}: {message}"));
+                }
+            }
         }
     }
     if !problems.is_empty() {
@@ -420,6 +425,37 @@ fn check_run(
         problems.push(format!("stderr was: {}", stderr.trim_end()));
     }
     problems
+}
+
+/// `Ok` when the file a run wrote holds what `oracle` holds: the same
+/// JSON document for a `.json` oracle, so the oracle can be formatted
+/// for reading, and the same bytes for any other.
+fn written(file: &Path, oracle: &Path) -> Result<(), String> {
+    let got =
+        std::fs::read(file).map_err(|error| format!("the run wrote no readable file: {error}"))?;
+    if oracle
+        .extension()
+        .is_some_and(|extension| extension == "json")
+    {
+        let got = String::from_utf8(got).map_err(|_| "the written file is not UTF-8".to_owned())?;
+        return json::matches(&got, oracle);
+    }
+    let want = std::fs::read(oracle)
+        .map_err(|error| format!("cannot read {}: {error}", oracle.display()))?;
+    match got.iter().zip(&want).position(|(got, want)| got != want) {
+        None if got.len() == want.len() => Ok(()),
+        None => Err(format!(
+            "{} bytes written, {} expected",
+            got.len(),
+            want.len()
+        )),
+        Some(offset) => {
+            let line = got[..offset].iter().filter(|byte| **byte == b'\n').count() + 1;
+            Err(format!(
+                "first differing byte at offset {offset} (line {line})"
+            ))
+        }
+    }
 }
 
 /// The codes of the `error[CODE]` lines in `stderr`, sorted; warnings

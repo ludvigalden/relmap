@@ -28,6 +28,7 @@ implement; they define the behaviour those queries must reproduce.
 | `expected/*` | Hand-derived outputs of relmap queries at HEAD. |
 | `scenarios/feature-ledger-v2/` | The feature-branch tip before the squash, with its original hashes. |
 | `scenarios/no-release/` | HEAD at `…0003`, before any release was sealed, with the expected whole-history coverage. |
+| `scenarios/metadata-window/` | tern 0.4.0 and 0.5.0 released, a maintenance release 0.3.1 dated after them, and a two-release metadata window, with the expected metadata export. |
 | everything else | Minimal synthetic manifests and source stubs. They exist so that every `touches` path and every required input matches a file. |
 
 ## Commit hashes
@@ -161,6 +162,41 @@ tree is in no git repository (a build from a source archive), they are
 not looked for and every build is at least a bare `+unknown`; an
 unreleased change still supplies its hash. Any other git failure is an
 error.
+
+## Exports
+
+`relmap export --out DIR --target T` writes changelog data for pipelines
+and embedding tools, one file per target, and never runs git:
+
+| Target | File | Holds |
+|---|---|---|
+| `ndjson` | `changelog.ndjson` | A header line, then each kept release followed by the changes attached to it |
+| `index` | `changelog.index.json`, with the NDJSON | The byte range of every NDJSON line, lookups by commit, version, date and component, and the NDJSON's size, line count and BLAKE3 hash |
+| `metadata` | `changelog.metadata.json` | For each line, its current release and a window of its last stable releases, each with its summary and connected commits |
+
+The NDJSON keeps every stable release and each line's current release,
+the newest record on a channel that is not ephemeral. On main tern's
+current release is `0.4.0-rc.2`; it carries every change since 0.3.0,
+while `0.4.0-rc.1`, the ephemeral preview and es-runtime's beta are left
+out (`expected/export-default.ndjson`, and its index
+`expected/export-default.index.json`). `--component services/api` keeps
+only the records that reach the API (`expected/export-api.ndjson`).
+Commit refs are resolved through the rewrite records alone, so
+`ledger-internal-cache` lists `…0018`, not the amended `…0017`.
+
+The metadata window is the last five stable releases of each line on
+main (`expected/export-metadata.json`). `scenarios/metadata-window/`
+sets `metadata { window 2 }`, releases 0.4.0 (promoting rc.2) and 0.5.0
+(the ledger-v2 changes) on 2026-10-22, and backports a closed-pipe fix
+to a `maintenance/0.3` branch as 0.3.1 on a channel marked
+`maintenance=#true`. tern's window is then 0.5.0 and 0.4.0: 0.3.0 falls
+out, prereleases take no slot, and 0.3.1 takes none although, as the
+newest record of the line, it is the current release
+(`scenarios/metadata-window/expected/export-metadata.json`). 0.5.0's one
+connected commit is the squash commit `…0023` the ledger-v2 refs are
+re-pointed to. A metadata-only export reads change records only for
+their commit refs. The scenario's history adds `…0031`–`…0036`, with the
+maintenance branch merged back into main.
 
 ## Rewrite modes
 

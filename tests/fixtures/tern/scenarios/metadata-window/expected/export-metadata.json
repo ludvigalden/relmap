@@ -1,0 +1,146 @@
+{
+  "lines": [
+    {
+      "current": {
+        "channel": "stable",
+        "date": "2026-10-05",
+        "stable": true,
+        "version": "2.7.0"
+      },
+      "line": "api",
+      "versions": [
+        {
+          "commits": {
+            "count": 1,
+            "latest": "c0ffee0000000000000000000000000000000004"
+          },
+          "date": "2026-10-05",
+          "summary": "Batched ledger writes",
+          "version": "2.7.0"
+        }
+      ],
+      "window_size": 2
+    },
+    {
+      "current": {
+        "channel": "stable",
+        "date": "2026-10-10",
+        "stable": true,
+        "version": "1.2.0"
+      },
+      "line": "es-runtime",
+      "versions": [
+        {
+          "commits": {
+            "count": 2,
+            "latest": "c0ffee0000000000000000000000000000000012"
+          },
+          "date": "2026-10-10",
+          "summary": "Streaming results and safer retries",
+          "version": "1.2.0"
+        }
+      ],
+      "window_size": 2
+    },
+    {
+      "current": {
+        "channel": "stable",
+        "date": "2026-10-07",
+        "stable": true,
+        "version": "0.9.0"
+      },
+      "line": "go-sdk",
+      "versions": [
+        {
+          "commits": {
+            "count": 1,
+            "latest": "c0ffee0000000000000000000000000000000008"
+          },
+          "date": "2026-10-07",
+          "summary": "Retries with backoff in ledgerclient",
+          "version": "0.9.0"
+        }
+      ],
+      "window_size": 2
+    },
+    {
+      "current": {
+        "channel": "stable",
+        "date": "2026-10-05",
+        "stable": true,
+        "version": "1.0.0"
+      },
+      "line": "notify",
+      "versions": [
+        {
+          "commits": {
+            "count": 1,
+            "latest": "c0ffee0000000000000000000000000000000005"
+          },
+          "date": "2026-10-05",
+          "summary": "Daily digest emails",
+          "version": "1.0.0"
+        }
+      ],
+      "window_size": 2
+    },
+    {
+      "current": {
+        "channel": "stable",
+        "date": "2026-10-07",
+        "stable": true,
+        "version": "1.5.0"
+      },
+      "line": "site-docs",
+      "versions": [
+        {
+          "commits": {
+            "count": 1,
+            "latest": "c0ffee0000000000000000000000000000000007"
+          },
+          "date": "2026-10-07",
+          "summary": "New pricing page",
+          "version": "1.5.0"
+        }
+      ],
+      "window_size": 2
+    },
+    {
+      "current": {
+        "channel": "maintenance",
+        "date": "2026-10-23",
+        "stable": true,
+        "version": "0.3.1"
+      },
+      "line": "tern",
+      "versions": [
+        {
+          "commits": {
+            "count": 1,
+            "latest": "c0ffee0000000000000000000000000000000023"
+          },
+          "date": "2026-10-22",
+          "summary": "Ledger v2",
+          "version": "0.5.0"
+        },
+        {
+          "commits": {
+            "count": 4,
+            "latest": "c0ffee0000000000000000000000000000000021"
+          },
+          "date": "2026-10-22",
+          "summary": "Half-even rounding, npm installs, CSV fix",
+          "version": "0.4.0"
+        }
+      ],
+      "window_size": 2
+    }
+  ],
+  "schema": 1,
+  "state": {
+    "dirty": false,
+    "undeclared": [],
+    "undeclared_evaluated": false,
+    "unknown": true
+  }
+}

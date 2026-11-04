@@ -127,3 +127,24 @@ impl Slot {
         }
     }
 }
+
+/// Whether `component` is forced, judged without writing: a recorded
+/// state holds while it covers every change in `requiring`. A stale
+/// state is left for `relmap version` to clear; an unreadable one
+/// counts as absent.
+pub(crate) fn held(root: &Path, component: &str, requiring: &BTreeSet<String>) -> bool {
+    let Some(slot) = Slot::of(root, component) else {
+        return false;
+    };
+    match slot.load() {
+        Held::Absent => false,
+        Held::Corrupt(detail) => {
+            eprintln!(
+                "relmap: note: ignoring the forced-build state {} ({detail})",
+                slot.path().display()
+            );
+            false
+        }
+        Held::Forced(recorded) => requiring.is_subset(&recorded),
+    }
+}

@@ -128,6 +128,7 @@ object_type! {
         "prerelease" => prerelease: ::core::option::Option<String>,
         "branch" => branch: String,
         "ephemeral" => ephemeral: ::core::option::Option<bool>,
+        "maintenance" => maintenance: ::core::option::Option<bool>,
     }
 }
 

@@ -12,7 +12,7 @@ changelog {
     // Channels beyond the core stable channel (lines name the ones they use).
     channel rc prerelease="rc" branch="main"
     channel beta prerelease="beta" branch="beta"
-    // Ephemeral preview records are kept for audit and left out of bundles.
+    // Ephemeral preview records are kept for audit and left out of exports.
     channel preview prerelease="pre.{branch-slug}" branch="feature/*" ephemeral=#true
 
     // Built-in subject exemptions stay as they are; add one for the

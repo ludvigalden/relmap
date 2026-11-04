@@ -11,9 +11,10 @@ pub mod types;
 pub use compile::{load, load_sources, load_sources_with, load_with};
 pub use kdlith_diagnostic::DiagnosticRecord;
 pub use kdlith_engine::{
-    Asset, CheckScope, Extensions, FromValue, ItemVariant, LinkOutcome, LinkReport, Mismatch,
-    OpenError, Origin, ReadError, ReadOptions, Reading, Ref, Regex, ResolveError, Resolved, Source,
-    SourceTree, TypedItem, TypedReader, UnmetQualifier, Value, matches_line,
+    Asset, CheckScope, Definition, Extensions, FromValue, ItemVariant, LinkOutcome, LinkReport,
+    Mismatch, OpenError, Origin, ReadError, ReadOptions, Reading, Ref, Regex, ResolveError,
+    Resolved, Source, SourceTree, TypedItem, TypedReader, UnmetQualifier, Value, WriteDocument,
+    WriteNode, WriteValue, matches_line,
 };
 pub use kdlith_engine::{
     ContributionResolver, LAYERED, Layered, ResolutionCall, SharedContributionResolver,

@@ -64,6 +64,10 @@ pub enum Families {
     All,
     /// Every document except rewrite records, which are not read.
     WithoutRewrites,
+    /// Every document except change records, which are not read: for
+    /// an operation that needs no more of a change than its commit refs
+    /// and scans those itself.
+    WithoutChanges,
 }
 
 /// What a document's place names: a change or rewrite by slug, a
@@ -296,6 +300,7 @@ fn index_over(
                 .find(|family| name == *family);
             match (dated, identity) {
                 (Some(REWRITES), _) if families == Families::WithoutRewrites => {}
+                (Some("changes"), _) if families == Families::WithoutChanges => {}
                 (Some(family), Some(identity)) => {
                     locks::family(dir, &path, family, identity, &mut listed)
                         .map_err(IndexError::Walk)?;

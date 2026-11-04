@@ -1,0 +1,9 @@
+// A maintenance release of the 0.3 series, cut on its maintenance branch
+// and dated after 0.5.0. As the newest record of the line it is the
+// line's current release, but it takes no slot in the metadata window.
+release tern version="0.3.1" channel=maintenance {
+    summary "Closed-pipe fix for 0.3"
+    paragraph "Exits cleanly when the reading end of a pipe closes, for users still on 0.3."
+    includes tern-closed-pipe
+    sealed at="c0ffee0000000000000000000000000000000034"
+}

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use changelog_model::{GitError, Verdict};
 use map_model::Outcome;
+use map_proc::types::Line;
 use release_model::{ChannelError, Legs, Marker, Presented};
 use serde_json::{Value, json};
 
@@ -44,23 +45,9 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         Err(exit) => return exit,
     };
     let component = args.component.as_str();
-    if mapped
-        .classified
-        .components()
-        .all(|(path, _)| path != component)
-    {
-        eprintln!("relmap: {component} is not a component of the map");
-        return Exit::Usage;
-    }
-    let Some(line) = mapped
-        .graph
-        .line(component)
-        .and_then(|name| mapped.model.lines().find(|line| line.name.as_str() == name))
-    else {
-        eprintln!(
-            "relmap: {component} is in no release line, so it has no version to present; relmap fingerprint {component} identifies its build"
-        );
-        return Exit::Usage;
+    let line = match line_of(&mapped, component) {
+        Ok(line) => line,
+        Err(exit) => return exit,
     };
     let channels: Vec<&str> = line
         .channels
@@ -97,23 +84,13 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         &channel,
         line.initial_version.as_str(),
     );
-    let outcomes = match affected::outcomes(&mapped, &declared, component) {
-        Ok(outcomes) => outcomes,
-        Err(message) => {
-            eprintln!("relmap: {message}");
-            return Exit::Findings;
-        }
+    let Declaring {
+        requiring,
+        unreleased,
+    } = match declaring(&mapped, &declared, component, line.name.as_str()) {
+        Ok(declaring) => declaring,
+        Err(exit) => return exit,
     };
-    let requiring: BTreeSet<String> = outcomes
-        .into_iter()
-        .filter(|(_, here)| here.contains(&Outcome::ReleaseRequired))
-        .map(|(id, _)| id)
-        .collect();
-    let unreleased: Vec<String> = requiring
-        .iter()
-        .filter(|id| !released(&declared, line.name.as_str(), id))
-        .cloned()
-        .collect();
     let root = match canonical(args.root.as_deref()) {
         Ok(root) => root,
         Err(exit) => return exit,
@@ -165,11 +142,68 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
     Exit::Clean
 }
 
-/// The commits on `line` since its last release that coverage judges
-/// uncovered, with their subjects, whatever the coverage policy: the
-/// policy decides whether coverage fails, not what a build contains.
-/// `None` when git is unavailable, so they could not be looked for;
-/// every other finding that stops coverage stops the version too.
+/// The release line of `component`, which must be a component of the
+/// map in some line; a usage error naming why otherwise.
+pub(crate) fn line_of<'m>(mapped: &'m vet::Mapped, component: &str) -> Result<&'m Line, Exit> {
+    if mapped
+        .classified
+        .components()
+        .all(|(path, _)| path != component)
+    {
+        eprintln!("relmap: {component} is not a component of the map");
+        return Err(Exit::Usage);
+    }
+    mapped
+        .graph
+        .line(component)
+        .and_then(|name| mapped.model.lines().find(|line| line.name.as_str() == name))
+        .ok_or_else(|| {
+            eprintln!(
+                "relmap: {component} is in no release line, so it has no version to present; relmap fingerprint {component} identifies its build"
+            );
+            Exit::Usage
+        })
+}
+
+/// What the declared changes say about a build of one component: the
+/// changes that need its release, and the ones among them no release
+/// of its line includes yet.
+pub(crate) struct Declaring {
+    pub(crate) requiring: BTreeSet<String>,
+    pub(crate) unreleased: Vec<String>,
+}
+
+/// The declared leg of a build of `component` on `line`, read from the
+/// map and the declared changes alone.
+pub(crate) fn declaring(
+    mapped: &vet::Mapped,
+    declared: &Declared,
+    component: &str,
+    line: &str,
+) -> Result<Declaring, Exit> {
+    let outcomes = affected::outcomes(mapped, declared, component).map_err(|message| {
+        eprintln!("relmap: {message}");
+        Exit::Findings
+    })?;
+    let requiring: BTreeSet<String> = outcomes
+        .into_iter()
+        .filter(|(_, here)| here.contains(&Outcome::ReleaseRequired))
+        .map(|(id, _)| id)
+        .collect();
+    let unreleased: Vec<String> = requiring
+        .iter()
+        .filter(|id| !released(declared, line, id))
+        .cloned()
+        .collect();
+    Ok(Declaring {
+        requiring,
+        unreleased,
+    })
+}
+
+/// The uncovered commits on `line` since its last release, with their
+/// subjects, whatever the coverage policy (it decides failure, not
+/// content). `None` when git is unavailable; any other stop is an exit.
 fn undeclared(
     root: Option<PathBuf>,
     indexing: &Indexing,
@@ -255,7 +289,7 @@ fn released(declared: &Declared, line: &str, id: &str) -> bool {
 
 /// The short hash of the unreleased changes: their declared content,
 /// without commit references, in id order. `None` when there are none.
-fn short_hash(declared: &Declared, unreleased: &[String]) -> Option<String> {
+pub(crate) fn short_hash(declared: &Declared, unreleased: &[String]) -> Option<String> {
     if unreleased.is_empty() {
         return None;
     }
@@ -274,7 +308,7 @@ fn short_hash(declared: &Declared, unreleased: &[String]) -> Option<String> {
 }
 
 /// The canonical repository root, which keys the device state.
-fn canonical(root: Option<&Path>) -> Result<PathBuf, Exit> {
+pub(crate) fn canonical(root: Option<&Path>) -> Result<PathBuf, Exit> {
     let root = root.unwrap_or(Path::new("."));
     root.canonicalize().map_err(|error| {
         eprintln!("relmap: cannot open root {}: {error}", root.display());
@@ -336,7 +370,12 @@ fn forced(
 /// What the build is, beside its presented string: each marker's
 /// cause, whether undeclared commits were looked for, and the short
 /// hash when the presented version carries it.
-fn state(legs: &Legs, marker: &Marker, evaluated: bool, undeclared: &[(String, String)]) -> Value {
+pub(crate) fn state(
+    legs: &Legs,
+    marker: &Marker,
+    evaluated: bool,
+    undeclared: &[(String, String)],
+) -> Value {
     let mut state = json!({
         "unknown": legs.unreleased.is_some() || legs.undeclared,
         "dirty": legs.forced,

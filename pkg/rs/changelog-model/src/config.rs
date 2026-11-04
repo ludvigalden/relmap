@@ -119,6 +119,21 @@ impl Settled {
             .is_some_and(|declared| declared.ephemeral == Some(true))
     }
 
+    /// Whether `channel` is declared and a maintenance channel.
+    pub fn maintenance(&self, channel: &str) -> bool {
+        self.channel(channel)
+            .is_some_and(|declared| declared.maintenance == Some(true))
+    }
+
+    /// How many stable releases of each line the metadata export
+    /// lists, when the configuration sets it.
+    pub fn metadata_window(&self) -> Option<i64> {
+        self.config
+            .metadata
+            .as_ref()
+            .and_then(|metadata| metadata.window)
+    }
+
     /// Every value of the configuration, in declaration order, each
     /// with the layer it was taken from.
     pub fn settings(&self) -> impl Iterator<Item = Setting<'_>> {

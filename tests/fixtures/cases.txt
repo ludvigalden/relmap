@@ -60,6 +60,12 @@
 #                      the value POINTER selects in stdout equals the
 #                      value the same pointer selects in FILE, so one
 #                      expected file can carry more than the run answers
+#   written FILE ORACLE
+#                      the run wrote FILE in the composed tree, and it
+#                      equals ORACLE, read from the committed fixture
+#                      directory as json-fixture reads: a .json oracle
+#                      compares as json does, so it can be formatted
+#                      for reading; any other compares byte for byte
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and
@@ -294,7 +300,7 @@ case invalid-release-includes-undeclared-change
     run vet changelog
     exit 1
     errors KDLITH-REF001
-    stderr reference digest-timezone in changes does not resolve
+    stderr reference digest-timezone in changes held by release.includes does not resolve
 
 case invalid-release-under-changes
     kind relmap
@@ -2876,3 +2882,120 @@ case version-api-forced-over-unknown
     stdout 2.7.0+dirty
     stdout-lacks unknown
     errors
+
+# Exports. relmap export writes files into --out and nothing to stdout;
+# each case writes under out/ in its scratch tree and compares what it
+# wrote with an oracle. No export runs git, so every case runs without
+# it.
+
+# With no --target an export would write every target, and the markdown
+# target does not exist yet, so a bare export is a usage error.
+case export-bare
+    kind relmap
+    fixture tern
+    path-without git
+    run export --out out
+    exit 2
+    stderr the markdown target is not available yet
+
+case export-html
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target html --out out
+    exit 2
+    stderr html is a future target and cannot be exported yet
+
+case export-unknown-target
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target pdf --out out
+    exit 2
+    stderr pdf is not an export target
+
+# The default record set: every stable release and tern's current
+# 0.4.0-rc.2, which carries everything since 0.3.0; never rc.1, the
+# ephemeral preview, or the es-runtime beta. The NDJSON alone is
+# written: no index comes with it.
+case export-ndjson
+    kind relmap
+    fixture tern
+    path-without git
+    run --trace export --target ndjson --out out
+    exit 0
+    written out/changelog.ndjson expected/export-default.ndjson
+    stderr trace: export plan targets=ndjson changes=bodies
+    stderr trace: export wrote changelog.ndjson
+    stderr-lacks changelog.index.json
+
+# The index target brings the NDJSON it indexes; the index binds its
+# bytes by size, line count and BLAKE3 hash.
+case export-index
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target index --out out
+    exit 0
+    written out/changelog.ndjson expected/export-default.ndjson
+    written out/changelog.index.json expected/export-default.index.json
+
+# Only the records that reach services/api; the state is computed for
+# the API build, without git.
+case export-component-api
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target ndjson --component services/api --out out
+    exit 0
+    written out/changelog.ndjson expected/export-api.ndjson
+
+# Every line's current release and its window of the last five stable
+# releases (the core default). Without git the undeclared commits are
+# not looked for, and the state says so.
+case export-metadata
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target metadata --out out
+    exit 0
+    written out/changelog.metadata.json expected/export-metadata.json
+
+# tern 0.4.0 and 0.5.0 are released, and 0.3.1, a maintenance release
+# of the 0.3 series, is dated after them.
+case metadata-window-history
+    kind history
+    fixture tern
+    overlay metadata-window
+    exit 0
+
+case metadata-window-vet-changelog
+    kind relmap
+    fixture tern
+    overlay metadata-window
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=39
+
+# With window 2, tern's window is [0.5.0, 0.4.0]: 0.3.0 falls out,
+# prereleases take no slot, and the maintenance release 0.3.1 takes none
+# although it is the newest record and so the line's current release.
+# 0.5.0's one commit is the squash commit both ledger-v2 changes are
+# re-pointed to by the rewrites; 0.4.0 counts …0018, the amended …0017.
+# A metadata-only export reads change records for their commit refs
+# alone, decodes no change body and writes no NDJSON.
+case metadata-window-export
+    kind relmap
+    fixture tern
+    overlay metadata-window
+    path-without git
+    run --trace export --target metadata --out out
+    exit 0
+    written out/changelog.metadata.json scenarios/metadata-window/expected/export-metadata.json
+    stderr trace: export current tern 0.3.1
+    stderr trace: export changes refs-only documents=18
+    stderr trace: export commit ledger-internal-cache c0ffee0000000000000000000000000000000017 -> c0ffee0000000000000000000000000000000018 (replace rc1-amend)
+    stderr trace: export ndjson skipped
+    stderr-lacks family=changes
+    stderr-lacks changelog.ndjson
+

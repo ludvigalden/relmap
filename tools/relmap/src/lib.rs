@@ -10,6 +10,7 @@ mod config;
 mod coverage;
 mod decide;
 mod explain;
+mod export;
 mod fingerprint;
 mod force;
 mod hook;
@@ -152,6 +153,10 @@ enum Command {
     /// stand, and never commits
     #[command(subcommand)]
     Hook(HookCommand),
+    /// Write changelog data for pipelines and embedding tools: the
+    /// selected targets, one file each, under an output directory; reads
+    /// no git
+    Export(ExportArgs),
     /// Manage the rkyv lock of a changelog period: a committed
     /// archive that serves as one period's index and contents and is
     /// re-created from its sources whenever it is truncated, corrupt,
@@ -254,6 +259,37 @@ struct LockSuggestArgs {
     /// Write one JSON document instead of one line per period
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ExportArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The directory the files are written to
+    #[arg(long, value_name = "DIR")]
+    out: PathBuf,
+    /// A target to write: ndjson, index (with the ndjson it indexes) or
+    /// metadata; repeat or separate with commas
+    #[arg(long = "target", value_name = "TARGET")]
+    targets: Vec<String>,
+    /// Keep the changes no release includes yet (ndjson and index)
+    #[arg(long)]
+    include_pending: bool,
+    /// The state of the build the export is embedded in: the output of
+    /// relmap version --json
+    #[arg(long, value_name = "FILE")]
+    state: Option<PathBuf>,
+    /// Keep only the records that reach this component (ndjson and
+    /// index); repeatable. With no --state, one component also names
+    /// the build whose state is computed, without git
+    #[arg(long = "component", value_name = "COMPONENT")]
+    components: Vec<String>,
+    /// With --component, keep only changes that touch a named component
+    /// themselves, not through a dependency (ndjson and index)
+    #[arg(long)]
+    direct_only: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -660,6 +696,16 @@ pub fn run(cli: Cli) -> Exit {
             remote: args.remote,
             assume_covered: args.assume_covered,
             json: args.json,
+            indexing: &indexing,
+        }),
+        Command::Export(args) => export::run(export::Args {
+            root: args.root,
+            out: args.out,
+            targets: args.targets,
+            include_pending: args.include_pending,
+            components: args.components,
+            direct_only: args.direct_only,
+            state: args.state,
             indexing: &indexing,
         }),
         Command::Hook(HookCommand::Run(args)) => {

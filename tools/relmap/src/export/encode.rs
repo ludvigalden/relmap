@@ -1,0 +1,90 @@
+//! The one JSON encoding every export writes: keys in UTF-8 byte order
+//! at every level, no insignificant whitespace, only `"`, `\` and
+//! control characters escaped, non-ASCII raw, integers only.
+
+use std::fmt::{self, Write as _};
+
+use serde_json::Value;
+
+/// A value the encoding cannot carry.
+#[derive(Debug)]
+pub(crate) enum EncodeError {
+    /// A number that is not an integer: exports carry no floating point.
+    NotInteger(String),
+}
+
+impl fmt::Display for EncodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotInteger(number) => write!(f, "{number} is not an integer"),
+        }
+    }
+}
+
+/// `value` as one line: its encoding and a single LF.
+pub(crate) fn line(value: &Value) -> Result<String, EncodeError> {
+    let mut out = String::new();
+    encode(value, &mut out)?;
+    out.push('\n');
+    Ok(out)
+}
+
+fn encode(value: &Value, out: &mut String) -> Result<(), EncodeError> {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(true) => out.push_str("true"),
+        Value::Bool(false) => out.push_str("false"),
+        Value::Number(number) => {
+            if !(number.is_i64() || number.is_u64()) {
+                return Err(EncodeError::NotInteger(number.to_string()));
+            }
+            out.push_str(&number.to_string());
+        }
+        Value::String(text) => string(text, out),
+        Value::Array(items) => {
+            out.push('[');
+            for (at, item) in items.iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                encode(item, out)?;
+            }
+            out.push(']');
+        }
+        Value::Object(fields) => {
+            let mut keys: Vec<&String> = fields.keys().collect();
+            keys.sort_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+            out.push('{');
+            for (at, key) in keys.into_iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                string(key, out);
+                out.push(':');
+                encode(&fields[key], out)?;
+            }
+            out.push('}');
+        }
+    }
+    Ok(())
+}
+
+fn string(text: &str, out: &mut String) {
+    out.push('"');
+    for character in text.chars() {
+        match character {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            control if u32::from(control) < 0x20 => {
+                let _ = write!(out, "\\u{:04x}", u32::from(control));
+            }
+            other => out.push(other),
+        }
+    }
+    out.push('"');
+}
