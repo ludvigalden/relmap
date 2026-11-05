@@ -1,0 +1,9 @@
+release notify version="1.8.0" channel=stable {
+    summary "Alerts in the digest"
+    paragraph "The digest opens with the alerts raised that day."
+    includes notify-alert-digest
+    section added {
+        item "Digests list the day's alerts" covers=notify-alert-digest
+    }
+    sealed at="c0ffee0000000000000000000000000000000047"
+}

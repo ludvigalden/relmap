@@ -29,6 +29,7 @@ implement; they define the behaviour those queries must reproduce.
 | `scenarios/feature-ledger-v2/` | The feature-branch tip before the squash, with its original hashes. |
 | `scenarios/no-release/` | HEAD at `…0003`, before any release was sealed, with the expected whole-history coverage. |
 | `scenarios/metadata-window/` | tern 0.4.0 and 0.5.0 released, a maintenance release 0.3.1 dated after them, and a two-release metadata window, with the expected metadata export. |
+| `scenarios/markdown-tiers/` | notify with fourteen stable releases, two candidates and a maintenance release, with the expected `CHANGELOG.md` showing every proximity tier. |
 | everything else | Minimal synthetic manifests and source stubs. They exist so that every `touches` path and every required input matches a file. |
 
 ## Commit hashes
@@ -165,14 +166,16 @@ error.
 
 ## Exports
 
-`relmap export --out DIR --target T` writes changelog data for pipelines
-and embedding tools, one file per target, and never runs git:
+`relmap export --out DIR --target T` writes changelog data for pipelines,
+embedding tools and readers, one file per target, and never runs git.
+With no `--target` it writes all four:
 
 | Target | File | Holds |
 |---|---|---|
 | `ndjson` | `changelog.ndjson` | A header line, then each kept release followed by the changes attached to it |
 | `index` | `changelog.index.json`, with the NDJSON | The byte range of every NDJSON line, lookups by commit, version, date and component, and the NDJSON's size, line count and BLAKE3 hash |
 | `metadata` | `changelog.metadata.json` | For each line, its current release and a window of its last stable releases, each with its summary and connected commits |
+| `markdown` | `CHANGELOG.md` | The kept releases for readers, one `# <line>` section per line, newest first, in proximity tiers |
 
 The NDJSON keeps every stable release and each line's current release,
 the newest record on a channel that is not ephemeral. On main tern's
@@ -197,6 +200,66 @@ connected commit is the squash commit `…0023` the ledger-v2 refs are
 re-pointed to. A metadata-only export reads change records only for
 their commit refs. The scenario's history adds `…0031`–`…0036`, with the
 maintenance branch merged back into main.
+
+### Markdown
+
+`CHANGELOG.md` keeps the same releases as the NDJSON
+(`expected/export-default.md`). A release shows its curated items under
+their category labels, in configuration order, then the summaries of
+changes no item covers, then the migration notes of its changes;
+internal changes without an item are left out. Authored text is written
+as it is, with LF line endings and no trailing spaces. Seals and commit
+refs are never shown, so sealing a release leaves the file unchanged. A
+current prerelease is marked with its channel and lists everything it
+carries since the last stable release: on main, rc.2 lists rc.1's
+changes and its own CSV fix.
+
+Each line's releases fall into three tiers by their position among the
+line's stable releases, newest first:
+
+- the current release, and the two newest other stable releases, in
+  full: summary, paragraph, sections and migration notes;
+- stable releases down to the tenth: the summary and a flat list of
+  entries;
+- older ones: a single line each under "Older releases".
+
+A current prerelease takes no stable position, and a maintenance release
+takes its position by date like any other. On main no line has more
+than two stable releases, so `scenarios/markdown-tiers/` gives notify
+1.1.0 to 1.12.0, the candidates 1.3.0-rc.1 (promoted to 1.3.0) and
+1.13.0-rc.1, and the maintenance release 1.4.1 dated after 1.9.0
+(`scenarios/markdown-tiers/expected/export.md`). The candidate is
+current; 1.12.0 and 1.11.0 are in full; 1.10.0 to 1.4.0, with 1.4.1
+between 1.10.0 and 1.9.0, are condensed; 1.3.0 and older are single
+lines. The scenario's history adds `…0031`–`…0060`, with a
+`maintenance/1.4` branch merged back into main.
+
+`--tree` also writes `changelog/<line>/<version>.md`, one file per kept
+release, each in full (`expected/export-tree/`). It leaves
+`CHANGELOG.md` byte for byte as it is without the option and never
+deletes a file an earlier run wrote.
+
+Exports detect no branch. `--branch NAME` names the branch the export
+is for, so a preview cut on that branch counts as its line's current
+release, in every target. `scenarios/feature-ledger-v2/` with the
+records main added after the fork removed is the feature tip, where rc.1
+is tern's last candidate: given `--branch feature/ledger-v2`, the preview
+is current and lists rc.1's changes with its own
+(`scenarios/feature-ledger-v2/expected/export.md`); without it, rc.1 is
+current and the preview is left out
+(`scenarios/feature-ledger-v2/expected/export-without-branch.md`).
+`--component` keeps the releases that reach the named components, with
+their curated notes.
+
+A repository can keep the file committed with `markdown path="…"` in
+`changelog/config.kdl` (`../valid/markdown-committed/`). The hooks then
+regenerate it after the version files, writing it only when its bytes
+change; the pre-commit and post-rewrite hooks stage it with them, and
+`relmap map --check` fails when it differs from what the changelog
+renders. The committed file is always rendered without a branch or a
+component filter. Do not edit it by hand: the next releasing commit or
+`relmap map` overwrites it. Change the release and change records
+instead.
 
 ## Rewrite modes
 

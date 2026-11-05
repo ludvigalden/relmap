@@ -1,0 +1,7 @@
+change notify-digest-timezone {
+    summary "Send digests in each workspace's time zone"
+    category added
+    impact public
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000031"
+}

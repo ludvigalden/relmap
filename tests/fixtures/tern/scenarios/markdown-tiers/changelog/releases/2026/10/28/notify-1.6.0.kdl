@@ -1,0 +1,9 @@
+release notify version="1.6.0" channel=stable {
+    summary "Quiet hours"
+    paragraph "Alerts raised during a workspace's quiet hours wait until the hours end."
+    includes notify-quiet-hours
+    section added {
+        item "Quiet hours for alerts" covers=notify-quiet-hours
+    }
+    sealed at="c0ffee0000000000000000000000000000000043"
+}

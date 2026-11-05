@@ -1,6 +1,7 @@
-//! `relmap map [--check]`: the per-version files regenerated from the
-//! map, the changelog and the commit graph. A run writes only changed
-//! files and deletes orphans; `--check` writes nothing.
+//! `relmap map [--check]`: the per-version files and the configured
+//! markdown changelog, regenerated from the map, the changelog and the
+//! commit graph. A run writes only changed files and deletes orphans;
+//! `--check` writes nothing.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -11,7 +12,7 @@ use diagnostics::{Code, Level};
 use release_model::{Inputs, PINS_DIR, Pins};
 
 use crate::vet;
-use crate::{Exit, Indexing};
+use crate::{Exit, Indexing, export};
 
 /// What to do, as the command line gives it.
 pub(crate) struct Args<'a> {
@@ -32,13 +33,85 @@ pub(crate) fn run(args: Args) -> Exit {
         Ok(plan) => plan,
         Err(exit) => return exit,
     };
+    let markdown = match plan.markdown(args.indexing) {
+        Ok(markdown) => markdown,
+        Err(exit) => return exit,
+    };
     if args.check {
-        return check(&plan.wanted, &plan.drift);
+        return check(&plan.wanted, &plan.drift, markdown.as_ref());
     }
-    match write(&plan.root, &plan.wanted, &plan.drift) {
-        Ok(_) => Exit::Clean,
+    if let Err(exit) = write(&plan.root, &plan.wanted, &plan.drift) {
+        return exit;
+    }
+    let Some(markdown) = markdown else {
+        return Exit::Clean;
+    };
+    match markdown.apply() {
+        Ok(touched) => {
+            let verb = if touched.is_empty() {
+                "unchanged"
+            } else {
+                "written"
+            };
+            println!("map: markdown {} {verb}", markdown.path);
+            Exit::Clean
+        }
         Err(exit) => exit,
     }
+}
+
+/// The committed markdown changelog against what the changelog renders.
+pub(crate) struct Markdown {
+    root: PathBuf,
+    path: String,
+    bytes: String,
+    drift: Option<Drift>,
+}
+
+impl Markdown {
+    /// Write the file when its bytes differ, through a temporary sibling
+    /// and a rename; the paths touched, from the root.
+    pub(crate) fn apply(&self) -> Result<Vec<String>, Exit> {
+        if self.drift.is_none() {
+            return Ok(Vec::new());
+        }
+        match replace(&self.root.join(&self.path), self.bytes.as_bytes()) {
+            Ok(()) => {
+                println!("wrote {}", self.path);
+                Ok(vec![self.path.clone()])
+            }
+            Err(error) => {
+                eprintln!("relmap: cannot update {}: {error}", self.path);
+                Err(Exit::Findings)
+            }
+        }
+    }
+}
+
+/// The markdown changelog kept at `path` rendered and compared with
+/// the written file.
+fn markdown(root: &Path, path: &str, indexing: &Indexing) -> Result<Markdown, Exit> {
+    let bytes = export::committed(root, path, indexing)?;
+    let path = path.to_owned();
+    let drift = match std::fs::read(root.join(&path)) {
+        Ok(written) if written == bytes.as_bytes() => None,
+        Ok(_) => Some(Drift::Stale),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Drift::Missing),
+        Err(error) => {
+            report(
+                &diagnostics::UNREADABLE_RELEASE_FILE,
+                &format!("cannot read {path}: {error}"),
+                &path,
+            );
+            return Err(Exit::Findings);
+        }
+    };
+    Ok(Markdown {
+        root: root.to_path_buf(),
+        path,
+        bytes,
+        drift,
+    })
 }
 
 /// What a regeneration would do: every file the changelog derives,
@@ -47,6 +120,8 @@ pub(crate) struct Plan {
     root: PathBuf,
     wanted: BTreeMap<String, String>,
     drift: BTreeMap<String, Drift>,
+    /// Where the configuration keeps the markdown changelog, if it does.
+    markdown: Option<String>,
 }
 
 impl Plan {
@@ -59,6 +134,16 @@ impl Plan {
     /// line each and a summary; the paths touched, from the root.
     pub(crate) fn apply(&self) -> Result<Vec<String>, Exit> {
         write(&self.root, &self.wanted, &self.drift)
+    }
+
+    /// The configured markdown changelog rendered in memory and compared
+    /// with the written file; `None`, reading nothing more, when the
+    /// configuration keeps no such file.
+    pub(crate) fn markdown(&self, indexing: &Indexing) -> Result<Option<Markdown>, Exit> {
+        let Some(path) = &self.markdown else {
+            return Ok(None);
+        };
+        markdown(&self.root, path, indexing).map(Some)
     }
 }
 
@@ -155,11 +240,16 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
         root,
         wanted,
         drift,
+        markdown: settled.markdown_path().map(str::to_owned),
     })
 }
 
 /// Report every difference; any one fails the run.
-fn check(wanted: &BTreeMap<String, String>, drift: &BTreeMap<String, Drift>) -> Exit {
+fn check(
+    wanted: &BTreeMap<String, String>,
+    drift: &BTreeMap<String, Drift>,
+    markdown: Option<&Markdown>,
+) -> Exit {
     for (file, kind) in drift {
         let (code, message) = match kind {
             Drift::Stale => (
@@ -177,13 +267,34 @@ fn check(wanted: &BTreeMap<String, String>, drift: &BTreeMap<String, Drift>) -> 
         };
         report(code, &format!("{message}; run relmap map"), file);
     }
-    let verdict = if drift.is_empty() { "ok" } else { "failed" };
+    let mut differ = drift.len();
+    let mut kept = String::new();
+    if let Some(markdown) = markdown {
+        let path = &markdown.path;
+        match markdown.drift {
+            Some(Drift::Missing) => report(
+                &diagnostics::MISSING_MARKDOWN_CHANGELOG,
+                &format!("markdown changelog {path} is configured but not written; run relmap map"),
+                path,
+            ),
+            Some(_) => report(
+                &diagnostics::STALE_MARKDOWN_CHANGELOG,
+                &format!(
+                    "markdown changelog {path} differs from what the changelog renders; run relmap map"
+                ),
+                path,
+            ),
+            None => {}
+        }
+        differ += usize::from(markdown.drift.is_some());
+        kept = format!(" markdown={path}");
+    }
+    let verdict = if differ == 0 { "ok" } else { "failed" };
     println!(
-        "{verdict}: map --check records={} differ={}",
+        "{verdict}: map --check records={} differ={differ}{kept}",
         wanted.len(),
-        drift.len()
     );
-    if drift.is_empty() {
+    if differ == 0 {
         Exit::Clean
     } else {
         Exit::Findings

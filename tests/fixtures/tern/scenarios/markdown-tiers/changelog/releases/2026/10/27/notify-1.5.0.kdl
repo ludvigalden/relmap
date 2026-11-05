@@ -1,0 +1,9 @@
+release notify version="1.5.0" channel=stable {
+    summary "HTML digests"
+    paragraph "Digest emails are HTML with a plain-text alternative, so totals line up in columns."
+    includes notify-digest-html
+    section added {
+        item "HTML digest emails" covers=notify-digest-html
+    }
+    sealed at="c0ffee0000000000000000000000000000000041"
+}

@@ -1,7 +1,7 @@
 //! `relmap hook run|install`: the git hooks, each an ordered list of
 //! duties from one registry. A hook writes only changelog records,
-//! version files and existing locks, runs only git, and reads the index
-//! for hygiene.
+//! generated files and existing locks, runs only git, and reads the
+//! index for hygiene.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -89,6 +89,10 @@ const PRE_COMMIT: &[Duty] = &[
         run: regenerate,
     },
     Duty {
+        name: "markdown",
+        run: markdown,
+    },
+    Duty {
         name: "stage",
         run: stage,
     },
@@ -108,6 +112,10 @@ const POST_REWRITE: &[Duty] = &[
         run: regenerate,
     },
     Duty {
+        name: "markdown",
+        run: markdown,
+    },
+    Duty {
         name: "stage",
         run: stage,
     },
@@ -121,6 +129,10 @@ const POST_MERGE: &[Duty] = &[
     Duty {
         name: "regenerate",
         run: regenerate,
+    },
+    Duty {
+        name: "markdown",
+        run: markdown,
     },
 ];
 
@@ -145,6 +157,8 @@ struct Run<'a> {
     refusals: usize,
     /// The files written or deleted, from the root, to stage.
     touched: Vec<String>,
+    /// The regeneration plan, kept for the markdown duty after it.
+    plan: Option<map::Plan>,
 }
 
 /// The repository's declarations, read once a duty needs them.
@@ -184,6 +198,7 @@ pub(crate) fn run(
         loaded: None,
         refusals: 0,
         touched: Vec::new(),
+        plan: None,
     };
     for duty in which.duties() {
         if indexing.trace {
@@ -546,10 +561,29 @@ fn regenerate(run: &mut Run) -> Step {
         Ok(plan) => plan,
         Err(exit) => return Step::Stop(exit),
     };
-    if plan.current() {
-        return Step::Next;
+    if !plan.current() {
+        match plan.apply() {
+            Ok(touched) => run.touched.extend(touched),
+            Err(exit) => return Step::Stop(exit),
+        }
     }
-    match plan.apply() {
+    run.plan = Some(plan);
+    Step::Next
+}
+
+/// Step 8: the configured markdown changelog rendered in memory, with
+/// no branch and no filter, and written only when its bytes differ. A
+/// repository that configures none has nothing to do here.
+fn markdown(run: &mut Run) -> Step {
+    let Some(plan) = &run.plan else {
+        return Step::Next;
+    };
+    let found = match plan.markdown(run.indexing) {
+        Ok(Some(found)) => found,
+        Ok(None) => return Step::Next,
+        Err(exit) => return Step::Stop(exit),
+    };
+    match found.apply() {
         Ok(touched) => {
             run.touched.extend(touched);
             Step::Next
@@ -558,7 +592,7 @@ fn regenerate(run: &mut Run) -> Step {
     }
 }
 
-/// Step 8: stage exactly the files this run wrote or deleted.
+/// Step 9: stage exactly the files this run wrote or deleted.
 fn stage(run: &mut Run) -> Step {
     match changelog_model::stage(&run.root, &run.touched) {
         Ok(probe) => {

@@ -1,0 +1,7 @@
+change notify-webhook {
+    summary "Deliver alerts to a webhook"
+    category added
+    impact public
+    touches "services/notify/src/webhook.ts"
+    commit "c0ffee0000000000000000000000000000000053"
+}

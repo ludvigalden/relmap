@@ -1,0 +1,7 @@
+change notify-quiet-hours {
+    summary "Hold alerts during a workspace's quiet hours"
+    category added
+    impact public
+    touches "services/notify/src/alerts.ts"
+    commit "c0ffee0000000000000000000000000000000042"
+}

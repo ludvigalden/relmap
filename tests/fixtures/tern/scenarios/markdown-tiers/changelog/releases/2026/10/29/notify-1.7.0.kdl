@@ -1,0 +1,9 @@
+release notify version="1.7.0" channel=stable {
+    summary "Threshold alerts"
+    paragraph "A workspace can set a threshold per ledger and is alerted once a total crosses it."
+    includes notify-threshold-alerts
+    section added {
+        item "Threshold alerts" covers=notify-threshold-alerts
+    }
+    sealed at="c0ffee0000000000000000000000000000000045"
+}

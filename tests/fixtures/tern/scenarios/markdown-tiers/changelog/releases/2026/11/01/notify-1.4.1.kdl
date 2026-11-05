@@ -1,0 +1,9 @@
+release notify version="1.4.1" channel=maintenance {
+    summary "Slack retry fix for 1.4"
+    paragraph "Slack posts that hit a rate limit are retried after the delay Slack asks for, for workspaces still on 1.4."
+    includes notify-slack-retry
+    section fixed {
+        item "Slack posts retry after a rate limit" covers=notify-slack-retry
+    }
+    sealed at="c0ffee0000000000000000000000000000000051"
+}

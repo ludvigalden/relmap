@@ -1,0 +1,9 @@
+release notify version="1.2.0" channel=stable {
+    summary "Weekly digests"
+    paragraph "Workspaces can choose a weekly digest that summarises seven days of ledger activity."
+    includes notify-weekly-digest
+    section added {
+        item "Weekly digest option" covers=notify-weekly-digest
+    }
+    sealed at="c0ffee0000000000000000000000000000000034"
+}

@@ -40,8 +40,71 @@ pub(crate) struct Selection<'r> {
     pub(crate) lines: BTreeMap<String, Line<'r>>,
 }
 
+/// The branch an export is built on, as the pipeline names it: the
+/// ephemeral records it owns count as releases of it. Never detected.
+pub(crate) struct Branch {
+    pub(crate) name: Option<String>,
+    /// The (line, version) of every ephemeral record cut on the branch:
+    /// its channel's branch pattern matches the name and its own branch
+    /// property equals it.
+    pub(crate) owned: BTreeSet<(String, String)>,
+}
+
+impl Branch {
+    /// No branch given: no ephemeral record is ever a release.
+    pub(crate) fn none() -> Self {
+        Branch {
+            name: None,
+            owned: BTreeSet::new(),
+        }
+    }
+
+    /// Whether `release` counts as released on this branch: its channel
+    /// is not ephemeral, or the branch owns it.
+    pub(crate) fn releases(&self, release: &Release, config: &Settled) -> bool {
+        !config.ephemeral(release.channel())
+            || self
+                .owned
+                .contains(&(release.line().to_owned(), release.version().to_owned()))
+    }
+}
+
+/// The branch `name` names: the ephemeral records of `index` cut on
+/// it. Nothing runs git; with no name, the branch owns nothing.
+pub(crate) fn branch(index: &Index, config: &Settled, name: Option<&str>) -> Branch {
+    let Some(name) = name else {
+        return Branch::none();
+    };
+    let owned = index
+        .family(Family::Releases)
+        .flat_map(|entry| entry.values())
+        .filter_map(|value| match value {
+            ItemKind::Release(record) => Some(record),
+            _ => None,
+        })
+        .filter(|record| {
+            let channel = record.channel.as_str();
+            config.ephemeral(channel)
+                && config
+                    .channel(channel)
+                    .is_some_and(|declared| map_model::matches(&declared.branch, name))
+                && record.branch.as_deref() == Some(name)
+        })
+        .map(|record| {
+            (
+                record.line.as_str().to_owned(),
+                record.version.as_str().to_owned(),
+            )
+        })
+        .collect();
+    Branch {
+        name: Some(name.to_owned()),
+        owned,
+    }
+}
+
 /// The default selection: every stable release; each line's current
-/// release, its newest record on a channel that is not ephemeral,
+/// release, its newest record that counts as released on `branch`,
 /// whether sealed or not; and nothing else. A non-stable current
 /// release carries every change of the records it is built on or
 /// promotes, and of every other record of a channel that is not
@@ -49,16 +112,21 @@ pub(crate) struct Selection<'r> {
 pub(crate) fn select<'r>(
     releases: &'r Releases,
     config: &Settled,
+    branch: &Branch,
 ) -> Result<Selection<'r>, String> {
     let mut lines = BTreeMap::new();
     for (name, records) in releases.lines() {
-        let current = releases.latest_any(name, config);
+        let current = records
+            .iter()
+            .find(|release| branch.releases(release, config));
         let mut kept: Vec<Kept<'r>> = records
             .iter()
-            .filter(|release| !config.ephemeral(release.channel()))
             .filter_map(|release| {
-                let stable = stable(release);
                 let is_current = current.is_some_and(|c| std::ptr::eq(c, release));
+                if config.ephemeral(release.channel()) && !is_current {
+                    return None;
+                }
+                let stable = stable(release);
                 (stable || is_current).then(|| Kept {
                     release,
                     current: is_current,
@@ -148,12 +216,17 @@ fn carried(
 
 /// The declared changes no release includes: a change deferred by a
 /// record stays pending, and an ephemeral record, kept for audit
-/// alone, includes nothing. By slug.
-pub(crate) fn pending(index: &Index, releases: &Releases, config: &Settled) -> BTreeSet<String> {
+/// alone, includes nothing off the branch that owns it. By slug.
+pub(crate) fn pending(
+    index: &Index,
+    releases: &Releases,
+    config: &Settled,
+    branch: &Branch,
+) -> BTreeSet<String> {
     let released: BTreeSet<&str> = releases
         .lines()
         .flat_map(|(_, records)| records)
-        .filter(|release| !config.ephemeral(release.channel()))
+        .filter(|release| branch.releases(release, config))
         .flat_map(|release| {
             release
                 .includes()

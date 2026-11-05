@@ -136,8 +136,9 @@ enum Command {
     /// under the error policy; reads git
     Coverage(CoverageArgs),
     /// Regenerate the per-version files under .config/generated/releases/
-    /// from the map, the changelog and the commit graph: write the files
-    /// whose bytes change, delete the ones no release derives; reads git
+    /// and the configured markdown changelog from the map, the changelog
+    /// and the commit graph: write what changed, delete what no release
+    /// derives; reads git
     Map(MapArgs),
     /// Decide, for each line and each channel the branch may publish on,
     /// whether CD releases its latest version, does nothing, or is
@@ -270,8 +271,9 @@ struct ExportArgs {
     /// The directory the files are written to
     #[arg(long, value_name = "DIR")]
     out: PathBuf,
-    /// A target to write: ndjson, index (with the ndjson it indexes) or
-    /// metadata; repeat or separate with commas
+    /// A target to write: ndjson, index (with the ndjson it indexes),
+    /// metadata or markdown; repeat or separate with commas. With none,
+    /// every target is written
     #[arg(long = "target", value_name = "TARGET")]
     targets: Vec<String>,
     /// Keep the changes no release includes yet (ndjson and index)
@@ -281,15 +283,23 @@ struct ExportArgs {
     /// relmap version --json
     #[arg(long, value_name = "FILE")]
     state: Option<PathBuf>,
-    /// Keep only the records that reach this component (ndjson and
-    /// index); repeatable. With no --state, one component also names
+    /// Keep only the records that reach this component (ndjson, index
+    /// and markdown); repeatable. With no --state, one component also names
     /// the build whose state is computed, without git
     #[arg(long = "component", value_name = "COMPONENT")]
     components: Vec<String>,
     /// With --component, keep only changes that touch a named component
-    /// themselves, not through a dependency (ndjson and index)
+    /// themselves, not through a dependency (ndjson, index and markdown)
     #[arg(long)]
     direct_only: bool,
+    /// The branch the export is built on; never detected. A preview
+    /// release cut on it can be the current release of its line
+    #[arg(long, value_name = "BRANCH")]
+    branch: Option<String>,
+    /// Also write each release CHANGELOG.md keeps to
+    /// changelog/<line>/<version>.md, in full (markdown)
+    #[arg(long)]
+    tree: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -706,6 +716,8 @@ pub fn run(cli: Cli) -> Exit {
             components: args.components,
             direct_only: args.direct_only,
             state: args.state,
+            branch: args.branch,
+            tree: args.tree,
             indexing: &indexing,
         }),
         Command::Hook(HookCommand::Run(args)) => {

@@ -2888,15 +2888,19 @@ case version-api-forced-over-unknown
 # wrote with an oracle. No export runs git, so every case runs without
 # it.
 
-# With no --target an export would write every target, and the markdown
-# target does not exist yet, so a bare export is a usage error.
+# With no --target an export writes every target, each equal to the
+# oracle of its single-target case.
 case export-bare
     kind relmap
     fixture tern
     path-without git
-    run export --out out
-    exit 2
-    stderr the markdown target is not available yet
+    run --trace export --out out
+    exit 0
+    stderr trace: export plan targets=ndjson,index,metadata,markdown changes=bodies
+    written out/changelog.ndjson expected/export-default.ndjson
+    written out/changelog.index.json expected/export-default.index.json
+    written out/changelog.metadata.json expected/export-metadata.json
+    written out/CHANGELOG.md expected/export-default.md
 
 case export-html
     kind relmap
@@ -2998,4 +3002,138 @@ case metadata-window-export
     stderr trace: export ndjson skipped
     stderr-lacks family=changes
     stderr-lacks changelog.ndjson
+
+# CHANGELOG.md for readers: every stable release and tern's current
+# 0.4.0-rc.2, marked as a prerelease and listing what it carries since
+# 0.3.0; never rc.1, the ephemeral preview, or the es-runtime beta. The
+# internal ledger cache change is carried but has no entry.
+case export-markdown
+    kind relmap
+    fixture tern
+    path-without git
+    run --trace export --target markdown --out out
+    exit 0
+    stderr trace: export plan targets=markdown changes=bodies
+    stderr trace: export markdown tern 0.4.0-rc.2 tier=full
+    stderr-lacks trace: export markdown tern 0.4.0-rc.1
+    written out/CHANGELOG.md expected/export-default.md
+    stderr-lacks changelog.ndjson
+
+# --tree adds one file per kept release, each in full under its line's
+# heading, and leaves CHANGELOG.md as it is without the option.
+case export-markdown-tree
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target markdown --tree --out out
+    exit 0
+    written out/CHANGELOG.md expected/export-default.md
+    written out/changelog/api/2.7.0.md expected/export-tree/api/2.7.0.md
+    written out/changelog/es-runtime/1.2.0.md expected/export-tree/es-runtime/1.2.0.md
+    written out/changelog/go-sdk/0.9.0.md expected/export-tree/go-sdk/0.9.0.md
+    written out/changelog/notify/1.0.0.md expected/export-tree/notify/1.0.0.md
+    written out/changelog/site-docs/1.5.0.md expected/export-tree/site-docs/1.5.0.md
+    written out/changelog/tern/0.3.0.md expected/export-tree/tern/0.3.0.md
+    written out/changelog/tern/0.4.0-rc.2.md expected/export-tree/tern/0.4.0-rc.2.md
+
+# The feature branch at its tip: the overlay plus the removal of every
+# record main added after the fork, so rc.1 is the line's last
+# candidate. Given its own branch, the preview is tern's current release
+# and carries rc.1's changes with its own.
+case export-markdown-own-branch
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/changes/2026/10/17/report-csv-escape.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    path-without git
+    run --trace export --branch feature/ledger-v2 --target markdown --out out
+    exit 0
+    stderr trace: export branch feature/ledger-v2 owns=tern@0.4.0-pre.ledger-v2.1
+    stderr trace: export current tern 0.4.0-pre.ledger-v2.1
+    written out/CHANGELOG.md scenarios/feature-ledger-v2/expected/export.md
+
+# The same tree without --branch: the preview is never current off its
+# own branch, so rc.1 is tern's current release and the preview is left
+# out.
+case export-markdown-off-branch
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/changes/2026/10/17/report-csv-escape.kdl
+    remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    path-without git
+    run --trace export --target markdown --out out
+    exit 0
+    stderr trace: export current tern 0.4.0-rc.1
+    stderr-lacks trace: export branch
+    written out/CHANGELOG.md scenarios/feature-ledger-v2/expected/export-without-branch.md
+
+# A repository that keeps CHANGELOG.md committed: the configured file
+# equals what the changelog renders, so the check passes and names it.
+case map-check-markdown
+    kind relmap
+    fixture tern
+    layer valid/markdown-committed
+    in-history
+    run map --check
+    exit 0
+    errors
+    stdout ok: map --check records=19 differ=0 markdown=CHANGELOG.md
+
+# notify releases twelve minors after 1.0.0, two candidates, and a
+# maintenance release 1.4.1 of the 1.4 series dated after 1.9.0.
+case markdown-tiers-history
+    kind history
+    fixture tern
+    overlay markdown-tiers
+    exit 0
+
+case markdown-tiers-vet-changelog
+    kind relmap
+    fixture tern
+    overlay markdown-tiers
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=64
+
+# notify's current release is the candidate 1.13.0-rc.1, in full; it
+# takes no stable position. The two newest stable releases, 1.12.0 and
+# 1.11.0, are in full; stable positions 3 to 10 are condensed, the
+# maintenance release 1.4.1 among them in date order; from position 11
+# on, each release is one line under "Older releases". 1.3.0-rc.1 is a
+# superseded candidate and is left out.
+case markdown-tiers-export
+    kind relmap
+    fixture tern
+    overlay markdown-tiers
+    path-without git
+    run --trace export --target markdown --out out
+    exit 0
+    stderr trace: export current notify 1.13.0-rc.1
+    stderr trace: export markdown notify 1.11.0 tier=full
+    stderr trace: export markdown notify 1.10.0 tier=condensed
+    stderr trace: export markdown notify 1.4.1 tier=condensed
+    stderr trace: export markdown notify 1.4.0 tier=condensed
+    stderr trace: export markdown notify 1.3.0 tier=line
+    stderr-lacks trace: export markdown notify 1.3.0-rc.1
+    written out/CHANGELOG.md scenarios/markdown-tiers/expected/export.md
 

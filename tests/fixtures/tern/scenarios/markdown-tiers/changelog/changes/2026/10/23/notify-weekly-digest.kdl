@@ -1,0 +1,7 @@
+change notify-weekly-digest {
+    summary "Offer a weekly digest beside the daily one"
+    category added
+    impact public
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000033"
+}

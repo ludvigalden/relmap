@@ -1,0 +1,8 @@
+release notify version="1.13.0-rc.1" channel=rc {
+    summary "SMS alerts (candidate)"
+    paragraph "A candidate for 1.13.0: alerts can be sent by SMS to the numbers a workspace lists."
+    includes notify-sms
+    section added {
+        item "SMS alerts" covers=notify-sms
+    }
+}

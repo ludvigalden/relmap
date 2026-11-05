@@ -1,9 +1,10 @@
 //! `relmap export`: changelog data for pipelines and embedding tools,
-//! one file per selected target. It never spawns git, and one commit
-//! always exports the same bytes.
+//! and a changelog for readers, one file per selected target. It never
+//! spawns git, and one commit always exports the same bytes.
 
 mod encode;
 mod index;
+mod markdown;
 mod metadata;
 mod ndjson;
 mod plan;
@@ -37,6 +38,11 @@ pub(crate) struct Args<'a> {
     pub(crate) components: Vec<String>,
     pub(crate) direct_only: bool,
     pub(crate) state: Option<PathBuf>,
+    /// The branch the export is built on, as the pipeline names it; its
+    /// own ephemeral records count as its releases.
+    pub(crate) branch: Option<String>,
+    /// Also write each kept release to a markdown file of its own.
+    pub(crate) tree: bool,
     pub(crate) indexing: &'a Indexing,
 }
 
@@ -47,6 +53,9 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
     }
     if args.direct_only {
         options.push(plan::DIRECT_ONLY);
+    }
+    if args.tree {
+        options.push(plan::TREE);
     }
     let plan = match plan::plan(&args.targets, &options) {
         Ok(plan) => plan,
@@ -93,7 +102,18 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         Ok(read) => read,
         Err(exit) => return exit,
     };
-    let model = match model(&read, &plan, args.include_pending, filter, args.indexing) {
+    let branch = select::branch(&read.index, &read.config, args.branch.as_deref());
+    if args.indexing.trace {
+        trace_branch(&branch);
+    }
+    let model = match model(
+        &read,
+        &plan,
+        args.include_pending,
+        filter,
+        branch,
+        args.indexing,
+    ) {
         Ok(model) => model,
         Err(exit) => return exit,
     };
@@ -111,7 +131,7 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
     if args.indexing.trace && !plan.targets.contains(&Target::Ndjson) {
         eprintln!("trace: export ndjson skipped");
     }
-    let files = match render(&plan, &model, &state, window) {
+    let files = match render(&plan, &model, &state, window, args.indexing.trace) {
         Ok(files) => files,
         Err((target, error)) => {
             eprintln!(
@@ -128,17 +148,24 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         );
         return Exit::Findings;
     }
+    let mut written: Vec<(String, String)> = files
+        .into_iter()
+        .map(|(target, bytes)| (target.file().to_owned(), bytes))
+        .collect();
+    if args.tree {
+        written.extend(markdown::tree(&model));
+    }
     let mut exit = Exit::Clean;
-    for (target, bytes) in files {
-        let path = args.out.join(target.file());
-        match publish(&path, bytes.as_bytes()) {
+    for (file, bytes) in written {
+        let path = args.out.join(&file);
+        let made = match path.parent() {
+            Some(parent) => std::fs::create_dir_all(parent),
+            None => Ok(()),
+        };
+        match made.and_then(|()| publish(&path, bytes.as_bytes())) {
             Ok(()) => {
                 if args.indexing.trace {
-                    eprintln!(
-                        "trace: export wrote {} bytes={}",
-                        target.file(),
-                        bytes.len()
-                    );
+                    eprintln!("trace: export wrote {file} bytes={}", bytes.len());
                 }
             }
             Err(error) => {
@@ -148,6 +175,53 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         }
     }
     exit
+}
+
+/// The committed markdown changelog of the repository at `root`, kept
+/// at `path` from the root: the bytes the default selection renders,
+/// with no branch and no filter, so the file reads the same on every
+/// branch. Nothing spawns git.
+pub(crate) fn committed(root: &Path, path: &str, indexing: &Indexing) -> Result<String, Exit> {
+    if !inside(path) {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                diagnostics::Level::Error,
+                &diagnostics::MARKDOWN_PATH_OUTSIDE_ROOT,
+                &format!(
+                    "markdown changelog path {path} is not a relative path inside the repository"
+                ),
+                "changelog/config.kdl",
+                None
+            )
+        );
+        return Err(Exit::Findings);
+    }
+    // The render is a step of another verb, so its own trace stays off.
+    let quiet = Indexing {
+        jobs: indexing.jobs,
+        trace: false,
+    };
+    let plan = plan::plan(&[Target::Markdown.name().to_owned()], &[]).map_err(|error| {
+        eprintln!("relmap: {error}");
+        Exit::Findings
+    })?;
+    let read = read(root, plan.changes, &quiet)?;
+    let filter = ndjson::Filter {
+        components: BTreeSet::new(),
+        direct_only: false,
+    };
+    let model = model(&read, &plan, false, filter, select::Branch::none(), &quiet)?;
+    Ok(markdown::render(&model, false))
+}
+
+/// Whether `path` names a file under the root: relative, with no `..`.
+fn inside(path: &str) -> bool {
+    let path = Path::new(path);
+    path.file_name().is_some()
+        && path
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
 }
 
 /// The changelog as an export reads it, with the rewrite index and the
@@ -233,6 +307,7 @@ pub(crate) struct Model<'r> {
     root: &'r Path,
     index: &'r Index,
     config: &'r Settled,
+    releases: &'r Releases,
     selection: select::Selection<'r>,
     commits: BTreeMap<String, Vec<select::Resolved>>,
     dates: BTreeMap<String, String>,
@@ -241,6 +316,7 @@ pub(crate) struct Model<'r> {
     pinned: select::Pinned,
     walked: BTreeMap<String, Vec<select::Reached>>,
     filter: ndjson::Filter,
+    branch: select::Branch,
 }
 
 fn model<'r>(
@@ -248,10 +324,11 @@ fn model<'r>(
     plan: &Plan,
     include_pending: bool,
     filter: ndjson::Filter,
+    branch: select::Branch,
     indexing: &Indexing,
 ) -> Result<Model<'r>, Exit> {
     let root = &read.root;
-    let selection = select::select(&read.releases, &read.config).map_err(|message| {
+    let selection = select::select(&read.releases, &read.config, &branch).map_err(|message| {
         eprintln!("relmap: {message}");
         Exit::Findings
     })?;
@@ -266,12 +343,15 @@ fn model<'r>(
         ),
     };
     let pending = if include_pending {
-        select::pending(&read.index, &read.releases, &read.config)
+        select::pending(&read.index, &read.releases, &read.config, &branch)
     } else {
         Default::default()
     };
+    // The markdown reads the pinned reach only to filter by component.
+    let reach = plan.targets.contains(&Target::Ndjson)
+        || (plan.targets.contains(&Target::Markdown) && !filter.components.is_empty());
     let needs_map = !filter.components.is_empty() || !pending.is_empty();
-    let mapped = if plan.targets.contains(&Target::Ndjson) && needs_map {
+    let mapped = if reach && needs_map {
         Some(vet::classified(Some(root.clone()))?)
     } else {
         None
@@ -291,7 +371,7 @@ fn model<'r>(
             return Err(Exit::Usage);
         }
     }
-    let (pinned, walked) = if plan.targets.contains(&Target::Ndjson) {
+    let (pinned, walked) = if reach {
         let pinned = select::pinned(root).map_err(|message| {
             eprintln!("relmap: {message}");
             Exit::Findings
@@ -314,6 +394,7 @@ fn model<'r>(
         root,
         index: &read.index,
         config: &read.config,
+        releases: &read.releases,
         selection,
         commits,
         dates,
@@ -322,6 +403,7 @@ fn model<'r>(
         pinned,
         walked,
         filter,
+        branch,
     };
     if indexing.trace {
         trace_model(&model, plan.targets.contains(&Target::Ndjson));
@@ -399,6 +481,16 @@ fn trace_model(model: &Model<'_>, reach: bool) {
     }
 }
 
+fn trace_branch(branch: &select::Branch) {
+    let Some(name) = &branch.name else { return };
+    let owned: Vec<String> = branch
+        .owned
+        .iter()
+        .map(|(line, version)| format!("{line}@{version}"))
+        .collect();
+    eprintln!("trace: export branch {name} owns={}", owned.join(","));
+}
+
 fn trace_plan(plan: &Plan, args: &Args<'_>, source: &Source) {
     let targets: Vec<&str> = plan.targets.iter().map(|target| target.name()).collect();
     eprintln!(
@@ -418,6 +510,7 @@ fn render(
     model: &Model<'_>,
     state: &Value,
     window: usize,
+    trace: bool,
 ) -> Result<Vec<(Target, String)>, (Target, encode::EncodeError)> {
     let ndjson = if plan.targets.contains(&Target::Ndjson) {
         Some(ndjson::render(model, state).map_err(|error| (Target::Ndjson, error))?)
@@ -434,6 +527,7 @@ fn render(
                 ndjson::render(model, state).and_then(|bytes| index::render(&bytes))
             }
             (Target::Metadata, _) => metadata::render(model, state, window),
+            (Target::Markdown, _) => Ok(markdown::render(model, trace)),
         }
         .map_err(|error| (*target, error))?;
         files.push((*target, bytes));

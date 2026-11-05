@@ -1,0 +1,9 @@
+release notify version="1.12.0" channel=stable {
+    summary "Console links"
+    paragraph "Each digest entry links to its ledger in the console."
+    includes notify-digest-links
+    section added {
+        item "Digest entries link to the console" covers=notify-digest-links
+    }
+    sealed at="c0ffee0000000000000000000000000000000058"
+}

@@ -1,0 +1,7 @@
+change notify-slack-retry {
+    summary "Retry Slack posts after a rate limit"
+    category fixed
+    impact public
+    touches "services/notify/src/slack.ts"
+    commit "c0ffee0000000000000000000000000000000050"
+}

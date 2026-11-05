@@ -1,0 +1,7 @@
+change notify-digest-links {
+    summary "Link each digest entry to the console"
+    category added
+    impact public
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000057"
+}

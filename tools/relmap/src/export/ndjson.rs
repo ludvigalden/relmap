@@ -43,13 +43,13 @@ fn direct(reached: &Reached) -> bool {
 }
 
 /// The declared documents the records are written from.
-struct Documents<'i> {
-    changes: BTreeMap<&'i str, &'i Change>,
-    records: BTreeMap<(&'i str, &'i str), &'i Record>,
+pub(super) struct Documents<'i> {
+    pub(super) changes: BTreeMap<&'i str, &'i Change>,
+    pub(super) records: BTreeMap<(&'i str, &'i str), &'i Record>,
     notes: BTreeMap<(&'i str, &'i str), BTreeMap<&'i str, &'i Notes>>,
 }
 
-fn documents(index: &Index) -> Documents<'_> {
+pub(super) fn documents(index: &Index) -> Documents<'_> {
     let mut found = Documents {
         changes: BTreeMap::new(),
         records: BTreeMap::new(),
@@ -94,7 +94,6 @@ fn release_id(line: &str, version: &str) -> String {
 /// The file's lines, header first.
 pub(crate) fn render(model: &Model<'_>, state: &Value) -> Result<String, EncodeError> {
     let documents = documents(model.index);
-    let filter = &model.filter;
     let mut out = String::new();
     out.push_str(&encode::line(&header(model, state))?);
     let mut pending: Vec<&String> = model.pending.iter().collect();
@@ -107,9 +106,7 @@ pub(crate) fn render(model: &Model<'_>, state: &Value) -> Result<String, EncodeE
     }
     for (kept, line) in releases(&model.selection) {
         let key = (line.to_owned(), kept.release.version().to_owned());
-        let members = model.pinned.members.get(&key);
-        if filter.active() && members.is_none_or(|members| members.is_disjoint(&filter.components))
-        {
+        if !member(model, kept) {
             continue;
         }
         out.push_str(&encode::line(&release(model, &documents, kept))?);
@@ -127,6 +124,41 @@ pub(crate) fn render(model: &Model<'_>, state: &Value) -> Result<String, EncodeE
         }
     }
     Ok(out)
+}
+
+/// Whether the filter keeps `kept`: a version file of the release names
+/// a filtered component, or nothing is filtered.
+pub(super) fn member(model: &Model<'_>, kept: &select::Kept<'_>) -> bool {
+    let filter = &model.filter;
+    let key = (
+        kept.release.line().to_owned(),
+        kept.release.version().to_owned(),
+    );
+    !filter.active()
+        || model
+            .pinned
+            .members
+            .get(&key)
+            .is_some_and(|members| !members.is_disjoint(&filter.components))
+}
+
+/// The curated notes of the release `line` `version` for the filtered
+/// components, in component order; none when nothing is filtered.
+pub(super) fn curated<'i>(
+    model: &Model<'_>,
+    documents: &Documents<'i>,
+    line: &str,
+    version: &str,
+) -> Vec<&'i Notes> {
+    let Some(notes) = documents.notes.get(&(line, version)) else {
+        return Vec::new();
+    };
+    model
+        .filter
+        .components
+        .iter()
+        .filter_map(|component| notes.get(component.as_str()).copied())
+        .collect()
 }
 
 fn header(model: &Model<'_>, state: &Value) -> Value {
@@ -264,11 +296,12 @@ fn release(model: &Model<'_>, documents: &Documents<'_>, kept: &select::Kept<'_>
     Value::Object(fields)
 }
 
-/// The record's sections in the configuration's category order, any
-/// other section after them by name.
 /// Under a filter, the changes of `kept` that reach a named component
 /// in it; `None` when nothing is filtered.
-fn shown_changes(model: &Model<'_>, kept: &select::Kept<'_>) -> Option<BTreeSet<String>> {
+pub(super) fn shown_changes(
+    model: &Model<'_>,
+    kept: &select::Kept<'_>,
+) -> Option<BTreeSet<String>> {
     if !model.filter.active() {
         return None;
     }

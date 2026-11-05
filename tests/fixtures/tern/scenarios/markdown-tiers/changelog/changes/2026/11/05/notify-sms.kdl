@@ -1,0 +1,7 @@
+change notify-sms {
+    summary "Send alerts by SMS"
+    category added
+    impact public
+    touches "services/notify/src/alerts.ts"
+    commit "c0ffee0000000000000000000000000000000059"
+}

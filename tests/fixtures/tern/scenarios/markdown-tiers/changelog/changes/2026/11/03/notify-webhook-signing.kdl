@@ -1,0 +1,7 @@
+change notify-webhook-signing {
+    summary "Sign webhook payloads with the workspace secret"
+    category added
+    impact public
+    touches "services/notify/src/webhook.ts"
+    commit "c0ffee0000000000000000000000000000000055"
+}

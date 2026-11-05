@@ -1,0 +1,9 @@
+release notify version="1.9.0" channel=stable {
+    summary "Localised dates"
+    paragraph "Dates in digests follow the reader's locale instead of ISO format."
+    includes notify-digest-locale
+    section added {
+        item "Localised digest dates" covers=notify-digest-locale
+    }
+    sealed at="c0ffee0000000000000000000000000000000049"
+}

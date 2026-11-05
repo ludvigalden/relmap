@@ -1,0 +1,7 @@
+change notify-digest-unsubscribe {
+    summary "Add a one-click unsubscribe link to digests"
+    category added
+    impact public
+    touches "services/notify/src/digest.ts"
+    commit "c0ffee0000000000000000000000000000000035"
+}

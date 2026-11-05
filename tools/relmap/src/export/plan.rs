@@ -1,6 +1,7 @@
 //! Which targets an export writes and what it must read for them:
-//! any subset may be named, `index` brings the `ndjson` it indexes,
-//! and nothing a selection does not need is read or written.
+//! any subset may be named, none named means every target, `index`
+//! brings the `ndjson` it indexes, and nothing a selection does not
+//! need is read or written.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -11,7 +12,19 @@ pub(crate) enum Target {
     Ndjson,
     Index,
     Metadata,
+    Markdown,
 }
+
+/// Every target, as a bare export writes them.
+const ALL: [Target; 4] = [
+    Target::Ndjson,
+    Target::Index,
+    Target::Metadata,
+    Target::Markdown,
+];
+
+/// The target names as messages list them.
+const NAMES: &str = "ndjson, index, metadata and markdown";
 
 impl Target {
     pub(crate) fn name(self) -> &'static str {
@@ -19,6 +32,7 @@ impl Target {
             Self::Ndjson => "ndjson",
             Self::Index => "index",
             Self::Metadata => "metadata",
+            Self::Markdown => "markdown",
         }
     }
 
@@ -28,6 +42,7 @@ impl Target {
             Self::Ndjson => "changelog.ndjson",
             Self::Index => "changelog.index.json",
             Self::Metadata => "changelog.metadata.json",
+            Self::Markdown => "CHANGELOG.md",
         }
     }
 }
@@ -35,11 +50,6 @@ impl Target {
 /// Why a selection cannot be planned; each is a usage error.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum PlanError {
-    /// No target named: every target is meant, and the markdown one is
-    /// not available yet.
-    BareWithoutMarkdown,
-    /// The markdown target is named, and is not available yet.
-    Markdown,
     /// The html target is named: a future target.
     Html,
     Unknown(String),
@@ -54,26 +64,24 @@ pub(crate) enum PlanError {
 impl fmt::Display for PlanError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::BareWithoutMarkdown => f.write_str(
-                "with no --target, export writes every target, and the markdown target is not available yet; name the targets to write with --target (ndjson, index, metadata)",
-            ),
-            Self::Markdown => f.write_str(
-                "the markdown target is not available yet; the targets are ndjson, index and metadata",
-            ),
-            Self::Html => f.write_str(
-                "html is a future target and cannot be exported yet; the targets are ndjson, index and metadata",
-            ),
-            Self::Unknown(name) => write!(
+            Self::Html => write!(
                 f,
-                "{name} is not an export target; the targets are ndjson, index and metadata"
+                "html is a future target and cannot be exported yet; the targets are {NAMES}"
             ),
+            Self::Unknown(name) => {
+                write!(f, "{name} is not an export target; the targets are {NAMES}")
+            }
             Self::Empty => f.write_str("--target names no target"),
             Self::Unselected { option, targets } => {
                 let names: Vec<&str> = targets.iter().map(|target| target.name()).collect();
+                let listed = match names.split_last() {
+                    Some((last, [])) => (*last).to_owned(),
+                    Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+                    None => String::new(),
+                };
                 write!(
                     f,
-                    "{option} applies only to the {} target{}, and none is selected",
-                    names.join(" and "),
+                    "{option} applies only to the {listed} target{}, and none is selected",
                     if names.len() == 1 { "" } else { "s" }
                 )
             }
@@ -110,20 +118,23 @@ pub(crate) struct Plan {
 /// applies to.
 pub(crate) const INCLUDE_PENDING: (&str, &[Target]) =
     ("--include-pending", &[Target::Ndjson, Target::Index]);
-pub(crate) const DIRECT_ONLY: (&str, &[Target]) =
-    ("--direct-only", &[Target::Ndjson, Target::Index]);
+pub(crate) const DIRECT_ONLY: (&str, &[Target]) = (
+    "--direct-only",
+    &[Target::Ndjson, Target::Index, Target::Markdown],
+);
+pub(crate) const TREE: (&str, &[Target]) = ("--tree", &[Target::Markdown]);
 
 /// Plan the export of the `--target` values as written, each a target
 /// or a comma-separated list of them, given the target-specific
-/// options set.
+/// options set. No value written means every target.
 pub(crate) fn plan(
     written: &[String],
     options: &[(&'static str, &'static [Target])],
 ) -> Result<Plan, PlanError> {
-    if written.is_empty() {
-        return Err(PlanError::BareWithoutMarkdown);
-    }
     let mut targets = BTreeSet::new();
+    if written.is_empty() {
+        targets.extend(ALL);
+    }
     for name in written.iter().flat_map(|value| value.split(',')) {
         let name = name.trim();
         match name {
@@ -138,7 +149,9 @@ pub(crate) fn plan(
             "metadata" => {
                 targets.insert(Target::Metadata);
             }
-            "markdown" => return Err(PlanError::Markdown),
+            "markdown" => {
+                targets.insert(Target::Markdown);
+            }
             "html" => return Err(PlanError::Html),
             other => return Err(PlanError::Unknown(other.to_owned())),
         }
@@ -154,7 +167,7 @@ pub(crate) fn plan(
             });
         }
     }
-    let changes = if targets.contains(&Target::Ndjson) {
+    let changes = if targets.contains(&Target::Ndjson) || targets.contains(&Target::Markdown) {
         Changes::Bodies
     } else {
         Changes::Refs

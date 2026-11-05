@@ -1,0 +1,9 @@
+release notify version="1.10.0" channel=stable {
+    summary "Webhook alerts"
+    paragraph "Alerts can be delivered to a webhook as JSON, beside email and Slack."
+    includes notify-webhook
+    section added {
+        item "Webhook delivery for alerts" covers=notify-webhook
+    }
+    sealed at="c0ffee0000000000000000000000000000000054"
+}

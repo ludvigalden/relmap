@@ -1,0 +1,7 @@
+change notify-threshold-alerts {
+    summary "Alert when a ledger total crosses a threshold"
+    category added
+    impact public
+    touches "services/notify/src/alerts.ts"
+    commit "c0ffee0000000000000000000000000000000044"
+}
