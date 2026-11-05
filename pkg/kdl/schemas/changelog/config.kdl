@@ -53,6 +53,7 @@ schema relmap-changelog version="0" {
             field locks "optional<Locks>"
             field same-commit-code "optional<Severity>"
             field metadata "optional<Metadata>"
+            field markdown "optional<Markdown>"
         }
         object Category {
             field label Text
@@ -129,6 +130,12 @@ schema relmap-changelog version="0" {
                 bound window min=1
             }
         }
+        // The committed markdown changelog: absent, none is kept. The
+        // path is from the repository root; the hooks regenerate the
+        // file and `relmap map --check` checks it.
+        object Markdown {
+            field path String
+        }
     }
 
     node changelog role=contribution type=Config {
@@ -164,6 +171,7 @@ schema relmap-changelog version="0" {
             }
         }
         field metadata child=metadata
+        field markdown child=markdown
         children import
         children same-commit-code max-occurs=1
     }
@@ -262,6 +270,10 @@ schema relmap-changelog version="0" {
             }
         }
         children window max-occurs=1
+    }
+
+    node markdown type=Markdown parent=changelog {
+        field path property=path
     }
 
     resolution resolver=layered selection=union {

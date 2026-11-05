@@ -43,4 +43,7 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("metadata")
         .under(&["changelog"])
         .ty("Metadata"),
+    NodeShape::new("markdown")
+        .under(&["changelog"])
+        .ty("Markdown"),
 ];

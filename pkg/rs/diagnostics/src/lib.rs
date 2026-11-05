@@ -276,6 +276,16 @@ codes! {
     /// A release's per-version records cannot be derived.
     UNDERIVABLE_RELEASE = "RELMAP-GEN006", "underivable-release", Error,
         "release <path> derives no version files: <reason>";
+    /// The committed markdown changelog differs from what the changelog
+    /// renders.
+    STALE_MARKDOWN_CHANGELOG = "RELMAP-GEN007", "stale-markdown-changelog", Error,
+        "markdown changelog <path> differs from what the changelog renders; run relmap map";
+    /// The configured markdown changelog is not written.
+    MISSING_MARKDOWN_CHANGELOG = "RELMAP-GEN008", "missing-markdown-changelog", Error,
+        "markdown changelog <path> is configured but not written; run relmap map";
+    /// The configured markdown changelog path leaves the repository.
+    MARKDOWN_PATH_OUTSIDE_ROOT = "RELMAP-GEN009", "markdown-path-outside-root", Error,
+        "markdown changelog path <path> is not a relative path inside the repository";
     /// A committed lock cannot be used as it stands and must be
     /// re-created from its sources.
     LOCK_RECREATE = "RELMAP-LOCK001", "lock-needs-recreating", Error,

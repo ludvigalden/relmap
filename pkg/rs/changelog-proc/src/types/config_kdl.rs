@@ -79,6 +79,7 @@ object_type! {
         "locks" => locks: ::core::option::Option<Locks>,
         "same-commit-code" => same_commit_code: ::core::option::Option<Severity>,
         "metadata" => metadata: ::core::option::Option<Metadata>,
+        "markdown" => markdown: ::core::option::Option<Markdown>,
     }
 }
 
@@ -173,6 +174,13 @@ object_type! {
     }
 }
 
+object_type! {
+    exhaustive;
+    pub struct Markdown {
+        "path" => path: String,
+    }
+}
+
 /// The shapes of this document's types, in declaration order.
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <RepeatedImport as ::kdlith_engine::Shaped>::SHAPE,
@@ -194,4 +202,5 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Coverage as ::kdlith_engine::Shaped>::SHAPE,
     <Locks as ::kdlith_engine::Shaped>::SHAPE,
     <Metadata as ::kdlith_engine::Shaped>::SHAPE,
+    <Markdown as ::kdlith_engine::Shaped>::SHAPE,
 ];

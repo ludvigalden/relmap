@@ -134,6 +134,15 @@ impl Settled {
             .and_then(|metadata| metadata.window)
     }
 
+    /// The path, from the repository root, of the committed markdown
+    /// changelog, when the configuration keeps one.
+    pub fn markdown_path(&self) -> Option<&str> {
+        self.config
+            .markdown
+            .as_ref()
+            .map(|markdown| markdown.path.as_str())
+    }
+
     /// Every value of the configuration, in declaration order, each
     /// with the layer it was taken from.
     pub fn settings(&self) -> impl Iterator<Item = Setting<'_>> {
