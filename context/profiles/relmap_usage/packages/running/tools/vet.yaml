@@ -1,0 +1,6 @@
+description: >-
+  Validate a repository's declarations against the schemas embedded in
+  the binary, writing nothing: `relmap vet map` checks every document
+  under map/, `relmap vet changelog` every document under changelog/.
+entrypoint: ["relmap", "vet"]
+read_only: true

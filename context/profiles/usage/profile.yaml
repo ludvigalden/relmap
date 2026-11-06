@@ -1,9 +1,0 @@
-title: relmap - Usage
-description: >-
-  Declaring a repository for relmap: map files describing components,
-  parts, identifiers, and dependencies, and dated changelog files
-  describing changes, releases, and history rewrites. A draft spec until
-  the tool exists.
-packages:
-  defaults:
-    - declarations

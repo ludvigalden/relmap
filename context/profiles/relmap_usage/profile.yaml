@@ -1,0 +1,10 @@
+name: usage
+title: relmap - Usage
+description: >-
+  Running the relmap CLI and reading its outputs: the verbs and their
+  flags, exit and error codes, the export targets, the git hooks, the
+  version a build presents, the lock lifecycle, and how the tool
+  behaves without git.
+packages:
+  defaults:
+    - running

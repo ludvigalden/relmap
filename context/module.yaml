@@ -1,9 +1,12 @@
 title: relmap
 description: >-
-  Maps repositories, components, and dependencies, and turns declared
-  changelogs into release and rebuild decisions — draft spec; the tool
-  is not yet built.
+  Reads map and changelog declarations at a repository root and turns
+  them into release and rebuild decisions: what a declared change
+  rebuilds and re-releases, which commits no declared change accounts
+  for, the per-version files under .config/generated/releases/, and
+  changelog exports for pipelines and embedding tools. It never
+  builds, tags, or publishes anything.
 path: github.com/ludvigalden/relmap
 name: relmap
 requires: []
-default_profiles: [usage]
+default_profiles: [relmap_usage]

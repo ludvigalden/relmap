@@ -1,8 +1,0 @@
-// Draft syntax: a single declared change, dated by its last commit.
-// Path: changelog/changes/2026/10/21/parse-dated-records.kdl
-change "parse-dated-records" {
-    summary "Read change records from date-partitioned folders"
-    kind "feature"
-    commits "3f2c1ab"
-    touches "pkg/rs/changelog-proc/src/records.rs"
-}

@@ -1,0 +1,9 @@
+name: authoring
+title: relmap - Authoring
+description: >-
+  Writing declarations for relmap: the map/ and changelog/ trees, the
+  changelog configuration, the $relmap library imports, and the lock
+  files as authored inputs.
+packages:
+  defaults:
+    - declarations
