@@ -1,0 +1,68 @@
+# Release records
+
+A release record names its line; the line and the version together
+identify it, and a version is declared by exactly one release record —
+a second declaration fails `relmap vet changelog` with
+`KDLITH-REF002`.
+
+Two file shapes carry a record, both under
+`changelog/releases/YYYY/MM/DD/`, dated like every changelog record:
+
+- the flat form `<line>-<version>.kdl`;
+- the directory form `<line>-<version>/release.kdl`, for releases with
+  curated per-component notes files beside it.
+
+A file stem never starts with a digit, so a release file is always
+line-prefixed. A release directory named by a bare version —
+`<line>/<version>/release.kdl` — fails with `RELMAP-PATH001`.
+
+```kdl
+release demo version="0.1.0" channel=stable {
+    summary "First demo release"
+    paragraph "The console gains a widget and the ledger caches rate tables."
+    includes add-console-widget ledger-cache
+    compat runtime ">=1.0.0 <2.0.0"
+    section added {
+        item "Add a widget to the console" covers=add-console-widget
+    }
+    section performance {
+        item "Cache parsed rate tables per process" covers=ledger-cache
+    }
+    defer ledger-cache reason="held for the next release"
+}
+```
+
+- `version` — the released version, semver without build metadata:
+  metadata marks presented builds, never recorded releases;
+- `channel NAME` — a channel the configuration declares;
+- `summary` and `paragraph` — the one-liner and the paragraph; both are
+  required, and their configured limits apply;
+- `branch` — the branch an ephemeral release was cut on;
+- `base` — an earlier prerelease of the same line this one builds on;
+- `promotes` — the prerelease a stable release takes over by
+  reference: the promoted record's changes are carried, never copied;
+- `includes CHANGE...` — the changes the release carries; every
+  reference must resolve;
+- `defer CHANGE... reason=TEXT` — pending changes held back, with the
+  reason;
+- `compat LINE "RANGE"` — the range of another line this release
+  supports;
+- `section NAME { item "TEXT" covers=CHANGE }` — grouped items keyed by
+  the configuration's categories; an item names the change it covers;
+- `sealed at=HASH` — added once the release is published. A seal is not
+  content: it leaves the release's identity unchanged, so adding it
+  regenerates no version file.
+
+## Notes files
+
+In the directory form, `notes UNIT` files beside `release.kdl` curate
+one component's rendering, replacing the notes its included changes
+carry. The unit must be a component of the line, or `relmap vet
+changelog` fails with `RELMAP-LINK010`.
+
+```kdl
+notes "tools/cli" {
+    paragraph "Curated notes replace the notes the included changes carry."
+    item "The widget is off by default" covers=add-console-widget
+}
+```

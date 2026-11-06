@@ -1,9 +1,9 @@
 ---
 description: >-
-  Writing declarations for relmap: the map/ tree (workspaces,
-  components, parts, identifiers, dependencies), the changelog/ tree
-  (dated changes, releases, rewrites), the changelog configuration, the
-  $relmap library imports, and the lock files as authored inputs.
+  Writing declarations for relmap: the map/ tree (workspaces, components,
+  parts, identifiers, dependencies), the changelog/ tree (dated changes,
+  releases, rewrites), the changelog configuration, the $relmap library
+  imports, and the lock files as authored inputs.
 binds_to_depth: main...
 ---
 
@@ -15,9 +15,9 @@ relmap reads two declaration families at a repository root:
   components, the parts they are built from, public identifiers, and
   the dependency edges between them;
 - `changelog/` — what changed: dated change records under
-  `changes/YYYY/MM/DD/`, dated release records under
-  `releases/YYYY/MM/DD/`, history-rewrite corrections under
-  `rewrites/YYYY/MM/DD/`, and the configuration in
+  `changelog/changes/YYYY/MM/DD/`, dated release records under
+  `changelog/releases/YYYY/MM/DD/`, history-rewrite corrections under
+  `changelog/rewrites/YYYY/MM/DD/`, and the configuration in
   `changelog/config.kdl`.
 
 Every document is validated against the schema embedded in the relmap
@@ -30,3 +30,27 @@ documents it serves.
 
 A change exists only because it is declared: relmap never infers a
 change from the state of the repository's working tree or its history.
+
+Read on demand:
+
+- the map document set, repository-wide declarations, imports, tags
+  and file classes — `reference/map_tree.md`
+- workspace and unit overrides, including public identifiers inference
+  cannot derive — `reference/workspaces_units.md`
+- release lines, version files, channels and tag templates —
+  `reference/release_lines.md`
+- declared dependency edges, non-code inputs and dependency rules —
+  `reference/edges_inputs.md` and `reference/rules_checks.md`
+- build artifacts and their delivery targets —
+  `reference/artifacts_targets.md`
+- writing a profile document: kinds, markers, identity extractors,
+  import inference and tools — `reference/profile_documents.md`
+- change records — `reference/change_records.md`
+- release records and per-component notes files —
+  `reference/release_records.md`
+- rewrite records for squash, rebase and amend corrections —
+  `reference/rewrite_records.md`
+- the changelog configuration and its layering over the built-in
+  defaults — `reference/changelog_config.md`
+- `$relmap` imports, source overrides, lock archives and the files
+  relmap regenerates — `reference/library_locks_generated.md`

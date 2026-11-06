@@ -1,0 +1,139 @@
+# Profile documents
+
+A profile document declares kinds: what makes a directory a workspace,
+a component, or a part, which manifest fields yield a unit's public
+identity, and which manifest entries and imports become dependency
+edges. Extractors are declarative and never run code.
+
+A profile roots at `profile NAME layer=CORE|ECOSYSTEM|STRUCTURE` and
+may sit anywhere the map imports it from, including under `map/` and
+the built-in `$relmap` library.
+
+```kdl
+profile demo-tools layer=structure {
+    about "Repositories that carry a demo.toml manifest"
+    import "$relmap/profiles/core/profile.kdl"
+
+    facet ecosystem {
+        tag demo description="The demo toolchain"
+    }
+
+    class demo-manifest {
+        tags demo manifest
+        glob "demo.toml"
+        overrides toml-config
+    }
+    class demo-source {
+        tags demo code source
+        glob "*.rs"
+    }
+
+    component demo-tool {
+        tags demo
+        marker "demo.toml"
+        contains demo-source
+        manifests demo-manifest
+        identity {
+            id toml "demo.toml" "name"
+            version toml "demo.toml" "version" default="0.0.0"
+        }
+        infer manifest toml "demo.toml" "dependencies.*" kind=build
+    }
+}
+```
+
+## Kinds
+
+Workspaces, components and parts share one kind vocabulary: `workspace
+KIND`, `component KIND` and `part KIND` each bind only the fields that
+apply to them.
+
+- `marker "FILE" toml=KEY | json=POINTER` — a file whose presence
+  selects the kind; with a key, the file must also define it;
+- `within KIND` — the enclosing kind a member must sit in;
+- `contains CLASS...` — the file classes a member's files belong to;
+- `manifests CLASS...` — the manifests that carry the unit's identity;
+- `identity { ... }` — the extractors that yield it;
+- `envs METHOD OPERANDS` — a component's deploy environments, one per
+  matched key;
+- `infer MODE OPERANDS kind=... lang=...` — the edge inference for the
+  kind.
+
+## Identity extractors
+
+Each identity attribute lists its extractors in order; the first that
+yields a value wins. The attributes: `id`, `name`, `version`, `binary`,
+`private`.
+
+An extractor's first argument is its method:
+
+- `toml "FILE" "KEY.PATH"` — a key path into a TOML file;
+- `json "FILE" "/POINTER"` — a JSON pointer into a JSON file;
+- `yaml "FILE" "POINTER"` — a pointer into a YAML file;
+- `line "FILE" "REGEX" capture=NAME` — a regular expression over a
+  file's lines;
+- `inherit "KEY" from=workspace` — a key the enclosing workspace
+  defines, as `version.workspace = true` resolves against
+  `[workspace.package]`.
+
+Properties refine the match: `template` composes the extracted value
+(`{component.id|snake}`), `keys=#true` yields each key of a mapping,
+`equals=#VALUE` makes the extractor a predicate, and `default`
+supplies a value when nothing matched.
+
+## Import inference and named inferences
+
+`infer imports lang=rust|ts|go kind=...` reads a unit's imports as
+edges; `infer manifest METHOD OPERANDS kind=...` reads manifest
+entries as edges.
+
+A profile may also declare a named inference a map input invokes. The
+terraform profile's binding inference turns a stack's literal bindings
+into edges — service bindings become runtime edges, storage and queue
+bindings become data and runtime edges — never evaluating HCL:
+
+```kdl
+infer terraform-bindings {
+    binding service kind=runtime ordering=callee-first
+    binding d1 kind=data
+    binding kv kind=data
+    binding queue kind=runtime
+}
+```
+
+## Tools
+
+A tool document declares a tool a map enables by its namespaced name:
+
+```kdl
+tool rustfmt {
+    about "Formats Rust sources"
+    granularity file
+    classes rust-source
+}
+```
+
+`granularity component|part|file` states what one run of the tool
+covers. relmap records which files and units a tool covers; it never
+runs the tool.
+
+## The built-in library
+
+The `$relmap` library the binary embeds holds the profiles a
+repository's map documents lean on:
+
+| Document                                           | Declares                                                                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/profile.kdl`                                 | the content tags (code, source, test, config, manifest, docs, generated) and the generic configuration classes, including `kdl-config` |
+| `core/changelog.kdl`                               | the built-in changelog configuration layer (see `reference/changelog_config.md`)                                                       |
+| `rust/profile.kdl`                                 | `rust-workspace`, `rust-crate`, `rust-module`                                                                                          |
+| `node/profile.kdl`                                 | `node-workspace`, `node-package`                                                                                                       |
+| `go/profile.kdl`                                   | `go-workspace`, `go-module`, `go-package`, `go-binary`                                                                                 |
+| `terraform/profile.kdl`                            | `tf-stack` and the `terraform-bindings` inference                                                                                      |
+| `cloudflare/profile.kdl`                           | `cf-worker` with environments and the assets ships edge                                                                                |
+| `content-site/profile.kdl`                         | `content-site`, a versioned site keyed by its domain                                                                                   |
+| `rust/tools.kdl`, `node/tools.kdl`, `go/tools.kdl` | the tools (`rustfmt`, `biome`, `gofmt` among them) a map enables by namespace                                                          |
+
+`relmap library check DIR` compares a directory holding `profiles/`
+and `schemas/` trees with the embedded library; any difference fails
+with the drifted file named.

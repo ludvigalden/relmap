@@ -1,0 +1,45 @@
+# Change records
+
+One change per file, under
+`changelog/changes/YYYY/MM/DD/<slug>.kdl`. The slug must agree with the
+file's stem, and a stem never starts with a digit. The date directory
+is the UTC committer date of the change's newest commit, so the file's
+place is decided by the commits it names, never edited after the fact:
+a rewrite record corrects a ref without moving or re-dating the change
+file that carries it.
+
+```kdl
+change add-console-widget {
+    summary "Add a widget to the console"
+    category added
+    impact public
+    touches "apps/console/src/widget.ts"
+    commit "c0ffee0000000000000000000000000000000010"
+    commit "c0ffee0000000000000000000000000000000012"
+    detail "The widget renders the rate table inline."
+    note "apps/console" "Shown only for beta tenants."
+}
+```
+
+- `summary` — one line; the change-summary limit applies (72 graphemes
+  in the built-in configuration);
+- `category NAME` — a category the changelog configuration declares;
+  omitted, the configured default applies;
+- `impact none|internal|public|breaking` — what the change does where
+  it reaches: recorded only, rebuild without release, release, or
+  release with a breaking bump;
+- `touches PATH...` — repository paths, patterns, or unit keys,
+  resolved against the map; when a map stands, a path no component,
+  part or input claims fails `relmap vet changelog` with
+  `RELMAP-LINK008`;
+- `commit HASH...` — the commits that carried the change, always full
+  hashes (SHA-1 or SHA-256) in quotes;
+- `detail`, `migration` — longer prose and the migration step a reader
+  must run;
+- `note UNIT "TEXT"` — context for one unit, merged into its notes at
+  release time.
+
+A change with no `category` or `impact` takes the configuration's
+defaults. Every change is dated by its commits, included by release
+records, and never derived from git state: a commit no change record
+names is surfaced by `relmap coverage`, not silently counted.

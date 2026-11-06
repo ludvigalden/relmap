@@ -1,0 +1,91 @@
+# Dependency edges and non-code inputs
+
+Edges inference reads from manifests and imports carry a kind, and
+every edge kind fixes how a change crosses the edge by default. The
+map declares the edges inference cannot see, and suppresses the ones it
+sees wrongly. Direction is consumer first, dependency second.
+
+## Declared edges
+
+```kdl
+repo demo {
+    edge "services/api" "apps/console" kind=ships
+    edge "apps/console" "pkg/es/runtime" kind=build rebuild=if-public
+    suppress "apps/console" "pkg/es/client" reason="devDependency of the console's e2e harness; never bundled"
+}
+```
+
+The edge kinds: `build`, `runtime`, `contract`, `generates`, `ships`,
+`data`, `tooling`, `none`.
+
+`rebuild` and `release` narrow or widen what the edge implies for its
+consumer: `always`, `if-public` (only when the change reaches the
+consumer publicly), or `never`.
+
+`suppress CONSUMER DEPENDENCY reason=TEXT` removes an inferred edge,
+with the reason recorded. Every consumer and dependency a declared edge
+or suppression names must be a unit the map holds, or `relmap vet map`
+fails with `RELMAP-LINK001`.
+
+## Non-code inputs
+
+An input names files a component consumes without depending on another
+unit. The input kind fixes the edge kind its consumers get; a required
+input matching no file is an error, never an empty set.
+
+```kdl
+repo demo {
+    input rates kind=data {
+        glob "data/rates/*.csv"
+        consumers "pkg/rs/ledger"
+    }
+    input api-migrations kind=migrations {
+        glob "*.sql" {
+            in-dir "services/api/migrations"
+        }
+        consumers "services/api"
+        ordering before=code
+    }
+    input api-contract kind=contract {
+        path "contracts/openapi/api.yaml"
+        consumers "pkg/es/client" "services/api"
+    }
+    input patches kind=patch {
+        glob "*.patch" {
+            in-dir "patches"
+        }
+        consumers "apps/console"
+    }
+    input stack kind=topology {
+        glob "*.tf" {
+            in-dir "infra/stack"
+        }
+        infer terraform-bindings
+    }
+    input site-output kind=generated committed=#false {
+        path "gen/site"
+        produced-by "apps/console"
+        drift check
+    }
+}
+```
+
+The input kinds: `data`, `migrations`, `contract`, `patch`, `topology`,
+`generated`.
+
+- `glob PATTERN...` (optionally `in-dir`) or `path PATH...` — the
+  files the input covers;
+- `consumers UNIT...` — the units that consume it;
+- `required=#BOOL` — an optional input may match no file (default
+  `#true`);
+- `ordering before=code` — the input applies before the code that
+  owns it ships, as migrations do;
+- `infer NAME` — a named inference the input invokes, such as the
+  terraform binding inference that turns a stack's literal service
+  bindings into runtime edges;
+- `produced-by UNIT` — for a generated input, the unit whose build
+  produces it;
+- `committed=#BOOL` — an input that is never committed is checked by
+  fingerprint against its producer, not by existence;
+- `drift check|ignore` — whether a drift between the declared output
+  and its fingerprint is reported.

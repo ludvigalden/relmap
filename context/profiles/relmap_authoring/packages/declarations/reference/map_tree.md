@@ -1,0 +1,123 @@
+# The map tree
+
+A repository's map is the set of documents under `map/`, each with one
+`repo NAME` root carrying the repository's name. Any document shape can
+live in any file; the common split is one file per area (units, lines,
+edges, inputs, artifacts, rules), but relmap imposes no file names.
+
+A document may instead root at `profile NAME`; profile documents are
+the vocabulary of kinds and classes a map imports (see
+`reference/profile_documents.md`).
+
+```kdl
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/terraform/profile.kdl"
+    import "$relmap/profiles/content-site/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/rust/tools.kdl" as=rust
+    import "$relmap/profiles/node/tools.kdl" as=node
+
+    apply content-site {
+        at "site"
+    }
+    enable rust.rustfmt node.biome
+
+    policy {
+        version-authority changelog
+        unknown-unit error
+        part-edges rust
+    }
+
+    facet role {
+        tag library parent=code description="A crate or package other units link"
+        tag internal-tool parent=code description="Built for this repository, never published"
+    }
+
+    class release-record {
+        tags config generated
+        glob "*.json" {
+            in-dir ".config/generated/releases"
+        }
+        overrides json-config
+        set linguist-generated #true
+    }
+
+    exclude "probe trees" {
+        dir "probes"
+        path "expected"
+    }
+    untracked "generator output is rebuilt, never committed" {
+        under "gen"
+    }
+}
+```
+
+## Imports
+
+`import "PATH"` pulls another document's declarations into the map.
+Paths starting `$relmap/` reach the built-in profile library embedded in
+the binary; every other path is relative to the repository root.
+
+- `as=NAME` puts the import's declarations behind a namespace, the way
+  the tools documents above land as `rust.rustfmt` and `node.biome`;
+- `repeated=reject|coalesce|instantiate` decides what happens when the
+  same document arrives more than once (several ecosystem profiles each
+  import the core profile with `repeated=coalesce`).
+
+References a document does not declare must resolve through an import:
+a tag or inference named nowhere fails `relmap vet map` with
+`KDLITH-REF001`.
+
+## Applying a profile by directory
+
+A structure profile selects the directories its component markers match.
+`apply PROFILE { at PATH ... }` extends a profile to directories its
+markers would not select.
+
+## Enabling tools
+
+`enable` names tools by their namespaced name, such as
+`rust.rustfmt`. relmap records which files and units a tool covers; it
+never runs the tool.
+
+## Policy
+
+`policy` holds repository-wide behaviour:
+
+- `version-authority changelog|manifest` — whether release records set
+  versions and manifests are checked against them (the default), or
+  manifests set versions release records must agree with;
+- `unknown-unit error|warn|ignore` — the severity when a declaration
+  names a unit the map does not hold;
+- `part-edges KIND...` — the part kinds whose edges cross component
+  boundaries; by default edges are component-level only.
+
+## Facets, tags and file classes
+
+A `facet` groups tags; a tag may name a `parent` tag and carries a
+`description`. Tags repeat across profiles and the map; a tag is
+declared once and referenced everywhere by its name.
+
+A `class` names a set of files. The files its globs match carry the
+class's tags and attributes, and an `overrides` class gives way to it
+on those files:
+
+- `glob PATTERN...` — patterns expanded against the tree; a child
+  `in-dir "DIR"` scopes them below one directory;
+- `tags TAG...` — tags the matched files carry;
+- `set KEY VALUE` — attributes, keyed and repeatable;
+- `overrides CLASS` — the class displaced on matched files.
+
+Every mapped file must be matched by a class: a file no class claims
+fails `relmap vet map` with `RELMAP-MAP005`, naming the path to
+declare a class for or exclude.
+
+## Exclusions and untracked paths
+
+`exclude "REASON" { dir DIR...; path PATH... }` leaves directories and
+paths out of the map entirely. `untracked "REASON" { under PATH... }`
+declares paths that are mapped but never committed, such as generator
+output.
