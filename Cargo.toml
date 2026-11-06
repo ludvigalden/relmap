@@ -21,11 +21,11 @@ license = "MIT"
 blake3 = { version = "=1.8.7", default-features = false }
 clap = { version = "=4.6.7", features = ["derive"] }
 granit-parser = "=1.3.0"
-kdlith-diagnostic = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
-kdlith-engine = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
-kdlith-model = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
-kdlith-parse = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
-kdlith-superproc = { git = "https://github.com/ludvigalden/kdlith", rev = "e4c3e6b187a7f7428e412e620db0a3d26dc38f3c" }
+kdlith-diagnostic = { git = "https://github.com/ludvigalden/kdlith", rev = "06610b480376672d4328cb3e10dd8463adbfcb1a" }
+kdlith-engine = { git = "https://github.com/ludvigalden/kdlith", rev = "06610b480376672d4328cb3e10dd8463adbfcb1a" }
+kdlith-model = { git = "https://github.com/ludvigalden/kdlith", rev = "06610b480376672d4328cb3e10dd8463adbfcb1a" }
+kdlith-parse = { git = "https://github.com/ludvigalden/kdlith", rev = "06610b480376672d4328cb3e10dd8463adbfcb1a" }
+kdlith-superproc = { git = "https://github.com/ludvigalden/kdlith", rev = "06610b480376672d4328cb3e10dd8463adbfcb1a" }
 rayon = { version = "=1.12.0", default-features = false }
 regex = { version = "=1.13.1", default-features = false, features = [
     "std",
