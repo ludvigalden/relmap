@@ -1,0 +1,68 @@
+# Invocation
+
+relmap is one binary. Run it from the repository root holding `map/`
+and `changelog/`; every verb also accepts `--root <DIR>` to name that
+root instead (the default is the current directory). A `--root` that
+cannot be opened is a usage error: the run prints
+`relmap: cannot open root <DIR>: <reason>` and exits 2.
+
+## Index options
+
+Two options are global and may sit anywhere before the subcommand:
+
+| Option       | Does                                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------------------- |
+| `--jobs <N>` | index the changelog with this many workers (default: the available parallelism)                            |
+| `--trace`    | trace the changelog index to stderr: each phase, each document with the worker that read it, and a summary |
+
+`--trace` lines start with `trace:`; a run of the changelog index
+prints, for example, `trace: index phase 1 of 2: rewrites workers=8
+documents=3`, one `trace: index worker=<n> family=<family>
+path=<path>` line per document, and a closing summary. `--help` (or
+`-h`) and `--version` (or `-V`) print and exit 0.
+
+## Output
+
+Verbs that report facts write one line per fact, sorted, and end with
+a summary line (`refs check total=27 resolved=27 unresolved=0`,
+`pending 5 changes`). Where a verb accepts `--json`, it instead
+writes one JSON document carrying every fact; the document opens with
+a `"schema"` and a `"query"` envelope naming the verb. `relmap
+affected` always writes one JSON document; `relmap export` writes
+files and prints nothing on success.
+
+## Exit codes
+
+| Code | Meaning                                                                                                            |
+| ---- | ------------------------------------------------------------------------------------------------------------------ |
+| 0    | the run is clean                                                                                                   |
+| 1    | findings, or a load failure (an unreadable declaration, a git command that failed, a file that must be re-created) |
+| 2    | a usage error: clap's own, or an argument naming no usable path                                                    |
+
+## Diagnostics
+
+Findings are printed to stderr in one shape:
+
+    <level>[<code>]: <message>
+      --> <site>
+
+`<level>` is `error`, `warning` or `info`. An error fails the run
+(exit 1); a warning or info never does. `<code>` is a stable
+`RELMAP-*` identifier from the registry the binary carries
+(`reference/exit_and_error_codes.md`); some conditions' severity can
+be set by the map's own configuration. `<site>` is the document or
+path the finding names. Load failures that no registered code covers
+print one `relmap: <reason>` line and exit 1.
+
+## How git is read
+
+relmap never fetches, tags, commits, pushes or builds. It reads the
+repository's commit history with git when a verb needs commits
+(`cat-file`, `rev-list`, `log`, `diff-tree`, `merge-tree`), reads a
+remote's tags through `git ls-remote` (`relmap decide`, `relmap
+explain`), and stages what a hook wrote through `git update-index`.
+A verb that needs git fails closed when git cannot serve it: the run
+prints `relmap: <git failure>` (coverage appends `; coverage needs
+git`, decide and explain append `; decide reads tags through git and
+never fetches`) and exits 1. `relmap version` alone degrades instead
+of failing — see `reference/presented_version.md`.

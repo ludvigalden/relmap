@@ -1,0 +1,66 @@
+# Hooks and locks
+
+## Hooks
+
+relmap ships three git hooks. `relmap hook install` writes them into
+git's hooks directory (`core.hooksPath` respected; the default
+`--root` names the repository) and prints one `installed <path>` line
+per script. A hook file relmap did not write is never overwritten
+(`foreign-hook`). `relmap hook install --print` writes the three
+scripts to stdout instead and installs nothing:
+
+    # pre-commit
+    #!/bin/sh
+    # relmap hook: written by relmap hook install
+    exec relmap hook run pre-commit
+
+Each script is one `exec relmap hook run <hook>` line (post-rewrite
+and post-merge pass git's arguments through).
+
+| Hook           | Does                                                                                                                                                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
+| `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                      |
+| `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                     |
+
+A hook writes only changelog records, per-version files and locks
+that already stand, and never commits. On success it prints what it
+touched:
+
+    $ relmap hook run pre-commit
+    ok: vet map documents=7 files=122 components=15 parts=17 edges=21
+    ok: vet changelog documents=35
+    wrote changelog/changes/2026/09.lock.rkyv files=2 fingerprint=blake3:… was=corrupt
+    hook pre-commit: ok touched=1
+
+## Locks
+
+A lock is a committed rkyv archive of one changelog period
+(`<family>/<year>[/<month>]`) that serves as that period's index and
+contents. It is re-created from its sources whenever it is truncated,
+corrupt, incompatible or stale.
+
+| Command                              | Does                                                                                                                                                 |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lock --check`                       | judge every standing lock against its sources; writes nothing and reads no git; exits 1 naming every lock that must be re-created                    |
+| `lock regenerate <FAMILY/PERIOD>...` | write the locks of the named periods from their sources (`changes/2026/09`, or `changes/2026` for a year); `--all` re-creates every lock that stands |
+| `lock suggest`                       | list the closed periods no lock covers yet, at the configured granularity, and why every other period is not closed; writes nothing; reads git       |
+
+A re-run that changes nothing writes nothing (`unchanged <path>
+files=2 fingerprint=blake3:…`). A period with no documents keeps no
+lock, and a year lock replaces its year's month locks (a month lock
+under a standing year lock is refused, `lock-under-year-lock`).
+
+    $ relmap lock regenerate changes/2026/09
+    wrote changelog/changes/2026/09.lock.rkyv files=2 fingerprint=blake3:… was=absent
+    $ relmap lock --check
+    lock changelog/changes/2026/09.lock.rkyv valid files=2 fingerprint=blake3:…
+    ok: lock --check locks=1 recreate=0
+    $ relmap lock suggest
+    suggest changes/2026/09
+    not-closed changes/2026/10: not before the month of HEAD (2026-10-21); …
+    lock suggest granularity=month suggest=1 locked=0 not-closed=3
+
+A lock that cannot be used as it stands fails `lock --check` with
+`lock-needs-recreating` naming the reason (`corrupt` in the observed
+drift run) and exit 1.

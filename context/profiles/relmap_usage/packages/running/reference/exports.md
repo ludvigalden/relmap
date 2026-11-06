@@ -1,0 +1,59 @@
+# Exports
+
+`relmap export --out <DIR>` writes changelog data for pipelines and
+embedding tools. It reads no git: a repository without git history
+exports the same files. It prints nothing on success and exits 0; a
+target relmap does not export is a usage error
+(`relmap: html is a future target and cannot be exported yet; the
+targets are ndjson, index, metadata and markdown`, exit 2).
+
+## Targets
+
+With no `--target`, every target is written. `--target` is
+repeatable, or takes a comma-separated list.
+
+| Target     | File                                                | Holds                                                                                                                                                                  |
+| ---------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ndjson`   | `changelog.ndjson`                                  | one JSON record per line: a header line (`kind: "header"`) naming the schema, the categories and the export scope, then one record per release and per included change |
+| `index`    | `changelog.index.json` (plus the ndjson it indexes) | lookups over the records: `by_date`, `by_version`, `by_commit`, `by_component`, `ranges`, and the embedded `ndjson`                                                    |
+| `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's standard versions, at most five                             |
+| `markdown` | `CHANGELOG.md`                                      | the rendered changelog, one section per line                                                                                                                           |
+
+A line's current release is its newest dated release that is not
+marked ephemeral, on any channel. The version window holds the
+standard (no-prerelease) versions.
+
+## Markdown tiers
+
+`CHANGELOG.md` renders each line newest-first under `# <line>`. The
+line's current release renders in full; when it is a standard
+release, the two newest standard releases below it also render in
+full; standard releases in positions three to ten render condensed
+(heading, summary, one bullet); from position eleven each release is
+one line under `## Older releases`. A prerelease that is not the
+current release renders in date order and takes no stable position.
+
+With `--tree`, each release the markdown keeps is also written in
+full to `changelog/<line>/<version>.md`.
+
+## Scoping
+
+| Flag                      | Does                                                                                                                                                                             |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--include-pending`       | keep the changes no release includes yet (ndjson and index)                                                                                                                      |
+| `--component <COMPONENT>` | keep only the records that reach the component (ndjson, index, markdown); repeatable. With no `--state`, one component also names the build whose state is computed, without git |
+| `--direct-only`           | with `--component`, keep only changes that touch a named component themselves, not through a dependency                                                                          |
+| `--state <FILE>`          | the state of the build the export is embedded in: the output of `relmap version --json`; it is recorded in the ndjson header                                                     |
+| `--branch <BRANCH>`       | the branch the export is built on; never detected. A preview release cut on it can be the current release of its line                                                            |
+
+The scope a run used is recorded in the ndjson header record
+(`scope.components`, `scope.direct_only`, `scope.include_pending`)
+beside the state (`state.unknown`, `state.dirty`,
+`state.undeclared_evaluated`, `state.undeclared`).
+
+## Determinism
+
+The same tree, declarations and flags produce byte-identical files:
+worker count, path, locale and time zone do not enter the output.
+Re-exporting to a second directory and comparing the four files
+byte-for-byte is the intended smoke check.

@@ -1,8 +1,8 @@
 ---
 description: >-
-  Running relmap: the verbs and their flags, exit and error codes, the
-  export targets, the git hooks, the version a build presents, the lock
-  lifecycle, and the behaviour when git is absent.
+  Running relmap: how the CLI is invoked, its verbs and flags, the exit
+  and error codes, the export targets, the version a build presents, the
+  git hooks, and the lock lifecycle.
 binds_to_depth: main...
 ---
 
@@ -18,9 +18,25 @@ it answers what a change means: which components rebuild, which
 re-release, which commits no declared change accounts for. It never
 builds, tags, or publishes anything itself; pipelines do the work.
 
-The entry point for checking a repository's declarations is the vet
-tool this package declares: `relmap vet map` validates every document
-under `map/`, and `relmap vet changelog` every document under
-`changelog/`, each against the schema embedded in the binary. Both
-read the declarations and write nothing. Run relmap from the
-repository root; a usage error prints the command's help and exits 2.
+Run relmap from the repository root; every verb also takes `--root
+<DIR>`. A usage error prints the command's help and exits 2. The
+entry point for checking a repository's declarations is the vet tool
+this package declares: `relmap vet map` validates every document under
+`map/`, `relmap vet changelog` every document under `changelog/`, each
+against the schema embedded in the binary; both read the declarations
+and write nothing.
+
+Read on demand:
+
+- running conventions: the root, the index options, the exit strata,
+  the diagnostic shape, and how git is read — `reference/invocation.md`
+- every verb and subcommand with its flags and output shape —
+  `reference/verbs.md`
+- the exit strata and the `RELMAP-*` error-code registry —
+  `reference/exit_and_error_codes.md`
+- the export targets, their files, scoping and determinism —
+  `reference/exports.md`
+- the version a build presents: clean, `+unknown`, `+dirty` —
+  `reference/presented_version.md`
+- the git hooks and the changelog lock lifecycle —
+  `reference/hooks_and_locks.md`
