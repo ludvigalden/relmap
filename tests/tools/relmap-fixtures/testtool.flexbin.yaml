@@ -1,3 +1,0 @@
-name: relmap-fixtures
-kind: rust
-entry: src/main.rs
