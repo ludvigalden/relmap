@@ -3137,3 +3137,163 @@ case markdown-tiers-export
     stderr-lacks trace: export markdown notify 1.3.0-rc.1
     written out/CHANGELOG.md scenarios/markdown-tiers/expected/export.md
 
+# Without git, every verb that reads only declarations answers as it
+# does with git: the listings, classification, identity, reach, the
+# config, the version view and the library check. The verbs that need
+# the commit graph or origin's tags fail closed, name git and print
+# nothing to stdout.
+case list-parts-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list parts
+    exit 0
+    stdout part pkg/go/internal/wire components [. tools/syncd]
+    stdout part tools/syncd components [. tools/syncd]
+    errors
+
+case list-components-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list components
+    exit 0
+    stdout component . kinds [go-module]
+    stdout component pkg/rs/ledger kinds [rust-crate]
+    errors
+
+case list-profiles-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list profiles
+    exit 0
+    stdout profile core on [base import]
+    stdout profile rust on [import marker Cargo.toml]
+    errors
+
+case list-selectors-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list selectors
+    exit 0
+    stdout selector glob pkg/rs/* components [pkg/rs/ledger pkg/rs/report]
+    stdout selector under tools components [tools/syncd tools/tern tools/tern-gen]
+    errors
+
+case list-edges-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list edges
+    exit 0
+    stdout edge tools/tern pkg/rs/ledger kind build from [manifest:rust-crate]
+    stdout edge content/docs tools/tern-gen kind generates from [declared]
+    errors
+
+case list-changelog-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list changelog
+    exit 0
+    stdout family changes documents=17
+    stdout family releases documents=14
+    stdout family rewrites documents=3
+    errors
+
+case list-releases-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run list releases
+    exit 0
+    stdout line tern releases [0.4.0-rc.2 0.4.0-pre.ledger-v2.1 0.4.0-rc.1 0.3.0]
+    stdout line es-runtime releases [1.2.0 1.2.0-beta.1]
+    errors
+
+case classify-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run classify pkg/rs/ledger/src/round.rs
+    exit 0
+    stdout file pkg/rs/ledger/src/round.rs class rust-source part pkg/rs/ledger/src/round.rs components [pkg/rs/ledger]
+    errors
+
+case identity-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run identity pkg/rs/ledger/src/round.rs
+    exit 0
+    stdout part pkg/rs/ledger/src/round.rs kind rust-module dimension rust id tern_ledger::round
+    errors
+
+case reach-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run reach --json pkg/rs/ledger/src/round.rs
+    exit 0
+    json expected/reach-ledger-round.json
+
+case config-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run config --json
+    exit 0
+    json expected/config-tern.json
+
+case versions-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run versions
+    exit 0
+    errors
+    stdout line tern 0.4.0-rc.2
+    stdout manifest Cargo.toml 0.4.0-rc.2 agrees
+    stdout line es-runtime 1.2.0
+
+case explain-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run explain tern --channel rc --branch main
+    exit 1
+    stderr relmap: git cannot be run
+    stderr decide needs git to read the tags of origin
+    stdout-lacks tern
+
+case library-check-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run library check ../../../pkg/kdl
+    exit 0
+    stdout ok: library check files=24
+    errors
+
+# Writing the version files needs the commit graph as checking them
+# does; printing the hook scripts needs no repository at all.
+case map-write-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run map
+    exit 1
+    stderr relmap: git cannot be run
+    stderr per-version records need git
+    stdout-lacks map:
+
+case hook-install-print-without-git
+    kind relmap
+    fixture tern
+    path-without git
+    run hook install --print
+    exit 0
+    errors
+    stdout exec relmap hook run pre-commit
