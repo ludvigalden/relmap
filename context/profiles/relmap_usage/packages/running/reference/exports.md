@@ -16,19 +16,19 @@ repeatable, or takes a comma-separated list.
 | ---------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ndjson`   | `changelog.ndjson`                                  | one JSON record per line: a header line (`kind: "header"`) naming the schema, the categories and the export scope, then one record per release and per included change |
 | `index`    | `changelog.index.json` (plus the ndjson it indexes) | lookups over the records: `by_date`, `by_version`, `by_commit`, `by_component`, `ranges`, and the embedded `ndjson`                                                    |
-| `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's standard versions, at most five                             |
+| `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's stable versions, at most five                               |
 | `markdown` | `CHANGELOG.md`                                      | the rendered changelog, one section per line                                                                                                                           |
 
 A line's current release is its newest dated release that is not
 marked ephemeral, on any channel. The version window holds the
-standard (no-prerelease) versions.
+stable (no-prerelease) versions.
 
 ## Markdown tiers
 
 `CHANGELOG.md` renders each line newest-first under `# <line>`. The
-line's current release renders in full; when it is a standard
-release, the two newest standard releases below it also render in
-full; standard releases in positions three to ten render condensed
+line's current release renders in full; when it is a stable
+release, the two newest stable releases below it also render in
+full; stable releases in positions three to ten render condensed
 (heading, summary, one bullet); from position eleven each release is
 one line under `## Older releases`. A prerelease that is not the
 current release renders in date order and takes no stable position.
