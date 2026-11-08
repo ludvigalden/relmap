@@ -1786,7 +1786,7 @@ case tern-coverage-text
     stdout commit c0ffee0000000000000000000000000000000024 lines [site-docs] exempt docs
     stdout commit c0ffee0000000000000000000000000000000029 lines [api] uncovered
     stdout uncovered c0ffee0000000000000000000000000000000029 2026-10-21 lines [api] units [@repo apps/console]
-    stdout suggest relmap change new --commit c0ffee0000000000000000000000000000000029 --touches apps/console/package.json
+    stdout suggest declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches apps/console/package.json
     stdout coverage verdict=fail policy=error in-scope=10 uncovered=1 touches-warnings=0
     stderr error[RELMAP-COV008]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) reaches api but no change references it and no exemption covers it
 

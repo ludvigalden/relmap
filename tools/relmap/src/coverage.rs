@@ -390,10 +390,9 @@ pub(crate) fn units_of_paths(
     found.into_iter().collect()
 }
 
-/// The command that would declare a change for an uncovered commit. It
-/// names only the paths the map claims: a change touching a path no
-/// unit claims, such as a workspace lock file, fails the changelog's
-/// link check.
+/// The note telling the reader how the commit becomes covered: author
+/// a change record naming the commit and the map's claimed paths as
+/// touches. Unclaimed paths are left out: they fail the link check.
 fn suggest(commit: &str, paths: &[String], claims: &dyn Fn(&str) -> bool) -> String {
     let claimed: Vec<&str> = paths
         .iter()
@@ -401,10 +400,10 @@ fn suggest(commit: &str, paths: &[String], claims: &dyn Fn(&str) -> bool) -> Str
         .filter(|path| claims(path))
         .collect();
     if claimed.is_empty() {
-        format!("relmap change new --commit {commit}")
+        format!("declare commit {commit} in changelog/changes/YYYY/MM/DD/<slug>.kdl")
     } else {
         format!(
-            "relmap change new --commit {commit} --touches {}",
+            "declare commit {commit} in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches {}",
             claimed.join(" ")
         )
     }
@@ -516,7 +515,7 @@ fn outcome_word(outcome: Outcome) -> &'static str {
 ///   in-scope commit, the detail naming the changes and rewrites, or
 ///   the exemption;
 /// - `uncovered <commit> <date> lines [...] units [...]` then
-///   `suggest <command>` per uncovered commit;
+///   `suggest <note>` per uncovered commit;
 /// - `coverage verdict=<pass|fail> policy=<policy> in-scope=<n>
 ///   uncovered=<n> touches-warnings=<n>`.
 fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>, claims: &dyn Fn(&str) -> bool) {

@@ -64,7 +64,7 @@
         "go-sdk",
         "tern"
       ],
-      "suggest": "relmap change new --commit c0ffee0000000000000000000000000000000000 --touches go.mod"
+      "suggest": "declare commit c0ffee0000000000000000000000000000000000 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches go.mod"
     }
   ],
   "touches_warnings": [],
