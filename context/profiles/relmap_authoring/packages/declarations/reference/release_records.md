@@ -13,8 +13,16 @@ Two file shapes carry a record, both under
   curated per-component notes files beside it.
 
 A file stem never starts with a digit, so a release file is always
-line-prefixed. A release directory named by a bare version —
-`<line>/<version>/release.kdl` — fails with `RELMAP-PATH001`.
+line-prefixed. The two shapes above are the only ones vet reads as
+release records: a `release.kdl` in a directory that does not name a
+`<line>-<version>` — say `2026/10/02/curated/release.kdl` — is not a
+release record at all, and `relmap vet changelog` passes it unchanged.
+A `release.kdl` nested inside a recognized `<line>-<version>`
+directory is read as a notes file for the unit its path below
+`<line>-<version>` names. The one
+shape vet rejects is a `release.kdl` whose parent directory begins
+with a digit — `2026/10/02/0.3.0/release.kdl` — which fails with
+`RELMAP-PATH001`.
 
 ```kdl
 release demo version="0.1.0" channel=stable {

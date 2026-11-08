@@ -1,9 +1,12 @@
 # The map tree
 
 A repository's map is the set of documents under `map/`, each with one
-`repo NAME` root carrying the repository's name. Any document shape can
-live in any file; the common split is one file per area (units, lines,
-edges, inputs, artifacts, rules), but relmap imposes no file names.
+`repo NAME` root. The declared name is free-form: agreeing on one name
+across documents and matching the repository's directory or git name
+is a convention, not a check `relmap vet map` performs. Any document
+shape can live in any file; the common split is one file per area
+(units, lines, edges, inputs, artifacts, rules), but relmap imposes no
+file names.
 
 A document may instead root at `profile NAME`; profile documents are
 the vocabulary of kinds and classes a map imports (see
