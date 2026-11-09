@@ -49,8 +49,10 @@ impl Row {
         if let Some(found) = &self.walk.found {
             value.insert("record".into(), json!(paths::shown(root, &found.path)));
             value.insert("sealed".into(), json!(found.sealed_at.is_some()));
+            if let Some(at) = &found.sealed_at {
+                value.insert("sealed_at".into(), json!(at));
+            }
             if self.channel == "boundary" {
-                value.insert("sealed_at".into(), json!(found.sealed_at));
                 value.insert("skipped".into(), json!(self.walk.skipped));
             }
         }

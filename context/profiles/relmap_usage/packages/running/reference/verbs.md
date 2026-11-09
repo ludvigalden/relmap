@@ -92,7 +92,9 @@ fallback:<slug>`), then resolve it in the repository's history;
     manifest Cargo.toml 0.4.0-rc.2 agrees
 
 A manifest that disagrees is a `version-drift` error (exit 1). With
-`--json`, `fingerprint` also lists the changes the hash covers.
+`--json`, `fingerprint` also lists the changes the hash covers, and
+each `latest` row of a sealed release gives the seal's commit as
+`sealed_at`.
 
 `affected` writes one JSON document whose top-level keys are `schema`,
 `query`, the change (`change`, or `hypothetical` naming the command
