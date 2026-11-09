@@ -49,6 +49,19 @@ repo demo {
 - `compat with=LINE required=#BOOL` — every release of the line
   declares the range of the other line it supports.
 
+## When a line needs a release
+
+A change whose impact is `public` or `breaking` and that reaches a
+component of a line makes the line need a release, whether or not any
+of its components declares an artifact with a delivery target. An
+`internal` change only rebuilds what it reaches, and a `none` change is
+recorded only. A line whose every channel is ephemeral is the
+exception: public reach alone never makes it need a release, and only
+a member that delivers an artifact does. Publishing stays with the
+artifacts: `relmap decide` plans a release to publish only for a line
+with a delivered artifact, and a line with nothing delivered is told
+that its changes need a release record.
+
 ## Templates
 
 Template placeholders `{name}` expand when relmap reads them; a filter

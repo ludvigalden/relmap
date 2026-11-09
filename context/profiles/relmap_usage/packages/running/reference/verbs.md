@@ -124,8 +124,13 @@ accounted for print `referenced by [<slugs>]` or `exempt <name>`.
 
 A decision is `release` (publish the line's latest version), `none`
 (already published or nothing to publish) or `error` (blocked, with
-its reason). `--assume-covered <COMMIT>` starts the coverage walk
-after a commit an earlier run already checked.
+its reason). A line with changes that need its release and that no
+release record includes yet is `none` with the reason `unreleased
+changes need a release record` and their count, as `pending N` (in
+JSON, `pending`), on each of its channels; this holds for a line that
+delivers no artifact too, which `decide` never publishes.
+`--assume-covered <COMMIT>` starts the coverage walk after a commit an
+earlier run already checked.
 
     $ relmap explain --branch beta es-runtime
     explain es-runtime beta decision none 1.2.0-beta.1 tag runtime-v1.2.0-beta.1
