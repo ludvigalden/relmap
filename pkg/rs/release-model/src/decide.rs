@@ -19,6 +19,11 @@ pub const NO_RELEASE: &str = "no release on this channel";
 /// the version's identity.
 pub const TAG_MATCHES: &str = "tag exists and identity matches";
 
+/// The reason of a `none` decision on a line whose changes need a
+/// release no release record includes yet: there is nothing new to
+/// publish until one is written.
+pub const UNRELEASED_CHANGES: &str = "unreleased changes need a release record";
+
 /// The `error` of a decision blocked by uncovered commits.
 pub const UNCOVERED_COMMITS: &str = "uncovered-commits";
 
@@ -42,6 +47,9 @@ pub struct Inputs<'a> {
     /// The uncovered commits in coverage scope at HEAD, each with the
     /// lines it reaches.
     pub uncovered: &'a [(String, Vec<String>)],
+    /// Each line's changes that need its release and that no release
+    /// of the line includes, by line.
+    pub unreleased: &'a BTreeMap<String, Vec<String>>,
 }
 
 /// One (line, channel) the branch may publish on, before the remote
@@ -52,6 +60,9 @@ pub struct Candidate {
     pub line: String,
     pub channel: String,
     pub state: State,
+    /// How many of the line's changes need a release no release record
+    /// includes.
+    pub pending: usize,
 }
 
 /// Where a candidate stands before its tag is looked up.
@@ -64,6 +75,12 @@ pub enum State {
     NoRelease,
     /// The channel's latest version, and the tag it is published as.
     Latest(Box<Latest>),
+    /// A line that delivers nothing: only its latest version on the
+    /// channel and that version's tag, which is never looked up.
+    Undelivered {
+        version: Option<String>,
+        tag: Option<String>,
+    },
 }
 
 /// A channel's latest version as the per-version records describe it.
@@ -184,11 +201,13 @@ pub struct Decision {
 pub enum Outcome {
     /// Build and publish this version at HEAD.
     Release(Box<Latest>),
-    /// Nothing; `version` and `tag` when the channel has a release.
+    /// Nothing; `version` and `tag` when the channel has a release, and
+    /// the count of changes waiting for a release record.
     None {
         version: Option<String>,
         tag: Option<String>,
         reason: &'static str,
+        pending: usize,
     },
     /// The line's uncovered commits block the channel.
     Uncovered { commits: Vec<String> },
@@ -238,8 +257,9 @@ pub fn channels(config: &Settled, branch: &str) -> Vec<String> {
 }
 
 /// Every candidate of the branch: for each line with a releasable
-/// member and each of its channels the branch may publish on, the
-/// coverage gate first, then the channel's latest version and its tag.
+/// member, or with changes waiting for a release record, and each of
+/// its channels the branch may publish on, the coverage gate first,
+/// then the channel's latest version and its tag.
 pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
     let allowed = channels(inputs.config, inputs.branch);
     let records = typed_releases(inputs.index);
@@ -249,7 +269,8 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
     for line in inputs.model.lines() {
         let name = line.name.as_str();
         let members = members_in_order(inputs, line);
-        if members.is_empty() {
+        let pending = inputs.unreleased.get(name).map_or(0, Vec::len);
+        if members.is_empty() && pending == 0 {
             continue;
         }
         let blocking: BTreeSet<String> = inputs
@@ -281,6 +302,10 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
                 });
                 match latest {
                     None => State::NoRelease,
+                    Some(release) if members.is_empty() => State::Undelivered {
+                        version: Some(release.version().to_owned()),
+                        tag: Some(tag_of(line, release.version())),
+                    },
                     Some(release) => {
                         match latest_of(inputs, line, &members, &records, release.version()) {
                             Ok(latest) => State::Latest(Box::new(latest)),
@@ -300,6 +325,7 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
                 line: name.to_owned(),
                 channel: channel.to_owned(),
                 state,
+                pending,
             });
         }
     }
@@ -333,12 +359,28 @@ pub fn decide(
     let mut decisions: Vec<Decision> = candidates
         .into_iter()
         .map(|candidate| {
+            let pending = candidate.pending;
+            // Waiting changes outrank why nothing else is published.
+            let reason = |otherwise| {
+                if pending > 0 {
+                    UNRELEASED_CHANGES
+                } else {
+                    otherwise
+                }
+            };
             let outcome = match candidate.state {
                 State::Blocked { commits } => Outcome::Uncovered { commits },
                 State::NoRelease => Outcome::None {
                     version: None,
                     tag: None,
-                    reason: NO_RELEASE,
+                    reason: reason(NO_RELEASE),
+                    pending,
+                },
+                State::Undelivered { version, tag } => Outcome::None {
+                    version,
+                    tag,
+                    reason: UNRELEASED_CHANGES,
+                    pending,
                 },
                 State::Latest(latest) => match remote.get(&latest.tag) {
                     None | Some(Tag::Absent) => Outcome::Release(latest),
@@ -346,7 +388,8 @@ pub fn decide(
                         Outcome::None {
                             version: Some(latest.version),
                             tag: Some(latest.tag),
-                            reason: TAG_MATCHES,
+                            reason: reason(TAG_MATCHES),
+                            pending,
                         }
                     }
                     Some(Tag::Published { identity }) => Outcome::Changed {

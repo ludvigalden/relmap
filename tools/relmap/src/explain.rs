@@ -221,11 +221,18 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
             version: Some(version),
             tag: Some(tag),
             reason,
+            pending,
         } => {
-            text.push(format!(
-                "tag {tag} {} on remote {remote}: {reason}",
-                tag_word(evaluated, tag)
-            ));
+            if *pending > 0 {
+                text.push(format!(
+                    "none {line} {channel}: {reason}; {pending} changes of line {line} are in no release record after {version}"
+                ));
+            } else {
+                text.push(format!(
+                    "tag {tag} {} on remote {remote}: {reason}",
+                    tag_word(evaluated, tag)
+                ));
+            }
             value.insert("tag".into(), tag_json(evaluated, tag));
             versions(evaluated, line, version, &mut value, &mut text);
         }

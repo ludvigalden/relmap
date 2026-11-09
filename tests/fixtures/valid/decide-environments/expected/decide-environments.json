@@ -109,7 +109,8 @@
       "channel": "rc",
       "decision": "none",
       "version": null,
-      "reason": "no release on this channel"
+      "reason": "unreleased changes need a release record",
+      "pending": 1
     },
     {
       "line": "site-docs",
@@ -117,7 +118,8 @@
       "decision": "none",
       "version": "1.5.0",
       "tag": "docs-v1.5.0",
-      "reason": "tag exists and identity matches"
+      "reason": "unreleased changes need a release record",
+      "pending": 2
     },
     {
       "line": "tern",

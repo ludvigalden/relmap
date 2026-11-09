@@ -55,7 +55,8 @@
       "decision": "none",
       "version": "1.5.0",
       "tag": "docs-v1.5.0",
-      "reason": "tag exists and identity matches"
+      "reason": "unreleased changes need a release record",
+      "pending": 2
     },
     {
       "line": "tern",

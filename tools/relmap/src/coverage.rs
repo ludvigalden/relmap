@@ -241,6 +241,7 @@ pub(crate) fn assess_unread(
         return Err(Exit::Findings.into());
     }
     let exemptions = exemptions.with_clean_merges(read.clean.clone());
+    let ephemeral_lines = crate::affected::ephemeral_lines(mapped, settled);
     let lines_of = |commit: &Commit| -> Vec<String> {
         map_model::lines_reached(
             &mapped.model,
@@ -248,6 +249,7 @@ pub(crate) fn assess_unread(
             &mapped.graph,
             &commit.paths,
             changelog_model::stamps_release(&commit.paths),
+            &ephemeral_lines,
         )
     };
     let exempt = |commit: &Commit, reached: &[String]| exemptions.exemption(commit, reached);

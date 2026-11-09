@@ -1,0 +1,70 @@
+// What each component produces and where it goes. A component with an
+// artifact is a buildable; one with an artifact that has a target is a
+// releasable. Nothing here builds or publishes: the declarations are
+// what CD reads to decide.
+repo tern {
+    target github-release kind=github-release repo="tern-dev/tern"
+    target tap kind=homebrew-tap repo="tern-dev/homebrew-tern"
+    target npm kind=npm-registry access=public {
+        dist-tag stable "latest"
+        dist-tag rc "next"
+        dist-tag preview "pre"
+    }
+    target go-proxy kind=go-module-proxy
+    target api-worker kind=cloudflare-worker {
+        env production name="tern-api" channel=stable route="api.tern.dev/*"
+        env staging name="tern-api-staging" channel=rc
+        env demo name="tern-api-demo" channel=stable main="src/demo.ts"
+    }
+    target notify-worker kind=cloudflare-worker {
+        env production name="tern-notify" channel=stable
+        env staging name="tern-notify-staging" channel=rc
+    }
+    target docs-site kind=cloudflare-worker {
+        env production name="tern-docs" channel=stable route="docs.tern.dev/*"
+    }
+
+    artifact cli-tarball component="tools/tern" kind=tarball {
+        name "{binary}-{version}-{triple}.tar.gz"
+        checksum sha256
+        platforms "aarch64-apple-darwin" "x86_64-unknown-linux-gnu"
+        to github-release
+    }
+    // One formula per channel, as ctxmod's release flow does.
+    artifact homebrew-formula component="tools/tern" kind=formula from=cli-tarball {
+        to tap formula="tern" channel=stable
+        to tap formula="tern-beta" channel=rc
+    }
+    // from= is also a dependency: each carrier gets an implicit build edge
+    // to tools/tern, so its version record lists what its payload ships.
+    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" kind=npm-tarball from=cli-tarball {
+        platform "aarch64-apple-darwin"
+        to npm
+    }
+    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball from=cli-tarball {
+        platform "x86_64-unknown-linux-gnu"
+        to npm
+    }
+    artifact cli-wrapper component="pkg/es/cli" kind=npm-tarball {
+        to npm
+    }
+    artifact runtime-package component="pkg/es/runtime" kind=npm-tarball {
+        to npm
+    }
+    // The console has no target of its own: the api worker ships it.
+    artifact console-dist component="apps/console" kind=static version-embedded=#false
+    artifact api-bundle component="services/api" kind=worker-bundle {
+        to api-worker
+    }
+    // The notify worker builds nothing: its line still releases.
+    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+        to docs-site
+    }
+    // A Go module is published by its tag; the proxy fetches the source.
+    artifact go-module component="." kind=source-tag {
+        to go-proxy
+    }
+    // Internal buildables: an artifact, no target.
+    artifact tern-gen-binary component="tools/tern-gen" kind=binary
+    artifact syncd-binary component="tools/syncd" kind=binary
+}

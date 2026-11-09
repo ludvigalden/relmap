@@ -200,6 +200,14 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         .filter(|row| row.verdict == changelog_model::Verdict::Uncovered)
         .map(|row| (row.commit.clone(), row.lines.clone()))
         .collect();
+    let declared = vet::declared(Some(root.clone()), args.indexing)?;
+    let unreleased = match crate::version::unreleased_by_line(&mapped, &declared) {
+        Ok(unreleased) => unreleased,
+        Err(message) => {
+            eprintln!("relmap: {message}");
+            return Err(Exit::Findings);
+        }
+    };
     let plan_inputs = PlanInputs {
         branch: &args.branch,
         model: &mapped.model,
@@ -208,6 +216,7 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         index: &index,
         records: &derived.records,
         uncovered: &uncovered,
+        unreleased: &unreleased,
     };
     let candidates = match release_model::decide::plan(&plan_inputs) {
         Ok(candidates) => candidates,
@@ -528,6 +537,7 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
             version,
             tag,
             reason,
+            pending,
         } => {
             value.insert("decision".into(), json!("none"));
             value.insert("version".into(), json!(version));
@@ -535,6 +545,9 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
                 value.insert("tag".into(), json!(tag));
             }
             value.insert("reason".into(), json!(reason));
+            if *pending > 0 {
+                value.insert("pending".into(), json!(pending));
+            }
         }
         Outcome::Uncovered { commits } => {
             value.insert("decision".into(), json!("error"));
@@ -681,6 +694,7 @@ fn print(
                 version,
                 tag,
                 reason,
+                pending,
             } => {
                 counts.1 += 1;
                 let version = version.as_deref().unwrap_or("null");
@@ -688,8 +702,13 @@ fn print(
                     .as_deref()
                     .map(|tag| format!(" tag {tag}"))
                     .unwrap_or_default();
+                let pending = if *pending > 0 {
+                    format!(" pending {pending}")
+                } else {
+                    String::new()
+                };
                 println!(
-                    "decision {} {} none version {version}{tag} reason {reason}",
+                    "decision {} {} none version {version}{tag} reason {reason}{pending}",
                     decision.line, decision.channel
                 );
             }

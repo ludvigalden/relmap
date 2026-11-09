@@ -45,14 +45,16 @@ pub struct Seed {
 }
 
 /// What to judge: the touched paths, the change's impact, the bump its
-/// category gives at a seed, and the bump a breaking change gives in
-/// each line (a 0.x line may take less).
+/// category gives at a seed, the bump a breaking change gives in each
+/// line (a 0.x line may take less), and the lines that release only on
+/// ephemeral channels.
 #[derive(Clone, Debug)]
 pub struct Request {
     pub seeds: Vec<Seed>,
     pub impact: Impact,
     pub category_bump: Bump,
     pub breaking_bump: BTreeMap<String, Bump>,
+    pub ephemeral_lines: BTreeSet<String>,
 }
 
 /// The verdict at one unit.
@@ -197,6 +199,9 @@ pub fn affected(model: &Model, graph: &Graph, request: &Request) -> Affected {
             .artifacts()
             .any(|a| a.component.as_deref() == Some(component))
     };
+    // A line releases on public reach whether or not anything in it is
+    // delivered, unless its releases are all ephemeral: those keep no
+    // durable version, so only a delivered member makes them release.
     let releasing_lines: BTreeSet<&str> = graph
         .units()
         .filter(|unit| delivered(unit))
@@ -204,9 +209,9 @@ pub fn affected(model: &Model, graph: &Graph, request: &Request) -> Affected {
         .collect();
     let versioned = |unit: &str| {
         delivered(unit)
-            || graph
-                .line(unit)
-                .is_some_and(|l| releasing_lines.contains(l))
+            || graph.line(unit).is_some_and(|line| {
+                releasing_lines.contains(line) || !request.ephemeral_lines.contains(line)
+            })
     };
     let seeded: BTreeSet<&str> = seeds.iter().map(|(unit, _)| unit.as_str()).collect();
 
@@ -326,10 +331,17 @@ pub fn affected(model: &Model, graph: &Graph, request: &Request) -> Affected {
         .filter(|unit| graph.line(unit).is_some_and(|l| releasing.contains(l)))
         .map(str::to_owned)
         .collect();
+    // A line with nothing delivered still releases its reached members.
     release.extend(
         units
             .iter()
-            .filter(|u| u.outcome == Outcome::ReleaseRequired && u.releasable)
+            .filter(|u| {
+                u.outcome == Outcome::ReleaseRequired
+                    && (u.releasable
+                        || u.line
+                            .as_deref()
+                            .is_some_and(|line| !releasing_lines.contains(line)))
+            })
             .map(|u| u.unit.clone()),
     );
     let mut built: BTreeSet<String> = units
@@ -454,6 +466,7 @@ pub fn lines_reached(
     graph: &Graph,
     paths: &[String],
     stamps_release: bool,
+    ephemeral_lines: &BTreeSet<String>,
 ) -> Vec<String> {
     let version_line = |path: &str| {
         model.lines().find(|line| {
@@ -485,6 +498,7 @@ pub fn lines_reached(
             impact: Impact::Public,
             category_bump: Bump::Patch,
             breaking_bump: BTreeMap::new(),
+            ephemeral_lines: ephemeral_lines.clone(),
         };
         lines.extend(
             affected(model, graph, &request)

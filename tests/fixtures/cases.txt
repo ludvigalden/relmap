@@ -3632,3 +3632,151 @@ case hook-install-print-without-git
     exit 0
     errors
     stdout exec relmap hook run pre-commit
+
+# A line releases when a public change reaches it, whether or not any of
+# its components delivers an artifact. The undelivered layer drops the
+# notify worker's only artifact and declares a public notify fix after
+# notify 1.0.0; the delivered layer declares the same fix and keeps the
+# artifact; the ephemeral layer also moves notify onto the ephemeral
+# preview channel alone, where public reach requires no release.
+case release-undelivered-affected
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered
+    run affected notify-retry-jitter
+    exit 0
+    errors
+    stdout "outcome": "release-required"
+    stdout-lacks "outcome": "rebuild-only"
+    stdout "stable": "1.0.1"
+    stdout "rebuild_only": []
+
+case release-undelivered-internal-rebuild-only
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered
+    run affected --path services/notify/src/retry.ts --impact internal --category fixed
+    exit 0
+    errors
+    stdout "outcome": "rebuild-only"
+    stdout "outcome": "include-or-defer"
+    stdout-lacks "outcome": "release-required"
+
+case release-undelivered-none-impact
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered
+    run affected --path services/notify/src/retry.ts --impact none --category fixed
+    exit 0
+    errors
+    stdout-lacks release-required
+    stdout-lacks rebuild-only
+
+# The fix is the only unknown cause: its commit is referenced, so the
+# suffix carries the hash of the unreleased change.
+case release-undelivered-version
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered
+    in-history
+    run version services/notify --json
+    exit 0
+    errors
+    stdout "presented": "1.0.0+unknown.
+    stdout "undeclared": []
+    stdout "short_hash":
+
+# Nothing is delivered, so nothing is published; decide says a release
+# record is wanted on every channel of the line.
+case release-undelivered-decide
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision notify stable none version 1.0.0 tag notify-v1.0.0 reason unreleased changes need a release record pending 1
+    stdout decision notify rc none version null reason unreleased changes need a release record pending 1
+    stdout-lacks decision notify stable release
+
+case release-delivered-affected
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-delivered
+    run affected notify-retry-jitter
+    exit 0
+    errors
+    stdout "outcome": "release-required"
+    stdout "stable": "1.0.1"
+    stdout "publish_order": [
+    stdout "notify-bundle"
+
+case release-delivered-decide
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-delivered
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision notify stable none version 1.0.0 tag notify-v1.0.0 reason unreleased changes need a release record pending 1
+
+case release-ephemeral-affected
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered-ephemeral
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    run affected notify-retry-jitter
+    exit 0
+    errors
+    stdout "outcome": "rebuild-only"
+    stdout "outcome": "include-or-defer"
+    stdout-lacks "outcome": "release-required"
+
+case release-ephemeral-version
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered-ephemeral
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    in-history
+    run version services/notify --json
+    exit 0
+    errors
+    stdout "presented": "1.0.0"
+    stdout "unknown": false
+    stdout-lacks short_hash
+
+case release-ephemeral-decide
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered-ephemeral
+    remove changelog/releases/2026/10/05/notify-1.0.0.kdl
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch feature/notify
+    exit 0
+    stdout channels=[preview]
+    stdout-lacks decision notify
+
+case release-undelivered-explain
+    kind relmap
+    fixture tern
+    overlay unknown-undeclared
+    layer valid/release-undelivered
+    in-history
+    remote-tags fixtures/tags.txt
+    run explain notify --channel stable --branch main
+    exit 0
+    stdout explain notify stable decision none 1.0.0 tag notify-v1.0.0
+    stdout none notify stable: unreleased changes need a release record; 1 changes of line notify are in no release record after 1.0.0

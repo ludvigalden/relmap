@@ -201,6 +201,31 @@ pub(crate) fn declaring(
     })
 }
 
+/// Every line's changes that need its release and that no release of
+/// the line includes yet, by line then change id: the declared leg of
+/// every member's build, gathered per line.
+pub(crate) fn unreleased_by_line(
+    mapped: &vet::Mapped,
+    declared: &Declared,
+) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+    let mut found: std::collections::BTreeMap<String, BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    for (id, change) in &declared.changes {
+        let walked = affected::walk(mapped, declared, id, change)?;
+        for unit in &walked.units {
+            if let (Outcome::ReleaseRequired, Some(line)) = (unit.outcome, &unit.line)
+                && !released(declared, line, id)
+            {
+                found.entry(line.clone()).or_default().insert(id.clone());
+            }
+        }
+    }
+    Ok(found
+        .into_iter()
+        .map(|(line, ids)| (line, ids.into_iter().collect()))
+        .collect())
+}
+
 /// The uncovered commits on `line` since its last release, with their
 /// subjects, whatever the coverage policy (it decides failure, not
 /// content). `None` when git is unavailable; any other stop is an exit.

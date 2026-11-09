@@ -1,0 +1,9 @@
+// A public notify fix after notify 1.0.0, on a line that delivers
+// nothing.
+change notify-retry-jitter {
+    summary "Jitter the digest retry delay"
+    category fixed
+    impact public
+    touches "services/notify/src/retry.ts"
+    commit "c0ffee0000000000000000000000000000000031"
+}

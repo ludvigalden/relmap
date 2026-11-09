@@ -3,6 +3,7 @@
 //! it touches; either is judged from the map and the changelog's
 //! declarations alone.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use changelog_proc::types::Change;
@@ -181,7 +182,28 @@ pub(crate) fn request(
         impact: judged.impact,
         category_bump,
         breaking_bump,
+        ephemeral_lines: ephemeral_lines(mapped, &declared.config),
     })
+}
+
+/// The lines whose every channel is ephemeral: their releases keep no
+/// durable version, so public reach alone never makes them release.
+pub(crate) fn ephemeral_lines(
+    mapped: &Mapped,
+    config: &changelog_model::Settled,
+) -> BTreeSet<String> {
+    mapped
+        .model
+        .lines()
+        .filter(|line| {
+            !line.channels.is_empty()
+                && line
+                    .channels
+                    .iter()
+                    .all(|channel| config.ephemeral(channel.as_str()))
+        })
+        .map(|line| line.name.as_str().to_owned())
+        .collect()
 }
 
 /// The walk of the declared change `id`, as `relmap affected <id>`
