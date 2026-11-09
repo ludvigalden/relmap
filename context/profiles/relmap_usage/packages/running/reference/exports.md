@@ -19,6 +19,11 @@ repeatable, or takes a comma-separated list.
 | `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's stable versions, at most five                               |
 | `markdown` | `CHANGELOG.md`                                      | the rendered changelog, one section per line                                                                                                                           |
 
+In the index, `ranges` holds one `[offset, length]` pair per ndjson
+line, header included: the line's first byte and its length in bytes,
+without the newline. The `by_*` lookups give line positions, counted
+from 0 for the header, that index `ranges`.
+
 A line's current release is its newest dated release that is not
 marked ephemeral, on any channel. The version window holds the
 stable (no-prerelease) versions.
