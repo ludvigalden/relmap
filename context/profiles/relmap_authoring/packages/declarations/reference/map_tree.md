@@ -124,3 +124,27 @@ declare a class for or exclude.
 paths out of the map entirely. `untracked "REASON" { under PATH... }`
 declares paths that are mapped but never committed, such as generator
 output.
+
+## Ignored files
+
+The map describes the files git would show, so the walk leaves out
+every path git's ignore rules exclude. Those files are never classified,
+and a map never needs to name a local or ignored directory. The rules
+are read from disk with git's semantics, and the walk works the same
+without git installed and outside a repository:
+
+- every `.gitignore` in the tree: a deeper file decides before a
+  shallower one, the last matching line in a file wins, and `!PATTERN`
+  re-includes a path an earlier line ignored;
+- the repository's `.git/info/exclude`, including the one a linked
+  worktree shares with its main repository;
+- the global excludes file: `core.excludesFile` from git's system,
+  global and repository config, or else `git/ignore` under
+  `$XDG_CONFIG_HOME` (by default `~/.config`).
+
+A directory that is ignored is not entered, so nothing below it can be
+re-included; the same is true in git. `.git` itself is never walked.
+Because the global excludes file is per user, the same tree can give a
+different file set on another machine. Keep committed content out of
+it. An `exclude` in the map applies on top of the ignore rules, and is
+the way to leave out files git does track.

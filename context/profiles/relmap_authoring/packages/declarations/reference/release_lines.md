@@ -1,7 +1,10 @@
 # Release lines
 
 A release line is the set of components that share one version
-sequence. A component in no line is a line of its own. Channels are
+sequence. A component in no line is never released: it has no version
+to present (`relmap version` exits 2), no line verdict, and no place in
+any release set, and coverage exempts a commit that reaches only such
+components. Channels are
 declared by the changelog configuration (`changelog/config.kdl`); a
 line names the ones it releases on, and `relmap vet map` fails with
 `RELMAP-LINK002` when a line names a channel the configuration does
@@ -39,7 +42,9 @@ repo demo {
   pointer, or a YAML pointer;
 - `initial-version` — the line's first release version; a line that
   declares none starts at `0.1.0`;
-- `tag "TEMPLATE"` — the git tag template a release seals under;
+- `tag "TEMPLATE"` — the git tag template a release seals under; a
+  line that declares none uses `LINE-v{version}`, so `tag "demo-v{version}"`
+  above restates the default and `tag "v{version}"` overrides it;
 - `channels NAME...` — the channels the line releases on;
 - `compat with=LINE required=#BOOL` — every release of the line
   declares the range of the other line it supports.

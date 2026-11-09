@@ -72,10 +72,12 @@ field gets (the built-in defaults are `changed` and `public`).
 
 ## Channels
 
-`channel NAME prerelease=TEMPLATE branch=PATTERN ephemeral=#BOOL
-maintenance=#BOOL` — a channel without a prerelease template releases
-stable versions; the template may use `{branch-slug}`. `branch` is the
-branch pattern the channel may publish from. Ephemeral releases are
+`channel NAME branch=PATTERN prerelease=TEMPLATE ephemeral=#BOOL
+maintenance=#BOOL` — `branch` is required: it is the branch pattern the
+channel may publish from, and a channel without it fails to read
+(`KDLITH-BND004`). The other properties are optional. A channel without
+a prerelease template releases stable versions; the template may use
+`{branch-slug}`. Ephemeral releases are
 kept for audit and left out of exports. Maintenance releases patch an
 older version and take no place in the metadata export's window.
 
