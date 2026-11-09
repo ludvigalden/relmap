@@ -18,6 +18,16 @@
 #                      programs, so none of them can be resolved
 #   remove FILE        optional, repeatable: a file of the composed
 #                      tree removed before the case runs
+#   rename FROM TO     optional, repeatable: a file of the composed tree
+#                      moved to TO before the case runs, parents made;
+#                      how a layer ships a .gitignore or a .git/ file,
+#                      which this repository cannot hold by that name
+#   config-home DIR    optional, relmap cases outside history: a
+#                      directory under tests/fixtures copied to the
+#                      case's config home. Every relmap case runs with a
+#                      scratch HOME and XDG_CONFIG_HOME and no system git
+#                      config, so the global excludes file comes from
+#                      DIR or nowhere, never from the developer
 #   in-history [HASH]  optional, relmap cases: the composed tree's
 #                      fixtures/history.tsv is materialised as a git
 #                      repository whose work tree is the composed tree,
@@ -555,6 +565,151 @@ case invalid-map-unclassified-file
     exit 1
     errors RELMAP-MAP005
     stderr NOTES.txt is matched by no class
+
+# git's ignore rules. The walk leaves out what git would ignore, read
+# from the files on disk: each case's unclassified NOTES.txt fails vet
+# with RELMAP-MAP005 unless an ignore rule skips it (the control above).
+# A layer ships its ignore files under plain names and the case moves
+# them into place.
+
+# An ignored file no class matches is skipped; the ignore file itself is
+# walked and classified like any committed file.
+case ignore-skips-ignored-file
+    kind relmap
+    fixture tern
+    layer valid/ignore-skips
+    rename gitignore .gitignore
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=8
+
+case ignore-skips-ignored-file-classify
+    kind relmap
+    fixture tern
+    layer valid/ignore-skips
+    rename gitignore .gitignore
+    run classify .gitignore
+    exit 0
+    stdout ignore-rules
+
+# The same rules hold without git: nothing is asked of git.
+case ignore-skips-ignored-file-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-skips
+    rename gitignore .gitignore
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=8
+
+# A negated pattern re-includes a file an earlier line ignored: it is
+# walked, so the unclassified NOTES.txt fails, and OTHER.txt does not.
+case ignore-negated-path-is-walked
+    kind relmap
+    fixture tern
+    layer valid/ignore-negation
+    rename gitignore .gitignore
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr NOTES.txt is matched by no class
+    stderr-lacks OTHER.txt
+
+# Nested ignore files: the deeper file decides before the shallower,
+# so content/kept.txt is re-included (and unclassified) while the other
+# .txt files stay ignored; an ignored directory is never entered, so
+# the re-inclusion inside scratchdir/ is never read.
+case ignore-nested-files
+    kind relmap
+    fixture tern
+    layer valid/ignore-nested
+    rename gitignore .gitignore
+    rename content/gitignore content/.gitignore
+    rename scratchdir/gitignore scratchdir/.gitignore
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr content/kept.txt is matched by no class
+    stderr-lacks stray.txt
+    stderr-lacks scratchdir
+
+case ignore-nested-files-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-nested
+    rename gitignore .gitignore
+    rename content/gitignore content/.gitignore
+    rename scratchdir/gitignore scratchdir/.gitignore
+    path-without git
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr content/kept.txt is matched by no class
+    stderr-lacks stray.txt
+    stderr-lacks scratchdir
+
+# The repository's own exclude file (.git/info/exclude) applies; the
+# repository is the bare .git directory the case moves the file into.
+case ignore-info-exclude
+    kind relmap
+    fixture tern
+    layer valid/ignore-info-exclude
+    rename git-info-exclude .git/info/exclude
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-info-exclude-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-info-exclude
+    rename git-info-exclude .git/info/exclude
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# The global excludes file at git's default place, git/ignore under the
+# config home, applies when no config names another.
+case ignore-global-default
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-global-xdg
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-global-default-without-git
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-global-xdg
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# core.excludesFile in the global config names the file instead (with
+# ~/ read as the home directory), and the default file, which here
+# would ignore README.md, is not read: the tree keeps tern's 121 files.
+case ignore-global-excludes-file
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-global-config
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7 files=121 components=15
 
 # Overrides win over inference: a declared component kind replaces the
 # kind a marker gave, and an applied profile places its component where

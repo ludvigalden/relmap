@@ -69,6 +69,14 @@ pub(crate) struct Case {
     pub(crate) path_without: Vec<String>,
     /// Files of the composed tree removed before the case runs.
     pub(crate) remove: Vec<String>,
+    /// Files of the composed tree moved before the case runs, as
+    /// `(from, to)`: how a fixture ships a `.gitignore` or a `.git/`
+    /// file, which this repository could not hold under that name.
+    pub(crate) renames: Vec<(String, String)>,
+    /// A directory of the fixture tree copied to the case's config home
+    /// (`$XDG_CONFIG_HOME`): the place a case's global git configuration
+    /// and default excludes file come from, outside the walked tree.
+    pub(crate) config_home: Option<String>,
     /// Run inside the fixture's materialised history: `Some(None)` at
     /// the main branch, `Some(Some(hash))` with HEAD at that fixture
     /// commit.
@@ -90,6 +98,8 @@ struct Draft {
     layer: Option<String>,
     path_without: Vec<String>,
     remove: Vec<String>,
+    renames: Vec<(String, String)>,
+    config_home: Option<String>,
     in_history: Option<Option<String>>,
     remote_tags: Option<RemoteTags>,
     command: Vec<String>,
@@ -123,6 +133,14 @@ impl Draft {
                 "`remote-tags` needs `in-history`: it serves the materialised history",
             ));
         }
+        if self.config_home.is_some()
+            && (self.kind != Some(Kind::Relmap) || self.in_history.is_some())
+        {
+            return Err(at(
+                "`config-home` needs a relmap case outside history: the materialised \
+                 history fences the global git configuration away",
+            ));
+        }
         Ok(Case {
             name: self.name,
             kind,
@@ -131,6 +149,8 @@ impl Draft {
             layer: self.layer,
             path_without: self.path_without,
             remove: self.remove,
+            renames: self.renames,
+            config_home: self.config_home,
             in_history: self.in_history,
             remote_tags: self.remote_tags,
             command: self.command,
@@ -169,6 +189,8 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 layer: None,
                 path_without: Vec::new(),
                 remove: Vec::new(),
+                renames: Vec::new(),
+                config_home: None,
                 in_history: None,
                 remote_tags: None,
                 command: Vec::new(),
@@ -210,6 +232,22 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 }
             }
             "remove" => current.remove.push(safe_relative(line, &need("a file")?)?),
+            "rename" => {
+                let value = need("a `from` and a `to` path")?;
+                let mut words = value.split_whitespace();
+                let from = safe_relative(line, words.next().unwrap_or_default())?;
+                let to = safe_relative(line, words.next().unwrap_or_default())?;
+                if words.next().is_some() {
+                    return Err(format!("line {line}: `rename` takes two paths"));
+                }
+                current.renames.push((from, to));
+            }
+            "config-home" => {
+                if current.config_home.is_some() {
+                    return Err(format!("line {line}: `config-home` is given twice"));
+                }
+                current.config_home = Some(safe_relative(line, &need("a directory")?)?);
+            }
             "in-history" => {
                 if current.in_history.is_some() {
                     return Err(format!("line {line}: `in-history` is given twice"));

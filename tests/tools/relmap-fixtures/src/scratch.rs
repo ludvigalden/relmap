@@ -81,7 +81,7 @@ impl Root {
 /// Copy `from` into `to`, replacing files that exist, skipping a
 /// top-level entry named `skip`. Symlinks are refused: a fixture is
 /// plain files, and a link could reach outside the copy.
-fn copy_tree(from: &Path, to: &Path, skip: Option<&str>) -> Result<(), String> {
+pub(crate) fn copy_tree(from: &Path, to: &Path, skip: Option<&str>) -> Result<(), String> {
     fs::create_dir_all(to).map_err(|error| format!("cannot create {}: {error}", to.display()))?;
     let mut entries: Vec<_> = fs::read_dir(from)
         .map_err(|error| format!("cannot read {}: {error}", from.display()))?

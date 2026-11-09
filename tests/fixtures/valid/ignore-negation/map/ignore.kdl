@@ -1,0 +1,7 @@
+// Ignore files are committed configuration.
+repo tern {
+    class ignore-rules {
+        tags config
+        glob ".gitignore"
+    }
+}

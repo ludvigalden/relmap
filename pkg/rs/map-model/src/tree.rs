@@ -1,13 +1,16 @@
-//! The file tree a map describes, read from the file system only. What
-//! the map excludes or declares untracked is not walked, and neither is
-//! `.git`, the version control store, which relmap never reads.
+//! The file tree a map describes, read from the file system only. Not
+//! walked: what the map excludes or declares untracked, what git's
+//! ignore rules leave out (read from disk, no git needed), and `.git`.
 
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use ignore::gitignore::Gitignore;
+
 use crate::Model;
 use crate::glob;
+use crate::ignored::{self, Ignored};
 
 /// The version control store's directory name.
 const VCS_STORE: &str = ".git";
@@ -21,11 +24,17 @@ pub struct Tree {
 
 impl Tree {
     /// Walk the repository at `root`, leaving out what `model` excludes
-    /// or declares untracked. Symbolic links are neither followed nor
-    /// listed.
+    /// or declares untracked and what git ignores. Symbolic links are
+    /// neither followed nor listed. An ignored directory is not entered,
+    /// so nothing below it is listed, as in git.
     pub fn walk(root: &Path, model: &Model) -> io::Result<Self> {
         let mut files = BTreeSet::new();
-        walk(root, ".", model, &mut files)?;
+        let walker = Walker {
+            root,
+            model,
+            ignored: Ignored::load(root)?,
+        };
+        walker.walk(".", &mut Vec::new(), &mut files)?;
         Ok(Self {
             root: root.to_path_buf(),
             files,
@@ -60,30 +69,60 @@ impl Tree {
     }
 }
 
-fn walk(root: &Path, dir: &str, model: &Model, files: &mut BTreeSet<String>) -> io::Result<()> {
-    let on_disk = if dir == "." {
-        root.to_path_buf()
-    } else {
-        root.join(dir)
-    };
-    for entry in std::fs::read_dir(on_disk)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let Some(name) = name.to_str() else {
-            continue;
+struct Walker<'a> {
+    root: &'a Path,
+    model: &'a Model,
+    ignored: Ignored,
+}
+
+impl Walker<'_> {
+    /// List the files below the root-relative `dir`, given the rules of
+    /// the `.gitignore` files above it. Entries are visited in byte
+    /// order, so every run reads the same files in the same order.
+    fn walk(
+        &self,
+        dir: &str,
+        levels: &mut Vec<Gitignore>,
+        files: &mut BTreeSet<String>,
+    ) -> io::Result<()> {
+        let on_disk = if dir == "." {
+            self.root.to_path_buf()
+        } else {
+            self.root.join(dir)
         };
-        let path = glob::join(dir, name);
-        let kind = entry.file_type()?;
-        if name == VCS_STORE || model.untracked(&path).is_some() {
-            continue;
+        let own = ignored::level(self.root, dir)?;
+        let pushed = own.is_some();
+        levels.extend(own);
+        let mut entries = Vec::new();
+        for entry in std::fs::read_dir(on_disk)? {
+            let entry = entry?;
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            entries.push((name, entry.file_type()?));
         }
-        if kind.is_dir() {
-            if model.excluded_dir(&path).is_none() {
-                walk(root, &path, model, files)?;
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        for (name, kind) in entries {
+            let path = glob::join(dir, &name);
+            if name == VCS_STORE || self.model.untracked(&path).is_some() {
+                continue;
             }
-        } else if kind.is_file() && model.excluded(&path).is_none() {
-            files.insert(path);
+            if kind.is_dir() {
+                if self.model.excluded_dir(&path).is_none()
+                    && !self.ignored.ignores(levels, &path, true)
+                {
+                    self.walk(&path, levels, files)?;
+                }
+            } else if kind.is_file()
+                && self.model.excluded(&path).is_none()
+                && !self.ignored.ignores(levels, &path, false)
+            {
+                files.insert(path);
+            }
         }
+        if pushed {
+            levels.pop();
+        }
+        Ok(())
     }
-    Ok(())
 }

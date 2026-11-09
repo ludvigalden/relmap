@@ -1,0 +1,1 @@
+A file no class matches, ignored by the root ignore file.

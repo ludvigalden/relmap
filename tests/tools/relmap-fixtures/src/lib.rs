@@ -231,6 +231,20 @@ fn run_case(
     let dir = root
         .compose(index, case, &options.fixtures(), &options.library())
         .map_err(|message| vec![message])?;
+    for (from, to) in &case.renames {
+        let target = dir.join(to);
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| vec![format!("cannot create {}: {error}", parent.display())])?;
+        }
+        std::fs::rename(dir.join(from), &target).map_err(|error| {
+            vec![format!(
+                "cannot move {} to {}: {error}",
+                dir.join(from).display(),
+                target.display()
+            )]
+        })?;
+    }
     for file in &case.remove {
         let path = dir.join(file);
         std::fs::remove_file(&path)
@@ -293,6 +307,27 @@ fn run_case(
             // git never looks above the case for a repository, so a case
             // without one runs outside git wherever the scratch root lies.
             command.env("GIT_CEILING_DIRECTORIES", root.case_dir(index));
+            if case.kind == Kind::Relmap {
+                // relmap reads git's ignore rules, whose global excludes
+                // file the developer's own configuration names: a case's
+                // home and config home are its own, so no case reads the
+                // developer's.
+                let home = root.case_dir(index).join("home");
+                std::fs::create_dir_all(&home)
+                    .map_err(|error| vec![format!("cannot create {}: {error}", home.display())])?;
+                if let Some(config) = &case.config_home {
+                    scratch::copy_tree(
+                        &options.fixtures().join(config),
+                        &home.join(".config"),
+                        None,
+                    )
+                    .map_err(|message| vec![message])?;
+                }
+                command.env("HOME", &home);
+                command.env("XDG_CONFIG_HOME", home.join(".config"));
+                command.env("GIT_CONFIG_NOSYSTEM", "1");
+                command.env_remove("GIT_CONFIG_GLOBAL");
+            }
             if history.is_some() {
                 command.envs(history::fenced_env(&root.case_dir(index)));
             }

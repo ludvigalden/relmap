@@ -10,6 +10,7 @@ mod finding;
 mod glob;
 mod graph;
 mod identity;
+mod ignored;
 mod infer;
 mod link;
 mod template;
