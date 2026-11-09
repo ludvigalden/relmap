@@ -301,10 +301,11 @@ impl<'d> View<'d> {
                 .iter()
                 .flat_map(|notes| &notes.items)
                 .map(|item| {
-                    (
-                        category_of(model, documents, record, item.covers.written()),
-                        item,
-                    )
+                    let category = item.covers.as_ref().map_or_else(
+                        || default_category(model).to_owned(),
+                        |covers| category_of(model, documents, record, covers.written()),
+                    );
+                    (category, item)
                 })
                 .collect();
             (paragraphs, items)
@@ -335,7 +336,7 @@ fn category_of(
             .find_map(|(category, items)| {
                 items
                     .iter()
-                    .any(|item| item.covers.written() == slug)
+                    .any(|item| covers(item, slug))
                     .then(|| category.to_owned())
             })
     });
@@ -344,13 +345,29 @@ fn category_of(
 
 /// A change's category, through the configuration defaults.
 fn change_category<'d>(model: &'d Model<'_>, documents: &'d Documents<'_>, slug: &str) -> &'d str {
-    let defaults = model.config.defaults();
     documents
         .changes
         .get(slug)
         .and_then(|change| change.category.as_ref())
-        .or_else(|| defaults.and_then(|d| d.category.as_ref()))
+        .map_or_else(|| default_category(model), |category| category.as_str())
+}
+
+/// The configuration's default category: where a notes item that
+/// covers no change is listed.
+fn default_category<'d>(model: &'d Model<'_>) -> &'d str {
+    model
+        .config
+        .defaults()
+        .and_then(|d| d.category.as_ref())
         .map_or("changed", |category| category.as_str())
+}
+
+/// Whether `item` covers the change `slug`; an item covering none is
+/// release prose and covers nothing.
+fn covers(item: &Item, slug: &str) -> bool {
+    item.covers
+        .as_ref()
+        .is_some_and(|covers| covers.written() == slug)
 }
 
 /// What a release lists: its view's curated items, then the item of
@@ -365,11 +382,12 @@ fn entries<'d>(
     let mut found = Vec::new();
     let mut covered: BTreeSet<&str> = BTreeSet::new();
     for (category, item) in &view.items {
-        let slug = item.covers.written();
-        if !view.shows(slug) {
-            continue;
+        if let Some(slug) = item.covers.as_ref().map(|covers| covers.written()) {
+            if !view.shows(slug) {
+                continue;
+            }
+            covered.insert(slug);
         }
-        covered.insert(slug);
         found.push(Entry {
             category: category.clone(),
             text: item.text.as_str(),
@@ -451,7 +469,7 @@ fn borrowed<'d>(
             let noted = ndjson::curated(model, documents, line, release.version())
                 .into_iter()
                 .flat_map(|notes| &notes.items)
-                .find(|item| item.covers.written() == slug)
+                .find(|item| covers(item, slug))
                 .map(|item| {
                     (
                         category_of(model, documents, record, slug),
@@ -464,7 +482,7 @@ fn borrowed<'d>(
                     .find_map(|(category, items)| {
                         items
                             .iter()
-                            .find(|item| item.covers.written() == slug)
+                            .find(|item| covers(item, slug))
                             .map(|item| (category.to_owned(), item.text.as_str()))
                     })
             })

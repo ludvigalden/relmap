@@ -326,7 +326,8 @@ pub(super) fn shown_changes(
 
 /// The record's sections in the configuration's category order, any
 /// other section after them by name. Under a filter, an item covering
-/// a change outside `shown` is dropped, and so is a section left empty.
+/// a change outside `shown` is dropped, and so is a section left empty;
+/// an item covering no change is release prose and always kept.
 fn sections(record: &Record, config: &Settled, shown: Option<&BTreeSet<String>>) -> Value {
     let order = config.category_names();
     let rank = |name: &str| {
@@ -351,8 +352,19 @@ fn sections(record: &Record, config: &Settled, shown: Option<&BTreeSet<String>>)
 fn items(items: &[changelog_proc::types::Item], shown: Option<&BTreeSet<String>>) -> Vec<Value> {
     items
         .iter()
-        .filter(|item| shown.is_none_or(|shown| shown.contains(item.covers.written())))
-        .map(|item| json!({ "text": item.text.as_str(), "covers": item.covers.written() }))
+        .filter(|item| {
+            item.covers
+                .as_ref()
+                .is_none_or(|covers| shown.is_none_or(|shown| shown.contains(covers.written())))
+        })
+        .map(|item| {
+            let mut fields = Map::new();
+            fields.insert("text".into(), json!(item.text.as_str()));
+            if let Some(covers) = &item.covers {
+                fields.insert("covers".into(), json!(covers.written()));
+            }
+            Value::Object(fields)
+        })
         .collect()
 }
 

@@ -3780,3 +3780,53 @@ case release-undelivered-explain
     exit 0
     stdout explain notify stable decision none 1.0.0 tag notify-v1.0.0
     stdout none notify stable: unreleased changes need a release record; 1 changes of line notify are in no release record after 1.0.0
+
+# A release item may cover no change: it is release prose, kept in its
+# section after the covered item in the markdown and, without a covers
+# key, in the NDJSON; the record still vets.
+case release-item-without-covers-vets
+    kind relmap
+    fixture tern
+    layer valid/release-item-without-covers
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=35
+    errors
+
+case release-item-without-covers-ndjson
+    kind relmap
+    fixture tern
+    layer valid/release-item-without-covers
+    path-without git
+    run export --target ndjson --out out
+    exit 0
+    written out/changelog.ndjson expected/item-without-covers/export.ndjson
+
+case release-item-without-covers-markdown
+    kind relmap
+    fixture tern
+    layer valid/release-item-without-covers
+    path-without git
+    run export --target markdown --tree --out out
+    exit 0
+    written out/changelog/notify/1.0.0.md expected/item-without-covers/notify-1.0.0.md
+
+# Under a component filter an item covering no change stays: it covers
+# nothing the filter can leave out.
+case release-item-without-covers-filtered
+    kind relmap
+    fixture tern
+    layer valid/release-item-without-covers
+    path-without git
+    run export --target markdown --tree --component services/notify --out out
+    exit 0
+    written out/changelog/notify/1.0.0.md expected/item-without-covers/notify-1.0.0.md
+
+case invalid-release-item-covers-undeclared
+    kind relmap
+    fixture tern
+    layer invalid/release-item-covers-undeclared
+    run vet changelog
+    exit 1
+    errors KDLITH-REF001
+    stderr reference digest-timezone in changes

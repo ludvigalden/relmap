@@ -1,0 +1,12 @@
+// An item may omit covers, but one that names a change must name a
+// declared one.
+release notify version="1.0.0" channel=stable {
+    summary "Daily digest emails"
+    paragraph "The first notify release sends each workspace a daily digest of ledger activity."
+    includes notify-digest
+    section added {
+        item "Daily digest emails" covers=notify-digest
+        item "Digests are sent at local midnight" covers=digest-timezone
+    }
+    sealed at="c0ffee0000000000000000000000000000000006"
+}

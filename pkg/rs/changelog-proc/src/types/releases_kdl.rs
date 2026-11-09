@@ -57,7 +57,7 @@ object_type! {
     exhaustive;
     pub struct Item {
         "text" => text: Text,
-        "covers" => covers: ChangeRef,
+        "covers" => covers: ::core::option::Option<ChangeRef>,
     }
 }
 

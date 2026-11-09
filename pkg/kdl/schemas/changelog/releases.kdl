@@ -38,7 +38,7 @@ schema relmap-changelog version="0" {
         }
         object Item {
             field text Text
-            field covers ChangeRef
+            field covers "optional<ChangeRef>"
         }
         object Seal {
             field at Hash

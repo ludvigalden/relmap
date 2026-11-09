@@ -62,7 +62,10 @@ release demo version="0.1.0" channel=stable {
 - `compat LINE "RANGE"` — the range of another line this release
   supports;
 - `section NAME { item "TEXT" covers=CHANGE }` — grouped items keyed by
-  the configuration's categories; an item names the change it covers;
+  the configuration's categories; an item names the change it covers,
+  which must be a declared change (`KDLITH-REF001` otherwise), or omits
+  `covers` to add release prose that lists in its section beside the
+  covered items and that a component filter never drops;
 - `sealed at=HASH` — added once the release is published. A seal is not
   content: it leaves the release's identity unchanged, so adding it
   regenerates no version file.
