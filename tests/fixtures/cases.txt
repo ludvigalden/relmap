@@ -711,6 +711,186 @@ case ignore-global-excludes-file
     errors
     stdout ok: vet map documents=7 files=121 components=15
 
+# Git's config includes are followed when the excludes file is looked
+# up: include.path, with ~/ read as the home directory.
+case ignore-include-path
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-include-path
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-include-path-without-git
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-include-path
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# A relative include path is read from the including file's directory.
+case ignore-include-relative
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-include-relative
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-include-relative-without-git
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home valid/ignore-include-relative
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# includeIf "gitdir:..." includes when the pattern matches the git
+# directory: a relative pattern matches at any depth, and a trailing /
+# matches everything below. The layer's .git names branch release/1.x
+# and an origin remote.
+case ignore-include-gitdir
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-gitdir
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-include-gitdir-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-gitdir
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# A gitdir: pattern that matches no part of the git directory includes
+# nothing, so the unclassified NOTES.txt is walked and fails.
+case ignore-include-gitdir-unmatched
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-gitdir-other
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr NOTES.txt is matched by no class
+
+case ignore-include-gitdir-unmatched-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-gitdir-other
+    path-without git
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr NOTES.txt is matched by no class
+
+# includeIf "onbranch:release/" holds on branch release/1.x, read from
+# .git/HEAD.
+case ignore-include-onbranch
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-onbranch
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-include-onbranch-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-onbranch
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# includeIf "hasconfig:remote.*.url:..." holds when a remote URL of
+# the configs read matches; here the repository's own origin.
+case ignore-include-hasconfig
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-hasconfig
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+case ignore-include-hasconfig-without-git
+    kind relmap
+    fixture tern
+    layer valid/ignore-include-repo
+    rename git-HEAD .git/HEAD
+    rename git-config .git/config
+    config-home valid/ignore-include-hasconfig
+    path-without git
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=7
+
+# A config that includes itself is an error, as in git: the walk stops
+# at git's depth limit of 10 and says so, instead of looping.
+case ignore-include-cycle
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home invalid/ignore-include-cycle
+    run vet map
+    exit 1
+    errors
+    stderr relmap: cannot walk the repository:
+    stderr more than 10 levels deep
+
+case ignore-include-cycle-without-git
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    config-home invalid/ignore-include-cycle
+    path-without git
+    run vet map
+    exit 1
+    errors
+    stderr relmap: cannot walk the repository:
+    stderr more than 10 levels deep
+
 # Overrides win over inference: a declared component kind replaces the
 # kind a marker gave, and an applied profile places its component where
 # no marker is. Without the layer, tern-list-components shows the

@@ -1,0 +1,2 @@
+[includeIf "hasconfig:remote.*.url:https://example.com/**"]
+	path = ../shared.gitconfig

@@ -140,7 +140,12 @@ without git installed and outside a repository:
   worktree shares with its main repository;
 - the global excludes file: `core.excludesFile` from git's system,
   global and repository config, or else `git/ignore` under
-  `$XDG_CONFIG_HOME` (by default `~/.config`).
+  `$XDG_CONFIG_HOME` (by default `~/.config`). Included configs are
+  followed as git follows them: `include.path`, and
+  `includeIf.<condition>.path` for the `gitdir:`, `gitdir/i:`,
+  `onbranch:` and `hasconfig:remote.*.url:` conditions, read from disk;
+  a missing included file is skipped, and includes nested more than 10
+  deep (as a circular include is) stop the walk with an error.
 
 A directory that is ignored is not entered, so nothing below it can be
 re-included; the same is true in git. `.git` itself is never walked.

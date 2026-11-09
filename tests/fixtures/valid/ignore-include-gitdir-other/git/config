@@ -1,0 +1,2 @@
+[includeIf "gitdir:elsewhere/"]
+	path = ../shared.gitconfig

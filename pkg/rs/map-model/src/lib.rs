@@ -7,6 +7,7 @@ mod build;
 mod catalog;
 mod classify;
 mod finding;
+mod gitconfig;
 mod glob;
 mod graph;
 mod identity;
@@ -15,6 +16,7 @@ mod infer;
 mod link;
 mod template;
 mod tree;
+mod wildmatch;
 
 use std::collections::{BTreeMap, BTreeSet};
 
