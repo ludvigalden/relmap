@@ -13,6 +13,10 @@ pub(crate) const LIBRARY_PROFILES: &str = "$relmap/profiles/";
 /// The profile every other one builds on; always in effect.
 pub(crate) const BASE_PROFILE: &str = "core";
 
+/// The content tag of test sources and fixtures: a class carrying it,
+/// directly or through a tag's parents, claims fixture data.
+pub(crate) const TEST_TAG: &str = "test";
+
 /// How much a class's claim on a file weighs when several match and no
 /// `overrides` orders them: the repository's own declarations over any
 /// profile's, any profile's over the base profile's.
@@ -37,6 +41,7 @@ pub(crate) struct ClassDecl {
     /// Each glob's patterns and the directory they are read from.
     pub(crate) globs: Vec<(Vec<String>, Option<String>)>,
     pub(crate) overrides: Option<String>,
+    pub(crate) tags: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -64,6 +69,8 @@ pub struct Catalog {
     pub(crate) profiles: BTreeSet<String>,
     /// Each named inference an input may invoke, by name.
     pub(crate) inferences: BTreeMap<String, InferenceDef>,
+    /// Each tag's parent tag, by tag name.
+    tag_parents: BTreeMap<String, String>,
 }
 
 impl Catalog {
@@ -97,6 +104,24 @@ impl Catalog {
             .unwrap_or_else(|| kind.to_owned())
     }
 
+    /// Whether the class `name` claims test sources or fixtures: one of
+    /// its tags is the test tag or descends from it.
+    pub(crate) fn tests(&self, name: &str) -> bool {
+        self.classes.get(name).is_some_and(|class| {
+            class.tags.iter().any(|tag| {
+                let mut seen = BTreeSet::new();
+                let mut next = Some(tag.as_str());
+                while let Some(tag) = next.filter(|tag| seen.insert(*tag)) {
+                    if tag == TEST_TAG {
+                        return true;
+                    }
+                    next = self.tag_parents.get(tag).map(String::as_str);
+                }
+                false
+            })
+        })
+    }
+
     /// The library profiles, by name.
     pub fn profiles(&self) -> impl Iterator<Item = &str> {
         self.profiles.iter().map(String::as_str)
@@ -118,6 +143,12 @@ impl Catalog {
             Item::WorkspaceDeclaration(kind) => self.kind(kind, Role::Workspace, profile),
             Item::Component(kind) => self.kind(kind, Role::Component, profile),
             Item::Part(kind) => self.kind(kind, Role::Part, profile),
+            Item::Tag(tag) => {
+                if let Some(parent) = &tag.parent {
+                    self.tag_parents
+                        .insert(tag.name.as_str().to_owned(), parent.written().to_owned());
+                }
+            }
             Item::InferenceDef(inference) => {
                 self.inferences
                     .insert(inference.name.as_str().to_owned(), inference.clone());
@@ -178,6 +209,11 @@ fn class_decl(class: &Class, tier: Tier, profile: Option<&str>) -> ClassDecl {
             .overrides
             .as_ref()
             .map(|class| class.written().to_owned()),
+        tags: class
+            .tags
+            .iter()
+            .map(|tag| tag.written().to_owned())
+            .collect(),
     }
 }
 

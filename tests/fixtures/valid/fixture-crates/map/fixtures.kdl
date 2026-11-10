@@ -1,0 +1,16 @@
+repo tern {
+    // The generator's harness reads the codegen corpus; the Cargo
+    // crates in it are data, never components.
+    input codegen-fixtures kind=data {
+        path "tests/fixtures/codegen"
+        consumers "tools/tern-gen"
+    }
+    // A test corpus no input names: its class's test tag keeps its
+    // crates out of the map.
+    class fixture-corpus {
+        tags test source
+        glob "*" {
+            in-dir "tests/corpus"
+        }
+    }
+}

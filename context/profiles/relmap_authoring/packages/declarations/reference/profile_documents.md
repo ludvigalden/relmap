@@ -64,6 +64,13 @@ apply to them.
 - `infer MODE OPERANDS kind=... lang=...` — the edge inference for the
   kind.
 
+Fixture data marks no unit. A marker file that a map input covers, or
+that a class carrying the `test` tag (directly or through a tag's
+`parent`) claims, selects no workspace and no component, whatever its
+kind. So a Cargo crate inside a declared fixture corpus is data of the
+input, not a crate of the map; the same crate elsewhere is one. A
+component the map declares by path stays one.
+
 ## Identity extractors
 
 Each identity attribute lists its extractors in order; the first that

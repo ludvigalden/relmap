@@ -32,6 +32,9 @@ fails with `RELMAP-LINK001`.
 An input names files a component consumes without depending on another
 unit. The input kind fixes the edge kind its consumers get; a required
 input matching no file is an error, never an empty set.
+A marker file an input covers marks no unit, so the manifests of a
+fixture corpus never become components (see
+`reference/profile_documents.md`).
 
 ```kdl
 repo demo {

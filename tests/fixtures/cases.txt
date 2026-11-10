@@ -3911,3 +3911,35 @@ case invalid-touch-unclaimed-root-file
     exit 1
     errors RELMAP-LINK008
     stderr error[RELMAP-LINK008]: change readme-wording touches README.md, which no component, part, or input of the map claims
+
+# Fixture data selects no unit: a Cargo crate under a declared input,
+# or under a class carrying the test tag, is no component, and its
+# workspace no workspace. The same crate outside both stays a crate.
+case fixture-crates-are-no-components
+    kind relmap
+    fixture tern
+    layer valid/fixture-crates
+    run list components
+    exit 0
+    stdout component tools/tern-extra kinds [rust-crate]
+    stdout-lacks component tests/fixtures/codegen/demo
+    stdout-lacks component tests/corpus/sample
+    errors
+
+case fixture-workspace-is-no-workspace
+    kind relmap
+    fixture tern
+    layer valid/fixture-crates
+    run classify tests/fixtures/codegen/Cargo.toml
+    exit 0
+    stdout file tests/fixtures/codegen/Cargo.toml class rust-manifest part - components [] workspaces [] inputs [codegen-fixtures]
+
+# The input's crate files stay data of the input, and no crate claims
+# them.
+case fixture-crate-manifest-is-input-data
+    kind relmap
+    fixture tern
+    layer valid/fixture-crates
+    run classify tests/fixtures/codegen/demo/Cargo.toml
+    exit 0
+    stdout file tests/fixtures/codegen/demo/Cargo.toml class rust-manifest part - components [] workspaces [] inputs [codegen-fixtures]
