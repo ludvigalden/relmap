@@ -35,6 +35,14 @@ profile core layer=core {
         tags docs source
         glob "*.md"
     }
+    // License texts, either spelling, plain or with an extension or a
+    // suffix after a dash; a license written as markdown is license
+    // text first.
+    class license-text {
+        tags docs
+        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" "COPYING" "COPYING.*"
+        overrides markdown
+    }
     class csv-data {
         tags source
         glob "*.csv"

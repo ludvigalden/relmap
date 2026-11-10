@@ -113,6 +113,15 @@ infer terraform-bindings {
 }
 ```
 
+## License texts
+
+The core profile's `license-text` class claims the license files a
+repository carries, at any depth: `LICENSE`, `LICENCE` and `COPYING`,
+each also with an extension or a dash suffix (`LICENSE.MIT`,
+`LICENSE-APACHE`, `COPYING.txt`). It overrides `markdown`, so
+`LICENSE.md` is license text. A file that only starts with the word,
+such as `LICENSING.txt`, is not claimed.
+
 ## Tools
 
 A tool document declares a tool a map enables by its namespaced name:
@@ -134,17 +143,17 @@ runs the tool.
 The `$relmap` library the binary embeds holds the profiles a
 repository's map documents lean on:
 
-| Document                                           | Declares                                                                                                                               |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/profile.kdl`                                 | the content tags (code, source, test, config, manifest, docs, generated) and the generic configuration classes, including `kdl-config` |
-| `core/changelog.kdl`                               | the built-in changelog configuration layer (see `reference/changelog_config.md`)                                                       |
-| `rust/profile.kdl`                                 | `rust-workspace`, `rust-crate`, `rust-module`                                                                                          |
-| `node/profile.kdl`                                 | `node-workspace`, `node-package`                                                                                                       |
-| `go/profile.kdl`                                   | `go-workspace`, `go-module`, `go-package`, `go-binary`                                                                                 |
-| `terraform/profile.kdl`                            | `tf-stack` and the `terraform-bindings` inference                                                                                      |
-| `cloudflare/profile.kdl`                           | `cf-worker` with environments and the assets ships edge                                                                                |
-| `content-site/profile.kdl`                         | `content-site`, a versioned site keyed by its domain                                                                                   |
-| `rust/tools.kdl`, `node/tools.kdl`, `go/tools.kdl` | the tools (`rustfmt`, `biome`, `gofmt` among them) a map enables by namespace                                                          |
+| Document                                           | Declares                                                                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/profile.kdl`                                 | the content tags (code, source, test, config, manifest, docs, generated), the generic configuration classes, including `kdl-config`, and `license-text` |
+| `core/changelog.kdl`                               | the built-in changelog configuration layer (see `reference/changelog_config.md`)                                                                        |
+| `rust/profile.kdl`                                 | `rust-workspace`, `rust-crate`, `rust-module`                                                                                                           |
+| `node/profile.kdl`                                 | `node-workspace`, `node-package`                                                                                                                        |
+| `go/profile.kdl`                                   | `go-workspace`, `go-module`, `go-package`, `go-binary`                                                                                                  |
+| `terraform/profile.kdl`                            | `tf-stack` and the `terraform-bindings` inference                                                                                                       |
+| `cloudflare/profile.kdl`                           | `cf-worker` with environments and the assets ships edge                                                                                                 |
+| `content-site/profile.kdl`                         | `content-site`, a versioned site keyed by its domain                                                                                                    |
+| `rust/tools.kdl`, `node/tools.kdl`, `go/tools.kdl` | the tools (`rustfmt`, `biome`, `gofmt` among them) a map enables by namespace                                                                           |
 
 `relmap library check DIR` compares a directory holding `profiles/`
 and `schemas/` trees with the embedded library; any difference fails

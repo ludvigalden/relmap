@@ -3943,3 +3943,37 @@ case fixture-crate-manifest-is-input-data
     run classify tests/fixtures/codegen/demo/Cargo.toml
     exit 0
     stdout file tests/fixtures/codegen/demo/Cargo.toml class rust-manifest part - components [] workspaces [] inputs [codegen-fixtures]
+
+# License texts are claimed by the core profile's class, at the root
+# and inside a component, whichever way their names are spelled, and a
+# markdown license is license text first.
+case license-texts-are-claimed
+    kind relmap
+    fixture tern
+    layer valid/license-texts
+    run vet map
+    exit 0
+    errors
+
+case license-text-classifies-everywhere
+    kind relmap
+    fixture tern
+    layer valid/license-texts
+    run classify LICENSE LICENSE.md LICENSE.MIT COPYING pkg/es/runtime/LICENCE
+    exit 0
+    stdout file LICENSE class license-text
+    stdout file LICENSE.md class license-text
+    stdout file LICENSE.MIT class license-text
+    stdout file COPYING class license-text
+    stdout file pkg/es/runtime/LICENCE class license-text
+
+# Only the license names themselves: a file that merely starts with
+# the word is still matched by no class.
+case license-lookalike-is-unclassified
+    kind relmap
+    fixture tern
+    layer invalid/license-lookalike
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr LICENSING.txt is matched by no class
