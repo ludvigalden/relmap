@@ -146,6 +146,9 @@ without git installed and outside a repository:
   `onbranch:` and `hasconfig:remote.*.url:` conditions, read from disk;
   a missing included file is skipped, and includes nested more than 10
   deep (as a circular include is) stop the walk with an error.
+  Only config files are read: a `core.excludesFile` given with
+  `git -c`, or through the `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`
+  and `GIT_CONFIG_VALUE_<n>` environment variables, is not seen.
 
 A directory that is ignored is not entered, so nothing below it can be
 re-included; the same is true in git. `.git` itself is never walked.
