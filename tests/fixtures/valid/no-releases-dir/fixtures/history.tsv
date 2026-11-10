@@ -1,0 +1,4 @@
+# Two commits: the import, then a feature no change declares.
+hash	parents	committer_epoch	committer_offset	branch	subject	paths
+c0ffee0000000000000000000000000000000201	-	1791021600	+0000	main	initial import	Cargo.toml;src/lib.rs;map/repo.kdl;changelog/config.kdl
+c0ffee0000000000000000000000000000000202	c0ffee0000000000000000000000000000000201	1791108000	+0000	main	feat: wren	src/lib.rs

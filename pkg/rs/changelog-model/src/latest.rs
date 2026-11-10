@@ -98,6 +98,20 @@ where
         read: vec!["releases".to_owned()],
         ..Walk::default()
     };
+    // A changelog that has released nothing holds no releases directory
+    // at all; that is no releases, never a failure. Only the directory's
+    // own absence reads as empty: one that exists but cannot be read,
+    // or is no directory, still fails the walk.
+    match std::fs::metadata(releases) {
+        Ok(data) if !data.is_dir() => {
+            return Err(format!("{}: no directory", releases.display()));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok((result, Vec::new()));
+        }
+        Err(error) => return Err(format!("{}: {error}", releases.display())),
+        Ok(_) => {}
+    }
     let mut all: Vec<Fact> = Vec::new();
     for year in descending(&subdirectories(releases)?) {
         result.read.push(format!("releases/{year}"));

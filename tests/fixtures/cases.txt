@@ -3977,3 +3977,61 @@ case license-lookalike-is-unclassified
     exit 1
     errors RELMAP-MAP005
     stderr LICENSING.txt is matched by no class
+
+# A changelog that holds only its configuration has released nothing:
+# its absent releases directory reads as no releases, so every verb
+# that walks the releases answers by content, not by a read error.
+case no-releases-dir-coverage
+    kind relmap
+    fixture valid/no-releases-dir
+    in-history
+    run coverage
+    exit 1
+    stdout coverage verdict=fail
+    stdout uncovered c0ffee0000000000000000000000000000000202
+    stderr-lacks No such file or directory
+
+case no-releases-dir-version
+    kind relmap
+    fixture valid/no-releases-dir
+    in-history
+    run version .
+    exit 0
+    stdout 0.1.0+unknown
+    stderr-lacks No such file or directory
+
+case no-releases-dir-latest
+    kind relmap
+    fixture valid/no-releases-dir
+    run latest
+    exit 0
+    stdout latest rows=0
+    stderr-lacks No such file or directory
+
+case no-releases-dir-decide
+    kind relmap
+    fixture valid/no-releases-dir
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 0
+    stdout channels=[stable] decisions=0 release=0 none=0 error=0
+    stderr-lacks No such file or directory
+
+case no-releases-dir-export
+    kind relmap
+    fixture valid/no-releases-dir
+    run export --out out
+    exit 0
+    stderr-lacks No such file or directory
+
+# Only the directory's absence reads as empty: a releases path that is
+# a file still fails the walk, with the path named.
+case releases-not-a-directory
+    kind relmap
+    fixture valid/no-releases-dir
+    layer invalid/releases-not-a-directory
+    rename changelog/releases.txt changelog/releases
+    run latest
+    exit 1
+    stderr changelog/releases: no directory

@@ -1,0 +1,5 @@
+repo wren {
+    exclude "a stray file standing where the releases directory belongs" {
+        path "changelog/releases"
+    }
+}

@@ -12,6 +12,12 @@ Two file shapes carry a record, both under
 - the directory form `<line>-<version>/release.kdl`, for releases with
   curated per-component notes files beside it.
 
+A repository that has released nothing yet needs no
+`changelog/releases/` directory: an absent one reads as no releases,
+so `coverage`, `version`, `latest`, `decide` and `export` answer from
+the changes and the history alone. A `changelog/releases` path that
+exists but is no directory, or cannot be read, still fails them.
+
 A file stem never starts with a digit, so a release file is always
 line-prefixed. The path and the record must agree: a record whose
 path names one `<line>-<version>` but declares another — say

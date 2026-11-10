@@ -1,0 +1,15 @@
+// A repository adopting relmap before its first release: one crate on
+// one line, and a changelog that holds only its configuration.
+repo wren {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    line wren {
+        components "."
+        version-file "Cargo.toml" toml="package.version"
+        tag "v{version}"
+        channels stable
+    }
+    exclude "the synthetic commit graph the harness materialises" {
+        path "fixtures"
+    }
+}
