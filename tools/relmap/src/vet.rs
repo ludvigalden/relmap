@@ -260,7 +260,7 @@ impl MapNames for Mapped {
 
     fn claims(&self, touch: &str) -> bool {
         self.holds_unit(touch)
-            || !map_model::seed(&self.model, &self.classified, &self.graph, touch).is_empty()
+            || map_model::claims(&self.model, &self.classified, &self.graph, touch)
     }
 }
 

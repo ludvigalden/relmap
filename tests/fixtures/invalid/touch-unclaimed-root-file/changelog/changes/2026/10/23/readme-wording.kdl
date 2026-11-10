@@ -1,0 +1,9 @@
+// A root file no workspace claims is still unclaimed: only the
+// repository itself is named, as @repo.
+change readme-wording {
+    summary "Reword the readme"
+    category internal
+    impact internal
+    touches "README.md"
+    commit "c0ffee0000000000000000000000000000000031"
+}

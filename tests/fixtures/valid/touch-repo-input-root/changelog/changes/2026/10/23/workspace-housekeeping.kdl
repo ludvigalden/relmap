@@ -1,0 +1,10 @@
+// A change may name what coverage names: the repository itself, an
+// input by its unit key, and the files a workspace claims at the root.
+// The repository and the workspace files reach no unit.
+change workspace-housekeeping {
+    summary "Refresh the workspace manifests and the rate tables"
+    category internal
+    impact internal
+    touches "@repo" "input:rates" "Cargo.toml" "pnpm-lock.yaml"
+    commit "c0ffee0000000000000000000000000000000031"
+}

@@ -141,12 +141,14 @@ pub(crate) fn request(
 ) -> Result<Request, String> {
     let mut seeds = Vec::new();
     for path in &judged.touches {
-        let units = map_model::seed(&mapped.model, &mapped.classified, &mapped.graph, path);
-        if units.is_empty() {
+        if !map_model::claims(&mapped.model, &mapped.classified, &mapped.graph, path) {
             return Err(format!(
                 "the change touches {path}, which belongs to no component or input of the map"
             ));
         }
+        // The repository itself and a workspace's own files are touched
+        // with no unit to seed, so they reach nothing.
+        let units = map_model::seed(&mapped.model, &mapped.classified, &mapped.graph, path);
         seeds.push(Seed {
             path: path.clone(),
             units,

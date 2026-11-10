@@ -26,8 +26,8 @@ use map_proc::types::{
 };
 
 pub use affected::{
-    Affected, Bump, LineOutcome, LineVerdict, Outcome, Request, Seed, UnitOutcome, affected,
-    lines_reached, seed,
+    Affected, Bump, LineOutcome, LineVerdict, Outcome, REPOSITORY_UNIT, Request, Seed, UnitOutcome,
+    affected, claims, lines_reached, seed,
 };
 pub use build::build;
 pub use catalog::Catalog;

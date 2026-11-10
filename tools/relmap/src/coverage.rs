@@ -18,10 +18,6 @@ use crate::{Exit, Indexing};
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
-/// The unit a path that seeds no component or input belongs to: the
-/// repository itself.
-const REPOSITORY_UNIT: &str = "@repo";
-
 /// The changelog configuration exemptions and the coverage policy are
 /// read from.
 const CHANGELOG_CONFIG: &str = "changelog/config.kdl";
@@ -377,7 +373,7 @@ pub(crate) fn copy(commit: &Commit) -> Commit {
 pub(crate) fn units(mapped: &Mapped, path: &str) -> Vec<String> {
     let found = map_model::seed(&mapped.model, &mapped.classified, &mapped.graph, path);
     if found.is_empty() {
-        vec![REPOSITORY_UNIT.to_owned()]
+        vec![map_model::REPOSITORY_UNIT.to_owned()]
     } else {
         found
     }

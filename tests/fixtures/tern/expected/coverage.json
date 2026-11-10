@@ -156,7 +156,7 @@
       "blocks": [
         "api"
       ],
-      "suggest": "declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches apps/console/package.json"
+      "suggest": "declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches apps/console/package.json pnpm-lock.yaml"
     }
   ],
   "touches_warnings": [],

@@ -142,6 +142,24 @@ pub struct Affected {
     pub artifacts_stale: Vec<String>,
 }
 
+/// The unit coverage reports a path under when it seeds no component
+/// or input: the repository itself, which a change may touch and which
+/// reaches no unit.
+pub const REPOSITORY_UNIT: &str = "@repo";
+
+/// Whether a change may name `touch`: the repository itself, a file a
+/// workspace claims as its marker or manifest, or anything that seeds
+/// a unit. Only the last reaches a unit; the others release nothing by
+/// themselves.
+pub fn claims(model: &Model, classified: &Classification, graph: &Graph, touch: &str) -> bool {
+    touch == REPOSITORY_UNIT
+        || classified
+            .file(touch)
+            .is_some_and(|placed| !placed.workspaces.is_empty())
+            && matches!(status(model, touch), FileClass::Placed)
+        || !seed(model, classified, graph, touch).is_empty()
+}
+
 /// The units a change to `path` seeds: a component or input named as
 /// it is, else the components and inputs of each file the path or path
 /// pattern (`*` within a segment, `**` across segments) names.

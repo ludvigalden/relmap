@@ -29,9 +29,14 @@ change add-console-widget {
   it reaches: recorded only, rebuild without release, release, or
   release with a breaking bump;
 - `touches PATH...` — repository paths, patterns, or unit keys,
-  resolved against the map; when a map stands, a path no component,
-  part or input claims fails `relmap vet changelog` with
-  `RELMAP-LINK008`;
+  resolved against the map: a component's path, an input as
+  `input:NAME`, the repository itself as `@repo`, or a file a
+  workspace claims as its marker or manifest, such as a root
+  `Cargo.toml` or lockfile. `@repo` is the unit coverage reports a
+  path under when it belongs to no component or input; it and a
+  workspace's own files reach no unit, so they release nothing by
+  themselves. When a map stands, a path none of these claims fails
+  `relmap vet changelog` with `RELMAP-LINK008`;
 - `commit HASH...` — the commits that carried the change, always full
   hashes (SHA-1 or SHA-256) in quotes;
 - `detail`, `migration` — longer prose and the migration step a reader

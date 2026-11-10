@@ -3862,3 +3862,52 @@ case invalid-marker-unless-unknown-kind
     exit 1
     errors KDLITH-REF001
     stderr reference no-such-workspace in kinds held by component.markers does not resolve
+
+# A change may touch what coverage names: @repo, an input as
+# input:<name>, and the files a workspace claims at the root.
+case touch-repo-input-root-vets
+    kind relmap
+    fixture tern
+    layer valid/touch-repo-input-root
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=36
+    errors
+
+# Touching the repository itself reaches no unit and releases nothing.
+case affected-touch-repo-reaches-nothing
+    kind relmap
+    fixture tern
+    run affected --path @repo --impact public --category fixed
+    exit 0
+    json-at expected/affected-repo.json /units
+    json-at expected/affected-repo.json /lines
+    json-at expected/affected-repo.json /release
+
+# Neither does a file a workspace claims at the root.
+case affected-touch-workspace-manifest-reaches-nothing
+    kind relmap
+    fixture tern
+    run affected --path Cargo.toml --impact public --category fixed
+    exit 0
+    json-at expected/affected-repo.json /units
+    json-at expected/affected-repo.json /lines
+    json-at expected/affected-repo.json /release
+
+# An input named by its unit key reaches its consumers.
+case affected-touch-input-key
+    kind relmap
+    fixture tern
+    run affected --path input:rates --impact public --category fixed
+    exit 0
+    stdout "unit": "pkg/rs/ledger"
+
+# A root file no workspace claims stays unclaimed.
+case invalid-touch-unclaimed-root-file
+    kind relmap
+    fixture tern
+    layer invalid/touch-unclaimed-root-file
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK008
+    stderr error[RELMAP-LINK008]: change readme-wording touches README.md, which no component, part, or input of the map claims
