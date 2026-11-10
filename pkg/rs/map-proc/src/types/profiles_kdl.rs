@@ -85,6 +85,7 @@ object_type! {
         "file" => file: String,
         "toml" => toml: ::core::option::Option<String>,
         "json" => json: ::core::option::Option<String>,
+        "unless" => unless: ::core::option::Option<KindRef>,
     }
 }
 

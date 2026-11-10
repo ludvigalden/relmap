@@ -165,21 +165,28 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
     };
     let mut components: BTreeMap<String, Component> = BTreeMap::new();
     let mut workspaces: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for (name, kind) in catalog.kinds.iter().filter(|(_, kind)| on(kind)) {
+    let enabled = || catalog.kinds.iter().filter(|(_, kind)| on(kind));
+    for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Workspace) {
         for dir in marked(kind, tree, &mut findings) {
-            match kind.role {
-                Role::Workspace => {
-                    workspaces.entry(dir).or_default().insert(name.clone());
-                }
-                Role::Component => {
-                    components
-                        .entry(dir)
-                        .or_default()
-                        .kinds
-                        .insert(name.clone());
-                }
-                Role::Part => {}
-            }
+            workspaces.entry(dir).or_default().insert(name.clone());
+        }
+    }
+    // Workspaces first: a component marker's `unless` skips the
+    // directories a workspace of the named kind is marked at.
+    for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Component) {
+        let unless = |marker: &Marker, file: &str| {
+            marker.unless.as_ref().is_some_and(|workspace| {
+                workspaces
+                    .get(glob::parent(file))
+                    .is_some_and(|kinds| kinds.contains(workspace.written()))
+            })
+        };
+        for dir in marked_unless(kind, tree, &unless, &mut findings) {
+            components
+                .entry(dir)
+                .or_default()
+                .kinds
+                .insert(name.clone());
         }
     }
     for (apply, _) in &model.applies {
@@ -309,21 +316,44 @@ fn enable(
 
 /// The directory of every file matching one of `kind`'s markers.
 fn marked(kind: &KindDecl, tree: &Tree, findings: &mut Vec<Finding>) -> BTreeSet<String> {
-    marker_files(kind, tree, findings)
+    marked_unless(kind, tree, &|_, _| false, findings)
+}
+
+/// As [`marked`], without the files `skip` turns a marker away from.
+fn marked_unless(
+    kind: &KindDecl,
+    tree: &Tree,
+    skip: &dyn Fn(&Marker, &str) -> bool,
+    findings: &mut Vec<Finding>,
+) -> BTreeSet<String> {
+    marker_matches(kind, tree, findings)
         .into_iter()
-        .map(|file| glob::parent(&file).to_owned())
+        .filter(|(marker, file)| !skip(marker, file))
+        .map(|(_, file)| glob::parent(&file).to_owned())
         .collect()
 }
 
 /// Every file of the tree matching one of `kind`'s markers: named as
 /// the marker names it, and holding its key when it names one.
 fn marker_files(kind: &KindDecl, tree: &Tree, findings: &mut Vec<Finding>) -> Vec<String> {
+    marker_matches(kind, tree, findings)
+        .into_iter()
+        .map(|(_, file)| file)
+        .collect()
+}
+
+/// Each file matching one of `kind`'s markers, with the marker.
+fn marker_matches<'k>(
+    kind: &'k KindDecl,
+    tree: &Tree,
+    findings: &mut Vec<Finding>,
+) -> Vec<(&'k Marker, String)> {
     let mut found = Vec::new();
     for marker in &kind.markers {
         for path in tree.files() {
             let name = path.rsplit('/').next().unwrap_or(path);
             if name == marker.file && holds_key(marker, tree, path, findings) {
-                found.push(path.to_owned());
+                found.push((marker, path.to_owned()));
             }
         }
     }

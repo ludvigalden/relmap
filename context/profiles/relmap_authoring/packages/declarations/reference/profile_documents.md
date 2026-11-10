@@ -48,8 +48,13 @@ Workspaces, components and parts share one kind vocabulary: `workspace
 KIND`, `component KIND` and `part KIND` each bind only the fields that
 apply to them.
 
-- `marker "FILE" toml=KEY | json=POINTER` — a file whose presence
-  selects the kind; with a key, the file must also define it;
+- `marker "FILE" toml=KEY | json=POINTER unless=WORKSPACE` — a file
+  whose presence selects the kind; with a key, the file must also
+  define it; with `unless`, a component marker selects no directory a
+  workspace of that kind is marked at. The node profile's
+  `node-package` marker is `unless=node-workspace`, so a pnpm
+  workspace root's `package.json` is the workspace's manifest, not a
+  package, as a virtual Cargo workspace is no crate;
 - `within KIND` — the enclosing kind a member must sit in;
 - `contains CLASS...` — the file classes a member's files belong to;
 - `manifests CLASS...` — the manifests that carry the unit's identity;

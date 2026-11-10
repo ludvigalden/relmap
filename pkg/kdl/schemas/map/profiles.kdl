@@ -50,11 +50,13 @@ schema relmap-map version="0" {
             field infers "optional<list<Inference>>"
         }
         // A file whose presence selects the kind; with a key, the file
-        // must also define that key.
+        // must also define that key. With unless, the file selects no
+        // directory a workspace of that kind is marked at.
         object Marker {
             field file String
             field toml "optional<String>"
             field json "optional<String>"
+            field unless "optional<KindRef>"
             constraints {
                 at-most-one toml json
             }
@@ -221,6 +223,7 @@ schema relmap-map version="0" {
         field file arg=0
         field toml property=toml
         field json property=json
+        field unless property=unless
     }
 
     node identity type=Identity {

@@ -3830,3 +3830,35 @@ case invalid-release-item-covers-undeclared
     exit 1
     errors KDLITH-REF001
     stderr reference digest-timezone in changes
+
+# A workspace root's package.json is the workspace's manifest: with a
+# node workspace marked at the root it makes no node-package there, as
+# a virtual Cargo workspace makes no crate. The root stays a go module.
+case node-workspace-root-is-no-package
+    kind relmap
+    fixture tern
+    layer valid/node-workspace-root
+    run list components
+    exit 0
+    stdout component . kinds [go-module]
+    stdout-lacks component . kinds [go-module node-package]
+
+# The root package.json is then the workspace's own manifest.
+case node-workspace-root-manifest
+    kind relmap
+    fixture tern
+    layer valid/node-workspace-root
+    run classify package.json
+    exit 0
+    stdout file package.json class package-manifest part - components [] workspaces [.:node-workspace]
+
+# A marker's unless names a workspace kind; one nothing declares fails
+# to resolve.
+case invalid-marker-unless-unknown-kind
+    kind relmap
+    fixture tern
+    layer invalid/marker-unless-unknown-kind
+    run vet map
+    exit 1
+    errors KDLITH-REF001
+    stderr reference no-such-workspace in kinds held by component.markers does not resolve

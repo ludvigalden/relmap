@@ -32,7 +32,9 @@ profile node layer=ecosystem {
 
     component node-package {
         tags node
-        marker "package.json"
+        // A workspace root's package.json is the workspace's manifest,
+        // not a package, as a virtual Cargo workspace is no crate.
+        marker "package.json" unless=node-workspace
         within node-workspace
         contains es-source
         manifests package-manifest

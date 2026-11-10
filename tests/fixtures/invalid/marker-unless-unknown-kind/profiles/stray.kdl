@@ -1,0 +1,10 @@
+// A component marker whose unless names a workspace kind nothing
+// declares.
+profile stray layer=structure {
+    about "a component kind with a dangling unless"
+    import "$relmap/profiles/core/profile.kdl" repeated=coalesce
+    component stray-package {
+        tags code
+        marker "stray.json" unless=no-such-workspace
+    }
+}
