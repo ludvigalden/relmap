@@ -32,6 +32,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-MAP010  | error   | an identity template names a variable or filter relmap does not know                                                |
 | RELMAP-MAP011  | error   | a file an identity rule reads cannot be parsed                                                                      |
 | RELMAP-MAP012  | error   | a manifest an inference reads cannot be parsed                                                                      |
+| RELMAP-MAP013  | error   | an exclude's `dir` value is no single directory name                                                                |
 | RELMAP-LINK001 | error   | a unit reference names no component, or a part path no file                                                         |
 | RELMAP-LINK002 | error   | a line names a channel the changelog configuration does not declare                                                 |
 | RELMAP-LINK003 | error   | a release record names a line the map does not declare                                                              |

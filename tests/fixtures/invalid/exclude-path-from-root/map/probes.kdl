@@ -1,0 +1,9 @@
+// path matches from the root only: a nested samples/ stays mapped.
+repo tern {
+    exclude "probe output, at any depth" {
+        dir "probes"
+    }
+    exclude "root samples only" {
+        path "samples"
+    }
+}

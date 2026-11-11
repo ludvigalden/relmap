@@ -1,0 +1,6 @@
+// A dir value names one directory; a nested value names none.
+repo tern {
+    exclude "a nested value that no directory is named" {
+        dir "pkg/scenarios"
+    }
+}

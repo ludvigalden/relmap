@@ -557,6 +557,40 @@ case invalid-map-selector-matches-nothing
     errors RELMAP-MAP004
     stderr selector glob "pkg/go/cmd/*" matches no component
 
+# An exclude's dir names one directory and matches it at any depth;
+# its path is a path from the root and matches there only. A dir value
+# holding a slash names no directory and is rejected, never accepted
+# while it leaves nothing out.
+case exclude-dir-matches-any-depth
+    kind relmap
+    fixture tern
+    layer valid/exclude-dir-and-path
+    run classify probes/root.txt pkg/rs/ledger/probes/nested.txt samples/root.txt
+    exit 0
+    stdout file probes/root.txt excluded "probe output, at any depth"
+    stdout file pkg/rs/ledger/probes/nested.txt excluded "probe output, at any depth"
+    stdout file samples/root.txt excluded "root samples only"
+    errors
+
+case exclude-path-matches-from-root-only
+    kind relmap
+    fixture tern
+    layer invalid/exclude-path-from-root
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr pkg/rs/ledger/samples/nested.txt is matched by no class
+
+case invalid-exclude-dir-not-a-name
+    kind relmap
+    fixture tern
+    layer invalid/exclude-dir-not-a-name
+    run vet map
+    exit 1
+    errors RELMAP-MAP013
+    stderr exclude dir "pkg/scenarios" is no directory name
+    stderr --> map/stray.kdl:3:5
+
 case invalid-map-unclassified-file
     kind relmap
     fixture tern

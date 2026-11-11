@@ -193,7 +193,18 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                     }));
             }
             Item::Apply(apply) => model.applies.push((apply.clone(), site)),
-            Item::Exclude(exclude) => model.excludes.push(exclude.clone()),
+            Item::Exclude(exclude) => {
+                for value in exclude.dirs.iter().filter(|value| !is_dir_name(value)) {
+                    findings.push(Finding::new(
+                        &diagnostics::EXCLUDE_DIR_NOT_A_NAME,
+                        format!(
+                            "exclude dir \"{value}\" is no directory name; dir matches one name at any depth, so name one directory, or write path \"{value}\" for a path from the root"
+                        ),
+                        site.clone(),
+                    ));
+                }
+                model.excludes.push(exclude.clone());
+            }
             Item::Untracked(untracked) => model.untracked.push(untracked.clone()),
             Item::Policy(policy) => {
                 if let Some(severity) = policy.unknown_unit {
@@ -241,6 +252,13 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         }
     }
     Ok(model)
+}
+
+/// Whether an exclude's `dir` value is one path segment that a
+/// directory can be named: a value holding `/`, or `.` and `..`, would
+/// match no directory at all.
+fn is_dir_name(value: &str) -> bool {
+    !value.is_empty() && !value.contains('/') && value != "." && value != ".."
 }
 
 /// Every `under` path a selector names, its `any` branches included.

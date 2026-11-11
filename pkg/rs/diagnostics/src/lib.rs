@@ -115,6 +115,10 @@ codes! {
     /// A manifest an inference reads cannot be parsed.
     UNREADABLE_MANIFEST = "RELMAP-MAP012", "unreadable-manifest", Error,
         "<path> cannot be read for its <dependencies|bindings>: <reason>";
+    /// An exclude's `dir` value is no single directory name, so it
+    /// would match no directory.
+    EXCLUDE_DIR_NOT_A_NAME = "RELMAP-MAP013", "exclude-dir-not-a-name", Error,
+        "exclude dir \"<value>\" is no directory name; dir matches one name at any depth, so name one directory, or write path \"<value>\" for a path from the root";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

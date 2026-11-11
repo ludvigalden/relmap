@@ -121,7 +121,19 @@ declare a class for or exclude.
 ## Exclusions and untracked paths
 
 `exclude "REASON" { dir DIR...; path PATH... }` leaves directories and
-paths out of the map entirely. `untracked "REASON" { under PATH... }`
+paths out of the map entirely. The two forms match differently:
+
+- `dir` names one directory, and matches every directory of that name
+  at any depth: `dir "node_modules"` leaves out `node_modules/` at the
+  root and inside every package. A `dir` value is a single name; one
+  holding `/` (or `.`, `..`) fails `relmap vet map` with
+  `RELMAP-MAP013`, because no directory is named that way;
+- `path` is a path from the repository root, and leaves out that file
+  or directory and everything below it, at that place only:
+  `path "examples"` leaves out the root `examples/` and keeps
+  `docs/examples/`.
+
+`untracked "REASON" { under PATH... }`
 declares paths that are mapped but never committed, such as generator
 output.
 

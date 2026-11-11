@@ -1,0 +1,9 @@
+// dir matches a name at any depth; path matches from the root only.
+repo tern {
+    exclude "probe output, at any depth" {
+        dir "probes"
+    }
+    exclude "root samples only" {
+        path "samples"
+    }
+}
