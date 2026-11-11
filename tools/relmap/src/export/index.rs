@@ -58,7 +58,7 @@ pub(crate) fn render(ndjson: &str) -> Result<String, EncodeError> {
         }
     }
     let hash = format!("blake3:{}", blake3::hash(ndjson.as_bytes()).to_hex());
-    encode::line(&json!({
+    encode::pretty(&json!({
         "schema": SCHEMA,
         "ndjson": {
             "bytes": ndjson.len(),

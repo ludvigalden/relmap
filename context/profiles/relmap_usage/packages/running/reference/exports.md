@@ -56,6 +56,23 @@ The scope a run used is recorded in the ndjson header record
 beside the state (`state.unknown`, `state.dirty`,
 `state.undeclared_evaluated`, `state.undeclared`).
 
+## Formatting
+
+Every file is UTF-8 with LF line endings and ends with a newline.
+Object keys are sorted by their UTF-8 bytes at every level, and
+numbers are integers.
+
+- `changelog.ndjson` is compact: one record per line, no spaces, in
+  a fixed order (the header, the pending changes when included, then
+  each release followed by its changes). Editing one record changes
+  only that record's line.
+- `changelog.index.json` and `changelog.metadata.json` are
+  pretty-printed: two-space indentation, one key or value per line,
+  empty arrays and objects as `[]` and `{}`. Editing one value changes
+  only that value's lines. Each `ranges` pair takes four lines. A
+  record whose length changes moves the offsets of every later
+  record, so their `ranges` lines change too.
+
 ## Determinism
 
 The same tree, declarations and flags produce byte-identical files:

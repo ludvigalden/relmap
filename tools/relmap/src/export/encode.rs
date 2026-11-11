@@ -1,6 +1,6 @@
-//! The one JSON encoding every export writes: keys in UTF-8 byte order
-//! at every level, no insignificant whitespace, only `"`, `\` and
-//! control characters escaped, non-ASCII raw, integers only.
+//! The one JSON encoding every export writes: byte-sorted keys,
+//! minimal escaping, integers only. NDJSON records are compact; the
+//! `.json` files are pretty, so a value edit stays on its own lines.
 
 use std::fmt::{self, Write as _};
 
@@ -24,12 +24,34 @@ impl fmt::Display for EncodeError {
 /// `value` as one line: its encoding and a single LF.
 pub(crate) fn line(value: &Value) -> Result<String, EncodeError> {
     let mut out = String::new();
-    encode(value, &mut out)?;
+    encode(value, None, &mut out)?;
     out.push('\n');
     Ok(out)
 }
 
-fn encode(value: &Value, out: &mut String) -> Result<(), EncodeError> {
+/// `value` as a document: two-space indentation, every scalar, key and
+/// closing bracket on its own line, empty containers as `[]` and `{}`,
+/// and a final LF.
+pub(crate) fn pretty(value: &Value) -> Result<String, EncodeError> {
+    let mut out = String::new();
+    encode(value, Some(0), &mut out)?;
+    out.push('\n');
+    Ok(out)
+}
+
+/// The line break and indentation before an element at `depth`, or
+/// nothing when the encoding is compact.
+fn indent(depth: Option<usize>, out: &mut String) {
+    if let Some(depth) = depth {
+        out.push('\n');
+        out.extend(std::iter::repeat_n(' ', depth * 2));
+    }
+}
+
+/// `depth` is the nesting of `value` in a pretty encoding, `None` in a
+/// compact one.
+fn encode(value: &Value, depth: Option<usize>, out: &mut String) -> Result<(), EncodeError> {
+    let inner = depth.map(|depth| depth + 1);
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(true) => out.push_str("true"),
@@ -47,7 +69,11 @@ fn encode(value: &Value, out: &mut String) -> Result<(), EncodeError> {
                 if at > 0 {
                     out.push(',');
                 }
-                encode(item, out)?;
+                indent(inner, out);
+                encode(item, inner, out)?;
+            }
+            if !items.is_empty() {
+                indent(depth, out);
             }
             out.push(']');
         }
@@ -59,9 +85,16 @@ fn encode(value: &Value, out: &mut String) -> Result<(), EncodeError> {
                 if at > 0 {
                     out.push(',');
                 }
+                indent(inner, out);
                 string(key, out);
                 out.push(':');
-                encode(&fields[key], out)?;
+                if depth.is_some() {
+                    out.push(' ');
+                }
+                encode(&fields[key], inner, out)?;
+            }
+            if !fields.is_empty() {
+                indent(depth, out);
             }
             out.push('}');
         }

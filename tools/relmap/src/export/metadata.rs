@@ -13,7 +13,7 @@ use super::ndjson::day;
 use super::select::{self, Kept, stable};
 use super::{Model, SCHEMA};
 
-/// The metadata file, one line, LF-terminated, each line's window
+/// The metadata file, pretty-printed, each line's window
 /// `size` stable releases long at most.
 pub(crate) fn render(model: &Model<'_>, state: &Value, size: usize) -> Result<String, EncodeError> {
     let summaries = summaries(model);
@@ -41,7 +41,7 @@ pub(crate) fn render(model: &Model<'_>, state: &Value, size: usize) -> Result<St
             "window_size": size,
         }));
     }
-    encode::line(&json!({ "lines": lines, "schema": SCHEMA, "state": state }))
+    encode::pretty(&json!({ "lines": lines, "schema": SCHEMA, "state": state }))
 }
 
 /// The window size the configuration settles on.

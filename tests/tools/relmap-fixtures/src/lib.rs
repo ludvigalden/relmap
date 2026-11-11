@@ -462,9 +462,9 @@ fn check_run(
     problems
 }
 
-/// `Ok` when the file a run wrote holds what `oracle` holds: the same
-/// JSON document for a `.json` oracle, so the oracle can be formatted
-/// for reading, and the same bytes for any other.
+/// `Ok` when the file a run wrote holds the bytes `oracle` holds. A
+/// `.json` oracle is first compared as a JSON document, so a content
+/// difference is reported by its JSON pointer before a layout one.
 fn written(file: &Path, oracle: &Path) -> Result<(), String> {
     let got =
         std::fs::read(file).map_err(|error| format!("the run wrote no readable file: {error}"))?;
@@ -472,8 +472,9 @@ fn written(file: &Path, oracle: &Path) -> Result<(), String> {
         .extension()
         .is_some_and(|extension| extension == "json")
     {
-        let got = String::from_utf8(got).map_err(|_| "the written file is not UTF-8".to_owned())?;
-        return json::matches(&got, oracle);
+        let text =
+            std::str::from_utf8(&got).map_err(|_| "the written file is not UTF-8".to_owned())?;
+        json::matches(text, oracle)?;
     }
     let want = std::fs::read(oracle)
         .map_err(|error| format!("cannot read {}: {error}", oracle.display()))?;

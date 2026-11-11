@@ -73,9 +73,9 @@
 #   written FILE ORACLE
 #                      the run wrote FILE in the composed tree, and it
 #                      equals ORACLE, read from the committed fixture
-#                      directory as json-fixture reads: a .json oracle
-#                      compares as json does, so it can be formatted
-#                      for reading; any other compares byte for byte
+#                      directory as json-fixture reads, byte for byte;
+#                      a .json oracle is compared as json does first,
+#                      so a content difference names its JSON pointer
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and
