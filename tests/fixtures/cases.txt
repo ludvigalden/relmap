@@ -3888,6 +3888,30 @@ case release-item-without-covers-filtered
     exit 0
     written out/changelog/notify/1.0.0.md expected/item-without-covers/notify-1.0.0.md
 
+# Authored text longer than a line is filled to 80 columns at spaces,
+# list items continuing indented under their marker; a link or a code
+# span without spaces stays whole, alone on its line when longer than
+# one, and a longer code span with spaces breaks at its spaces.
+case markdown-long-entry
+    kind relmap
+    fixture tern
+    layer valid/markdown-long-entry
+    path-without git
+    run export --target markdown --tree --out out
+    exit 0
+    written out/changelog/notify/1.0.0.md expected/markdown-long-entry/notify-1.0.0.md
+
+# One line shown: the file opens with its title, and the line's releases
+# follow without a heading of their own.
+case markdown-single-line-title
+    kind relmap
+    fixture tern
+    layer valid/markdown-long-entry
+    path-without git
+    run export --target markdown --component services/notify --out out
+    exit 0
+    written out/CHANGELOG.md expected/markdown-long-entry/CHANGELOG.md
+
 case invalid-release-item-covers-undeclared
     kind relmap
     fixture tern

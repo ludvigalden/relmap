@@ -1,0 +1,17 @@
+// notify's first release, written with lines longer than the markdown
+// changelog's line length: the prose wraps at spaces, a link or a
+// code span without spaces is never split and stands alone on its line
+// when longer than one, and a code span with spaces longer than a line
+// breaks at its spaces.
+release notify version="1.0.0" channel=stable {
+    summary "Daily digest emails"
+    paragraph "The first notify release sends each workspace a daily digest of ledger activity, grouped by account and sorted by the time each entry was posted to the ledger."
+    includes notify-digest
+    section added {
+        item "Daily digest emails, rendered from the templates in `services/notify/templates/digest.html.tmpl` and sent once a day at the workspace's local send hour" covers=notify-digest
+        item "Delivery follows <https://docs.example.com/notify/digest/delivery-schedule-and-retry-policy-for-every-workspace-locale>"
+        item "Render a digest by hand with `notify digest render --workspace acme --locale sv-SE --since yesterday --format html`"
+        item "Set `NOTIFY_DIGEST_TEMPLATE_DIRECTORY_OVERRIDE_FOR_LOCAL_DEVELOPMENT_AND_TESTING=1` to use local templates"
+    }
+    sealed at="c0ffee0000000000000000000000000000000006"
+}

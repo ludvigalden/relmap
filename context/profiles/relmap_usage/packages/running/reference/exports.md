@@ -30,16 +30,21 @@ stable (no-prerelease) versions.
 
 ## Markdown tiers
 
-`CHANGELOG.md` renders each line newest-first under `# <line>`. The
-line's current release renders in full; when it is a stable
-release, the two newest stable releases below it also render in
-full; stable releases in positions three to ten render condensed
-(heading, summary, one bullet); from position eleven each release is
-one line under `## Older releases`. A prerelease that is not the
+`CHANGELOG.md` opens with the title `# Changelog` and renders each
+line's releases newest-first, under `## <line>` when more than one
+line is shown. The line's current release renders in full; when it
+is a stable release, the two newest stable releases below it also
+render in full; stable releases in positions three to ten render
+condensed (heading, summary, one bullet); from position eleven each
+release is one line under an `Older releases` heading. Prose and
+list items are wrapped at spaces to 80 columns, continuation lines
+indented under their list marker. A link is never split, nor is a
+code span unless it holds spaces and fits on no line; a longer
+unbroken word stands alone on its own line. A prerelease that is not the
 current release renders in date order and takes no stable position.
 
 With `--tree`, each release the markdown keeps is also written in
-full to `changelog/<line>/<version>.md`.
+full to `changelog/<line>/<version>.md`, under `# <line>`.
 
 ## Scoping
 

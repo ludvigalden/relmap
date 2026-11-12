@@ -90,15 +90,26 @@ fn shown<'m, 'r>(model: &'m Model<'r>) -> Vec<(&'m String, Vec<&'m Kept<'r>>)> {
         .collect()
 }
 
-/// The file's contents.
+/// The longest line written: markdownlint's default line length.
+const WIDTH: usize = 80;
+
+/// The file's title, its one top-level heading.
+const TITLE: &str = "# Changelog";
+
+/// The file's contents: the title, then each line's releases, under a
+/// heading per line when there are several.
 pub(crate) fn render(model: &Model<'_>, trace: bool) -> String {
     let documents = ndjson::documents(model.index);
     let lines = shown(model);
     let headed = lines.len() > 1;
+    let level = if headed { 3 } else { 2 };
     let mut blocks: Vec<String> = Vec::new();
+    if !lines.is_empty() {
+        blocks.push(TITLE.to_owned());
+    }
     for (name, kept_list) in lines {
         if headed {
-            blocks.push(format!("# {name}"));
+            blocks.push(format!("## {name}"));
         }
         let mut older: Vec<String> = Vec::new();
         for (kept, tier) in kept_list.iter().copied().zip(tiers(&kept_list)) {
@@ -114,18 +125,19 @@ pub(crate) fn render(model: &Model<'_>, trace: bool) -> String {
                     .records
                     .get(&(kept.release.line(), kept.release.version()))
                     .map_or("", |record| record.summary.as_str());
-                older.push(format!(
-                    "- {} ({}): {}",
+                let text = format!(
+                    "{} ({}): {}",
                     kept.release.version(),
                     ndjson::day(kept.release.date()),
                     one_line(summary)
-                ));
+                );
+                older.push(wrap(&text, "- ", "  "));
             } else {
-                release(model, &documents, kept, tier, &mut blocks);
+                release(model, &documents, kept, tier, level, &mut blocks);
             }
         }
         if !older.is_empty() {
-            blocks.push("## Older releases".to_owned());
+            blocks.push(format!("{} Older releases", hashes(level)));
             blocks.push(older.join("\n"));
         }
     }
@@ -142,7 +154,7 @@ pub(crate) fn tree(model: &Model<'_>) -> BTreeMap<String, String> {
     for (name, kept_list) in shown(model) {
         for kept in kept_list {
             let mut blocks = vec![format!("# {name}")];
-            release(model, &documents, kept, Tier::Full, &mut blocks);
+            release(model, &documents, kept, Tier::Full, 2, &mut blocks);
             files.insert(
                 format!("changelog/{name}/{}.md", kept.release.version()),
                 finish(&blocks),
@@ -168,6 +180,7 @@ fn release(
     documents: &Documents<'_>,
     kept: &Kept<'_>,
     tier: Tier,
+    level: usize,
     blocks: &mut Vec<String>,
 ) {
     let record = documents
@@ -175,28 +188,31 @@ fn release(
         .get(&(kept.release.line(), kept.release.version()))
         .copied();
     let summary = record.map_or("", |record| record.summary.as_str());
-    blocks.push(heading(kept));
+    blocks.push(heading(kept, level));
     if !kept.stable {
-        blocks.push(format!(
-            "_Prerelease on the {} channel._",
-            kept.release.channel()
-        ));
+        let marker = format!("_Prerelease on the {} channel._", kept.release.channel());
+        blocks.push(wrap(&marker, "", ""));
     }
     if !summary.is_empty() {
-        blocks.push(verbatim(summary));
+        blocks.push(wrap(summary, "", ""));
     }
     let view = View::of(model, documents, kept, record);
     let entries = entries(model, documents, kept, &view);
     if tier == Tier::Full {
-        full(model, documents, kept, &view, &entries, blocks);
+        full(model, documents, kept, &view, &entries, level + 1, blocks);
     } else if !entries.is_empty() {
         blocks.push(bullets(entries.iter().map(|entry| entry.text)));
     }
 }
 
-fn heading(kept: &Kept<'_>) -> String {
+fn hashes(level: usize) -> String {
+    "#".repeat(level)
+}
+
+fn heading(kept: &Kept<'_>, level: usize) -> String {
     format!(
-        "## {} ({})",
+        "{} {} ({})",
+        hashes(level),
         kept.release.version(),
         ndjson::day(kept.release.date())
     )
@@ -210,11 +226,12 @@ fn full(
     kept: &Kept<'_>,
     view: &View<'_>,
     entries: &[Entry<'_>],
+    level: usize,
     blocks: &mut Vec<String>,
 ) {
     for paragraph in &view.paragraphs {
         if !paragraph.trim().is_empty() {
-            blocks.push(verbatim(paragraph));
+            blocks.push(wrap(paragraph, "", ""));
         }
     }
     let mut by_category: BTreeMap<usize, (&str, Vec<&str>)> = BTreeMap::new();
@@ -239,7 +256,7 @@ fn full(
             .config
             .category(category)
             .map_or(category, |declared| declared.label.as_str());
-        blocks.push(format!("### {}", one_line(label)));
+        blocks.push(format!("{} {}", hashes(level), one_line(label)));
         blocks.push(bullets(texts.into_iter()));
     }
     let migrations: Vec<&str> = sorted(model, &kept.changes)
@@ -249,7 +266,7 @@ fn full(
         .filter_map(|change| change.migration.as_ref().map(|text| text.as_str()))
         .collect();
     if !migrations.is_empty() {
-        blocks.push("### Migration".to_owned());
+        blocks.push(format!("{} Migration", hashes(level)));
         blocks.push(bullets(migrations.into_iter()));
     }
 }
@@ -501,7 +518,7 @@ fn sorted<'s>(model: &Model<'_>, slugs: &'s BTreeSet<String>) -> Vec<&'s String>
 
 fn bullets<'t>(texts: impl Iterator<Item = &'t str>) -> String {
     texts
-        .map(|text| format!("- {}", verbatim(text)))
+        .map(|text| wrap(text, "- ", "  "))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -527,4 +544,203 @@ fn one_line(text: &str) -> String {
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Authored text as `verbatim` gives it, each line filled to `WIDTH`
+/// at spaces: the first line after `first`, every other after `rest`,
+/// which keeps a list item's continuation inside the item. Fenced
+/// code, indented code, headings and table rows are kept as written.
+fn wrap(text: &str, first: &str, rest: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut fence: Option<&str> = None;
+    for (at, line) in verbatim(text).split('\n').enumerate() {
+        let prefix = if at == 0 { first } else { rest };
+        if line.is_empty() {
+            out.push(prefix.trim_end().to_owned());
+            continue;
+        }
+        let body = line.trim_start();
+        let indent = &line[..line.len() - body.len()];
+        if let Some(marker) = fence {
+            if body.starts_with(marker) {
+                fence = None;
+            }
+            out.push(format!("{prefix}{line}"));
+            continue;
+        }
+        if let Some(marker) = ["```", "~~~"].into_iter().find(|m| body.starts_with(m)) {
+            fence = Some(marker);
+            out.push(format!("{prefix}{line}"));
+            continue;
+        }
+        if indent.len() >= 4 || body.starts_with('#') || body.starts_with('|') {
+            out.push(format!("{prefix}{line}"));
+            continue;
+        }
+        let lead = format!("{prefix}{indent}");
+        let hang = format!("{rest}{indent}{}", " ".repeat(marker_width(body)));
+        fill(&units(body), &lead, &hang, &mut out);
+    }
+    out.join("\n")
+}
+
+/// The width of the list marker `line` opens with, 0 when none.
+fn marker_width(line: &str) -> usize {
+    if ["- ", "* ", "+ "].iter().any(|m| line.starts_with(m)) {
+        return 2;
+    }
+    let digits = line.bytes().take_while(u8::is_ascii_digit).count();
+    let after = &line[digits..];
+    if (1..=9).contains(&digits) && (after.starts_with(". ") || after.starts_with(") ")) {
+        digits + 2
+    } else {
+        0
+    }
+}
+
+/// Packs `units` greedily into lines of `WIDTH`. A unit without spaces
+/// is never broken: overrunning with no space after is what markdownlint
+/// allows. A code span too long for any line breaks at its spaces, which
+/// it renders the same.
+fn fill(units: &[String], lead: &str, hang: &str, out: &mut Vec<String>) {
+    let room = WIDTH.saturating_sub(hang.chars().count());
+    let units: Vec<String> = units
+        .iter()
+        .flat_map(|unit| {
+            if unit.chars().count() > room && unit.contains(' ') {
+                glue(pieces(unit))
+            } else {
+                vec![unit.clone()]
+            }
+        })
+        .collect();
+    let mut line = lead.to_owned();
+    let mut width = lead.chars().count();
+    let mut empty = true;
+    for unit in &units {
+        let size = unit.chars().count();
+        if empty {
+            empty = false;
+        } else if width + 1 + size <= WIDTH {
+            line.push(' ');
+            width += 1;
+        } else {
+            out.push(std::mem::replace(&mut line, hang.to_owned()));
+            width = hang.chars().count();
+        }
+        line.push_str(unit);
+        width += size;
+    }
+    out.push(line);
+}
+
+/// The words of one line, split at spaces outside code spans, with a
+/// word that would open a block at a line start, or follows a trailing
+/// backslash, kept on its neighbour's line.
+fn units(line: &str) -> Vec<String> {
+    glue(words(line))
+}
+
+/// `words` with each that would open a block, or follow a trailing
+/// backslash, joined to the word before it.
+fn glue(words: Vec<&str>) -> Vec<String> {
+    let mut units: Vec<String> = Vec::new();
+    let mut after_backslash = false;
+    for word in words {
+        let joined = after_backslash || opens_block(word);
+        match units.last_mut() {
+            Some(last) if joined => {
+                last.push(' ');
+                last.push_str(word);
+            }
+            _ => units.push(word.to_owned()),
+        }
+        after_backslash = word.ends_with('\\');
+    }
+    units
+}
+
+/// The parts of `unit` between its single spaces; a run of spaces is
+/// kept inside a part, since a break there would change a code span.
+fn pieces(unit: &str) -> Vec<&str> {
+    let bytes = unit.as_bytes();
+    let mut parts = Vec::new();
+    let mut from = 0;
+    for at in 1..bytes.len().saturating_sub(1) {
+        if bytes[at] == b' ' && bytes[at - 1] != b' ' && bytes[at + 1] != b' ' {
+            parts.push(&unit[from..at]);
+            from = at + 1;
+        }
+    }
+    parts.push(&unit[from..]);
+    parts
+}
+
+/// The space-separated words of `line`, a code span always whole.
+fn words(line: &str) -> Vec<&str> {
+    let bytes = line.as_bytes();
+    let mut words = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            b' ' => {
+                if let Some(from) = start.take() {
+                    words.push(&line[from..at]);
+                }
+                at += 1;
+            }
+            b'`' => {
+                start.get_or_insert(at);
+                let run = bytes[at..].iter().take_while(|b| **b == b'`').count();
+                at += run;
+                if let Some(close) = closing(bytes, at, run) {
+                    at = close + run;
+                }
+            }
+            _ => {
+                start.get_or_insert(at);
+                at += 1;
+            }
+        }
+    }
+    if let Some(from) = start {
+        words.push(&line[from..]);
+    }
+    words
+}
+
+/// Where the backtick run of exactly `run` closing a code span opened
+/// before `from` starts, if any.
+fn closing(bytes: &[u8], from: usize, run: usize) -> Option<usize> {
+    let mut at = from;
+    while at < bytes.len() {
+        if bytes[at] == b'`' {
+            let length = bytes[at..].iter().take_while(|b| **b == b'`').count();
+            if length == run {
+                return Some(at);
+            }
+            at += length;
+        } else {
+            at += 1;
+        }
+    }
+    None
+}
+
+/// Whether `word` at the start of a line would begin a block and so
+/// end the paragraph or list item it continues.
+fn opens_block(word: &str) -> bool {
+    let rule = word
+        .chars()
+        .all(|c| matches!(c, '-' | '=' | '*' | '+' | '_'));
+    let digits = word.bytes().take_while(u8::is_ascii_digit).count();
+    let ordered = digits > 0 && matches!(&word[digits..], "." | ")");
+    rule || ordered
+        || word.starts_with('#')
+        || word.starts_with('>')
+        || word.starts_with('|')
+        || word.starts_with("```")
+        || word.starts_with("~~~")
+        || (word.starts_with('<') && !word.contains("://"))
 }
