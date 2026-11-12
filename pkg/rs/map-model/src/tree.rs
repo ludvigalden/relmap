@@ -94,12 +94,17 @@ impl Walker<'_> {
         let pushed = own.is_some();
         levels.extend(own);
         let mut entries = Vec::new();
-        for entry in std::fs::read_dir(on_disk)? {
-            let entry = entry?;
+        // Each failing call names its directory; the recursion below is
+        // not wrapped, so a deep failure carries its own path once.
+        let within = |error: io::Error| {
+            io::Error::new(error.kind(), format!("{}: {error}", on_disk.display()))
+        };
+        for entry in std::fs::read_dir(&on_disk).map_err(within)? {
+            let entry = entry.map_err(within)?;
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
-            entries.push((name, entry.file_type()?));
+            entries.push((name, entry.file_type().map_err(within)?));
         }
         entries.sort_by(|a, b| a.0.cmp(&b.0));
         for (name, kind) in entries {

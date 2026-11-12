@@ -61,7 +61,10 @@ pub(crate) fn level(root: &Path, dir: &str) -> io::Result<Option<Gitignore>> {
         Ok(meta) if meta.is_file() => rules(dir, &file).map(Some),
         Ok(_) => Ok(None),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
+        Err(error) => Err(io::Error::new(
+            error.kind(),
+            format!("cannot read {}: {error}", file.display()),
+        )),
     }
 }
 
