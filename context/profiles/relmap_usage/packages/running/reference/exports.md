@@ -39,8 +39,9 @@ condensed (heading, summary, one bullet); from position eleven each
 release is one line under an `Older releases` heading. Prose and
 list items are wrapped at spaces to 80 columns, continuation lines
 indented under their list marker. A link is never split, nor is a
-code span unless it holds spaces and fits on no line; a longer
-unbroken word stands alone on its own line. A prerelease that is not the
+code span unless it holds spaces and fits on no line, each line it
+continues on then starting at column 0, where markdown formatters
+print it; a longer unbroken word stands alone on its own line. A prerelease that is not the
 current release renders in date order and takes no stable position.
 
 With `--tree`, each release the markdown keeps is also written in

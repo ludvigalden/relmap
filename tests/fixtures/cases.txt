@@ -3891,7 +3891,8 @@ case release-item-without-covers-filtered
 # Authored text longer than a line is filled to 80 columns at spaces,
 # list items continuing indented under their marker; a link or a code
 # span without spaces stays whole, alone on its line when longer than
-# one, and a longer code span with spaces breaks at its spaces.
+# one, and a longer code span with spaces breaks at its spaces, each
+# line it continues on starting at column 0 as a lazy continuation.
 case markdown-long-entry
     kind relmap
     fixture tern

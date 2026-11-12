@@ -604,20 +604,20 @@ fn marker_width(line: &str) -> usize {
 /// it renders the same.
 fn fill(units: &[String], lead: &str, hang: &str, out: &mut Vec<String>) {
     let room = WIDTH.saturating_sub(hang.chars().count());
-    let units: Vec<String> = units
+    let units: Vec<(String, bool)> = units
         .iter()
         .flat_map(|unit| {
             if unit.chars().count() > room && unit.contains(' ') {
                 glue(pieces(unit))
             } else {
-                vec![unit.clone()]
+                vec![(unit.clone(), false)]
             }
         })
         .collect();
     let mut line = lead.to_owned();
     let mut width = lead.chars().count();
     let mut empty = true;
-    for unit in &units {
+    for (unit, inside) in &units {
         let size = unit.chars().count();
         if empty {
             empty = false;
@@ -625,8 +625,11 @@ fn fill(units: &[String], lead: &str, hang: &str, out: &mut Vec<String>) {
             line.push(' ');
             width += 1;
         } else {
-            out.push(std::mem::replace(&mut line, hang.to_owned()));
-            width = hang.chars().count();
+            // A line starting inside a code span is a lazy continuation,
+            // which markdown formatters print at column 0.
+            let start = if *inside { "" } else { hang };
+            out.push(std::mem::replace(&mut line, start.to_owned()));
+            width = start.chars().count();
         }
         line.push_str(unit);
         width += size;
@@ -638,42 +641,69 @@ fn fill(units: &[String], lead: &str, hang: &str, out: &mut Vec<String>) {
 /// word that would open a block at a line start, or follows a trailing
 /// backslash, kept on its neighbour's line.
 fn units(line: &str) -> Vec<String> {
-    glue(words(line))
+    let words = words(line).into_iter().map(|word| (word, false)).collect();
+    glue(words).into_iter().map(|(unit, _)| unit).collect()
 }
 
 /// `words` with each that would open a block, or follow a trailing
-/// backslash, joined to the word before it.
-fn glue(words: Vec<&str>) -> Vec<String> {
-    let mut units: Vec<String> = Vec::new();
+/// backslash, joined to the word before it. Each keeps whether it
+/// starts inside a code span.
+fn glue(words: Vec<(&str, bool)>) -> Vec<(String, bool)> {
+    let mut units: Vec<(String, bool)> = Vec::new();
     let mut after_backslash = false;
-    for word in words {
+    for (word, inside) in words {
         let joined = after_backslash || opens_block(word);
         match units.last_mut() {
-            Some(last) if joined => {
+            Some((last, _)) if joined => {
                 last.push(' ');
                 last.push_str(word);
             }
-            _ => units.push(word.to_owned()),
+            _ => units.push((word.to_owned(), inside)),
         }
         after_backslash = word.ends_with('\\');
     }
     units
 }
 
-/// The parts of `unit` between its single spaces; a run of spaces is
-/// kept inside a part, since a break there would change a code span.
-fn pieces(unit: &str) -> Vec<&str> {
+/// The parts of `unit` between its single spaces, each with whether it
+/// starts inside a code span; a run of spaces is kept inside a part,
+/// since a break there would change a code span.
+fn pieces(unit: &str) -> Vec<(&str, bool)> {
+    let spans = spans(unit);
+    let inside = |at: usize| spans.iter().any(|&(open, close)| open < at && at < close);
     let bytes = unit.as_bytes();
     let mut parts = Vec::new();
     let mut from = 0;
     for at in 1..bytes.len().saturating_sub(1) {
         if bytes[at] == b' ' && bytes[at - 1] != b' ' && bytes[at + 1] != b' ' {
-            parts.push(&unit[from..at]);
+            parts.push((&unit[from..at], inside(from)));
             from = at + 1;
         }
     }
-    parts.push(&unit[from..]);
+    parts.push((&unit[from..], inside(from)));
     parts
+}
+
+/// The byte ranges of the code spans in `text`, backticks included.
+fn spans(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'`' {
+            let run = bytes[at..].iter().take_while(|b| **b == b'`').count();
+            match closing(bytes, at + run, run) {
+                Some(close) => {
+                    found.push((at, close + run));
+                    at = close + run;
+                }
+                None => at += run,
+            }
+        } else {
+            at += 1;
+        }
+    }
+    found
 }
 
 /// The space-separated words of `line`, a code span always whole.
