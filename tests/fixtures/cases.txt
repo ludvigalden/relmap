@@ -1824,6 +1824,38 @@ case invalid-link-unknown-compat-line
     stderr error[RELMAP-LINK004]: release es-runtime 1.2.1 declares compat with line ghost, which the map does not declare
     stderr --> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl
 
+# A release of a line declaring compat with=tern required=#true that
+# carries no compat range for tern.
+case compat-required-missing
+    kind relmap
+    fixture tern
+    layer invalid/compat-required-missing
+    run vet changelog
+    exit 1
+    errors RELMAP-LINK011
+    stderr error[RELMAP-LINK011]: release es-runtime 1.2.1 declares no compat range for line tern, which line es-runtime requires
+    stderr --> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl
+
+# The same release with its required compat range passes.
+case compat-required-present
+    kind relmap
+    fixture tern
+    layer valid/compat-required-present
+    run vet changelog
+    exit 0
+    errors
+    stdout ok: vet changelog documents=36
+
+# A line whose compat is not required takes a release without a range.
+case compat-not-required-missing
+    kind relmap
+    fixture tern
+    layer valid/compat-not-required
+    run vet changelog
+    exit 0
+    errors
+    stdout ok: vet changelog documents=36
+
 # A release on a channel the configuration lacks is reported as such,
 # once, and not again against its line.
 case invalid-link-release-channel-undeclared

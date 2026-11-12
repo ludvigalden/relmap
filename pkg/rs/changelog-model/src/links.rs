@@ -27,6 +27,10 @@ pub trait MapNames {
     /// Whether a change touching `touch`, a path, pattern, or unit path,
     /// reaches at least one component, part, or input.
     fn claims(&self, touch: &str) -> bool;
+
+    /// The line every release of `line` must declare a compat range for,
+    /// when `line` declares `compat with=LINE required=#true`.
+    fn required_compat(&self, line: &str) -> Option<&str>;
 }
 
 /// Every name a changelog document uses that does not resolve, in path
@@ -149,6 +153,20 @@ pub fn links(index: &Index, settled: &Settled, map: Option<&dyn MapNames>) -> Ve
                         ),
                     ));
                 }
+            }
+            if let Some(with) = map.required_compat(line)
+                && !release
+                    .compat
+                    .iter()
+                    .any(|compat| compat.line.as_str() == with)
+            {
+                problems.push(problem(
+                    entry,
+                    &diagnostics::MISSING_REQUIRED_COMPAT,
+                    format!(
+                        "release {line} {version} declares no compat range for line {with}, which line {line} requires"
+                    ),
+                ));
             }
         }
     }

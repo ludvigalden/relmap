@@ -46,8 +46,11 @@ repo demo {
   line that declares none uses `LINE-v{version}`, so `tag "demo-v{version}"`
   above restates the default and `tag "v{version}"` overrides it;
 - `channels NAME...` — the channels the line releases on;
-- `compat with=LINE required=#BOOL` — every release of the line
-  declares the range of the other line it supports.
+- `compat with=LINE required=#BOOL` — the other line this line's
+  releases state a supported range for. With `required=#true`, every
+  release record of the line must carry a `compat LINE "RANGE"` entry,
+  or `relmap vet changelog` fails with `RELMAP-LINK011`; with
+  `required=#false`, the default, the entry is optional.
 
 ## When a line needs a release
 

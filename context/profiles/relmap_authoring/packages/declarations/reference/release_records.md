@@ -16,7 +16,8 @@ A repository that has released nothing yet needs no
 `changelog/releases/` directory: an absent one reads as no releases,
 so `coverage`, `version`, `latest`, `decide` and `export` answer from
 the changes and the history alone. A `changelog/releases` path that
-exists but is no directory, or cannot be read, still fails them.
+exists but is no directory, or cannot be read, still fails them, and
+the message names the unreadable path.
 
 A file stem never starts with a digit, so a release file is always
 line-prefixed. The path and the record must agree: a record whose
@@ -66,7 +67,8 @@ release demo version="0.1.0" channel=stable {
 - `defer CHANGE... reason=TEXT` — pending changes held back, with the
   reason;
 - `compat LINE "RANGE"` — the range of another line this release
-  supports;
+  supports; required when the release's line declares
+  `compat with=LINE required=#true` (`RELMAP-LINK011` otherwise);
 - `section NAME { item "TEXT" covers=CHANGE }` — grouped items keyed by
   the configuration's categories; an item names the change it covers,
   which must be a declared change (`KDLITH-REF001` otherwise), or omits

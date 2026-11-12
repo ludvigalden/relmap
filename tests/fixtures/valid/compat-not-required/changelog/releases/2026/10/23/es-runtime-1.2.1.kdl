@@ -1,0 +1,5 @@
+// A release with no compat range, on a line that does not require one.
+release es-runtime version="1.2.1" channel=stable {
+    summary "Runtime retry fix"
+    paragraph "Retries back off with jitter."
+}

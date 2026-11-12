@@ -43,6 +43,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-LINK008 | error   | a change touches a path no component, part, or input claims                                                         |
 | RELMAP-LINK009 | error   | a change carries a note for a unit the map does not hold                                                            |
 | RELMAP-LINK010 | error   | a release's notes file is for a component outside the release's line                                                |
+| RELMAP-LINK011 | error   | a release of a line declaring `compat with=LINE required=#true` has no compatibility entry for LINE                 |
 | RELMAP-COV001  | error   | an exemption subject carries the breaking marker, which no exemption may cover                                      |
 | RELMAP-COV002  | error   | an exemption subject has no form the matcher accepts                                                                |
 | RELMAP-COV003  | error   | an exemption guard names no line and no path, so it never holds                                                     |

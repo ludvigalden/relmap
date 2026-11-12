@@ -154,6 +154,10 @@ codes! {
     /// line.
     NOTES_OUTSIDE_LINE = "RELMAP-LINK010", "notes-outside-line", Error,
         "release <line> <version> has notes for \"<path>\", which is not a component of line <line>";
+    /// A release of a line that requires a compat range for another
+    /// line declares none for it.
+    MISSING_REQUIRED_COMPAT = "RELMAP-LINK011", "missing-required-compat", Error,
+        "release <line> <version> declares no compat range for line <line>, which line <line> requires";
     /// An exemption subject carries the breaking marker, which no
     /// exemption may cover.
     EXEMPTION_BREAKING = "RELMAP-COV001", "exemption-breaking-marker", Error,

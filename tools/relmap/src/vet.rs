@@ -262,6 +262,15 @@ impl MapNames for Mapped {
         self.holds_unit(touch)
             || map_model::claims(&self.model, &self.classified, &self.graph, touch)
     }
+
+    fn required_compat(&self, line: &str) -> Option<&str> {
+        self.model
+            .lines()
+            .find(|declared| declared.name.as_str() == line)
+            .and_then(|declared| declared.compat.as_ref())
+            .filter(|compat| compat.required)
+            .map(|compat| compat.with.written())
+    }
 }
 
 /// Every document of one family under a repository root.

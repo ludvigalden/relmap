@@ -1,0 +1,5 @@
+// A release of a line that requires a compat range for tern, with none.
+release es-runtime version="1.2.1" channel=stable {
+    summary "Runtime retry fix"
+    paragraph "Retries back off with jitter."
+}
