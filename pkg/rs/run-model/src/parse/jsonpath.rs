@@ -97,5 +97,10 @@ pub fn eval<'a>(value: &'a Value, path: &str) -> Vec<&'a Value> {
 
 /// The values at a path, as text.
 pub fn texts(value: &Value, path: &str) -> Vec<String> {
+    // A field node written without a path (`rule default="build"`) reads
+    // nothing from the record: only its default and rewrites apply.
+    if path.is_empty() {
+        return Vec::new();
+    }
     eval(value, path).into_iter().map(text).collect()
 }

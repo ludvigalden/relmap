@@ -32,9 +32,11 @@ pub fn parse(
     let mut raws: Vec<(Raw, Vec<usize>)> = Vec::new();
     let mut header = Raw::default();
     let mut parsed = Parsed::default();
-    for line in text.lines() {
+    'lines: for line in text.lines() {
         let line = strip_ansi(line.trim_end_matches('\r'));
         let line = line.as_ref();
+        // The first test rule that reads a verdict from the line decides
+        // it: a line is one test at most, and a test is no finding.
         for (regex, maps) in &testers {
             let Some(found) = regex.captures(line) else {
                 continue;
@@ -60,6 +62,7 @@ pub fn parse(
                 line: None,
                 detail: None,
             });
+            continue 'lines;
         }
         // The rules are tried in the order written; the first that
         // matches decides the line. An amend rule adds to the finding

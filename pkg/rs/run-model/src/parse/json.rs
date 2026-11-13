@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::jsonpath::{eval, texts};
 use super::{ParseCx, ParseError, Parsed, Raw, Shaper, compile, finding, normalize_path, tail};
 use crate::glob::join;
-use crate::model::{Framing, ParseUse, Parser, TestStatus, Where};
+use crate::model::{Field, Framing, ParseUse, Parser, TestStatus, Where};
 use crate::record::TestRecord;
 
 /// The JSON values in a text, laid out as the framing says.
@@ -231,7 +231,10 @@ pub fn parse(
                 }
             }
         }
-        if !hit && fallback {
+        // A record whose text holds no position is still a finding by its
+        // own fields, when it has a message or a path of its own.
+        let own = raw.values.contains_key(&Field::Message) || raw.values.contains_key(&Field::Path);
+        if !hit && fallback && own {
             parsed.findings.push(finding(cx, parser, parse, &raw));
         }
     }
