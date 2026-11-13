@@ -6,7 +6,7 @@
 // explicit ./DIR patterns, never ./..., so what it sees is what the
 // index holds. The module is the group: one invocation per module, run
 // from its root. Verified against Go 1.24.7 and 1.26.1, gofumpt 0.9.1
-// and golangci-lint 2.5.0.
+// and golangci-lint 2.5.0 and 2.15.0.
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
@@ -61,9 +61,9 @@ profile go layer=ecosystem {
         // Two facts: the linter's version and the Go release it was
         // built with, which bounds the modules it can load.
         version "golangci-lint" "version" match=#"version (?<version>\d+\.\d+\.\d+) built with go(?<go>\d+\.\d+(?:\.\d+)?)"#
-        pin "2.5.0"
+        pin "2.15.0"
         versions git "https://github.com/golangci/golangci-lint" require-asset=#true
-        default-version "2.5.0"
+        default-version "2.15.0"
         // It runs go itself, which must be the resolved toolchain.
         needs go.go
         cache analysis env=GOLANGCI_LINT_CACHE scope=user

@@ -8,4 +8,8 @@ repo sample {
     exclude "recorded tool outputs" {
         path "rec" "expect"
     }
+    // The recorded golangci-lint outputs are 2.5.0's.
+    configure go.golangci-lint {
+        pin "2.5.0"
+    }
 }
