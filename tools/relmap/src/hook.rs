@@ -126,6 +126,7 @@ const PRE_COMMIT: &[Duty] = &[
 const COMMIT_MSG: &[Duty] = &[Duty {
     name: "commit-checks",
     run: commit_checks,
+    changelog: false,
 }];
 
 const POST_REWRITE: &[Duty] = &[
