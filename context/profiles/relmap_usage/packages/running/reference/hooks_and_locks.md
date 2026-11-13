@@ -15,7 +15,18 @@ scripts to stdout instead and installs nothing:
     exec relmap hook run pre-commit
 
 Each script is one `exec relmap hook run <hook>` line (commit-msg,
-post-rewrite and post-merge pass git's arguments through).
+post-rewrite and post-merge pass git's arguments through). `relmap
+hook install --checks` writes a pre-commit script that runs `relmap
+hook run --checks pre-commit`.
+
+With `--checks`, pre-commit also runs `check`, then `test`, over the
+staged paths as they stand in the working tree, through the same
+path-to-target resolution as a typed request and with nothing
+installed (`--no-install`): a tool that would have to be built into
+the store is a `tool-missing` skip, and the hook exits 3. A staged
+path no action selects is listed (`note: no action selects …`) and
+does not fail it, nor does a staged path that was deleted or lies in
+no area. The hook's exit is the worst of the two runs.
 
 | Hook           | Does                                                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
