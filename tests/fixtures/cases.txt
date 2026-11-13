@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=66
+    stdout ok: library check files=68
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=66
+    stdout ok: library check files=68
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -11866,3 +11866,68 @@ case registry-eco-doctor-no-lock
     exit 0
     stdout tool demo.hn ok version 1.0.0 provenance host:
     stdout-lacks frozen lock
+
+# ---- utilities and interactive ----
+
+# Every runner of the utilities library vets clean.
+case libs-utilities-vet
+    kind relmap
+    fixture run/libs/utilities
+    run vet map
+    exit 0
+    errors
+
+# utilities.jq-run: jq with the arguments given, its output shown.
+case libs-utilities-jq-run
+    kind relmap
+    fixture run/libs/utilities
+    env STUB_TOOLS %tree%/rec/jq-run
+    env STUB_ROOT %tree%
+    step stub link %case%/bin jq
+    run run utilities.jq-run -- --version
+    exit 0
+    stdout jq-1.8.2
+
+# utilities.yq-run: yq's version, as yq prints it.
+case libs-utilities-yq-run
+    kind relmap
+    fixture run/libs/utilities
+    env STUB_TOOLS %tree%/rec/yq-run
+    env STUB_ROOT %tree%
+    step stub link %case%/bin yq
+    run run utilities.yq-run --json -- --version
+    exit 0
+    stderr version v4.54.3
+    stdout "argv":["yq","--version"]
+
+# A repository's configure adds to a utility's environment, which its
+# runner's tasks see.
+case libs-utilities-configure
+    kind relmap
+    fixture run/libs/utilities
+    layer run/libs/utilities-configure
+    env STUB_TOOLS %tree%/rec/jq-run
+    env STUB_ROOT %tree%
+    step stub link %case%/bin jq
+    run run utilities.jq-run
+    exit 0
+    stdout JQ_COLORS=0;31
+
+# Every runner of the interactive library vets clean.
+case libs-interactive-vet
+    kind relmap
+    fixture run/libs/interactive
+    run vet map
+    exit 0
+    errors
+
+# interactive.nu-run: Nushell with the arguments given, its output shown.
+case libs-interactive-nu-run
+    kind relmap
+    fixture run/libs/interactive
+    env STUB_TOOLS %tree%/rec/nu-run
+    env STUB_ROOT %tree%
+    step stub link %case%/bin nu
+    run run interactive.nu-run -- --version
+    exit 0
+    stdout 0.117.0

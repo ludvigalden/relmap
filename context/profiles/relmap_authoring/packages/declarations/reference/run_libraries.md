@@ -433,3 +433,23 @@ update check and prompts off; the type checker gates the rest.
 | `deno.deno-check` | typecheck | `deno-project` units                                            | off     | -      | needs the network                         |
 | `deno.deno-test`  | test      | `deno-project` units                                            | on      | -      | JUnit on standard output; needs the network |
 | `deno.deno-run`   | run       | the repository                                                  | on      | -      | `relmap run deno.deno-run -- ARGS`        |
+
+## utilities
+
+`utilities/tools.kdl` declares command-line tools a repository uses
+beside its build, each from its release, at a default version and with
+the checksums its project publishes (the first download is recorded
+where it publishes none): direnv, dotenvx, fzf, geoipupdate, gojq,
+gum, hyperfine, jira, jq, mise, sp, watchexec, xurl and yq. Each has
+one action, `utilities.TOOL-run`, which runs it with the arguments
+given (`echo '{"a":1}' | relmap run utilities.jq-run -- .a`); the
+runners of geoipupdate, jira, sp and xurl need the network, and those
+tools an account.
+
+## interactive
+
+`interactive/tools.kdl` declares terminal tools at a default version:
+bottom (`btm`), gitui, hunk, jnv, neovim (`nvim`), nu and zellij, each
+with an `interactive.TOOL-run` runner. relmap hands a run its standard
+input only where that is no terminal, so a full-screen session is
+started from the store path `relmap tools list` shows.

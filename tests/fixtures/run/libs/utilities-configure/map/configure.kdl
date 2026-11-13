@@ -1,0 +1,12 @@
+// A repository's configure laid over a built-in tool and its runner:
+// jq's colours, which every task of the tool sees.
+repo sample {
+    configure utilities.jq {
+        env JQ_COLORS "0;31"
+    }
+    configure utilities.jq-run {
+        run "stub" "env" "JQ_COLORS" {
+            ok 0
+        }
+    }
+}
