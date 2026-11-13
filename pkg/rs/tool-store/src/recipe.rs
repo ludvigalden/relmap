@@ -1541,7 +1541,8 @@ impl Store {
                         .envs(&env)
                         .current_dir(finish(cwd)?)
                         .stdin(Stdio::from(stdin));
-                    let done = proc::run(command, None).map_err(|e| io_failed(&argv[0], e))?;
+                    let done = proc::run(command, proc::limit::STEP)
+                        .map_err(|e| io_failed(&argv[0], e))?;
                     if !done.ok() {
                         let line: String = argv.join(" ").chars().take(160).collect();
                         return Err(install_failed(format!("`{line}`: {}", done.status()))
@@ -1576,7 +1577,7 @@ impl Store {
             .env_clear()
             .envs(&self.opts.env)
             .stdin(Stdio::null());
-        let done = proc::run(command, None).map_err(|e| io_failed("fetcher", e))?;
+        let done = proc::run(command, proc::limit::FETCH).map_err(|e| io_failed("fetcher", e))?;
         if !done.ok() || !out.is_file() {
             return Err(
                 install_failed(format!("fetching {url} failed: {}", done.status()))
@@ -1806,7 +1807,7 @@ impl Store {
                         "-P".as_ref(),
                         key.as_ref(),
                     ]),
-                    None,
+                    proc::limit::VERIFY,
                 )
                 .map_err(|e| io_failed(program, e))?;
                 if !done.ok() {
@@ -1845,7 +1846,7 @@ impl Store {
                         "--dearmor".as_ref(),
                         keyring.as_os_str(),
                     ]),
-                    None,
+                    proc::limit::VERIFY,
                 )
                 .map_err(|e| io_failed(program, e))?;
                 if !import.ok() {
@@ -1869,7 +1870,7 @@ impl Store {
                         sig_file.as_os_str(),
                         file.as_os_str(),
                     ]),
-                    None,
+                    proc::limit::VERIFY,
                 )
                 .map_err(|e| io_failed(program, e))?;
                 if !done.ok() {
@@ -1932,16 +1933,12 @@ impl Store {
                     let out = File::create(&target).map_err(io)?;
                     let mut command = tool("gzip")?;
                     command.arg("-dc").arg(source);
-                    proc::prepared(&mut command);
                     // stdout goes to the file; only stderr is captured.
-                    let done = command
-                        .stdout(Stdio::from(out))
-                        .stderr(Stdio::piped())
-                        .output()
-                        .map_err(io)?;
-                    if !done.status.success() {
-                        return Err(install_failed("gzip failed")
-                            .detail(String::from_utf8_lossy(&done.stderr).into_owned()));
+                    let done =
+                        proc::run_into(command, proc::limit::UNPACK, Some(out)).map_err(io)?;
+                    if !done.ok() {
+                        return Err(install_failed(format!("gzip failed: {}", done.status()))
+                            .detail(done.tail(600)));
                     }
                 } else {
                     fs::copy(source, &target).map_err(io)?;
@@ -1979,7 +1976,10 @@ impl Store {
                     UnpackKind::Zip => {
                         let mut command = tool("unzip")?;
                         command.arg("-q").arg("-o").arg(source).arg("-d").arg(&out);
-                        check(proc::run(command, None).map_err(io)?, "unzip")?;
+                        check(
+                            proc::run(command, proc::limit::UNPACK).map_err(io)?,
+                            "unzip",
+                        )?;
                     }
                     UnpackKind::Pkg => {
                         // pkgutil writes the directory itself.
@@ -1991,7 +1991,10 @@ impl Store {
                         let _ = sys::remove_tree(&into);
                         let mut command = tool("pkgutil")?;
                         command.arg("--expand-full").arg(source).arg(&into);
-                        check(proc::run(command, None).map_err(io)?, "pkgutil")?;
+                        check(
+                            proc::run(command, proc::limit::UNPACK).map_err(io)?,
+                            "pkgutil",
+                        )?;
                         if direct {
                             move_children(&into, &target).map_err(io)?;
                         }
@@ -2015,7 +2018,7 @@ impl Store {
                         if direct {
                             command.arg(format!("--strip-components={}", how.strip));
                         }
-                        check(proc::run(command, None).map_err(io)?, "tar")?;
+                        check(proc::run(command, proc::limit::UNPACK).map_err(io)?, "tar")?;
                     }
                 }
                 if !direct {

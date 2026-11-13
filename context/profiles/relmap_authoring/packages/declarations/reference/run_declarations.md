@@ -139,6 +139,15 @@ and beside the steps:
   for a tool built from the repository;
 - `requires NS.T…` — tools whose resolved versions key the entry.
 
+Every program the store runs (a version or fact probe, the fetcher, a
+signature check, `tar`, `unzip`, `gzip`, `pkgutil`, a `run` step) runs
+in a process group of its own with a time limit: 60 seconds for a
+probe, 2 minutes for listing versions, 30 for a download, 5 for a
+signature, 20 for unpacking, 2 hours for a `run` step. At the limit the
+whole group is ended, what it started in the background included, and
+the step fails as `timed out`; at most 32 MiB of each output stream is
+kept, with its last 64 KiB.
+
 Placeholders in a recipe: `{prefix}` and `{work}` (in `run` steps),
 `{version}` and its parts `{version.major}` `{version.minor}`
 `{version.patch}` `{version.pre}` `{version.build}`, `{version.raw}`

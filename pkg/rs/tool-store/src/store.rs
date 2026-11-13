@@ -7,7 +7,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use regex::Regex;
 
@@ -20,9 +20,6 @@ use crate::versions::{self, Listing, PinKind};
 use crate::{
     Failure, FetchRecord, Options, Provenance, Resolved, StoreError, Unresolved, hash, proc, sys,
 };
-
-/// How long a version probe may take.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The pattern of a probe that declares none.
 const DEFAULT_VERSION: &str = r"(?<version>\d+\.\d+(?:\.\d+)?)";
@@ -240,7 +237,7 @@ impl Store {
                 let sysctl = |args: &[&str]| {
                     let mut command = Command::new("sysctl");
                     command.args(args).stdin(Stdio::null());
-                    proc::run(command, Some(PROBE_TIMEOUT))
+                    proc::run(command, proc::limit::PROBE)
                         .ok()
                         .filter(|done| done.ok())
                         .map(|done| String::from_utf8_lossy(&done.stdout).into_owned())
@@ -838,7 +835,7 @@ impl Store {
             .envs(decl.env.iter().map(|(k, v)| (k, v)))
             .current_dir(&self.repo)
             .stdin(Stdio::null());
-        let done = proc::run(command, Some(PROBE_TIMEOUT)).map_err(|e| e.to_string())?;
+        let done = proc::run(command, proc::limit::PROBE).map_err(|e| e.to_string())?;
         if done.ok() {
             Ok(())
         } else {
@@ -893,7 +890,7 @@ impl Store {
                 .envs(decl.env.iter().map(|(k, v)| (k, v)))
                 .current_dir(&self.repo)
                 .stdin(Stdio::null());
-            let done = proc::run(command, Some(PROBE_TIMEOUT)).map_err(|e| e.to_string())?;
+            let done = proc::run(command, proc::limit::PROBE).map_err(|e| e.to_string())?;
             if !done.ok() {
                 return Err(format!("{}: {}", done.status(), done.tail(300)));
             }

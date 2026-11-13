@@ -9,7 +9,6 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
-use std::time::Duration;
 
 use regex::Regex;
 use serde_json::Value;
@@ -18,9 +17,6 @@ use crate::decl::{ToolDecl, ValueWhere, VersionMethod, VersionSource};
 use crate::store::{Fail, Store};
 use crate::template::Template;
 use crate::{Failure, proc, sys, values};
-
-/// How long listing may take.
-const LIST_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The tag pattern a `versions` node that writes none uses.
 const DEFAULT_TAG: &str = r"^v?(?<version>\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$";
@@ -471,7 +467,7 @@ impl Store {
                     .envs(&self.opts.env)
                     .env("GIT_TERMINAL_PROMPT", "0")
                     .stdin(Stdio::null());
-                let done = proc::run(command, Some(LIST_TIMEOUT))
+                let done = proc::run(command, proc::limit::LIST)
                     .map_err(|e| unavailable(format!("git ls-remote {location}: {e}")))?;
                 if !done.ok() {
                     return Err(unavailable(format!(
@@ -634,7 +630,7 @@ impl Store {
             .env_clear()
             .envs(&self.opts.env)
             .stdin(Stdio::null());
-        let done = proc::run(command, Some(LIST_TIMEOUT)).ok()?;
+        let done = proc::run(command, proc::limit::LIST).ok()?;
         if !done.ok() {
             return None;
         }

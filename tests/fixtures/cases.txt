@@ -5150,6 +5150,20 @@ case run-e4-zero-tests-with-finding
     stdout "severity":"warn","message":"unused value"
     stdout "state":"withheld","cause":"vacuous","exit":3
 
+# The store's sub-processes run in a process group of their own with a
+# time limit: a version probe that does not answer within it is ended
+# with everything it started, and the tool is not had.
+case run-store-probe-group
+    kind relmap
+    fixture run/base
+    layer run/probe-group
+    settle 6
+    run check
+    exit 3
+    stderr demo.probed
+    stderr timed out
+    no-file late.marker
+
 # E4. A verb whose every action was skipped ran nothing: never green on
 # nothing.
 case run-e4-every-action-skipped
