@@ -238,7 +238,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
                 "errors": plan.errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
                 "cause": plan.errors.first().map(|_| Cause::NoTasks.as_str()),
                 "exit": exit.code(),
-                "map_local": world.decls.map_local,
+                "map_local": if world.decls.map_local.is_empty() {
+                    serde_json::Value::Null
+                } else {
+                    json!(world.decls.map_local)
+                },
             })
         );
     } else {

@@ -158,7 +158,7 @@ fn refuse(
             cause: Some(cause),
             exit,
             skipped: skips.to_vec(),
-            map_local: session.decls.map_local,
+            map_local: session.decls.map_local.clone(),
         },
         peak_slots: 0,
         scratch: None,
@@ -361,7 +361,7 @@ pub fn run(
         hook: options.hook,
         interrupted: signals::interrupted(),
         fail_on: options.fail_on.or(decls.fail_on),
-        map_local: decls.map_local,
+        map_local: &decls.map_local,
     });
     let mut notes = cx
         .notes

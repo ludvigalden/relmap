@@ -103,8 +103,6 @@ pub struct Declarations {
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
     libraries: BTreeSet<String>,
-    /// Whether a document under `map.local/` contributed anything.
-    local: bool,
 }
 
 impl Declarations {
@@ -134,7 +132,6 @@ impl Declarations {
                 ),
                 _ => continue,
             };
-            declared.local |= map_model::is_local(site.path());
             let mut namespace = |name: &str| {
                 if own {
                     declared.own.insert(name.to_owned());
@@ -271,13 +268,6 @@ impl Declarations {
     /// one; each place it is written.
     pub fn fail_on(&self) -> impl Iterator<Item = &Declared<Level>> {
         self.fail_on.iter()
-    }
-
-    /// Whether a document under `map.local/` contributed a declaration
-    /// of any kind: the run then differs from what the committed map
-    /// alone would do.
-    pub fn has_local(&self) -> bool {
-        self.local
     }
 
     /// The namespaces the map's own documents declare in: the

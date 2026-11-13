@@ -6687,7 +6687,7 @@ case run-fix-group-restores
     file-holds u/b.txt BAD b
     stderr restored 1 file(s) outside the request: u/b.txt
     stdout "form":"fix","status":"changed","cause":null,"detail":"restored 1 file(s) outside the request: u/b.txt"
-    stdout "state":"complete","cause":null,"exit":0,"skipped":[]
+    stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":null
 
 # E9. `--widen` keeps a write inside the group outside the request.
 case run-fix-group-widen
@@ -6700,3 +6700,25 @@ case run-fix-group-widen
     file-holds u/b.txt GOOD b
     stdout "changed":["u/a.txt","u/b.txt"]
 
+# A map.local/ document reconfigures the fixer; the summary names it in
+# `map_local`, as every JSON document of the decision verbs does, and
+# stderr says it applies.
+case run-map-local-summary
+    kind relmap
+    fixture run/base
+    layer run/fix-group-local
+    run fix u/a.txt --json
+    exit 0
+    file-holds u/b.txt BAD b
+    stderr relmap: note: map.local/ applies: map.local/local.kdl
+    stderr-lacks restored
+    stdout "map_local":["map.local/local.kdl"]
+
+case run-map-local-plan
+    kind relmap
+    fixture run/base
+    layer run/fix-group-local
+    run plan fix u/a.txt --json
+    exit 0
+    stdout "argv":["sh","-c","stub fmt-fix \"$@\"","sh","a.txt"]
+    stdout "map_local":["map.local/local.kdl"]

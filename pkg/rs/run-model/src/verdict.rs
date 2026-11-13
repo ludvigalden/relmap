@@ -30,7 +30,8 @@ pub struct RunInput<'a> {
     pub interrupted: bool,
     /// The failure threshold; absent: any finding fails.
     pub fail_on: Option<Severity>,
-    pub map_local: bool,
+    /// The `map.local/` documents the map was read with.
+    pub map_local: &'a [String],
 }
 
 /// The findings to report and the summary record.
@@ -145,7 +146,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         cause,
         exit,
         skipped: input.skips.to_vec(),
-        map_local: input.map_local,
+        map_local: input.map_local.to_vec(),
     };
     Verdict { findings, summary }
 }

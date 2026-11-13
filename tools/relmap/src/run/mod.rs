@@ -207,7 +207,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         cause: Some(cause),
         exit: exit.code(),
         skipped: Vec::new(),
-        map_local: false,
+        map_local: Vec::new(),
     };
     println!("{}", summary.to_json());
 }
@@ -247,6 +247,8 @@ impl World {
             exit
         })?;
         let mut decls = run_model::convert::decls(&mapped.declared);
+        decls.map_local = mapped.local.clone();
+        decls.map_local.sort();
         // Diagnostics show a declaration's place from the root.
         let prefix = format!("{}/", root.display());
         for resolved in decls.actions.values_mut() {

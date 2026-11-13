@@ -15,10 +15,7 @@ use crate::model::{
 
 /// The declarations in effect for a map.
 pub fn decls(declared: &Declarations) -> Decls {
-    let mut out = Decls {
-        map_local: declared.has_local(),
-        ..Decls::default()
-    };
+    let mut out = Decls::default();
     for (name, _) in declared.actions() {
         let (Some(effective), Some(state)) = (declared.action(name), declared.state(name)) else {
             continue;

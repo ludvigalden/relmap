@@ -337,8 +337,9 @@ pub struct SummaryRecord {
     pub exit: u8,
     /// Every action that produced no task, with its reason.
     pub skipped: Vec<Skip>,
-    /// Whether the repository's local overlay contributed declarations.
-    pub map_local: bool,
+    /// The `map.local/` documents the map was read with, sorted; `null`
+    /// in JSON when none applied.
+    pub map_local: Vec<String>,
 }
 
 impl SummaryRecord {
@@ -363,7 +364,11 @@ impl SummaryRecord {
             })
             .collect();
         out.raw("skipped", &format!("[{}]", skipped.join(",")));
-        out.bool("map_local", self.map_local);
+        if self.map_local.is_empty() {
+            out.raw("map_local", "null");
+        } else {
+            out.raw("map_local", &strings(&self.map_local));
+        }
         out.finish()
     }
 }

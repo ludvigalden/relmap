@@ -792,8 +792,9 @@ pub struct Decls {
     pub fix_orders: BTreeMap<String, Vec<ActionKind>>,
     pub env: Vec<(String, String)>,
     pub fail_on: Option<Severity>,
-    /// Whether a local-layer library contributed anything.
-    pub map_local: bool,
+    /// The `map.local/` documents the map was read with, sorted; empty
+    /// when none applied.
+    pub map_local: Vec<String>,
 }
 
 impl Decls {
