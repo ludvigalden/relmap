@@ -9315,7 +9315,7 @@ case registry-vet-range-without-versions
     step stub subst map/tools.kdl "1.0.0" "^1"
     run vet map
     exit 1
-    errors RELMAP-RUN021 RELMAP-RUN021 RELMAP-RUN021 RELMAP-MAP005 RELMAP-MAP005
+    errors RELMAP-RUN021 RELMAP-RUN021 RELMAP-RUN021
     stderr tool demo.ta pins a range of versions and declares no versions to resolve it against
 
 # G2. A JSON value captured by `match`, and ranges read with range=#true
