@@ -313,6 +313,7 @@ pub fn run(
         notes: Mutex::new(notes),
         limits: proc::Limits {
             spill: options.spill_limit,
+            read: options.output_limit,
             grace: options.grace,
             linger: options.linger,
         },

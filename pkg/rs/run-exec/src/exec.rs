@@ -327,6 +327,9 @@ fn launch(
             output.stdout.len() + output.stderr.len()
         ));
     }
+    for missing in &output.truncated {
+        cx.note(format!("{}: output not all read: {missing}", task.id));
+    }
     if output.abandoned {
         cx.note(format!(
             "{}: a process outside its group kept its output open; reading stopped",
@@ -499,11 +502,20 @@ fn run_form(
     } else {
         BTreeMap::new()
     };
+    let interrupted = launched.output.ended == Some(Ended::Interrupt);
+    // An interrupted task is read as a killed one: what it said before
+    // is kept, marked partial.
+    let kill = launched.kill.clone().or_else(|| {
+        interrupted.then(|| Kill {
+            limit_secs: launched.output.seconds as u64,
+            source: "the run's interrupt".to_string(),
+        })
+    });
     let observed = Observed {
         stdout: &launched.output.stdout,
         stderr: &launched.output.stderr,
         exit: launched.output.exit,
-        kill: launched.kill.clone(),
+        kill,
         adapter,
     };
     let interpret = Interpret {
@@ -513,11 +525,40 @@ fn run_form(
         scope: &cx.request.scope,
     };
     let mut result = outcome::interpret(&interpret, task, form, reading, &observed);
-    if launched.output.ended == Some(Ended::Interrupt) {
-        result = TaskResult::new(std::mem::take(&mut result.excerpt)).fail(
+    if interrupted {
+        let mut ended = TaskResult::new(std::mem::take(&mut result.excerpt)).fail(
             Cause::Interrupted,
             "ended when the run was interrupted".to_string(),
         );
+        if reading == Reading::Verdict {
+            ended.partial = true;
+            ended.findings = std::mem::take(&mut result.findings);
+            ended.all_findings = std::mem::take(&mut result.all_findings);
+            ended.tests = std::mem::take(&mut result.tests);
+        }
+        result = ended;
+    }
+    // A verdict read from part of the output is no verdict: what was
+    // read is kept and marked partial.
+    if reading == Reading::Verdict
+        && !interrupted
+        && !launched.output.truncated.is_empty()
+        && result.status != TaskStatus::Skipped
+    {
+        let detail = format!(
+            "the output is not all there ({})",
+            launched.output.truncated.join("; ")
+        );
+        let mut cut = TaskResult::new(std::mem::take(&mut result.excerpt))
+            .fail(Cause::OutputTruncated, detail);
+        cut.partial = true;
+        cut.findings = std::mem::take(&mut result.findings);
+        cut.all_findings = std::mem::take(&mut result.all_findings);
+        cut.tests = std::mem::take(&mut result.tests);
+        for finding in cut.findings.iter_mut().chain(cut.all_findings.iter_mut()) {
+            finding.partial = true;
+        }
+        result = cut;
     }
     if reading == Reading::Verdict && result.status.ran() && !result.captures.is_empty() {
         let mut captures = cx.captures.lock().unwrap_or_else(PoisonError::into_inner);

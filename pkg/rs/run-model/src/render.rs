@@ -33,6 +33,9 @@ pub fn task_line(task: &TaskRecord, width: usize) -> String {
     if !task.changed.is_empty() {
         notes.push(format!("changed {} file(s)", task.changed.len()));
     }
+    if task.partial {
+        notes.push("partial: what it said before it was ended".to_string());
+    }
     if !task.blocked.is_empty() && task.status != TaskStatus::Skipped {
         notes.push(format!(
             "{} member(s) withheld, {}",

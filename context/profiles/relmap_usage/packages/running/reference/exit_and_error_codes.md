@@ -124,6 +124,7 @@ cause or skip it names:
 
 | Code           | Level   | Meaning                                                                                                             |
 | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written |
 | RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                    |
 | RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)     |
 | RELMAP-TOOL014 | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                             |

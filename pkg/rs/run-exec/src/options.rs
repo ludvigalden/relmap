@@ -111,6 +111,9 @@ pub struct Options {
     pub linger: Duration,
     /// The bytes of one stream kept in memory before it spills to a file.
     pub spill_limit: usize,
+    /// The most bytes of one stream read back to be interpreted; a task
+    /// whose output is longer is not judged on part of it.
+    pub output_limit: usize,
     /// Where the run's scratch root is made; absent: `TMPDIR`, else
     /// `/tmp`. A place inside the repository is refused.
     pub scratch_base: Option<PathBuf>,
@@ -146,6 +149,7 @@ impl Default for Options {
             grace: Duration::from_secs(5),
             linger: Duration::from_secs(2),
             spill_limit: 16 << 20,
+            output_limit: 256 << 20,
             scratch_base: None,
         }
     }

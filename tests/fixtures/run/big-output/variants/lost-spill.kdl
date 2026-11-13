@@ -1,0 +1,8 @@
+// A tool that takes away the directory its output would spill to, then
+// prints far more than is kept in memory.
+repo demo {
+    action big kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub rm \"$TMPDIR/../out\"; stub big 24"
+    }
+}

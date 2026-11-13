@@ -5512,6 +5512,19 @@ case run-e11-timeout
     stderr 2 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); partial (timeout); exit 3
     stdout "state":"partial","cause":"timeout","exit":3
 
+# E11. The killed task's record and the findings it gave before the kill
+# say they are partial, in the records and in the human view.
+case run-e11-partial-marked
+    kind relmap
+    fixture run/base
+    layer run/e11
+    run check --json
+    exit 3
+    stdout "id":"demo.slow@.","action":"demo.slow","form":"check","status":"error","cause":"timeout"
+    stdout "argv":["stub","slow","30","src/a.txt:1:1: error: seen before the kill"],"partial":true
+    stdout "message":"seen before the kill","detail":null,"path":"src/a.txt","line":1,"column":1,"end_line":null,"end_column":null,"unit":null,"fixable":false,"partial":true
+    stderr partial: what it said before it was ended
+
 # E11. A tool that ignores the request to end is killed once the grace
 # has passed.
 case run-e11-timeout-ignored-request
@@ -6128,6 +6141,33 @@ case run-big-output
     exit 0
     stderr demo.big@.  check clean
     stderr note: demo.big@.: 31457280 byte(s) of output went through a spill file
+
+# Output longer than relmap reads back is no verdict: the task is
+# withheld as output-truncated, and the note says how much was read.
+case run-big-output-over-limit
+    kind relmap
+    fixture run/base
+    layer run/big-output
+    run check --output-limit 1024 --json
+    exit 3
+    errors RELMAP-EXE025
+    stderr output-truncated: the output is not all there (stdout: 1048576 of 25165824 byte(s) read, the limit
+    stdout "status":"error","cause":"output-truncated"
+    stdout "state":"partial","cause":"output-truncated","exit":3
+
+# A stream whose spill file cannot be written loses what does not fit in
+# memory: the task says so, and is withheld.
+case run-big-output-spill-lost
+    kind relmap
+    fixture run/base
+    layer run/big-output
+    remove map/big.kdl
+    step stub cp variants/lost-spill.kdl map/big.kdl
+    run check
+    exit 3
+    errors RELMAP-EXE025
+    stderr no spill file could be made
+    stderr note: demo.big@.: output not all read: stdout:
 
 # Environment. A task inherits the caller's environment, minus the
 # variables its tool drops and relmap's own, plus the declared ones of

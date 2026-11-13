@@ -415,6 +415,9 @@ pub fn interpret(
 
     if let Some(why) = killed {
         result.partial = true;
+        for finding in &mut findings {
+            finding.partial = true;
+        }
         result.all_findings = findings.clone();
         result.findings = filter(cx.scope, task, findings).0;
         return settle_error(task, result.fail(Cause::Timeout, why));

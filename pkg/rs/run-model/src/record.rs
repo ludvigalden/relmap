@@ -48,6 +48,10 @@ pub struct Finding {
     /// location is one test of one task. Part of the identity, never
     /// written.
     pub origin: Option<String>,
+    /// Read from a task that was killed before it finished: what it
+    /// found is all that is known, not all there is. Written only when
+    /// set.
+    pub partial: bool,
 }
 
 impl Finding {
@@ -68,6 +72,7 @@ impl Finding {
             fixable: false,
             incomplete: false,
             origin: None,
+            partial: false,
         }
     }
 
@@ -98,6 +103,9 @@ impl Finding {
         out.opt_num("end_column", self.end_column);
         out.opt_str("unit", self.unit.as_deref());
         out.bool("fixable", self.fixable);
+        if self.partial {
+            out.bool("partial", true);
+        }
         out.finish()
     }
 }
@@ -270,6 +278,10 @@ pub struct TaskRecord {
     /// The tool's exit, or an outcome rule, said it found something.
     /// Never written: the status and the exit carry it.
     pub failed: bool,
+    /// The task was killed before it finished (its time limit, the
+    /// run's interrupt): its findings and tests are what it had said by
+    /// then. Written only when set.
+    pub partial: bool,
 }
 
 impl TaskRecord {
@@ -303,6 +315,7 @@ impl TaskRecord {
             },
             output: None,
             failed: false,
+            partial: false,
         }
     }
 
@@ -314,6 +327,7 @@ impl TaskRecord {
         self.findings = result.findings.len() as u64;
         self.tests = TestCounts::of(&result.tests);
         self.failed = result.failure && result.status == TaskStatus::Findings;
+        self.partial = result.partial;
         self.output = (result.status == TaskStatus::Error && !result.excerpt.trim().is_empty())
             .then(|| result.excerpt.trim().to_string());
     }
@@ -348,6 +362,9 @@ impl TaskRecord {
         out.raw("changed", &strings(&self.changed));
         out.raw("seconds", &format!("{:.3}", self.seconds.max(0.0)));
         out.raw("argv", &strings(&self.argv));
+        if self.partial {
+            out.bool("partial", true);
+        }
         let mut provenance = Object::bare();
         provenance.opt_str("binary", self.provenance.binary.as_deref());
         provenance.opt_str("version", self.provenance.version.as_deref());

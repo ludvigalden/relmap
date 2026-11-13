@@ -66,6 +66,23 @@ outside it, is reported the same way and cannot be put back. A fixer
 the run's interrupt ended has what it wrote put back, as a fix guard
 would, and says so.
 
+## Killed and cut-short tasks
+
+Every task has a time limit. A task killed at it (`timeout`), or ended
+by the run's interrupt (`interrupted`), keeps what it had said by then:
+its task record and each of those findings carry `"partial": true`
+(the key is written only when true), the human view notes it, and the
+run is `partial`, exit 3.
+
+A task's output is read back for interpretation up to
+`--output-limit KIB` per stream (256 MiB by default); what goes beyond
+the 16 MiB kept in memory passes through a file in the run's scratch
+directory. Output longer than the limit, or a stream whose spill file
+could not be written, is not all there: the task fails with
+`output-truncated` (`RELMAP-EXE025`), keeps what was read, marked
+partial, and a note says how much was read or dropped. It is never
+judged on part of what it said.
+
 ## Scratch
 
 Each run makes one private directory under

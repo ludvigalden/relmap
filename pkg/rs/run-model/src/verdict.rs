@@ -127,10 +127,13 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .tasks
         .iter()
         .any(|task| task.status != TaskStatus::Skipped);
-    let timeout = input
+    // A task killed before it finished leaves the run partial, whatever
+    // ended it.
+    let cut_short = input
         .tasks
         .iter()
-        .any(|task| task.cause == Some(Cause::Timeout));
+        .find(|task| task.partial || task.cause == Some(Cause::Timeout))
+        .map(|task| task.cause.clone().unwrap_or(Cause::Timeout));
 
     let (state, cause) = if input.interrupted {
         (RunState::Partial, Some(Cause::Interrupted))
@@ -147,8 +150,8 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
             .or(first_skip)
             .unwrap_or(Cause::NoTasks);
         (RunState::Vacuous, Some(cause))
-    } else if timeout {
-        (RunState::Partial, Some(Cause::Timeout))
+    } else if let Some(cause) = cut_short {
+        (RunState::Partial, Some(cause))
     } else if let Some(cause) = withholding_task
         .or(withholding_skip)
         .or(withheld_member)

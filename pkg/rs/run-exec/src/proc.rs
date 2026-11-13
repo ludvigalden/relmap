@@ -14,7 +14,9 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
+use rustix::process::{
+    Pid, Signal, kill_process_group, test_kill_process, test_kill_process_group,
+};
 
 use crate::signals;
 
@@ -65,6 +67,9 @@ pub enum Echo {
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub spill: usize,
+    /// The most bytes of one stream read back for interpretation; what
+    /// lies beyond is not read, and the output says so.
+    pub read: usize,
     pub grace: Duration,
     pub linger: Duration,
 }
@@ -94,6 +99,10 @@ pub struct Output {
     pub spilled: bool,
     /// Something outside the group kept a pipe open; reading stopped.
     pub abandoned: bool,
+    /// Output that is not all there: a stream over the read limit, or
+    /// one whose spill file could not be written. Each entry says which
+    /// and how much.
+    pub truncated: Vec<String>,
     pub seconds: f64,
 }
 
@@ -106,7 +115,13 @@ struct Sink {
     file: Option<File>,
     path: PathBuf,
     limit: usize,
-    failed: bool,
+    /// The most bytes read back from the spill file.
+    read: usize,
+    /// Why bytes were dropped: no spill file could be written.
+    failed: Option<String>,
+    /// Bytes dropped for that reason.
+    dropped: u64,
+    name: &'static str,
 }
 
 impl Sink {
@@ -114,39 +129,73 @@ impl Sink {
         if let Some(echo) = &mut self.echo {
             let _ = echo.write_all(bytes);
         }
-        if self.failed {
+        if self.failed.is_some() {
+            self.dropped += bytes.len() as u64;
             return;
         }
         if self.file.is_none() && self.memory.len() + bytes.len() > self.limit {
             match File::create(&self.path) {
                 Ok(mut file) => {
-                    self.failed = file.write_all(&self.memory).is_err();
+                    if let Err(error) = file.write_all(&self.memory) {
+                        self.failed = Some(format!("its spill file could not be written: {error}"));
+                    }
                     self.memory = Vec::new();
                     self.file = Some(file);
                 }
-                Err(_) => {
+                Err(error) => {
                     // Nowhere to spill: keep what fits and drop the rest
-                    // rather than stop reading.
-                    self.failed = true;
+                    // rather than stop reading, and say so.
+                    self.failed = Some(format!("no spill file could be made: {error}"));
+                    self.dropped += bytes.len() as u64;
                     return;
                 }
             }
         }
         match &mut self.file {
-            Some(file) => self.failed |= file.write_all(bytes).is_err(),
+            Some(file) => {
+                if let Err(error) = file.write_all(bytes) {
+                    self.failed = Some(format!("its spill file could not be written: {error}"));
+                    self.dropped += bytes.len() as u64;
+                }
+            }
             None => self.memory.extend_from_slice(bytes),
         }
     }
 
-    /// The whole stream, and whether it went through a file.
-    fn take(&mut self) -> (Vec<u8>, bool) {
+    /// The stream, at most the read limit of it; whether it went through
+    /// a file; and what is missing, if anything.
+    fn take(&mut self) -> (Vec<u8>, bool, Option<String>) {
+        let mut missing = self
+            .failed
+            .take()
+            .map(|why| format!("{}: {} byte(s) dropped, {why}", self.name, self.dropped));
         match self.file.take() {
             Some(mut file) => {
                 let _ = file.flush();
                 drop(file);
-                (std::fs::read(&self.path).unwrap_or_default(), true)
+                let mut bytes = Vec::new();
+                let size = std::fs::metadata(&self.path).map_or(0, |meta| meta.len());
+                match File::open(&self.path) {
+                    Ok(file) => {
+                        let _ = file.take(self.read as u64).read_to_end(&mut bytes);
+                    }
+                    Err(error) => {
+                        missing.get_or_insert(format!(
+                            "{}: its spill file could not be read back: {error}",
+                            self.name
+                        ));
+                    }
+                }
+                if size > bytes.len() as u64 && missing.is_none() {
+                    missing = Some(format!(
+                        "{}: {} of {size} byte(s) read, the limit",
+                        self.name,
+                        bytes.len()
+                    ));
+                }
+                (bytes, true, missing)
             }
-            None => (std::mem::take(&mut self.memory), false),
+            None => (std::mem::take(&mut self.memory), false, missing),
         }
     }
 }
@@ -215,6 +264,15 @@ fn live_members(group: Pid) -> Option<bool> {
     any.then_some(false)
 }
 
+/// Whether the group may still be signalled as the child's: before its
+/// leader is reaped it is; after, only while no process has the group's
+/// number as its own id. The kernel does not hand out an id a live
+/// group still holds, so a process with it leads a new group that is
+/// not ours.
+fn ours(group: Pid, reaped: bool) -> bool {
+    !reaped || test_kill_process(group).is_err()
+}
+
 /// Ends a process group: a request, a grace period, then a kill if the
 /// group is still there. Answers the leader's status and whether the
 /// kill was needed.
@@ -234,7 +292,7 @@ fn end_group(child: &mut Child, group: Pid, grace: Duration) -> (Option<ExitStat
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    let killed = group_exists(group);
+    let killed = group_exists(group) && ours(group, status.is_some());
     if killed {
         let _ = kill_process_group(group, Signal::KILL);
     }
@@ -338,7 +396,7 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
     let mut child = command.spawn()?;
     let group = Pid::from_child(&child);
 
-    let sink = |name: &str, echo: Option<Echo>| {
+    let sink = |name: &'static str, echo: Option<Echo>| {
         let echo = echo.and_then(|echo| {
             match echo {
                 Echo::Stdout => io::stdout().as_fd().try_clone_to_owned(),
@@ -353,7 +411,10 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
             file: None,
             path: spec.spill_dir.join(format!("{}.{name}", spec.spill_stem)),
             limit: limits.spill,
-            failed: false,
+            read: limits.read,
+            failed: None,
+            dropped: 0,
+            name,
         }))
     };
     let (out_sink, err_sink) = (
@@ -419,19 +480,20 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
             output.abandoned = true;
         }
     }
-    if output.abandoned && ended.is_some() && group_exists(group) {
+    if output.abandoned && ended.is_some() && group_exists(group) && ours(group, true) {
         let _ = kill_process_group(group, Signal::KILL);
     }
-    let (stdout, spilled_out) = out_sink
+    let (stdout, spilled_out, missing_out) = out_sink
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .take();
-    let (stderr, spilled_err) = err_sink
+    let (stderr, spilled_err, missing_err) = err_sink
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .take();
     output.stdout = stdout;
     output.stderr = stderr;
+    output.truncated = missing_out.into_iter().chain(missing_err).collect();
     output.spilled = spilled_out || spilled_err;
     output.seconds = started.elapsed().as_secs_f64();
     Ok(output)

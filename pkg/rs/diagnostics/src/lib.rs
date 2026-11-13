@@ -502,6 +502,10 @@ codes! {
     /// terminal.
     NEEDS_TERMINAL = "RELMAP-EXE024", "needs-terminal", Error,
         "<action> is interactive: <why>";
+    /// A task's output is not all there: longer than relmap reads, or a
+    /// stream whose spill file could not be written.
+    OUTPUT_TRUNCATED = "RELMAP-EXE025", "output-truncated", Error,
+        "<task>: <detail>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";

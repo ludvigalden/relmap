@@ -129,6 +129,10 @@ pub(crate) struct RunFlags {
     /// Keep the run's scratch directory and print its path
     #[arg(long)]
     pub(crate) keep_scratch: bool,
+    /// The most of one output stream of a task read back to judge it, in
+    /// KiB; a task whose output is longer is withheld (output-truncated)
+    #[arg(long, value_name = "KIB", default_value_t = 256 * 1024, value_parser = clap::value_parser!(u64).range(1..))]
+    pub(crate) output_limit: u64,
     /// Write one JSON record per task and finding and a summary record
     /// to stdout
     #[arg(long)]
@@ -162,6 +166,8 @@ impl RunFlags {
                 EnvArg::Clean => EnvMode::Clean,
             },
             keep_scratch: self.keep_scratch,
+            output_limit: usize::try_from(self.output_limit.saturating_mul(1024))
+                .unwrap_or(usize::MAX),
             json: self.json,
             base: self.base.clone(),
             allow_skip: self.allow_skip.clone(),

@@ -142,8 +142,14 @@ pub enum Cause {
     UnresolvedPlaceholder,
     /// The run was interrupted.
     Interrupted,
+    /// The output is not all there: longer than relmap reads back, or
+    /// a stream whose spill file could not be written.
+    OutputTruncated,
     /// Nothing was planned.
     NoTasks,
+    /// The request itself is malformed (exit 2): an unknown action, a
+    /// kind the verb does not run, a path that cannot be honoured.
+    Usage,
     /// A skip, with its reason.
     Skip(SkipReason),
 }
@@ -169,7 +175,9 @@ impl Cause {
             Cause::ParserInvalid => "parser-invalid",
             Cause::UnresolvedPlaceholder => "unresolved-placeholder",
             Cause::Interrupted => "interrupted",
+            Cause::OutputTruncated => "output-truncated",
             Cause::NoTasks => "no-tasks",
+            Cause::Usage => "usage",
             Cause::Skip(reason) => reason.as_str(),
         }
     }
