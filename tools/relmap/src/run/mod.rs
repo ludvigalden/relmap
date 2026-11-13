@@ -443,6 +443,9 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
     };
     let index = world.index();
     let mut worst = Exit::Clean;
+    // The staged paths neither verb selects, listed once at the end; a
+    // path one verb selects is not "selected by nothing" for the other.
+    let mut nowhere: Option<BTreeSet<String>> = None;
     for verb in [Verb::Check, Verb::Test] {
         let request = Request {
             verb,
@@ -454,21 +457,32 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
         let mut planned = plan_request(&world, &options, &request, scope.clone());
         planned.leave_out = conflicted.clone();
         let plan = run_model::plan::plan(&world.decls, &index, &planned);
+        let unselected: BTreeSet<String> = plan
+            .unselected
+            .iter()
+            .filter(|path| !conflicted.contains(*path))
+            .cloned()
+            .collect();
+        nowhere = Some(match nowhere {
+            None => unselected,
+            Some(before) => before.intersection(&unselected).cloned().collect(),
+        });
         if plan.tasks.is_empty() && plan.errors.is_empty() {
             // Nothing the verb runs is related to what is staged.
             eprintln!(
                 "hook checks: no {} action selects the staged paths",
                 verb.as_str()
             );
-            for path in &plan.unselected {
-                eprintln!("note: no action selects {path}");
-            }
             continue;
         }
         let exit = execute(&world, &options, &request, scope.clone(), conflicted);
         if exit.code() > worst.code() {
             worst = exit;
         }
+    }
+    let nowhere: Vec<String> = nowhere.unwrap_or_default().into_iter().collect();
+    if !nowhere.is_empty() {
+        eprintln!("note: no action selects {}", nowhere.join(", "));
     }
     worst
 }

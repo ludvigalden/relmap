@@ -367,9 +367,6 @@ pub fn run(
         .notes
         .into_inner()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !unselected.is_empty() && options.hook {
-        notes.push(format!("no action selects {}", unselected.join(", ")));
-    }
     let kept = scratch.kept().then(|| scratch.root().to_path_buf());
     if let Some(path) = &kept {
         notes.push(format!("scratch kept at {}", path.display()));

@@ -562,6 +562,10 @@ impl Cx<'_> {
                         (!hit && self.patterns_hit(&inputs, path))
                             .then(|| nearest(path))
                             .flatten()
+                    } else if targets.contains_key(parent(path)) {
+                        // A path that no longer exists (a staged deletion)
+                        // changed the target directory that held it.
+                        Some(parent(path).to_string())
                     } else {
                         inputs
                             .matches(path)
