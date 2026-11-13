@@ -1,0 +1,1 @@
+time="2026-11-13T15:32:44Z" level=warning msg="Couldn't get a valid docker connection: no DOCKER_HOST and an invalid container socket ''"

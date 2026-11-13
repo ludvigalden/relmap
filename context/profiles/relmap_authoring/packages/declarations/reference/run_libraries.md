@@ -385,3 +385,18 @@ by its `Package.swift` (`swift-package`).
 | -------------------- | ------ | --------------------- | ------- | ------ | ------------------------------ |
 | `swift.swift-test`   | test   | `swift-package` units | on      | -      | the xUnit report, read as JUnit |
 | `swift.swift-format` | format | `swift-source`        | off     | -      | `swift format lint --strict`; fix form |
+## github
+
+`github/tools.kdl` declares act, which runs a repository's workflows
+locally, and gh, GitHub's command line, each from its release with the
+checksum list it publishes. Workflows are the core profile's
+`github-workflow` class, and their linter is `core.workflow-lint`. gh
+runs with its update notice and prompts off; it needs the network and
+a token for anything beyond its version, and act a container runtime
+to run a job.
+
+| Action            | Kind | Selects                 | Default | Labels | Notes                                                                 |
+| ----------------- | ---- | ----------------------- | ------- | ------ | --------------------------------------------------------------------- |
+| `github.act-list` | lint | `github-workflow` files | off     | -      | act 0.2.97; `act --list` reads every workflow, runs no job            |
+| `github.act-run`  | run  | the repository          | on      | -      | `relmap run github.act-run -- ARGS`                                   |
+| `github.gh-run`   | run  | the repository          | on      | -      | gh 2.104.0; `relmap run github.gh-run -- ARGS`; needs the network     |

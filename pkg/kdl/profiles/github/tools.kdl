@@ -1,0 +1,93 @@
+// The GitHub run library: act, which runs a repository's workflows
+// locally, and gh, GitHub's command line. Workflows are the core
+// profile's github-workflow class; their linter, actionlint, is
+// core.workflow-lint. What it declares is named github.NAME, here too.
+//
+// Verified on Linux x64 against act 0.2.97 and gh 2.104.0; the macOS
+// and Linux arm64 recipes follow the same release naming and are not
+// run here.
+profile github layer=ecosystem {
+    import "../core/profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool act {
+        about "Runs GitHub Actions workflows locally"
+        version "act" "--version" match=#"act version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/nektos/act" require-asset=#true
+        default-version "0.2.97"
+        provide host
+        provide recipe {
+            fetch "https://github.com/nektos/act/releases/download/v{version}/act_{os}_{arch}.tar.gz" {
+                os linux="Linux" macos="Darwin"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/nektos/act/releases/download/v{version}/checksums.txt" format=list name="{file}"
+            }
+            unpack tar as="bin"
+            bin act "bin/act"
+        }
+    }
+    // gh's macOS release is a zip under another spelling of the system.
+    tool gh {
+        about "GitHub's command line"
+        version "gh" "--version" match=#"gh version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/cli/cli" require-asset=#true
+        default-version "2.104.0"
+        // gh must neither ask nor announce updates, and reports nothing.
+        env GH_NO_UPDATE_NOTIFIER "1"
+        env GH_PROMPT_DISABLED "1"
+        env GH_TELEMETRY "0"
+        env NO_COLOR "1"
+        provide host
+        provide recipe {
+            fetch linux="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_linux_{arch}.tar.gz" macos="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_macOS_{arch}.zip" {
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/cli/cli/releases/download/v{version}/gh_{version}_checksums.txt" format=list name="{file}"
+            }
+            unpack auto
+            bin gh "gh_*/bin/gh" glob=#true
+        }
+    }
+
+    // act names a workflow it cannot read by its file name under
+    // .github/workflows.
+    parser act-errors format=lines {
+        match #"^Error: workflow is not valid\. '(?<path>[^']+)': (?<message>.*)$"#
+    }
+    // `act --list` reads every workflow and lists its jobs without
+    // running any, so it needs no container runtime: a workflow it
+    // cannot read fails it with exit 1. Off unless a repository enables
+    // it.
+    action act-list kind=lint tool=github.act default=off {
+        about "Checks that act can read every workflow and plan its jobs"
+        on files {
+            classes github-workflow
+        }
+        check "act" "--list" {
+            ok 0
+            findings 1
+            stream stderr
+            parse github.act-errors path=".github/workflows/{path}" rule="workflow-invalid" severity=error
+        }
+    }
+
+    // Each tool with the arguments given after `--`, from the repository
+    // root: `relmap run github.gh-run -- pr list`. gh needs the network
+    // and a token; act needs a container runtime to run a job.
+    action act-run kind=run tool=github.act {
+        about "Runs the resolved act with the arguments given"
+        on repo
+        run "act" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action gh-run kind=run tool=github.gh {
+        about "Runs the resolved gh with the arguments given"
+        on repo
+        network #true
+        run "gh" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

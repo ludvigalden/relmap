@@ -42,6 +42,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/dotnet/tools.kdl",
     "profiles/git/profile.kdl",
     "profiles/git/tools.kdl",
+    "profiles/github/tools.kdl",
     "profiles/gleam/profile.kdl",
     "profiles/gleam/tools.kdl",
     "profiles/go/profile.kdl",

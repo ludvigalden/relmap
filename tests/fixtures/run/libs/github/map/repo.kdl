@@ -1,0 +1,10 @@
+// Two workflows for the github library's act: one act reads, one it
+// cannot. The recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/github/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable github.act-list
+}
