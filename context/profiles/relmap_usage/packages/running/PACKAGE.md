@@ -21,8 +21,8 @@ The map also says where relmap looks (its areas) and declares the
 tools and actions the repository is checked, fixed and tested with;
 this version reads and validates those declarations.
 
-Run relmap from the repository root; every verb also takes `--root
-<DIR>`. A usage error prints the command's help and exits 2. The
+Run relmap from the repository root; every verb also takes
+`--root <DIR>`. A usage error prints the command's help and exits 2. The
 entry point for checking a repository's declarations is the vet tool
 this package declares: `relmap vet map` validates every document under
 `map/`, `relmap vet changelog` every document under `changelog/`, each

@@ -1,0 +1,212 @@
+// What this repository's gate runs beside the libraries' checks: the
+// fixture suite with the binaries it drives, the drift of the reader
+// crates the schemas generate, relmap's own vet and library check on
+// the binary just built, and the formatting of the changelog markdown
+// the export writes.
+repo relmap {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
+
+    // TOML formats as taplo.toml says; the markdown of the context
+    // profiles as prettier leaves it.
+    enable core.taplo-format core.prettier-format
+
+    // ---- tools ------------------------------------------------------------
+
+    // The schema tool at the revision the workspace's kdlith crates are
+    // pinned to: the generator of the reader crates, and what the
+    // fixture suite's schema cases run. Its version is the one the
+    // generator stamped into the reader crates. A developer may point
+    // KDLITH_BIN at a build of their own; otherwise the store builds it
+    // from git at the revision the root manifest names, keyed by that
+    // manifest, so moving the pin builds it again.
+    tool kdlith {
+        about "The KDL schema tool, at the revision the workspace pins"
+        version "kdlith" "--version" match=#"^kdlith (?<version>\S+)"#
+        pin line "pkg/rs/map-proc/kdlith-manifest" #"generator kdlith version="(?<version>[^"]+)""#
+        provide env "KDLITH_BIN"
+        provide recipe {
+            requires rust.cargo
+            inputs "Cargo.toml"
+            run "sh" "-c" #"rev=$(sed -n 's/^kdlith-engine = .* rev = "\([0-9a-f]*\)".*/\1/p' "$1/Cargo.toml") && test -n "$rev" && exec cargo install --quiet --locked --git https://github.com/ludvigalden/kdlith --rev "$rev" --root "$2" kdlith-bin"# "sh" "{repo}" "{prefix}" {
+                env CARGO_TARGET_DIR "{prefix}/build"
+            }
+            run "rm" "-rf" "{prefix}/build"
+            bin kdlith "bin/kdlith"
+        }
+    }
+
+    // ---- parsers ----------------------------------------------------------
+
+    // The fixture harness: a verdict line per case, a summary line.
+    parser fixture-results format=lines {
+        test #"^(?<status>ok|FAILED) (?<name>\S+) \(\d+ms\)$"# {
+            map ok passed
+            map FAILED failed
+        }
+        total #"^summary: cases=(?<total>\d+) passed=(?<passed>\d+) failed=(?<failed>\d+)$"#
+    }
+    // relmap's and kdlith's diagnostics: a headline, then the position
+    // on an arrow line below it. A drift line is the drift parser's.
+    parser diagnostics format=lines {
+        skip #"^error\[KDLITH-GEN002\]"#
+        match #"^(?<severity>error|warning)\[(?<rule>[A-Z]+-[A-Z]+\d+)\]: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // The schema generator's --check: one line per generated file that
+    // differs, named from the crate's directory.
+    parser drift format=lines {
+        match #"^error\[(?<rule>KDLITH-GEN002)\]: (?<path>\S+) is (?<message>changed|missing|stale)$"#
+    }
+
+    // ---- the binaries under test --------------------------------------------
+
+    // The suite and the self-checks run relmap as built from this tree,
+    // in the release profile the gate runs them in.
+    action bins kind=build tool=rust.cargo {
+        about "Builds relmap, the fixture harness and the stub tool"
+        on repo
+        exclusive "cargo-build-dir"
+        run "cargo" "build" "--release" "--message-format=json" "-p" "relmap" "-p" "relmap-fixtures" "-p" "relmap-stub" {
+            ok 0
+            findings 101
+            parse rust.diagnostics
+            capture key="target.name" value="executable" {
+                where "reason" equals="compiler-artifact"
+                where "executable" exists=#true
+            }
+        }
+    }
+
+    // ---- tests --------------------------------------------------------------
+
+    // The fixture suite is this repository's test. It speaks for the
+    // command line, the harness and the stub, and through them for
+    // every crate they are built from; the corpus and the embedded
+    // library bring it into scope too.
+    action fixtures kind=test tool=relmap.kdlith {
+        about "Runs the fixture suite against the relmap just built"
+        on repo
+        needs relmap.bins
+        attach "tools/relmap" "tests/tools/relmap-fixtures" "tests/tools/relmap-stub"
+        inputs "tests/fixtures/**" "pkg/kdl/**"
+        slots 2
+        timeout "1h"
+        run "{capture.bins.relmap-fixtures}" "--repo" "." "--relmap" "{capture.bins.relmap}" "--kdlith" "{tool.kdlith}" "--stub" "{capture.bins.stub}" "--scratch" "{scratch}" {
+            ok 0
+            findings 1
+            parse relmap.fixture-results
+        }
+    }
+
+    // ---- generated reader crates --------------------------------------------
+
+    // Each reader crate is what the pinned generator makes of its
+    // schema; the generator's own --check compares without writing.
+    action readers-map kind=generate tool=relmap.kdlith {
+        about "Keeps the map reader crate in step with the map schema"
+        on repo
+        inputs "pkg/kdl/schemas/map/**"
+        outputs "pkg/rs/map-proc/**"
+        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/map-proc" "--crate" "map-proc" "--kdlith-workspace" "pkg/kdl/schemas/map/root.kdl" {
+            ok 0
+            findings 1
+            stream stderr
+            parse relmap.drift path="pkg/rs/map-proc/{path}" severity=error fixable=#true
+            parse relmap.diagnostics
+        }
+        run "kdlith" "gen" "schema" "--out" "pkg/rs/map-proc" "--crate" "map-proc" "--kdlith-workspace" "pkg/kdl/schemas/map/root.kdl"
+    }
+    action readers-changelog kind=generate tool=relmap.kdlith {
+        about "Keeps the changelog reader crate in step with the changelog schema"
+        on repo
+        inputs "pkg/kdl/schemas/changelog/**"
+        outputs "pkg/rs/changelog-proc/**"
+        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/changelog-proc" "--crate" "changelog-proc" "--kdlith-workspace" "pkg/kdl/schemas/changelog/root.kdl" {
+            ok 0
+            findings 1
+            stream stderr
+            parse relmap.drift path="pkg/rs/changelog-proc/{path}" severity=error fixable=#true
+            parse relmap.diagnostics
+        }
+        run "kdlith" "gen" "schema" "--out" "pkg/rs/changelog-proc" "--crate" "changelog-proc" "--kdlith-workspace" "pkg/kdl/schemas/changelog/root.kdl"
+    }
+    action readers-tools kind=generate tool=relmap.kdlith {
+        about "Keeps the tools reader crate in step with the tools schema"
+        on repo
+        inputs "pkg/kdl/schemas/tools/**"
+        outputs "pkg/rs/tools-proc/**"
+        check "kdlith" "gen" "schema" "--check" "--out" "pkg/rs/tools-proc" "--crate" "tools-proc" "--kdlith-workspace" "pkg/kdl/schemas/tools/root.kdl" {
+            ok 0
+            findings 1
+            stream stderr
+            parse relmap.drift path="pkg/rs/tools-proc/{path}" severity=error fixable=#true
+            parse relmap.diagnostics
+        }
+        run "kdlith" "gen" "schema" "--out" "pkg/rs/tools-proc" "--crate" "tools-proc" "--kdlith-workspace" "pkg/kdl/schemas/tools/root.kdl"
+    }
+
+    // ---- relmap on itself -----------------------------------------------------
+
+    // The map of this repository, vetted by the relmap just built.
+    action vet kind=lint {
+        about "Vets this repository's map with the relmap just built"
+        on repo
+        needs relmap.bins
+        attach "tools/relmap"
+        inputs "map/**" "pkg/kdl/**"
+        check "{capture.bins.relmap}" "vet" "map" {
+            ok 0
+            findings 1
+            stream stderr
+            parse relmap.diagnostics
+        }
+    }
+    // The schemas and profile library the binary embeds equal the
+    // committed sources.
+    action library kind=lint {
+        about "Compares the library built into relmap with pkg/kdl"
+        on repo
+        needs relmap.bins
+        attach "tools/relmap"
+        inputs "pkg/kdl/**"
+        check "{capture.bins.relmap}" "library" "check" "pkg/kdl" {
+            ok 0
+            findings 1
+            stream stderr
+            parse relmap.diagnostics
+        }
+    }
+
+    // ---- the markdown the export writes ---------------------------------------
+
+    // The committed export oracles are what readers' tools see: prettier
+    // must leave them as they are, and markdownlint's default rules,
+    // the 80-column line among them, must find nothing.
+    action export-format kind=format tool=core.prettier {
+        about "The committed markdown exports stay as prettier leaves them"
+        on repo
+        attach "tools/relmap"
+        inputs "tests/fixtures/*/expected/**/*.md" "tests/fixtures/*/scenarios/*/expected/**/*.md"
+        check "sh" "-c" #"find tests/fixtures -path '*/expected/*' -name '*.md' -exec prettier --list-different --no-color {{}} +"# {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="Exported markdown is not as prettier leaves it"
+        }
+    }
+    action export-lint kind=lint tool=core.rumdl {
+        about "The committed markdown exports pass markdownlint's default rules"
+        on repo
+        attach "tools/relmap"
+        inputs "tests/fixtures/*/expected/**/*.md" "tests/fixtures/*/scenarios/*/expected/**/*.md"
+        check "sh" "-c" #"find tests/fixtures -path '*/expected/*' -name '*.md' -exec rumdl check --no-config --no-cache --color never --output-format json {{}} +"# {
+            ok 0
+            findings 1
+            parse core.rumdl-json
+        }
+    }
+}
