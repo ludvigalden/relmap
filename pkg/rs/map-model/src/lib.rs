@@ -4,6 +4,7 @@
 //! [`Index`] the view of all of it that run planning reads.
 
 mod affected;
+mod attributes;
 mod build;
 mod catalog;
 mod classify;

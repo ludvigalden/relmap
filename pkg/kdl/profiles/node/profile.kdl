@@ -32,7 +32,10 @@ profile node layer=ecosystem {
     workspace node-workspace {
         tags node
         marker "pnpm-workspace.yaml"
-        marker "package.json" json="/workspaces"
+        // pnpm reads no package.json `workspaces`: a package inside a
+        // pnpm workspace that declares them (for another tool) is a
+        // member, not a workspace of its own.
+        marker "package.json" json="/workspaces" unless=node-workspace
         manifests package-manifest node-lock npm-lock
     }
 

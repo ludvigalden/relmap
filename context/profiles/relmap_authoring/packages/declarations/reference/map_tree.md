@@ -194,6 +194,14 @@ on those files:
 - `set KEY VALUE` — attributes, keyed and repeatable;
 - `overrides CLASS` — the class displaced on matched files.
 
+A file that `.gitattributes` marks `linguist-generated` (set, or
+`=true`) carries the `generated` tag whatever its class, as GitHub
+reads the attribute: every `.gitattributes` from the root down to the
+file's directory is read from disk, a deeper file after a shallower
+one and the last matching line deciding, so `-linguist-generated`
+or `linguist-generated=false` takes it back. The actions that pass
+over generated files (`not-tags generated`) pass over these.
+
 A file in an area that no class claims is listed by `relmap vet map`
 alone, as the warning `RELMAP-MAP005`, naming the path to declare a
 class for or exclude; `policy { unknown-unit error }` makes it an error,

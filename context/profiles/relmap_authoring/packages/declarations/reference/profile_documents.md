@@ -54,7 +54,13 @@ apply to them.
   workspace of that kind is marked at. The node profile's
   `node-package` marker is `unless=node-workspace`, so a pnpm
   workspace root's `package.json` is the workspace's manifest, not a
-  package, as a virtual Cargo workspace is no crate;
+  package, as a virtual Cargo workspace is no crate. On a workspace,
+  a marker with `unless` selects no directory at or below one that a
+  marker of the named kind without `unless` selects: the node
+  profile's `package.json json="/workspaces"` marker is
+  `unless=node-workspace`, so a package inside a pnpm workspace that
+  declares `workspaces` for another tool is a member of the pnpm
+  workspace, not a workspace of its own;
 - `within KIND` — the enclosing kind a member must sit in;
 - `contains CLASS...` — the file classes a member's files belong to;
 - `manifests CLASS...` — the manifests that carry the unit's identity;
@@ -179,7 +185,7 @@ repository's map documents lean on:
 | `services/profile.kdl`                                                 | `caddyfile` and `air-config`                                                                                                                                                                                                |
 | `security/profile.kdl`                                                 | files SOPS encrypted (`sops-encrypted-yaml`, `sops-encrypted-json`) and `scanner-ignore`                                                                                                                                    |
 | `sql/profile.kdl`                                                      | `sqlc-project`, `atlas-project`, `atlas-config`, `atlas-sum` and `sqruff-config`                                                                                                                                            |
-| `cloudflare/profile.kdl`                                               | `cf-worker` with environments and the assets ships edge                                                                                                                                                                     |
+| `cloudflare/profile.kdl`                                               | `cf-worker` with environments and the assets ships edge                                                                                                                                                                  |
 | `content-site/profile.kdl`                                             | `content-site`, a versioned site keyed by its domain                                                                                                                                                                        |
 | `api/profile.kdl`                                                       | `buf-module`, and `proto-source`, `buf-config`, OpenAPI documents, `hurl-file` and `k6-script`                                                                                                                              |
 | `build/profile.kdl`                                                     | `bazel-workspace`, `conan-package`, and Bazel, CMake, Conan, just, Task and Ninja files                                                                                                                                     |

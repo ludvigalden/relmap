@@ -194,8 +194,28 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
                 .of(file, &mut Vec::new())
                 .is_some_and(|class| catalog.tests(&class))
     };
+    // A workspace marker with `unless` selects no directory at or below
+    // one a marker of the named workspace kind without `unless` selects:
+    // a manifest that would make a nested workspace is a member of the
+    // workspace around it (pnpm reads no package.json `workspaces`).
     for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Workspace) {
-        for dir in marked_unless(kind, tree, &|_, file| fixture(file), &mut findings) {
+        let plain = |marker: &Marker, file: &str| fixture(file) || marker.unless.is_some();
+        for dir in marked_unless(kind, tree, &plain, &mut findings) {
+            workspaces.entry(dir).or_default().insert(name.clone());
+        }
+    }
+    let outer = workspaces.clone();
+    for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Workspace) {
+        let inside = |marker: &Marker, file: &str| {
+            fixture(file)
+                || marker.unless.as_ref().is_none_or(|workspace| {
+                    let dir = glob::parent(file);
+                    outer.iter().any(|(root, kinds)| {
+                        kinds.contains(workspace.written()) && glob::at_or_below(dir, root)
+                    })
+                })
+        };
+        for dir in marked_unless(kind, tree, &inside, &mut findings) {
             workspaces.entry(dir).or_default().insert(name.clone());
         }
     }

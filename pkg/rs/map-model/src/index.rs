@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component as Segment, Path};
 
+use crate::attributes::Generated;
 use crate::graph::{EdgeKind, INPUT_PREFIX};
 use crate::{Catalog, Classification, Graph, Identities, Model, Tree, glob};
 
@@ -21,6 +22,9 @@ pub struct Index {
     inputs: BTreeMap<String, IndexInput>,
     roots: BTreeMap<String, bool>,
 }
+
+/// The tag a generated file carries.
+const GENERATED_TAG: &str = "generated";
 
 /// One file of an area.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -236,6 +240,20 @@ impl Index {
             let name = input.name.as_str();
             index.inputs.entry(name.to_owned()).or_default().name = name.to_owned();
         }
+        // A file `.gitattributes` marks generated carries the tag, as a
+        // generated class's files do.
+        let generated = Generated::load(
+            tree.root(),
+            std::iter::once(".").chain(classified.files().flat_map(|(path, _)| {
+                let mut dirs = Vec::new();
+                let mut dir = glob::parent(path);
+                while dir != "." {
+                    dirs.push(dir);
+                    dir = glob::parent(dir);
+                }
+                dirs
+            })),
+        );
         for (path, placed) in classified.files() {
             let dir = glob::parent(path);
             let entry = index.dirs.entry(dir.to_owned()).or_default();
@@ -250,11 +268,17 @@ impl Index {
                 path.to_owned(),
                 File {
                     path: path.to_owned(),
-                    tags: placed
-                        .class
-                        .as_deref()
-                        .map(|class| catalog.class_tags(class))
-                        .unwrap_or_default(),
+                    tags: {
+                        let mut tags = placed
+                            .class
+                            .as_deref()
+                            .map(|class| catalog.class_tags(class))
+                            .unwrap_or_default();
+                        if generated.holds(path) {
+                            tags.insert(GENERATED_TAG.to_owned());
+                        }
+                        tags
+                    },
                     class: placed.class.clone(),
                     units: index.units_above(dir),
                     workspaces: index.workspaces_above(dir),
