@@ -1349,9 +1349,13 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                     // The gate runs over what it may block. For the
                     // library's own tasks that is the request and whatever
                     // the task takes beyond it; for a repository-level
-                    // task, the units it speaks for.
+                    // task, the units it speaks for, and none when it is
+                    // attached to none.
+                    if task.on == On::Repo && task.cover.is_empty() {
+                        continue;
+                    }
                     let (whole, paths) = gating.entry(name.as_str()).or_default();
-                    if namespace(&task.action) == gate.library {
+                    if namespace(&task.action) == gate.library && task.on != On::Repo {
                         *whole |= req.scope.is_whole();
                         paths.extend(req.scope.paths.iter().cloned());
                         paths.extend(

@@ -56,6 +56,10 @@ the run is `complete` and exits 1. When it does not (a gate with
 `level=warn` and `--fail-on error`, or a blocking finding outside the
 request), the verdict is `withheld` with the cause `blocked-by`, exit 3.
 
+A gating action is planned for the members the requested actions
+cover: asking only for a repository-level action attached to no unit
+plans no gate.
+
 ## Fixing
 
 A fixer may change what it was given and nothing else. Every file it
