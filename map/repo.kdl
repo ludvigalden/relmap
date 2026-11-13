@@ -5,6 +5,9 @@ repo relmap {
     import "$relmap/profiles/core/profile.kdl"
     import "$relmap/profiles/rust/profile.kdl"
     import "$relmap/profiles/rust/tools.kdl"
+    // The fixture suite is this repository's test: it holds no unit
+    // tests for cargo test to run.
+    disable rust.test
 
     // Where relmap looks: the crates, the schemas and profile library,
     // the harness, the context profiles, this map, and the files of the
