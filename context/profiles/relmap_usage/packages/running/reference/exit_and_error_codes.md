@@ -11,10 +11,11 @@
 
 The run verbs (`check`, `fix`, `test`, `install`, `run`) exit 0 or 1
 only when their verdict is complete, and 3 otherwise;
-`reference/run_verdicts.md`. `relmap plan` exits 0 when it can plan
-the request, 2 when the request is malformed, and 3 when the plan
-cannot run (a formatter conflict, a cycle, an action with no form the
-verb runs). `relmap tools` exits 3 when a tool cannot be had, and
+`reference/run_verdicts.md`. They and `relmap plan` exit 2 when the
+request is malformed (cause `usage`: an action with no form the verb
+runs among them) or the map cannot be planned from (cause
+`map-invalid`: it does not read or vet, two formatters select one file,
+actions are ordered in a circle). `relmap tools` exits 3 when a tool cannot be had, and
 `tools outdated` 1 when a lock is behind; `relmap store verify` exits
 1 when an entry is no longer what was installed.
 

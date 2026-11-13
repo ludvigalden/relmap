@@ -147,6 +147,10 @@ pub enum Cause {
     OutputTruncated,
     /// Nothing was planned.
     NoTasks,
+    /// The map cannot be planned from (exit 2): it does not read or vet,
+    /// or its declarations conflict (two formatters over one file, a
+    /// circular order, an action with no form for the verb).
+    MapInvalid,
     /// The request itself is malformed (exit 2): an unknown action, a
     /// kind the verb does not run, a path that cannot be honoured.
     Usage,
@@ -177,6 +181,7 @@ impl Cause {
             Cause::Interrupted => "interrupted",
             Cause::OutputTruncated => "output-truncated",
             Cause::NoTasks => "no-tasks",
+            Cause::MapInvalid => "map-invalid",
             Cause::Usage => "usage",
             Cause::Skip(reason) => reason.as_str(),
         }

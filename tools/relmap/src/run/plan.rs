@@ -202,12 +202,10 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
         .count();
     let unchecked = run_model::plan::unselected_files(&world.decls, &index, &planned.scope).len();
     let usage = plan.errors.iter().any(run_model::plan::PlanError::is_usage);
-    let exit = if usage {
-        Exit::Usage
-    } else if !plan.errors.is_empty() {
-        Exit::Withheld
-    } else {
+    let exit = if plan.errors.is_empty() {
         Exit::Clean
+    } else {
+        Exit::Usage
     };
     if flags.json {
         for task in &plan.tasks {
@@ -239,7 +237,7 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
                 "cause": plan.errors.first().map(|_| if usage {
                     Cause::Usage.as_str()
                 } else {
-                    Cause::NoTasks.as_str()
+                    Cause::MapInvalid.as_str()
                 }),
                 "exit": exit.code(),
                 "map_local": if world.decls.map_local.is_empty() {

@@ -206,8 +206,12 @@ fn refuse_plan(
             .iter()
             .map(|error| (codes::of_plan_error(error), error.to_string()))
             .collect(),
-        if usage { Cause::Usage } else { Cause::NoTasks },
-        if usage { EXIT_USAGE } else { 3 },
+        if usage {
+            Cause::Usage
+        } else {
+            Cause::MapInvalid
+        },
+        EXIT_USAGE,
         stdout,
         stderr,
     )

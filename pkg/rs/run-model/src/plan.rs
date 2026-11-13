@@ -309,12 +309,13 @@ pub enum PlanError {
 }
 
 impl PlanError {
-    /// Whether the error is the request's (exit 2) rather than the
-    /// declarations'.
+    /// Whether the error is the request's rather than the
+    /// declarations'. Both exit 2; the cause tells them apart (`usage`,
+    /// `map-invalid`).
     pub fn is_usage(&self) -> bool {
         !matches!(
             self,
-            PlanError::FormatterConflict { .. } | PlanError::Cycle(_) | PlanError::NoForm { .. }
+            PlanError::FormatterConflict { .. } | PlanError::Cycle(_)
         )
     }
 }

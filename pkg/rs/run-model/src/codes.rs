@@ -85,7 +85,7 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
         Cause::OutputTruncated => &diagnostics::OUTPUT_TRUNCATED,
         Cause::NoTasks => &diagnostics::NO_TASKS,
         // The request's own errors are said where they are found.
-        Cause::Usage => return None,
+        Cause::Usage | Cause::MapInvalid => return None,
         Cause::Skip(SkipReason::NoTargets) => &diagnostics::NO_TARGETS,
         Cause::Skip(reason) => return of_skip(reason, evidence),
     })

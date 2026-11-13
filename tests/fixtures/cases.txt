@@ -7932,20 +7932,44 @@ case run-code-no-form
     kind relmap
     fixture run/base
     layer run/codes
-    run fix --only demo.refused
-    exit 3
+    run fix --only demo.refused --json
+    exit 2
+    stdout "cause":"usage","exit":2
     errors RELMAP-REQ006
     stderr demo.refused declares no form fix can run
 
-# Actions that need each other in a circle cannot be ordered.
+# Actions that need each other in a circle cannot be ordered: the map
+# is at fault, a configuration error (exit 2, cause map-invalid).
 case run-code-task-cycle
     kind relmap
     fixture run/base
     layer run/codes
-    run test --only demo.first
-    exit 3
+    run test --only demo.first --json
+    exit 2
     errors RELMAP-RUN019
     stderr the order of tasks is circular
+    stdout "state":"vacuous","cause":"map-invalid","exit":2
+
+# Two formatters over the same files found while planning a run: a
+# conflict in the declarations, exit 2 and cause map-invalid.
+case run-code-formatter-conflict
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-formatters
+    run check --json
+    exit 2
+    errors RELMAP-RUN005
+    stdout "cause":"map-invalid","exit":2
+
+# A map that does not read refuses every run verb alike: exit 2, cause
+# map-invalid, the reading's own diagnostics on stderr.
+case run-code-map-unreadable
+    kind relmap
+    fixture run/base
+    step stub write map/broken.kdl repo demo {
+    run check --json
+    exit 2
+    stdout "state":"vacuous","cause":"map-invalid","exit":2
 
 # ==== run: selection, flags and declarations over a small world ====
 

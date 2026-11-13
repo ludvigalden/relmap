@@ -15,7 +15,10 @@ the state is not `complete`, and the exit code.
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)
 exits 2, its summary record `vacuous` with the cause `usage`, however
-it is malformed. A request that is well formed and selects nothing is not
+it is malformed. A map the run cannot start from (one that does not
+read or vet, or whose declarations conflict when the run is planned:
+two formatters over one file, actions ordered in a circle) also exits
+2, with the cause `map-invalid`. A request that is well formed and selects nothing is not
 malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
 whatever the exit.
 

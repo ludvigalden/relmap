@@ -227,7 +227,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
     }
     // A request that is malformed is refused as such, whatever stopped
     // it.
-    let cause = if exit == Exit::Usage {
+    let cause = if exit == Exit::Usage && cause != Cause::MapInvalid {
         Cause::Usage
     } else {
         cause
@@ -271,14 +271,11 @@ impl World {
             Ok(inside) => crate::paths::shown(Path::new(""), inside),
             Err(_) => ".".to_owned(),
         };
-        let mapped = vet::classified(Some(root.clone())).map_err(|exit| {
-            let exit = if exit == Exit::Usage {
-                exit
-            } else {
-                Exit::Withheld
-            };
-            refusal_record(json, Cause::NoTasks, exit);
-            exit
+        // A map that does not read or vet is configuration the run
+        // cannot start from: a usage error, its findings already said.
+        let mapped = vet::classified(Some(root.clone())).map_err(|_| {
+            refusal_record(json, Cause::MapInvalid, Exit::Usage);
+            Exit::Usage
         })?;
         let mut decls = run_model::convert::decls(&mapped.declared);
         decls.map_local = mapped.local.clone();
