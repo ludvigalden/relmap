@@ -418,6 +418,15 @@ Which forms an action has follows from its kind (`RELMAP-RUN009`):
 | `install`              | `run`, which installs; optionally `check`, the probe that says whether it is needed |
 | `generate`             | `run`, which writes `outputs`; optionally `check`, the generator's own compare mode |
 
+A `run` action runs only when it is named: `relmap run NS.A -- ARGS`
+appends the arguments after `--` to its `run` form, and a tool's name
+stands for its one run action. What the tool prints is shown as it
+prints it, its standard output on relmap's (on standard error under
+`--json`, where standard output carries the records), and it reads
+relmap's standard input: `echo '{}' | relmap run demo.jq -- .`. A
+library gives each tool that is not a checker such an action, named
+`TOOL-run`, since a tool and an action never share a name.
+
 ### Placeholders
 
 | Place                                          | Expands                                                                                                                                                                                                                     |

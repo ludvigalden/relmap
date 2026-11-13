@@ -11347,3 +11347,29 @@ case libs-go-extra-configure
     run check --only go.staticcheck-lint good --json
     exit 0
     stdout "argv":["staticcheck","-f","json","-checks","inherit,-SA5009","./good"]
+
+# relmap run of a run action shows what the tool prints, on stdout as
+# the tool printed it.
+case libs-go-extra-run-echo
+    kind relmap
+    fixture run/libs/go-extra
+    env STUB_TOOLS %tree%/rec/staticcheck-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go
+    run run go.go-run -- version
+    exit 0
+    stdout go version go1.26.1 linux/amd64
+
+# Under --json stdout holds only records: the tool's output goes to
+# stderr.
+case libs-go-extra-run-echo-json
+    kind relmap
+    fixture run/libs/go-extra
+    env STUB_TOOLS %tree%/rec/staticcheck-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go
+    run run go.go-run --json -- version
+    exit 0
+    stderr go version go1.26.1 linux/amd64
+    stdout-lacks go version go1.26.1
+    stdout "argv":["go","version"]
