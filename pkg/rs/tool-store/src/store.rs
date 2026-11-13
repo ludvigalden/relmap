@@ -638,6 +638,12 @@ impl Store {
         let notes = self
             .check_pin(decl, pin, version.as_deref())
             .map_err(|e| Fail::soft(Failure::PinMismatch, e))?;
+        // Every other executable the host must hold has to run: a shim
+        // that stands for a missing component answers with an error.
+        for (name, path) in bins.iter().skip(1) {
+            self.answers(decl, path)
+                .map_err(|e| Fail::soft(Failure::Missing, format!("{name} does not run: {e}")))?;
+        }
         Ok(Draft {
             version,
             provenance: Provenance::Host(bins[0].1.clone()),
@@ -768,6 +774,26 @@ impl Store {
     /// `bins` are the tool's executables; their directories and `extra`
     /// lead the probe's PATH. The answer is remembered per executable
     /// unless `fresh`.
+    /// Whether a host executable answers `--version`, with the tool's
+    /// environment, from the repository root.
+    fn answers(&self, decl: &ToolDecl, exe: &Path) -> Result<(), String> {
+        let mut command = Command::new(exe);
+        command
+            .arg("--version")
+            .env_clear()
+            .envs(&self.opts.env)
+            .env("PATH", &self.path)
+            .envs(decl.env.iter().map(|(k, v)| (k, v)))
+            .current_dir(&self.repo)
+            .stdin(Stdio::null());
+        let done = proc::run(command, Some(PROBE_TIMEOUT)).map_err(|e| e.to_string())?;
+        if done.ok() {
+            Ok(())
+        } else {
+            Err(format!("{}: {}", done.status(), done.tail(300)))
+        }
+    }
+
     pub(crate) fn probe(
         &self,
         decl: &ToolDecl,

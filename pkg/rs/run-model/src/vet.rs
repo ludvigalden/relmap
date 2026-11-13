@@ -537,18 +537,18 @@ impl Vet<'_> {
             .and_then(|from| self.declared.template(from.written()))
             .map(|template| template.value.clone());
         match provider.method {
-            ProvideMethod::Env => {
-                if provider.var.is_none() {
-                    problem(self, "names no variable; write provide env \"VAR\"");
+            ProvideMethod::Env => match provider.values.as_slice() {
+                [] => problem(self, "names no variable; write provide env \"VAR\""),
+                [var] if !is_env_name(var) => {
+                    problem(self, &format!("names {var}, which is no variable name"));
                 }
-            }
-            ProvideMethod::Host => {
-                if provider.var.is_some() {
-                    problem(self, "takes no value");
-                }
-            }
+                [_] => {}
+                _ => problem(self, "names more than one variable"),
+            },
+            // Each value is an executable PATH must hold.
+            ProvideMethod::Host => {}
             ProvideMethod::Recipe => {
-                if provider.var.is_some() {
+                if !provider.values.is_empty() {
                     problem(self, "takes no value; its steps go in a block");
                 }
                 let template_steps = template.as_ref().is_some_and(|t| !t.steps.is_empty());
@@ -1929,4 +1929,13 @@ fn is_version_bound(bound: &str) -> bool {
 /// The directory holding `path`; `.` for a file at the root.
 fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or(".", |(dir, _)| dir)
+}
+
+/// Whether `text` can name an environment variable.
+fn is_env_name(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }

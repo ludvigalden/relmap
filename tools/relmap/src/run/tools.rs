@@ -191,15 +191,11 @@ fn provide(declared: &Declarations, provider: &read::Provider, own: &str) -> Pro
     let when = provider.when.as_ref().map(|when| when.as_str().to_owned());
     match provider.method {
         read::ProvideMethod::Host => Provide::Host {
-            names: Vec::new(),
+            names: provider.values.clone(),
             when,
         },
         read::ProvideMethod::Env => Provide::Env {
-            var: provider
-                .var
-                .as_ref()
-                .map(|var| var.as_str().to_owned())
-                .unwrap_or_default(),
+            var: provider.values.first().cloned().unwrap_or_default(),
             when,
         },
         read::ProvideMethod::Recipe => Provide::Recipe(recipe(declared, provider, own)),

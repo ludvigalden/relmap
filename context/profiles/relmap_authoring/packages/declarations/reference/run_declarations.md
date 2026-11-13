@@ -110,7 +110,7 @@ tool cargo {
 | `needs NS.T…`                                     | tools put before this one on a task's PATH                                                                                                                       |
 | `prune "DIR"…`                                    | directory names the tool creates: never walked, at any depth (`reference/map_tree.md`); a name, not a path (`RELMAP-AREA006`)                                    |
 | `cache NAME env=VAR scope=checkout\|user\|run`    | where a tool-native cache lives: per checkout, per user, or per run                                                                                              |
-| `provide host`                                    | found on PATH                                                                                                                                                    |
+| `provide host ["EXE"…]`                           | found on PATH; with names, every one of them must be on PATH and the ones after the first must answer `--version` (a shim for a missing component does not), else the next `provide` is tried |
 | `provide env "VAR"`                               | a path the named environment variable holds                                                                                                                      |
 | `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }` | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over |
 

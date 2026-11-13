@@ -4,9 +4,9 @@ repo tern {
     tool by-env {
         provide env
     }
-    // host takes nothing
-    tool by-host {
-        provide host "HOST_BIN"
+    // env names one variable
+    tool by-two-envs {
+        provide env "HOST_BIN" "OTHER_BIN"
     }
     // a recipe names an executable and has a step
     tool empty-recipe {

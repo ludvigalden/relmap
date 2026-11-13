@@ -369,7 +369,7 @@ object_type! {
     exhaustive;
     pub struct Provider {
         "method" => method: ProvideMethod,
-        "var" => var: ::core::option::Option<EnvName>,
+        "values" => values: ::std::vec::Vec<String>,
         "relocatable" => relocatable: bool,
         "steps" => steps: ::std::vec::Vec<RecipeStep>,
         "bins" => bins: ::std::collections::BTreeMap<BinName, BinPath>,

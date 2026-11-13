@@ -79,7 +79,8 @@ POSIX shell), `dockerfile` (`Dockerfile`, `Dockerfile.*`,
 The tool `rust.cargo` is pinned by `rust-toolchain.toml`
 (`toolchain.channel`) or a `rust-toolchain` file; a toolchain the host
 lacks is installed into the store with the host's rustup (`rust.rustup`),
-and no probe installs one by itself. Where the host has no rustup,
+and no probe installs one by itself. A host toolchain counts only
+where its rustfmt and cargo-clippy run. Where the host has no rustup,
 `rust.rustup` is installed from its release (`rustup-init`, run by the
 name rustup). Stable releases are listed from the Rust tags, so a
 range or `latest` resolves to a release; a channel (`stable` is the
@@ -120,7 +121,7 @@ withheld even when the reason is no error.
 | `go.gofumpt-format` | format    | as gofmt, one task per module                                                    | off     | -      | gofumpt 0.9.1; subsumes `go.gofmt`; fix form                                          |
 | `go.build`          | typecheck | directories of `go-source`, `go-test`, `go-generated` files, one task per module | on      | -      | `go list -e -export -test`; dependents reported                                       |
 | `go.vet`            | lint      | as build                                                                         | on      | -      |                                                                                       |
-| `go.golangci`       | lint      | as build, at most 64 directories a task                                          | on      | -      | golangci-lint 2.5.0; skipped where built with an older Go than the module's; fix form |
+| `go.golangci`       | lint      | as build, at most 64 directories a task                                          | on      | -      | golangci-lint 2.15.0; skipped where built with an older Go than the module's; fix form |
 | `go.mod-tidy`       | lint      | `go-module-manifest`, `go-lock` files, one task per module                       | on      | -      | `go mod tidy -diff`; fix form                                                         |
 | `go.test`           | test      | directories of `go-test` files, one task per module                              | on      | -      | `go test -json -vet=off`                                                              |
 | `go.staticcheck-lint` | lint    | as build                                                                         | off     | -      | staticcheck 2026.2.2; `staticcheck.conf` read by the tool                             |

@@ -1,0 +1,7 @@
+// provide env names a variable, which this value is not.
+repo demo {
+    tool he {
+        version "he" "--version" match=#"(?<version>\S+)"#
+        provide env "not-a-name"
+    }
+}

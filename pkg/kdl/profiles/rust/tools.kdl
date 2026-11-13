@@ -53,7 +53,10 @@ profile rust layer=ecosystem {
         // One build directory per checkout, outside the tree: one shared
         // between checkouts replays warnings of the other's sources.
         cache target env=CARGO_TARGET_DIR scope=checkout
-        provide host
+        // A host toolchain without the rustfmt or clippy component is not
+        // this tool: its rustup shims answer with an error, and the
+        // recipe installs a toolchain that has them.
+        provide host "cargo" "rustfmt" "cargo-clippy"
         provide recipe {
             requires rust.rustup
             run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" "--component" "clippy" "--component" "rustfmt" "--no-self-update" {

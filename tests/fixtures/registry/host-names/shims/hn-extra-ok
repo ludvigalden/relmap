@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "hn-extra 1.0.0"

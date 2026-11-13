@@ -448,9 +448,11 @@ fn install(args: ToolsInstallArgs) -> Exit {
 }
 
 fn doctor(args: ToolsArgs) -> Exit {
+    // Whether a tool can be had is no question of the lock: doctor never
+    // writes it, so it does not hold the host to what it records either.
     let options = Options {
         no_install: true,
-        frozen: true,
+        frozen: false,
         json: args.json,
         ..Options::default()
     };

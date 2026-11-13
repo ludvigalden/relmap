@@ -1,0 +1,20 @@
+// A tool the host provides only with a second executable that runs: a
+// shim standing for a missing component answers with an error, and the
+// recipe provides the tool instead.
+repo demo {
+    tool hn {
+        version "hn" "--version" match=#"hn (?<version>\S+)"#
+        pin "1.0.0"
+        provide host "hn" "hn-extra"
+        provide recipe {
+            fetch "file://{repo}/dist/hn" as="bin/hn"
+            bin hn "bin/hn"
+        }
+    }
+    action hn-run kind=run tool=demo.hn {
+        on repo
+        run "hn" {
+            ok 0
+        }
+    }
+}
