@@ -1,0 +1,28 @@
+// An exit code an action lists neither as ok nor as findings, beside an
+// action whose arguments wait for the tool: its path, a fact its
+// version probe captured, and a group that turns on its version.
+repo demo {
+    action odd kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        config "tool.cfg"
+        check "stub" "replay" "replay/odd" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action late kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        args newer "--new" when="version >=1.2"
+        args older "--old" unless="version >=1.2"
+        check "{tool.stub}" "replay" "replay/late" "{fact.version}" "{newer}" "{older}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

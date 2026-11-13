@@ -1,0 +1,8 @@
+// A generator whose outputs are committed.
+repo demo {
+    action gen kind=generate tool=demo.stub {
+        on repo
+        outputs "out/**"
+        run "stub" "gen" "out" "in/a.dat" "in/b.dat"
+    }
+}

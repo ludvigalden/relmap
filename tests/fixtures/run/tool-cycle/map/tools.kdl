@@ -1,0 +1,21 @@
+// Two tools that need each other.
+repo demo {
+    tool one {
+        needs demo.two
+        provide host
+    }
+    tool two {
+        needs demo.one
+        provide host
+    }
+    action lint kind=lint tool=demo.one {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

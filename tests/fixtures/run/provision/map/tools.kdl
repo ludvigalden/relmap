@@ -1,0 +1,28 @@
+// A tool a recipe builds, and two actions that use it: one runs it,
+// one writes down the PATH it is given.
+repo demo {
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        pin "3.1"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "rt" "3.1.4"
+            bin rt "bin/rt"
+        }
+    }
+    action lint kind=lint tool=demo.rt {
+        on files {
+            classes text
+        }
+        check "rt" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action path kind=lint tool=demo.rt {
+        on repo
+        label path
+        env OUT "{repo}/../../../../path.log"
+        check "sh" "-c" "echo \"$PATH\" > \"$OUT\"; echo {tool.rt} >> \"$OUT\""
+    }
+}

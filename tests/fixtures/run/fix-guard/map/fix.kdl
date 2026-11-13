@@ -1,0 +1,27 @@
+// A lint fix that breaks what it touches, behind a type checker.
+repo demo {
+    gate typecheck {
+        blocks format lint
+    }
+    action tc kind=typecheck tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "compile-files" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action lintfix kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+        fix "stub" "break" "{files}"
+    }
+}

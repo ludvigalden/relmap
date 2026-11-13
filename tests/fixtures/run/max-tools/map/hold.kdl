@@ -1,0 +1,23 @@
+// Five actions with no order between them.
+repo demo {
+    action h1 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h1 0.3"
+    }
+    action h2 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h2 0.3"
+    }
+    action h3 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h3 0.3"
+    }
+    action h4 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h4 0.3"
+    }
+    action h5 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h5 0.3"
+    }
+}

@@ -107,17 +107,28 @@
 #                      store entries lose what differs from run to run.
 #                      `relmap-fixtures --bless` writes FILE instead
 #   file-holds FILE TEXT
-#                      FILE of the composed tree holds TEXT after the run
+#                      FILE of the composed tree holds TEXT after the
+#                      run; \n in TEXT is a line break
 #   file-lacks FILE TEXT
 #                      FILE of the composed tree does not hold TEXT
 #   no-file PATH       nothing exists at PATH of the composed tree after
 #                      the run
+#   overlap FILE N     the most `start` lines of FILE not yet followed by
+#                      an `end` line, at any point, is N: how many of the
+#                      commands that logged there ran at once
+#   no-files-below PATH
+#                      no file lies at or below PATH after the run
 #
-# In `run`, `step`, `try` and `env`, %tree% stands for the composed tree
-# and %case% for the case's own directory, which holds the tree, the
-# case's home and its temporary files. Every relmap case finds the stub
-# tool on its PATH as `stub` and relmap as `relmap` when the harness is
-# given --stub.
+# The file `written`, `file-holds`, `file-lacks`, `no-file` and
+# `no-files-below` look at lies in the composed tree, or, written
+# %case%/PATH, in the case's own directory.
+#
+# In `run`, `step`, `try`, `env` and the texts of `stdout`, `stderr`,
+# their `-lacks` forms, `file-holds` and `file-lacks`, %tree% stands for
+# the composed tree and %case% for the case's own directory, which holds
+# the tree, the case's home and its temporary files. Every relmap case
+# finds the stub tool on its PATH as `stub` and relmap as `relmap` when
+# the harness is given --stub.
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and
@@ -5015,3 +5026,1646 @@ case areas-target-outside-the-repository
     run list targets ../elsewhere
     exit 2
     stderr relmap: ../elsewhere is not a path inside the repository
+
+# ---- run: engine rules ----
+
+# E1. An exit code listed neither as ok nor as findings is a tool error:
+# the run is withheld, the other action still runs, and the records carry
+# the exit, the resolved binary, its probed version and the configuration
+# the task resolved. The second action's arguments are filled once the
+# tool is known: its path, a probed fact, and the group its version
+# selects.
+case run-e1-unexpected-exit
+    kind relmap
+    fixture run/base
+    layer run/e1
+    run check --json
+    exit 3
+    errors RELMAP-EXE001
+    stderr demo.odd@.   check error
+    stderr unexpected-exit
+    stderr demo.late@.  check clean
+    stderr 2 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); withheld (unexpected-exit); exit 3
+    records scenarios/records/e1.jsonl
+
+# E2. A findings exit with nothing parsed is a tool error, unless the
+# parser is the exit format: then the failure itself is the finding and
+# the output's tail its detail.
+case run-e2-nonzero-no-findings
+    kind relmap
+    fixture run/base
+    layer run/e2
+    run check --json
+    exit 3
+    errors RELMAP-EXE002
+    stderr demo.silent@.   check error
+    stderr nonzero-no-findings: the exit says findings and the parsers read none
+    stderr demo.failing@.  check findings
+    stdout "rule":"broke","severity":"error","message":"The tool failed","detail":"it broke"
+    stdout "state":"withheld","cause":"nonzero-no-findings","exit":3
+
+# E3. Output the declared parser cannot read is a tool error.
+case run-e3-unparseable-output
+    kind relmap
+    fixture run/base
+    layer run/e3
+    run check
+    exit 3
+    errors RELMAP-EXE003
+    stderr demo.garbled@.  check error
+    stderr unparseable-output: the output is not JSON
+    stderr withheld (unparseable-output); exit 3
+
+# E4. A test action that executed zero tests is a tool error.
+case run-e4-zero-tests
+    kind relmap
+    fixture run/base
+    layer run/e4
+    run test
+    exit 3
+    errors RELMAP-EXE004
+    stderr demo.suite@.  run   error
+    stderr vacuous
+    stderr withheld (vacuous); exit 3
+
+# E4. A verb whose every action was skipped ran nothing: never green on
+# nothing.
+case run-e4-every-action-skipped
+    kind relmap
+    fixture run/base
+    layer run/e4
+    run check --json
+    exit 3
+    errors
+    stderr demo.none
+    stderr no-targets
+    stderr 0 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); vacuous (no-targets); exit 3
+    stdout "state":"vacuous","cause":"no-targets","exit":3,"skipped":[{"id":"demo.none","action":"demo.none","reason":"no-targets"
+
+# E4. A request path that exists and that no action selects is reported
+# and, typed by hand, withholds the verdict.
+case run-e4-path-nothing-selects
+    kind relmap
+    fixture run/base
+    layer run/e4
+    step stub cp variants/enabled.kdl map/enabled.kdl
+    run check src/a.txt docs/b.dat
+    exit 3
+    errors RELMAP-EXE022
+    stderr demo.lint@.  check clean
+    stderr error[RELMAP-EXE022]: no action selects docs/b.dat
+    stderr withheld (no-targets); exit 3
+
+# E5. A tool that is not installed and cannot be provisioned is a
+# prominent skip: listed, exit 3. So are a pin the host's version does
+# not meet and an unmet requirement; the action whose tool is fine still
+# runs and its finding is still listed.
+case run-e5-tool-missing
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run check --json
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL001 RELMAP-TOOL002 RELMAP-TOOL003
+    stderr demo.with-ghost@.   check skipped
+    stderr tool-missing: demo.ghost: host: no-such-tool-anywhere is not on PATH
+    stderr demo.with-pinned@.  check skipped
+    stderr tool-pin-mismatch: demo.pinned
+    stderr demo.with-old@.     check skipped
+    stderr needs stub 2 or newer
+    stderr tool-missing: no-such-program is not on the task's PATH
+    stderr demo.fine@.         check findings
+    stderr 5 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); withheld (tool-missing); exit 3
+    records scenarios/records/e5.jsonl
+
+# E6. Every action in effect that produced no task is listed with its
+# reason: disabled, opt-in, no-targets, config-missing, and a reason an
+# outcome rule declares. An action declared default=off that nobody
+# enabled is not in effect and not listed. None of these withholds the
+# verdict.
+case run-e6-skip-ledger
+    kind relmap
+    fixture run/base
+    layer run/e6
+    run check --json
+    exit 0
+    errors
+    stderr demo.off
+    stderr disabled: disabled by the repository
+    stderr opt-in: runs with --with heavy
+    stderr demo.none
+    stderr no-targets
+    stderr config-missing: no needed.toml at or above .
+    stderr demo.declared@.  check skipped
+    stderr no-files-matched
+    stderr demo.ran@.       check clean
+    stderr-lacks demo.opt
+    records scenarios/records/e6.jsonl
+
+# `--with LABEL` runs the actions that carry the label.
+case run-e6-with-label
+    kind relmap
+    fixture run/base
+    layer run/e6
+    run check --with heavy
+    exit 0
+    stderr demo.heavy@.     check clean
+    stderr-lacks opt-in
+
+# An action named with `--only` runs whatever labels it carries.
+case run-e6-only-names-a-labelled-action
+    kind relmap
+    fixture run/base
+    layer run/e6
+    run check --only demo.heavy
+    exit 0
+    stderr demo.heavy@.  check clean
+    stderr 1 task(s)
+
+# An action declared default=off and named with `--only` is listed as
+# not in effect; nothing ran.
+case run-e6-only-names-an-action-not-in-effect
+    kind relmap
+    fixture run/base
+    layer run/e6
+    run check --only demo.opt
+    exit 3
+    stderr disabled: declared default=off and not enabled
+    stderr vacuous (disabled); exit 3
+
+# ---- end run: engine rules ----
+
+# ---- run: engine rules, continued ----
+
+# E7. Findings are de-duplicated on path, range, rule and message across
+# tasks, and every count comes from that one list: two linters report
+# one error, and it is counted once.
+case run-e7-dedup
+    kind relmap
+    fixture run/base
+    layer run/e7
+    run check --json
+    exit 1
+    errors
+    stderr 2 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+    records scenarios/records/e7.jsonl
+
+# Any finding fails a run unless `--fail-on` raises the threshold: a
+# warning below it is listed and the run is clean.
+case run-fail-on-flag
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    run check --fail-on error
+    exit 0
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+
+# Without a threshold the warning fails the run.
+case run-fail-on-default
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    run check
+    exit 1
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+
+# A map sets its own threshold with `fail-on`.
+case run-fail-on-map
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/fail-on.kdl map/fail-on.kdl
+    run check
+    exit 0
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+
+# The flag stands over the map's `fail-on`.
+case run-fail-on-flag-over-map
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/fail-on.kdl map/fail-on.kdl
+    run check --fail-on warn
+    exit 1
+
+# E7a. The request filter applies to findings, never to task status. A
+# task widened to its group whose tool failed is unverified, not clean.
+case run-e7a-widened-tool-failed
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/failed/exit replay/lint/exit
+    run check a/one.txt --json
+    exit 3
+    errors RELMAP-EXE001
+    stderr demo.lintu@.  check unverified
+    stdout "status":"unverified","cause":"unexpected-exit"
+    stdout "widened":true
+    stdout "state":"withheld","cause":"unexpected-exit","exit":3
+
+# E7a. A widened task whose every finding lies outside the request while
+# its exit says failure is unverified: the findings are not the
+# request's, and the exit cannot be called clean.
+case run-e7a-widened-all-outside
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/outside/exit replay/lint/exit
+    step stub cp replay/outside/stdout replay/lint/stdout
+    run check a/one.txt
+    exit 3
+    errors RELMAP-EXE010
+    stderr demo.lintu@.  check unverified
+    stderr outside-request
+    stderr 1 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); withheld (outside-request); exit 3
+
+# E7a. A finding inside the request is kept and the one outside is
+# filtered; the run is complete.
+case run-e7a-widened-filtered
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/both/exit replay/lint/exit
+    step stub cp replay/both/stdout replay/lint/stdout
+    run check a/one.txt
+    exit 1
+    errors
+    stderr demo.lintu@.  check findings
+    stderr widened, filtered to the request
+    stderr a/one.txt
+    stderr-lacks elsewhere
+    stderr 1 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 1
+
+# E8. Finding paths are made relative to the repository; a finding
+# outside it keeps its message and loses its path.
+case run-e8-paths
+    kind relmap
+    fixture run/base
+    layer run/e8
+    step stub subst replay/lint/stdout @ROOT@ %tree%
+    run check --json
+    exit 1
+    stdout "message":"absolute","detail":null,"path":"sub/a.txt","line":1
+    stdout "message":"outside","detail":null,"path":null,"line":2
+    stderr (no file)
+
+# E9a. A test parser that declares the tool's own total cross-checks it:
+# fewer verdicts read than the tool says it ran is a tool error.
+case run-e9a-test-count-mismatch
+    kind relmap
+    fixture run/base
+    layer run/e9a
+    step stub cp replay/short/stdout replay/suite/stdout
+    step stub cp replay/short/exit replay/suite/exit
+    run test
+    exit 3
+    errors RELMAP-EXE005
+    stderr demo.suite@.  run   error
+    stderr test-count-mismatch: the parser read 2 verdict(s), the tool reports 5
+
+# E9a. Where the totals agree the verdicts stand: one passed, one failed,
+# and the failed test is a finding.
+case run-e9a-test-count-agrees
+    kind relmap
+    fixture run/base
+    layer run/e9a
+    step stub cp replay/agree/stdout replay/suite/stdout
+    step stub cp replay/agree/exit replay/suite/exit
+    run test --json
+    exit 1
+    errors
+    stderr tests 1 passed, 1 failed, 0 skipped; complete; exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: second"
+    stdout "tests":{"passed":1,"failed":1,"skipped":0},"tasks":1,"state":"complete"
+
+# E9b. A parser may mark a record class incomplete: its findings are
+# kept, with those of the form's other parser, and the task is a tool
+# error.
+case run-e9b-incomplete
+    kind relmap
+    fixture run/base
+    layer run/e9b
+    run check
+    exit 3
+    errors RELMAP-EXE006
+    stderr demo.lint@.  check error
+    stderr incomplete
+    stderr warn     diag  seen
+    stderr error    load  no such package
+    stderr 1 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); withheld (incomplete); exit 3
+
+# E10. A tool failure never blocks other actions and never counts as a
+# finding: the gating task failed as a tool, what it gates still ran over
+# every member, and the verdict is withheld.
+case run-e10-tool-failure-blocks-nothing
+    kind relmap
+    fixture run/base
+    layer run/e10
+    run check --json
+    exit 3
+    errors RELMAP-EXE001
+    stderr demo.tc@.    check error
+    stderr demo.lint@.  check findings       3     1
+    stderr 2 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); withheld (unexpected-exit); exit 3
+    stdout "id":"demo.lint@.","action":"demo.lint","form":"check","status":"findings","cause":null,"detail":null,"exit":1,"members":["a","b","c"],"widened":false,"blocked":[]
+
+# E11. Every task has a time limit. A kill is recorded with the limit
+# and where it came from, what was parsed before the kill is kept, the
+# run is partial, and the other task is unaffected.
+case run-e11-timeout
+    kind relmap
+    fixture run/base
+    layer run/e11
+    run check --json
+    exit 3
+    errors RELMAP-EXE007
+    stderr demo.slow@.    check error
+    stderr timeout: killed after 1s (limit from the action's declaration)
+    stderr demo.quick@.   check clean
+    stderr seen before the kill
+    stderr 2 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); partial (timeout); exit 3
+    stdout "state":"partial","cause":"timeout","exit":3
+
+# E11. A tool that ignores the request to end is killed once the grace
+# has passed.
+case run-e11-timeout-ignored-request
+    kind relmap
+    fixture run/base
+    layer run/e11
+    run run demo.stubborn
+    exit 3
+    errors RELMAP-EXE007
+    stderr demo.stubborn@.  check error
+    stderr timeout: killed after 1s (limit from the action's declaration)
+    stderr partial (timeout); exit 3
+
+# E12. stdout carries records, the summary last; stderr carries the
+# human view and no record.
+case run-e12-records-on-stdout
+    kind relmap
+    fixture run/base
+    layer run/e12
+    run check --json
+    exit 1
+    stderr demo.lint@.  check findings
+    stderr-lacks "type"
+    records scenarios/records/e12.jsonl
+
+# E12. Without `--json` stdout is empty.
+case run-e12-no-json-no-stdout
+    kind relmap
+    fixture run/base
+    layer run/e12
+    run check
+    exit 1
+    stdout-lacks type
+    stdout-lacks demo.lint
+    stderr demo.lint@.  check findings
+
+# E12. A refusal still writes a record: one summary, with the usage
+# exit.
+case run-e12-refusal-writes-a-record
+    kind relmap
+    fixture run/base
+    layer run/e12
+    run check --json --only demo.nothing
+    exit 2
+    errors RELMAP-REQ004
+    stderr no action is named demo.nothing
+    records scenarios/records/e12-refusal.jsonl
+
+# ---- end run: engine rules, continued ----
+
+# ---- run: gates and prerequisites ----
+
+# Gates. A member with an error of the gating kind is withheld from the
+# blocked kinds of its library, at the blocked action's own granularity:
+# the crate that does not compile and the crate built from it are taken
+# out of the linter's invocation, their files out of the formatter's, and
+# the unrelated crate proceeds. The records say what was withheld and by
+# what, and the arguments are expanded again over what is left.
+case run-gate-per-member
+    kind relmap
+    fixture run/base
+    layer run/gate
+    run check --json
+    exit 1
+    errors
+    stderr demo.tc@.    check findings
+    stderr demo.lint@.  check clean          1
+    stderr 2 member(s) withheld, typecheck of a
+    stderr demo.fmt@.   check clean          1
+    records scenarios/records/gate.jsonl
+
+# Gates. A task all of whose members are withheld is skipped with the
+# reason; the gate's own findings fail the run.
+case run-gate-everything-blocked
+    kind relmap
+    fixture run/base
+    layer run/gate
+    run check a
+    exit 1
+    stderr demo.lint@.  check skipped
+    stderr blocked-by
+    stderr demo.fmt@.   check skipped
+
+# Gates. A gate is a prerequisite: named alone with `--only`, a blocked
+# action still brings its gating action into the plan.
+case run-gate-planned-under-only
+    kind relmap
+    fixture run/base
+    layer run/gate
+    run check --only demo.lint c
+    exit 0
+    stderr demo.tc@.    check clean
+    stderr demo.lint@.  check clean
+
+# Plan. The tasks a verb would run and why: the gating task first, the
+# tasks it orders after it, each with its members and its command line;
+# no action runs.
+case run-gate-plan
+    kind relmap
+    fixture run/base
+    layer run/gate
+    run plan check --json
+    exit 0
+    records scenarios/records/gate-plan.jsonl
+
+# Plan. The same plan as text, on stdout.
+case run-gate-plan-text
+    kind relmap
+    fixture run/base
+    layer run/gate
+    run plan check
+    exit 0
+    stdout demo.tc@.    check requested        0     3  stub compile a b c
+    stdout demo.fmt@.   check requested        1     3  stub fmt-check a/f.txt b/f.txt c/f.txt  [after demo.tc@.]
+    stdout demo.lint@.  check requested        1     3  stub replay replay/clean a b c  [after demo.tc@.]
+    stdout plan: tasks=3 skipped=0
+
+# Gates. `level=` lowers what blocks: with level=warn a warning of the
+# gating kind withholds its member.
+case run-gate-level
+    kind relmap
+    fixture run/base
+    layer run/gate-level
+    run check --json
+    exit 1
+    stderr 1 member(s) withheld, typecheck of c
+    stdout "id":"demo.lint@.","action":"demo.lint","form":"check","status":"clean","cause":null,"detail":null,"exit":0,"members":["a","b"],"widened":false,"blocked":[{"member":"c","by":"typecheck of c"}]
+
+# Gates. An action that subsumes the gating action replaces it where
+# both would run, and gates in its place.
+case run-gate-subsumes
+    kind relmap
+    fixture run/base
+    layer run/gate-subsumes
+    run check --json
+    exit 1
+    stderr demo.tc@.
+    stderr subsumed
+    stderr demo.deep@.  check findings
+    stderr 2 member(s) withheld, typecheck of a
+    stdout "id":"demo.fmt@.","action":"demo.fmt","form":"check","status":"clean","cause":null,"detail":null,"exit":0,"members":["c/f.txt"]
+
+# Gates. Under a speculative gate the blocked kind starts at once. When
+# the gate fails for a member the run under way is cancelled and its
+# result discarded, and the task runs again over what is left: the log
+# shows two starts and one end.
+case run-gate-speculative-fails
+    kind relmap
+    fixture run/base
+    layer run/gate-spec-broken
+    run check --json
+    exit 1
+    written hold.log scenarios/oracles/spec-broken.log
+    stdout "id":"demo.lint@.","action":"demo.lint","form":"check","status":"clean","cause":null,"detail":null,"exit":0,"members":["c"],"widened":false,"blocked":[{"member":"a","by":"typecheck of a"},{"member":"b","by":"typecheck of a"}]
+
+# Gates. Where the gate passes, the speculative result stands: one
+# start, one end, every member.
+case run-gate-speculative-passes
+    kind relmap
+    fixture run/base
+    layer run/gate-spec-fine
+    run check --json
+    exit 0
+    written hold.log scenarios/oracles/spec-fine.log
+    stdout "id":"demo.lint@.","action":"demo.lint","form":"check","status":"clean","cause":null,"detail":null,"exit":0,"members":["a","b","c"]
+
+# Prerequisites. `needs` plans the build before the suite; `capture`
+# takes a named value out of the build's output and the suite's command
+# line starts with it. `{scratch}` is a directory of the task's own,
+# outside the repository, and nothing of it is left once the run ends.
+case run-needs-capture
+    kind relmap
+    fixture run/base
+    layer run/needs
+    run test --json
+    exit 0
+    errors
+    stderr demo.build@.  run   clean
+    stderr demo.suite@.  run   clean          1     0       2/2
+    file-holds scratch.log %case%/tmp/relmap-scratch-
+    file-lacks scratch.log %tree%
+    no-files-below %case%/tmp
+    records scenarios/records/needs.jsonl
+
+# `--keep-scratch` keeps the run's scratch directory and says where.
+case run-needs-keep-scratch
+    kind relmap
+    fixture run/base
+    layer run/needs
+    run test --keep-scratch
+    exit 0
+    stderr note: scratch kept at %case%/tmp/relmap-scratch-
+
+# Attachment. The suite speaks for the second crate and for what that
+# crate is built from: a request for the first crate, which the second
+# depends on, brings the suite into scope.
+case run-attach-built-from
+    kind relmap
+    fixture run/base
+    layer run/needs
+    run test a
+    exit 0
+    stderr demo.suite@.  run   clean
+
+# Attachment. A request for a crate the suite does not speak for runs
+# nothing, and says so.
+case run-attach-unrelated
+    kind relmap
+    fixture run/base
+    layer run/needs
+    run test c
+    exit 3
+    errors RELMAP-EXE022
+    stderr no-targets: nothing it is attached to or reads is in the request
+    stderr vacuous (no-targets); exit 3
+
+# Prerequisites. The gate withholds the suite, whose attached unit is
+# built from one that does not compile; its prerequisite is then not run
+# and not reported.
+case run-needs-gate-blocks-suite
+    kind relmap
+    fixture run/base
+    layer run/needs-blocked
+    run test --json
+    exit 1
+    stderr demo.suite@.  run   skipped
+    stderr blocked-by
+    stdout-lacks "id":"demo.build@."
+
+# Prerequisites. A task whose prerequisite failed is a prominent skip;
+# the run is withheld by the prerequisite's own failure.
+case run-needs-failed
+    kind relmap
+    fixture run/base
+    layer run/needs-failed
+    run test
+    exit 3
+    errors RELMAP-EXE001 RELMAP-EXE020
+    stderr demo.build@.  run   error
+    stderr demo.suite@.  run   skipped
+    stderr prerequisite-failed
+    stderr withheld (unexpected-exit); exit 3
+
+# Install. Every verb but `install` runs only the probe of what its
+# actions need. An unsatisfied probe is the skip needs-install, naming the
+# action to run, for the probe and for what needs it; `check` never
+# installs.
+case run-install-probe-unsatisfied
+    kind relmap
+    fixture run/base
+    layer run/install
+    run check --json
+    exit 3
+    errors RELMAP-EXE021 RELMAP-EXE021
+    stderr demo.deps@.  probe skipped
+    stderr demo.lint@.  check skipped
+    stderr needs-install: demo.deps@. is not satisfied; run install
+    stderr vacuous (needs-install); exit 3
+    no-file installed.marker
+    records scenarios/records/install-probe.jsonl
+
+# Install. `relmap install` runs the install action where its probe says
+# it is needed, and probes again.
+case run-install
+    kind relmap
+    fixture run/base
+    layer run/install
+    run install
+    exit 0
+    stderr demo.deps@.  run   changed
+    stderr installed; the probe confirms
+    file-holds installed.marker done
+
+# Install. A second install only probes.
+case run-install-already-satisfied
+    kind relmap
+    fixture run/base
+    layer run/install
+    step relmap install
+    run install
+    exit 0
+    stderr already satisfied
+
+# Install. Once installed, the probe is satisfied and what needs it runs.
+case run-install-then-check
+    kind relmap
+    fixture run/base
+    layer run/install
+    step relmap install
+    run check
+    exit 0
+    stderr demo.deps@.  probe clean
+    stderr demo.lint@.  check clean
+
+# ---- end run: gates and prerequisites ----
+
+# ---- run: fix and generate ----
+
+# E9. Fix forms run one at a time over a shared file, lint fixes before
+# formatters, whatever `--max-tools` allows; each records the files it
+# changed by content; the check forms run again afterwards and that
+# re-check is the verdict.
+case run-fix-order
+    kind relmap
+    fixture run/base
+    layer run/fix-order
+    run fix --max-tools 4 --json
+    exit 0
+    errors
+    env FIXLOG %case%/fix.log
+    written %case%/fix.log scenarios/oracles/fix-order.log
+    file-holds src/a.txt GOOD a
+    file-holds src/b.txt GOOD b
+    stderr demo.lintfix@.  fix   clean
+    stderr demo.fmt@.      fix   changed        2     0               0.0  changed 2 file(s)
+    stderr demo.fmt@.      check clean
+    stderr 4 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 0
+    records scenarios/records/fix-order.jsonl
+
+# E9. `fix-order` declares the order a namespace's fixers write in.
+case run-fix-order-declared
+    kind relmap
+    fixture run/base
+    layer run/fix-order
+    step stub cp variants/order.kdl map/order.kdl
+    run fix --max-tools 4
+    exit 0
+    env FIXLOG %case%/fix.log
+    written %case%/fix.log scenarios/oracles/fix-order-declared.log
+
+# `check` runs only read forms: the files stay as they were.
+case run-check-writes-nothing
+    kind relmap
+    fixture run/base
+    layer run/fix-order
+    run check
+    exit 1
+    file-holds src/a.txt BAD a
+    env FIXLOG %case%/fix.log
+    no-file %case%/fix.log
+    stderr File is not formatted [fixable]
+
+# E9. A fixer wider than the request runs, and every file outside the
+# request that it changed is put back and reported. The re-check cannot
+# vouch for the request: the unit still fails, outside it.
+case run-fix-restore
+    kind relmap
+    fixture run/base
+    layer run/fix-restore
+    run fix u/in.txt --json
+    exit 3
+    errors RELMAP-EXE010
+    file-holds u/in.txt GOOD in
+    file-holds u/out.txt BAD out
+    stderr restored 1 file(s) outside the request: u/out.txt
+    stdout "form":"fix","status":"changed","cause":null,"detail":"restored 1 file(s) outside the request: u/out.txt","exit":0,"members":["u"],"widened":true,"blocked":[],"findings":0,"tests":{"passed":0,"failed":0,"skipped":0},"changed":["u/in.txt"]
+    stdout "state":"withheld","cause":"outside-request","exit":3
+
+# E9. `--widen` keeps what the fixer wrote outside the request.
+case run-fix-widen
+    kind relmap
+    fixture run/base
+    layer run/fix-restore
+    run fix --widen u/in.txt --json
+    exit 0
+    file-holds u/in.txt GOOD in
+    file-holds u/out.txt GOOD out
+    stdout "changed":["u/in.txt","u/out.txt"]
+
+# E9. A write outside what the fixer was given is an error: the file
+# that was not its member is put back, the file it created beside its
+# members is removed, and the run is withheld.
+case run-fix-escape
+    kind relmap
+    fixture run/base
+    layer run/fix-escape
+    run fix
+    exit 3
+    errors RELMAP-EXE011
+    stderr demo.fmt@.  fix   error
+    stderr fix-escape
+    stderr src/a.txt.orig
+    stderr src/notes.md
+    file-holds src/notes.md notes
+    no-file src/a.txt.orig
+    stderr withheld (fix-escape); exit 3
+
+# E9. A generated output is never a fixer's to write: files under a
+# generator's outputs carry the tag generated, the formatter does not
+# select them, and a fix form that writes one anyway is an error and the
+# file is put back.
+case run-fix-generated-output
+    kind relmap
+    fixture run/base
+    layer run/fix-generated
+    run fix --only demo.fmt
+    exit 3
+    errors RELMAP-EXE011
+    stderr wrote generated output(s): gen/out.txt
+    file-holds gen/out.txt generated
+
+# E9. Members that do not compile are not handed to a fixer. After a
+# fixer, its gate runs again over what it changed: a member that had
+# passed and now fails is put back, and the fix is an error.
+case run-fix-guard-reverts
+    kind relmap
+    fixture run/base
+    layer run/fix-guard
+    run fix --json
+    exit 3
+    errors RELMAP-EXE014
+    stderr fix-reverted
+    stderr typecheck of src/a.txt fails after the fix: src/a.txt
+    file-holds src/a.txt BAD a
+    file-holds src/c.txt BROKEN c BAD
+    stdout "form":"fix","status":"error","cause":"fix-reverted"
+    stdout "members":["src/a.txt","src/b.txt"],"widened":false,"blocked":[{"member":"src/c.txt","by":"typecheck of src/c.txt"}]
+
+# E9. A fix that keeps its gate green stands.
+case run-fix-guard-sound
+    kind relmap
+    fixture run/base
+    layer run/fix-guard-sound
+    run fix
+    exit 0
+    file-holds src/a.txt GOOD a
+    stderr 4 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 0
+
+# Generators. With only a run form, `check` compares what the generator
+# writes with what is committed: in a scratch copy of its inputs and
+# outputs, so the tree is never written. Each differing, missing or extra
+# output is a fixable drift finding.
+case run-drift-scratch-copy
+    kind relmap
+    fixture run/base
+    layer run/drift
+    run check --json
+    exit 1
+    errors
+    stderr demo.gen@.  run   findings
+    stderr compared in a scratch copy of 4 file(s)
+    file-holds out/all.txt old
+    no-file out/count.txt
+    file-holds out/old.txt left over
+    records scenarios/records/drift.jsonl
+
+# Generators. `fix` runs the generator in place; the re-check finds no
+# drift.
+case run-generate-fix
+    kind relmap
+    fixture run/base
+    layer run/drift
+    remove out/old.txt
+    run fix
+    exit 0
+    file-holds out/all.txt one
+    file-holds out/count.txt 2
+    stderr demo.gen@.  run   changed        0     0               0.0  changed 2 file(s)
+    stderr demo.gen@.  run   clean
+
+# Generators. A write outside the declared outputs is a tool error; in
+# a scratch copy it never reaches the tree.
+case run-drift-scratch-copy-escape
+    kind relmap
+    fixture run/base
+    layer run/drift-stray
+    run check
+    exit 3
+    errors RELMAP-EXE012
+    stderr demo.gen@.  run   error
+    stderr generate-escape
+    no-file stray.txt
+
+# Generators. A declared check form, the generator's own compare mode,
+# is used instead of the comparison.
+case run-drift-own-check-form
+    kind relmap
+    fixture run/base
+    layer run/drift-own
+    run check --json
+    exit 1
+    stderr demo.gen@.  check findings       0     1
+    stdout "rule":"drift","severity":"error","message":"Not what the generator writes"
+    stdout-lacks compared in
+
+# Generators. A generator that names no inputs is run in place: its
+# outputs are saved, compared and put back, and the tree is as it was.
+case run-drift-in-place
+    kind relmap
+    fixture run/base
+    layer run/drift-place
+    run check --json
+    exit 1
+    stderr compared in place
+    file-holds out/all.txt old
+    no-file out/count.txt
+    file-holds out/old.txt left over
+    stdout "message":"generated output differs from what the generator writes","detail":null,"path":"out/all.txt"
+    stdout "message":"generated output is not committed","detail":null,"path":"out/count.txt"
+    stdout "message":"generated output is no longer generated","detail":null,"path":"out/old.txt"
+
+# Generators. In place too, a write outside the outputs is a tool error,
+# and the file is put back.
+case run-drift-in-place-escape
+    kind relmap
+    fixture run/base
+    layer run/drift-place-stray
+    run check
+    exit 3
+    errors RELMAP-EXE012
+    stderr generate-escape
+    file-holds notes.md notes
+
+# ---- end run: fix and generate ----
+
+# ---- run: concurrency, environment, scratch ----
+
+# Concurrency. At most one task holding an `exclusive` key runs at a
+# time, whatever `--max-tools` allows.
+case run-exclusive
+    kind relmap
+    fixture run/base
+    layer run/exclusive
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 4
+    exit 0
+    overlap %case%/hold.log 1
+    file-holds %case%/hold.log start h1\nend h1
+    file-holds %case%/hold.log start h3\nend h3
+
+# Concurrency. By default two tool processes are alive at once.
+case run-max-tools-default
+    kind relmap
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run check
+    exit 0
+    overlap %case%/hold.log 2
+
+# Concurrency. `--max-tools N` raises the limit.
+case run-max-tools-flag
+    kind relmap
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 5
+    exit 0
+    overlap %case%/hold.log 5
+
+# Concurrency. `slots` is how much of the limit one invocation takes: a
+# task weighing all of it runs alone, the others share it.
+case run-slots
+    kind relmap
+    fixture run/base
+    layer run/slots
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 3
+    exit 0
+    overlap %case%/hold.log 2
+    file-holds %case%/hold.log start h2\nend h2
+
+# Capture. A tool may print without bound on both streams: what does
+# not fit in memory goes through a file, all of it is read, and nothing
+# deadlocks.
+case run-big-output
+    kind relmap
+    fixture run/base
+    layer run/big-output
+    run check
+    exit 0
+    stderr demo.big@.  check clean
+    stderr note: demo.big@.: 31457280 byte(s) of output went through a spill file
+
+# Environment. A task inherits the caller's environment, minus the
+# variables its tool drops and relmap's own, plus the declared ones of
+# the map, the tool and the action, expanded. Colour is off, TMPDIR is a
+# directory of the task's own, and each declared cache points where its
+# scope says: per run under the scratch root, per checkout and per user
+# in the store.
+case run-env-inherit
+    kind relmap
+    fixture run/base
+    layer run/env
+    env SECRET_TOKEN s3cret
+    env RELMAP_BIN /somewhere/relmap
+    env HTTPS_PROXY http://proxy:1
+    env no_proxy localhost
+    env SSL_CERT_FILE /ca.pem
+    env FORCE_COLOR 1
+    env DROPME 1
+    env TERM xterm-256color
+    env USER fixture
+    env LANG C
+    run check
+    exit 0
+    file-holds %case%/env.log SECRET_TOKEN=s3cret
+    file-lacks %case%/env.log RELMAP_BIN
+    file-lacks %case%/env.log DROPME
+    file-holds %case%/env.log DECLARED=%tree%/x
+    file-holds %case%/env.log FROM_MAP=yes
+    file-holds %case%/env.log FROM_TOOL=%tree%/tool
+    file-holds %case%/env.log NO_COLOR=1
+    file-holds %case%/env.log CLICOLOR=0
+    file-holds %case%/env.log TERM=dumb
+    file-lacks %case%/env.log FORCE_COLOR
+    file-holds %case%/env.log TMPDIR=%case%/tmp/relmap-scratch-
+    file-holds %case%/env.log STUB_RUN_CACHE=%case%/tmp/relmap-scratch-
+    file-holds %case%/env.log STUB_CO_CACHE=%case%/home/.cache/relmap/store/v1/cache/demo.stub/checkout/co-
+    file-holds %case%/env.log STUB_USER_CACHE=%case%/home/.cache/relmap/store/v1/cache/demo.stub/user/shared
+    file-holds %case%/env.log PATH=%case%/bin
+    no-files-below %case%/tmp
+
+# Environment. `--env clean` passes only HOME, USER, LANG, the proxy and
+# certificate variables and a constructed PATH; declared variables still
+# apply.
+case run-env-clean
+    kind relmap
+    fixture run/base
+    layer run/env
+    env SECRET_TOKEN s3cret
+    env RELMAP_BIN /somewhere/relmap
+    env HTTPS_PROXY http://proxy:1
+    env no_proxy localhost
+    env SSL_CERT_FILE /ca.pem
+    env FORCE_COLOR 1
+    env DROPME 1
+    env TERM xterm-256color
+    env USER fixture
+    env LANG C
+    run check --env clean
+    exit 0
+    file-lacks %case%/env.log SECRET_TOKEN
+    file-lacks %case%/env.log RELMAP_BIN
+    file-lacks %case%/env.log DROPME
+    file-lacks %case%/env.log GIT_AUTHOR_NAME
+    file-holds %case%/env.log HOME=%case%/home
+    file-holds %case%/env.log USER=fixture
+    file-holds %case%/env.log LANG=C
+    file-holds %case%/env.log HTTPS_PROXY=http://proxy:1
+    file-holds %case%/env.log no_proxy=localhost
+    file-holds %case%/env.log SSL_CERT_FILE=/ca.pem
+    file-holds %case%/env.log DECLARED=%tree%/x
+    file-holds %case%/env.log FROM_MAP=yes
+    file-holds %case%/env.log PATH=%case%/bin
+    file-holds %case%/env.log TERM=dumb
+
+# Scratch. The run's scratch directory is removed when the run ends.
+case run-scratch-removed
+    kind relmap
+    fixture run/base
+    layer run/scratch
+    run check
+    exit 0
+    no-files-below %case%/tmp
+
+# Scratch. What a run that died left behind is swept when the next run
+# starts; a root marked to be kept stays.
+case run-scratch-dead-runs-swept
+    kind relmap
+    fixture run/base
+    layer run/scratch
+    step relmap check
+    step sh dead-runs.sh %case%
+    run check
+    exit 0
+    stderr note: scratch: removed 1 root(s) of dead runs
+    no-file %case%/roots/run-1-1
+    file-holds %case%/roots/run-2-2/owner pid 1
+
+# Scratch. A scratch location inside the repository is refused and the
+# next one is used: a run never writes its scratch into the tree.
+case run-scratch-inside-repository
+    kind relmap
+    fixture run/base
+    layer run/scratch
+    env TMPDIR %tree%/tmp
+    run check
+    exit 0
+    stderr is inside the repository; trying the next location
+    no-files-below tmp
+
+# Parsers. `format=adapter` hands the raw output to a declared program
+# on its standard input; the records the program writes are the
+# findings.
+case run-adapter
+    kind relmap
+    fixture run/base
+    layer run/adapter
+    run check --json
+    exit 1
+    errors
+    stdout "type":"finding","tool":"demo.stub","action":"demo.lint","rule":"adapted","severity":"warn","message":"needs-love","detail":null,"path":"src/a.txt"
+
+# Parsers. An adapter that fails leaves nothing to read: the task is a
+# tool error, not a pass.
+case run-adapter-fails
+    kind relmap
+    fixture run/base
+    layer run/adapter
+    run run demo.mute
+    exit 3
+    errors RELMAP-EXE016
+    stderr note: demo.mute@.: adapter demo.failing ended with exit 5
+    stderr parser-invalid
+
+# ---- end run: concurrency, environment, scratch ----
+
+# ---- run: tools and the store ----
+
+# Tools. A tool with a recipe is provisioned between planning and
+# running: the recipe's steps fill a store entry, the version probe runs
+# against it, and the task's provenance names the entry and the probed
+# version. What was resolved is recorded in map.local/tools.lock.kdl,
+# beside a .gitignore that keeps the directory out of the repository.
+case run-provision-recipe
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run check --json
+    exit 0
+    errors
+    stderr demo.lint@.  check clean
+    file-holds map.local/tools.lock.kdl tool "demo.rt" platform=
+    file-holds map.local/tools.lock.kdl version="3.1.4" pin="3.1" provenance="store:
+    file-holds map.local/.gitignore *
+    records scenarios/records/provision.jsonl
+
+# Tools. A task's PATH is led by the store entry of its tool, and
+# `{tool.NAME}` is the path of the tool's executable.
+case run-provision-path
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run run demo.path
+    exit 0
+    file-holds %case%/path.log %case%/home/.cache/relmap/store/v1/entries/demo.rt/3.1/
+    file-holds %case%/path.log /bin/rt
+
+# `--no-install` runs no recipe: a tool not yet installed is missing.
+case run-provision-no-install
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run check --no-install
+    exit 3
+    errors RELMAP-TOOL001
+    stderr demo.lint@.  check skipped
+    stderr tool-missing
+    no-file map.local/tools.lock.kdl
+
+# `--no-install` uses what is installed.
+case run-provision-no-install-warm
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run check --no-install
+    exit 0
+    stderr demo.lint@.  check clean
+
+# `--offline` fetches nothing and runs no installer that may: a recipe
+# with a run step is refused while its entry is not in the store.
+case run-provision-offline-refused
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run check --offline
+    exit 3
+    errors RELMAP-TOOL004
+    stderr tool-offline-refused
+
+# `--offline` uses the entry the store already holds.
+case run-provision-offline-warm
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run check --offline
+    exit 0
+    stderr demo.lint@.  check clean
+
+# `--frozen` with a lock that records what is resolved.
+case run-provision-frozen-matches
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run check --frozen
+    exit 0
+    stderr demo.lint@.  check clean
+
+# `--frozen` never rewrites the lock: resolving a tool to something the
+# lock does not record is a failure, found before the task runs.
+case run-provision-frozen-mismatch
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run check --frozen
+    exit 3
+    errors RELMAP-TOOL005
+    stderr tool-lock-mismatch: recipe: the frozen lock has no entry for this tool
+    no-file map.local/tools.lock.kdl
+
+# Store. An entry whose executable is no longer what was installed is
+# rebuilt, once, and the run goes on.
+case run-provision-corrupt-entry-rebuilt
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    step sh damage.sh %case% demo.rt
+    run check
+    exit 0
+    stderr demo.lint@.  check clean
+
+# Store. An entry that fails its integrity check again right after the
+# rebuild is fatal for the tool.
+case run-provision-corrupt-twice
+    kind relmap
+    fixture run/base
+    layer run/provision
+    env RELMAP_STORE_FAULT corrupt-after-install:demo.rt
+    run check
+    exit 3
+    errors RELMAP-TOOL007
+    stderr tool-store-corrupt
+
+# `relmap store verify` hashes every installed executable again.
+case run-store-verify-damaged
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    step sh damage.sh %case% demo.rt
+    run store verify
+    exit 1
+    errors RELMAP-TOOL007
+    stdout damaged
+    stdout store: entries=1 damaged=1
+
+# An intact store verifies.
+case run-store-verify-intact
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run store verify
+    exit 0
+    stdout entry demo.rt version 3.1.4 platform
+    stdout intact
+    stdout store: entries=1 damaged=0
+
+# `relmap store path` prints where the store lives.
+case run-store-path
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run store path
+    exit 0
+    stdout %case%/home/.cache/relmap/store/v1
+
+# RELMAP_STORE places the store.
+case run-store-path-overridden
+    kind relmap
+    fixture run/base
+    layer run/provision
+    env RELMAP_STORE %case%/elsewhere
+    run store path
+    exit 0
+    stdout %case%/elsewhere/v1
+
+# `relmap store ls` lists the installed entries.
+case run-store-ls
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run store ls
+    exit 0
+    stdout entry demo.rt version 3.1.4 platform
+    stdout store: entries=1
+
+# `relmap store gc` leaves an entry used within the period alone.
+case run-store-gc-keeps-recent
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run store gc
+    exit 0
+    stdout store: removed=0 busy=0
+
+# `relmap store gc --older-than DAYS` removes what was not used for that long.
+case run-store-gc-removes-old
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run store gc --older-than 0
+    exit 0
+    stdout removed entry demo.rt version 3.1.4
+    stdout store: removed=1 busy=0
+
+# `--dry-run` says what would be removed and removes nothing.
+case run-store-gc-dry-run
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    step relmap store gc --older-than 0 --dry-run
+    run store ls
+    exit 0
+    stdout store: entries=1
+
+# A store that can be placed nowhere is said so.
+case run-store-unavailable
+    kind relmap
+    fixture run/base
+    layer run/provision
+    unset HOME
+    run store path
+    exit 3
+    errors RELMAP-TOOL010
+    stderr no store location: none of RELMAP_STORE, XDG_CACHE_HOME and HOME is set
+
+# `relmap tools list` shows each declared tool with its pin and what the
+# local lock records; before anything is resolved it records nothing.
+case run-tools-list
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools list
+    exit 0
+    stdout tool demo.rt pin 3.1 from declared version - provenance - used yes
+    stdout tool demo.stub pin - from - version - provenance - used no
+
+# After an install the lock's resolution is listed.
+case run-tools-list-resolved
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run tools list --json
+    exit 0
+    stdout {"type":"tool","name":"demo.rt","pin":"3.1","pin_source":"declared","version":"3.1.4","provenance":"store:
+    stdout {"type":"tool","name":"demo.stub","pin":null,"pin_source":null,"version":null,"provenance":null,"used":false}
+
+# `relmap tools install` resolves every tool an action in effect uses,
+# installing what a recipe provides, and writes the lock.
+case run-tools-install
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools install
+    exit 0
+    stdout tool demo.rt ok version 3.1.4 provenance store:
+    stdout installed
+    file-holds map.local/tools.lock.kdl tool "demo.rt"
+
+# A tool named to `tools install` must be declared.
+case run-tools-install-named-unknown
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools install demo.nope
+    exit 2
+    stderr relmap: no tool is named demo.nope
+
+# `relmap tools doctor` says whether each tool in use can be had as
+# things stand, installing nothing.
+case run-tools-doctor-missing
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor
+    exit 3
+    errors RELMAP-TOOL001
+    stdout platform
+    stdout tool demo.rt tool-missing
+
+# Once installed, the doctor finds it.
+case run-tools-doctor-ok
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run tools doctor
+    exit 0
+    stdout tool demo.rt ok version 3.1.4 provenance store:
+
+# The local tool lock lies under map.local/ and is no map document: the
+# map reads as before once it is written.
+case run-tool-lock-not-a-map-document
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step relmap tools install
+    run list tools
+    exit 0
+    errors
+    stdout tool demo.rt provide [recipe] prune [] configured []
+
+# A local tool lock that does not read by its schema refuses the run.
+case run-tool-lock-unreadable
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub write map.local/tools.lock.kdl lock-is-not-this
+    run check
+    exit 3
+    errors RELMAP-TOOL011
+    stderr the local tool lock does not read
+
+# A lock that cannot be written is a warning: the run itself is not
+# affected.
+case run-tool-lock-unwritable
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub write map.local not-a-directory
+    run check
+    exit 0
+    stderr warning[RELMAP-TOOL012]: the local tool lock was not written
+    stderr demo.lint@.  check clean
+
+# Tools. `provide host` uses the tool on PATH only when its probed
+# version meets the pin: a version extends its pin by further
+# components.
+case run-provider-host-pin-met
+    kind relmap
+    fixture run/base
+    layer run/providers
+    run check --json
+    exit 0
+    stdout "id":"demo.with-pinned@."
+    stdout "provenance":{"binary":"host:%case%/bin/stub","version":"1.2.3","config":"tool defaults"}
+    file-holds map.local/tools.lock.kdl tool "demo.pinned" platform=
+    file-holds map.local/tools.lock.kdl version="1.2.3" pin="1.2" provenance="host:
+
+# Tools. `provide env "VAR"` is the executable the variable names; its
+# provenance says so.
+case run-provider-env
+    kind relmap
+    fixture run/base
+    layer run/providers
+    env NAMED_BIN %case%/bin/stub
+    run run demo.with-named --json
+    exit 0
+    stdout "provenance":{"binary":"env:NAMED_BIN","version":"1.2.3"
+
+# Tools. Providers are tried in the order written: with the variable
+# unset the next provider is asked, and what each said is the evidence.
+case run-provider-env-unset
+    kind relmap
+    fixture run/base
+    layer run/providers
+    run run demo.with-named
+    exit 3
+    errors RELMAP-TOOL001
+    stderr env: NAMED_BIN is not set
+
+# Tools. Pin sources are tried in order and the first that yields a
+# value stands: the TOML file holds no such key, so the line of the
+# second file is the pin, by the group `capture` names.
+case run-pin-from-file
+    kind relmap
+    fixture run/base
+    layer run/providers
+    run run demo.with-filed
+    exit 0
+    file-holds map.local/tools.lock.kdl version="1.2.3" pin="1.2.3" provenance="host:
+
+# `tools list` says where each pin is written.
+case run-tools-list-pin-source
+    kind relmap
+    fixture run/base
+    layer run/providers
+    run tools list
+    exit 0
+    stdout tool demo.filed pin 1.2.3 from VERSION version - provenance - used yes
+    stdout tool demo.pinned pin 1.2 from declared
+
+# Recipes. `fetch` downloads one file through a sub-process and verifies
+# it against the digest the map writes; the lock records the digest and
+# that it was pinned. A fetched file no step unpacks is put in the
+# directory under the name `as` gives it.
+case run-fetch-pinned
+    kind relmap
+    fixture run/base
+    layer run/fetch-pinned
+    run check --json
+    exit 0
+    stderr demo.lint@.  check clean
+    stdout "version":"2.0.0"
+    file-holds map.local/tools.lock.kdl fetch "file://%tree%/dist/ft" digest="sha256:2c901b560b8a46149d0335eee2e2bd50b0b8927c711d0aa9506f29e9ac403d6b" origin=pinned bytes=
+
+# Recipes. Offline, nothing is fetched.
+case run-fetch-offline-cold
+    kind relmap
+    fixture run/base
+    layer run/fetch-pinned
+    run check --offline
+    exit 3
+    errors RELMAP-TOOL004
+    stderr tool-offline-refused
+
+# Recipes. Offline, an entry already in the store is used as it
+# stands.
+case run-fetch-offline-from-cache
+    kind relmap
+    fixture run/base
+    layer run/fetch-pinned
+    step relmap tools install
+    run check --offline
+    exit 0
+    stderr demo.lint@.  check clean
+
+# Recipes. Offline, a recipe is still built when every file it fetches
+# lies in the store's downloads under the digest already known.
+case run-fetch-offline-from-downloads
+    kind relmap
+    fixture run/base
+    layer run/fetch-pinned
+    step relmap tools install
+    step stub rm %case%/home/.cache/relmap/store/v1/entries
+    run check --offline
+    exit 0
+    stderr demo.lint@.  check clean
+
+# Recipes. A fetched file that does not have the digest written for it
+# installs nothing.
+case run-fetch-checksum-mismatch
+    kind relmap
+    fixture run/base
+    layer run/fetch-mismatch
+    run check
+    exit 3
+    errors RELMAP-TOOL006
+    stderr tool-checksum-mismatch
+    no-files-below %case%/home/.cache/relmap/store/v1/entries
+
+# Recipes. With no digest written and none published, the file is
+# trusted on first use and its BLAKE3 recorded in the lock.
+case run-fetch-trust-on-first-use
+    kind relmap
+    fixture run/base
+    layer run/fetch-tofu
+    run check
+    exit 0
+    file-holds map.local/tools.lock.kdl digest="blake3:
+    file-holds map.local/tools.lock.kdl origin=tofu
+
+# Recipes. Once the lock records a digest, a file that no longer has it
+# is refused.
+case run-fetch-changed-after-first-use
+    kind relmap
+    fixture run/base
+    layer run/fetch-tofu
+    step relmap tools install
+    step relmap store gc --older-than 0
+    step stub append dist/ft #tampered
+    run check
+    exit 3
+    errors RELMAP-TOOL006
+    stderr tool-checksum-mismatch
+
+# Recipes. `sha256-from` names where upstream publishes the digest; the
+# lock records that origin.
+case run-fetch-upstream-digest
+    kind relmap
+    fixture run/base
+    layer run/fetch-upstream
+    run check
+    exit 0
+    file-holds map.local/tools.lock.kdl digest="sha256:2c901b560b8a46149d0335eee2e2bd50b0b8927c711d0aa9506f29e9ac403d6b" origin=upstream
+
+# Recipes. `unpack tar strip=N` unpacks the fetched archive into the
+# directory, dropping leading path components; a `run` step is any
+# command.
+case run-fetch-unpack-tar
+    kind relmap
+    fixture run/base
+    layer run/fetch-unpack
+    step stub tgz dist/ft.tar.gz payload
+    run check
+    exit 0
+    stderr demo.lint@.  check clean
+
+# Recipes. `unpack gunzip as=NAME` unpacks one compressed file.
+case run-fetch-unpack-gunzip
+    kind relmap
+    fixture run/base
+    layer run/fetch-gunzip
+    step gzip -k dist/ft
+    run check
+    exit 0
+    stderr demo.lint@.  check clean
+
+# Recipes. A step that fails installs nothing.
+case run-recipe-install-failed
+    kind relmap
+    fixture run/base
+    layer run/recipe-fails
+    run check
+    exit 3
+    errors RELMAP-TOOL008
+    stderr tool-install-failed
+
+# Recipes. An executable is called by the file name of its path; a
+# recipe that says otherwise cannot be carried out.
+case run-recipe-declaration
+    kind relmap
+    fixture run/base
+    layer run/recipe-fails
+    run run demo.with-misnamed
+    exit 3
+    errors RELMAP-TOOL009
+    stderr tool-declaration
+
+# Tools. `needs` puts another tool before this one on a task's PATH; a
+# recipe's `requires` resolves a tool first and hands it to the steps as
+# `{tool.NAME}`.
+case run-tool-needs
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    run check
+    exit 0
+    file-holds %case%/path.log /entries/demo.built/0.1/
+    file-holds %case%/path.log /entries/demo.rt/3.1/
+    file-holds %case%/path.log rt 3.1.4\nbuilt 0.1.0
+
+# Recipes. A recipe with `inputs` is keyed by the content of those
+# files: a touch changes nothing.
+case run-recipe-inputs-touch
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    step relmap tools install
+    step touch tools/gen/source.dat
+    step relmap tools install
+    run store ls
+    exit 0
+    stdout store: entries=2
+
+# Recipes. An edit of an input builds a new entry.
+case run-recipe-inputs-edit
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    step relmap tools install
+    step stub append tools/gen/source.dat two
+    step relmap tools install
+    run store ls
+    exit 0
+    stdout store: entries=3
+    stdout built
+
+# `relmap store gc --keep-built N` keeps, per tool, the newest N entries
+# built from a repository's own files.
+case run-store-gc-keep-built
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    step relmap tools install
+    step stub append tools/gen/source.dat two
+    step relmap tools install
+    run store gc --keep-built 1 --older-than 9999
+    exit 0
+    stdout store: removed=1 busy=0
+
+# Tools that need each other in a circle refuse the run.
+case run-tool-cycle
+    kind relmap
+    fixture run/base
+    layer run/tool-cycle
+    run check
+    exit 3
+    errors RELMAP-TOOL013
+    stderr tools depend on each other
+
+# ---- end run: tools and the store ----

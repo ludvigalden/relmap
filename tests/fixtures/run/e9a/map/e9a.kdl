@@ -1,0 +1,13 @@
+// A suite whose parser cross-checks the tool's own total.
+repo demo {
+    action suite kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/suite" "{files}" {
+            ok 0
+            findings 1
+            parse demo.tap-counted
+        }
+    }
+}

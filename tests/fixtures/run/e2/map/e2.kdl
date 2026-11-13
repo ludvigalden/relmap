@@ -1,0 +1,24 @@
+// A findings exit with nothing parsed, read by a parser and by the
+// exit format.
+repo demo {
+    action silent kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/silent" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action failing kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/failing" "{files}" {
+            ok 0
+            findings 1
+            parse core.exit rule="broke" message="The tool failed"
+        }
+    }
+}

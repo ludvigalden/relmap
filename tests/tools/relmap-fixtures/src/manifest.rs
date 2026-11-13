@@ -63,6 +63,16 @@ pub(crate) enum Expect {
     },
     /// Nothing exists at this path of the composed tree after the run.
     NoFile(String),
+    /// No file lies at or below this path after the run; directories
+    /// may.
+    NoFilesBelow(String),
+    /// The most `start` lines of this file not yet followed by their
+    /// `end` line, at any point, is this number: how many of the
+    /// commands that logged there ran at once.
+    Overlap {
+        file: String,
+        most: usize,
+    },
 }
 
 /// A command run in the composed tree before the case's own.
@@ -393,8 +403,9 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 let (file, text) = value
                     .split_once(' ')
                     .ok_or_else(|| format!("line {line}: `{key}` needs a file and a text"))?;
-                let file = safe_relative(line, file)?;
-                let text = text.trim().to_owned();
+                let file = after_run(line, file)?;
+                // `\n` in the text is a line break.
+                let text = text.trim().replace("\\n", "\n");
                 current.expects.push(if key == "file-holds" {
                     Expect::FileHolds { file, text }
                 } else {
@@ -403,7 +414,27 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             }
             "no-file" => current
                 .expects
-                .push(Expect::NoFile(safe_relative(line, &need("a path")?)?)),
+                .push(Expect::NoFile(after_run(line, &need("a path")?)?)),
+            "overlap" => {
+                let value = need("a file and a number")?;
+                let mut words = value.split_whitespace();
+                let (Some(file), Some(most), None) = (words.next(), words.next(), words.next())
+                else {
+                    return Err(format!("line {line}: `overlap` needs a file and a number"));
+                };
+                current.expects.push(Expect::Overlap {
+                    file: after_run(line, file)?,
+                    most: most
+                        .parse()
+                        .map_err(|_| format!("line {line}: {most} is not a number"))?,
+                });
+            }
+            "no-files-below" => {
+                // The case's own directory is a place to look too: the
+                // temporary files of a run lie there.
+                let path = after_run(line, &need("a path")?)?;
+                current.expects.push(Expect::NoFilesBelow(path));
+            }
             "run" => {
                 current.command = need("arguments")?
                     .split_whitespace()
@@ -469,7 +500,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     ));
                 };
                 current.expects.push(Expect::Written {
-                    file: safe_relative(line, file)?,
+                    file: after_run(line, file)?,
                     oracle: safe_relative(line, oracle)?,
                 });
             }
@@ -480,6 +511,13 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
         cases.push(done.finish()?);
     }
     Ok(cases)
+}
+
+/// A path an expectation looks at after the run: in the composed tree,
+/// or, written `%case%/PATH`, in the case's own directory.
+fn after_run(line: usize, path: &str) -> Result<String, String> {
+    safe_relative(line, path.strip_prefix("%case%/").unwrap_or(path))?;
+    Ok(path.to_owned())
 }
 
 /// A manifest path names a place inside the fixture tree: relative, and

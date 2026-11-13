@@ -1,0 +1,61 @@
+// Tools that cannot be had: one no provider finds, one at another
+// version than its pin, one whose requirement is unmet, and a program
+// that is on no PATH. A fifth action runs beside them.
+repo demo {
+    tool ghost {
+        version "no-such-tool-anywhere" "--version" match=#"(?<version>\S+)"#
+        provide host
+    }
+    tool pinned {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin "9.9.9"
+        provide host
+    }
+    tool old {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        require "{fact.version}" at-least="2.0" why="needs stub 2 or newer"
+        provide host
+    }
+    action with-ghost kind=lint tool=demo.ghost {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action with-pinned kind=lint tool=demo.pinned {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action with-old kind=lint tool=demo.old {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action bare kind=lint {
+        on files {
+            classes text
+        }
+        check "no-such-program" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action fine kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/fine" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

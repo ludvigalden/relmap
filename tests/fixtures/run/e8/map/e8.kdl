@@ -1,0 +1,13 @@
+// A tool that prints one path absolute and one outside the repository.
+repo demo {
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/lint" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

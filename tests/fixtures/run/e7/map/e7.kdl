@@ -1,0 +1,23 @@
+// Two linters that report the same thing, and one more.
+repo demo {
+    action one kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/one" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action two kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/two" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

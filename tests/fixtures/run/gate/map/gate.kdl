@@ -1,0 +1,42 @@
+// Three crates, the second built from the first, which does not
+// compile. The type checker gates the linter (per crate) and the
+// formatter (per file).
+repo demo {
+    import "$relmap/profiles/rust/profile.kdl"
+    gate typecheck {
+        blocks format lint test
+    }
+    action tc kind=typecheck tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        check "stub" "compile" "{members}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action lint kind=lint tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        check "stub" "replay" "replay/clean" "{members}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action fmt kind=format tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "fmt-check" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "stub" "fmt-fix" "{files}"
+    }
+}

@@ -1,0 +1,7 @@
+// A tool that prints far more than is kept in memory.
+repo demo {
+    action big kind=lint tool=demo.stub {
+        on repo
+        check "stub" "big" "24"
+    }
+}

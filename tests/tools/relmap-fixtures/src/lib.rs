@@ -552,6 +552,18 @@ fn check_run(
     places: &records::Places<'_>,
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    let spelled = |text: &str| -> String {
+        text.replace("%tree%", &places.tree.to_string_lossy())
+            .replace("%case%", &places.case.to_string_lossy())
+    };
+    // Where an expectation's path lies: in the composed tree, or in the
+    // case's own directory.
+    let placed = |path: &str| -> PathBuf {
+        match path.strip_prefix("%case%/") {
+            Some(inside) => places.case.join(inside),
+            None => dir.join(path),
+        }
+    };
     for expect in &case.expects {
         match expect {
             Expect::Exit(want) => {
@@ -560,22 +572,22 @@ fn check_run(
                 }
             }
             Expect::Stdout(text) => {
-                if !stdout.contains(text.as_str()) {
+                if !stdout.contains(spelled(text).as_str()) {
                     problems.push(format!("stdout lacks {text:?}"));
                 }
             }
             Expect::Stderr(text) => {
-                if !stderr.contains(text.as_str()) {
+                if !stderr.contains(spelled(text).as_str()) {
                     problems.push(format!("stderr lacks {text:?}"));
                 }
             }
             Expect::StdoutLacks(text) => {
-                if stdout.contains(text.as_str()) {
+                if stdout.contains(spelled(text).as_str()) {
                     problems.push(format!("stdout holds {text:?}"));
                 }
             }
             Expect::StderrLacks(text) => {
-                if stderr.contains(text.as_str()) {
+                if stderr.contains(spelled(text).as_str()) {
                     problems.push(format!("stderr holds {text:?}"));
                 }
             }
@@ -610,28 +622,53 @@ fn check_run(
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }
-            Expect::FileHolds { file, text } => match std::fs::read_to_string(dir.join(file)) {
-                Ok(held) if held.contains(text.as_str()) => {}
+            Expect::FileHolds { file, text } => match std::fs::read_to_string(placed(file)) {
+                Ok(held) if held.contains(spelled(text).as_str()) => {}
                 Ok(held) => problems.push(format!(
                     "{file} lacks {text:?}; it holds {:?}",
                     held.trim_end()
                 )),
                 Err(error) => problems.push(format!("cannot read {file}: {error}")),
             },
-            Expect::FileLacks { file, text } => match std::fs::read_to_string(dir.join(file)) {
-                Ok(held) if held.contains(text.as_str()) => {
+            Expect::FileLacks { file, text } => match std::fs::read_to_string(placed(file)) {
+                Ok(held) if held.contains(spelled(text).as_str()) => {
                     problems.push(format!("{file} holds {text:?}"));
                 }
                 Ok(_) => {}
                 Err(error) => problems.push(format!("cannot read {file}: {error}")),
             },
             Expect::NoFile(file) => {
-                if std::fs::symlink_metadata(dir.join(file)).is_ok() {
+                if std::fs::symlink_metadata(placed(file)).is_ok() {
                     problems.push(format!("{file} exists"));
                 }
             }
+            Expect::Overlap { file, most } => match std::fs::read_to_string(placed(file)) {
+                Ok(log) => {
+                    let (mut live, mut peak) = (0usize, 0usize);
+                    for line in log.lines() {
+                        if line.starts_with("start") {
+                            live += 1;
+                            peak = peak.max(live);
+                        } else if line.starts_with("end") {
+                            live = live.saturating_sub(1);
+                        }
+                    }
+                    if peak != *most {
+                        problems.push(format!(
+                            "{file} shows {peak} at once, expected {most}; it holds {:?}",
+                            log.trim_end()
+                        ));
+                    }
+                }
+                Err(error) => problems.push(format!("cannot read {file}: {error}")),
+            },
+            Expect::NoFilesBelow(path) => {
+                if let Some(found) = first_file(&placed(path)) {
+                    problems.push(format!("{} exists", found.display()));
+                }
+            }
             Expect::Written { file, oracle } => {
-                if let Err(message) = written(&dir.join(file), &fixture.join(oracle)) {
+                if let Err(message) = written(&placed(file), &fixture.join(oracle)) {
                     problems.push(format!("{file} differs from {oracle}: {message}"));
                 }
             }
@@ -642,6 +679,21 @@ fn check_run(
         problems.push(format!("stderr was: {}", stderr.trim_end()));
     }
     problems
+}
+
+/// The first file at or below `path`, if any.
+fn first_file(path: &Path) -> Option<PathBuf> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_dir() {
+        return Some(path.to_path_buf());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    entries.iter().find_map(|entry| first_file(entry))
 }
 
 /// `Ok` when the file a run wrote holds the bytes `oracle` holds. A

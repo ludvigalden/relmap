@@ -1,0 +1,3 @@
+repo demo {
+    fail-on error
+}

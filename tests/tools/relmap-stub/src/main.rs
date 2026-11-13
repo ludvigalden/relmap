@@ -31,6 +31,7 @@
 //! stub mv FROM TO                   renames
 //! stub cp FROM TO                   copies a file, parents made
 //! stub chmod MODE FILE              sets the permission bits, in octal
+//! stub subst FILE FROM TO           replaces FROM by TO throughout FILE
 //! stub tgz ARCHIVE DIR              packs DIR into a gzip-compressed tar archive
 //! ```
 
@@ -325,9 +326,22 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
             let mode = u32::from_str_radix(arg(0)?, 8).map_err(|_| "chmod takes an octal mode")?;
             fs::set_permissions(arg(1)?, fs::Permissions::from_mode(mode)).map_err(io)?;
         }
+        "subst" => {
+            let text = fs::read_to_string(arg(0)?).map_err(io)?;
+            fs::write(arg(0)?, text.replace(arg(1)?, arg(2)?)).map_err(io)?;
+        }
         "tgz" => {
+            // The entries of the directory, by name, so that the
+            // archive's members carry no leading `./`.
+            let mut entries: Vec<String> = fs::read_dir(arg(1)?)
+                .map_err(io)?
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect();
+            entries.sort();
             let status = Command::new("tar")
-                .args(["-czf", arg(0)?, "-C", arg(1)?, "."])
+                .args(["-czf", arg(0)?, "-C", arg(1)?])
+                .args(&entries)
                 .status()
                 .map_err(io)?;
             return Ok(status.code().unwrap_or(1) as u8);

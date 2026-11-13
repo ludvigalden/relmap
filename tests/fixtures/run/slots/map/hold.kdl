@@ -1,0 +1,16 @@
+// Three actions, the second of which weighs the whole limit.
+repo demo {
+    action h1 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h1 0.3"
+    }
+    action h2 kind=lint tool=demo.stub {
+        on repo
+        slots 3
+        check "sh" "-c" "stub hold $HOLDLOG h2 0.3"
+    }
+    action h3 kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG h3 0.3"
+    }
+}

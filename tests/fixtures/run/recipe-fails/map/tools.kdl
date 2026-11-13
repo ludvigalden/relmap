@@ -1,0 +1,40 @@
+// Recipes that cannot give what they promise.
+repo demo {
+    tool broken {
+        version "broken" "--version" match=#"broken (?<version>\S+)"#
+        pin "1.0"
+        provide recipe {
+            run "sh" "-c" "echo the installer says no >&2; exit 4"
+            bin broken "bin/broken"
+        }
+    }
+    tool misnamed {
+        version "misnamed" "--version" match=#"misnamed (?<version>\S+)"#
+        pin "1.0"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "other" "1.0.0"
+            bin misnamed "bin/other"
+        }
+    }
+    action with-broken kind=lint tool=demo.broken {
+        on files {
+            classes text
+        }
+        check "broken" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action with-misnamed kind=lint tool=demo.misnamed {
+        on files {
+            classes text
+        }
+        label misnamed
+        check "misnamed" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

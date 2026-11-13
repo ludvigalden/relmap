@@ -1,0 +1,14 @@
+// A linter one of whose record kinds means the rest was not analysed.
+repo demo {
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/lint" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+            parse demo.load
+        }
+    }
+}

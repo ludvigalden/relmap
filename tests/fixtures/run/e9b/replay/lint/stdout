@@ -1,0 +1,2 @@
+src/a.txt:1:1: warning: seen
+cannot load src/b.txt: no such package

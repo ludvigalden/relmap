@@ -1,0 +1,28 @@
+// A tool that needs another on its PATH, built by a recipe that
+// requires the other and is keyed by a file of this repository.
+repo demo {
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        pin "3.1"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "rt" "3.1.4"
+            bin rt "bin/rt"
+        }
+    }
+    tool built {
+        version "built" "--version" match=#"built (?<version>\S+)"#
+        pin "0.1"
+        needs demo.rt
+        provide recipe {
+            inputs "tools/gen/**"
+            requires demo.rt
+            run "sh" "-c" "{tool.rt} --version > {prefix}/made-with; sh {repo}/tools/install.sh {prefix} built 0.1.0"
+            bin built "bin/built"
+        }
+    }
+    action path kind=lint tool=demo.built {
+        on repo
+        env OUT "{repo}/../../../../path.log"
+        check "sh" "-c" "echo \"$PATH\" > \"$OUT\"; rt --version >> \"$OUT\"; built --version >> \"$OUT\""
+    }
+}
