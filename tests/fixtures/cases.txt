@@ -11148,6 +11148,28 @@ case libs-ocaml-dunetest-clean
     exit 0
     records expect/dunetest-clean.jsonl
 
+# ocaml.dune-fmt: each file ocamlformat would change; the project keeps
+# its .ocamlformat.
+case libs-ocaml-dunefmt-findings
+    kind relmap
+    fixture run/libs/ocaml
+    env STUB_TOOLS %tree%/rec/fmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ocaml dune opam
+    run check --only ocaml.dune-fmt --json
+    exit 1
+    records expect/dunefmt-findings.jsonl
+
+case libs-ocaml-dunefmt-clean
+    kind relmap
+    fixture run/libs/ocaml
+    env STUB_TOOLS %tree%/rec/fmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ocaml dune opam
+    run check --only ocaml.dune-fmt --json
+    exit 0
+    records expect/dunefmt-clean.jsonl
+
 case libs-ocaml-vet
     kind relmap
     fixture run/libs/ocaml

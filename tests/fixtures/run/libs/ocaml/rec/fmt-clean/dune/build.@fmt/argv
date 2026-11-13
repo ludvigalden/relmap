@@ -1,0 +1,7 @@
+@ROOT@
+build
+@fmt
+--root
+.
+--display
+short

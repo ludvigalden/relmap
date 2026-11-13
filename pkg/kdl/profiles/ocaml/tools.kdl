@@ -73,6 +73,12 @@ profile ocaml layer=ecosystem {
         }
     }
 
+    // `dune build @fmt`: each file ocamlformat would change, as
+    // `File "PATH", line 1, characters 0-0:` and the diff.
+    parser dune-format format=lines {
+        match #"^File "(?<path>[^"]+)", line \d+, characters \d+-\d+:$"#
+    }
+
     action dune-test kind=test tool=ocaml.ocaml {
         about "Runs a dune project's tests"
         on units {
@@ -94,7 +100,7 @@ profile ocaml layer=ecosystem {
             ok 0
             findings 1
             stream stderr
-            parse ocaml.dune
+            parse ocaml.dune-format rule="format" severity=error message="File is not formatted" fixable=#true
         }
         fix "dune" "fmt" "--root" "." "--display" "short"
     }

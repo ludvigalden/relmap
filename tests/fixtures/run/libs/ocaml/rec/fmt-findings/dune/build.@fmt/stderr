@@ -1,0 +1,12 @@
+ ocamlformat (anonymous)
+File "test/t.ml", line 1, characters 0-0:
+diff --git a/_build/default/test/t.ml b/_build/.sandbox/78de7bf670e171b99b33157ebe1919dd/default/test/t.ml.corrected
+index e1f47a1..a02dbeb 100644
+--- a/_build/default/test/t.ml
++++ b/_build/.sandbox/78de7bf670e171b99b33157ebe1919dd/default/test/t.ml.corrected
+@@ -1 +1,4 @@
+-let () = if 1 + 1 <> 3 then (print_endline "1 + 1 is not 3"; exit 1)
++let () =
++  if 1 + 1 <> 3 then (
++    print_endline "1 + 1 is not 3";
++    exit 1)
