@@ -250,6 +250,15 @@ fn run_case(
         std::fs::remove_file(&path)
             .map_err(|error| vec![format!("cannot remove {}: {error}", path.display())])?;
     }
+    for (link, target) in &case.symlinks {
+        let path = dir.join(link);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| vec![format!("cannot create {}: {error}", parent.display())])?;
+        }
+        std::os::unix::fs::symlink(target, &path)
+            .map_err(|error| vec![format!("cannot link {}: {error}", path.display())])?;
+    }
     let history = match &case.in_history {
         Some(head) => {
             let map =

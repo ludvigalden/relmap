@@ -73,6 +73,10 @@ pub(crate) struct Case {
     /// `(from, to)`: how a fixture ships a `.gitignore` or a `.git/`
     /// file, which this repository could not hold under that name.
     pub(crate) renames: Vec<(String, String)>,
+    /// Symbolic links made in the composed tree before the case runs,
+    /// as `(link, target)`, the target as the link holds it: a fixture
+    /// is plain files, so a link exists only where a case makes one.
+    pub(crate) symlinks: Vec<(String, String)>,
     /// A directory of the fixture tree copied to the case's config home
     /// (`$XDG_CONFIG_HOME`): the place a case's global git configuration
     /// and default excludes file come from, outside the walked tree.
@@ -99,6 +103,7 @@ struct Draft {
     path_without: Vec<String>,
     remove: Vec<String>,
     renames: Vec<(String, String)>,
+    symlinks: Vec<(String, String)>,
     config_home: Option<String>,
     in_history: Option<Option<String>>,
     remote_tags: Option<RemoteTags>,
@@ -150,6 +155,7 @@ impl Draft {
             path_without: self.path_without,
             remove: self.remove,
             renames: self.renames,
+            symlinks: self.symlinks,
             config_home: self.config_home,
             in_history: self.in_history,
             remote_tags: self.remote_tags,
@@ -190,6 +196,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 path_without: Vec::new(),
                 remove: Vec::new(),
                 renames: Vec::new(),
+                symlinks: Vec::new(),
                 config_home: None,
                 in_history: None,
                 remote_tags: None,
@@ -241,6 +248,16 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     return Err(format!("line {line}: `rename` takes two paths"));
                 }
                 current.renames.push((from, to));
+            }
+            "symlink" => {
+                let value = need("a link path and a target")?;
+                let mut words = value.split_whitespace();
+                let link = safe_relative(line, words.next().unwrap_or_default())?;
+                let target = safe_relative(line, words.next().unwrap_or_default())?;
+                if words.next().is_some() {
+                    return Err(format!("line {line}: `symlink` takes two paths"));
+                }
+                current.symlinks.push((link, target));
             }
             "config-home" => {
                 if current.config_home.is_some() {
