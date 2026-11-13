@@ -2663,9 +2663,22 @@ case hook-install-print
     exit 0
     errors
     stdout exec relmap hook run pre-commit
+    stdout exec relmap hook run commit-msg "$@"
     stdout exec relmap hook run post-rewrite "$@"
     stdout exec relmap hook run post-merge "$@"
     stdout-lacks installed
+
+# The help names the four hooks install writes, commit-msg among them.
+case hook-help-four
+    kind relmap
+    fixture tern
+    run hook --help
+    exit 0
+    errors
+    stdout Run one git hook, or install all four
+    stdout Write the four hook scripts
+    stdout commit-msg runs the checks on commits
+    stdout-lacks three
 
 # On the main history with current version files, a merge hook has
 # nothing to regenerate and writes nothing.

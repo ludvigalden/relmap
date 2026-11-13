@@ -202,7 +202,7 @@ enum Command {
     /// Show and keep the store installed tools live in
     #[command(subcommand)]
     Store(run::StoreCommand),
-    /// Run one git hook, or install all three; a hook writes only
+    /// Run one git hook, or install all four; a hook writes only
     /// changelog records, per-version files and locks that already
     /// stand, and never commits
     #[command(subcommand)]
@@ -225,10 +225,11 @@ enum Command {
 enum HookCommand {
     /// Run one hook as git calls it: pre-commit validates, checks
     /// staged records, refreshes standing locks and version files, and
-    /// stages them; post-rewrite records rewritten commits; post-merge
+    /// stages them; commit-msg runs the checks on commits against the
+    /// message; post-rewrite records rewritten commits; post-merge
     /// refreshes locks and version files
     Run(HookRunArgs),
-    /// Write the three hook scripts into git's hooks directory
+    /// Write the four hook scripts into git's hooks directory
     /// (core.hooksPath respected); a hook relmap did not write is never
     /// overwritten
     Install(HookInstallArgs),
