@@ -1776,6 +1776,26 @@ fn serves(needer: &Task, group: &str) -> bool {
     on_line(&needer.group, group)
 }
 
+/// Whether a gating task `other` can withhold anything of `task`: for
+/// an action on the repository that speaks for units, one of the
+/// gating task's members (or its group, where it has none) lies on one
+/// line with what the action covers; for any other, always, as their
+/// members are compared when the gate is applied.
+fn covers(task: &Task, other: &Task) -> bool {
+    if task.on != On::Repo || task.cover.is_empty() {
+        return true;
+    }
+    let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
+    let theirs: Vec<&String> = if other.members.is_empty() {
+        vec![&other.group]
+    } else {
+        other.members.iter().collect()
+    };
+    task.cover
+        .iter()
+        .any(|covered| theirs.iter().any(|member| on_line(covered, member)))
+}
+
 /// Fills in `needs`, `gated_by`, `speculative` and `phase`, and puts the
 /// tasks in their deterministic order.
 fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
@@ -1799,6 +1819,7 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
             if other.action == task.action
                 || other.mode == Mode::Probe
                 || other.form == FormName::Fix
+                || !covers(task, other)
             {
                 continue;
             }

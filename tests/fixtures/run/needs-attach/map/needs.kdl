@@ -10,6 +10,17 @@ repo demo {
         group rust-workspace
         run "stub" "echo" "built"
     }
+    // A typecheck of each crate gates the tests: the harness waits for
+    // the one of the crate it speaks for.
+    action types kind=typecheck tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        check "stub" "echo" "typed"
+    }
+    gate typecheck {
+        blocks test
+    }
     action harness kind=test tool=demo.stub {
         on repo
         needs demo.build
