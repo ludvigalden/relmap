@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::index::{self, Index};
-use crate::model::{Capture, Decls, Form, FormName, Format, OutcomeClass, Ref, Stream};
+use crate::model::{Decls, Form, FormName, Format, OutcomeClass, Ref, Stream};
 use crate::parse::{self, ParseCx, ParseError, json, jsonpath};
 use crate::plan::{Mode, Task};
 use crate::record::{Finding, TestRecord};
@@ -154,15 +154,17 @@ pub fn excerpt(out: &str, err: &str) -> String {
 }
 
 /// The named values a form's `capture` nodes take from the JSON lines of
-/// stdout.
-pub fn captures(specs: &[Capture], stdout: &str) -> Vec<(String, String)> {
+/// the stream each reads: its own, else the form's.
+pub fn captures(form: &Form, stdout: &str, stderr: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
-    if specs.is_empty() {
-        return out;
-    }
-    let records = json::values(stdout, crate::model::Framing::Lines).unwrap_or_default();
-    for record in &records {
-        for spec in specs {
+    for spec in &form.captures {
+        let text = match spec.stream.unwrap_or(form.stream) {
+            Stream::Stdout => stdout.to_string(),
+            Stream::Stderr => stderr.to_string(),
+            Stream::Both => format!("{stdout}\n{stderr}"),
+        };
+        let records = json::values(&text, crate::model::Framing::Lines).unwrap_or_default();
+        for record in &records {
             if !json::passes(record, &spec.wheres) {
                 continue;
             }
@@ -340,7 +342,7 @@ pub fn interpret(
         Class::Error(cause, detail) => return settle_error(task, result.fail(cause, detail)),
     };
     result.failure = failure;
-    result.captures = captures(&form.captures, &out);
+    result.captures = captures(form, &out, &err);
 
     let vars = parser_vars(cx.index, task);
     let parse_cx = ParseCx {

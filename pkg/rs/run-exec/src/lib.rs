@@ -36,6 +36,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use run_model::codes;
 use run_model::index::Index;
 use run_model::model::Decls;
 use run_model::plan::{self, Plan, PlanRequest, Task, Verb};
@@ -83,7 +84,14 @@ impl Outcome {
     }
 }
 
-fn emit(options: &Options, outcome: &Outcome, stdout: &mut dyn Write, stderr: &mut dyn Write) {
+fn emit(
+    session: &Session<'_>,
+    outcome: &Outcome,
+    unselected: &[String],
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) {
+    let options = session.options;
     if options.json {
         for task in &outcome.tasks {
             let _ = writeln!(stdout, "{}", task.to_json());
@@ -104,6 +112,16 @@ fn emit(options: &Options, outcome: &Outcome, stdout: &mut dyn Write, stderr: &m
     if !outcome.findings.is_empty() {
         let _ = write!(stderr, "\n{}", render::findings(&outcome.findings));
     }
+    let problems = render::problems(
+        session.decls,
+        &outcome.tasks,
+        &outcome.summary,
+        unselected,
+        options.hook,
+    );
+    if !problems.is_empty() {
+        let _ = write!(stderr, "\n{problems}");
+    }
     for note in &outcome.notes {
         let _ = writeln!(stderr, "note: {note}");
     }
@@ -116,14 +134,18 @@ fn emit(options: &Options, outcome: &Outcome, stdout: &mut dyn Write, stderr: &m
 fn refuse(
     session: &Session<'_>,
     skips: &[Skip],
-    reasons: Vec<String>,
+    reasons: Vec<(&'static diagnostics::Code, String)>,
     cause: Cause,
     exit: u8,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Outcome {
-    for reason in &reasons {
-        let _ = writeln!(stderr, "error: {reason}");
+    for (code, reason) in &reasons {
+        let _ = writeln!(
+            stderr,
+            "{}",
+            diagnostics::render(diagnostics::Level::Error, code, reason, "map", None)
+        );
     }
     let outcome = Outcome {
         tasks: Vec::new(),
@@ -142,7 +164,10 @@ fn refuse(
         scratch: None,
         notes: Vec::new(),
     };
-    emit(session.options, &outcome, stdout, stderr);
+    // The reasons are already said; the summary's cause is theirs.
+    let mut silent = outcome.clone();
+    silent.summary.cause = None;
+    emit(session, &silent, &[], stdout, stderr);
     outcome
 }
 
@@ -156,7 +181,10 @@ fn refuse_plan(
     refuse(
         session,
         &plan.skips,
-        plan.errors.iter().map(ToString::to_string).collect(),
+        plan.errors
+            .iter()
+            .map(|error| (codes::of_plan_error(error), error.to_string()))
+            .collect(),
         Cause::NoTasks,
         if usage { EXIT_USAGE } else { 3 },
         stdout,
@@ -211,7 +239,10 @@ pub fn run(
             return refuse(
                 session,
                 &plan.skips,
-                vec![format!("no scratch directory: {error}")],
+                vec![(
+                    &diagnostics::SPAWN_FAILED,
+                    format!("no scratch directory: {error}"),
+                )],
                 Cause::SpawnFailed,
                 3,
                 stdout,
@@ -226,10 +257,20 @@ pub fn run(
         .iter()
         .chain(recheck.iter().flat_map(|(recheck, _)| &recheck.tasks))
         .collect();
-    let tools = engine::provision(store, &planned, options.max_tools);
-    let mut notes = scratch.notes.clone();
+    let tools = engine::provision(decls, store, &planned, options.max_tools);
+    let notes = scratch.notes.clone();
     if let Err(error) = store.write_lock() {
-        notes.push(format!("the local tool lock was not written: {error}"));
+        let _ = writeln!(
+            stderr,
+            "{}",
+            diagnostics::render(
+                diagnostics::Level::Warning,
+                &diagnostics::TOOL_LOCK_UNWRITABLE,
+                &format!("the local tool lock was not written: {}", error.message),
+                &store.lock_path().to_string_lossy(),
+                None,
+            )
+        );
     }
     let mut request = session.request.clone();
     for (name, state) in &tools {
@@ -239,6 +280,12 @@ pub fn run(
                 request
                     .tools
                     .insert(name.clone(), exe.to_string_lossy().into_owned());
+            }
+            for (bin, path) in &resolved.bins {
+                request.bins.insert(
+                    (name.clone(), bin.clone()),
+                    path.to_string_lossy().into_owned(),
+                );
             }
         }
     }
@@ -320,7 +367,7 @@ pub fn run(
         .notes
         .into_inner()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if !unselected.is_empty() {
+    if !unselected.is_empty() && options.hook {
         notes.push(format!("no action selects {}", unselected.join(", ")));
     }
     let kept = scratch.kept().then(|| scratch.root().to_path_buf());
@@ -336,6 +383,13 @@ pub fn run(
         scratch: kept,
         notes,
     };
-    emit(options, &outcome, stdout, stderr);
+    emit(session, &outcome, &unselected, stdout, stderr);
     outcome
+}
+
+/// The soft limit on the stack of this process, in bytes: what the
+/// platform sizes the space for a child's arguments by. `None` when it
+/// is unlimited.
+pub fn stack_limit() -> Option<u64> {
+    rustix::process::getrlimit(rustix::process::Resource::Stack).current
 }

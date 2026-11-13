@@ -3,11 +3,17 @@
 //! The file is KDL of one fixed shape, never committed:
 //!
 //! ```kdl
-//! tool "core.taplo" platform="linux-x64-gnu" version="0.10.0" pin="0.10.0" provenance="store:5f0c…" recipe="9a41…" {
-//!     fetch "https://upstream/asset.gz" from="https://mirror/asset.gz" digest="blake3:…" origin="tofu" bytes=4521984
+//! lock {
+//!     tool "core.fmt" platform="linux-x64-gnu" version="0.10.0" pin="0.10.0" provenance="store:5f0c…" recipe="9a41…" {
+//!         fetch "https://upstream/asset.gz" from="https://mirror/asset.gz" digest="blake3:…" origin=tofu bytes=4521984
+//!     }
+//!     tool "core.node" platform="linux-x64-gnu" version="22.1.0" provenance="host:/usr/bin/node"
 //! }
-//! tool "core.node" platform="linux-x64-gnu" version="22.1.0" provenance="host:/usr/bin/node"
 //! ```
+//!
+//! The store writes it; reading it back is the caller's, through the
+//! reader the store is opened with, so that the document is read by
+//! its schema like every other.
 //!
 //! - `version` is the resolved version (for a moving pin such as
 //!   `stable`, what it resolved to); `pin` is the pin as declared and is
@@ -45,7 +51,8 @@ impl Origin {
         }
     }
 
-    fn from_name(name: &str) -> Option<Self> {
+    /// The origin a lock's spelling names.
+    pub fn from_name(name: &str) -> Option<Self> {
         [Self::Pinned, Self::Upstream, Self::Tofu]
             .into_iter()
             .find(|origin| origin.name() == name)
@@ -93,53 +100,14 @@ pub struct LockFile {
 }
 
 impl LockFile {
-    /// Reads the lock's text.
-    pub fn parse(text: &str) -> Result<Self, String> {
-        let mut entries = BTreeMap::new();
-        for node in kdl::parse(text)? {
-            if node.name != "tool" {
-                return Err(format!("unknown node `{}`", node.name));
-            }
-            let need = |key: &str| {
-                node.prop_text(key)
-                    .ok_or_else(|| format!("a `tool` node lacks `{key}`"))
-            };
-            let tool = node.arg(0).ok_or("a `tool` node lacks its name")?;
-            let mut fetches = Vec::new();
-            for fetch in &node.children {
-                if fetch.name != "fetch" {
-                    return Err(format!("unknown node `{}` in `tool`", fetch.name));
-                }
-                let prop = |key: &str| {
-                    fetch
-                        .prop_text(key)
-                        .ok_or_else(|| format!("a `fetch` node lacks `{key}`"))
-                };
-                let url = fetch.arg(0).ok_or("a `fetch` node lacks its URL")?;
-                let origin = prop("origin")?;
-                fetches.push(FetchRecord {
-                    from: fetch.prop_text("from").unwrap_or_else(|| url.clone()),
-                    url,
-                    digest: prop("digest")?,
-                    origin: Origin::from_name(&origin)
-                        .ok_or_else(|| format!("unknown origin `{origin}`"))?,
-                    bytes: prop("bytes")?
-                        .parse()
-                        .map_err(|_| "`bytes` is not a size")?,
-                });
-            }
-            let entry = LockEntry {
-                platform: need("platform")?,
-                version: need("version")?,
-                pin: node.prop_text("pin"),
-                provenance: need("provenance")?,
-                recipe: node.prop_text("recipe"),
-                fetches,
-                tool,
-            };
-            entries.insert((entry.tool.clone(), entry.platform.clone()), entry);
+    /// A lock holding `entries`; a later entry of one tool and
+    /// platform replaces an earlier one.
+    pub fn from_entries(entries: impl IntoIterator<Item = LockEntry>) -> Self {
+        let mut lock = Self::default();
+        for entry in entries {
+            lock.insert(entry);
         }
-        Ok(Self { entries })
+        lock
     }
 
     /// The lock as text, entries sorted by tool then platform.
@@ -147,10 +115,11 @@ impl LockFile {
         let mut out = String::from(
             "// Local tool lock: what this host resolved. Not committed; the map holds the pins.\n",
         );
+        out.push_str("lock {\n");
         for entry in self.entries.values() {
             let _ = write!(
                 out,
-                "tool {} platform={} version={}",
+                "    tool {} platform={} version={}",
                 kdl::quote(&entry.tool),
                 kdl::quote(&entry.platform),
                 kdl::quote(&entry.version)
@@ -168,7 +137,7 @@ impl LockFile {
             }
             out.push_str(" {\n");
             for fetch in &entry.fetches {
-                let _ = write!(out, "    fetch {}", kdl::quote(&fetch.url));
+                let _ = write!(out, "        fetch {}", kdl::quote(&fetch.url));
                 if fetch.from != fetch.url {
                     let _ = write!(out, " from={}", kdl::quote(&fetch.from));
                 }
@@ -176,12 +145,13 @@ impl LockFile {
                     out,
                     " digest={} origin={} bytes={}",
                     kdl::quote(&fetch.digest),
-                    kdl::quote(fetch.origin.name()),
+                    fetch.origin.name(),
                     fetch.bytes
                 );
             }
-            out.push_str("}\n");
+            out.push_str("    }\n");
         }
+        out.push_str("}\n");
         out
     }
 

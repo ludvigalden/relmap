@@ -379,6 +379,140 @@ codes! {
     /// A provider writes what its method does not read.
     PROVIDER_SHAPE = "RELMAP-RUN018", "provider-shape", Error,
         "provide <method> of <tool> <reason>";
+    /// `needs` and gates order the tasks of a plan in a circle.
+    TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
+        "the order of tasks is circular at <task>";
+    /// A requested path leaves the repository.
+    PATH_OUTSIDE_REPOSITORY = "RELMAP-REQ001", "path-outside-repository", Error,
+        "<path> is outside the repository";
+    /// Nothing exists at a requested path.
+    PATH_MISSING = "RELMAP-REQ002", "path-missing", Error,
+        "<path> does not exist";
+    /// A requested path lies in no declared area.
+    PATH_OUTSIDE_AREAS = "RELMAP-REQ003", "path-outside-areas", Error,
+        "<path> lies outside every declared area";
+    /// `--only`, or `run`, names no declared action.
+    UNKNOWN_ACTION = "RELMAP-REQ004", "unknown-action", Error,
+        "no action is named <name>";
+    /// The verb does not run the kind asked for, or the kind of the
+    /// action asked for.
+    KIND_NOT_RUN = "RELMAP-REQ005", "kind-not-run", Error,
+        "<verb> does not run <kind> actions";
+    /// The action asked for declares no form the verb runs.
+    NO_FORM = "RELMAP-REQ006", "no-form", Error,
+        "<action> declares no form <verb> can run";
+    /// A tool ended with an exit code its action lists neither as ok
+    /// nor as findings.
+    UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
+        "<task>: <detail>";
+    /// A tool's exit says findings and its parsers read none.
+    NONZERO_NO_FINDINGS = "RELMAP-EXE002", "nonzero-no-findings", Error,
+        "<task>: <detail>";
+    /// A tool printed what its declared parser cannot read.
+    UNPARSEABLE_OUTPUT = "RELMAP-EXE003", "unparseable-output", Error,
+        "<task>: <detail>";
+    /// A test action ran no test.
+    VACUOUS = "RELMAP-EXE004", "vacuous", Error,
+        "<task>: <detail>";
+    /// A parser read another number of verdicts than the tool says it
+    /// ran.
+    TEST_COUNT_MISMATCH = "RELMAP-EXE005", "test-count-mismatch", Error,
+        "<task>: <detail>";
+    /// A tool reported it could not analyse what it was given.
+    INCOMPLETE = "RELMAP-EXE006", "incomplete", Error,
+        "<task>: <detail>";
+    /// A task was killed at its time limit.
+    TIMEOUT = "RELMAP-EXE007", "timeout", Error,
+        "<task>: <detail>";
+    /// A tool was ended by a signal.
+    KILLED = "RELMAP-EXE008", "killed", Error,
+        "<task>: <detail>";
+    /// A task's program could not be started.
+    SPAWN_FAILED = "RELMAP-EXE009", "spawn-failed", Error,
+        "<task>: <detail>";
+    /// A tool run wider than the request failed, and nothing it found
+    /// lies inside the request.
+    OUTSIDE_REQUEST = "RELMAP-EXE010", "outside-request", Error,
+        "<task>: <detail>";
+    /// A fixer wrote outside what it was given.
+    FIX_ESCAPE = "RELMAP-EXE011", "fix-escape", Error,
+        "<task>: <detail>";
+    /// A generator wrote outside its declared outputs.
+    GENERATE_ESCAPE = "RELMAP-EXE012", "generate-escape", Error,
+        "<task>: <detail>";
+    /// A writing form ended in failure.
+    WRITER_FAILED = "RELMAP-EXE013", "writer-failed", Error,
+        "<task>: <detail>";
+    /// A fixer broke a member that had passed its gate; the member was
+    /// put back.
+    FIX_REVERTED = "RELMAP-EXE014", "fix-reverted", Error,
+        "<task>: <detail>";
+    /// An `outcome error` rule of the form matched.
+    OUTCOME_ERROR = "RELMAP-EXE015", "outcome-error", Error,
+        "<task>: <detail>";
+    /// A parser cannot be used as declared, or its adapter wrote
+    /// nothing.
+    PARSER_INVALID = "RELMAP-EXE016", "parser-invalid", Error,
+        "<task>: <detail>";
+    /// An argument names a value nothing provides for the task.
+    UNRESOLVED_PLACEHOLDER = "RELMAP-EXE017", "unresolved-placeholder", Error,
+        "<task>: <detail>";
+    /// The run was interrupted.
+    INTERRUPTED = "RELMAP-EXE018", "interrupted", Error,
+        "<task>: <detail>";
+    /// The verb planned no task.
+    NO_TASKS = "RELMAP-EXE019", "no-tasks", Error,
+        "<verb> planned no task<why>";
+    /// An action a task needs failed, was skipped or could not be
+    /// verified.
+    PREREQUISITE_FAILED = "RELMAP-EXE020", "prerequisite-failed", Error,
+        "<task>: <detail>";
+    /// What a task needs is not installed.
+    NEEDS_INSTALL = "RELMAP-EXE021", "needs-install", Error,
+        "<task>: <detail>";
+    /// A requested path exists and no action selects it.
+    NO_TARGETS = "RELMAP-EXE022", "no-targets", Error,
+        "no action selects <path>";
+    /// No provider has a tool.
+    TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
+        "<task>: <detail>";
+    /// A tool exists at a version its pin does not allow.
+    TOOL_PIN_MISMATCH = "RELMAP-TOOL002", "tool-pin-mismatch", Error,
+        "<task>: <detail>";
+    /// A `require` of a tool or of an action is unmet.
+    TOOL_UNUSABLE = "RELMAP-TOOL003", "tool-unusable", Error,
+        "<task>: <detail>";
+    /// Getting a tool needs the network, and the run is offline.
+    TOOL_OFFLINE_REFUSED = "RELMAP-TOOL004", "tool-offline-refused", Error,
+        "<task>: <detail>";
+    /// A tool resolves to something other than the local lock records,
+    /// and the lock is frozen.
+    TOOL_LOCK_MISMATCH = "RELMAP-TOOL005", "tool-lock-mismatch", Error,
+        "<task>: <detail>";
+    /// A fetched file does not have the digest expected of it.
+    TOOL_CHECKSUM_MISMATCH = "RELMAP-TOOL006", "tool-checksum-mismatch", Error,
+        "<task>: <detail>";
+    /// A store entry failed its integrity check again after a rebuild.
+    TOOL_STORE_CORRUPT = "RELMAP-TOOL007", "tool-store-corrupt", Error,
+        "<task>: <detail>";
+    /// A recipe step failed, or what it built does not run.
+    TOOL_INSTALL_FAILED = "RELMAP-TOOL008", "tool-install-failed", Error,
+        "<task>: <detail>";
+    /// A tool's declaration cannot be carried out as written.
+    TOOL_DECLARATION = "RELMAP-TOOL009", "tool-declaration", Error,
+        "<task>: <detail>";
+    /// The tool store cannot be opened or kept.
+    STORE_UNAVAILABLE = "RELMAP-TOOL010", "store-unavailable", Error,
+        "the tool store cannot be used: <reason>";
+    /// The local tool lock does not read.
+    TOOL_LOCK_UNREADABLE = "RELMAP-TOOL011", "tool-lock-unreadable", Error,
+        "<path> does not read as a tool lock: <reason>";
+    /// The local tool lock cannot be written.
+    TOOL_LOCK_UNWRITABLE = "RELMAP-TOOL012", "tool-lock-unwritable", Warning,
+        "the local tool lock was not written: <reason>";
+    /// Tools need each other in a circle.
+    TOOL_CYCLE = "RELMAP-TOOL013", "tool-cycle", Error,
+        "tools depend on each other: <chain>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

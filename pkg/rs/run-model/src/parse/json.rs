@@ -98,6 +98,7 @@ pub fn passes(record: &Value, wheres: &[Where]) -> bool {
 }
 
 struct Accumulated {
+    spec: usize,
     name: String,
     status: Option<TestStatus>,
     output: String,
@@ -134,21 +135,45 @@ pub fn parse(
         .collect::<Result<_, ParseError>>()?;
     let mut parsed = Parsed::default();
     let mut order: Vec<Accumulated> = Vec::new();
-    let mut by_key: BTreeMap<Vec<String>, usize> = BTreeMap::new();
+    let mut by_key: BTreeMap<(usize, Vec<String>), usize> = BTreeMap::new();
+    let mut reported: Option<u64> = None;
 
     for record in &records {
+        if let Some(total) = &parser.json_total
+            && passes(record, &total.wheres)
+        {
+            let count = |path: &Option<String>| -> Option<u64> {
+                texts(record, path.as_ref()?)
+                    .into_iter()
+                    .next()
+                    .and_then(|text| text.trim().parse::<f64>().ok())
+                    .map(|count| count as u64)
+            };
+            let sum = match count(&total.total) {
+                Some(total) => Some(total),
+                None => {
+                    let parts = [&total.passed, &total.failed, &total.skipped];
+                    let counts: Vec<u64> = parts.into_iter().filter_map(count).collect();
+                    (!counts.is_empty()).then(|| counts.iter().sum())
+                }
+            };
+            if let Some(sum) = sum {
+                reported = Some(reported.unwrap_or(0) + sum);
+            }
+        }
         if !passes(record, &parser.wheres) {
             continue;
         }
-        if let Some(spec) = &parser.test {
+        for (at_spec, spec) in parser.tests.iter().enumerate() {
             let key: Vec<String> = spec
                 .key
                 .iter()
                 .map(|path| texts(record, path).into_iter().next().unwrap_or_default())
                 .collect();
             if !key.is_empty() && key.iter().all(|part| !part.is_empty()) {
-                let at = *by_key.entry(key.clone()).or_insert_with(|| {
+                let at = *by_key.entry((at_spec, key.clone())).or_insert_with(|| {
                     order.push(Accumulated {
+                        spec: at_spec,
                         name: key.join("/"),
                         status: None,
                         output: String::new(),
@@ -211,41 +236,60 @@ pub fn parse(
         }
     }
 
-    if let Some(spec) = &parser.test {
-        let locate = spec
-            .locate
-            .as_ref()
-            .map(|pattern| compile(&format!("(?m){pattern}")))
-            .transpose()?;
-        for test in order {
-            let Some(status) = test.status else { continue };
-            let mut record = TestRecord {
-                name: test.name,
-                status,
-                path: None,
-                line: None,
-                detail: None,
-            };
-            if status == TestStatus::Failed {
-                record.detail = Some(tail(&test.output, 4000));
-                let mut path = test.dir.clone();
-                if let Some(regex) = &locate
-                    && let Some(found) = regex.captures(&test.output)
-                {
-                    if let Some(located) = found.name("path").map(|group| group.as_str()) {
-                        // Located paths are relative to the test's directory.
-                        path = Some(match (&test.dir, located.starts_with('/')) {
-                            (Some(dir), false) => join(dir, located),
-                            _ => located.to_string(),
-                        });
-                    }
-                    record.line = found
-                        .name("line")
-                        .and_then(|group| group.as_str().parse().ok());
+    let locates: Vec<Option<regex::Regex>> = parser
+        .tests
+        .iter()
+        .map(|spec| {
+            spec.locate
+                .as_ref()
+                .map(|pattern| compile(&format!("(?m){pattern}")))
+                .transpose()
+        })
+        .collect::<Result<_, ParseError>>()?;
+    for test in order {
+        let Some(status) = test.status else { continue };
+        let mut record = TestRecord {
+            name: test.name,
+            status,
+            path: None,
+            line: None,
+            detail: None,
+        };
+        if status == TestStatus::Failed {
+            record.detail = Some(tail(&test.output, 4000));
+            let mut path = test.dir.clone();
+            if let Some(regex) = &locates[test.spec]
+                && let Some(found) = regex.captures(&test.output)
+            {
+                if let Some(located) = found.name("path").map(|group| group.as_str()) {
+                    // Located paths are relative to the test's directory.
+                    path = Some(match (&test.dir, located.starts_with('/')) {
+                        (Some(dir), false) => join(dir, located),
+                        _ => located.to_string(),
+                    });
                 }
-                record.path = path.and_then(|path| normalize_path(cx, &path));
+                record.line = found
+                    .name("line")
+                    .and_then(|group| group.as_str().parse().ok());
             }
-            parsed.tests.push(record);
+            record.path = path.and_then(|path| normalize_path(cx, &path));
+        }
+        parsed.tests.push(record);
+    }
+    if parser.json_total.is_some() {
+        match reported {
+            None => {
+                return Err(ParseError::Unreadable(
+                    "the tool printed no record where its parser declares a total".to_string(),
+                ));
+            }
+            Some(reported) if reported != parsed.tests.len() as u64 => {
+                return Err(ParseError::CountMismatch {
+                    read: parsed.tests.len() as u64,
+                    reported,
+                });
+            }
+            Some(_) => {}
         }
     }
     Ok(parsed)

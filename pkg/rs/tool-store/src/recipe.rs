@@ -1142,13 +1142,14 @@ impl Store {
                 }
                 sys::set_mode(&target, 0o755).map_err(io)?;
             }
-            UnpackKind::TarGz | UnpackKind::TarXz | UnpackKind::TarBz2 => {
+            UnpackKind::Tar | UnpackKind::TarGz | UnpackKind::TarXz | UnpackKind::TarBz2 => {
                 let target = match name {
                     Some(name) => build.join(name),
                     None => build.to_path_buf(),
                 };
                 fs::create_dir_all(&target).map_err(io)?;
                 let flag = match kind {
+                    UnpackKind::Tar => "-xf",
                     UnpackKind::TarGz => "-xzf",
                     UnpackKind::TarXz => "-xJf",
                     _ => "-xjf",

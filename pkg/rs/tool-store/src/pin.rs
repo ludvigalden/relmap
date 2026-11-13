@@ -118,9 +118,15 @@ fn capture_version(regex: &Regex, text: &str) -> Option<String> {
 fn select_value(text: &str, select: &PinSelect) -> Result<Option<String>, String> {
     match select {
         PinSelect::Text => Ok(Some(text.trim().to_owned())),
-        PinSelect::Line(pattern) => {
+        PinSelect::Line { pattern, capture } => {
             let regex = Regex::new(pattern).map_err(|e| e.to_string())?;
-            Ok(capture_version(&regex, text))
+            Ok(match capture {
+                Some(group) => regex
+                    .captures(text)
+                    .and_then(|found| found.name(group))
+                    .map(|hit| hit.as_str().to_owned()),
+                None => capture_version(&regex, text),
+            })
         }
         PinSelect::Toml(key) => {
             let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;

@@ -94,8 +94,6 @@ pub struct Options {
     pub env: BTreeMap<String, String>,
     /// More names `--env clean` lets through.
     pub env_allow: Vec<String>,
-    /// Variables each tool wants removed from its tasks (`env-drop`).
-    pub env_drop: BTreeMap<Ref, Vec<String>>,
     pub timeouts: Timeouts,
     /// How long a process group gets between the request to end and the
     /// kill.
@@ -133,7 +131,6 @@ impl Default for Options {
                 })
                 .collect(),
             env_allow: Vec::new(),
-            env_drop: BTreeMap::new(),
             timeouts: Timeouts::default(),
             grace: Duration::from_secs(5),
             linger: Duration::from_secs(2),
@@ -157,8 +154,12 @@ impl Options {
     }
 
     /// The store options these options ask for.
-    pub fn store_options(&self, repo_root: &Path) -> tool_store::Options {
-        let mut options = tool_store::Options::new(repo_root);
+    pub fn store_options(
+        &self,
+        repo_root: &Path,
+        read_lock: tool_store::LockReader,
+    ) -> tool_store::Options {
+        let mut options = tool_store::Options::new(repo_root, read_lock);
         options.env = self.env.clone();
         options.offline = self.offline;
         options.no_install = self.no_install;

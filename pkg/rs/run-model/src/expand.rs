@@ -18,6 +18,8 @@ pub enum Late {
     Capture { action: Ref, key: String },
     /// `{tool.NAME}`: the path of a tool's executable.
     Tool(Ref),
+    /// `{tool.NAME}` naming another executable of a tool's recipe.
+    Bin { tool: Ref, name: String },
     /// `{fact.NAME}`: a value the version probe of the task's tool yields.
     Fact { tool: Option<Ref>, name: String },
     /// `{scratch}`: a per-task directory outside the repository.
@@ -29,6 +31,7 @@ impl fmt::Display for Late {
         match self {
             Late::Capture { action, key } => write!(out, "{{capture.{action}.{key}}}"),
             Late::Tool(name) => write!(out, "{{tool.{name}}}"),
+            Late::Bin { name, .. } => write!(out, "{{tool.{name}}}"),
             Late::Fact { name, .. } => write!(out, "{{fact.{name}}}"),
             Late::Scratch => write!(out, "{{scratch}}"),
         }
@@ -234,23 +237,33 @@ pub fn version_key(version: &str) -> Vec<u64> {
         .collect()
 }
 
+/// Orders two versions by their digit runs, a missing run counting as
+/// zero (`1.26` equals `1.26.0`).
+pub fn version_cmp(left: &str, right: &str) -> std::cmp::Ordering {
+    let (mut left, mut right) = (version_key(left), version_key(right));
+    let len = left.len().max(right.len());
+    left.resize(len, 0);
+    right.resize(len, 0);
+    left.cmp(&right)
+}
+
 /// Whether a version satisfies a comparison such as `>=3`, `<1.80`,
 /// `=2.5` or a bare `3` (the version starts with those components).
 pub fn version_satisfies(version: &str, spec: &str) -> bool {
+    use std::cmp::Ordering::{Equal, Greater, Less};
     let spec = spec.trim();
     let (op, wanted) = ["<=", ">=", "==", "!=", "<", ">", "="]
         .iter()
         .find_map(|op| spec.strip_prefix(op).map(|rest| (*op, rest.trim())))
         .unwrap_or(("~", spec));
-    let have = version_key(version);
-    let want = version_key(wanted);
+    let order = version_cmp(version, wanted);
     match op {
-        "<=" => have <= want,
-        ">=" => have >= want,
-        "<" => have < want,
-        ">" => have > want,
-        "!=" => have != want,
-        "=" | "==" => have == want,
-        _ => have.starts_with(&want),
+        "<=" => order != Greater,
+        ">=" => order != Less,
+        "<" => order == Less,
+        ">" => order == Greater,
+        "!=" => order != Equal,
+        "=" | "==" => order == Equal,
+        _ => version_key(version).starts_with(&version_key(wanted)),
     }
 }

@@ -13,7 +13,7 @@ use crate::expand::{self, Arg, ExpandError, Late, Lookup};
 use crate::glob::{GlobSet, join, parent, relative, under};
 use crate::index::{self, Index};
 use crate::model::{
-    Action, ActionKind, Cond, Decls, FormName, Gate, Group, On, Ref, local_name, namespace,
+    Action, ActionKind, Cond, Decls, FormName, Gate, Group, On, Ref, Require, local_name, namespace,
 };
 use crate::scope::Scope;
 use crate::status::{Skip, SkipReason};
@@ -91,6 +91,9 @@ pub struct PlanRequest {
     pub facts: BTreeMap<Ref, BTreeMap<String, String>>,
     /// Executable paths per tool, when already resolved.
     pub tools: BTreeMap<Ref, String>,
+    /// Paths of the other executables a tool's recipes name, by tool and
+    /// executable name, when already resolved.
+    pub bins: BTreeMap<(Ref, String), String>,
     /// Files left out of every file and directory selection: the hook
     /// passes the files that hold conflict markers.
     pub leave_out: BTreeSet<String>,
@@ -112,6 +115,7 @@ impl PlanRequest {
             repo_root: String::new(),
             facts: BTreeMap::new(),
             tools: BTreeMap::new(),
+            bins: BTreeMap::new(),
             leave_out: BTreeSet::new(),
         }
     }
@@ -353,15 +357,18 @@ impl Cx<'_> {
         }
         let select = &action.select;
         let tags = self.tags_of(path, &file.tags);
+        // Every term written must hold; a selector with no term
+        // selects nothing.
         let any_term =
             !(select.classes.is_empty() && select.tags.is_empty() && select.globs.is_empty());
-        let hit = !any_term
-            || file
-                .class
-                .as_ref()
-                .is_some_and(|class| select.classes.contains(class))
-            || tags.iter().any(|tag| select.tags.contains(tag))
-            || globs.matches(path);
+        let hit = any_term
+            && (select.classes.is_empty()
+                || file
+                    .class
+                    .as_ref()
+                    .is_some_and(|class| select.classes.contains(class)))
+            && (select.tags.is_empty() || tags.iter().any(|tag| select.tags.contains(tag)))
+            && (select.globs.is_empty() || globs.matches(path));
         hit && !tags.iter().any(|tag| select.not_tags.contains(tag)) && !except.matches(path)
     }
 
@@ -1679,7 +1686,6 @@ fn task_lookup(
     match name {
         "repo" => return value(absolute(&req.repo_root, ".")),
         "group.root" => return value(absolute(&req.repo_root, &task.group)),
-        "group.path" => return value(task.group.clone()),
         "group.id" => {
             return value(
                 index::unit_at(index, &task.group)
@@ -1701,14 +1707,49 @@ fn task_lookup(
             .get(var)
             .map_or(Lookup::Unknown, |found| value(found.clone()));
     }
-    if let Some(tool) = name.strip_prefix("tool.") {
-        return match resolve_local(&decls.tools, &task.action, tool) {
-            Some(full) => match req.tools.get(full) {
-                Some(path) => value(path.clone()),
-                None => Lookup::Late(Late::Tool(full.clone())),
-            },
-            None => Lookup::Unknown,
-        };
+    if let Some(wanted) = name.strip_prefix("tool.") {
+        // The task's tool and the tools it needs, each by its name in
+        // its namespace or by an executable its recipes name.
+        let mut tools: Vec<&crate::model::Tool> = Vec::new();
+        if let Some(own) = task.tool.as_ref().and_then(|tool| decls.tools.get(tool)) {
+            tools.push(own);
+            tools.extend(own.needs.iter().filter_map(|need| decls.tools.get(need)));
+        }
+        for tool in tools {
+            if local_name(&tool.name) == wanted {
+                return match req.tools.get(&tool.name) {
+                    Some(path) => value(path.clone()),
+                    None => Lookup::Late(Late::Tool(tool.name.clone())),
+                };
+            }
+            if tool.bins.iter().any(|bin| bin == wanted) {
+                return match req.bins.get(&(tool.name.clone(), wanted.to_string())) {
+                    Some(path) => value(path.clone()),
+                    None => Lookup::Late(Late::Bin {
+                        tool: tool.name.clone(),
+                        name: wanted.to_string(),
+                    }),
+                };
+            }
+        }
+        return Lookup::Unknown;
+    }
+    // Units and workspaces run one invocation each unless grouped, so
+    // the member's own values stand wherever a value expands.
+    if matches!(task.on, On::Units | On::Workspaces)
+        && let [member] = task.members.as_slice()
+    {
+        match (name, task.on) {
+            ("unit.id", On::Units) => {
+                return value(
+                    index::unit_at(index, member).map_or(member.clone(), |unit| unit.id.clone()),
+                );
+            }
+            ("unit.root", On::Units) | ("workspace.root", On::Workspaces) => {
+                return value(member.clone());
+            }
+            _ => {}
+        }
     }
     if let Some(fact) = name.strip_prefix("fact.") {
         let known = task
@@ -1770,8 +1811,7 @@ fn member_args(
                 path.clone()
             }),
             "unit.id" => Lookup::Value(unit.map_or(member.to_string(), |unit| unit.id.clone())),
-            "unit.root" => Lookup::Value(member.to_string()),
-            "unit.rel" => Lookup::Value(path.clone()),
+            "unit.root" | "workspace.root" => Lookup::Value(member.to_string()),
             _ => task_lookup(decls, index, req, task, name),
         }
     };
@@ -1791,7 +1831,7 @@ fn holds(
     Ok(match cond {
         Cond::Config => task.config.is_some(),
         Cond::Fix => task.form == FormName::Fix,
-        Cond::Narrowed => !req.scope.is_whole(),
+        Cond::Narrowed => task.widened,
         Cond::File(path) => index.exists(&join(&task.cwd, path)),
         Cond::Version(spec) => {
             let version = task
@@ -1825,7 +1865,11 @@ fn expand_argv(
     let lookup = |name: &str| task_lookup(decls, index, req, task, name);
     for template in argv {
         let sole = expand::sole_placeholder(template);
-        if matches!(sole.as_deref(), Some("files" | "members")) {
+        let list = matches!(
+            (sole.as_deref(), task.on),
+            (Some("members"), _) | (Some("files"), On::Files) | (Some("dirs"), On::Dirs)
+        );
+        if list {
             if task.on == On::Repo {
                 continue;
             }
@@ -1954,15 +1998,15 @@ pub fn with_members(
     narrowed
 }
 
-/// Why a task's tool cannot be used, judged from the facts its version
-/// probe yielded: the first `require` of the tool that does not hold.
-/// `None` when every requirement holds or the task has no tool.
+/// Why a task cannot use its tool, judged from the facts the tool's
+/// version probe yielded and the task's variables: the first `require`
+/// of the tool, then of the action, that does not hold. `None` when
+/// every requirement holds.
 pub fn tool_unusable(
     decls: &Decls,
     task: &Task,
     facts: &BTreeMap<String, String>,
 ) -> Option<String> {
-    let tool = decls.tools.get(task.tool.as_ref()?)?;
     let mut values: BTreeMap<String, String> = BTreeMap::new();
     for (name, value) in facts {
         values.insert(format!("fact.{name}"), value.clone());
@@ -1970,24 +2014,68 @@ pub fn tool_unusable(
     for (name, value) in &task.vars {
         values.insert(format!("var.{name}"), value.clone());
     }
-    for require in &tool.requires {
-        let have = expand::substitute(&require.left, &values);
-        let least = expand::substitute(&require.at_least, &values);
-        let (have_key, least_key) = (expand::version_key(&have), expand::version_key(&least));
-        if have.contains('{') || least.contains('{') || have_key.is_empty() || least_key.is_empty()
-        {
-            return Some(format!(
-                "cannot evaluate the requirement {} at-least {}",
-                require.left, require.at_least
-            ));
+    let of_tool = task
+        .tool
+        .as_ref()
+        .and_then(|tool| decls.tools.get(tool))
+        .map_or(&[][..], |tool| tool.requires.as_slice());
+    let of_action = decls
+        .action(&task.action)
+        .map_or(&[][..], |action| action.requires.as_slice());
+    of_tool
+        .iter()
+        .chain(of_action)
+        .find_map(|require| unmet(require, &values))
+}
+
+/// Why one requirement does not hold over the given values.
+pub fn unmet(require: &Require, values: &BTreeMap<String, String>) -> Option<String> {
+    let have = expand::substitute(&require.value, values);
+    let cannot = |bound: &str, text: &str| {
+        Some(format!(
+            "cannot evaluate the requirement {} {bound} {text}",
+            require.value
+        ))
+    };
+    let why = |fallback: String| {
+        let why = expand::substitute(&require.why, values);
+        Some(if why.is_empty() { fallback } else { why })
+    };
+    if have.contains('{') {
+        return cannot("as", &have);
+    }
+    if let Some(equals) = &require.equals {
+        let wanted = expand::substitute(equals, values);
+        if wanted.contains('{') {
+            return cannot("equals", &wanted);
         }
-        if have_key < least_key {
-            let why = expand::substitute(&require.why, &values);
-            return Some(if why.is_empty() {
-                format!("{have} is older than {least}")
-            } else {
-                why
-            });
+        if have != wanted {
+            return why(format!("{have} is not {wanted}"));
+        }
+    }
+    let bounds = [
+        (
+            &require.at_least,
+            "at-least",
+            std::cmp::Ordering::Less,
+            "older",
+        ),
+        (
+            &require.at_most,
+            "at-most",
+            std::cmp::Ordering::Greater,
+            "newer",
+        ),
+    ];
+    for (bound, name, refused, word) in bounds {
+        let Some(bound) = bound else { continue };
+        let limit = expand::substitute(bound, values);
+        let (have_key, limit_key) = (expand::version_key(&have), expand::version_key(&limit));
+        if limit.contains('{') || have_key.is_empty() || limit_key.is_empty() {
+            return cannot(name, &limit);
+        }
+        if expand::version_cmp(&have, &limit) == refused {
+            return why(format!("{have} is {word} than {limit}"));
         }
     }
     None

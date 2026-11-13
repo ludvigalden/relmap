@@ -1,0 +1,101 @@
+//! The registered diagnostic code of every cause a run reports. The
+//! cause tokens records carry stay as they are; a code names the same
+//! condition where it is written for a person.
+
+use diagnostics::Code;
+
+use crate::plan::PlanError;
+use crate::scope::ScopeError;
+use crate::status::{Cause, SkipReason};
+
+/// What a tool failure calls itself in a skip's evidence, with the code
+/// of each. A failure whose name is its skip reason is listed too.
+const TOOL_FAILURES: [(&str, &Code); 9] = [
+    ("tool-missing", &diagnostics::TOOL_MISSING),
+    ("tool-pin-mismatch", &diagnostics::TOOL_PIN_MISMATCH),
+    ("tool-unusable", &diagnostics::TOOL_UNUSABLE),
+    ("tool-offline-refused", &diagnostics::TOOL_OFFLINE_REFUSED),
+    ("tool-lock-mismatch", &diagnostics::TOOL_LOCK_MISMATCH),
+    (
+        "tool-checksum-mismatch",
+        &diagnostics::TOOL_CHECKSUM_MISMATCH,
+    ),
+    ("tool-store-corrupt", &diagnostics::TOOL_STORE_CORRUPT),
+    ("tool-install-failed", &diagnostics::TOOL_INSTALL_FAILED),
+    ("tool-declaration", &diagnostics::TOOL_DECLARATION),
+];
+
+/// The code of a tool failure by its name.
+pub fn of_tool_failure(name: &str) -> Option<&'static Code> {
+    TOOL_FAILURES
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, code)| *code)
+}
+
+/// The code of a skip reason that withholds a verdict; `None` for a
+/// reason that is only listed. `evidence` is the skip's own line: a
+/// tool that could not be had names its failure there.
+pub fn of_skip(reason: &SkipReason, evidence: &str) -> Option<&'static Code> {
+    let named = || {
+        TOOL_FAILURES
+            .iter()
+            .find(|(name, _)| evidence.contains(&format!(": {name}: ")))
+            .map(|(_, code)| *code)
+    };
+    match reason {
+        SkipReason::PrerequisiteFailed => Some(&diagnostics::PREREQUISITE_FAILED),
+        SkipReason::NeedsInstall => Some(&diagnostics::NEEDS_INSTALL),
+        SkipReason::ToolMissing => Some(named().unwrap_or(&diagnostics::TOOL_MISSING)),
+        SkipReason::ToolUnusable => Some(named().unwrap_or(&diagnostics::TOOL_UNUSABLE)),
+        SkipReason::ToolPinMismatch => Some(&diagnostics::TOOL_PIN_MISMATCH),
+        _ => None,
+    }
+}
+
+/// The code of a cause; `None` for a skip that is only listed.
+pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
+    Some(match cause {
+        Cause::UnexpectedExit => &diagnostics::UNEXPECTED_EXIT,
+        Cause::NonzeroNoFindings => &diagnostics::NONZERO_NO_FINDINGS,
+        Cause::UnparseableOutput => &diagnostics::UNPARSEABLE_OUTPUT,
+        Cause::Vacuous => &diagnostics::VACUOUS,
+        Cause::TestCountMismatch => &diagnostics::TEST_COUNT_MISMATCH,
+        Cause::Incomplete => &diagnostics::INCOMPLETE,
+        Cause::Timeout => &diagnostics::TIMEOUT,
+        Cause::Killed => &diagnostics::KILLED,
+        Cause::SpawnFailed => &diagnostics::SPAWN_FAILED,
+        Cause::OutsideRequest => &diagnostics::OUTSIDE_REQUEST,
+        Cause::FixEscape => &diagnostics::FIX_ESCAPE,
+        Cause::GenerateEscape => &diagnostics::GENERATE_ESCAPE,
+        Cause::WriterFailed => &diagnostics::WRITER_FAILED,
+        Cause::FixReverted => &diagnostics::FIX_REVERTED,
+        Cause::OutcomeError => &diagnostics::OUTCOME_ERROR,
+        Cause::ParserInvalid => &diagnostics::PARSER_INVALID,
+        Cause::UnresolvedPlaceholder => &diagnostics::UNRESOLVED_PLACEHOLDER,
+        Cause::Interrupted => &diagnostics::INTERRUPTED,
+        Cause::NoTasks => &diagnostics::NO_TASKS,
+        Cause::Skip(SkipReason::NoTargets) => &diagnostics::NO_TARGETS,
+        Cause::Skip(reason) => return of_skip(reason, evidence),
+    })
+}
+
+/// The code of a request the planner cannot honour.
+pub fn of_plan_error(error: &PlanError) -> &'static Code {
+    match error {
+        PlanError::UnknownAction(_) | PlanError::RunNeedsOneAction => &diagnostics::UNKNOWN_ACTION,
+        PlanError::KindNotRun { .. } => &diagnostics::KIND_NOT_RUN,
+        PlanError::NoForm { .. } => &diagnostics::NO_FORM,
+        PlanError::FormatterConflict { .. } => &diagnostics::FORMATTER_CONFLICT,
+        PlanError::Cycle(_) => &diagnostics::TASK_CYCLE,
+    }
+}
+
+/// The code of a request path that cannot be honoured.
+pub fn of_scope_error(error: &ScopeError) -> &'static Code {
+    match error {
+        ScopeError::OutsideRepository(_) => &diagnostics::PATH_OUTSIDE_REPOSITORY,
+        ScopeError::Missing(_) => &diagnostics::PATH_MISSING,
+        ScopeError::OutsideAreas(_) => &diagnostics::PATH_OUTSIDE_AREAS,
+    }
+}

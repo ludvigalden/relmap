@@ -1,8 +1,10 @@
 //! The human view, for stderr: one line per task, the skipped actions,
 //! the findings grouped by file, and a closing line.
 
+use crate::codes;
+use crate::model::Decls;
 use crate::record::{Finding, SummaryRecord, TaskRecord};
-use crate::status::{Skip, TaskStatus};
+use crate::status::{Cause, Skip, TaskStatus};
 
 fn first_line(text: &str, limit: usize) -> String {
     let line = text.lines().next().unwrap_or("");
@@ -133,4 +135,85 @@ pub fn summary(summary: &SummaryRecord) -> String {
     }
     out.push_str(&format!("; exit {}", summary.exit));
     out
+}
+
+/// The coded diagnostics of a run: one for each task that failed as a
+/// tool or could not be verified, each skip that withholds the verdict,
+/// each requested path nothing selects (outside the hook), and a run
+/// that planned nothing.
+pub fn problems(
+    decls: &Decls,
+    tasks: &[TaskRecord],
+    summary: &SummaryRecord,
+    unselected: &[String],
+    hook: bool,
+) -> String {
+    let site = |action: &str, fallback: &str| -> String {
+        decls
+            .action(action)
+            .map(|action| action.site.clone())
+            .filter(|site| !site.is_empty())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    // A task that ran in two passes says a thing once.
+    let mut said: Vec<String> = Vec::new();
+    let mut say = |code: &diagnostics::Code, message: &str, at: &str| {
+        let line = diagnostics::render(diagnostics::Level::Error, code, message, at, None);
+        if !said.contains(&line) {
+            said.push(line);
+        }
+    };
+    let mut interrupted = false;
+    for task in tasks {
+        let withholds = match (&task.status, &task.cause) {
+            (TaskStatus::Error | TaskStatus::Unverified, _) => true,
+            (TaskStatus::Skipped, Some(Cause::Skip(reason))) => reason.prominent(),
+            _ => false,
+        };
+        let Some(cause) = task.cause.as_ref().filter(|_| withholds) else {
+            continue;
+        };
+        interrupted |= *cause == Cause::Interrupted;
+        let detail = task.detail.as_deref().unwrap_or_default();
+        if let Some(code) = codes::of_cause(cause, detail) {
+            let said = if detail.is_empty() {
+                cause.as_str().to_string()
+            } else {
+                first_line(detail, 240)
+            };
+            say(
+                code,
+                &format!("{}: {said}", task.id),
+                &site(&task.action, &task.id),
+            );
+        }
+    }
+    for skip in &summary.skipped {
+        if let Some(code) = codes::of_skip(&skip.reason, &skip.evidence) {
+            say(
+                code,
+                &format!("{}: {}", skip.id, first_line(&skip.evidence, 240)),
+                &site(&skip.action, &skip.id),
+            );
+        }
+    }
+    if !hook {
+        for path in unselected {
+            say(
+                &diagnostics::NO_TARGETS,
+                &format!("no action selects {path}"),
+                path,
+            );
+        }
+    }
+    match &summary.cause {
+        Some(Cause::NoTasks) => say(&diagnostics::NO_TASKS, "the run planned no task", "map"),
+        Some(Cause::Interrupted) if !interrupted => say(
+            &diagnostics::INTERRUPTED,
+            "the run was interrupted before every task ran",
+            "map",
+        ),
+        _ => {}
+    }
+    said.iter().map(|line| format!("{line}\n")).collect()
 }

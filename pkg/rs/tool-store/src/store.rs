@@ -88,6 +88,9 @@ pub struct TaskEnv {
     /// Variables to set: the tools' declared `env`, and each declared
     /// cache's variable pointing at its directory.
     pub vars: Vec<(String, String)>,
+    /// Variables of the caller the task does not inherit: what the
+    /// tools and the tools they need drop.
+    pub drop: Vec<String>,
 }
 
 impl TaskEnv {
@@ -182,7 +185,7 @@ impl Store {
             None => repo.join("map.local/tools.lock.kdl"),
         };
         let file = match fs::read_to_string(&lock_path) {
-            Ok(text) => LockFile::parse(&text).map_err(|e| {
+            Ok(text) => (opts.read_lock)(&lock_path, &text).map_err(|e| {
                 StoreError::new("lock-unreadable", format!("{}: {e}", lock_path.display()))
             })?,
             Err(_) => LockFile::default(),
@@ -222,6 +225,18 @@ impl Store {
     /// Where the local lock is.
     pub fn lock_path(&self) -> &Path {
         &self.lock_path
+    }
+
+    /// The pin of a declared tool, and where it is written: the first
+    /// pin source that yields a value. `None` for an unpinned tool.
+    pub fn pin(&self, tool: &str) -> Result<Option<(String, String)>, String> {
+        if let Some(value) = self.opts.pins.get(tool) {
+            return Ok(Some((value.clone(), "override".to_owned())));
+        }
+        let Some(decl) = self.tools.get(tool) else {
+            return Ok(None);
+        };
+        Ok(pin::resolve(&decl.pins, &self.repo)?.map(|pin| (pin.value, pin.source)))
     }
 
     /// The names of the declared tools.
@@ -508,7 +523,7 @@ impl Store {
     }
 
     /// The lock's entry for a tool on this platform, as read at open.
-    pub(crate) fn locked(&self, tool: &str) -> Option<LockEntry> {
+    pub fn locked(&self, tool: &str) -> Option<LockEntry> {
         let lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         lock.file.get(tool, &self.platform.id()).cloned()
     }
@@ -629,10 +644,16 @@ impl Store {
                     return Err(why(format!("{value} is older than {bound}")));
                 }
             }
-            if let Some(bound) = &require.below {
+            if let Some(bound) = &require.at_most {
                 let bound = expand(bound).map_err(|e| why(format!("require: {e}")))?;
-                if pin::compare_versions(&value, &bound).is_ge() {
-                    return Err(why(format!("{value} is not older than {bound}")));
+                if pin::compare_versions(&value, &bound).is_gt() {
+                    return Err(why(format!("{value} is newer than {bound}")));
+                }
+            }
+            if let Some(wanted) = &require.equals {
+                let wanted = expand(wanted).map_err(|e| why(format!("require: {e}")))?;
+                if value != wanted {
+                    return Err(why(format!("{value} is not {wanted}")));
                 }
             }
         }
@@ -652,9 +673,12 @@ impl Store {
             return Ok(Vec::new());
         }
         let dir = self.lock_path.parent().unwrap_or(Path::new("."));
-        if !dir.is_dir() {
-            fs::create_dir_all(dir).map_err(io)?;
-            fs::write(dir.join(".gitignore"), "*\n").map_err(io)?;
+        fs::create_dir_all(dir).map_err(io)?;
+        // Nothing beside the lock is committed either, unless its
+        // owner already said what is.
+        let ignore = dir.join(".gitignore");
+        if !ignore.exists() {
+            fs::write(ignore, "*\n").map_err(io)?;
         }
         let mut guard_name = self.lock_path.clone().into_os_string();
         guard_name.push(".flock");
@@ -666,7 +690,7 @@ impl Store {
             .map_err(io)?;
         sys::lock_exclusive(&guard, true).map_err(io)?;
         let mut file = match fs::read_to_string(&self.lock_path) {
-            Ok(text) => LockFile::parse(&text).map_err(|e| {
+            Ok(text) => (self.opts.read_lock)(&self.lock_path, &text).map_err(|e| {
                 StoreError::new(
                     "lock-unreadable",
                     format!("{}: {e}", self.lock_path.display()),
@@ -749,6 +773,11 @@ impl Store {
             let decl = &self.tools[&resolved.tool];
             for (key, value) in &decl.env {
                 vars.insert(key.clone(), value.clone());
+            }
+            for name in &decl.env_drop {
+                if !env.drop.contains(name) {
+                    env.drop.push(name.clone());
+                }
             }
             for cache in &decl.caches {
                 let dir = self

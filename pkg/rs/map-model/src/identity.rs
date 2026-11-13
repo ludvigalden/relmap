@@ -447,7 +447,13 @@ impl Reader<'_> {
             return Vec::new();
         }
         let read = match self.tree.text(&path) {
-            Ok(text) => source::read(method, &text, query, extractor),
+            Ok(text) => source::read(
+                method,
+                &text,
+                query,
+                extractor.keys == Some(true),
+                extractor.capture.as_deref(),
+            ),
             Err(error) => Err(error.to_string()),
         };
         read.unwrap_or_else(|why| {
@@ -509,20 +515,35 @@ fn module_path(relative: &str) -> String {
     segments.join("::")
 }
 
+/// Every string value `query` selects in the manifest text `text`, read
+/// as `method` says: a dotted TOML key, a JSON or YAML pointer, or a
+/// regular expression over the lines, whose group `capture` (the whole
+/// match when it names none) is the value. An inherited value reads
+/// nothing here.
+pub fn extract(
+    method: map_proc::types::ExtractMethod,
+    text: &str,
+    query: &str,
+    capture: Option<&str>,
+) -> Result<Vec<String>, String> {
+    source::read(method, text, query, false, capture)
+}
+
 pub(crate) mod source {
     //! Reading one value set out of a manifest by an extractor.
 
-    use map_proc::types::{ExtractMethod, Extractor};
+    use map_proc::types::ExtractMethod;
 
     /// Every string value `query` selects in `text`, read as `method`
-    /// says.
+    /// says: the object keys there with `keys`, and for a line the
+    /// group `capture` names (the whole match when it names none).
     pub(super) fn read(
         method: ExtractMethod,
         text: &str,
         query: &str,
-        extractor: &Extractor,
+        keys: bool,
+        capture: Option<&str>,
     ) -> Result<Vec<String>, String> {
-        let keys = extractor.keys == Some(true);
         match method {
             ExtractMethod::Toml => {
                 let table: toml::Table =
@@ -541,7 +562,7 @@ pub(crate) mod source {
             }
             ExtractMethod::Line => {
                 let pattern = regex::Regex::new(query).map_err(|e| e.to_string())?;
-                let capture = extractor.capture.as_deref().unwrap_or("0");
+                let capture = capture.unwrap_or("0");
                 Ok(text
                     .lines()
                     .find_map(|line| {

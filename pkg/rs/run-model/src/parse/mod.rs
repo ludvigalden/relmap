@@ -212,6 +212,9 @@ impl<'a> Shaper<'a> {
         if let Some(wanted) = &spec.contains {
             return Ok(Some(values.iter().any(|value| value == wanted).to_string()));
         }
+        if let Some(wanted) = &spec.equals {
+            return Ok(Some((values.first() == Some(wanted)).to_string()));
+        }
         if let Some(wanted) = spec.exists {
             return Ok(Some((values.is_empty() != wanted).to_string()));
         }
@@ -274,6 +277,10 @@ fn number(text: &str) -> Option<u32> {
 /// constants: a supplied value wins over the use's constant, which wins
 /// over the parser's.
 pub fn finding(cx: &ParseCx<'_>, parser: &Parser, parse: &ParseUse, raw: &Raw) -> Finding {
+    build(cx, parser, parse, raw, true)
+}
+
+fn build(cx: &ParseCx<'_>, parser: &Parser, parse: &ParseUse, raw: &Raw, rewrite: bool) -> Finding {
     let mut out = Finding::new(cx.action, cx.tool);
     let get = |field: Field| raw.values.get(&field).map(String::as_str);
     let constants = [&parse.constants, &parser.constants];
@@ -289,9 +296,20 @@ pub fn finding(cx: &ParseCx<'_>, parser: &Parser, parse: &ParseUse, raw: &Raw) -
         .or_else(|| constants.iter().find_map(|c| c.severity))
         .unwrap_or(Severity::Error);
     out.detail = get(Field::Detail).map(str::to_string);
-    let path = get(Field::Path)
-        .map(str::to_string)
-        .or_else(|| constants.iter().find_map(|c| c.path.clone()));
+    // A declared path is a template the finding's own path is rewritten
+    // through; a finding with no path takes it when it names none.
+    let template = constants
+        .iter()
+        .find_map(|c| c.path.as_ref())
+        .filter(|_| rewrite);
+    let path = match (get(Field::Path), template) {
+        (Some(own), Some(template)) => Some(rewrite_path(cx, template, own, "")),
+        (Some(own), None) => Some(own.to_string()),
+        (None, Some(template)) if !template.contains("{path}") && !template.contains("{dir}") => {
+            Some(rewrite_path(cx, template, "", ""))
+        }
+        (None, _) => None,
+    };
     out.path = path.and_then(|path| normalize_path(cx, &path));
     out.line = get(Field::Line).and_then(number);
     out.column = get(Field::Column).and_then(number);
@@ -308,6 +326,17 @@ pub fn finding(cx: &ParseCx<'_>, parser: &Parser, parse: &ParseUse, raw: &Raw) -
         .map(|unit| unit.root.clone());
     out.incomplete = parser.incomplete;
     out
+}
+
+/// A declared `path=` template with the finding's own values laid in:
+/// `{path}` as the tool printed it, `{dir}` its directory, `{name}` the
+/// test's name.
+fn rewrite_path(cx: &ParseCx<'_>, template: &str, path: &str, name: &str) -> String {
+    let mut vars = cx.vars.clone();
+    vars.insert("path".to_string(), path.to_string());
+    vars.insert("dir".to_string(), crate::glob::parent(path).to_string());
+    vars.insert("name".to_string(), name.to_string());
+    substitute(template, &vars)
 }
 
 /// The finding a failed test becomes.
@@ -330,9 +359,8 @@ pub fn test_failure(
         .or(parser.constants.path.as_ref());
     match (declared, &test.path) {
         (Some(template), _) => {
-            let mut vars = cx.vars.clone();
-            vars.insert("name".to_string(), test.name.clone());
-            raw.set(Field::Path, &substitute(template, &vars));
+            let own = test.path.as_deref().unwrap_or_default();
+            raw.set(Field::Path, &rewrite_path(cx, template, own, &test.name));
         }
         (None, Some(path)) => raw.set(Field::Path, path),
         (None, None) => {}
@@ -340,7 +368,7 @@ pub fn test_failure(
     if let Some(line) = test.line {
         raw.set(Field::Line, &line.to_string());
     }
-    let mut out = finding(cx, parser, parse, &raw);
+    let mut out = build(cx, parser, parse, &raw, false);
     // The path of a located failure is already repository-relative.
     if declared.is_none() {
         out.path = test.path.clone();

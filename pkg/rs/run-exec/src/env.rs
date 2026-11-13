@@ -41,7 +41,6 @@ fn is_network_trust(name: &str) -> bool {
 pub fn build(
     options: &Options,
     tools: &TaskEnv,
-    drop: &[String],
     tmp: &Path,
     declared: &[(String, String)],
 ) -> BTreeMap<String, String> {
@@ -49,7 +48,7 @@ pub fn build(
         EnvMode::Inherit => options
             .env
             .iter()
-            .filter(|(name, _)| !drop.contains(name))
+            .filter(|(name, _)| !tools.drop.contains(name))
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect(),
         EnvMode::Clean => options

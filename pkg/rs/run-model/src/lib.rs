@@ -16,6 +16,7 @@
 //!
 //! Nothing here spawns a process or knows a tool.
 
+pub mod codes;
 pub mod convert;
 mod declared;
 pub mod expand;

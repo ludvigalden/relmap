@@ -74,7 +74,7 @@
 
 mod decl;
 mod hash;
-pub mod kdl;
+mod kdl;
 mod lock;
 mod maint;
 mod pin;
@@ -125,6 +125,10 @@ impl fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
+/// Reads the local lock: the path of the document and its text in, its
+/// entries out, or why the document does not read.
+pub type LockReader = Arc<dyn Fn(&std::path::Path, &str) -> Result<LockFile, String> + Send + Sync>;
+
 /// A line of progress, such as waiting for another installer.
 pub type Progress = Arc<dyn Fn(&str) + Send + Sync>;
 
@@ -140,6 +144,8 @@ pub struct Options {
     pub store: Option<PathBuf>,
     /// The local lock. `None`: `<repo>/map.local/tools.lock.kdl`.
     pub lock: Option<PathBuf>,
+    /// How the local lock is read back.
+    pub read_lock: LockReader,
     /// The environment everything is read from and sub-processes
     /// inherit: PATH, HOME, the variables `provide env` names.
     pub env: BTreeMap<String, String>,
@@ -177,12 +183,13 @@ pub struct Options {
 
 impl Options {
     /// Options for `repo` with the process's environment and every mode
-    /// off.
-    pub fn new(repo: impl Into<PathBuf>) -> Self {
+    /// off; the local lock is read by `read_lock`.
+    pub fn new(repo: impl Into<PathBuf>, read_lock: LockReader) -> Self {
         Self {
             repo: repo.into(),
             store: None,
             lock: None,
+            read_lock,
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
                     Some((key.into_string().ok()?, value.into_string().ok()?))

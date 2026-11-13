@@ -83,16 +83,29 @@ pub(crate) fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     (reason, evidence)
 }
 
-/// The tools a task uses: its own, and those its arguments name.
-pub(crate) fn tool_names(task: &Task) -> Vec<Ref> {
+/// The tools a task uses: its own, those its arguments name, and those
+/// of the adapters that read its output.
+pub(crate) fn tool_names(decls: &Decls, task: &Task) -> Vec<Ref> {
     let mut names: Vec<Ref> = task.tool.iter().cloned().collect();
     for late in task.lates() {
         match late {
-            Late::Tool(name) => names.push(name),
+            Late::Tool(name) | Late::Bin { tool: name, .. } => names.push(name),
             Late::Fact {
                 tool: Some(name), ..
             } => names.push(name),
             _ => {}
+        }
+    }
+    if let Some(action) = decls.action(&task.action) {
+        let forms = [&action.check, &action.fix, &action.run];
+        for parse in forms.into_iter().flatten().flat_map(|form| &form.parses) {
+            if let Some(tool) = decls
+                .parsers
+                .get(&parse.parser)
+                .and_then(|parser| parser.adapter_tool.clone())
+            {
+                names.push(tool);
+            }
         }
     }
     names.sort();
@@ -169,6 +182,16 @@ fn launch(
             Late::Tool(name) => tool(name)
                 .and_then(|resolved| resolved.exe())
                 .map(|exe| exe.to_string_lossy().into_owned()),
+            Late::Bin {
+                tool: name,
+                name: bin,
+            } => tool(name).and_then(|resolved| {
+                resolved
+                    .bins
+                    .iter()
+                    .find(|(known, _)| known == bin)
+                    .map(|(_, path)| path.to_string_lossy().into_owned())
+            }),
             Late::Fact {
                 tool: name,
                 name: fact,
@@ -200,7 +223,7 @@ fn launch(
         )));
     };
 
-    let names = tool_names(task);
+    let names = tool_names(cx.decls, task);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let tools = cx
         .store
@@ -209,12 +232,7 @@ fn launch(
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
         })?;
-    let drop: &[String] = task
-        .tool
-        .as_ref()
-        .and_then(|tool| cx.options.env_drop.get(tool))
-        .map_or(&[], Vec::as_slice);
-    let env = env::build(cx.options, &tools, drop, &dirs.tmp, &declared);
+    let env = env::build(cx.options, &tools, &dirs.tmp, &declared);
     let cwd = at(root, &task.cwd);
     let path = env.get("PATH").map_or("", String::as_str);
     let Some(exe) = env::which(&program, &cwd, path) else {
@@ -295,6 +313,10 @@ fn adapters(
     };
     let mut values: BTreeMap<String, String> = outcome::parser_vars(cx.index, task);
     values.insert("repo".to_string(), cx.repo.to_string_lossy().into_owned());
+    values.insert(
+        "scratch".to_string(),
+        dirs.scratch.to_string_lossy().into_owned(),
+    );
     for (number, parse) in form.parses.iter().enumerate() {
         let Some(parser) = cx.decls.parsers.get(&parse.parser) else {
             continue;
@@ -302,11 +324,42 @@ fn adapters(
         if parser.format != Format::Adapter || parser.adapter.is_empty() {
             continue;
         }
+        // The adapter's tool and the tools that one needs, each by its
+        // name in its namespace and by the executables its recipes name.
+        let mut values = values.clone();
+        let mut provided: Vec<&Ref> = parser.adapter_tool.iter().collect();
+        if let Some(tool) = parser
+            .adapter_tool
+            .as_ref()
+            .and_then(|tool| cx.decls.tools.get(tool))
+        {
+            provided.extend(&tool.needs);
+        }
+        for name in provided {
+            let Some(Ok(resolved)) = cx.tools.get(name) else {
+                continue;
+            };
+            if let Some(exe) = resolved.exe() {
+                values.insert(
+                    format!("tool.{}", run_model::model::local_name(name)),
+                    exe.to_string_lossy().into_owned(),
+                );
+            }
+            for (bin, path) in &resolved.bins {
+                values
+                    .entry(format!("tool.{bin}"))
+                    .or_insert_with(|| path.to_string_lossy().into_owned());
+            }
+        }
         let argv: Vec<String> = parser
             .adapter
             .iter()
             .map(|arg| expand::substitute(arg, &values))
             .collect();
+        let mut env = launched.env.clone();
+        for (name, value) in &parser.adapter_env {
+            env.insert(name.clone(), expand::substitute(value, &values));
+        }
         let input = match parse.stream.unwrap_or(form.stream) {
             Stream::Stdout => launched.output.stdout.clone(),
             Stream::Stderr => launched.output.stderr.clone(),
@@ -330,7 +383,7 @@ fn adapters(
             exe: &exe,
             argv: &argv,
             cwd: &launched.cwd,
-            env: &launched.env,
+            env: &env,
             stdin: Some(input),
             timeout: Some(launched.timeout),
             spill_dir: &dirs.out,
@@ -874,7 +927,7 @@ pub(crate) fn execute(
             discarded: ran.discarded,
         }
     };
-    for name in tool_names(task) {
+    for name in tool_names(cx.decls, task) {
         if let Some(Err((reason, evidence))) = cx.tools.get(&name) {
             return done(
                 record,

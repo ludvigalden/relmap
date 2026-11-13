@@ -164,10 +164,12 @@ impl On {
     }
 }
 
-/// The selector inside `on`. For files and directories a file is selected
-/// when its class is listed, it carries a listed tag, or a glob matches
-/// (an empty selector selects every file), unless it carries a `not_tags`
-/// tag. For units and workspaces `kinds` and the tags apply to the unit.
+/// The selector inside `on`. Terms of different names all apply; the
+/// values of one term are alternatives. For files and directories a file
+/// is selected when its class is one of `classes`, it carries one of
+/// `tags` and a glob matches, each term only where it is written, and
+/// it carries no `not_tags` tag. For units and workspaces `kinds` and
+/// the tags apply to the unit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Selector {
     pub classes: Vec<String>,
@@ -203,8 +205,15 @@ pub struct Attach {
 pub struct VarRead {
     /// `toml`, `json`, `yaml`, `line` or `inherit`.
     pub format: String,
+    /// For `inherit`: the format of the manifest the reader before it
+    /// names, which the workspace's manifest shares.
+    pub via: Option<String>,
+    /// For `line`: the group whose text is the value; absent, the whole
+    /// match.
+    pub capture: Option<String>,
     /// The manifest file, relative to the directory the variable is read
-    /// at. Empty for `inherit`.
+    /// at. For `inherit`: the manifest of the reader before it, read at
+    /// the workspace's root.
     pub file: String,
     /// A key path, or for `line` a regular expression with a `value` group.
     pub key: String,
@@ -228,7 +237,7 @@ pub enum Cond {
     Config,
     /// The task runs the `fix` form.
     Fix,
-    /// The run was given a path request.
+    /// The request is narrower than the task's group.
     Narrowed,
     /// A file exists, relative to the task's working directory.
     File(String),
@@ -316,6 +325,8 @@ pub struct Where {
 pub struct Capture {
     pub key: String,
     pub value: String,
+    /// Absent: the form's stream.
+    pub stream: Option<Stream>,
     pub wheres: Vec<Where>,
 }
 
@@ -376,6 +387,9 @@ pub struct Action {
     pub kind: ActionKind,
     pub tool: Option<Ref>,
     pub about: String,
+    /// Where the action is declared, as diagnostics show it:
+    /// `path[:line:column]`. Empty when nothing says.
+    pub site: String,
     pub on: On,
     pub select: Selector,
     /// Glob patterns over paths the action never selects.
@@ -401,6 +415,9 @@ pub struct Action {
     pub exclusive: Vec<String>,
     pub subsumes: Vec<Ref>,
     pub needs: Vec<Ref>,
+    /// Preconditions on the tool's probed facts and the group's
+    /// variables; unmet, the task is a `tool-unusable` skip.
+    pub requires: Vec<Require>,
     pub attach: Vec<Attach>,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
@@ -421,6 +438,7 @@ impl Action {
             kind,
             tool: None,
             about: String::new(),
+            site: String::new(),
             on: On::Repo,
             select: Selector::default(),
             except: Vec::new(),
@@ -437,6 +455,7 @@ impl Action {
             exclusive: Vec::new(),
             subsumes: Vec::new(),
             needs: Vec::new(),
+            requires: Vec::new(),
             attach: Vec::new(),
             inputs: Vec::new(),
             outputs: Vec::new(),
@@ -565,6 +584,8 @@ pub struct FieldSpec {
     pub likes: Vec<(String, String)>,
     /// The field is true when some value at the path equals this.
     pub contains: Option<String>,
+    /// The field is true when the first value at the path equals this.
+    pub equals: Option<String>,
     /// The field is true when the path yields a value (or, with `false`,
     /// yields none).
     pub exists: Option<bool>,
@@ -636,6 +657,17 @@ pub struct TestSpec {
     pub locate: Option<String>,
 }
 
+/// `total { where …; passed "PATH"; … }` in a JSON parser: the tool's
+/// own count, summed over the records the conditions keep.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JsonTotal {
+    pub wheres: Vec<Where>,
+    pub passed: Option<String>,
+    pub failed: Option<String>,
+    pub skipped: Option<String>,
+    pub total: Option<String>,
+}
+
 /// A parser: how a tool's output becomes findings and test records.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Parser {
@@ -650,15 +682,22 @@ pub struct Parser {
     pub matches: Vec<FieldMatch>,
     pub lines: Vec<LineRule>,
     pub line_tests: Vec<LineTest>,
-    pub test: Option<TestSpec>,
+    pub tests: Vec<TestSpec>,
     /// The tool's own count of what it ran: groups `total`, or `passed`,
     /// `failed` and `skipped`, summed over every matching line.
     pub totals: Vec<String>,
+    /// The same count read from JSON records.
+    pub json_total: Option<JsonTotal>,
     pub constants: Constants,
     /// Every record this parser yields means the rest was not analysed.
     pub incomplete: bool,
-    /// `format=adapter`: the translating program's argv.
+    /// `format=adapter`: the translating program's argv; placeholders
+    /// allowed.
     pub adapter: Vec<String>,
+    /// Variables set for the adapter.
+    pub adapter_env: Vec<(String, String)>,
+    /// The tool that provides the adapter's program.
+    pub adapter_tool: Option<Ref>,
 }
 
 impl Parser {
@@ -673,17 +712,20 @@ impl Parser {
             matches: Vec::new(),
             lines: Vec::new(),
             line_tests: Vec::new(),
-            test: None,
+            tests: Vec::new(),
             totals: Vec::new(),
+            json_total: None,
             constants: Constants::default(),
             incomplete: false,
             adapter: Vec::new(),
+            adapter_env: Vec::new(),
+            adapter_tool: None,
         }
     }
 
     /// Whether the parser can yield test records.
     pub fn reads_tests(&self) -> bool {
-        self.test.is_some()
+        !self.tests.is_empty()
             || !self.line_tests.is_empty()
             || matches!(self.format, Format::Junit | Format::Adapter)
     }
@@ -702,11 +744,17 @@ pub struct Gate {
     pub speculative: bool,
 }
 
-/// `require LEFT at-least=RIGHT why=…`: a precondition on probed facts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// `require VALUE at-least= at-most= equals= why=`: a precondition on
+/// probed facts and, on an action, on the group's variables.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Require {
-    pub left: String,
-    pub at_least: String,
+    pub value: String,
+    /// The value is this version or a newer one.
+    pub at_least: Option<String>,
+    /// The value is this version or an older one.
+    pub at_most: Option<String>,
+    /// The value is exactly this text.
+    pub equals: Option<String>,
     pub why: String,
 }
 
@@ -716,6 +764,10 @@ pub struct Require {
 pub struct Tool {
     pub name: Ref,
     pub requires: Vec<Require>,
+    /// The tools put before this one on a task's PATH.
+    pub needs: Vec<Ref>,
+    /// The executables the tool's recipes name beside its own.
+    pub bins: Vec<String>,
 }
 
 /// An action after every layer was applied.
@@ -736,10 +788,8 @@ pub struct Decls {
     pub parsers: BTreeMap<Ref, Parser>,
     pub tools: BTreeMap<Ref, Tool>,
     pub gates: Vec<Gate>,
-    /// Fix order per library, and the override of the highest layer that
-    /// wrote one.
+    /// The order each library's fixers write in.
     pub fix_orders: BTreeMap<String, Vec<ActionKind>>,
-    pub fix_order_override: Option<Vec<ActionKind>>,
     pub env: Vec<(String, String)>,
     pub fail_on: Option<Severity>,
     /// Whether a local-layer library contributed anything.
@@ -763,11 +813,10 @@ impl Decls {
     pub fn fix_rank(&self, library: &str, kind: ActionKind) -> usize {
         const DEFAULT: [ActionKind; 3] =
             [ActionKind::Generate, ActionKind::Lint, ActionKind::Format];
-        let order: &[ActionKind] = match (&self.fix_order_override, self.fix_orders.get(library)) {
-            (Some(order), _) => order,
-            (None, Some(order)) => order,
-            (None, None) => &DEFAULT,
-        };
+        let order: &[ActionKind] = self
+            .fix_orders
+            .get(library)
+            .map_or(&DEFAULT, |order| order.as_slice());
         order
             .iter()
             .position(|candidate| *candidate == kind)

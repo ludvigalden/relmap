@@ -11,6 +11,7 @@ use std::thread::Scope;
 use std::time::Duration;
 
 use run_model::gate::{GateState, Narrowing};
+use run_model::model::Decls;
 use run_model::model::{FormName, Ref};
 use run_model::outcome::{self, TaskResult};
 use run_model::plan::{self, Role, Task};
@@ -24,10 +25,15 @@ use crate::signals;
 
 /// Resolves every tool the tasks use, at most `max` at a time. A tool
 /// that does not resolve becomes the skip of the tasks that use it.
-pub(crate) fn provision(store: &Store, tasks: &[&Task], max: u32) -> BTreeMap<Ref, ToolState> {
+pub(crate) fn provision(
+    decls: &Decls,
+    store: &Store,
+    tasks: &[&Task],
+    max: u32,
+) -> BTreeMap<Ref, ToolState> {
     let names: BTreeSet<Ref> = tasks
         .iter()
-        .flat_map(|task| exec::tool_names(task))
+        .flat_map(|task| exec::tool_names(decls, task))
         .collect();
     let names: Vec<Ref> = names.into_iter().collect();
     let next = AtomicUsize::new(0);

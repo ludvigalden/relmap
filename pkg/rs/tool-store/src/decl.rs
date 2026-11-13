@@ -16,6 +16,8 @@ pub struct ToolDecl {
     /// Variables set for the probe and for every task that uses the
     /// tool (for instance one that stops a probe from installing).
     pub env: Vec<(String, String)>,
+    /// Variables of the caller that a task using the tool never sees.
+    pub env_drop: Vec<String>,
     /// Pin sources, tried in order; the first that yields a value wins.
     pub pins: Vec<PinSource>,
     /// Providers, tried in order. Empty means `host`.
@@ -67,9 +69,14 @@ pub enum PinSelect {
     Json(String),
     /// A JSON pointer into the first YAML document.
     Yaml(String),
-    /// A regular expression searched in the text: its `version` group,
-    /// or the whole match.
-    Line(String),
+    /// A regular expression searched in the text: the group `capture`
+    /// names, else its `version` group, else the whole match.
+    Line {
+        /// The expression.
+        pattern: String,
+        /// The group whose text is the value.
+        capture: Option<String>,
+    },
     /// The whole file, trimmed.
     Text,
 }
@@ -187,6 +194,8 @@ pub struct PinnedDigest {
 pub enum UnpackKind {
     /// One gzip-compressed file.
     Gunzip,
+    /// A tar archive, compressed or not: `tar` tells how.
+    Tar,
     /// A gzip-compressed tar archive.
     TarGz,
     /// An xz-compressed tar archive.
@@ -204,6 +213,7 @@ impl UnpackKind {
     pub fn name(self) -> &'static str {
         match self {
             Self::Gunzip => "gunzip",
+            Self::Tar => "tar",
             Self::TarGz => "tar-gz",
             Self::TarXz => "tar-xz",
             Self::TarBz2 => "tar-bz2",
@@ -216,6 +226,7 @@ impl UnpackKind {
     pub fn from_name(name: &str) -> Option<Self> {
         [
             Self::Gunzip,
+            Self::Tar,
             Self::TarGz,
             Self::TarXz,
             Self::TarBz2,
@@ -276,8 +287,10 @@ pub struct Require {
     pub value: String,
     /// Template; the value must be this version or newer.
     pub at_least: Option<String>,
-    /// Template; the value must be older than this version.
-    pub below: Option<String>,
+    /// Template; the value must be this version or older.
+    pub at_most: Option<String>,
+    /// Template; the value must be exactly this text.
+    pub equals: Option<String>,
     /// What to tell the user when it is unmet.
     pub why: String,
 }
