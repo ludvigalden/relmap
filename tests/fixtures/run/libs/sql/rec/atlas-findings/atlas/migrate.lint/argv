@@ -1,0 +1,9 @@
+@ROOT@
+migrate
+lint
+--env
+local
+--latest
+1
+--format
+{{ range .Files }}{{ $f := .Name }}{{ range .Reports }}{{ range .Diagnostics }}{{ $.Env.Dir }}/{{ $f }}: {{ .Code }}: {{ .Text }}{{ "\n" }}{{ end }}{{ end }}{{ if and .Error (not .Reports) }}{{ $.Env.Dir }}/{{ .Name }}: error: {{ .Error }}{{ "\n" }}{{ end }}{{ end }}

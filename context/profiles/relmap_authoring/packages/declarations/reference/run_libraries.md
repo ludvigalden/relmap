@@ -515,3 +515,21 @@ recorded); each is runnable as `relmap run security.TOOL-run -- ARGS`.
 | `security.gitleaks-check`   | lint | every file                                                | off     | -      | gitleaks 8.30.1; redacted; the nearest `.gitleaks.toml`                                   |
 | `security.trufflehog-check` | lint | every file                                                | off     | -      | trufflehog 3.99.9; nothing verified with a provider; an unverified secret is a warning  |
 | `security.trivy-fs`         | lint | the repository                                            | off     | -      | trivy 0.76.2; vulnerabilities, misconfigurations and secrets; needs the network; SARIF  |
+
+## sql
+
+The sql profile marks a sqlc project by its `sqlc.yaml`, `sqlc.yml` or
+`sqlc.json` (`sqlc-project`) and an Atlas project by its `atlas.hcl`
+(`atlas-project`), and classifies `atlas-config`, `atlas-sum` and
+`sqruff-config` (`.sqruff`); SQL sources are the core `sql-source`. The
+library declares atlas (the community build), dbmate, migrate, sqlc and
+sqruff, each with its versions, a default version and release recipes
+(dbmate and sqlc publish no digest: the first download is recorded);
+each is runnable as `relmap run sql.TOOL-run -- ARGS`.
+
+| Action                   | Kind     | Selects                                       | Default | Labels | Notes                                                                                                         |
+| ------------------------ | -------- | --------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------- |
+| `sql.sqlc-generate`      | generate | `sqlc-project` units                          | on      | -      | sqlc 1.31.1; check `sqlc diff`, run `sqlc generate`; owns the output directories its configuration names      |
+| `sql.sqlc-vet`           | lint     | `sqlc-project` units                          | on      | -      | queries compiled against the schema, and the configuration's vet rules                                        |
+| `sql.sqruff-lint`        | lint     | `sql-source` files, not generated             | on      | -      | sqruff 0.44.0; one task per `.sqruff`, which is required; parse errors reported; fix form                     |
+| `sql.atlas-migrate-lint` | lint     | `atlas-project` units                         | off     | -      | atlas 1.3.0; the newest migration on the first environment `atlas.hcl` declares; its dev database must be at hand |

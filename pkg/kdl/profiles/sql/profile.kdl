@@ -1,0 +1,37 @@
+// The sql profile: sqlc projects, each marked by its configuration,
+// and Atlas projects, each marked by its atlas.hcl. SQL sources are the
+// core profile's class.
+profile sql layer=ecosystem {
+    about "sqlc and Atlas projects"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag sql description="SQL schemas, queries and migrations"
+    }
+
+    class atlas-config {
+        tags sql config
+        glob "atlas.hcl"
+    }
+    class sqruff-config {
+        tags sql config
+        glob ".sqruff"
+    }
+    // The checksum file Atlas keeps beside a migration directory.
+    class atlas-sum {
+        tags sql generated
+        glob "atlas.sum"
+    }
+
+    component sqlc-project {
+        tags sql
+        marker "sqlc.yaml"
+        marker "sqlc.yml"
+        marker "sqlc.json"
+    }
+    component atlas-project {
+        tags sql
+        marker "atlas.hcl"
+        manifests atlas-config
+    }
+}

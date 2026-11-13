@@ -1,0 +1,11 @@
+// The library's declarations overridden by the repository: a pinned
+// generator, and migrations the SQL linter leaves alone.
+repo sample {
+    configure sql.sqlc {
+        pin "1.30.0"
+    }
+    configure sql.sqruff-lint {
+        except "**/migrations/**"
+        timeout "1m"
+    }
+}

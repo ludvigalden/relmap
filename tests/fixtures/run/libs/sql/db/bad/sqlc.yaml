@@ -1,0 +1,14 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    queries: "query.sql"
+    schema: "schema.sql"
+    rules: [no-delete]
+    gen:
+      go:
+        package: "db"
+        out: "gen"
+rules:
+  - name: no-delete
+    message: "Queries do not delete"
+    rule: query.sql.contains("DELETE")

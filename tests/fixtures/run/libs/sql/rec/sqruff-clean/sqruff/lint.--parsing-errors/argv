@@ -1,0 +1,6 @@
+@ROOT@
+lint
+--parsing-errors
+--format
+github-annotation-native
+good.sql

@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=73
+    stdout ok: library check files=75
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=73
+    stdout ok: library check files=75
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -12386,3 +12386,111 @@ case libs-security-configure
     run list actions
     exit 0
     stdout action security.gitleaks-check kind lint state on tool security.gitleaks on files forms [check] except [testdata/** *.snap] timeout - configured [repo]
+
+# ---- sql library ----
+
+# sql.sqlc-generate: `sqlc diff` on stderr names the generated file that is stale.
+case libs-sql-sqlcgen-findings
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqlcgen-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sqlc
+    run check --only sql.sqlc-generate db/stale --json
+    exit 1
+    records expect/sqlcgen-findings.jsonl
+
+# sql.sqlc-generate: the generated code is in step.
+case libs-sql-sqlcgen-clean
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqlcgen-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sqlc
+    run check --only sql.sqlc-generate db/good --json
+    exit 0
+    records expect/sqlcgen-clean.jsonl
+
+# sql.sqlc-vet: a query breaks the configuration's vet rule.
+case libs-sql-sqlcvet-findings
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqlcvet-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sqlc
+    run check --only sql.sqlc-vet db/bad --json
+    exit 1
+    records expect/sqlcvet-findings.jsonl
+
+# sql.sqlc-vet: every query compiles and keeps the rules.
+case libs-sql-sqlcvet-clean
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqlcvet-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sqlc
+    run check --only sql.sqlc-vet db/good --json
+    exit 0
+    records expect/sqlcvet-clean.jsonl
+
+# sql.sqruff-lint: annotations on stderr, one per violation.
+case libs-sql-sqruff-findings
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqruff-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sqruff
+    run check --only sql.sqruff-lint lint/bad.sql --json
+    exit 1
+    records expect/sqruff-findings.jsonl
+
+# sql.sqruff-lint: nothing reported.
+case libs-sql-sqruff-clean
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqruff-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sqruff
+    run check --only sql.sqruff-lint lint/good.sql --json
+    exit 0
+    records expect/sqruff-clean.jsonl
+
+# sql.atlas-migrate-lint: the newest migration drops a table, on the environment the project's atlas.hcl declares.
+case libs-sql-atlas-findings
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/atlas-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin atlas
+    run check --only sql.atlas-migrate-lint atlas/dropping --json
+    exit 1
+    records expect/atlas-findings.jsonl
+
+# sql.atlas-migrate-lint: an additive migration.
+case libs-sql-atlas-clean
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/atlas-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin atlas
+    run check --only sql.atlas-migrate-lint atlas/adding --json
+    exit 0
+    records expect/atlas-clean.jsonl
+
+# Every action of the library in effect: the map vets clean.
+case libs-sql-vet
+    kind relmap
+    fixture run/libs/sql
+    run vet map
+    exit 0
+    stdout ok: vet map documents=1
+
+# A repository's configure of a tool and of an action of the library.
+case libs-sql-configure
+    kind relmap
+    fixture run/libs/sql
+    layer run/libs/sql-configure
+    run list actions
+    exit 0
+    stdout action sql.sqruff-lint kind lint state on tool sql.sqruff on files forms [check fix] except [**/migrations/**] timeout 1m configured [repo]
+
