@@ -1,0 +1,570 @@
+//! `relmap tools list|install|doctor` and `relmap store path|ls|gc|verify`:
+//! what the map pins, what this host resolved and installed, and the
+//! upkeep of the store the installed tools live in.
+
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use clap::Subcommand;
+use diagnostics::Level;
+use run_exec::Options;
+use serde_json::json;
+use tool_store::{GcOptions, Store, Unresolved};
+
+use super::World;
+use crate::Exit;
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum ToolsCommand {
+    /// List every tool the map and its libraries declare: its pin, and
+    /// what the local lock records it resolved to on this host
+    List(ToolsArgs),
+    /// Resolve the named tools, or every tool an action in effect uses,
+    /// installing what a recipe provides, and record what was resolved
+    /// in map.local/tools.lock.kdl
+    Install(ToolsInstallArgs),
+    /// Say, tool by tool, whether it can be had as things stand and why
+    /// not, installing nothing
+    Doctor(ToolsArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON record per tool instead of one line
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsInstallArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Fetch nothing: a tool is installed only from what the store
+    /// already holds
+    #[arg(long)]
+    offline: bool,
+    /// Do not rewrite map.local/tools.lock.kdl; resolving a tool to
+    /// anything it does not record fails
+    #[arg(long)]
+    frozen: bool,
+    /// Resolve a pin that is no version (such as stable) again
+    #[arg(long)]
+    refresh: bool,
+    /// Write one JSON record per tool instead of one line
+    #[arg(long)]
+    json: bool,
+    /// The tools to install, each by its NS.NAME
+    #[arg(value_name = "NS.TOOL")]
+    tools: Vec<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum StoreCommand {
+    /// Print the directory the store lives in
+    Path(StoreArgs),
+    /// List every installed entry: tool, version, platform, key, size
+    /// and the day it was last used
+    Ls(StoreArgs),
+    /// Remove entries not used for a while, and all but the newest
+    /// entries built from a repository's own files; entries an
+    /// installer holds are left alone
+    Gc(StoreGcArgs),
+    /// Hash every installed executable again and fail when an entry is
+    /// no longer what was installed
+    Verify(StoreArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct StoreArgs {
+    /// Write JSON records instead of lines
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct StoreGcArgs {
+    /// Remove entries, and downloads no entry is built from, not used
+    /// for this many days
+    #[arg(long, value_name = "DAYS", default_value_t = 30)]
+    older_than: u64,
+    /// Per tool, keep this many of the newest entries built from a
+    /// repository's own files
+    #[arg(long, value_name = "N", default_value_t = 3)]
+    keep_built: usize,
+    /// Say what would be removed; remove nothing
+    #[arg(long)]
+    dry_run: bool,
+    /// Write one JSON record instead of lines
+    #[arg(long)]
+    json: bool,
+}
+
+/// The repository and its store, opened under `options`.
+fn opened(root: Option<PathBuf>, options: &Options) -> Result<(World, Store), Exit> {
+    let world = World::open(root, false)?;
+    let store = world.store(options)?;
+    Ok((world, store))
+}
+
+/// The store alone, as the environment places it: its upkeep reads no
+/// map.
+fn store_alone(options: &Options, json: bool) -> Result<Store, Exit> {
+    let here = std::env::current_dir().map_err(|error| {
+        eprintln!("relmap: cannot read the current directory: {error}");
+        Exit::Usage
+    })?;
+    Store::open(
+        super::tools::options(options, &here, Vec::new()),
+        Vec::new(),
+    )
+    .map_err(|error| super::store_refusal(json, &error))
+}
+
+/// A tool that did not resolve, through the registry.
+fn unresolved(error: &Unresolved) {
+    let code =
+        run_model::codes::of_tool_failure(error.kind.code()).unwrap_or(&diagnostics::TOOL_MISSING);
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            Level::Error,
+            code,
+            &format!("{}: {}", error.tool, error.cause),
+            &error.tool,
+            None,
+        )
+    );
+    if !error.detail.is_empty() {
+        for line in error.detail.lines() {
+            eprintln!("  | {line}");
+        }
+    }
+}
+
+/// The tools the actions in effect use: each action's tool, the tools
+/// those need, and the tools of the adapters their forms read with.
+fn used(world: &World) -> Vec<String> {
+    let decls = &world.decls;
+    let mut names: Vec<String> = Vec::new();
+    let mut add = |name: &String| {
+        let mut queue = vec![name.clone()];
+        while let Some(next) = queue.pop() {
+            if names.contains(&next) {
+                continue;
+            }
+            if let Some(tool) = decls.tools.get(&next) {
+                queue.extend(tool.needs.iter().cloned());
+            }
+            names.push(next);
+        }
+    };
+    for resolved in decls.actions.values().filter(|resolved| resolved.enabled) {
+        let action = &resolved.action;
+        if let Some(tool) = &action.tool {
+            add(tool);
+        }
+        let forms = [&action.check, &action.fix, &action.run];
+        for parse in forms.into_iter().flatten().flat_map(|form| &form.parses) {
+            if let Some(tool) = decls
+                .parsers
+                .get(&parse.parser)
+                .and_then(|parser| parser.adapter_tool.as_ref())
+            {
+                add(tool);
+            }
+        }
+    }
+    names.sort();
+    names
+}
+
+pub(crate) fn tools(command: ToolsCommand) -> Exit {
+    match command {
+        ToolsCommand::List(args) => list(args),
+        ToolsCommand::Install(args) => install(args),
+        ToolsCommand::Doctor(args) => doctor(args),
+    }
+}
+
+/// `tool <name> pin <pin|-> from <source|-> version <version|->
+/// provenance <provenance|-> used <yes|no>` for every declared tool.
+fn list(args: ToolsArgs) -> Exit {
+    let options = Options {
+        frozen: true,
+        ..Options::default()
+    };
+    let (world, store) = match opened(args.root, &options) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    let used = used(&world);
+    let names: Vec<String> = store.tool_names().map(str::to_owned).collect();
+    let mut exit = Exit::Clean;
+    for name in names {
+        let pin = match store.pin(&name) {
+            Ok(pin) => pin,
+            Err(why) => {
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        Level::Error,
+                        &diagnostics::TOOL_DECLARATION,
+                        &format!("{name}: {why}"),
+                        &name,
+                        None,
+                    )
+                );
+                exit = Exit::Withheld;
+                None
+            }
+        };
+        let locked = store.locked(&name);
+        let version = locked
+            .as_ref()
+            .map(|entry| entry.version.as_str())
+            .filter(|version| !version.is_empty());
+        let provenance = locked.as_ref().map(|entry| entry.provenance.as_str());
+        let is_used = used.contains(&name);
+        if args.json {
+            println!(
+                "{}",
+                json!({
+                    "type": "tool",
+                    "name": name,
+                    "pin": pin.as_ref().map(|(value, _)| value),
+                    "pin_source": pin.as_ref().map(|(_, source)| source),
+                    "version": version,
+                    "provenance": provenance,
+                    "used": is_used,
+                })
+            );
+        } else {
+            println!(
+                "tool {name} pin {} from {} version {} provenance {} used {}",
+                pin.as_ref().map_or("-", |(value, _)| value),
+                pin.as_ref().map_or("-", |(_, source)| source),
+                version.unwrap_or("-"),
+                provenance.unwrap_or("-"),
+                if is_used { "yes" } else { "no" }
+            );
+        }
+    }
+    exit
+}
+
+/// Resolve `names` one by one and print each; the exit is withheld when
+/// one does not resolve.
+fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
+    let mut exit = Exit::Clean;
+    for name in names {
+        match store.resolve(name) {
+            Ok(resolved) => {
+                let provenance = resolved.provenance.to_string();
+                if json {
+                    println!(
+                        "{}",
+                        json!({
+                            "type": "tool",
+                            "name": name,
+                            "state": "ok",
+                            "pin": resolved.pin,
+                            "version": resolved.version,
+                            "provenance": provenance,
+                            "installed": resolved.installed,
+                        })
+                    );
+                } else {
+                    println!(
+                        "tool {name} ok version {} provenance {provenance}{}",
+                        resolved.version.as_deref().unwrap_or("-"),
+                        if resolved.installed { " installed" } else { "" }
+                    );
+                }
+                for note in &resolved.notes {
+                    eprintln!("note: {name}: {note}");
+                }
+            }
+            Err(error) => {
+                exit = Exit::Withheld;
+                if json {
+                    println!(
+                        "{}",
+                        json!({
+                            "type": "tool",
+                            "name": name,
+                            "state": error.kind.code(),
+                            "cause": error.cause,
+                        })
+                    );
+                } else {
+                    println!("tool {name} {}", error.kind.code());
+                }
+                unresolved(&error);
+            }
+        }
+    }
+    exit
+}
+
+fn install(args: ToolsInstallArgs) -> Exit {
+    let options = Options {
+        offline: args.offline,
+        frozen: args.frozen,
+        json: args.json,
+        ..Options::default()
+    };
+    let world = match World::open(args.root, false) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let files: Vec<String> = world
+        .mapped
+        .index
+        .files()
+        .map(|file| file.path.clone())
+        .collect();
+    let mut store_options = super::tools::options(&options, &world.root, files);
+    store_options.refresh = args.refresh;
+    let store = match Store::open(
+        store_options,
+        super::tools::decls(&world.mapped.declared, &world.root),
+    ) {
+        Ok(store) => store,
+        Err(error) => return super::store_refusal(args.json, &error),
+    };
+    let names = if args.tools.is_empty() {
+        used(&world)
+    } else {
+        args.tools.clone()
+    };
+    let known: Vec<&str> = store.tool_names().collect();
+    for name in &names {
+        if !known.contains(&name.as_str()) {
+            eprintln!("relmap: no tool is named {name}");
+            return Exit::Usage;
+        }
+    }
+    let exit = resolve_each(&store, &names, args.json);
+    if let Err(error) = store.write_lock() {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Warning,
+                &diagnostics::TOOL_LOCK_UNWRITABLE,
+                &format!("the local tool lock was not written: {}", error.message),
+                &store.lock_path().to_string_lossy(),
+                None,
+            )
+        );
+    }
+    exit
+}
+
+fn doctor(args: ToolsArgs) -> Exit {
+    let options = Options {
+        no_install: true,
+        frozen: true,
+        json: args.json,
+        ..Options::default()
+    };
+    let (world, store) = match opened(args.root, &options) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    if !args.json {
+        println!("store {}", store.root().display());
+        println!("platform {}", store.platform().id());
+    }
+    resolve_each(&store, &used(&world), args.json)
+}
+
+/// The day a time falls on, as `YYYY-MM-DD`, in UTC.
+fn day(at: SystemTime) -> String {
+    let days = at
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs() / 86_400) as i64;
+    // Civil date from a day count (the proleptic Gregorian calendar).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn entry_json(entry: &tool_store::Entry) -> serde_json::Value {
+    json!({
+        "type": "entry",
+        "tool": entry.tool,
+        "version": entry.version,
+        "resolved": entry.resolved,
+        "platform": entry.platform,
+        "key": entry.key,
+        "prefix": entry.prefix,
+        "bytes": entry.bytes,
+        "files": entry.files,
+        "last_used": day(entry.last_used),
+        "built_from_repository": entry.input_keyed,
+    })
+}
+
+fn entry_line(entry: &tool_store::Entry) -> String {
+    format!(
+        "entry {} version {} platform {} key {} bytes {} last-used {}{}",
+        entry.tool,
+        entry
+            .resolved
+            .as_deref()
+            .or(entry.version.as_deref())
+            .unwrap_or("-"),
+        entry.platform,
+        entry.key,
+        entry.bytes,
+        day(entry.last_used),
+        if entry.input_keyed { " built" } else { "" }
+    )
+}
+
+pub(crate) fn store(command: StoreCommand) -> Exit {
+    let options = Options {
+        no_install: true,
+        frozen: true,
+        ..Options::default()
+    };
+    match command {
+        StoreCommand::Path(args) => {
+            let store = match store_alone(&options, args.json) {
+                Ok(store) => store,
+                Err(exit) => return exit,
+            };
+            if args.json {
+                println!("{}", json!({"type": "store", "path": store.root()}));
+            } else {
+                println!("{}", store.root().display());
+            }
+            Exit::Clean
+        }
+        StoreCommand::Ls(args) => {
+            let store = match store_alone(&options, args.json) {
+                Ok(store) => store,
+                Err(exit) => return exit,
+            };
+            let entries = store.entries();
+            for entry in &entries {
+                if args.json {
+                    println!("{}", entry_json(entry));
+                } else {
+                    println!("{}", entry_line(entry));
+                }
+            }
+            if !args.json {
+                println!("store: entries={}", entries.len());
+            }
+            Exit::Clean
+        }
+        StoreCommand::Verify(args) => {
+            let store = match store_alone(&options, args.json) {
+                Ok(store) => store,
+                Err(exit) => return exit,
+            };
+            let checked = store.verify();
+            let mut damaged = 0usize;
+            for (entry, intact) in &checked {
+                if !intact {
+                    damaged += 1;
+                    eprintln!(
+                        "{}",
+                        diagnostics::render(
+                            Level::Error,
+                            &diagnostics::TOOL_STORE_CORRUPT,
+                            &format!(
+                                "{}: the entry {} is not what was installed; the next run that uses it rebuilds it",
+                                entry.tool, entry.key
+                            ),
+                            &entry.prefix.to_string_lossy(),
+                            None,
+                        )
+                    );
+                }
+                if args.json {
+                    let mut record = entry_json(entry);
+                    record["intact"] = json!(intact);
+                    println!("{record}");
+                } else {
+                    println!(
+                        "{} {}",
+                        entry_line(entry),
+                        if *intact { "intact" } else { "damaged" }
+                    );
+                }
+            }
+            if !args.json {
+                println!("store: entries={} damaged={damaged}", checked.len());
+            }
+            if damaged == 0 {
+                Exit::Clean
+            } else {
+                Exit::Findings
+            }
+        }
+        StoreCommand::Gc(args) => {
+            let store = match store_alone(&options, args.json) {
+                Ok(store) => store,
+                Err(exit) => return exit,
+            };
+            let report = match store.gc(&GcOptions {
+                older_than: Some(Duration::from_secs(args.older_than.saturating_mul(86_400))),
+                keep_input_keyed: Some(args.keep_built),
+                dry_run: args.dry_run,
+            }) {
+                Ok(report) => report,
+                Err(error) => return super::store_refusal(args.json, &error),
+            };
+            if args.json {
+                println!(
+                    "{}",
+                    json!({
+                        "type": "gc",
+                        "dry_run": args.dry_run,
+                        "removed": report.removed.iter().map(entry_json).collect::<Vec<_>>(),
+                        "busy": report.busy.iter().map(entry_json).collect::<Vec<_>>(),
+                        "downloads": report.downloads,
+                        "leftovers": report.leftovers,
+                        "bytes": report.bytes,
+                    })
+                );
+            } else {
+                let verb = if args.dry_run {
+                    "would-remove"
+                } else {
+                    "removed"
+                };
+                for entry in &report.removed {
+                    println!("{verb} {}", entry_line(entry));
+                }
+                for entry in &report.busy {
+                    println!("busy {}", entry_line(entry));
+                }
+                println!(
+                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={}",
+                    report.removed.len(),
+                    report.busy.len(),
+                    report.downloads,
+                    report.leftovers,
+                    report.bytes
+                );
+            }
+            Exit::Clean
+        }
+    }
+}

@@ -1,0 +1,248 @@
+//! `relmap plan VERB`: the tasks a verb would run and why, the actions
+//! it would skip and why, and how many files in scope no action
+//! selects. No action runs; a tool on the host is asked its version
+//! where a task's arguments turn on it.
+
+use std::collections::BTreeSet;
+
+use run_model::plan::{Mode, Plan, Role, Task};
+use run_model::status::Cause;
+use serde_json::json;
+
+use super::{Request, RunFlags, World, plan_request};
+use crate::Exit;
+
+fn mode(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Normal => "normal",
+        Mode::Probe => "probe",
+        Mode::Drift => "drift",
+        Mode::Install => "install",
+    }
+}
+
+fn role(role: Role) -> &'static str {
+    match role {
+        Role::Requested => "requested",
+        Role::Gate => "gate",
+        Role::Prerequisite => "prerequisite",
+    }
+}
+
+fn argv(task: &Task) -> Vec<String> {
+    task.argv.iter().map(ToString::to_string).collect()
+}
+
+fn task_record(task: &Task) -> serde_json::Value {
+    json!({
+        "type": "task",
+        "id": task.id,
+        "action": task.action,
+        "tool": task.tool,
+        "kind": task.kind.as_str(),
+        "form": task.form.as_str(),
+        "mode": mode(task.mode),
+        "role": role(task.role),
+        "phase": task.phase,
+        "cwd": task.cwd,
+        "members": task.members,
+        "widened": task.widened,
+        "config": task.config,
+        "vars": task.vars,
+        "argv": argv(task),
+        "env": task.env.iter().map(|(name, value)| json!([name, value.to_string()])).collect::<Vec<_>>(),
+        "timeout": task.timeout_secs,
+        "slots": task.slots,
+        "exclusive": task.exclusive,
+        "needs": task.needs,
+        "gated_by": task.gated_by,
+        "speculative": task.speculative,
+        "writer": task.writer,
+        "errors": task.errors.iter().map(|error| error.placeholder.clone()).collect::<Vec<_>>(),
+        "notes": task.notes,
+    })
+}
+
+/// The human view of a plan: one line per task, one per skipped
+/// action, then what the request leaves unchecked.
+fn table(plan: &Plan, unchecked: usize, in_scope: usize) {
+    let width = plan
+        .tasks
+        .iter()
+        .map(|task| task.id.len())
+        .chain(plan.skips.iter().map(|skip| skip.id.len()))
+        .max()
+        .unwrap_or(4)
+        .max(4);
+    println!(
+        "{:<width$}  {:<5} {:<12} {:>5} {:>5}  command",
+        "task", "form", "why", "phase", "n"
+    );
+    for task in &plan.tasks {
+        let mut why = role(task.role).to_owned();
+        if task.mode != Mode::Normal {
+            why = format!("{why}:{}", mode(task.mode));
+        }
+        let mut notes: Vec<String> = Vec::new();
+        if task.widened {
+            notes.push("widened".to_owned());
+        }
+        if !task.needs.is_empty() {
+            notes.push(format!("needs {}", task.needs.join(" ")));
+        }
+        if !task.gated_by.is_empty() {
+            notes.push(format!("after {}", task.gated_by.join(" ")));
+        }
+        for error in &task.errors {
+            notes.push(format!("nothing provides {{{}}}", error.placeholder));
+        }
+        notes.extend(task.notes.iter().cloned());
+        let notes = if notes.is_empty() {
+            String::new()
+        } else {
+            format!("  [{}]", notes.join("; "))
+        };
+        println!(
+            "{:<width$}  {:<5} {:<12} {:>5} {:>5}  {}{notes}",
+            task.id,
+            task.form.as_str(),
+            why,
+            task.phase,
+            task.members.len(),
+            argv(task).join(" ")
+        );
+    }
+    for skip in &plan.skips {
+        let note = if skip.evidence.is_empty() {
+            skip.reason.as_str().to_owned()
+        } else {
+            format!("{}: {}", skip.reason.as_str(), skip.evidence)
+        };
+        println!(
+            "{:<width$}  {:<5} {:<12} {:>5} {:>5}  {note}",
+            skip.id, "", "skipped", "", ""
+        );
+    }
+    for path in &plan.unselected {
+        println!("no action selects {path}");
+    }
+    println!(
+        "plan: tasks={} skipped={} files={in_scope} unchecked={unchecked}",
+        plan.tasks.len(),
+        plan.skips.len()
+    );
+}
+
+/// Plan `request` and print the plan; `batch` overrides every action's
+/// batch size, to show whether a tool's verdict depends on it.
+pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Exit {
+    let mut options = flags.options();
+    options.widen = request.widen;
+    // Planning installs nothing: a tool is asked its version only where
+    // the host already has it.
+    options.no_install = true;
+    options.offline = true;
+    options.frozen = true;
+    let world = match World::open(flags.root.clone(), flags.json) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let scope = match world.scope(&request.paths, false, flags.json) {
+        Ok(scope) => scope,
+        Err(exit) => return exit,
+    };
+    let index = world.index();
+    let mut planned = plan_request(&world, &options, &request, scope);
+    planned.batch = batch;
+    let mut plan = run_model::plan::plan(&world.decls, &index, &planned);
+    // Arguments that turn on a tool's version are decided by asking the
+    // tool, where it is to be had without installing anything.
+    let tools: BTreeSet<&String> = plan
+        .tasks
+        .iter()
+        .filter(|task| !task.errors.is_empty() || !task.lates().is_empty())
+        .filter_map(|task| task.tool.as_ref())
+        .collect();
+    if !tools.is_empty()
+        && let Ok(store) = world.store(&options)
+    {
+        for tool in tools {
+            if let Ok(resolved) = store.resolve(tool) {
+                planned.facts.insert(tool.clone(), resolved.facts.clone());
+                if let Some(exe) = resolved.exe() {
+                    planned
+                        .tools
+                        .insert(tool.clone(), exe.to_string_lossy().into_owned());
+                }
+                for (bin, path) in &resolved.bins {
+                    planned.bins.insert(
+                        (tool.clone(), bin.clone()),
+                        path.to_string_lossy().into_owned(),
+                    );
+                }
+            }
+        }
+        plan = run_model::plan::plan(&world.decls, &index, &planned);
+    }
+    for error in &plan.errors {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                diagnostics::Level::Error,
+                run_model::codes::of_plan_error(error),
+                &error.to_string(),
+                "the request",
+                None,
+            )
+        );
+    }
+    let in_scope = run_model::index::Index::files(&index)
+        .iter()
+        .filter(|file| planned.scope.contains(&file.path))
+        .count();
+    let unchecked = run_model::plan::unselected_files(&world.decls, &index, &planned.scope).len();
+    let usage = plan.errors.iter().any(run_model::plan::PlanError::is_usage);
+    let exit = if usage {
+        Exit::Usage
+    } else if !plan.errors.is_empty() {
+        Exit::Withheld
+    } else {
+        Exit::Clean
+    };
+    if flags.json {
+        for task in &plan.tasks {
+            println!("{}", task_record(task));
+        }
+        for skip in &plan.skips {
+            println!(
+                "{}",
+                json!({
+                    "type": "skip",
+                    "id": skip.id,
+                    "action": skip.action,
+                    "reason": skip.reason.as_str(),
+                    "evidence": skip.evidence,
+                })
+            );
+        }
+        println!(
+            "{}",
+            json!({
+                "type": "plan",
+                "verb": planned.verb.as_str(),
+                "tasks": plan.tasks.len(),
+                "skipped": plan.skips.len(),
+                "unselected": plan.unselected,
+                "files": in_scope,
+                "unchecked": unchecked,
+                "errors": plan.errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                "cause": plan.errors.first().map(|_| Cause::NoTasks.as_str()),
+                "exit": exit.code(),
+                "map_local": world.decls.map_local,
+            })
+        );
+    } else {
+        table(&plan, unchecked, in_scope);
+    }
+    exit
+}

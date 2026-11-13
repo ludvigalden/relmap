@@ -25,6 +25,7 @@ mod paths;
 mod pending;
 mod reach;
 mod refs;
+mod run;
 mod suggest;
 mod version;
 mod vet;
@@ -36,20 +37,44 @@ use clap::{Parser, Subcommand};
 use vet::Family;
 
 /// The process exit strata: `0` clean, `1` findings or a load failure,
-/// `2` a usage error (clap's own, or an argument naming no usable path).
+/// `2` a usage error (clap's own, or an argument naming no usable path),
+/// `3` a run whose result cannot vouch for what was asked: a tool
+/// failed, was missing, or the run did not finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
     Clean,
     Findings,
     Usage,
+    Withheld,
+}
+
+impl Exit {
+    /// The exit status.
+    pub(crate) fn code(self) -> u8 {
+        match self {
+            Exit::Clean => 0,
+            Exit::Findings => 1,
+            Exit::Usage => 2,
+            Exit::Withheld => 3,
+        }
+    }
+
+    /// The stratum of a run's exit status.
+    pub(crate) fn from_code(code: u8) -> Self {
+        match code {
+            0 => Exit::Clean,
+            1 => Exit::Findings,
+            2 => Exit::Usage,
+            _ => Exit::Withheld,
+        }
+    }
 }
 
 impl From<Exit> for std::process::ExitCode {
     fn from(exit: Exit) -> Self {
         match exit {
             Exit::Clean => Self::SUCCESS,
-            Exit::Findings => Self::from(1),
-            Exit::Usage => Self::from(2),
+            other => Self::from(other.code()),
         }
     }
 }
@@ -150,6 +175,33 @@ enum Command {
     /// or behind one version file: the changes, commits, edges, bump,
     /// remote tag, and any uncovered commits
     Explain(ExplainArgs),
+    /// Type-check, lint, check the formatting and the generated files
+    /// of the named paths, or of everything under the current
+    /// directory; writes nothing tracked
+    Check(RunArgs),
+    /// Apply what the generators, linters and formatters of the named
+    /// paths can fix, then check again; the second check is the verdict
+    Fix(FixArgs),
+    /// Run the tests of the named paths, the suites attached to what
+    /// they are built from included
+    Test(RunArgs),
+    /// Run one declared action by name, whatever its kind
+    Run(RunActionArgs),
+    /// Install the project's dependencies: each install action runs
+    /// where its probe says it is needed. Tools are not installed here;
+    /// every verb provisions the tools it uses
+    Install(RunArgs),
+    /// Show the tasks a verb would run and why, the actions it would
+    /// skip and why, and how many files in scope no action selects;
+    /// runs no action
+    Plan(PlanArgs),
+    /// Show the tools the map pins and what this host resolved, install
+    /// them, or say why one cannot be had
+    #[command(subcommand)]
+    Tools(run::ToolsCommand),
+    /// Show and keep the store installed tools live in
+    #[command(subcommand)]
+    Store(run::StoreCommand),
     /// Run one git hook, or install all three; a hook writes only
     /// changelog records, per-version files and locks that already
     /// stand, and never commits
@@ -180,6 +232,72 @@ enum HookCommand {
     /// (core.hooksPath respected); a hook relmap did not write is never
     /// overwritten
     Install(HookInstallArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct RunArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// The files and directories to work on, from the current
+    /// directory (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct FixArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Keep what a fixer wider than the request writes outside it,
+    /// instead of putting those files back
+    #[arg(long)]
+    widen: bool,
+    /// The files and directories to fix, from the current directory
+    /// (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct RunActionArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// The action, by its NS.NAME
+    #[arg(value_name = "NS.ACTION")]
+    action: String,
+    /// Arguments appended to the action's command line, after `--`
+    #[arg(value_name = "ARG", last = true)]
+    args: Vec<String>,
+}
+
+/// The verbs `plan` plans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum PlanVerb {
+    Check,
+    Fix,
+    Test,
+    Install,
+    Run,
+}
+
+#[derive(Debug, clap::Args)]
+struct PlanArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Plan fix as with its --widen
+    #[arg(long)]
+    widen: bool,
+    /// At most this many members per invocation, whatever each action
+    /// declares: a tool whose verdict changes with it does not report
+    /// per member
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    batch: Option<u32>,
+    /// The verb to plan
+    #[arg(value_name = "VERB")]
+    verb: PlanVerb,
+    /// The paths the verb would be given; for run, the action's NS.NAME
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -663,6 +781,13 @@ struct VetArgs {
 }
 
 /// Run a parsed command line.
+/// Take over SIGINT, SIGTERM and SIGHUP for the run verbs: while a run
+/// is under way a signal ends it in order, with a record; at any other
+/// time it ends the process as it always did. Call it first in `main`.
+pub fn install_signals() {
+    run_exec::signals::install();
+}
+
 pub fn run(cli: Cli) -> Exit {
     let indexing = Indexing {
         jobs: cli.jobs.map_or_else(
@@ -790,7 +915,91 @@ pub fn run(cli: Cli) -> Exit {
         Command::Hook(HookCommand::Run(args)) => {
             hook::run(args.hook, args.root, args.args, &indexing)
         }
-        Command::Hook(HookCommand::Install(args)) => hook::install(args.root, args.print),
+        Command::Hook(HookCommand::Install(args)) => {
+            hook::install(args.root, args.print)
+        }
+        Command::Check(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Check,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: false,
+            },
+        ),
+        Command::Fix(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Fix,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: args.widen,
+            },
+        ),
+        Command::Test(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Test,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: false,
+            },
+        ),
+        Command::Install(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Install,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: false,
+            },
+        ),
+        Command::Run(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Run,
+                paths: Vec::new(),
+                action: Some(args.action),
+                extra: args.args,
+                widen: false,
+            },
+        ),
+        Command::Plan(args) => {
+            let verb = match args.verb {
+                PlanVerb::Check => run::Verb::Check,
+                PlanVerb::Fix => run::Verb::Fix,
+                PlanVerb::Test => run::Verb::Test,
+                PlanVerb::Install => run::Verb::Install,
+                PlanVerb::Run => run::Verb::Run,
+            };
+            let mut paths = args.paths;
+            let action = if verb == run::Verb::Run {
+                if paths.is_empty() {
+                    eprintln!("relmap: plan run takes the action to run, by its NS.NAME");
+                    return Exit::Usage;
+                }
+                Some(paths.remove(0))
+            } else {
+                None
+            };
+            run::plan(
+                &args.flags,
+                run::Request {
+                    verb,
+                    paths,
+                    action,
+                    extra: Vec::new(),
+                    widen: args.widen,
+                },
+                args.batch,
+            )
+        }
+        Command::Tools(command) => run::tools_command(command),
+        Command::Store(command) => run::store(command),
         Command::Lock(LockArgs {
             command: Some(LockCommand::Regenerate(args)),
             ..

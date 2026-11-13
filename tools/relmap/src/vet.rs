@@ -842,6 +842,72 @@ pub(crate) fn one_file(
     Ok(releases)
 }
 
+/// The local tool lock at `path`, whose text is `text`, read by its
+/// schema: every tool it records, or why it does not read.
+pub(crate) fn tool_lock(path: &Path, text: &str) -> Result<tool_store::LockFile, String> {
+    let declared = &tools_proc::DECLARATIONS;
+    let said = |records: Vec<DiagnosticRecord>| {
+        records
+            .first()
+            .map_or_else(|| "it does not read".to_owned(), |record| record.render())
+    };
+    let definition = tools_proc::load_sources_with(
+        &[library::schema_entry(
+            "tools",
+            declared.name,
+            declared.version,
+        )],
+        &extensions(),
+        CheckScope::Complete,
+        schema_options(),
+    )
+    .map_err(said)?;
+    let reader = tools_proc::reader(&definition)
+        .map_err(said)?
+        .link(CheckScope::Complete);
+    let source = Source::new(path.display().to_string(), text.to_owned());
+    let reading = reader
+        .collect_sources(std::slice::from_ref(&source))
+        .map_err(|error| error.to_string())?;
+    if reading.failed() {
+        return Err(said(reading.diagnostics().to_vec()));
+    }
+    let mut entries = Vec::new();
+    for item in reading.items() {
+        let (tools_proc::TypedItem::Record { value, .. }
+        | tools_proc::TypedItem::Declaration { value, .. }) = item
+        else {
+            continue;
+        };
+        let tools_proc::Item::Lock(lock) = value;
+        for tool in &lock.tools {
+            let mut fetches = Vec::new();
+            for fetch in &tool.fetches {
+                let url = fetch.url.as_str().to_owned();
+                fetches.push(tool_store::FetchRecord {
+                    from: fetch.from.clone().unwrap_or_else(|| url.clone()),
+                    url,
+                    digest: fetch.digest.as_str().to_owned(),
+                    origin: tool_store::Origin::from_name(fetch.origin.member())
+                        .ok_or_else(|| "a fetch names no origin".to_owned())?,
+                    bytes: u64::try_from(fetch.bytes)
+                        .map_err(|_| "a fetch states a negative size".to_owned())?,
+                });
+            }
+            entries.push(tool_store::LockEntry {
+                tool: tool.tool.as_str().to_owned(),
+                platform: tool.platform.as_str().to_owned(),
+                version: tool.version.clone(),
+                pin: tool.pin.clone(),
+                provenance: tool.provenance.as_str().to_owned(),
+                recipe: tool.recipe.clone(),
+                fetches,
+            });
+        }
+    }
+    Ok(tool_store::LockFile::from_entries(entries))
+}
+
 /// A model finding through the relmap code registry.
 fn render(root: &Path, finding: &Finding) -> String {
     let at = |site: &map_model::Site| match site.position() {
