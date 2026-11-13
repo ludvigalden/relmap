@@ -1,0 +1,23 @@
+// Downloads with detached signatures, checked by the host's programs.
+repo demo {
+    tool ts {
+        version "ts" "--version" match=#"ts (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/ts" as="bin/ts" {
+                signature minisign "{url}.minisig" key="RWQfixturekey"
+            }
+            bin ts "bin/ts"
+        }
+    }
+    tool tg {
+        version "tg" "--version" match=#"ts (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/ts" as="bin/tg" {
+                signature pgp "{url}.asc" keyring="keys/release.asc"
+            }
+            bin tg "bin/tg"
+        }
+    }
+}

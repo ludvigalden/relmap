@@ -1,0 +1,48 @@
+// Downloads found by a lookup, recipes chosen by version, and URLs
+// built from a version's parts and its tag.
+repo demo {
+    tool tr {
+        version "tr" "--version" match=#"tr (?<version>\S+)"#
+        pin "2.1.0"
+        provide recipe {
+            resolve json "file://{repo}/api/{version}.json" {
+                value link "[0].binary.link"
+                value sha "[0].binary.checksum"
+            }
+            fetch "file://{repo}/dist/assets/tr-{version}-x" as="bin/tr" {
+                sha256 "{resolved.sha}"
+            }
+            bin tr "bin/tr"
+        }
+    }
+    tool tt {
+        version "tt" "--version" match=#"tt (?<version>\S+)"#
+        pin "3.0.0"
+        provide recipe {
+            resolve text "file://{repo}/latest.txt" match=#"build (?<build>\d+)"#
+            fetch "file://{repo}/dist/b{resolved.build}/tt" as="bin/tt"
+            bin tt "bin/tt"
+        }
+    }
+    tool tw {
+        version "tw" "--version" match=#"tw (?<version>\S+)"#
+        pin "PIN"
+        provide recipe when="version >= 2" {
+            fetch "file://{repo}/dist/{version.major}/new/tw" as="bin/tw"
+            bin tw "bin/tw"
+        }
+        provide recipe {
+            fetch "file://{repo}/dist/old-{version}/tw" as="bin/tw"
+            bin tw "bin/tw"
+        }
+    }
+    tool tc {
+        version "tc" "--version" match=#"tc (?<version>\S+)"#
+        versions git "file://{repo}/upstream" tag=#"^release-(?<version>\d+\.\d+\.\d+)$"#
+        pin "1.4.2"
+        provide recipe {
+            fetch "file://{repo}/dist/{version.major}.{version.minor}/{version.raw}/tc" as="bin/tc"
+            bin tc "bin/tc"
+        }
+    }
+}

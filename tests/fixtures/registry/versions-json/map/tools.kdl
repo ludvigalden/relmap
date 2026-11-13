@@ -1,0 +1,17 @@
+// A tool whose versions are values of a JSON index, with a named one.
+repo demo {
+    tool fj {
+        version "fj" "--version" match=#"fj (?<version>\S+)"#
+        versions json "file://{repo}/index.json" path="[*].version" tag=#"^v(?<version>.+)$"# {
+            where "withdrawn" exists=#false
+            alias lts {
+                where "lts" differs="false"
+            }
+        }
+        pin "PIN"
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/fj" as="bin/fj"
+            bin fj "bin/fj"
+        }
+    }
+}

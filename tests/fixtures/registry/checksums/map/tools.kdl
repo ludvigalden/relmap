@@ -1,0 +1,43 @@
+// Digests read from a list, a column, a JSON index; one is wrong.
+repo demo {
+    tool tka {
+        version "tka" "--version" match=#"tk (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tk-linux" as="bin/tka" {
+                sha256-from "file://{repo}/dist/checksums.txt" format=list name="{file}"
+            }
+            bin tka "bin/tka"
+        }
+    }
+    tool tkb {
+        version "tkb" "--version" match=#"tk (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tk-linux" as="bin/tkb" {
+                sha256-from "file://{repo}/dist/multi.txt" column=3
+            }
+            bin tkb "bin/tkb"
+        }
+    }
+    tool tkc {
+        version "tkc" "--version" match=#"tk (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tk-linux" as="bin/tkc" {
+                sha256-from "file://{repo}/index.json" format=json path="{version}.{arch}-linux.shasum"
+            }
+            bin tkc "bin/tkc"
+        }
+    }
+    tool tkd {
+        version "tkd" "--version" match=#"tk (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tk-linux" as="bin/tkd" {
+                sha256-from "file://{repo}/dist/wrong.txt"
+            }
+            bin tkd "bin/tkd"
+        }
+    }
+}

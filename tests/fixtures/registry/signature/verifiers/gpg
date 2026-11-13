@@ -1,0 +1,5 @@
+#!/bin/sh
+# Imports anything; rejects every signature.
+case "$*" in *--import*) exit 0 ;; esac
+echo "gpg: BAD signature" >&2
+exit 1

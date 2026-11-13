@@ -9131,3 +9131,565 @@ case libs-python-install-run
 
 
 # ==== end built-in run libraries ====
+
+# ==== registry: versions, pins and version parts ====
+
+# G1. `pin "latest"` resolves through `versions git`: pre-releases are
+# left out, and with `require-asset` a tag whose download is missing is
+# passed over for the newest one that has it. The lock records the pin,
+# what it resolved to and the tag as published.
+case registry-versions-latest
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version latest
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    step git -C upstream tag v1.3.0
+    step git -C upstream tag v2.0.0
+    step git -C upstream tag v2.1.0-rc.1
+    step git -C upstream tag v2.2.0
+    run tools install demo.ft
+    exit 0
+    stdout tool demo.ft ok version 2.0.0
+    stderr pin latest from .ft-version resolved to 2.0.0
+    file-holds map.local/tools.lock.kdl pin="latest"
+    file-holds map.local/tools.lock.kdl listed="2.0.0" raw="v2.0.0"
+
+# G1. A range pin resolves to the newest version it allows.
+case registry-versions-range
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version ^1.2
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    step git -C upstream tag v1.3.0
+    step git -C upstream tag v2.0.0
+    run tools install demo.ft
+    exit 0
+    stdout tool demo.ft ok version 1.3.0
+
+# G1. A resolved pin is reused from the lock until --refresh, even when
+# a newer version is published; `tools outdated` says it is behind.
+case registry-versions-locked
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version latest
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    step relmap tools install demo.ft
+    step git -C upstream tag v1.3.0
+    step relmap tools install demo.ft
+    run tools outdated
+    exit 1
+    stdout tool demo.ft pin latest locked 1.2.0 wanted 1.3.0 latest 1.3.0 behind
+
+case registry-versions-refresh
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version latest
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    step relmap tools install demo.ft
+    step git -C upstream tag v1.3.0
+    run tools install --refresh demo.ft
+    exit 0
+    stdout tool demo.ft ok version 1.3.0
+
+# G1. `tools versions` lists newest first, the tag as published beside.
+case registry-tools-versions
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version latest
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    step git -C upstream tag v1.10.0
+    step git -C upstream tag v1.10.1-rc.2
+    step git -C upstream tag not-a-version
+    run tools versions demo.ft --pre
+    exit 0
+    stdout 1.10.1-rc.2 raw v1.10.1-rc.2 pre
+    stdout 1.10.0 raw v1.10.0
+    stdout 1.2.0 raw v1.2.0
+    stdout-lacks not-a-version
+
+# G1. Offline, a pin the lock does not record falls back to the
+# library's default version where the pin allows it.
+case registry-versions-offline-default
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version 1.2.0
+    step relmap tools install demo.ft
+    step stub write .ft-version latest
+    run tools install --offline demo.ft
+    exit 0
+    stdout tool demo.ft ok version 1.2.0
+
+# G1. Offline with nothing recorded and a pin the default does not
+# satisfy, nothing is listed.
+case registry-versions-offline-refused
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version ^2
+    run tools install --offline demo.ft
+    exit 3
+    errors RELMAP-TOOL004
+    stderr offline, and the lock records no version for the pin ^2
+
+# G1. No listed version satisfies the pin.
+case registry-versions-none
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version ^9
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    run tools install demo.ft
+    exit 3
+    errors RELMAP-TOOL017
+    stderr no listed version satisfies the pin ^9
+
+# G1. `versions json`: records filtered by `where`, the version read by
+# the tag expression, a named version by `alias`.
+case registry-versions-json-alias
+    kind relmap
+    fixture run/base
+    layer registry/versions-json
+    step stub subst map/tools.kdl PIN lts
+    run tools install demo.fj
+    exit 0
+    stdout tool demo.fj ok version 22.1.0
+
+case registry-versions-json-list
+    kind relmap
+    fixture run/base
+    layer registry/versions-json
+    step stub subst map/tools.kdl PIN lts
+    run tools versions demo.fj --pre
+    exit 0
+    stdout 23.0.0 raw v23.0.0
+    stdout 22.1.0 raw v22.1.0 alias lts
+    stdout 21.0.0-rc.1 raw v21.0.0-rc.1 pre
+    stdout 20.5.0 raw v20.5.0
+    stdout-lacks 19.0.0
+
+# G1/G6. `versions npm`: dist-tags are aliases (a pre-release one too),
+# and the registry's integrity checks the download (sha512, SRI form).
+case registry-versions-npm
+    kind relmap
+    fixture run/base
+    layer registry/versions-npm
+    step stub subst map/tools.kdl PIN next
+    run tools install demo.fn
+    exit 0
+    stdout tool demo.fn ok version 2.0.0-beta.1
+    file-holds map.local/tools.lock.kdl digest="sha512:
+    file-holds map.local/tools.lock.kdl origin=upstream
+
+case registry-versions-npm-mismatch
+    kind relmap
+    fixture run/base
+    layer registry/versions-npm
+    step stub subst map/tools.kdl PIN 1.2.0
+    run tools install demo.fn
+    exit 3
+    errors RELMAP-TOOL006
+
+# G1. A range needs versions to be resolved against.
+case registry-vet-range-without-versions
+    kind relmap
+    fixture run/base
+    layer registry/template
+    step stub subst map/tools.kdl "1.0.0" "^1"
+    run vet map
+    exit 1
+    errors RELMAP-RUN021 RELMAP-RUN021 RELMAP-RUN021 RELMAP-MAP005 RELMAP-MAP005
+    stderr tool demo.ta pins a range of versions and declares no versions to resolve it against
+
+# G2. A JSON value captured by `match`, and ranges read with range=#true
+# (a bare major means every version of it).
+case registry-pins-from-files
+    kind relmap
+    fixture run/base
+    layer registry/pins
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag 1.2.0
+    step git -C upstream tag 1.2.7
+    step git -C upstream tag 1.3.0
+    step git -C upstream tag 2.0.0
+    run tools install demo.fa demo.fb demo.fc
+    exit 0
+    stdout tool demo.fa ok version 1.3.0
+    stdout tool demo.fb ok version 1.2.7
+    stdout tool demo.fc ok version 1.3.0
+
+# G9. A version's parts and the tag as published name the download.
+case registry-version-parts
+    kind relmap
+    fixture run/base
+    layer registry/lookup
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag release-1.4.2
+    run tools install demo.tc
+    exit 0
+    stdout tool demo.tc ok version 1.4.2
+    file-holds map.local/tools.lock.kdl raw="release-1.4.2"
+
+# ---- end registry: versions, pins and version parts ----
+
+# ==== registry: archives, platforms and digests ====
+
+# G3/G4. tar tells xz by its content; strip-prefix unpacks a directory
+# of the archive named with placeholders; a bin is made executable.
+case registry-unpack-xz-strip-prefix
+    kind relmap
+    fixture run/base
+    layer registry/unpack
+    step mkdir -p dist
+    step tar -cJf dist/tx-1.0.0.tar.xz -C payload tx-1.0.0
+    run tools install demo.tx
+    exit 0
+    stdout tool demo.tx ok version 1.0.0
+
+# G3/G4. `unpack auto` reads a zip by its name; a bin found by pattern
+# gets a link of its name.
+case registry-unpack-auto-glob
+    kind relmap
+    fixture run/base
+    layer registry/unpack
+    step mkdir -p dist
+    step zip -qr dist/tz-1.0.0.zip zpayload
+    run tools install demo.tz
+    exit 0
+    stdout tool demo.tz ok version 1.0.0
+
+# G4. A pattern that matches more than one file installs nothing.
+case registry-unpack-glob-ambiguous
+    kind relmap
+    fixture run/base
+    layer registry/unpack
+    step mkdir -p dist
+    step zip -qr dist/tz-1.0.0.zip zpayload
+    run tools install demo.tm
+    exit 3
+    errors RELMAP-TOOL008
+    stderr 2 files match `zpayload/tz-1.0.0/bin/*`
+
+# G3. A macOS package is expanded by pkgutil; where there is none, the
+# install fails and says so.
+case registry-unpack-pkg-needs-pkgutil
+    kind relmap
+    fixture run/base
+    layer registry/unpack
+    path-without pkgutil
+    run tools install demo.tp
+    exit 3
+    errors RELMAP-TOOL008
+    stderr pkgutil is not on PATH
+
+# G5. One URL per system, the triple and C library spelt per platform,
+# the host's distribution read from its os-release.
+case registry-platform-spellings
+    kind relmap
+    fixture run/base
+    layer registry/platform
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    run tools install demo.tq
+    exit 0
+    stdout tool demo.tq ok version 1.0.0
+    file-holds map.local/tools.lock.kdl /fixture10/tq"
+
+# G6. A digest read from a list by the file's name, from a column, from
+# a JSON index by a version key holding dots; one that differs installs
+# nothing.
+case registry-checksums
+    kind relmap
+    fixture run/base
+    layer registry/checksums
+    run tools install demo.tka demo.tkb demo.tkc
+    exit 0
+    stdout tool demo.tka ok
+    stdout tool demo.tkb ok
+    stdout tool demo.tkc ok
+    file-holds map.local/tools.lock.kdl origin=upstream
+
+case registry-checksums-mismatch
+    kind relmap
+    fixture run/base
+    layer registry/checksums
+    run tools install demo.tkd
+    exit 3
+    errors RELMAP-TOOL006
+
+# G6. A signature is checked by the host's minisign; with none on PATH
+# the install is refused, never skipped silently.
+case registry-signature-verifier-missing
+    kind relmap
+    fixture run/base
+    layer registry/signature
+    path-without minisign
+    run tools install demo.ts
+    exit 3
+    errors RELMAP-TOOL016
+    stderr minisign is not on PATH
+
+case registry-signature-verified
+    kind relmap
+    fixture run/base
+    layer registry/signature
+    step stub cp verifiers/minisign %case%/bin/minisign
+    step stub chmod 755 %case%/bin/minisign
+    run tools install demo.ts
+    exit 0
+    stdout tool demo.ts ok version 1.0.0
+    file-holds map.local/tools.lock.kdl origin=signed
+
+case registry-signature-rejected
+    kind relmap
+    fixture run/base
+    layer registry/signature
+    step stub cp verifiers/gpg %case%/bin/gpg
+    step stub chmod 755 %case%/bin/gpg
+    run tools install demo.tg
+    exit 3
+    errors RELMAP-TOOL015
+    stderr gpg does not accept the signature
+
+# ---- end registry: archives, platforms and digests ----
+
+# ==== registry: lookups, conditional recipes and templates ====
+
+# G7. A JSON lookup gives the digest; a text lookup a build number for
+# the URL. Both are recorded in the lock.
+case registry-resolve
+    kind relmap
+    fixture run/base
+    layer registry/lookup
+    run tools install demo.tr demo.tt
+    exit 0
+    stdout tool demo.tr ok version 2.1.0
+    stdout tool demo.tt ok version 3.0.0
+    file-holds map.local/tools.lock.kdl value "build" "20260115"
+    file-holds map.local/tools.lock.kdl value "sha"
+
+# G8. Providers are tried in order; one whose condition fails is passed
+# over.
+case registry-when-new
+    kind relmap
+    fixture run/base
+    layer registry/lookup
+    step stub subst map/tools.kdl PIN 2.0.0
+    run tools install demo.tw
+    exit 0
+    stdout tool demo.tw ok version 2.0.0
+
+case registry-when-old
+    kind relmap
+    fixture run/base
+    layer registry/lookup
+    step stub subst map/tools.kdl PIN 1.5.0
+    run tools install demo.tw
+    exit 0
+    stdout tool demo.tw ok version 1.5.0
+
+# G10. A template's steps filled by a tool's arguments, and a script
+# run by another tool through a launcher.
+case registry-template-and-launcher
+    kind relmap
+    fixture run/base
+    layer registry/template
+    run tools install demo.ta demo.scripted
+    exit 0
+    stdout tool demo.ta ok version 1.0.0
+    stdout tool demo.scripted ok version 1.0.0
+
+case registry-template-args
+    kind relmap
+    fixture run/base
+    layer registry/template-bad
+    run vet map
+    exit 1
+    errors RELMAP-RUN020 RELMAP-RUN020
+
+# ---- end registry: lookups, conditional recipes and templates ----
+
+# ==== registry: licences, sizes and the store ====
+
+# G16. A licence that must be accepted refuses the install until the
+# map accepts it.
+case registry-licence-refused
+    kind relmap
+    fixture run/base
+    layer registry/licence
+    run tools install demo.tl
+    exit 3
+    errors RELMAP-TOOL014
+    stderr accept-licence demo.tl
+
+case registry-licence-accepted
+    kind relmap
+    fixture run/base
+    layer registry/licence
+    step stub subst map/tools.kdl demo.tsz demo.tl
+    run tools install demo.tl
+    exit 0
+    stdout tool demo.tl ok version 1.0.0
+
+# G15. A declared size is shown by `tools list`.
+case registry-size-listed
+    kind relmap
+    fixture run/base
+    layer registry/licence
+    run tools list
+    exit 0
+    stdout tool demo.tsz pin 1.0.0 from declared version - provenance - used no size 2KB
+
+# G15. `store gc --max-size` removes the least recently used entries,
+# never one the local lock here records.
+case registry-gc-max-size-keeps-locked
+    kind relmap
+    fixture run/base
+    layer registry/licence
+    step relmap tools install demo.tsz
+    run store gc --max-size 1B
+    exit 0
+    stdout store: removed=0
+
+case registry-gc-max-size
+    kind relmap
+    fixture run/base
+    layer registry/licence
+    step relmap tools install demo.tsz
+    step stub rm map.local/tools.lock.kdl
+    run store gc --max-size 1B
+    exit 0
+    stdout store: removed=1
+
+# ---- end registry: licences, sizes and the store ----
+
+# ==== registry: tasks that need the network, commits, outputs, places ====
+
+# G11. Offline, a task that needs the network is a prominent skip.
+case registry-network-denied
+    kind relmap
+    fixture run/base
+    layer registry/network
+    run check --offline
+    exit 3
+    errors RELMAP-EXE023 RELMAP-EXE023
+    stderr network-denied
+
+case registry-network-allowed-skip
+    kind relmap
+    fixture run/base
+    layer registry/network
+    run check --offline --allow-skip network-denied
+    exit 3
+    stderr-lacks RELMAP-EXE023
+
+# G12. Each commit of the range is one task, its message in a file.
+case registry-commits
+    kind relmap
+    fixture run/base
+    layer registry/commits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git tag base
+    step stub append src/a.txt b
+    step git commit -qam feat:fine
+    step stub append src/a.txt c
+    step git commit -qam wip-later
+    run check --base base --json
+    exit 1
+    stdout "message":"wip-later"
+    stdout "id":"demo.messages@.#1","action":"demo.messages","form":"check","status":"clean"
+
+# G12. With no base and no upstream the action is listed as skipped.
+case registry-commits-no-base
+    kind relmap
+    fixture run/base
+    layer registry/commits
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --json
+    stdout "reason":"no-base"
+
+# G12. The commit-msg hook checks the message being committed.
+case registry-commit-msg-hook
+    kind relmap
+    fixture run/base
+    layer registry/commits
+    step git init -q -b main
+    run hook run commit-msg msg-wip.txt
+    exit 1
+    stdout hook commit-msg: refused
+
+case registry-commit-msg-hook-clean
+    kind relmap
+    fixture run/base
+    layer registry/commits
+    step git init -q -b main
+    run hook run commit-msg msg-good.txt
+    exit 0
+    stdout hook commit-msg: ok
+
+case registry-hook-install-commit-msg
+    kind relmap
+    fixture run/base
+    layer registry/commits
+    step git init -q -b main
+    run hook install --print
+    exit 0
+    stdout # commit-msg
+    stdout exec relmap hook run commit-msg "$@"
+
+# G13. A variable read with `*` holds every value: the generator gets
+# one argument per value and its outputs one pattern per value, compared
+# in a scratch copy.
+case registry-multivar-drift
+    kind relmap
+    fixture run/base
+    layer registry/multivar
+    run check
+    exit 1
+    stderr gen/b/all.txt
+
+case registry-multivar-plan
+    kind relmap
+    fixture run/base
+    layer registry/multivar
+    run plan check --json --only demo.outs
+    exit 0
+    stdout "argv":["stub","echo","gen/a","gen/b"]
+
+# G14. Where a task runs: the root, a unit's root, a named directory;
+# paths in argv are relative to it, and {unit.path} is the unit's path
+# from the root.
+case registry-cwd
+    kind relmap
+    fixture run/world
+    layer registry/cwd
+    run plan check --json --only demo.at-root --only demo.at-unit --only demo.at-docs
+    exit 0
+    stdout "id":"demo.at-root@crates/app","action":"demo.at-root","tool":"demo.stub","kind":"lint","form":"check","mode":"normal","role":"requested","phase":1,"cwd":".","members":["crates/app"]
+    stdout "argv":["stub","echo","crates/app","crates/app"]
+    stdout "cwd":"docs"
+    stdout "argv":["stub","echo","src/main.txt","src/more.txt"]
+
+# ---- end registry: tasks that need the network, commits, outputs, places ----

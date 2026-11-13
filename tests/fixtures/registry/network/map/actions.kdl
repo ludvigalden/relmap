@@ -1,0 +1,16 @@
+// Actions that need the network: one as a whole, one in one form.
+repo demo {
+    action sync kind=lint tool=demo.stub {
+        on repo
+        network #true
+        check "stub" "echo" "synced"
+    }
+    action fetchy kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "echo" "{files}" {
+            network #true
+        }
+    }
+}

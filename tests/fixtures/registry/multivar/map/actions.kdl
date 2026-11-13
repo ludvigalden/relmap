@@ -1,0 +1,19 @@
+// A generator whose outputs a manifest names, several of them.
+repo demo {
+    action gen kind=generate tool=demo.stub {
+        on repo
+        inputs "src/**" "gen.yaml"
+        var outs {
+            read yaml "gen.yaml" "/plugins/*/out"
+        }
+        outputs "{var.outs}/**"
+        run "stub" "cp" "src/in.dat" "gen/b/all.txt"
+    }
+    action outs kind=lint tool=demo.stub {
+        on repo
+        var outs {
+            read yaml "gen.yaml" "/plugins/*/out"
+        }
+        check "stub" "echo" "{var.outs}"
+    }
+}
