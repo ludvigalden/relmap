@@ -431,7 +431,10 @@ appends the arguments after `--` to its `run` form, and a tool's name
 stands for its one run action. What the tool prints is shown as it
 prints it, its standard output on relmap's (on standard error under
 `--json`, where standard output carries the records), and it reads
-relmap's standard input: `echo '{}' | relmap run demo.jq -- .`. A
+relmap's standard input where that is piped or redirected: `echo '{}' |
+relmap run demo.jq -- .`. A terminal is never a non-interactive task's
+input (it reads end of input instead); only an `interactive` action
+gets the terminal. A
 library gives each tool that is not a checker such an action, named
 `TOOL-run`, since a tool and an action never share a name.
 

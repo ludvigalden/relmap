@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -321,7 +321,12 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         .envs(spec.env)
         .stdin(if spec.stdin.is_some() {
             Stdio::piped()
-        } else if spec.echo.is_some() {
+        } else if spec.echo.is_some() && !io::stdin().is_terminal() {
+            // Piped or redirected input is the tool's. A terminal is not:
+            // the process runs in a group of its own, in the background,
+            // where the terminal would stop it on its first read; it reads
+            // end of input instead. An interactive action owns the
+            // terminal (`run_interactive`).
             Stdio::inherit()
         } else {
             Stdio::null()

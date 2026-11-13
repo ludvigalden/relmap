@@ -1,0 +1,14 @@
+// A run action that reads its standard input, and a script that pipes
+// a line into it.
+repo demo {
+    tool shell {
+        version "sh" "-c" "echo shell 1.0.0" match=#"shell (?<version>\S+)"#
+        provide host "sh"
+    }
+    action reader kind=run tool=demo.shell {
+        on repo
+        run "sh" "-c" "cat; echo end-of-input" {
+            ok 0
+        }
+    }
+}

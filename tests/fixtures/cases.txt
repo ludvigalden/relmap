@@ -12004,3 +12004,25 @@ case run-interactive-kind
     run vet map
     exit 1
     errors RELMAP-RUN022
+
+# A run action reads relmap's standard input where it is piped.
+case run-stdin-piped
+    kind program
+    fixture run/base
+    layer registry/stdin
+    run sh feed.sh
+    exit 0
+    stdout piped-input
+    stdout end-of-input
+
+# Where relmap's standard input is no terminal and nothing is piped (the
+# harness's is /dev/null), the task reads it as it is: end of input at
+# once, never a stop.
+case run-stdin-null
+    kind relmap
+    fixture run/base
+    layer registry/stdin
+    run run demo.reader
+    exit 0
+    stdout end-of-input
+    stdout-lacks piped-input
