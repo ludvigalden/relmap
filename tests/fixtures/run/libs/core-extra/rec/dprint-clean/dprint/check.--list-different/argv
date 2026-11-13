@@ -1,0 +1,5 @@
+%CWD%
+check
+--list-different
+--allow-no-files
+conf/good.json

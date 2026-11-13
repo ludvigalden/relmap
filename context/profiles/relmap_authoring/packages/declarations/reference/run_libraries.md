@@ -59,6 +59,14 @@ found at or above a file, which is also what makes them its owner.
 | `core.shell-lint`          | lint   | `shell-script`, `shell-executable`, not generated                          | off     | -      | shellcheck 0.11.0                                                                                  |
 | `core.dockerfile-lint`     | lint   | `dockerfile`                                                               | off     | -      | hadolint 2.14.0                                                                                    |
 | `core.workflow-lint`       | lint   | `github-workflow`                                                          | off     | -      | actionlint 1.7.7; every finding an error                                                           |
+| `core.dprint-format`       | format | every file, not generated                                                  | off     | -      | dprint 0.64.3; `dprint.json` (or `.dprint.json`, `.jsonc`) required; needs the network; fix form   |
+| `core.shell-format`        | format | `shell-script`, `shell-executable`, not generated                          | off     | -      | shfmt 3.14.1; reads `.editorconfig`; fix form                                                      |
+
+Every core tool with a recipe also says where its versions are listed
+and the version it installs when no pin applies, so a repository can
+pin another (`configure core.shfmt { pin "^3" }`). dprint fetches the
+plugins its configuration names on first use, into a per-user cache;
+its tasks need the network.
 
 The core profile classifies what these select: `shell-script`
 (`*.sh`, `*.bash`), `shell-executable` (a file whose first line runs a

@@ -11188,3 +11188,90 @@ case libs-ocaml-configure
     stdout "argv":["dune","test","--root",".","--display","short"]
 
 # ---- end run libraries: languages and build ----
+# ==== registry libraries: reg-eco ====
+#
+# The libraries' registry tools, run through the binary against small
+# repositories (tests/fixtures/run/libs/LIB) with the stub linked in
+# under each tool's name, replaying output recorded from the real tool
+# at the version the library pins: rec/SCENARIO holds each command the
+# run made, the version probe among them.
+
+# ---- core: dprint and shfmt ----
+
+# Every action the core additions declare, enabled, vets clean.
+case libs-core-extra-vet
+    kind relmap
+    fixture run/libs/core-extra
+    run vet map
+    exit 0
+    errors
+
+# core.dprint-format: a file that differs, by absolute path, and one
+# that does not parse, on stderr; exit 1.
+case libs-core-extra-dprint-findings
+    kind relmap
+    fixture run/libs/core-extra
+    env STUB_TOOLS %tree%/rec/dprint-findings
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dprint
+    run check --only core.dprint-format --json
+    exit 1
+    records expect/dprint-findings.jsonl
+
+# core.dprint-format: a formatted file.
+case libs-core-extra-dprint-clean
+    kind relmap
+    fixture run/libs/core-extra
+    env STUB_TOOLS %tree%/rec/dprint-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dprint
+    run check --only core.dprint-format conf/good.json --json
+    exit 0
+    records expect/dprint-clean.jsonl
+
+# core.dprint-format: under --offline its tasks need the network and are
+# skipped, prominently.
+case libs-core-extra-dprint-offline
+    kind relmap
+    fixture run/libs/core-extra
+    env STUB_TOOLS %tree%/rec/dprint-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dprint
+    run check --only core.dprint-format conf/good.json --offline --json
+    exit 3
+    stdout "reason":"network-denied"
+
+# core.shell-format: a file that differs on stdout, one that does not
+# parse on stderr; exit 1.
+case libs-core-extra-shfmt-findings
+    kind relmap
+    fixture run/libs/core-extra
+    env STUB_TOOLS %tree%/rec/shfmt-findings
+    env STUB_ROOT %tree%
+    step stub link %case%/bin shfmt
+    run check --only core.shell-format --json
+    exit 1
+    records expect/shfmt-findings.jsonl
+
+# core.shell-format: a formatted script.
+case libs-core-extra-shfmt-clean
+    kind relmap
+    fixture run/libs/core-extra
+    env STUB_TOOLS %tree%/rec/shfmt-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin shfmt
+    run check --only core.shell-format scripts/good.sh --json
+    exit 0
+    records expect/shfmt-clean.jsonl
+
+# A repository's configure replaces the check form of a core action.
+case libs-core-extra-configure
+    kind relmap
+    fixture run/libs/core-extra
+    layer run/libs/core-extra-configure
+    env STUB_TOOLS %tree%/rec/shfmt-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin shfmt
+    run check --only core.shell-format scripts/good.sh --json
+    exit 0
+    stdout "argv":["shfmt","--list","--indent","4","scripts/good.sh"]

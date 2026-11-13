@@ -1,0 +1,12 @@
+%CWD%
+check
+--list-different
+--allow-no-files
+conf/bad.json
+conf/broken.json
+conf/good.json
+dprint.json
+map/repo.kdl
+scripts/bad.sh
+scripts/broken.sh
+scripts/good.sh

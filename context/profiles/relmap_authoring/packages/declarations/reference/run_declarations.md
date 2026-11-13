@@ -486,7 +486,7 @@ formats only the files that resolve one, so it claims no other.
 
 relmap embeds a run library per ecosystem: `core/tools.kdl` (file
 hygiene, prettier, taplo, rumdl, yamllint, shellcheck, hadolint,
-actionlint), `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl` and
+actionlint, dprint, shfmt), `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl` and
 `python/tools.kdl`, the libraries of further ecosystems and tools
 (`zig`, `wasm`, `gleam`, `config`, `docs`, `git` and the others
 `reference/run_libraries.md` lists), and the shared parsers of
