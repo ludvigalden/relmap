@@ -16,10 +16,11 @@ scripts to stdout instead and installs nothing:
 
 Each script is one `exec relmap hook run <hook>` line (commit-msg,
 post-rewrite and post-merge pass git's arguments through). `relmap
-hook install --checks` writes a pre-commit script that runs `relmap
-hook run --checks pre-commit`.
+hook install --no-checks` writes a pre-commit script that runs `relmap
+hook run --no-checks pre-commit`; `--checks` names the default
+explicitly (`relmap hook run --checks pre-commit`).
 
-With `--checks`, pre-commit also runs `check`, then `test`, over the
+Unless `--no-checks` is given, pre-commit also runs `check`, then `test`, over the
 staged paths as they stand in the working tree, through the same
 path-to-target resolution as a typed request and with nothing
 installed (`--no-install`): a tool that would have to be built into
@@ -37,7 +38,7 @@ no area. The hook's exit is the worst of the two runs.
 
 A repository that keeps a map and no `changelog/` has only its map
 vetted; the duties that read the changelog have nothing to do there,
-and `relmap hook run pre-commit --checks` still runs the checks and
+and `relmap hook run pre-commit` still runs the checks and
 tests related to the staged paths. While a merge, rebase, cherry-pick
 or revert is in progress, a staged file that still holds its conflict
 markers is given to no file-level action (a formatter would choke on

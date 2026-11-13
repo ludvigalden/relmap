@@ -372,7 +372,7 @@ fn validate(run: &mut Run) -> Step {
     Step::Next
 }
 
-/// The opt-in duty: the checks and tests related to the staged paths,
+/// The checks duty, on unless `--no-checks`: the checks and tests related to the staged paths,
 /// run on the work tree as it stands, a partially staged file as the
 /// work tree holds it. Nothing is fixed, installed or generated. While
 /// git is in the middle of a merge, rebase, cherry-pick or revert, a
@@ -898,15 +898,26 @@ fn named_commits(index: &Index, rewrites: &Rewrites) -> BTreeSet<String> {
 /// `relmap hook run`, with git's arguments and stdin.
 const MARKER: &str = "# relmap hook: written by relmap hook install";
 
-fn script(which: Which, checks: bool) -> String {
+/// What an installed pre-commit script says about the checks duty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChecksDuty {
+    /// Nothing: the duty runs, as it does by default.
+    Default,
+    /// `--checks`: the duty runs, said explicitly.
+    Asked,
+    /// `--no-checks`: the duty is left out.
+    Off,
+}
+
+fn script(which: Which, duty: ChecksDuty) -> String {
     let args = match which {
         Which::PreCommit => "",
         Which::CommitMsg | Which::PostRewrite | Which::PostMerge => " \"$@\"",
     };
-    let duty = if checks && which == Which::PreCommit {
-        "--checks "
-    } else {
-        ""
+    let duty = match (which, duty) {
+        (Which::PreCommit, ChecksDuty::Asked) => "--checks ",
+        (Which::PreCommit, ChecksDuty::Off) => "--no-checks ",
+        _ => "",
     };
     format!(
         "#!/bin/sh\n{MARKER}\nexec relmap hook run {duty}{}{args}\n",
@@ -917,14 +928,13 @@ fn script(which: Which, checks: bool) -> String {
 /// `relmap hook install`: the three scripts written into git's hooks
 /// directory, `core.hooksPath` respected; a hook relmap did not write
 /// refuses the whole install. With `print`, the scripts are written to
-/// stdout and nothing else is touched. With `checks`, the pre-commit
-/// script also asks for the checks and tests related to the staged
-/// paths.
-pub(crate) fn install(root: Option<PathBuf>, print: bool, checks: bool) -> Exit {
+/// stdout and nothing else is touched. `duty` says whether the
+/// pre-commit script names the checks duty (it runs unless left out).
+pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> Exit {
     if print {
         for which in Which::ALL {
             println!("# {}", which.name());
-            print!("{}", script(which, checks));
+            print!("{}", script(which, duty));
         }
         return Exit::Clean;
     }
@@ -979,7 +989,7 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool, checks: bool) -> Exit 
     }
     for which in Which::ALL {
         let path = dir.join(which.name());
-        if let Err(error) = write_executable(&path, &script(which, checks)) {
+        if let Err(error) = write_executable(&path, &script(which, duty)) {
             eprintln!("relmap: cannot write {}: {error}", path.display());
             return Exit::Findings;
         }

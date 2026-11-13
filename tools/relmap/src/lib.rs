@@ -309,10 +309,14 @@ struct HookRunArgs {
     /// current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
-    /// Also run the checks and tests related to the staged paths, on
-    /// the working tree, installing nothing (pre-commit)
-    #[arg(long)]
+    /// Run the checks and tests related to the staged paths, on the
+    /// working tree, installing nothing (pre-commit); the default
+    #[arg(long, conflicts_with = "no_checks")]
     checks: bool,
+    /// Leave out the checks and tests related to the staged paths
+    /// (pre-commit)
+    #[arg(long)]
+    no_checks: bool,
     /// The hook git is running
     #[arg(value_name = "HOOK")]
     hook: hook::Which,
@@ -329,10 +333,14 @@ struct HookInstallArgs {
     /// Write the scripts to stdout instead; nothing is installed
     #[arg(long)]
     print: bool,
-    /// Have pre-commit also run the checks and tests related to the
+    /// Have pre-commit run the checks and tests related to the staged
+    /// paths, as it does by default, and say so in its script
+    #[arg(long, conflicts_with = "no_checks")]
+    checks: bool,
+    /// Have pre-commit leave out the checks and tests related to the
     /// staged paths
     #[arg(long)]
-    checks: bool,
+    no_checks: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -957,10 +965,15 @@ pub fn run(cli: Cli) -> Exit {
             indexing: &indexing,
         }),
         Command::Hook(HookCommand::Run(args)) => {
-            hook::run(args.hook, args.root, args.args, args.checks, &indexing)
+            hook::run(args.hook, args.root, args.args, !args.no_checks, &indexing)
         }
         Command::Hook(HookCommand::Install(args)) => {
-            hook::install(args.root, args.print, args.checks)
+            let duty = match (args.checks, args.no_checks) {
+                (true, _) => hook::ChecksDuty::Asked,
+                (_, true) => hook::ChecksDuty::Off,
+                _ => hook::ChecksDuty::Default,
+            };
+            hook::install(args.root, args.print, duty)
         }
         Command::Check(args) => run::run(
             &args.flags,

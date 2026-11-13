@@ -7246,7 +7246,7 @@ case run-map-local-plan
     stdout "argv":["sh","-c","stub fmt-fix \"$@\"","sh","a.txt"]
     stdout "map_local":["map.local/local.kdl"]
 
-# The pre-commit duty (`hook run pre-commit --checks`). Each case builds
+# The pre-commit duty (`hook run pre-commit`, on unless `--no-checks`). Each case builds
 # a git repository of its tree and commits it, then stages what it
 # tests. The staged paths are resolved as any request is and the checks
 # and tests they select run on the work tree, installing nothing.
@@ -7371,8 +7371,9 @@ case run-hook-unselected
     stderr note: no action selects data/list.lst
     stdout hook pre-commit: ok
 
-# Without --checks the duty is off: an unformatted staged file passes.
-case run-hook-duty-off
+# The duty is pre-commit's by default: without a flag an unformatted
+# staged file refuses the commit.
+case run-hook-duty-default
     kind relmap
     fixture run/base
     layer run/hook
@@ -7382,6 +7383,21 @@ case run-hook-duty-off
     step stub write src/b.txt BAD
     step git add src/b.txt
     run hook run pre-commit
+    exit 1
+    stderr demo.lint@.  check findings       1
+    stdout hook pre-commit: refused
+
+# With --no-checks the duty is off: an unformatted staged file passes.
+case run-hook-duty-off
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run hook run pre-commit --no-checks
     exit 0
     stderr-lacks demo.lint
     stdout hook pre-commit: ok
@@ -7518,8 +7534,9 @@ case run-hook-no-install
     stderr recipe: not in the store (no-install)
     stdout hook pre-commit: refused
 
-# `hook install --checks` writes a pre-commit script that asks for the
-# duty; without it the script does not.
+# `hook install --checks` writes a pre-commit script that names the
+# duty; without a flag the script runs it unnamed, and `--no-checks`
+# writes a script that leaves it out.
 case run-hook-install-checks
     kind relmap
     fixture run/base
@@ -7540,6 +7557,16 @@ case run-hook-install-plain
     exit 0
     file-holds .git/hooks/pre-commit exec relmap hook run pre-commit
     file-lacks .git/hooks/pre-commit --checks
+
+case run-hook-install-no-checks
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    run hook install --no-checks
+    exit 0
+    file-holds .git/hooks/pre-commit exec relmap hook run --no-checks pre-commit
+    file-lacks .git/hooks/post-merge --no-checks
 
 # Through git: the installed duty refuses a commit of an unformatted file.
 case run-hook-through-git

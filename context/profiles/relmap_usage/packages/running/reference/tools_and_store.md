@@ -66,7 +66,7 @@ with none of them is trusted on first use and its digest recorded
 | `--frozen`     | the lock is not rewritten; a resolution that differs from what it records is `RELMAP-TOOL005`, found before anything is installed; a tool it does not record (a fresh checkout has no lock) resolves and installs as usual and stays unrecorded |
 
 `--offline` and `--frozen` apply to `relmap tools install` too. The
-pre-commit hook's `--checks` installs nothing.
+pre-commit hook's checks duty installs nothing.
 
 ## The store
 
