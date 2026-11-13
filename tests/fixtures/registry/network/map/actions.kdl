@@ -13,4 +13,10 @@ repo demo {
             network #true
         }
     }
+    action plain kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "echo" "{files}"
+    }
 }

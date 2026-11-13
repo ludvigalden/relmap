@@ -9598,8 +9598,9 @@ case registry-network-allowed-skip
     fixture run/base
     layer registry/network
     run check --offline --allow-skip network-denied
-    exit 3
+    exit 0
     stderr-lacks RELMAP-EXE023
+    stderr network-denied
 
 # G12. Each commit of the range is one task, its message in a file.
 case registry-commits

@@ -501,17 +501,26 @@ impl Store {
                     "arch" => spell(spelling.arch, platform.arch_name(), "architecture"),
                     "triple" => {
                         let keys = [platform.id(), platform.os_arch()];
-                        return Some(
-                            keys.iter()
-                                .find_map(|key| {
-                                    spelling.triple.iter().find(|(name, _)| {
-                                        name == key
-                                            || platform.libc_name() == Some("gnu")
-                                                && *name == format!("{key}-gnu")
-                                    })
+                        let written = keys
+                            .iter()
+                            .find_map(|key| {
+                                spelling.triple.iter().find(|(name, _)| {
+                                    name == key
+                                        || platform.libc_name() == Some("gnu")
+                                            && *name == format!("{key}-gnu")
                                 })
-                                .map_or_else(|| platform.triple(), |(_, value)| value.clone()),
-                        );
+                            })
+                            .map_or_else(|| platform.triple(), |(_, value)| value.clone());
+                        // A spelling may name the C library it is built for.
+                        if written.contains("{libc}") {
+                            match platform.libc_name() {
+                                Some(libc) => spell(spelling.libc, libc, "C library")
+                                    .map(|libc| written.replace("{libc}", &libc)),
+                                None => Ok(written.replace("{libc}", "")),
+                            }
+                        } else {
+                            Ok(written)
+                        }
                     }
                     "libc" => match platform.libc_name() {
                         Some(libc) => spell(spelling.libc, libc, "C library"),
@@ -1817,12 +1826,18 @@ impl Store {
                         ));
                     }
                 };
+                // The keyring is made a plain key file, which needs no
+                // agent, and the signature checked against it alone.
+                let ring = work.join("keyring.gpg");
                 let import = proc::run(
                     command(&[
                         "--batch".as_ref(),
+                        "--yes".as_ref(),
                         "--homedir".as_ref(),
                         home.as_os_str(),
-                        "--import".as_ref(),
+                        "--output".as_ref(),
+                        ring.as_os_str(),
+                        "--dearmor".as_ref(),
                         keyring.as_os_str(),
                     ]),
                     None,
@@ -1831,7 +1846,7 @@ impl Store {
                 if !import.ok() {
                     return Err(Fail::hard(
                         Failure::Declaration,
-                        format!("the keyring {} does not import", keyring.display()),
+                        format!("the keyring {} does not read", keyring.display()),
                     )
                     .detail(import.tail(600)));
                 }
@@ -1840,6 +1855,11 @@ impl Store {
                         "--batch".as_ref(),
                         "--homedir".as_ref(),
                         home.as_os_str(),
+                        "--no-default-keyring".as_ref(),
+                        "--keyring".as_ref(),
+                        ring.as_os_str(),
+                        "--trust-model".as_ref(),
+                        "always".as_ref(),
                         "--verify".as_ref(),
                         sig_file.as_os_str(),
                         file.as_os_str(),
