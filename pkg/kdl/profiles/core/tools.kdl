@@ -140,14 +140,17 @@ profile core layer=core {
         fix "sh" "-c" #"for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '\n' >> "$f"; fi; done"# "sh" "{files}"
     }
     // A file over 1 MiB; find prints each and exits 0 either way.
+    // The limit is find's -size test, 1 MiB unless a map sets its own:
+    // configure core.large-files { args size "-size" "+500k" }.
     action large-files kind=lint tool=core.find {
-        about "Finds files larger than 1 MiB"
+        about "Finds files larger than a size limit, 1 MiB by default"
         on files {
             glob "*"
         }
-        check "find" "{files}" "-prune" "-type" "f" "-size" "+1024k" {
+        args size "-size" "+1024k"
+        check "find" "{files}" "-prune" "-type" "f" "{size}" {
             ok 0
-            parse core.paths rule="large-file" severity=warn message="File is larger than 1 MiB"
+            parse core.paths rule="large-file" severity=warn message="File is larger than the size limit"
         }
     }
 

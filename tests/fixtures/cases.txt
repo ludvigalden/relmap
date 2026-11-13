@@ -8833,6 +8833,18 @@ case libs-core-lf-clean
     exit 0
     records expect/lf-clean.jsonl
 
+# core.large-files: a map sets its own limit through the action's args.
+case libs-core-lf-limit
+    kind relmap
+    fixture run/libs/core
+    layer run/libs/core-limit
+    env STUB_TOOLS %tree%/rec/lf-limit:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin find
+    run check --only core.large-files docs/good.md
+    exit 0
+    stderr core.large-files@.
+
 # core.large-files: find cannot stat a file and exits 1.
 case libs-core-lf-error
     kind relmap
