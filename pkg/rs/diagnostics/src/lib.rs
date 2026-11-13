@@ -398,6 +398,11 @@ codes! {
     /// it could never say what it executed.
     TEST_WITHOUT_VERDICTS = "RELMAP-RUN023", "test-without-verdicts", Error,
         "test action <action> reads its output only with <parsers>, which read no test verdict";
+    /// A recipe's `inputs` glob selects no file of the repository, so
+    /// the store entry it keys would not change when what it builds from
+    /// does.
+    RECIPE_INPUTS_EMPTY = "RELMAP-RUN024", "recipe-inputs-empty", Error,
+        "provide recipe of <tool> keys its entry by inputs \"<glob>\", which selects no file of the repository";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";

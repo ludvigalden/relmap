@@ -99,6 +99,7 @@ pub use decl::{
     SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
     VersionSource,
 };
+pub use hash::unmatched_inputs;
 pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
 pub use maint::{Entry, GcOptions, GcReport};
 pub use platform::{Arch, Distro, Libc, Os, Platform};

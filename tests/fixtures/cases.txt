@@ -7110,6 +7110,46 @@ case run-recipe-inputs-edit
     stdout store: entries=3
     stdout built
 
+# Recipes. The inputs are read from the whole repository, not from its
+# areas: an edit of an input outside every area builds a new entry.
+case run-recipe-inputs-outside-areas
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    step stub subst map/base.kdl "." "src"
+    step relmap tools install
+    step stub append tools/gen/source.dat two
+    step relmap tools install
+    run store ls
+    exit 0
+    stdout store: entries=3
+
+# Recipes. What git ignores is no input: writing an ignored file where
+# the inputs glob reaches builds nothing new.
+case run-recipe-inputs-ignored
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    step stub write .gitignore *.tmp
+    step relmap tools install
+    step stub write tools/gen/scratch.tmp x
+    step relmap tools install
+    run store ls
+    exit 0
+    stdout store: entries=2
+
+# Recipes. An inputs glob that selects no file of the repository would
+# key the entry by nothing: `vet map` refuses it.
+case run-recipe-inputs-empty
+    kind relmap
+    fixture run/base
+    layer run/tool-needs
+    step stub subst map/tools.kdl tools/gen/** tools/none/**
+    run vet map
+    exit 1
+    errors RELMAP-RUN024
+    stderr keys its entry by inputs "tools/none/**", which selects no file of the repository
+
 # `relmap store gc --keep-built N` keeps, per tool, the newest N entries
 # built from a repository's own files.
 case run-store-gc-keep-built

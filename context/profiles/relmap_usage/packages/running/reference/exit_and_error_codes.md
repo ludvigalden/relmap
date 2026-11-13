@@ -126,6 +126,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN021  | error   | a tool's `versions`, `default-version` or range pin cannot be resolved as written                                   |
 | RELMAP-RUN022  | error   | an action other than a run action is declared `interactive #true`                                                   |
 | RELMAP-RUN023  | error   | a test action's parsers read no test verdict (only `exit`, or none with test rules, junit or an adapter)            |
+| RELMAP-RUN024  | error   | a recipe `inputs` pattern selects no file of the repository                                                         |
 
 A request the run verbs cannot honour is refused before anything runs,
 exit 2 unless the row says otherwise:

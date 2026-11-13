@@ -137,7 +137,10 @@ and beside the steps:
   list`; where it is not written, the lock records the bytes fetched;
 - `arg NAME "VALUE"` — with `from=`, a value of the template's;
 - `inputs "PATTERN"…` — repository files whose content keys the entry,
-  for a tool built from the repository;
+  for a tool built from the repository; matched against every file of
+  the repository that git's ignore rules and the map's exclusions leave
+  in, inside an area or not; a pattern that selects no file is
+  `RELMAP-RUN024` in `vet map`;
 - `requires NS.T…` — tools whose resolved versions key the entry.
 
 Every program the store runs (a version or fact probe, the fetcher, a

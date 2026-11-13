@@ -636,6 +636,9 @@ impl DocumentSet {
         findings.extend(map_model::channels(&model, &channels));
         if strictness == Strictness::Vet {
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
+            findings.extend(crate::run::input_findings(
+                &declared, &model, &index, &self.root,
+            ));
         }
         findings.sort();
         self.render_all(&findings);

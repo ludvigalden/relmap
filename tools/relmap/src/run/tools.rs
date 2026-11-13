@@ -15,7 +15,9 @@ use tool_store::{
     VersionSource,
 };
 
-use crate::vet;
+use map_model::{Finding, Index, Model, Tree};
+
+use crate::vet::{self, Mapped};
 
 /// The variable that names a fault for the store to inject; a way to
 /// show what a damaged entry does, never set in ordinary use.
@@ -466,22 +468,90 @@ pub(crate) fn parse_size(text: &str) -> Option<u64> {
 pub(crate) fn options(
     run: &run_exec::Options,
     root: &Path,
-    files: Vec<String>,
+    files: Option<Vec<String>>,
 ) -> tool_store::Options {
     let mut options = run.store_options(root, Arc::new(vet::tool_lock));
-    options.files = Some(files);
+    options.files = files;
     options.fault = run.env.get(FAULT).cloned();
     options
 }
 
 /// The store of the repository at `root`, opened over the map's tools.
 pub(crate) fn open(
-    declared: &Declarations,
+    mapped: &Mapped,
     run: &run_exec::Options,
     root: &Path,
-    files: Vec<String>,
+    refresh: bool,
 ) -> Result<Store, StoreError> {
-    let mut options = options(run, root, files);
-    options.accepted_licences = accepted(declared);
-    Store::open(options, decls(declared, root))
+    let tools = decls(&mapped.declared, root);
+    let files = input_files(&mapped.model, &mapped.index, root, &tools);
+    let mut options = options(run, root, Some(files));
+    options.accepted_licences = accepted(&mapped.declared);
+    options.refresh = refresh;
+    Store::open(options, tools)
+}
+
+/// The files a recipe's `inputs` select among: every file of the
+/// repository that git's ignore rules and the map's exclusions leave in,
+/// wherever the areas are, so the key covers an input outside them. Empty
+/// when no recipe declares inputs, and the tree is not walked.
+pub(crate) fn input_files(
+    model: &Model,
+    index: &Index,
+    root: &Path,
+    tools: &[ToolDecl],
+) -> Vec<String> {
+    if !tools.iter().any(|tool| !recipe_inputs(tool).is_empty()) {
+        return Vec::new();
+    }
+    match Tree::whole(root, model) {
+        Ok(tree) => tree.files().map(str::to_owned).collect(),
+        // Unreadable, the index's own files are the best listing there is.
+        Err(_) => index.files().map(|file| file.path.clone()).collect(),
+    }
+}
+
+/// The `inputs` globs of a tool's recipes.
+fn recipe_inputs(tool: &ToolDecl) -> Vec<&String> {
+    tool.provides
+        .iter()
+        .flat_map(|provide| match provide {
+            Provide::Recipe(recipe) => recipe.inputs.iter().collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// A recipe `inputs` glob that selects no file of the repository: the
+/// entry it keys would not be rebuilt when what it is built from changes.
+pub(crate) fn input_findings(
+    declared: &Declarations,
+    model: &Model,
+    index: &Index,
+    root: &Path,
+) -> Vec<Finding> {
+    let tools = decls(declared, root);
+    let files = input_files(model, index, root, &tools);
+    let mut findings = Vec::new();
+    for tool in &tools {
+        let globs: Vec<String> = recipe_inputs(tool).into_iter().cloned().collect();
+        let Some(site) = declared
+            .tools()
+            .find(|(name, _)| *name == tool.name)
+            .map(|(_, declared)| declared.site.clone())
+        else {
+            continue;
+        };
+        for glob in tool_store::unmatched_inputs(&globs, &files) {
+            findings.push(Finding::new(
+                &diagnostics::RECIPE_INPUTS_EMPTY,
+                format!(
+                    "provide recipe of {} keys its entry by inputs \"{glob}\", which selects no file of the repository",
+                    tool.name
+                ),
+                site.clone(),
+            ));
+        }
+    }
+    findings
 }

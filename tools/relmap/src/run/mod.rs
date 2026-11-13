@@ -8,6 +8,8 @@ mod plan;
 mod store;
 mod tools;
 
+pub(crate) use tools::input_findings;
+
 use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -304,13 +306,7 @@ impl World {
     /// The store over the map's tools, or the refusal that it cannot
     /// be opened.
     pub(crate) fn store(&self, options: &Options) -> Result<Store, Exit> {
-        let files: Vec<String> = self
-            .mapped
-            .index
-            .files()
-            .map(|file| file.path.clone())
-            .collect();
-        tools::open(&self.mapped.declared, options, &self.root, files)
+        tools::open(&self.mapped, options, &self.root, false)
             .map_err(|error| store_refusal(options.json, &error))
     }
 

@@ -186,7 +186,7 @@ fn store_alone(options: &Options, json: bool) -> Result<Store, Exit> {
         Exit::Usage
     })?;
     Store::open(
-        super::tools::options(options, &here, Vec::new()),
+        super::tools::options(options, &here, Some(Vec::new())),
         Vec::new(),
     )
     .map_err(|error| super::store_refusal(json, &error))
@@ -403,19 +403,7 @@ fn install(args: ToolsInstallArgs) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    let files: Vec<String> = world
-        .mapped
-        .index
-        .files()
-        .map(|file| file.path.clone())
-        .collect();
-    let mut store_options = super::tools::options(&options, &world.root, files);
-    store_options.refresh = args.refresh;
-    store_options.accepted_licences = super::tools::accepted(&world.mapped.declared);
-    let store = match Store::open(
-        store_options,
-        super::tools::decls(&world.mapped.declared, &world.root),
-    ) {
+    let store = match super::tools::open(&world.mapped, &options, &world.root, args.refresh) {
         Ok(store) => store,
         Err(error) => return super::store_refusal(args.json, &error),
     };

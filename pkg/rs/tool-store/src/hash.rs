@@ -125,6 +125,20 @@ pub(crate) fn glob_regex(glob: &str) -> Result<Regex, String> {
     Regex::new(&out).map_err(|error| format!("glob `{glob}`: {error}"))
 }
 
+/// The globs among `globs` that select none of `listing` (relative,
+/// `/`-separated paths). A glob that does not compile is left to the
+/// recipe's own refusal.
+pub fn unmatched_inputs(globs: &[String], listing: &[String]) -> Vec<String> {
+    globs
+        .iter()
+        .filter(|glob| {
+            glob_regex(glob)
+                .is_ok_and(|pattern| !listing.iter().any(|path| pattern.is_match(path)))
+        })
+        .cloned()
+        .collect()
+}
+
 /// The hash of the files `globs` select under `root`, and their number.
 ///
 /// Paths are sorted and each contributes its path and the BLAKE3 of its
