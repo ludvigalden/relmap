@@ -1,36 +1,254 @@
 // The Rust run library: the toolchain and the actions that run it. A
 // map that imports this document has its actions in effect; each is
 // named rust.NAME, here too.
+//
+// Verified against Rust 1.97.0 (cargo, rustc, rustfmt, clippy and
+// libtest of that release): cargo's JSON diagnostics, libtest's text
+// report and the exits below.
 profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
 
-    tool cargo {
-        about "Cargo and the Rust toolchain"
-        version "cargo" "--version" match=#"cargo (?<version>\S+)"#
-        pin toml "rust-toolchain.toml" "toolchain.channel"
-        // The build directory cargo creates beside a workspace.
-        prune "target"
+    // The toolchain installer, from the host: what the cargo recipe
+    // installs a toolchain with.
+    tool rustup {
+        about "The Rust toolchain installer, from the host"
+        version "rustup" "--version" match=#"rustup (?<version>\d+\.\d+\.\d+)"#
+        // A probe in a directory with a toolchain file must not install
+        // that toolchain into the user's rustup home.
+        env RUSTUP_AUTO_INSTALL "0"
         provide host
     }
 
+    tool cargo {
+        about "Cargo and the Rust toolchain"
+        version "cargo" "--version" match=#"cargo (?<version>\S+)"#
+        // The host's rustup proxies must not fetch a toolchain while
+        // they are probed: an absent pinned toolchain is the recipe's.
+        env RUSTUP_AUTO_INSTALL "0"
+        env CARGO_TERM_COLOR "never"
+        // A toolchain, compiler or flags named by the caller's shell
+        // would build something else than the pin says.
+        env-drop RUSTUP_TOOLCHAIN RUSTC RUSTC_WRAPPER RUSTDOC RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS CARGO_BUILD_TARGET
+        pin toml "rust-toolchain.toml" "toolchain.channel"
+        pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
+        // The build directory cargo creates beside a workspace.
+        prune "target"
+        // One build directory per checkout, outside the tree: one shared
+        // between checkouts replays warnings of the other's sources.
+        cache target env=CARGO_TARGET_DIR scope=checkout
+        provide host
+        provide recipe {
+            requires rust.rustup
+            run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" "--component" "clippy" "--component" "rustfmt" "--no-self-update" {
+                env RUSTUP_HOME "{prefix}/rustup"
+                env CARGO_HOME "{prefix}/cargo"
+                env RUSTUP_AUTO_INSTALL "1"
+            }
+            // The toolchain's own executables, not the rustup proxies.
+            bin cargo "rustup/toolchains/{version}-{triple}/bin/cargo"
+            bin rustc "rustup/toolchains/{version}-{triple}/bin/rustc"
+            bin rustdoc "rustup/toolchains/{version}-{triple}/bin/rustdoc"
+            bin rustfmt "rustup/toolchains/{version}-{triple}/bin/rustfmt"
+            bin cargo-clippy "rustup/toolchains/{version}-{triple}/bin/cargo-clippy"
+            bin clippy-driver "rustup/toolchains/{version}-{triple}/bin/clippy-driver"
+        }
+    }
+
+    // A crate that does not compile is neither formatted, linted nor
+    // tested; clippy, which subsumes check, gates in its place.
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // rustc's diagnostics as cargo prints them with
+    // --message-format=json: one record per line, beside build records.
+    parser diagnostics format=json framing=lines {
+        where "reason" equals="compiler-message"
+        // The closing "N warnings emitted" records carry no span.
+        where "message.spans[is_primary].file_name" exists=#true
+        path "message.spans[is_primary].file_name"
+        line "message.spans[is_primary].line_start"
+        column "message.spans[is_primary].column_start"
+        end-line "message.spans[is_primary].line_end"
+        end-column "message.spans[is_primary].column_end"
+        severity "message.level" default=info {
+            map error error
+            map "error: internal compiler error" error
+            map warning warn
+            map note info
+            map help hint
+        }
+        rule "message.code.code" default="rustc"
+        message "message.message"
+        detail "message.rendered"
+        fixable "message.children[*].spans[*].suggestion_applicability" contains="MachineApplicable"
+    }
+    // rustc's and rustfmt's human errors: a headline, then the
+    // position on an arrow line below it.
+    parser errors format=lines {
+        match #"^(?<severity>error|warning)(?:\[(?<rule>[A-Za-z0-9_:-]+)\])?: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // libtest's human report: a verdict line per test, and one summary
+    // line per test binary, whose counts are summed and cross-checked.
+    parser libtest format=lines {
+        test #"^test (?<name>\S+)\s+(?:- .*?\s+)?\.\.\. (?<status>ok|FAILED|ignored)"# {
+            map ok passed
+            map FAILED failed
+            map ignored skipped
+        }
+        total #"^test result: \w+\. (?<passed>\d+) passed; (?<failed>\d+) failed; (?<skipped>\d+) ignored"#
+    }
+    // libtest's JSON event stream (`--format json`, also what
+    // libtest-mimic harnesses print): records of one test share its
+    // name.
+    parser libtest-json format=json framing=lines {
+        test {
+            key "name"
+            status "event"
+            map ok passed
+            map failed failed
+            map ignored skipped
+            output "stdout"
+            locate #"panicked at (?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)"#
+        }
+    }
+    // `cargo … --locked` refusing a lock that needs to change, as cargo
+    // 1.97 says it and as earlier releases did.
+    parser lock format=lines {
+        match #"^error: cannot update the lock file (?<path>\S+) because --locked was passed"#
+        match #"^error: the lock file (?<path>\S+) needs to be updated but --locked was passed"#
+    }
+
+    // ---- format ---------------------------------------------------------
+
+    // rustfmt exits 1 when a file differs (named on stdout) and when a
+    // file does not parse (reported on stderr).
     action rustfmt kind=format tool=rust.cargo {
         about "Formats Rust sources"
         on files {
             classes rust-source
             not-tags generated
         }
+        // A file is formatted under its crate's edition; batches never
+        // mix editions.
         group rust-crate
         var edition {
             read toml "Cargo.toml" "package.edition"
             read inherit "package.edition" from=workspace
             default "2021"
         }
-        check "rustfmt" "--check" "--files-with-diff" "--edition" "{var.edition}" "{files}" {
+        check "rustfmt" "--check" "--files-with-diff" "--color" "never" "--edition" "{var.edition}" "{files}" {
             ok 0
             findings 1
             parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse rust.errors stream=stderr rule="syntax"
         }
-        fix "rustfmt" "--edition" "{var.edition}" "{files}"
+        fix "rustfmt" "--color" "never" "--edition" "{var.edition}" "{files}"
+    }
+
+    // ---- typecheck and lint ------------------------------------------------
+
+    // One invocation per workspace, each crate a -p; --keep-going so one
+    // crate that does not compile hides nothing of the others.
+    action check kind=typecheck tool=rust.cargo {
+        about "Type-checks Rust crates and their tests"
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        member "-p" "{unit.id}"
+        exclusive "cargo-build-dir"
+        check "cargo" "check" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
+            ok 0
+            findings 101
+            parse rust.diagnostics
+        }
+    }
+    action clippy kind=lint tool=rust.cargo {
+        about "Lints Rust crates"
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        member "-p" "{unit.id}"
+        config "clippy.toml" ".clippy.toml"
+        exclusive "cargo-build-dir"
+        // clippy reports everything check does, and gates in its place.
+        subsumes rust.check
+        check "cargo" "clippy" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
+            ok 0
+            findings 101
+            parse rust.diagnostics
+        }
+        fix "cargo" "clippy" "--fix" "--allow-dirty" "--allow-staged" "--all-targets" "{members}"
+    }
+    // Documentation warnings: broken intra-doc links and the like. On
+    // request only (`--with doc`): it builds every crate's docs.
+    action doc kind=lint tool=rust.cargo {
+        about "Builds Rust crates' documentation and reports its warnings"
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        member "-p" "{unit.id}"
+        exclusive "cargo-build-dir"
+        label doc
+        check "cargo" "doc" "--no-deps" "--keep-going" "--message-format=json" "{members}" {
+            ok 0
+            findings 101
+            parse rust.diagnostics
+        }
+    }
+
+    // ---- lockfile -------------------------------------------------------------
+
+    // A committed Cargo.lock that no longer matches the manifests. The
+    // check resolves with --locked, which refuses to change the lock;
+    // the fix lets cargo record the workspace's own changes, and only
+    // those.
+    action lockfile kind=generate tool=rust.cargo {
+        about "Keeps Cargo.lock in step with the manifests"
+        on files {
+            classes rust-lock
+        }
+        group config
+        config "Cargo.toml"
+        inputs "Cargo.toml"
+        outputs "Cargo.lock"
+        exclusive "cargo-build-dir"
+        check "cargo" "metadata" "--locked" "--format-version" "1" {
+            ok 0
+            findings 101
+            stream stderr
+            parse rust.lock rule="lockfile" severity=error message="Cargo.lock does not match the manifests" fixable=#true
+        }
+        run "cargo" "update" "--workspace"
+    }
+
+    // ---- test ---------------------------------------------------------------
+
+    action test kind=test tool=rust.cargo {
+        about "Runs Rust crates' tests"
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        member "-p" "{unit.id}"
+        exclusive "cargo-build-dir"
+        run "cargo" "test" "--no-fail-fast" "{members}" {
+            ok 0
+            findings 101
+            stream both
+            parse rust.libtest
+        }
     }
 }

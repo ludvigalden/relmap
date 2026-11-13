@@ -1,0 +1,7 @@
+@ROOT@
+doc
+--no-deps
+--keep-going
+--message-format=json
+-p
+good

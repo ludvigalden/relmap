@@ -1,0 +1,8 @@
+@ROOT@/crates/good
+--check
+--files-with-diff
+--color
+never
+--edition
+2021
+src/lib.rs

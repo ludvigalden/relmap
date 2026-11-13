@@ -4619,7 +4619,7 @@ case run-vocabulary-tools
     layer valid/run-vocabulary
     run list tools
     exit 0
-    stdout tool rust.cargo provide [host] prune [target] configured [repo]
+    stdout tool rust.cargo provide [host recipe] prune [target] configured [repo]
     stdout tool tern.fetched provide [host env recipe] prune [.fetched-cache fetched-out] configured []
     stdout tool tern.installer provide [recipe] prune [] configured []
 
@@ -4865,7 +4865,7 @@ case invalid-run-configure
     run vet map
     exit 1
     errors RELMAP-RUN007 RELMAP-RUN007 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN010 RELMAP-RUN017 RELMAP-RUN017 RELMAP-RUN017
-    stderr configure rust.clippy names no action, tool or library the map imports
+    stderr configure rust.nothing names no action, tool or library the map imports
     stderr configure python names no action, tool or library the map imports
     stderr configure rust.rustfmt writes pin, which an action does not have
     stderr configure rust.cargo writes check, which a tool does not have
@@ -8243,6 +8243,196 @@ case libs-core-actionlint-error
     run check --only core.workflow-lint .github/workflows/ci.yml --json
     exit 3
     records expect/actionlint-error.jsonl
+
+
+# ---- rust library ----
+
+# rust.clippy: cargo's JSON diagnostics: a compile error and a lint, with its machine-applicable fix.
+case libs-rust-clippy-findings
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/clippy-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.clippy --json
+    exit 1
+    records expect/clippy-findings.jsonl
+
+# rust.clippy: no diagnostic.
+case libs-rust-clippy-clean
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/clippy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.clippy crates/good --json
+    exit 0
+    records expect/clippy-clean.jsonl
+
+# rust.clippy: a manifest cargo cannot read exits 101 with no diagnostic.
+case libs-rust-clippy-error
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/clippy-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.clippy crates/good --json
+    exit 3
+    records expect/clippy-error.jsonl
+
+# rust.check: the compile error of the crate that does not build.
+case libs-rust-check-findings
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/check-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.check --json
+    exit 1
+    records expect/check-findings.jsonl
+
+# rust.check: no diagnostic.
+case libs-rust-check-clean
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.check crates/good --json
+    exit 0
+    records expect/check-clean.jsonl
+
+# rust.check: a manifest cargo cannot read exits 101 with no diagnostic.
+case libs-rust-check-error
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/check-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.check crates/good --json
+    exit 3
+    records expect/check-error.jsonl
+
+# rust.rustfmt: rustfmt names the file that differs, by its absolute path, after the gate.
+case libs-rust-rustfmt-findings
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/rustfmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.rustfmt crates/lint --json
+    exit 1
+    records expect/rustfmt-findings.jsonl
+
+# rust.rustfmt: nothing differs.
+case libs-rust-rustfmt-clean
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/rustfmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.rustfmt crates/good --json
+    exit 0
+    records expect/rustfmt-clean.jsonl
+
+# rust.rustfmt: a file that does not parse: the error on stderr, at its arrow line.
+case libs-rust-rustfmt-syntax
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/rustfmt-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.rustfmt crates/good --json
+    exit 1
+    records expect/rustfmt-syntax.jsonl
+
+# rust.test: libtest's verdicts and totals, the crate that does not compile withheld by the gate.
+case libs-rust-test-findings
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run test --only rust.test --json
+    exit 1
+    records expect/test-findings.jsonl
+
+# rust.test: a pass and an ignored test, the totals agreeing.
+case libs-rust-test-clean
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run test --only rust.test crates/good --json
+    exit 0
+    records expect/test-clean.jsonl
+
+# rust.test: no test ran and no summary line was printed.
+case libs-rust-test-error
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/test-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run test --only rust.test crates/good --json
+    exit 3
+    records expect/test-error.jsonl
+
+# rust.doc: rustdoc's warnings, on request.
+case libs-rust-doc-findings
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/doc-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.doc --with doc --json
+    exit 1
+    records expect/doc-findings.jsonl
+
+# rust.doc: no warning.
+case libs-rust-doc-clean
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/doc-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.doc --with doc crates/good --json
+    exit 0
+    records expect/doc-clean.jsonl
+
+# rust.lockfile: --locked refuses a lock that needs to change.
+case libs-rust-lockfile-findings
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/lockfile-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.lockfile --json
+    exit 1
+    records expect/lockfile-findings.jsonl
+
+# rust.lockfile: the lock matches the manifests.
+case libs-rust-lockfile-clean
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/lockfile-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.lockfile --json
+    exit 0
+    records expect/lockfile-clean.jsonl
+
+# rust.lockfile: a manifest cargo cannot read is no lock finding.
+case libs-rust-lockfile-error
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/lockfile-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run check --only rust.lockfile --json
+    exit 3
+    records expect/lockfile-error.jsonl
 
 
 # ==== end built-in run libraries ====

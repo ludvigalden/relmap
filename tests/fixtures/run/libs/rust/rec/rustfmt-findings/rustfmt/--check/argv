@@ -1,0 +1,8 @@
+@ROOT@/crates/lint
+--check
+--files-with-diff
+--color
+never
+--edition
+2024
+src/lib.rs

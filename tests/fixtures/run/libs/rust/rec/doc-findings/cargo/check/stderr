@@ -1,0 +1,4 @@
+    Checking broken v0.1.0 (@ROOT@/crates/broken)
+error: could not compile `broken` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `broken` (lib) due to 1 previous error

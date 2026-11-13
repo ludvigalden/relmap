@@ -1,7 +1,7 @@
 // Configures that reach nothing, or write what their target lacks.
 repo tern {
     // nothing is named so
-    configure rust.clippy {
+    configure rust.nothing {
         timeout "5m"
     }
     // no library is named so
@@ -18,7 +18,7 @@ repo tern {
     }
     // a form cannot be set for a whole library
     configure go {
-        check "gofmt" "-l" "{files}"
+        check "gofmt" "-l"
     }
     // a map document's layer is decided by its place
     configure node.biome-format layer=core {
