@@ -4655,6 +4655,17 @@ case suggest-fixture-data-checked-outside-fixture-area
     exit 1
     stderr tests/fixtures/case/index.js
 
+# A fixer never keeps what it wrote into fixture data: the file is put
+# back, and the check after the fix still finds what is in it.
+case suggest-fixture-data-fix-put-back
+    kind relmap
+    fixture suggest
+    layer valid/suggest-fixture-fix
+    run fix --only heron.strip
+    exit 1
+    stderr restored 1 file(s) of fixture data: tests/fixtures/case/index.js
+    file-holds tests/fixtures/case/index.js export const x = 1;   \n
+
 # The core profile classifies media and the configuration files beside
 # a repository's sources; the docs profile, typeset documents.
 case classes-media-and-tool-configuration

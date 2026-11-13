@@ -111,9 +111,10 @@ nothing, and every verb that reads files fails with `RELMAP-AREA001`;
   are classified like any other, and its markers make no unit. Every
   file of it carries the `fixture` tag in the run verbs, so an action
   can pass such data by (`not-tags fixture`); the core library's
-  whitespace, final-newline and conflict-marker checks do, as a fixer
-  must never rewrite a test's input. Where areas nest, the deepest one
-  decides.
+  whitespace, final-newline and conflict-marker checks do. A fixer
+  never keeps what it writes into fixture data: `relmap fix` puts such a
+  file back, as it does a file outside the request, and says so. Where
+  areas nest, the deepest one decides.
 - A pattern that matches no file or directory is a warning
   (`RELMAP-AREA002`); a value that is no path pattern (`**`, a leading
   `/`, a `..` segment) is `RELMAP-AREA003`.

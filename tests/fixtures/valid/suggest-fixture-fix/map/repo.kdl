@@ -1,0 +1,22 @@
+// The draft's tree with its test inputs declared as fixture data, and a
+// fixer of the repository's own that selects them: what it writes into
+// fixture data is put back.
+repo heron {
+    import "$relmap/profiles/core/parsers.kdl"
+    area "."
+    area "tests/fixtures" role=fixture
+    class script {
+        glob "*.js"
+    }
+    action strip kind=lint {
+        on files {
+            classes script
+        }
+        check "grep" "-nHE" "[[:blank:]]+$" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace" fixable=#true
+        }
+        fix "sh" "-c" #"for f; do sed -e 's/[[:blank:]]*$//' "$f" > "$f.tmp" && cat "$f.tmp" > "$f" && rm -f "$f.tmp"; done"# "sh" "{files}"
+    }
+}

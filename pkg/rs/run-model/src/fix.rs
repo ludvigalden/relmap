@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use crate::glob::{GlobSet, parent, under};
 use crate::index::Index;
+use crate::mapped::FIXTURE_TAG;
 use crate::model::{ActionKind, Decls, On, Severity};
 use crate::outcome::{Kill, TaskResult};
 use crate::plan::{self, Task};
@@ -168,7 +169,21 @@ pub fn settle_write(
     let mut restore = Vec::new();
     let mut escaped = Vec::new();
     let mut generated = 0;
+    let mut kept_fixtures = 0;
+    // Fixture data is kept as it is: what a fixer wrote into it is put
+    // back, as what it wrote outside the request is.
+    let fixture = |path: &str| {
+        task.kind != ActionKind::Generate
+            && index
+                .file(path)
+                .is_some_and(|file| file.tags.iter().any(|tag| tag == FIXTURE_TAG))
+    };
     for path in written.changed {
+        if fixture(path) {
+            kept_fixtures += 1;
+            restore.push(path.clone());
+            continue;
+        }
         match write_scope.classify(scope, path, widen) {
             WriteClass::InRequest | WriteClass::OutsideRequestKept => changed.push(path.clone()),
             WriteClass::OutsideRequestRestore => restore.push(path.clone()),
@@ -227,8 +242,15 @@ pub fn settle_write(
                     TaskStatus::Changed
                 };
                 if !restore.is_empty() {
+                    let what = if kept_fixtures == restore.len() {
+                        "of fixture data"
+                    } else if kept_fixtures == 0 {
+                        "outside the request"
+                    } else {
+                        "outside the request or of fixture data"
+                    };
                     result.detail = Some(format!(
-                        "restored {} file(s) outside the request: {}",
+                        "restored {} file(s) {what}: {}",
                         restore.len(),
                         some(&restore)
                     ));
