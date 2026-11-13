@@ -496,3 +496,22 @@ read the repository alone; the rest talk to a cluster.
 | ---------------------------- | ---- | -------------------- | ------- | ------ | ---------------------------------------------------------------------------- |
 | `kubernetes.helm-lint`       | lint | `helm-chart` units    | on      | -      | helm 4.3.2, `--strict`; `[INFO]` advice is no finding                         |
 | `kubernetes.kustomize-build` | lint | `kustomize-dir` units | on      | -      | kustomize 5.8.3; what does not build is the finding; a remote base needs the network |
+
+## security
+
+The security profile classifies files SOPS encrypted
+(`sops-encrypted-yaml`, `sops-encrypted-json`: `*.enc.yaml`,
+`*.sops.yaml` and the like, tagged generated, so no formatter rewrites
+them) and the scanners' ignore lists (`scanner-ignore`). The library
+declares archgate, cosign, gitleaks, infisical (released from the
+platform's repository until 0.41) and infisical-cli, mkcert, sops,
+trivy and trufflehog, each with its versions, a default version and
+release recipes (mkcert publishes no digest: the first download is
+recorded); each is runnable as `relmap run security.TOOL-run -- ARGS`.
+
+| Action                      | Kind | Selects                                                   | Default | Labels | Notes                                                                                    |
+| --------------------------- | ---- | --------------------------------------------------------- | ------- | ------ | ---------------------------------------------------------------------------------------- |
+| `security.archgate-check`   | lint | files, not generated, below a `.archgate` directory       | on      | -      | archgate 0.61.0; one task per `.archgate`, which is required; read as SARIF              |
+| `security.gitleaks-check`   | lint | every file                                                | off     | -      | gitleaks 8.30.1; redacted; the nearest `.gitleaks.toml`                                   |
+| `security.trufflehog-check` | lint | every file                                                | off     | -      | trufflehog 3.99.9; nothing verified with a provider; an unverified secret is a warning  |
+| `security.trivy-fs`         | lint | the repository                                            | off     | -      | trivy 0.76.2; vulnerabilities, misconfigurations and secrets; needs the network; SARIF  |

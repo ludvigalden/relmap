@@ -67,6 +67,8 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/ruby/tools.kdl",
     "profiles/rust/profile.kdl",
     "profiles/rust/tools.kdl",
+    "profiles/security/profile.kdl",
+    "profiles/security/tools.kdl",
     "profiles/swift/keys.asc",
     "profiles/swift/profile.kdl",
     "profiles/swift/tools.kdl",

@@ -1,0 +1,10 @@
+// The library's declarations overridden by the repository: a pinned
+// scanner, and paths a scanner never reads.
+repo sample {
+    configure security.gitleaks {
+        pin "8.30.0"
+    }
+    configure security.gitleaks-check {
+        except "testdata/**" "*.snap"
+    }
+}

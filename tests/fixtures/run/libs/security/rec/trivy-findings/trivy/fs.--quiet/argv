@@ -1,0 +1,10 @@
+@ROOT@
+fs
+--quiet
+--format
+sarif
+--exit-code
+1
+--scanners
+vuln,misconfig,secret
+.

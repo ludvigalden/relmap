@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=71
+    stdout ok: library check files=73
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=71
+    stdout ok: library check files=73
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -12279,3 +12279,110 @@ case libs-kubernetes-configure
     exit 0
     stdout action kubernetes.helm-lint kind lint state on tool kubernetes.helm on units forms [check] except [charts/vendor/**] timeout - configured [repo]
 
+
+# ---- security library ----
+
+# security.archgate-check: a rule of the decision record reports a violation, read as SARIF.
+case libs-security-archgate-findings
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/archgate-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin archgate
+    run check --only security.archgate-check src --json
+    exit 1
+    records expect/archgate-findings.jsonl
+
+# security.archgate-check: the file asked for breaks no rule.
+case libs-security-archgate-clean
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/archgate-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin archgate
+    run check --only security.archgate-check src/ok.ts --json
+    exit 0
+    records expect/archgate-clean.jsonl
+
+# security.gitleaks-check: a generic API key, redacted.
+case libs-security-gitleaks-findings
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/gitleaks-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gitleaks
+    run check --only security.gitleaks-check secrets --json
+    exit 1
+    records expect/gitleaks-findings.jsonl
+
+# security.gitleaks-check: an empty array.
+case libs-security-gitleaks-clean
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/gitleaks-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gitleaks
+    run check --only security.gitleaks-check clean --json
+    exit 0
+    records expect/gitleaks-clean.jsonl
+
+# security.trufflehog-check: a connection string with a password, not verified: a warning.
+case libs-security-trufflehog-findings
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/trufflehog-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin trufflehog
+    run check --only security.trufflehog-check secrets --json
+    exit 1
+    records expect/trufflehog-findings.jsonl
+
+# security.trufflehog-check: nothing found, exit 0.
+case libs-security-trufflehog-clean
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/trufflehog-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin trufflehog
+    run check --only security.trufflehog-check clean --json
+    exit 0
+    records expect/trufflehog-clean.jsonl
+
+# security.trivy-fs: a container build's misconfigurations, read as SARIF.
+case libs-security-trivy-findings
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/trivy-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin trivy
+    run check --only security.trivy-fs --json
+    exit 1
+    records expect/trivy-findings.jsonl
+
+# security.trivy-fs: no result.
+case libs-security-trivy-clean
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/trivy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin trivy
+    run check --only security.trivy-fs --json
+    exit 0
+    records expect/trivy-clean.jsonl
+
+# Every action of the library in effect: the map vets clean.
+case libs-security-vet
+    kind relmap
+    fixture run/libs/security
+    run vet map
+    exit 0
+    stdout ok: vet map documents=1
+
+# A repository's configure of a tool and of an action of the library.
+case libs-security-configure
+    kind relmap
+    fixture run/libs/security
+    layer run/libs/security-configure
+    run list actions
+    exit 0
+    stdout action security.gitleaks-check kind lint state on tool security.gitleaks on files forms [check] except [testdata/** *.snap] timeout - configured [repo]

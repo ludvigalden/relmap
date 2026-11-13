@@ -1,0 +1,27 @@
+// The security profile: files SOPS encrypted, and the ignore lists of
+// secret and vulnerability scanners.
+profile security layer=ecosystem {
+    about "Encrypted files and the ignore lists of scanners"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag security description="Secrets, signatures and scanners"
+    }
+
+    // Files SOPS encrypted: their values are ciphertext and their
+    // metadata a digest of it, which no formatter or linter rewrites.
+    class sops-encrypted-yaml {
+        tags security config generated
+        glob "*.enc.yaml" "*.enc.yml" "*.sops.yaml" "*.sops.yml"
+        overrides yaml-config
+    }
+    class sops-encrypted-json {
+        tags security config generated
+        glob "*.enc.json" "*.sops.json"
+        overrides json-config
+    }
+    class scanner-ignore {
+        tags security config
+        glob ".gitleaksignore" ".trivyignore"
+    }
+}
