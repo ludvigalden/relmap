@@ -11,6 +11,11 @@ repo demo {
             bin hn "bin/hn"
         }
     }
+    // A check that runs it, so a whole-repository run uses the tool.
+    action hn-version kind=lint tool=demo.hn {
+        on repo
+        check "hn" "--version"
+    }
     action hn-run kind=run tool=demo.hn {
         on repo
         run "hn" {

@@ -6842,6 +6842,32 @@ case run-tools-install
     stdout installed
     file-holds map.local/tools.lock.kdl tool "demo.rt"
 
+# Without names it installs only what a whole-repository check, fix,
+# test or install would run: a tool only a runnable action names, or
+# only an action that selects nothing here, is left alone until it is
+# named or used.
+case run-tools-install-only-what-runs
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/idle.kdl map/idle.kdl
+    run tools install
+    exit 0
+    stdout tool demo.rt ok version 3.1.4 provenance store:
+    stdout-lacks demo.runner
+    stdout-lacks demo.lister
+    file-lacks map.local/tools.lock.kdl tool "demo.runner"
+
+case run-tools-install-named-run-only
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/idle.kdl map/idle.kdl
+    run tools install demo.runner
+    exit 0
+    stdout tool demo.runner ok version 2.0.0 provenance store:
+    file-holds map.local/tools.lock.kdl tool "demo.runner"
+
 # A tool named to `tools install` must be declared.
 case run-tools-install-named-unknown
     kind relmap

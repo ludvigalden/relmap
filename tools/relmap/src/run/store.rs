@@ -2,6 +2,7 @@
 //! what the map pins, what this host resolved and installed, and the
 //! upkeep of the store the installed tools live in.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -11,6 +12,9 @@ use run_exec::Options;
 use serde_json::json;
 use tool_store::{GcOptions, Store, Unresolved};
 
+use run_model::plan::Verb;
+use run_model::scope::Scope;
+
 use super::World;
 use crate::Exit;
 
@@ -19,9 +23,10 @@ pub(crate) enum ToolsCommand {
     /// List every tool the map and its libraries declare: its pin, and
     /// what the local lock records it resolved to on this host
     List(ToolsArgs),
-    /// Resolve the named tools, or every tool an action in effect uses,
-    /// installing what a recipe provides, and record what was resolved
-    /// in map.local/tools.lock.kdl
+    /// Resolve the named tools, or every tool a check, fix, test or
+    /// install of the whole repository would use, installing what a
+    /// recipe provides, and record what was resolved in
+    /// map.local/tools.lock.kdl
     Install(ToolsInstallArgs),
     /// Say, tool by tool, whether it can be had as things stand and why
     /// not, installing nothing
@@ -215,8 +220,32 @@ fn unresolved(error: &Unresolved) {
 
 /// The tools the actions in effect use: each action's tool, the tools
 /// those need, and the tools of the adapters their forms read with.
+/// Every tool a task of `check`, `fix`, `test` or `install` over the
+/// whole repository would use, every label asked for, with the tools
+/// each of them needs: the tools of actions that select nothing here,
+/// that lack the configuration they require, or that run only when
+/// named (`run` actions) are left out.
 fn used(world: &World) -> Vec<String> {
     let decls = &world.decls;
+    let index = world.index();
+    let mut labels: Vec<String> = decls
+        .actions
+        .values()
+        .filter(|resolved| resolved.enabled)
+        .flat_map(|resolved| resolved.action.labels.iter().cloned())
+        .collect();
+    labels.sort();
+    labels.dedup();
+    let options = Options {
+        with: labels,
+        ..Options::default()
+    };
+    let mut planned: BTreeSet<String> = BTreeSet::new();
+    for verb in [Verb::Check, Verb::Fix, Verb::Test, Verb::Install] {
+        let request = options.plan_request(verb, Scope::whole(), &world.root);
+        let plan = run_model::plan::plan(decls, &index, &request);
+        planned.extend(plan.tasks.iter().map(|task| task.action.clone()));
+    }
     let mut names: Vec<String> = Vec::new();
     let mut add = |name: &String| {
         let mut queue = vec![name.clone()];
@@ -230,8 +259,7 @@ fn used(world: &World) -> Vec<String> {
             names.push(next);
         }
     };
-    for resolved in decls.actions.values().filter(|resolved| resolved.enabled) {
-        let action = &resolved.action;
+    for action in planned.iter().filter_map(|name| decls.action(name)) {
         if let Some(tool) = &action.tool {
             add(tool);
         }

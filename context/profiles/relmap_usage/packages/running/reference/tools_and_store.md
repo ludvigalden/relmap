@@ -3,7 +3,13 @@
 The run verbs provision the tools they use on demand: nothing is
 installed ahead of a run, and `relmap install` installs a project's
 dependencies, not its tools. `relmap tools install` provisions ahead
-of time, for CI images and offline work. A tool is declared in the
+of time, for CI images and offline work: with no tool named, the tools
+the tasks of a whole-repository `check`, `fix`, `test` and `install`
+would use, with the tools they need. A tool that only a `run` action
+names, or only actions that select nothing in this tree or lack the
+configuration they require, is installed when it is named or first
+used; `tools list` says `used no` for it, and `tools doctor` leaves it
+out. A tool is declared in the
 map or a library (`reference/run_declarations.md` in the authoring
 profile); this page is what relmap does with the declaration.
 
