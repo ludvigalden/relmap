@@ -1,9 +1,10 @@
 # Verbs
 
-The verb set, with each verb's own flags (`--root`, `--jobs` and
-`--trace` are accepted everywhere and not repeated). Verbs marked
-_reads git_ fail closed without a usable repository;
-`reference/presented_version.md` covers the one degradation.
+The verb set, with each verb's own flags (`--jobs` and `--trace` are
+accepted everywhere, and `--root` by every verb but `store`; none is
+repeated). Verbs marked _reads git_ fail closed without a usable
+repository; `reference/presented_version.md` covers the one
+degradation.
 
 ## Census
 
@@ -26,10 +27,15 @@ _reads git_ fail closed without a usable repository;
 | `map [--check]`                                                   | regenerate the per-version files under `.config/generated/releases/` and the configured markdown changelog; `--check` writes nothing; reads git                      |
 | `decide --branch <BRANCH> [--remote] [--assume-covered] --json`   | for each line and channel the branch may publish on: release, none, or error; reads git and the remote's tags                                                        |
 | `explain <LINE \| COMPONENT> [VERSION] --branch --channel --json` | what is behind each decision, or behind one version file                                                                                                             |
-| `run <NS.NAME> [-- ARGS]`                                          | one declared action, whatever its kind, the arguments appended; a tool's name stands for its one `run` action (a tool several `run` actions run is `RELMAP-REQ007`, naming them), whose output is shown as it comes (on stderr under `--json`) and which reads the caller's input where that is piped or redirected (a terminal is an interactive action's alone; others read end of input) |
-| `tools list / install / doctor / versions NAME / outdated`        | the tools the map declares: pins and what the lock records (with sizes), installing them (`--offline`, `--frozen`, `--refresh` resolves `latest`, aliases and ranges again), the versions a tool lists (`--pre`), and the lock against the newest version each pin allows (exit 1 when one is behind; with `require-asset`, a version counts only once its download exists) |
-| `store path / ls / gc / verify`                                   | the shared tool store; `gc --older-than DAYS --keep-built N --max-size SIZE` removes entries and tool caches (`cache … scope=checkout\|user`) not used for DAYS, then the least recently used above the size, never an entry the local lock of the repository it runs in records and never a cache a running task holds (`busy cache …`) |
-| `hook run <HOOK> / hook install [--print]`                        | the git hooks; `reference/hooks_and_locks.md`                                                                                                                        |
+| `check [PATH]...`                                                 | type-check, lint, check the formatting and the generated files of the paths (default: everything under the current directory); writes nothing tracked; the run flags below |
+| `fix [PATH]... [--widen]`                                         | the writing forms of the generators, linters and formatters of the paths, then `check` again over the same request: that second check is the verdict |
+| `test [PATH]...`                                                  | the test actions of the paths, and those attached to the units the paths are part of |
+| `install [PATH]...`                                               | the `install` actions of the paths, each only where its probe says it is needed; tools are not installed here, every verb provisions the tools it uses |
+| `run <NS.NAME> [-- ARGS]`                                         | one declared action, whatever its kind, the arguments appended; a tool's name stands for its one `run` action (a tool several `run` actions run is `RELMAP-REQ007`, naming them), whose output is shown as it comes (on stderr under `--json`) and which reads the caller's input where that is piped or redirected (a terminal is an interactive action's alone; others read end of input) |
+| `plan <VERB> [PATH]... [--batch N] [--widen]`                     | the tasks `check`, `fix`, `test`, `install` or `run` would run over the paths (for `run`, the action's name), and why; the actions it would skip, and why; how many files in scope no action selects; runs no action |
+| `tools list / install [NS.TOOL]... / doctor / versions NS.TOOL / outdated` | the tools the map declares: pins and what the local lock records (with sizes), installing the named tools or every tool an action in effect uses (`--offline`, `--frozen`, `--refresh` resolves `latest`, aliases and ranges again), whether each can be had and why not (installing nothing), the versions a tool lists (`--pre`), and the lock against the newest version each pin allows (exit 1 when one is behind; with `require-asset`, a version counts only once its download exists); `reference/tools_and_store.md` |
+| `store path / ls / gc / verify`                                   | the shared tool store; `gc --older-than DAYS --keep-built N --max-size SIZE [--dry-run]` removes entries and tool caches (`cache … scope=checkout\|user`) not used for DAYS (default 30), all but the newest N entries built from a repository's own files (default 3), then the least recently used above the size, never an entry the local lock of the repository it runs in records and never a cache a running task holds (`busy cache …`); `verify` hashes every installed executable again and exits 1 on one that changed |
+| `hook run <HOOK> [--checks] / hook install [--print] [--checks]`   | the four git hooks; `reference/hooks_and_locks.md`                                                                                                                   |
 | `export --out <DIR> [--target] ...`                               | changelog data for pipelines; `reference/exports.md`; reads no git                                                                                                   |
 | `lock --check / lock regenerate / lock suggest`                   | the changelog period locks; `reference/hooks_and_locks.md`                                                                                                           |
 | `map suggest [--check]`                                           | draft the map's `area` lines from one walk of the whole repository; `--check` writes nothing and fails when a classified file or a marker lies outside every area    |
@@ -199,3 +205,83 @@ earlier run already checked.
 instead (by component key or path). Naming a line the branch publishes
 nothing on is a usage error: `relmap: line tern publishes nothing
 from branch beta`, exit 2.
+
+## The run verbs
+
+`check`, `fix`, `test`, `install`, `run` and `plan` take one set of
+flags:
+
+| Flag                    | Does                                                                                                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--only NS.ACTION`      | run only this action; repeatable                                                                                                             |
+| `--kind KIND`           | run only actions of this kind (`typecheck`, `lint`, `format`, `test`, `generate`, `build`, `install`, `run`); repeatable; a kind the verb does not run is `RELMAP-REQ005` |
+| `--with LABEL`          | also run the actions that carry this label; repeatable                                                                                       |
+| `--dependents`          | also run on every unit that depends, by map edge, on a requested one                                                                        |
+| `--fail-on SEVERITY`    | the lowest finding severity that fails the run: `error`, `warn`, `info` or `hint` (default: the map's `fail-on`, else any finding)           |
+| `--max-tools N`         | the most tool processes alive at once, each weighted by its action's `slots` (default 2)                                                     |
+| `--offline`             | fetch nothing: a tool is used only where it is already had                                                                                   |
+| `--no-install`          | run no tool recipe: a tool is used only where it is installed                                                                                |
+| `--frozen`              | do not rewrite `map.local/tools.lock.kdl`; resolving a tool to anything it does not record fails (`RELMAP-TOOL005`)                         |
+| `--env inherit\|clean`  | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                         |
+| `--keep-scratch`        | keep the run's scratch directory and print its path                                                                                          |
+| `--output-limit KIB`    | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                  |
+| `--json`                | one JSON record per task and finding, then a summary record, on stdout                                                                       |
+| `--base REF`            | where an action `on commits` starts its range (default: the merge base with the branch's upstream, else with `origin/HEAD`)                  |
+| `--allow-skip REASON`   | list a prominent skip of this reason without withholding the verdict; `network-denied` alone; repeatable                                     |
+
+`fix --widen` keeps what a fixer wider than the request writes outside
+it instead of putting it back; `plan --widen` plans `fix` so. `plan
+--batch N` hands at most N members to each invocation whatever an
+action declares, which shows whether a tool's verdict depends on what
+it is given together.
+
+The paths are files and directories, read from the current directory:
+a file selects itself, a directory every file at or below it, and the
+files select the directories, units and workspaces that hold them.
+With no path, the request is everything under the current directory.
+A path that leaves the repository (`RELMAP-REQ001`), does not exist
+(`RELMAP-REQ002`) or lies in no area that no action's `inputs` reach
+(`RELMAP-REQ003`) is a usage error; one that exists and that no action
+selects is `no-targets` (exit 3).
+
+The human view goes to stderr: one row per task with its form, status,
+member count, findings, tests and seconds, then the skips with their
+reasons, the findings, and one summary line.
+
+    $ relmap test
+    task                         form  status         n  find     tests     sec  note
+    demo.unit-tests@crates/core  run   clean          1     0       1/1     0.0
+    demo.soak                          skipped                                   opt-in: runs with --with heavy
+    9 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); tests 6 passed, 0 failed, 0 skipped; complete; exit 0
+    $ relmap run demo.nothing
+    error[RELMAP-REQ004]: no action is named demo.nothing
+      --> map
+    0 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); vacuous (usage); exit 2
+
+With `--json`, stdout carries a `task` record per task (`id`,
+`action`, `form`, `status`, `cause`, `exit`, `members`, `widened`,
+`blocked`, `findings`, `tests`, `changed`, `seconds`, `argv`,
+`provenance`), a `finding` record per finding, and a closing `summary`
+record (`counts`, `tests`, `tasks`, `state`, `cause`, `exit`,
+`skipped`, `map_local`); `reference/run_verdicts.md` says how the
+summary is reached.
+
+`plan` writes its table to stdout, one row per task with its form, why
+it is planned (`requested`, or the action that needs it), its phase,
+its member count and its command line, then the skips, and a closing
+line; under `--json`, one `task` record per task and a `plan` record.
+
+    $ relmap plan check crates/core/src/lib.txt
+    task                       form  why          phase     n  command
+    demo.types@crates/core     check requested        0     1  stub compile .  [widened]
+    demo.dirs@crates/core/src  check requested        1     1  stub echo .  [widened; after demo.types@crates/core]
+    demo.graph@.                     skipped                   cannot-narrow: the request is narrower than .
+    plan: tasks=10 skipped=4 files=1 unchecked=0
+
+A task is named `NS.ACTION@GROUP`, with `#N` after it where one group
+is split into several invocations. `[widened]` marks a task that runs
+on more than the request asks for and keeps only what lies inside it;
+`after` names the tasks it waits for (a gate or a `needs`).
+
+`plan` runs no action; it may run a tool's version probe. It exits 0
+when the request can be planned.

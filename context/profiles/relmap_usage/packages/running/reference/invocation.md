@@ -1,10 +1,15 @@
 # Invocation
 
 relmap is one binary. Run it from the repository root holding `map/`
-and `changelog/`; every verb also accepts `--root <DIR>` to name that
-root instead (the default is the current directory). A `--root` that
-cannot be opened is a usage error: the run prints
-`relmap: cannot open root <DIR>: <reason>` and exits 2.
+and `changelog/`; every verb that reads them also accepts `--root
+<DIR>` to name that root instead. The default is the current
+directory, except for the run verbs (`check`, `fix`, `test`,
+`install`, `run`, `plan`) and `relmap tools`, which take the nearest
+directory at or above the current one that holds `map/`, so they can
+be run from anywhere inside the repository; their paths are read from
+the current directory. `relmap store` reads no repository and takes no
+`--root`. A `--root` that cannot be opened is a usage error: the run
+prints `relmap: cannot open root <DIR>: <reason>` and exits 2.
 
 ## What a run reads
 
@@ -41,7 +46,11 @@ a `"schema"` and a `"query"` envelope naming the verb, and a verb that
 reads the map adds `"map_local"`: `null`, or the sorted paths of the
 `map.local/` documents the map was read with. `relmap
 affected` always writes one JSON document; `relmap export` writes
-files and prints nothing on success.
+files and prints nothing on success. The run verbs are the
+exception: their human view (a table of tasks, the skips, the
+findings and a summary line) goes to stderr, and stdout carries
+records alone, one JSON record per line under `--json`
+(`reference/run_verdicts.md`).
 
 ## Exit codes
 
@@ -50,6 +59,7 @@ files and prints nothing on success.
 | 0    | the run is clean                                                                                                   |
 | 1    | findings, or a load failure (an unreadable declaration, a git command that failed, a file that must be re-created) |
 | 2    | a usage error: clap's own, or an argument naming no usable path                                                    |
+| 3    | a run verb's verdict is withheld, partial or vacuous: the result cannot vouch for what was asked                   |
 
 ## Diagnostics
 
