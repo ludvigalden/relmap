@@ -4615,7 +4615,7 @@ case suggest-draft-without-map
     stdout import "$relmap/profiles/docs/profile.kdl"
     stdout import "$relmap/profiles/rust/tools.kdl"
     stdout area "."
-    stdout area "tests/fixtures" role=fixture
+    stdout area "tests/fixtures" "tests/parser-fixtures" role=fixture
     stdout enable core.shell-lint
     stdout }
     stdout-lacks node
@@ -4631,7 +4631,7 @@ case suggest-with-map-lacking
     run map suggest
     exit 0
     stdout area "."
-    stdout area "tests/fixtures" role=fixture
+    stdout area "tests/fixtures" "tests/parser-fixtures" role=fixture
     stdout import "$relmap/profiles/docs/profile.kdl"
     stdout enable core.shell-lint
     stdout-lacks rust/tools.kdl
@@ -4661,9 +4661,11 @@ case classes-media-and-tool-configuration
     kind relmap
     fixture suggest
     layer valid/suggest-fixture
-    run classify assets/logo.png tools/.shellcheckrc conf/.taplo.toml
+    run classify assets/logo.png docs/manual.epub data/table.tsv tools/.shellcheckrc conf/.taplo.toml
     exit 0
     stdout file assets/logo.png class media
+    stdout file docs/manual.epub class ebook
+    stdout file data/table.tsv class csv-data
     stdout file tools/.shellcheckrc class rc-config
     stdout file conf/.taplo.toml class toml-config
 
@@ -9169,6 +9171,24 @@ case libs-kdl-classes
     exit 0
     stdout file gen/demo-kdl/src/lib.rs class kdlith-generated-rust
     stdout file gen/demo-kdl/kdlith-manifest class kdlith-manifest
+
+# The python profile classifies an executable whose first line runs
+# Python, without the extension, and ruff reads it as a source.
+case libs-python-script-classified
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-script
+    run classify scripts/report
+    exit 0
+    stdout file scripts/report class python-script
+
+case libs-python-script-ruff
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-script
+    run plan check --only python.ruff-check scripts/report
+    exit 0
+    stdout ruff check --output-format=json --no-cache --force-exclude --color=never scripts/report
 
 # rust.build runs when an action needs it, and names each executable
 # cargo makes: the harness runs the one called good.

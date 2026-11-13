@@ -136,7 +136,8 @@ and every one is wanted; `area "."` when that is everything. On a
 line of its own, `role=fixture`, come the fixture areas the map
 declares and every outermost directory named as test inputs
 conventionally are (`fixtures`, `__fixtures__`, `testdata`,
-`test-data`, `test_data`, `__snapshots__`). Then the lines the map
+`test-data`, `test_data`, `__snapshots__`, or a name ending in
+`-fixtures` or `_fixtures`). Then the lines the map
 lacks:
 
 - `import` for the core run library, and for each ecosystem found

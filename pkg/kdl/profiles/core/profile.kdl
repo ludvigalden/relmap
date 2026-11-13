@@ -50,7 +50,7 @@ profile core layer=core {
     }
     class csv-data {
         tags source
-        glob "*.csv"
+        glob "*.csv" "*.tsv"
     }
     class sql-source {
         tags code source
@@ -71,7 +71,11 @@ profile core layer=core {
         content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?(?:ba|da|k)?sh\b"#
         overrides shell-script
     }
-    // Archives, kept as they are: no text check reads them.
+    // Archives and ebooks, kept as they are: no text check reads them.
+    class ebook {
+        tags asset
+        glob "*.epub" "*.mobi" "*.azw3"
+    }
     class archive {
         tags asset
         glob "*.zip" "*.tar" "*.tgz" "*.gz" "*.xz" "*.zst" "*.bz2" "*.7z"

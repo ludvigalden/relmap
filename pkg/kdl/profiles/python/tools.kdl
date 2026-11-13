@@ -126,7 +126,7 @@ profile python layer=ecosystem {
     action ruff-check kind=lint tool=python.ruff {
         about "Lints Python sources with ruff"
         on files {
-            classes python-source python-test
+            classes python-source python-script python-test
             not-tags generated
         }
         check "ruff" "check" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
@@ -146,7 +146,7 @@ profile python layer=ecosystem {
     action ruff-format kind=format tool=python.ruff {
         about "Formats Python sources, and the Python blocks of markdown, with ruff"
         on files {
-            classes python-source python-test markdown
+            classes python-source python-script python-test markdown
             not-tags generated
         }
         // 1: files would be reformatted; 2: a file does not parse, in the
@@ -357,7 +357,7 @@ profile python layer=ecosystem {
     action black-format kind=format tool=python.black default=off {
         about "Formats Python sources with black"
         on files {
-            classes python-source python-test
+            classes python-source python-script python-test
             not-tags generated
         }
         subsumes python.ruff-format

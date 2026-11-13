@@ -100,9 +100,10 @@ fonts, audio, video and PDF, tagged `asset`), `json-lines`
 generated). The taplo formatter is handed the configuration it resolved
 (`--config`), so a map may name one kept elsewhere:
 `configure core.taplo-format { config ".config/taplo.toml" }`.
-It also classifies `archive` (`*.zip`, `*.tar`, `*.gz` and the like,
-tagged `asset`) and `rc-config`, a tool's run-control file (`.*rc`,
-which `prettier-config` overrides for `.prettierrc`). The docs
+It also classifies `archive` (`*.zip`, `*.tar`, `*.gz` and the like)
+and `ebook` (`*.epub`, `*.mobi`, `*.azw3`), both tagged `asset`,
+tab-separated data as `csv-data`, and `rc-config`, a tool's run-control
+file (`.*rc`, which `prettier-config` overrides for `.prettierrc`). The docs
 profile classifies typeset documents: `typst-source` (`*.typ`),
 `latex-source` (`*.tex`, `*.sty`, `*.cls`, `*.bib`) and
 `lilypond-source` (`*.ly`, `*.ily`).
@@ -221,7 +222,9 @@ workspace of its own. The node profile classifies `.nvmrc` and
 ## python
 
 The python profile maps a project by its `pyproject.toml`
-(`python-project`), with `python-source`, `python-test`
+(`python-project`), with `python-source`, `python-script` (an
+executable without the extension whose first line runs Python, which
+ruff reads as a source), `python-test`
 (`test_*.py`, `*_test.py`, `conftest.py`), `python-manifest` and
 `python-lock` (`uv.lock`), and `.python-version` (`python-version-file`). `python.ruff` is pinned with a release
 recipe; `python.uv` comes from the host or its release.

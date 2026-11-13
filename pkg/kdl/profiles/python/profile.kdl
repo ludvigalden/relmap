@@ -25,6 +25,13 @@ profile python layer=ecosystem {
     class python-source {
         tags python code source
         glob "*.py" "*.pyi"
+        overrides python-script
+    }
+    // An executable script without the extension, by the interpreter
+    // its first line names; a .py file with that line stays a source.
+    class python-script {
+        tags python code source
+        content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?python[0-9.]*\b"#
     }
     class python-test {
         tags python test

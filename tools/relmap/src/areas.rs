@@ -32,8 +32,9 @@ fn wanted(survey: &Surveyed) -> BTreeSet<&str> {
         .collect()
 }
 
-/// The names a directory of test inputs goes by: one so named holds
-/// data a check must leave as it is, and is drafted as a fixture area.
+/// The names a directory of test inputs goes by: one so named, or
+/// named with one of [`FIXTURE_SUFFIXES`], holds data a check must
+/// leave as it is, and is drafted as a fixture area.
 const FIXTURE_DIRS: &[&str] = &[
     "fixtures",
     "__fixtures__",
@@ -42,6 +43,15 @@ const FIXTURE_DIRS: &[&str] = &[
     "test_data",
     "__snapshots__",
 ];
+
+/// The endings of a directory named for the fixtures of something
+/// (`parser-fixtures`).
+const FIXTURE_SUFFIXES: &[&str] = &["-fixtures", "_fixtures"];
+
+/// Whether a directory's name says it holds test inputs.
+fn fixture_name(name: &str) -> bool {
+    FIXTURE_DIRS.contains(&name) || FIXTURE_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+}
 
 /// Print a draft of the map of the repository at `root`. Where the
 /// repository has a map: the `area` lines that hold every classified
@@ -218,7 +228,7 @@ fn fixture_dirs(survey: &Surveyed) -> Vec<String> {
         let segments: Vec<&str> = path.split('/').collect();
         let Some(at) = segments[..segments.len() - 1]
             .iter()
-            .position(|segment| FIXTURE_DIRS.contains(segment))
+            .position(|segment| fixture_name(segment))
         else {
             continue;
         };
