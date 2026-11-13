@@ -30,6 +30,9 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         applies: Vec::new(),
         excludes: Vec::new(),
         untracked: Vec::new(),
+        areas: Vec::new(),
+        includes: Vec::new(),
+        prune: BTreeSet::new(),
         selectors: Vec::new(),
         unknown_unit: Severity::Error,
     };
@@ -206,6 +209,43 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                 model.excludes.push(exclude.clone());
             }
             Item::Untracked(untracked) => model.untracked.push(untracked.clone()),
+            Item::Area(area) => {
+                for pattern in area.paths.iter().filter(|pattern| !is_area(pattern)) {
+                    findings.push(Finding::new(
+                        &diagnostics::INVALID_AREA,
+                        format!(
+                            "area \"{pattern}\" is no area pattern; write a path from the root, where * matches within one segment"
+                        ),
+                        site.clone(),
+                    ));
+                }
+                model.areas.push(Declared::new(area.clone(), site));
+            }
+            Item::Include(include) => {
+                if !is_local(site.path()) {
+                    findings.push(Finding::new(
+                        &diagnostics::INCLUDE_OUTSIDE_LOCAL,
+                        "include is read only from a document under map.local/; a committed map cannot include an ignored path".to_owned(),
+                        site.clone(),
+                    ));
+                }
+                for path in include.paths.iter().filter(|path| !is_area(path)) {
+                    findings.push(Finding::new(
+                        &diagnostics::INVALID_AREA,
+                        format!(
+                            "include \"{path}\" is no path pattern; write a path from the root, where * matches within one segment"
+                        ),
+                        site.clone(),
+                    ));
+                }
+                model.includes.extend(include.paths.iter().cloned());
+            }
+            Item::Tool(tool) => prune(&tool.prune, &site, &mut model, &mut findings),
+            Item::Configure(configure) => {
+                if let Some(names) = &configure.prune {
+                    prune(names, &site, &mut model, &mut findings);
+                }
+            }
             Item::Policy(policy) => {
                 if let Some(severity) = policy.unknown_unit {
                     model.unknown_unit = severity;
@@ -252,6 +292,45 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         }
     }
     Ok(model)
+}
+
+/// The directory the uncommitted local map documents live under, as a
+/// reading shows their paths.
+pub(crate) const LOCAL_DIR: &str = "map.local/";
+
+/// Whether a document path, as a reading shows it, lies under the
+/// local map directory.
+pub fn is_local(path: &str) -> bool {
+    path.starts_with(LOCAL_DIR) || path.contains(&format!("/{LOCAL_DIR}"))
+}
+
+/// Add the directory names a tool creates to the model; a value that
+/// is no directory name is reported.
+fn prune(names: &[String], site: &Site, model: &mut Model, findings: &mut Vec<Finding>) {
+    for name in names {
+        if is_dir_name(name) {
+            model.prune.insert(name.clone());
+        } else {
+            findings.push(Finding::new(
+                &diagnostics::PRUNE_NOT_A_NAME,
+                format!(
+                    "prune \"{name}\" is no directory name; prune matches one name at any depth"
+                ),
+                site.clone(),
+            ));
+        }
+    }
+}
+
+/// Whether an area or include value is a path from the root whose
+/// segments may hold `*`: no empty, `.`, `..` or `**` segment, and the
+/// root itself only as `.`.
+fn is_area(pattern: &str) -> bool {
+    pattern == "."
+        || (!pattern.is_empty()
+            && pattern.split('/').all(|segment| {
+                !segment.is_empty() && segment != "." && segment != ".." && !segment.contains("**")
+            }))
 }
 
 /// Whether an exclude's `dir` value is one path segment that a

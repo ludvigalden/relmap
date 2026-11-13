@@ -1,0 +1,13 @@
+// A tool and an action of one namespace share a name: a configure
+// naming tern.lint could mean either.
+repo tern {
+    tool lint {
+        provide host
+    }
+    action lint kind=lint tool=tern.lint {
+        on files {
+            classes rust-source
+        }
+        check "lint" "{files}"
+    }
+}

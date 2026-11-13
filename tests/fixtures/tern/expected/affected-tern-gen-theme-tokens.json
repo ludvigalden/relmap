@@ -140,5 +140,6 @@
     "console-dist",
     "docs-bundle",
     "tern-gen-binary"
-  ]
+  ],
+  "map_local": null
 }

@@ -22,6 +22,12 @@
 #                      moved to TO before the case runs, parents made;
 #                      how a layer ships a .gitignore or a .git/ file,
 #                      which this repository cannot hold by that name
+#   symlink LINK TARGET
+#                      optional, repeatable: a symbolic link made at
+#                      LINK in the composed tree before the case runs,
+#                      holding TARGET as written (read from LINK's
+#                      directory); a fixture is plain files, so a link
+#                      exists only where a case makes one
 #   config-home DIR    optional, relmap cases outside history: a
 #                      directory under tests/fixtures copied to the
 #                      case's config home. Every relmap case runs with a
@@ -4126,3 +4132,850 @@ case releases-not-a-directory
     run latest
     exit 1
     stderr changelog/releases: no directory
+
+# Areas. A map says where relmap looks: a directory an area matches is
+# walked in full, a file it matches is taken as it is, and nothing else
+# is read. The heron fixture declares the packages, the documentation
+# and the root's markdown files; its Cargo workspace and its Go module
+# are rooted above every area, a crate holds a node package, the
+# examples are fixture data, and a build directory holds files that
+# would fail the map if they were read.
+
+# The 10 files of the areas, and the three units: the crate, the node
+# package inside it, and the Go module found by its marker at the root,
+# a directory above every area. The build directory's unreadable
+# manifest and unclaimed file are never seen: the rust run library's
+# tool declares `prune "target"`.
+case areas-vet
+    kind relmap
+    fixture areas
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=1 files=10 components=3 parts=2 edges=0
+
+case areas-list-areas
+    kind relmap
+    fixture areas
+    run list areas
+    exit 0
+    stdout area README.md role - files 1
+    stdout area docs role - files 1
+    stdout area examples role fixture files 2
+    stdout area pkg role - files 6
+    stdout-lacks NOTES.txt
+
+# A unit is a directory holding a kind's marker, inside an area or at
+# an ancestor of one: the Go module and the Cargo workspace are found
+# at the root from go.mod and Cargo.toml, which no area holds. The
+# example crate is fixture data and makes no unit.
+case areas-units-rooted-above-an-area
+    kind relmap
+    fixture areas
+    run list units
+    exit 0
+    stdout unit . kinds [go-module] id example.test/heron workspaces [rust-workspace:.] tags [go]
+    stdout unit pkg/rs/alpha kinds [rust-crate] id alpha workspaces [rust-workspace:.] tags [rust]
+    stdout unit pkg/rs/alpha/web kinds [node-package] id @heron/alpha-web workspaces [rust-workspace:.] tags [node]
+    stdout-lacks examples/demo
+
+# A file belongs to the nearest unit of each kind at or above it: the
+# node package's source also belongs to the crate that holds the
+# package and to the root's Go module.
+case areas-nearest-unit-of-each-kind
+    kind relmap
+    fixture areas
+    run classify pkg/rs/alpha/web/index.ts pkg/go/wire/wire.go
+    exit 0
+    stdout file pkg/rs/alpha/web/index.ts class es-source part - components [pkg/rs/alpha/web] workspaces [] inputs [] units [go-module:. node-package:pkg/rs/alpha/web rust-crate:pkg/rs/alpha] tags [code node source]
+    stdout file pkg/go/wire/wire.go class go-source part pkg/go/wire components [.] workspaces [] inputs [] units [go-module:.] tags [code go source]
+
+# Nothing outside an area is read: the loose notes, a source file in a
+# directory no area names, and the root manifest that still marks the
+# workspace are no files of the map; a pruned file inside an area is
+# absent from it.
+case areas-outside-every-area
+    kind relmap
+    fixture areas
+    run classify NOTES.txt scratch/outside.rs Cargo.toml pkg/rs/alpha/target/debug/blob.bin
+    exit 0
+    stdout file NOTES.txt outside every area
+    stdout file scratch/outside.rs outside every area
+    stdout file Cargo.toml outside every area
+    stdout file pkg/rs/alpha/target/debug/blob.bin absent
+
+# An area declared role=fixture: its files are classified and its
+# manifests mark nothing.
+case areas-fixture-role
+    kind relmap
+    fixture areas
+    run classify examples/demo/Cargo.toml examples/demo/src/main.rs
+    exit 0
+    stdout file examples/demo/Cargo.toml class rust-manifest part - components [] workspaces [] inputs [] units [go-module:.] tags [manifest rust] role fixture
+    stdout file examples/demo/src/main.rs class rust-source part - components [] workspaces [] inputs [] units [go-module:.] tags [code rust source] role fixture
+
+# A class may test the head of a file: the Rust file whose first line
+# says it is generated takes the map's class over the profile's, and
+# the file beside it does not.
+case areas-class-by-content
+    kind relmap
+    fixture areas
+    run classify pkg/rs/alpha/src/gen.rs pkg/rs/alpha/src/lib.rs
+    exit 0
+    stdout file pkg/rs/alpha/src/gen.rs class generated-rust part - components [pkg/rs/alpha] workspaces [] inputs [] units [go-module:. rust-crate:pkg/rs/alpha] tags [generated]
+    stdout file pkg/rs/alpha/src/lib.rs class rust-source
+
+# The control for the pruned directory: without the run library no
+# tool declares target, the walk enters it, and both files fail vet.
+case areas-unpruned-directory-is-read
+    kind relmap
+    fixture areas
+    layer invalid/areas-unpruned
+    run vet map
+    exit 1
+    errors RELMAP-MAP005 RELMAP-MAP007
+    stderr marker pkg/rs/alpha/target/debug/Cargo.toml cannot be read for its key
+    stderr pkg/rs/alpha/target/debug/blob.bin is matched by no class
+
+# A map with no area reads nothing, and every verb that indexes says
+# so, naming the verb that drafts the lines.
+case areas-none-vet
+    kind relmap
+    fixture areas
+    layer invalid/areas-none
+    run vet map
+    exit 1
+    errors RELMAP-AREA001
+    stderr the map declares no area, so no file is read; add area lines to a map document (relmap map suggest drafts them)
+    stdout failed: vet map documents=1
+
+case areas-none-list
+    kind relmap
+    fixture areas
+    layer invalid/areas-none
+    run list components
+    exit 1
+    errors RELMAP-AREA001
+
+case areas-none-suggest-check
+    kind relmap
+    fixture areas
+    layer invalid/areas-none
+    run map suggest --check
+    exit 1
+    errors RELMAP-AREA001
+    stdout failed: map suggest --check areas=0
+
+# The draft for that map: every top-level directory holding a
+# classified file or a marker, then the root files by name; the notes
+# no class claims are left out.
+case areas-none-suggest
+    kind relmap
+    fixture areas
+    layer invalid/areas-none
+    run map suggest
+    exit 0
+    stdout area "docs" "examples" "map" "pkg" "scratch" "Cargo.toml" "README.md" "go.mod" "sources.kdl"
+
+# With areas declared, the draft keeps the fixture area on its own
+# line and out of the other.
+case areas-suggest
+    kind relmap
+    fixture areas
+    run map suggest
+    exit 0
+    stdout area "docs" "map" "pkg" "scratch" "Cargo.toml" "README.md" "go.mod" "sources.kdl"
+    stdout area "examples" role=fixture
+
+# The check: each classified file and marker outside every area, a
+# directory once for everything below it.
+case areas-suggest-check-fails
+    kind relmap
+    fixture areas
+    run map suggest --check
+    exit 1
+    errors RELMAP-AREA005 RELMAP-AREA005 RELMAP-AREA005 RELMAP-AREA005 RELMAP-AREA005
+    stderr Cargo.toml lies outside every area: no area holds the file; add area "Cargo.toml"
+    stderr go.mod lies outside every area: no area holds the file; add area "go.mod"
+    stderr map lies outside every area: no area reaches map/repo.kdl; add area "map"
+    stderr scratch lies outside every area: no area reaches scratch/outside.rs; add area "scratch"
+    stderr sources.kdl lies outside every area
+    stderr-lacks NOTES.txt
+    stdout failed: map suggest --check areas=4 outside=5
+
+case areas-suggest-check-clean
+    kind relmap
+    fixture areas
+    layer valid/areas-complete
+    run map suggest --check
+    exit 0
+    errors
+    stdout ok: map suggest --check areas=9 outside=0
+
+# An area pattern that matches no file or directory is a warning where
+# it is written, and fails nothing.
+case areas-pattern-matches-nothing
+    kind relmap
+    fixture areas
+    layer valid/areas-unmatched
+    run vet map
+    exit 0
+    errors
+    stderr warning[RELMAP-AREA002]: area "missing" matches no file or directory
+    stderr warning[RELMAP-AREA002]: area "pkg/absent/*" matches no file or directory
+    stderr --> map/more.kdl:3:5
+    stdout ok: vet map documents=2 files=10
+
+case invalid-areas-pattern
+    kind relmap
+    fixture areas
+    layer invalid/areas-pattern
+    run vet map
+    exit 1
+    errors RELMAP-AREA003 RELMAP-AREA003 RELMAP-AREA003
+    stderr area "**/src" is no area pattern
+    stderr area "/abs" is no area pattern
+    stderr area "pkg/../docs" is no area pattern
+
+case invalid-areas-prune-not-a-name
+    kind relmap
+    fixture areas
+    layer invalid/areas-prune
+    run vet map
+    exit 1
+    errors RELMAP-AREA006
+    stderr prune "out/cache" is no directory name
+
+# Another repository's work tree inside an area stops the walk: with
+# its .git in place the nested crate and its unclaimed file are never
+# read.
+case areas-nested-git-stops-the-walk
+    kind relmap
+    fixture areas
+    layer valid/areas-nested-git
+    rename pkg/vendor/sub/dotgit/HEAD pkg/vendor/sub/.git/HEAD
+    run list units
+    exit 0
+    errors
+    stdout unit pkg/rs/alpha kinds [rust-crate]
+    stdout-lacks pkg/vendor/sub
+
+# The control: the same directory without a .git is walked like any
+# other, and its unclaimed files fail vet.
+case areas-nested-directory-without-git-is-walked
+    kind relmap
+    fixture areas
+    layer valid/areas-nested-git
+    run vet map
+    exit 1
+    errors RELMAP-MAP005 RELMAP-MAP005
+    stderr pkg/vendor/sub/data.bin is matched by no class
+
+# An area that names the nested work tree itself has it walked.
+case areas-nested-git-declared
+    kind relmap
+    fixture areas
+    layer valid/areas-nested-declared
+    rename pkg/vendor/sub/dotgit/HEAD pkg/vendor/sub/.git/HEAD
+    run list units
+    exit 0
+    errors
+    stdout unit pkg/vendor/sub kinds [rust-crate] id sub
+
+# Symbolic links are never followed and never listed: a link to the
+# crates' directory adds no second copy of the crate, and a linked
+# file is no file of the map.
+case areas-symlink-not-followed
+    kind relmap
+    fixture areas
+    symlink pkg/alias rs
+    symlink docs/linked.md guide.md
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=1 files=10 components=3 parts=2 edges=0
+
+case areas-symlink-not-listed
+    kind relmap
+    fixture areas
+    symlink pkg/alias rs
+    symlink docs/linked.md guide.md
+    run classify docs/linked.md pkg/alias/alpha/src/lib.rs
+    exit 0
+    stdout file docs/linked.md absent
+    stdout file pkg/alias/alpha/src/lib.rs absent
+
+# A file in an area that no class claims fails `vet map` and nothing
+# else: every other verb goes on without it.
+case areas-unclassified-fails-vet
+    kind relmap
+    fixture areas
+    layer invalid/areas-unclassified
+    run vet map
+    exit 1
+    errors RELMAP-MAP005
+    stderr pkg/rs/alpha/NOTES.txt is matched by no class
+
+case areas-unclassified-is-not-fatal
+    kind relmap
+    fixture areas
+    layer invalid/areas-unclassified
+    run classify pkg/rs/alpha/NOTES.txt
+    exit 0
+    errors
+    stderr-lacks RELMAP-MAP005
+    stdout file pkg/rs/alpha/NOTES.txt class - part - components [pkg/rs/alpha] workspaces [] inputs [] units [go-module:. rust-crate:pkg/rs/alpha] tags []
+
+case tern-unclassified-is-not-fatal
+    kind relmap
+    fixture tern
+    layer invalid/map-unclassified-file
+    run list components
+    exit 0
+    errors
+    stderr-lacks NOTES.txt
+    stdout component tools/tern kinds [rust-crate]
+
+# map.local/ holds uncommitted documents read after map/ for every
+# verb. Here one excludes the documentation; the tool lock beside it is
+# no map document and is never read. A verb's JSON says which local
+# documents applied, and its text output says so on stderr.
+case areas-local-document-applies
+    kind relmap
+    fixture areas
+    layer valid/areas-local
+    run vet map
+    exit 0
+    errors
+    stderr relmap: note: map.local/ applies: map.local/local.kdl
+    stderr-lacks tools.lock.kdl
+    stdout ok: vet map documents=2 files=9 components=3 parts=2 edges=0
+
+case areas-local-document-excludes
+    kind relmap
+    fixture areas
+    layer valid/areas-local
+    run classify docs/guide.md
+    exit 0
+    stdout file docs/guide.md excluded "not built on this machine"
+
+case areas-local-in-json
+    kind relmap
+    fixture areas
+    layer valid/areas-local
+    run reach --json pkg/rs/alpha
+    exit 0
+    json-at expected/map-local.json /map_local
+
+# Only a local document may let the walk into a path git ignores.
+case areas-local-include
+    kind relmap
+    fixture areas
+    layer valid/areas-include
+    rename gitignore .gitignore
+    run classify pkg/local/tool.rs
+    exit 0
+    stdout file pkg/local/tool.rs class rust-source
+
+case areas-ignored-path-without-include
+    kind relmap
+    fixture areas
+    layer valid/areas-include
+    rename gitignore .gitignore
+    remove map.local/include.kdl
+    run classify pkg/local/tool.rs
+    exit 0
+    stdout file pkg/local/tool.rs absent
+
+case invalid-areas-include-committed
+    kind relmap
+    fixture areas
+    layer invalid/areas-include-committed
+    run vet map
+    exit 1
+    errors RELMAP-AREA004
+    stderr include is read only from a document under map.local/
+    stderr --> map/include.kdl:3:5
+
+# The tern map looks at its whole tree; the draft says the same.
+case tern-map-suggest
+    kind relmap
+    fixture tern
+    run map suggest
+    exit 0
+    stdout area "."
+
+case tern-map-suggest-check
+    kind relmap
+    fixture tern
+    run map suggest --check
+    exit 0
+    errors
+    stdout ok: map suggest --check areas=1 outside=0
+
+# The run vocabulary. A tool, a parser and an action are data in the
+# map and in the libraries it imports; nothing here runs one. These
+# cases read, link and vet the declarations.
+
+# Every node of the vocabulary, once, binds and vets clean over the
+# tern map.
+case run-vocabulary-vets
+    kind relmap
+    fixture tern
+    layer valid/run-vocabulary
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=8 files=122 components=15 parts=17 edges=21
+
+# The same document read by the schema tool alone: the vocabulary is
+# the schema's, not relmap's.
+case run-vocabulary-binds
+    kind kdlith
+    fixture tern
+    layer valid/run-vocabulary
+    run vet data --sources sources.kdl --schema ../../../pkg/kdl/schemas/map/root.kdl map/repo.kdl map/units.kdl map/run.kdl
+    exit 0
+    stdout "type_name":"Action"
+    stdout "type_name":"Tool"
+    stdout "type_name":"Parser"
+    stdout "type_name":"Configure"
+    stdout "type_name":"Gate"
+
+# An imported library's actions are in effect unless the map disables
+# them; an action declared default=off is in effect only where the map
+# enables it; a configure of an action and one of its whole library are
+# both laid over it.
+case run-vocabulary-actions
+    kind relmap
+    fixture tern
+    layer valid/run-vocabulary
+    run list actions
+    exit 0
+    stdout action go.gofmt kind format state disabled tool go.go on files forms [check fix] except [] timeout - configured []
+    stdout action node.biome-format kind format state on tool node.biome on files forms [check fix] except [] timeout - configured []
+    stdout action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [pkg/rs/wire/src/generated/** tools/tern-gen/templates/**] timeout 5m configured [repo repo]
+    stdout action tern.deps kind install state on tool tern.fetched on workspaces forms [check run] except [] timeout - configured []
+    stdout action tern.lint-dirs kind lint state on tool tern.fetched on dirs forms [check] except [] timeout - configured []
+    stdout action tern.readers kind generate state on tool tern.installer on repo forms [check run] except [] timeout - configured []
+    stdout action tern.suite kind test state on tool - on repo forms [run] except [] timeout - configured []
+
+# A configure that names a tool is laid over the tool.
+case run-vocabulary-tools
+    kind relmap
+    fixture tern
+    layer valid/run-vocabulary
+    run list tools
+    exit 0
+    stdout tool rust.cargo provide [host] prune [target] configured [repo]
+    stdout tool tern.fetched provide [host env recipe] prune [.fetched-cache fetched-out] configured []
+    stdout tool tern.installer provide [recipe] prune [] configured []
+
+# The tern map imports the three built-in run libraries: each of their
+# format actions is in effect, and `enable` of one changes nothing.
+case tern-list-actions
+    kind relmap
+    fixture tern
+    run list actions
+    exit 0
+    stdout action go.gofmt kind format state on tool go.go on files forms [check fix] except [] timeout - configured []
+    stdout action node.biome-format kind format state on tool node.biome on files forms [check fix] except [] timeout - configured []
+    stdout action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [] timeout - configured []
+
+# Layers. A library lays its configures over the libraries below it,
+# the map over every library, a local document over the map: except
+# accumulates, and the highest layer's timeout stands. An action the
+# library declares default=off stays out until the map enables it.
+case run-configure-layers
+    kind relmap
+    fixture tern
+    layer valid/run-library-configure
+    run list actions
+    exit 0
+    errors
+    stdout action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/** **/generated/** tools/tern-gen/templates/**] timeout 90s configured [ecosystem structure repo]
+    stdout action house.headers kind lint state opt-in tool - on files forms [check] except [] timeout - configured []
+
+case run-configure-layers-vet
+    kind relmap
+    fixture tern
+    layer valid/run-library-configure
+    run vet map
+    exit 0
+    errors
+
+case run-configure-local-layer
+    kind relmap
+    fixture areas
+    layer valid/areas-local
+    run list actions
+    exit 0
+    stdout action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [] timeout 1m configured [local]
+
+case invalid-run-configure-layer
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-layer
+    run vet map
+    exit 1
+    errors RELMAP-RUN010 RELMAP-RUN010
+    stderr configure rust.rustfmt writes no layer; a library says layer=core, ecosystem or structure
+    stderr configure rust writes a layer of the map; a library says layer=core, ecosystem or structure
+    stderr --> profiles/house/tools.kdl:6:5
+
+# What the schema refuses, by the node that breaks it.
+case invalid-run-bind-action
+    kind relmap
+    fixture tern
+    layer invalid/run-bind-action
+    run vet map
+    exit 1
+    errors KDLITH-BND011 KDLITH-BND002 KDLITH-BND002 KDLITH-BND002 KDLITH-BND008 KDLITH-BND003 KDLITH-BND003 KDLITH-BND003 KDLITH-BND012 KDLITH-BND003 KDLITH-BND013 KDLITH-BND012 KDLITH-BND002 KDLITH-BND004 KDLITH-BND008 KDLITH-BND008 KDLITH-BND005 KDLITH-BND008
+    stderr fix is supplied but check is absent
+    stderr classes under on occurs 1 times; expected at most 0
+    stderr kinds under on occurs 1 times; expected at most 0
+    stderr action.kind expects a member of ActionKind, found string "deploy"
+    stderr check.args expects Arg, found string "{Files}"
+    stderr action.timeout expects Duration, found string "10 minutes"
+    stderr ok holds 300, outside the bound
+    stderr args.when expects Condition, found string "sometimes"
+    stderr args violates at-most-one when unless of ArgGroup
+    stderr batch holds 0, outside the bound
+    stderr on under action occurs 0 times; expected at least 1
+    stderr outcome.class expects a member of OutcomeClass, found string "retry"
+    stderr parse.severity expects a member of Level, found string "warning"
+    stderr property colour of parse is not bound
+    stderr action.narrow expects a member of Narrow, found string "refuse"
+
+case invalid-run-bind-parser
+    kind relmap
+    fixture tern
+    layer invalid/run-bind-parser
+    run vet map
+    exit 1
+    errors KDLITH-BND002 KDLITH-BND002 KDLITH-BND002 KDLITH-BND013 KDLITH-BND013 KDLITH-BND003 KDLITH-BND011 KDLITH-BND002 KDLITH-BND013 KDLITH-BND008 KDLITH-BND008 KDLITH-BND002 KDLITH-BND008 KDLITH-BND002
+    stderr where under parser occurs 1 times; expected at most 0
+    stderr header under parser occurs 1 times; expected at most 0
+    stderr match under parser occurs 1 times; expected at most 0
+    stderr where violates exactly-one-field equals differs exists of Where: fields holding a value: equals exists
+    stderr where violates exactly-one-field equals differs exists of Where: fields holding a value: none
+    stderr path.path expects JsonPath, found string "a..b"
+    stderr key is supplied but status is absent
+    stderr test under parser occurs 2 times; expected at most 1
+    stderr fixable violates exactly-one-field contains equals exists of FlagSource
+    stderr parser.framing expects a member of Framing, found string "ndjson"
+    stderr parser.format expects a member of ParserFormat, found string "yaml"
+    stderr map.status expects a member of TestStatus, found string "green"
+    stderr run under parser occurs 1 times; expected at most 0
+
+case invalid-run-bind-tool
+    kind relmap
+    fixture tern
+    layer invalid/run-bind-tool
+    run vet map
+    exit 1
+    errors KDLITH-BND002 KDLITH-BND003 KDLITH-BND008 KDLITH-BND008 KDLITH-BND008 KDLITH-BND003 KDLITH-BND005 KDLITH-BND004 KDLITH-BND002
+    stderr fetch under provide occurs 1 times; expected at most 0
+    stderr sha256.any expects Sha256, found string "abc123"
+    stderr cache.scope expects a member of CacheScope, found string "forever"
+    stderr provide.method expects a member of ProvideMethod, found string "npm"
+    stderr unpack.format expects a member of UnpackFormat, found string "unrar"
+    stderr the key of env expects EnvName, found string "1BAD"
+    stderr property windows of os is not bound
+    stderr cache is missing required scope
+    stderr version under tool occurs 2 times; expected at most 1
+
+case invalid-run-bind-references
+    kind relmap
+    fixture tern
+    layer invalid/run-bind-refs
+    run vet map
+    exit 1
+    errors KDLITH-BND003 KDLITH-REF002 KDLITH-REF001 KDLITH-REF001 KDLITH-REF001 KDLITH-REF001 KDLITH-REF001 KDLITH-REF001 KDLITH-REF001
+    stderr action.tool expects ToolRef, found string "cargo"
+    stderr actions tern.twice declared more than once
+    stderr reference tern.nothing in actions held by action.needs does not resolve
+    stderr reference core.nothing in parsers held by action.check does not resolve
+    stderr reference rust.nothing in tools held by action.tool does not resolve
+    stderr reference nothing-source in classes held by action.on does not resolve
+    stderr reference nothing-crate in kinds held by action.on does not resolve
+    stderr reference rust.nothing in actions held by disable.actions does not resolve
+    stderr reference go.nothing in actions held by enable.actions does not resolve
+
+case invalid-run-bind-repository
+    kind relmap
+    fixture tern
+    layer invalid/run-bind-repo
+    run vet map
+    exit 1
+    errors KDLITH-BND008 KDLITH-BND008 KDLITH-BND002 KDLITH-BND002 KDLITH-BND003 KDLITH-BND001 KDLITH-BND001 KDLITH-BND002 KDLITH-BND008 KDLITH-BND004
+    stderr area.role expects a member of AreaRole, found string "archive"
+    stderr fail-on.severity expects a member of Level, found string "fatal"
+    stderr fail-on under repo occurs 2 times; expected at most 1
+    stderr configure.target expects ConfigureTarget, found string "Rust.Fmt"
+    stderr unknown node on under configure
+    stderr unknown node subsumes under configure
+    stderr blocks under gate occurs 0 times; expected at least 1
+    stderr configure.layer expects a member of ConfigureLayer, found string "global"
+    stderr env is missing required value
+
+# What relmap checks itself when it vets the map: the schema binds an
+# expression as a string and a placeholder by its braces.
+case invalid-run-regex
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-regex
+    run vet map
+    exit 1
+    errors RELMAP-RUN001 RELMAP-RUN002 RELMAP-RUN002 RELMAP-RUN002 RELMAP-RUN002 RELMAP-RUN002 RELMAP-RUN002 RELMAP-RUN002 RELMAP-RUN001 RELMAP-RUN001 RELMAP-RUN001
+    stderr a match of parser tern.unbalanced is no regular expression: unclosed group
+    stderr a match of parser tern.nothing-captured: the expression captures none of the groups path, message
+    stderr a match of parser tern.stray-group: the group lineno is read by nothing
+    stderr a test of parser tern.test-without-status: the expression captures no group named status
+    stderr the total of parser tern.total-without-counts: the expression captures none of the groups passed, failed, skipped, total
+    stderr the locate of a test in parser tern.locate-without-path: the expression captures no group named path
+    stderr the version match of tool tern.unversioned: the expression captures no group named version
+    stderr the line pin of tool tern.pinned-by-line: the expression captures no group named version
+    stderr an outcome of check of tern.classified is no regular expression
+    stderr a like of severity in parser tern.liked is no regular expression
+    stderr content of class headed is no regular expression
+
+case invalid-run-placeholder
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-placeholder
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003
+    stderr the recipe of tool tern.probe uses {scratch}, which names nothing expanded here; this place expands {arch} {os} {prefix} {repo} {triple} {version} {tool.NAME}
+    stderr check of tern.units-with-files uses {files}, which names nothing expanded here
+    stderr check of tern.units-with-files uses {var.channel}, which names no var the action declares
+    stderr check of tern.units-with-files uses {fact.runtime}, which names no group the tool's version probe captures
+    stderr check of tern.units-with-files uses {tool.other}, which names no executable of the tool in use or of a tool it needs
+    stderr check of tern.units-with-files uses {capture.bins.probe}, which names no action this one needs
+    stderr member of tern.config-without-node uses {files}, which names nothing expanded here
+    stderr env LINT_CONFIG of tern.config-without-node uses {config}, which names nothing expanded here
+    stderr args files of tern.config-without-node uses {files}, which is a name relmap expands itself
+    stderr path of a parse in check of tern.config-without-node uses {unit.root}, which names nothing expanded here
+    stderr path of parser tern.prefixed uses {scratch}, which names nothing expanded here
+    stderr-lacks {fact.engine}
+    stderr-lacks {var.edition}
+    stderr-lacks {tool.probe}
+
+case invalid-run-condition
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-condition
+    run vet map
+    exit 1
+    errors RELMAP-RUN004 RELMAP-RUN004 RELMAP-RUN004
+    stderr args configured of tern.conditions tests "config", which needs the config node the action lacks
+    stderr args fixing of tern.conditions tests "fix", which needs the fix form the action lacks
+    stderr args modern of tern.conditions tests "version >=3", which needs a tool with a version probe
+
+# Two format actions in effect select the Rust sources and neither
+# resolves a configuration file: one finding for the pair.
+case invalid-run-formatter-conflict
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-formatters
+    run vet map
+    exit 1
+    errors RELMAP-RUN005
+    stderr pkg/rs/ledger/src/cache.rs (and 13 more files) is formatted by both rust.rustfmt and tern.other-fmt
+    stderr --> map/run.kdl:4:5
+
+# The same two actions where exactly one resolves its configuration
+# file at the root: that one owns the files, and the map vets.
+case run-formatter-owned-by-config
+    kind relmap
+    fixture tern
+    layer valid/run-formatter-by-config
+    run vet map
+    exit 0
+    errors
+
+# A tool and an action never share a name in one namespace, so a
+# configure of NS.NAME always means one declaration.
+case invalid-run-tool-action-name
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-names
+    run vet map
+    exit 1
+    errors RELMAP-RUN006
+    stderr tern.lint names both a tool and an action
+
+case invalid-run-configure
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-configure
+    run vet map
+    exit 1
+    errors RELMAP-RUN007 RELMAP-RUN007 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN010 RELMAP-RUN017 RELMAP-RUN017 RELMAP-RUN017
+    stderr configure rust.clippy names no action, tool or library the map imports
+    stderr configure python names no action, tool or library the map imports
+    stderr configure rust.rustfmt writes pin, which an action does not have
+    stderr configure rust.cargo writes check, which a tool does not have
+    stderr configure go writes check, which cannot be set for every action of a library at once
+    stderr configure node.biome-format writes layer; a map document's layer is repo, as its place decides
+    stderr configure rust.rustfmt needs rust.cargo, which is no action the map imports
+    stderr configure rust.rustfmt needs tern.nothing, which is no action the map imports
+    stderr configure rust.cargo needs rust.rustfmt, which is no tool the map imports
+
+case invalid-run-forms
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-forms
+    run vet map
+    exit 1
+    errors RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009 RELMAP-RUN009
+    stderr action tern.formless has neither a check nor a run form
+    stderr action tern.lint-by-run has no check form
+    stderr action tern.lint-by-run has a run form
+    stderr action tern.test-by-check has no run form
+    stderr action tern.build-with-fix has a fix form; only a format or lint action fixes
+    stderr action tern.lint-with-outputs declares outputs; only a generate action owns files
+    stderr action tern.units-attached declares attach; only an action on the repository is attached to units
+    stderr action tern.bare-outcome writes an outcome of its check form with neither exit nor match
+
+case invalid-run-pin
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-pin
+    run vet map
+    exit 1
+    errors RELMAP-RUN011 RELMAP-RUN011 RELMAP-RUN011
+    stderr pin of tern.pinned is written "toml" "tools.toml"; write one version, or toml, json, yaml or line with a file and a key or expression
+    stderr pin of tern.pinned is written "xml" "tools.xml" "/tools/pinned"
+    stderr pin of tern.pinned writes capture beside a version; only a line pin captures
+
+case invalid-run-parser-shape
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-parser
+    run vet map
+    exit 1
+    errors RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012 RELMAP-RUN012
+    stderr parser tern.two-operands writes a match with other than one expression
+    stderr parser tern.one-operand writes a match with other than a field path and an expression
+    stderr parser tern.framed-lines writes framing, which only format=json reads
+    stderr parser tern.adapter-without-run is an adapter with no program
+    stderr parser tern.lines-with-tool names a tool, which only format=adapter uses
+    stderr parser tern.lines-field-path gives rule a field path; in format=lines the value is the group of that name
+    stderr parser tern.json-field-nowhere gives rule neither a field path nor a default
+    stderr parser tern.lines-keyed-test writes a test with no expression
+    stderr parser tern.json-total-regex writes a total with an expression
+    stderr parser tern.json-total-empty writes a total that reads no count
+
+case invalid-run-group
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-group
+    run vet map
+    exit 1
+    errors RELMAP-RUN013 RELMAP-RUN013 RELMAP-RUN013 RELMAP-RUN013
+    stderr action tern.by-nothing groups by rust-module, which is neither config nor a unit or workspace kind
+    stderr action tern.by-config groups by config, which needs the config node the action lacks
+    stderr action tern.workspaces-by-unit groups by node-package, which is a unit kind, and workspaces group only by a workspace kind
+    stderr action tern.repo-grouped groups by rust-workspace, which groups nothing: an action on the repository is one invocation
+
+# A repository named like a library it imports would declare into the
+# library's namespace.
+case invalid-run-namespace-collision
+    kind relmap
+    fixture areas
+    layer invalid/run-vet-namespace
+    run vet map
+    exit 1
+    errors RELMAP-RUN014
+    stderr the repository is named rust, as a library it imports
+
+# fail-on stands once in a map, and a gate of one kind and a fix-order
+# once in a namespace, however many documents the map has.
+case invalid-run-repeated-nodes
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-repeated
+    run vet map
+    exit 1
+    errors RELMAP-RUN015 RELMAP-RUN015 RELMAP-RUN015
+    stderr fail-on is declared more than once
+    stderr gate typecheck is declared more than once in tern; list everything it blocks in one node
+    stderr fix-order is declared more than once in tern
+    stderr note: first declared here (map/run-more.kdl:4:5)
+
+case invalid-run-requirement
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-require
+    run vet map
+    exit 1
+    errors RELMAP-RUN016
+    stderr require "{fact.runtime}" of tool tern.needy states no at-least, at-most or equals
+
+case invalid-run-provider-shape
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-provider
+    run vet map
+    exit 1
+    errors RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018 RELMAP-RUN018
+    stderr provide env of tern.by-env names no variable; write provide env "VAR"
+    stderr provide host of tern.by-host takes no value
+    stderr provide recipe of tern.empty-recipe has no fetch, unpack or run step
+    stderr provide recipe of tern.empty-recipe names no executable; write bin NAME "PATH"
+    stderr provide recipe of tern.odd-recipe gives a fetch both sha256 and sha256-from
+    stderr provide recipe of tern.odd-recipe unpacks before any fetch
+
+# One resolver turns a path into what it selects: a file selects
+# itself, a directory every file at or below it; the files select the
+# directories holding them, the nearest unit of each kind, their
+# workspaces, and the inputs they are part of.
+case areas-path-to-targets
+    kind relmap
+    fixture areas
+    run list targets pkg/rs/alpha/web/index.ts pkg docs/guide.md
+    exit 0
+    stdout target pkg/rs/alpha/web/index.ts files 1 dirs [pkg/rs/alpha/web] units [. pkg/rs/alpha pkg/rs/alpha/web] workspaces [rust-workspace:.] inputs []
+    stdout target pkg files 6 dirs [pkg/go/wire pkg/rs/alpha pkg/rs/alpha/src pkg/rs/alpha/web] units [. pkg/rs/alpha pkg/rs/alpha/web] workspaces [rust-workspace:.] inputs []
+    stdout target docs/guide.md files 1 dirs [docs] units [.] workspaces [rust-workspace:.] inputs []
+
+# The map's inputs are part of what a path selects: a file an input
+# names brings the input, whose consumers the index holds as edges.
+case tern-path-to-targets-input
+    kind relmap
+    fixture tern
+    run list targets data/rates/eur.csv
+    exit 0
+    stdout target data/rates/eur.csv files 1 dirs [data/rates] units [.] workspaces [node-workspace:. rust-workspace:.] inputs [rates]
+
+case tern-input-edges-in-the-index
+    kind relmap
+    fixture tern
+    run list edges
+    exit 0
+    stdout edge pkg/rs/ledger input:rates kind data from [input:rates]
+
+# A path that exists and lies in no area, one that does not exist, and
+# one that leaves the repository are usage errors.
+case areas-target-outside-every-area
+    kind relmap
+    fixture areas
+    run list targets NOTES.txt
+    exit 2
+    stderr relmap: NOTES.txt holds no file of an area
+
+case areas-target-missing
+    kind relmap
+    fixture areas
+    run list targets pkg/absent
+    exit 2
+    stderr relmap: pkg/absent does not exist
+
+case areas-target-outside-the-repository
+    kind relmap
+    fixture areas
+    run list targets ../elsewhere
+    exit 2
+    stderr relmap: ../elsewhere is not a path inside the repository

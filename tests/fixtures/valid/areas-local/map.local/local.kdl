@@ -1,0 +1,11 @@
+// A local override, never committed: this checkout leaves the
+// documentation out, and gives the formatter less time. A configure
+// written here is laid over every committed layer.
+repo heron {
+    exclude "not built on this machine" {
+        path "docs"
+    }
+    configure rust.rustfmt {
+        timeout "1m"
+    }
+}

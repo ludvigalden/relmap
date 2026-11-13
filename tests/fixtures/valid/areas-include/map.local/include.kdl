@@ -1,0 +1,4 @@
+// Only a local document may let the walk into an ignored path.
+repo heron {
+    include "pkg/local"
+}

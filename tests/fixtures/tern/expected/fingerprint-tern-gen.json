@@ -11,5 +11,6 @@
     "report-csv-escape",
     "report-pdf-export",
     "tern-gen-theme-tokens"
-  ]
+  ],
+  "map_local": null
 }

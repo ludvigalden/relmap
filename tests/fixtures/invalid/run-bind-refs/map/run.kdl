@@ -1,0 +1,63 @@
+// References the reading refuses: every tool, parser and action is
+// named NS.NAME, and the name must be declared once.
+repo tern {
+    import "$relmap/profiles/core/tools.kdl" repeated=coalesce
+
+    // a reference spells its namespace
+    action unqualified kind=lint tool=cargo {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}"
+    }
+    // no action is named so
+    action unknown-need kind=lint {
+        on files {
+            classes rust-source
+        }
+        needs tern.nothing
+        check "linter" "{files}"
+    }
+    // no parser is named so
+    action unknown-parser kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}" {
+            parse core.nothing
+        }
+    }
+    // no tool is named so
+    action unknown-tool kind=lint tool=rust.nothing {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}"
+    }
+    // no class is named so
+    action unknown-class kind=lint {
+        on files {
+            classes nothing-source
+        }
+        check "linter" "{files}"
+    }
+    // no kind is named so
+    action unknown-unit-kind kind=lint {
+        on units {
+            kinds nothing-crate
+        }
+        check "linter"
+    }
+    // one action, one declaration
+    action twice kind=lint {
+        on repo
+        check "linter"
+    }
+    action twice kind=lint {
+        on repo
+        check "linter"
+    }
+    // no action is named so
+    disable rust.nothing
+    enable go.nothing
+}

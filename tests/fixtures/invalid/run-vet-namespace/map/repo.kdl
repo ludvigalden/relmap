@@ -1,0 +1,16 @@
+// A repository named like a library it imports: its own tool would be
+// rust.builder, in the library's namespace.
+repo rust {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+
+    area "pkg" "docs" "*.md"
+    area "examples" role=fixture
+
+    tool builder {
+        provide host
+    }
+}

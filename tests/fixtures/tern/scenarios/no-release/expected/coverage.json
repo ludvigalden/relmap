@@ -69,5 +69,6 @@
   ],
   "touches_warnings": [],
   "verdict": "fail",
-  "policy": "error"
+  "policy": "error",
+  "map_local": null
 }

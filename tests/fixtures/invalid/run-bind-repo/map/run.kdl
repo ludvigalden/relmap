@@ -1,0 +1,32 @@
+// Repository-level nodes the schema refuses.
+repo tern {
+    // an area is data only as a fixture
+    area "docs" role=archive
+    // a finding is error, warn, info or hint
+    fail-on fatal
+    // once per document
+    fail-on warn
+    fail-on error
+    // a configure names NS or NS.NAME
+    configure "Rust.Fmt" {
+        timeout "5m"
+    }
+    // the selection of an action is not configurable
+    configure rust.rustfmt {
+        on files {
+            classes rust-source
+        }
+    }
+    // nor is what it subsumes
+    configure rust.rustfmt {
+        subsumes go.gofmt
+    }
+    // a gate says what it blocks
+    gate typecheck
+    // the layers are a closed set
+    configure rust.rustfmt layer=global {
+        timeout "5m"
+    }
+    // an environment variable has a value
+    env TERN_ENV
+}

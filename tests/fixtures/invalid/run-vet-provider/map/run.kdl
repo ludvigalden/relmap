@@ -1,0 +1,26 @@
+// Providers that write what their method does not read.
+repo tern {
+    // env names the variable
+    tool by-env {
+        provide env
+    }
+    // host takes nothing
+    tool by-host {
+        provide host "HOST_BIN"
+    }
+    // a recipe names an executable and has a step
+    tool empty-recipe {
+        provide recipe
+    }
+    // an unpack follows a fetch; a fetch has one source for its digest
+    tool odd-recipe {
+        provide recipe {
+            unpack gunzip as="odd"
+            fetch "https://example.invalid/odd.gz" {
+                sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+                sha256-from "https://example.invalid/odd.gz.sha256"
+            }
+            bin odd "odd"
+        }
+    }
+}

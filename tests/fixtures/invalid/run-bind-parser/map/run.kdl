@@ -1,0 +1,76 @@
+// Parser shapes the schema refuses: each format reads only its own
+// nodes.
+repo tern {
+    // record conditions belong to json
+    parser where-in-lines format=lines {
+        where "kind" equals="diagnostic"
+        match #"^(?<path>\S+)$"#
+    }
+    // header, amend and skip belong to lines
+    parser header-in-json format=json {
+        header #"^# (?<path>\S+)$"#
+        path "file"
+    }
+    // exit reads nothing
+    parser exit-with-match format=exit {
+        match #"^(?<path>\S+)$"#
+    }
+    // a condition tests one thing
+    parser two-tests format=json {
+        where "kind" equals="diagnostic" exists=#true
+        path "file"
+    }
+    // a condition tests something
+    parser no-test format=json {
+        where "kind"
+        path "file"
+    }
+    // a field path is keys joined by dots
+    parser bad-path format=json {
+        path "a..b"
+    }
+    // a keyed test names where its status is
+    parser test-without-status format=json framing=lines {
+        test {
+            key "Package" "Test"
+            map pass passed
+        }
+    }
+    // one keyed test per parser
+    parser two-keyed-tests format=json framing=lines {
+        test {
+            key "Test"
+            status "Action"
+            map pass passed
+        }
+        test {
+            key "Case"
+            status "Result"
+            map ok passed
+        }
+    }
+    // a flag tests one thing
+    parser two-flags format=json {
+        path "file"
+        fixable "fix" contains="safe" exists=#true
+    }
+    // the framings are a closed set
+    parser bad-framing format=json framing=ndjson {
+        path "file"
+    }
+    // the formats are a closed set
+    parser bad-format format=yaml {
+        path "file"
+    }
+    // a status is passed, failed or skipped
+    parser bad-status format=lines {
+        test #"^(?<name>\S+) (?<status>\w+)$"# {
+            map ok green
+        }
+    }
+    // an adapter's program belongs to an adapter
+    parser run-in-lines format=lines {
+        match #"^(?<path>\S+)$"#
+        run "translate"
+    }
+}

@@ -1,0 +1,14 @@
+// The map imports the house library and adds its own word: except
+// accumulates across the layers, and the highest layer's timeout
+// stands.
+repo tern {
+    import "../profiles/house/tools.kdl"
+
+    configure rust.rustfmt {
+        except "tools/tern-gen/templates/**"
+        timeout "90s"
+    }
+    exclude "the house library is read as a library, not as files of the map" {
+        path "profiles"
+    }
+}

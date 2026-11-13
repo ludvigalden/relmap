@@ -1,0 +1,4 @@
+// Areas naming what the tree does not hold.
+repo heron {
+    area "missing" "pkg/absent/*"
+}

@@ -1,0 +1,4 @@
+// The nested repository is named, so the walk enters it.
+repo heron {
+    area "pkg/vendor/sub"
+}

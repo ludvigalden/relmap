@@ -1,0 +1,127 @@
+// Action shapes the schema refuses, one per action.
+repo tern {
+    import "$relmap/profiles/core/tools.kdl" repeated=coalesce
+
+    // fix stands only beside check
+    action fix-alone kind=lint {
+        on files {
+            classes rust-source
+        }
+        fix "fixer" "{files}"
+        run "fixer" "--all"
+    }
+    // the repository takes no selection term
+    action repo-with-classes kind=lint {
+        on repo {
+            classes rust-source
+        }
+        check "linter"
+    }
+    // kinds select units and workspaces, never files
+    action files-by-kind kind=lint {
+        on files {
+            kinds rust-crate
+        }
+        check "linter" "{files}"
+    }
+    // classes select files, never units
+    action units-by-class kind=lint {
+        on units {
+            classes rust-source
+        }
+        check "linter"
+    }
+    // the kinds are a closed set
+    action unknown-kind kind=deploy {
+        on repo
+        run "deployer"
+    }
+    // a placeholder is {name}, lower-case; a literal brace is doubled
+    action bad-braces kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{Files}" "{"
+    }
+    // a duration is a count and one of s, m, h
+    action bad-timeout kind=lint {
+        on files {
+            classes rust-source
+        }
+        timeout "10 minutes"
+        check "linter" "{files}"
+    }
+    // an exit code is 0 to 255
+    action bad-exit kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}" {
+            ok 300
+        }
+    }
+    // a condition is one of a closed set
+    action bad-condition kind=lint {
+        on files {
+            classes rust-source
+        }
+        args extra "--extra" when=sometimes
+        check "linter" "{extra}" "{files}"
+    }
+    // one condition per group
+    action two-conditions kind=lint {
+        on files {
+            classes rust-source
+        }
+        config "linter.toml"
+        args extra "--extra" when=config unless=fix
+        check "linter" "{extra}" "{files}"
+    }
+    // a batch holds at least one member
+    action empty-batch kind=lint {
+        on files {
+            classes rust-source
+        }
+        batch 0
+        check "linter" "{files}"
+    }
+    // an action runs on exactly one thing
+    action no-selection kind=lint {
+        check "linter"
+    }
+    // the outcome classes are a closed set
+    action bad-outcome kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}" {
+            outcome retry exit=3
+        }
+    }
+    // a severity is error, warn, info or hint
+    action bad-severity kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}" {
+            parse core.paths severity=warning
+        }
+    }
+    // parse takes a closed set of properties
+    action bad-parse-property kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}" {
+            parse core.paths colour=red
+        }
+    }
+    // narrow is widen or skip
+    action bad-narrow kind=lint {
+        on files {
+            classes rust-source
+        }
+        narrow refuse
+        check "linter" "{files}"
+    }
+}

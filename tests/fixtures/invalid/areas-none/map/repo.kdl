@@ -1,0 +1,7 @@
+// The same repository with no area: there is nowhere to look.
+repo heron {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+}

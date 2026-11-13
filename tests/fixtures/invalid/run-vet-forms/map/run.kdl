@@ -1,0 +1,45 @@
+// Forms that do not fit the action's kind.
+repo tern {
+    // an action is read or run by something
+    action formless kind=run {
+        on repo
+    }
+    // a lint is read by its check form
+    action lint-by-run kind=lint {
+        on repo
+        run "linter"
+    }
+    // a test is run by its run form
+    action test-by-check kind=test {
+        on repo
+        check "tester"
+    }
+    // a build does not fix
+    action build-with-fix kind=build {
+        on repo
+        check "builder" "--dry-run"
+        fix "builder" "--repair"
+        run "builder"
+    }
+    // only a generator owns files
+    action lint-with-outputs kind=lint {
+        on repo
+        outputs "gen/**"
+        check "linter"
+    }
+    // only a repository-level action is attached to units
+    action units-attached kind=test {
+        on units {
+            kinds rust-crate
+        }
+        attach "tools/tern"
+        run "tester"
+    }
+    // an outcome tests something
+    action bare-outcome kind=lint {
+        on repo
+        check "linter" {
+            outcome skip reason="nothing-to-do"
+        }
+    }
+}

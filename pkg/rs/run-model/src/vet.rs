@@ -1,0 +1,1514 @@
+//! What the schema cannot say about run declarations: expressions that
+//! must compile and capture what their place reads, placeholders that
+//! must name something, forms that must fit a kind, a `configure` that
+//! must reach a declaration, and two formatters that must not own one
+//! file.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use map_model::{Catalog, Finding, Index, Site};
+use map_proc::types::{
+    Action, ActionKind, ArgGroup, Command, Configure, ConfigureLayer, FieldSource, Invocation,
+    ParseRule, Parser, ParserFormat, Pin, ProvideMethod, Provider, RecipeStep, Requirement,
+    ScopeLevel, Tool,
+};
+use regex::Regex;
+
+use crate::declared::{Declarations, EffectiveAction, State, is_library, local_name, namespace_of};
+
+/// The groups an expression that makes or amends a finding may capture.
+const FINDING_GROUPS: &[&str] = &[
+    "path",
+    "line",
+    "column",
+    "end_line",
+    "end_column",
+    "severity",
+    "rule",
+    "message",
+    "detail",
+];
+
+/// The group a version probe and a line pin capture unless they name
+/// another.
+const VERSION_GROUP: &str = "version";
+
+/// Every finding of the run declarations of a map: `declared` against
+/// the kinds of `catalog` and the files of `index`, with configuration
+/// files looked up under `root`.
+pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Path) -> Vec<Finding> {
+    let mut vet = Vet {
+        declared,
+        catalog,
+        index,
+        root,
+        findings: Vec::new(),
+    };
+    vet.namespaces();
+    for (name, tool) in declared.tools() {
+        vet.tool(name, &tool.value, &tool.site);
+    }
+    for (name, parser) in declared.parsers() {
+        vet.parser(name, &parser.value, &parser.site);
+    }
+    let effective: Vec<EffectiveAction> = declared
+        .actions()
+        .filter_map(|(name, _)| declared.action(name))
+        .collect();
+    for action in &effective {
+        let site = declared
+            .declared_action(&action.name)
+            .map(|declared| declared.site.clone());
+        if let Some(site) = site {
+            vet.action(action, &site);
+        }
+    }
+    vet.configures();
+    vet.repeated();
+    vet.formatters(&effective);
+    let mut findings = vet.findings;
+    findings.sort();
+    findings.dedup();
+    findings
+}
+
+struct Vet<'a> {
+    declared: &'a Declarations,
+    catalog: &'a Catalog,
+    index: &'a Index,
+    root: &'a Path,
+    findings: Vec<Finding>,
+}
+
+/// What the placeholders of one place may name.
+#[derive(Clone, Default)]
+struct Names {
+    /// Names written whole: `files`, `group.root`.
+    plain: BTreeSet<String>,
+    /// `var.NAME`.
+    vars: BTreeSet<String>,
+    /// `tool.NAME`.
+    tools: BTreeSet<String>,
+    /// `fact.NAME`.
+    facts: BTreeSet<String>,
+    /// `capture.ACTION.KEY`, by the action's name in its namespace.
+    captures: BTreeSet<String>,
+}
+
+impl Vet<'_> {
+    fn report(&mut self, code: &'static diagnostics::Code, message: String, site: &Site) {
+        self.findings
+            .push(Finding::new(code, message, site.clone()));
+    }
+
+    /// A tool and an action of one namespace must not share a name, and
+    /// the repository must not be named like a library it imports.
+    fn namespaces(&mut self) {
+        let declared = self.declared;
+        for (name, action) in declared.actions() {
+            if declared.declared_tool(name).is_some() {
+                self.report(
+                    &diagnostics::TOOL_ACTION_NAME,
+                    format!(
+                        "{name} names both a tool and an action; a configure could not tell them apart, so rename one"
+                    ),
+                    &action.site,
+                );
+            }
+        }
+        let libraries: BTreeSet<&str> = declared.library_namespaces().collect();
+        for own in declared
+            .own_namespaces()
+            .filter(|own| libraries.contains(own))
+        {
+            let site = declared
+                .actions()
+                .map(|(name, action)| (name, &action.site))
+                .chain(declared.tools().map(|(name, tool)| (name, &tool.site)))
+                .chain(
+                    declared
+                        .parsers()
+                        .map(|(name, parser)| (name, &parser.site)),
+                )
+                .filter(|(name, site)| namespace_of(name) == own && !site.path().starts_with('$'))
+                .map(|(_, site)| site.clone())
+                .min()
+                .unwrap_or_else(|| Site::new("map".to_owned(), None));
+            self.report(
+                &diagnostics::NAMESPACE_COLLISION,
+                format!(
+                    "the repository is named {own}, as a library it imports; their declarations would share one namespace"
+                ),
+                &site,
+            );
+        }
+    }
+
+    /// Compile `text`, written at `place`. Every group of `required`
+    /// must be captured, at least one of `any` when it is not empty,
+    /// and no group outside `allowed` when that is given.
+    fn regex(
+        &mut self,
+        text: &str,
+        place: &str,
+        site: &Site,
+        required: &[&str],
+        any: &[&str],
+        allowed: Option<&[&str]>,
+    ) -> Option<Regex> {
+        let regex = match Regex::new(text) {
+            Ok(regex) => regex,
+            Err(error) => {
+                let reason = error.to_string();
+                let reason = reason
+                    .lines()
+                    .last()
+                    .unwrap_or_default()
+                    .trim_start_matches("error: ");
+                self.report(
+                    &diagnostics::INVALID_REGEX,
+                    format!("{place} is no regular expression: {reason}"),
+                    site,
+                );
+                return None;
+            }
+        };
+        let groups: BTreeSet<&str> = regex.capture_names().flatten().collect();
+        for group in required.iter().filter(|group| !groups.contains(*group)) {
+            self.report(
+                &diagnostics::REGEX_GROUPS,
+                format!("{place}: the expression captures no group named {group}"),
+                site,
+            );
+        }
+        if !any.is_empty() && !any.iter().any(|group| groups.contains(group)) {
+            self.report(
+                &diagnostics::REGEX_GROUPS,
+                format!(
+                    "{place}: the expression captures none of the groups {}",
+                    any.join(", ")
+                ),
+                site,
+            );
+        }
+        if let Some(allowed) = allowed {
+            for group in groups.iter().filter(|group| !allowed.contains(*group)) {
+                self.report(
+                    &diagnostics::REGEX_GROUPS,
+                    format!(
+                        "{place}: the group {group} is read by nothing; the groups read here are {}",
+                        allowed.join(", ")
+                    ),
+                    site,
+                );
+            }
+        }
+        Some(regex)
+    }
+
+    /// Every placeholder of `text`, written at `place`, must be one of
+    /// `names`.
+    fn placeholders(&mut self, text: &str, place: &str, names: &Names, site: &Site) {
+        for placeholder in placeholders(text) {
+            let known = if let Some(var) = placeholder.strip_prefix("var.") {
+                names.vars.contains(var)
+            } else if let Some(tool) = placeholder.strip_prefix("tool.") {
+                names.tools.contains(tool)
+            } else if let Some(fact) = placeholder.strip_prefix("fact.") {
+                names.facts.contains(fact)
+            } else if let Some(capture) = placeholder.strip_prefix("capture.") {
+                capture
+                    .split_once('.')
+                    .is_some_and(|(action, key)| !key.is_empty() && names.captures.contains(action))
+            } else {
+                names.plain.contains(placeholder)
+            };
+            if known {
+                continue;
+            }
+            let reason = match placeholder.split_once('.').map(|(head, _)| head) {
+                Some("var") => "names no var the action declares".to_owned(),
+                Some("tool") => {
+                    "names no executable of the tool in use or of a tool it needs".to_owned()
+                }
+                Some("fact") => "names no group the tool's version probe captures".to_owned(),
+                Some("capture") => {
+                    "names no action this one needs; write {capture.ACTION.KEY}".to_owned()
+                }
+                _ => format!(
+                    "names nothing expanded here; this place expands {}",
+                    listed(names)
+                ),
+            };
+            self.report(
+                &diagnostics::UNKNOWN_PLACEHOLDER,
+                format!("{place} uses {{{placeholder}}}, which {reason}"),
+                site,
+            );
+        }
+    }
+
+    // ---- tools ----------------------------------------------------------
+
+    fn tool(&mut self, name: &str, tool: &Tool, site: &Site) {
+        let Some(effective) = self.declared.tool(name) else {
+            return;
+        };
+        let tool_names = self.tool_names(name);
+        let facts = facts_of(&effective.tool);
+        if let Some(probe) = &tool.version {
+            self.regex(
+                probe.r#match.as_str(),
+                &format!("the version match of tool {name}"),
+                site,
+                &[VERSION_GROUP],
+                &[],
+                None,
+            );
+            let names = Names {
+                plain: plain(&["repo"]),
+                ..Names::default()
+            };
+            let place = format!("the version probe of tool {name}");
+            self.placeholders(probe.program.as_str(), &place, &names, site);
+            for arg in &probe.args {
+                self.placeholders(arg.as_str(), &place, &names, site);
+            }
+        }
+        let env_names = Names {
+            plain: plain(&["repo"]),
+            ..Names::default()
+        };
+        for (key, value) in &tool.env {
+            self.placeholders(
+                &value.value,
+                &format!("env {key} of tool {name}"),
+                &env_names,
+                site,
+            );
+        }
+        self.pins(name, &tool.pins, site);
+        let require_names = Names {
+            facts,
+            ..Names::default()
+        };
+        self.requirements(
+            &format!("tool {name}"),
+            &tool.requires,
+            &require_names,
+            site,
+        );
+        for provider in &tool.providers {
+            self.provider(name, provider, &tool_names, site);
+        }
+    }
+
+    fn pins(&mut self, tool: &str, pins: &[Pin], site: &Site) {
+        for pin in pins {
+            let source: Vec<&str> = pin.source.iter().map(String::as_str).collect();
+            let problem = match source.as_slice() {
+                [version] if !version.is_empty() => pin.capture.is_some().then(|| {
+                    "writes capture beside a version; only a line pin captures".to_owned()
+                }),
+                ["toml" | "json" | "yaml", _file, _key] => pin
+                    .capture
+                    .is_some()
+                    .then(|| "writes capture beside a key; only a line pin captures".to_owned()),
+                ["line", _file, expression] => {
+                    let group = pin.capture.as_deref().unwrap_or(VERSION_GROUP);
+                    self.regex(
+                        expression,
+                        &format!("the line pin of tool {tool}"),
+                        site,
+                        &[group],
+                        &[],
+                        None,
+                    );
+                    None
+                }
+                _ => Some(format!(
+                    "is written \"{}\"; write one version, or toml, json, yaml or line with a file and a key or expression",
+                    source.join("\" \"")
+                )),
+            };
+            if let Some(problem) = problem {
+                self.report(
+                    &diagnostics::INVALID_PIN,
+                    format!("pin of {tool} {problem}"),
+                    site,
+                );
+            }
+        }
+    }
+
+    fn requirements(
+        &mut self,
+        owner: &str,
+        requirements: &[Requirement],
+        names: &Names,
+        site: &Site,
+    ) {
+        for requirement in requirements {
+            let value = requirement.value.as_str();
+            let compared = [
+                &requirement.at_least,
+                &requirement.at_most,
+                &requirement.equals,
+            ];
+            if compared.iter().all(|bound| bound.is_none()) {
+                self.report(
+                    &diagnostics::EMPTY_REQUIREMENT,
+                    format!("require \"{value}\" of {owner} states no at-least, at-most or equals"),
+                    site,
+                );
+            }
+            let place = format!("a require of {owner}");
+            self.placeholders(value, &place, names, site);
+            for bound in compared.into_iter().flatten() {
+                self.placeholders(bound.as_str(), &place, names, site);
+            }
+        }
+    }
+
+    fn provider(&mut self, tool: &str, provider: &Provider, tools: &BTreeSet<String>, site: &Site) {
+        let method = provider.method.member();
+        let problem = |vet: &mut Self, reason: &str| {
+            vet.report(
+                &diagnostics::PROVIDER_SHAPE,
+                format!("provide {method} of {tool} {reason}"),
+                site,
+            );
+        };
+        match provider.method {
+            ProvideMethod::Env => {
+                if provider.var.is_none() {
+                    problem(self, "names no variable; write provide env \"VAR\"");
+                }
+            }
+            ProvideMethod::Host => {
+                if provider.var.is_some() {
+                    problem(self, "takes no value");
+                }
+            }
+            ProvideMethod::Recipe => {
+                if provider.var.is_some() {
+                    problem(self, "takes no value; its steps go in a block");
+                }
+                if provider.steps.is_empty() {
+                    problem(self, "has no fetch, unpack or run step");
+                }
+                if provider.bins.is_empty() {
+                    problem(self, "names no executable; write bin NAME \"PATH\"");
+                }
+            }
+        }
+        if provider.method != ProvideMethod::Recipe {
+            return;
+        }
+        let mut required: BTreeSet<String> = tools.clone();
+        for need in &provider.requires {
+            required.insert(local_name(need.written()).to_owned());
+        }
+        let names = Names {
+            plain: plain(&["prefix", "version", "os", "arch", "triple", "repo"]),
+            tools: required,
+            ..Names::default()
+        };
+        let place = format!("the recipe of tool {tool}");
+        let mut fetched = false;
+        for step in &provider.steps {
+            match step {
+                RecipeStep::Fetch(fetch) => {
+                    fetched = true;
+                    self.placeholders(fetch.url.as_str(), &place, &names, site);
+                    if let Some(from) = &fetch.sha256_from {
+                        self.placeholders(from.as_str(), &place, &names, site);
+                        if fetch.sha256.is_some() {
+                            problem(
+                                self,
+                                "gives a fetch both sha256 and sha256-from; write the digest, or where upstream publishes it",
+                            );
+                        }
+                    }
+                    if fetch.sha256.as_ref().is_some_and(|sums| {
+                        [
+                            &sums.any,
+                            &sums.linux_x64,
+                            &sums.linux_arm64,
+                            &sums.macos_x64,
+                            &sums.macos_arm64,
+                        ]
+                        .iter()
+                        .all(|digest| digest.is_none())
+                    }) {
+                        problem(self, "gives a fetch a sha256 with no digest");
+                    }
+                }
+                RecipeStep::Unpack(_) => {
+                    if !fetched {
+                        problem(self, "unpacks before any fetch");
+                    }
+                }
+                RecipeStep::Run(command) => self.command(command, &place, &names, site),
+            }
+        }
+        for path in provider.bins.values() {
+            self.placeholders(path.path.as_str(), &place, &names, site);
+        }
+    }
+
+    fn command(&mut self, command: &Command, place: &str, names: &Names, site: &Site) {
+        self.placeholders(command.program.as_str(), place, names, site);
+        for arg in &command.args {
+            self.placeholders(arg.as_str(), place, names, site);
+        }
+        for value in command.env.values() {
+            self.placeholders(&value.value, place, names, site);
+        }
+    }
+
+    /// The names `{tool.NAME}` may take where the tool `name` is in
+    /// use: the tool and each tool it needs, by their names in their
+    /// namespaces, and every executable their recipes name.
+    fn tool_names(&self, name: &str) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        let Some(tool) = self.declared.tool(name) else {
+            return names;
+        };
+        let needed = tool
+            .needs
+            .iter()
+            .filter_map(|need| self.declared.tool(need));
+        for tool in std::iter::once(tool.clone()).chain(needed) {
+            names.insert(local_name(&tool.name).to_owned());
+            for provider in &tool.tool.providers {
+                names.extend(provider.bins.keys().map(|bin| bin.as_str().to_owned()));
+            }
+        }
+        names
+    }
+
+    // ---- parsers --------------------------------------------------------
+
+    fn parser(&mut self, name: &str, parser: &Parser, site: &Site) {
+        let shape = |vet: &mut Self, reason: String| {
+            vet.report(
+                &diagnostics::PARSER_SHAPE,
+                format!("parser {name} {reason}"),
+                site,
+            );
+        };
+        let format = parser.format;
+        if parser.framing.is_some() && format != ParserFormat::Json {
+            shape(
+                self,
+                "writes framing, which only format=json reads".to_owned(),
+            );
+        }
+        if format == ParserFormat::Adapter {
+            if parser.adapter.is_none() {
+                shape(
+                    self,
+                    "is an adapter with no program; write run \"PROGRAM\" \"ARG\"…".to_owned(),
+                );
+            }
+        } else if parser.tool.is_some() {
+            shape(
+                self,
+                "names a tool, which only format=adapter uses".to_owned(),
+            );
+        }
+        if let Some(command) = &parser.adapter {
+            let names = Names {
+                plain: plain(&["repo", "scratch"]),
+                tools: parser
+                    .tool
+                    .as_ref()
+                    .map(|tool| self.tool_names(tool.written()))
+                    .unwrap_or_default(),
+                ..Names::default()
+            };
+            self.command(
+                command,
+                &format!("the program of parser {name}"),
+                &names,
+                site,
+            );
+        }
+        for rule in &parser.rules {
+            match rule {
+                ParseRule::Match(found) => {
+                    let operands: Vec<&str> = found.operands.iter().map(String::as_str).collect();
+                    match (format, operands.as_slice()) {
+                        (ParserFormat::Lines, [expression]) => {
+                            self.regex(
+                                expression,
+                                &format!("a match of parser {name}"),
+                                site,
+                                &[],
+                                &["path", "message"],
+                                Some(FINDING_GROUPS),
+                            );
+                        }
+                        (ParserFormat::Json, [path, expression]) => {
+                            if !is_json_path(path) {
+                                shape(
+                                    self,
+                                    format!("matches inside \"{path}\", which is no field path"),
+                                );
+                            }
+                            self.regex(
+                                expression,
+                                &format!("a match of parser {name}"),
+                                site,
+                                &[],
+                                FINDING_GROUPS,
+                                Some(FINDING_GROUPS),
+                            );
+                        }
+                        (ParserFormat::Lines, _) => shape(
+                            self,
+                            "writes a match with other than one expression".to_owned(),
+                        ),
+                        _ => shape(
+                            self,
+                            "writes a match with other than a field path and an expression"
+                                .to_owned(),
+                        ),
+                    }
+                }
+                ParseRule::Header(pattern) | ParseRule::Amend(pattern) => {
+                    let what = if matches!(rule, ParseRule::Header(_)) {
+                        "header"
+                    } else {
+                        "amend"
+                    };
+                    self.regex(
+                        pattern.regex.as_str(),
+                        &format!("a {what} of parser {name}"),
+                        site,
+                        &[],
+                        FINDING_GROUPS,
+                        Some(FINDING_GROUPS),
+                    );
+                }
+                ParseRule::Skip(pattern) => {
+                    self.regex(
+                        pattern.regex.as_str(),
+                        &format!("a skip of parser {name}"),
+                        site,
+                        &[],
+                        &[],
+                        None,
+                    );
+                }
+            }
+        }
+        let fields: [(&str, &Option<FieldSource>); 8] = [
+            ("path", &parser.path),
+            ("line", &parser.line),
+            ("column", &parser.column),
+            ("end-line", &parser.end_line),
+            ("end-column", &parser.end_column),
+            ("rule", &parser.rule),
+            ("message", &parser.message),
+            ("detail", &parser.detail),
+        ];
+        let prefixes = Names {
+            plain: plain(&["group.root", "group.id", "repo"]),
+            ..Names::default()
+        };
+        for (field, source) in fields {
+            let Some(source) = source else {
+                continue;
+            };
+            self.field(name, field, source, format, &prefixes, site);
+        }
+        if let Some(severity) = &parser.severity {
+            if format == ParserFormat::Lines && severity.path.is_some() {
+                shape(
+                    self,
+                    "gives severity a field path; in format=lines the value is the group severity"
+                        .to_owned(),
+                );
+            }
+            for like in &severity.likes {
+                self.regex(
+                    like.regex.as_str(),
+                    &format!("a like of severity in parser {name}"),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+        }
+        for test in &parser.tests {
+            match (format, &test.r#match) {
+                (ParserFormat::Lines, Some(expression)) => {
+                    self.regex(
+                        expression.as_str(),
+                        &format!("a test of parser {name}"),
+                        site,
+                        &["name", "status"],
+                        &[],
+                        None,
+                    );
+                }
+                (ParserFormat::Lines, None) => shape(
+                    self,
+                    "writes a test with no expression; in format=lines a test is test REGEX { map … }".to_owned(),
+                ),
+                (_, Some(_)) => shape(
+                    self,
+                    "writes a test with an expression; in format=json a test is test { key …; status … }".to_owned(),
+                ),
+                (_, None) => {}
+            }
+            if let Some(locate) = &test.locate {
+                self.regex(
+                    locate.as_str(),
+                    &format!("the locate of a test in parser {name}"),
+                    site,
+                    &["path"],
+                    &[],
+                    Some(&["path", "line", "column"]),
+                );
+            }
+            if let Some(dir) = &test.dir {
+                self.field(name, "dir", dir, format, &prefixes, site);
+            }
+        }
+        if let Some(total) = &parser.total {
+            let paths = [&total.passed, &total.failed, &total.skipped, &total.total];
+            match (format, &total.r#match) {
+                (ParserFormat::Lines, Some(expression)) => {
+                    self.regex(
+                        expression.as_str(),
+                        &format!("the total of parser {name}"),
+                        site,
+                        &[],
+                        &["passed", "failed", "skipped", "total"],
+                        Some(&["passed", "failed", "skipped", "total"]),
+                    );
+                    if paths.iter().any(|path| path.is_some()) || !total.r#where.is_empty() {
+                        shape(
+                            self,
+                            "gives its total field paths; in format=lines a total is total REGEX".to_owned(),
+                        );
+                    }
+                }
+                (ParserFormat::Lines, None) => shape(
+                    self,
+                    "writes a total with no expression; in format=lines a total is total REGEX".to_owned(),
+                ),
+                (_, Some(_)) => shape(
+                    self,
+                    "writes a total with an expression; in format=json a total is total { passed \"PATH\"; … }".to_owned(),
+                ),
+                (_, None) => {
+                    if paths.iter().all(|path| path.is_none()) {
+                        shape(
+                            self,
+                            "writes a total that reads no count; write passed, failed, skipped or total".to_owned(),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    fn field(
+        &mut self,
+        parser: &str,
+        field: &str,
+        source: &FieldSource,
+        format: ParserFormat,
+        prefixes: &Names,
+        site: &Site,
+    ) {
+        let problem = match (format, &source.path) {
+            (ParserFormat::Lines, Some(_)) => Some(format!(
+                "gives {field} a field path; in format=lines the value is the group of that name"
+            )),
+            (ParserFormat::Json, None) if source.default.is_none() => {
+                Some(format!("gives {field} neither a field path nor a default"))
+            }
+            _ => None,
+        };
+        if let Some(problem) = problem {
+            self.report(
+                &diagnostics::PARSER_SHAPE,
+                format!("parser {parser} {problem}"),
+                site,
+            );
+        }
+        for like in &source.likes {
+            self.regex(
+                like.regex.as_str(),
+                &format!("a like of {field} in parser {parser}"),
+                site,
+                &[],
+                &[],
+                None,
+            );
+        }
+        let place = format!("{field} of parser {parser}");
+        for prefix in [&source.prefix, &source.strip_prefix].into_iter().flatten() {
+            self.placeholders(prefix.as_str(), &place, prefixes, site);
+        }
+    }
+
+    // ---- actions --------------------------------------------------------
+
+    fn action(&mut self, effective: &EffectiveAction, site: &Site) {
+        let name = effective.name.as_str();
+        let action = &effective.action;
+        self.forms(name, action, site);
+        self.group(name, action, site);
+        let tool = action.tool.as_ref().map(|tool| tool.written().to_owned());
+        let probed = tool
+            .as_deref()
+            .and_then(|tool| self.declared.tool(tool))
+            .is_some_and(|tool| tool.tool.version.is_some());
+        for group in &action.args {
+            self.condition(name, group, action, probed, site);
+        }
+        // What an argument, an environment value and a key may name.
+        let level = action.on.level;
+        let mut common = plain(&["scratch", "repo", "group.root", "group.id"]);
+        if action.config.is_some() {
+            common.insert("config".to_owned());
+        }
+        let member: &[&str] = match level {
+            ScopeLevel::Files => &["path", "dir"],
+            ScopeLevel::Dirs => &["dir"],
+            ScopeLevel::Units => &["unit.id", "unit.root"],
+            ScopeLevel::Workspaces => &["workspace.root"],
+            ScopeLevel::Repo => &[],
+        };
+        // Units and workspaces run one invocation each unless grouped,
+        // so a member's own values may stand in the command line.
+        if matches!(level, ScopeLevel::Units | ScopeLevel::Workspaces) {
+            common.extend(plain(member));
+        }
+        let lists: &[&str] = match level {
+            ScopeLevel::Files => &["members", "files"],
+            ScopeLevel::Dirs => &["members", "dirs"],
+            ScopeLevel::Units | ScopeLevel::Workspaces => &["members"],
+            ScopeLevel::Repo => &[],
+        };
+        for group in &action.args {
+            let reserved = group.name.as_str();
+            if common.contains(reserved) || member.contains(&reserved) || lists.contains(&reserved)
+            {
+                self.report(
+                    &diagnostics::UNKNOWN_PLACEHOLDER,
+                    format!(
+                        "args {reserved} of {name} uses {{{reserved}}}, which is a name relmap expands itself; name the group otherwise"
+                    ),
+                    site,
+                );
+            }
+        }
+        let facts = tool
+            .as_deref()
+            .and_then(|tool| self.declared.tool(tool))
+            .map(|tool| facts_of(&tool.tool))
+            .unwrap_or_default();
+        let value_names = Names {
+            plain: common.clone(),
+            vars: action
+                .vars
+                .keys()
+                .map(|var| var.as_str().to_owned())
+                .collect(),
+            tools: tool
+                .as_deref()
+                .map(|tool| self.tool_names(tool))
+                .unwrap_or_default(),
+            facts,
+            captures: effective
+                .needs
+                .iter()
+                .map(|need| local_name(need).to_owned())
+                .collect(),
+        };
+        let mut args_names = value_names.clone();
+        args_names.plain.extend(plain(lists));
+        let mut form_names = args_names.clone();
+        form_names.plain.extend(
+            action
+                .args
+                .iter()
+                .map(|group| group.name.as_str().to_owned()),
+        );
+        let mut member_names = value_names.clone();
+        member_names.plain.extend(plain(member));
+        for arg in &action.member {
+            self.placeholders(
+                arg.as_str(),
+                &format!("member of {name}"),
+                &member_names,
+                site,
+            );
+        }
+        for group in &action.args {
+            for arg in &group.args {
+                self.placeholders(
+                    arg.as_str(),
+                    &format!("args {} of {name}", group.name),
+                    &args_names,
+                    site,
+                );
+            }
+        }
+        for (key, value) in &action.env {
+            self.placeholders(
+                &value.value,
+                &format!("env {key} of {name}"),
+                &value_names,
+                site,
+            );
+        }
+        for key in &action.exclusive {
+            self.placeholders(
+                key.as_str(),
+                &format!("exclusive of {name}"),
+                &value_names,
+                site,
+            );
+        }
+        self.requirements(
+            &format!("action {name}"),
+            &action.requires,
+            &value_names,
+            site,
+        );
+        for (var, declared) in &action.vars {
+            for reader in &declared.readers {
+                if reader
+                    .method
+                    .is_some_and(|method| method.member() == "line")
+                    && let Some(expression) = reader.operands.get(1)
+                {
+                    self.regex(
+                        expression,
+                        &format!("the line reader of var {var} in {name}"),
+                        site,
+                        &[],
+                        &[],
+                        None,
+                    );
+                }
+            }
+        }
+        let forms = [
+            ("check", &action.check),
+            ("fix", &action.fix),
+            ("run", &action.run),
+        ];
+        for (form, invocation) in forms {
+            if let Some(invocation) = invocation {
+                self.invocation(name, form, invocation, &form_names, site);
+            }
+        }
+    }
+
+    fn forms(&mut self, name: &str, action: &Action, site: &Site) {
+        let problem = |vet: &mut Self, reason: &str| {
+            vet.report(
+                &diagnostics::ACTION_FORMS,
+                format!("action {name} {reason}"),
+                site,
+            );
+        };
+        let kind = action.kind;
+        let checks = matches!(
+            kind,
+            ActionKind::Format | ActionKind::Lint | ActionKind::Typecheck
+        );
+        if action.check.is_none() && action.run.is_none() {
+            problem(self, "has neither a check nor a run form");
+        } else if checks && action.check.is_none() {
+            problem(
+                self,
+                "has no check form, which a format, lint or typecheck action is read by",
+            );
+        } else if !checks && action.run.is_none() {
+            problem(
+                self,
+                "has no run form, which a test, build, generate, install or run action is run by",
+            );
+        }
+        if checks && action.run.is_some() {
+            problem(
+                self,
+                "has a run form; a format, lint or typecheck action has check and fix",
+            );
+        }
+        if action.fix.is_some() && !matches!(kind, ActionKind::Format | ActionKind::Lint) {
+            problem(self, "has a fix form; only a format or lint action fixes");
+        }
+        if !action.outputs.is_empty() && kind != ActionKind::Generate {
+            problem(self, "declares outputs; only a generate action owns files");
+        }
+        if !action.attach.is_empty() && action.on.level != ScopeLevel::Repo {
+            problem(
+                self,
+                "declares attach; only an action on the repository is attached to units",
+            );
+        }
+        if !action.member.is_empty() && action.on.level == ScopeLevel::Repo {
+            problem(
+                self,
+                "declares member, and an action on the repository has none",
+            );
+        }
+    }
+
+    fn group(&mut self, name: &str, action: &Action, site: &Site) {
+        let Some(group) = &action.group else {
+            return;
+        };
+        let group = group.as_str();
+        let level = action.on.level;
+        let problem = if level == ScopeLevel::Repo {
+            Some("groups nothing: an action on the repository is one invocation")
+        } else if group == "config" {
+            action
+                .config
+                .is_none()
+                .then_some("needs the config node the action lacks")
+        } else if self.catalog.is_workspace_kind(group) {
+            None
+        } else if self.catalog.is_component_kind(group) {
+            (level == ScopeLevel::Workspaces)
+                .then_some("is a unit kind, and workspaces group only by a workspace kind")
+        } else {
+            Some("is neither config nor a unit or workspace kind")
+        };
+        if let Some(problem) = problem {
+            self.report(
+                &diagnostics::UNKNOWN_GROUP,
+                format!("action {name} groups by {group}, which {problem}"),
+                site,
+            );
+        }
+    }
+
+    fn condition(
+        &mut self,
+        action: &str,
+        group: &ArgGroup,
+        declared: &Action,
+        probed: bool,
+        site: &Site,
+    ) {
+        for condition in [&group.when, &group.unless].into_iter().flatten() {
+            let condition = condition.as_str();
+            let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
+            let problem = match (head, rest) {
+                ("config", "") => declared
+                    .config
+                    .is_none()
+                    .then_some("needs the config node the action lacks"),
+                ("fix", "") => declared
+                    .fix
+                    .is_none()
+                    .then_some("needs the fix form the action lacks"),
+                ("narrowed", "") => None,
+                ("file", path) if !path.is_empty() => None,
+                ("version", bound) if is_version_bound(bound) => {
+                    (!probed).then_some("needs a tool with a version probe")
+                }
+                _ => Some("is no condition; write config, fix, narrowed, file PATH or version >=N"),
+            };
+            if let Some(problem) = problem {
+                self.report(
+                    &diagnostics::UNKNOWN_CONDITION,
+                    format!(
+                        "args {} of {action} tests \"{condition}\", which {problem}",
+                        group.name
+                    ),
+                    site,
+                );
+            }
+        }
+    }
+
+    fn invocation(
+        &mut self,
+        action: &str,
+        form: &str,
+        invocation: &Invocation,
+        names: &Names,
+        site: &Site,
+    ) {
+        let place = format!("{form} of {action}");
+        self.placeholders(invocation.program.as_str(), &place, names, site);
+        for arg in &invocation.args {
+            self.placeholders(arg.as_str(), &place, names, site);
+        }
+        for outcome in &invocation.outcomes {
+            if let Some(expression) = &outcome.r#match {
+                self.regex(
+                    expression.as_str(),
+                    &format!("an outcome of {place}"),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+            if outcome.exit.is_none() && outcome.r#match.is_none() {
+                self.report(
+                    &diagnostics::ACTION_FORMS,
+                    format!(
+                        "action {action} writes an outcome of its {form} form with neither exit nor match"
+                    ),
+                    site,
+                );
+            }
+        }
+        let rewrite = Names {
+            plain: plain(&["path", "name", "dir", "group.root", "group.id"]),
+            ..Names::default()
+        };
+        for parse in &invocation.parses {
+            if let Some(path) = &parse.path {
+                self.placeholders(
+                    path.as_str(),
+                    &format!("path of a parse in {place}"),
+                    &rewrite,
+                    site,
+                );
+            }
+        }
+    }
+
+    // ---- configure ------------------------------------------------------
+
+    fn configures(&mut self) {
+        let declared = self.declared;
+        let libraries: BTreeSet<&str> = declared
+            .library_namespaces()
+            .chain(declared.own_namespaces())
+            .collect();
+        for (layer, configure) in declared.configures() {
+            let site = &configure.site;
+            let value = &configure.value;
+            let target = value.target.as_str();
+            let library = is_library(site.path());
+            let problem = match (library, value.layer) {
+                (false, Some(_)) => Some(format!(
+                    "writes layer; a map document's layer is {}, as its place decides",
+                    layer.as_str()
+                )),
+                (true, None) => Some(
+                    "writes no layer; a library says layer=core, ecosystem or structure".to_owned(),
+                ),
+                (true, Some(ConfigureLayer::Repo | ConfigureLayer::Local)) => Some(
+                    "writes a layer of the map; a library says layer=core, ecosystem or structure"
+                        .to_owned(),
+                ),
+                _ => None,
+            };
+            if let Some(problem) = problem {
+                self.report(
+                    &diagnostics::CONFIGURE_LAYER,
+                    format!("configure {target} {problem}"),
+                    site,
+                );
+            }
+            let written = written(value);
+            let fields = |allowed: &[&str]| -> Vec<&'static str> {
+                written
+                    .iter()
+                    .copied()
+                    .filter(|field| !allowed.contains(field))
+                    .collect()
+            };
+            let (kind, refused, reason) = if declared.declared_action(target).is_some() {
+                ("action", fields(ACTION_FIELDS), "an action does not have")
+            } else if declared.declared_tool(target).is_some() {
+                ("tool", fields(TOOL_FIELDS), "a tool does not have")
+            } else if !target.contains('.') && libraries.contains(target) {
+                (
+                    "action",
+                    fields(LIBRARY_FIELDS),
+                    "cannot be set for every action of a library at once; a library takes except, env, needs and timeout",
+                )
+            } else {
+                self.report(
+                    &diagnostics::UNKNOWN_CONFIGURE_TARGET,
+                    format!("configure {target} names no action, tool or library the map imports"),
+                    site,
+                );
+                continue;
+            };
+            for field in refused {
+                self.report(
+                    &diagnostics::CONFIGURE_FIELD,
+                    format!("configure {target} writes {field}, which {reason}"),
+                    site,
+                );
+            }
+            for need in value.needs.iter().flatten() {
+                let need = need.as_str();
+                let known = if kind == "tool" {
+                    declared.declared_tool(need).is_some()
+                } else {
+                    declared.declared_action(need).is_some()
+                };
+                if !known {
+                    self.report(
+                        &diagnostics::UNKNOWN_NEED,
+                        format!(
+                            "configure {target} needs {need}, which is no {kind} the map imports"
+                        ),
+                        site,
+                    );
+                }
+            }
+            if kind == "tool"
+                && let Some(pins) = &value.pins
+            {
+                self.pins(target, pins, site);
+            }
+        }
+    }
+
+    /// The nodes that stand once: `fail-on` in a map, and a gate of one
+    /// kind and a `fix-order` in a namespace.
+    fn repeated(&mut self) {
+        let declared = self.declared;
+        let mut fail_on = declared.fail_on();
+        if let Some(first) = fail_on.next() {
+            for again in fail_on {
+                self.findings.push(
+                    Finding::new(
+                        &diagnostics::REPEATED_RUN_NODE,
+                        "fail-on is declared more than once".to_owned(),
+                        again.site.clone(),
+                    )
+                    .with_earlier(first.site.clone()),
+                );
+            }
+        }
+        let mut gates: BTreeMap<(String, &str), &Site> = BTreeMap::new();
+        for gate in declared.gates() {
+            let key = (
+                gate.value.namespace.as_str().to_owned(),
+                gate.value.kind.member(),
+            );
+            if let Some(first) = gates.get(&key) {
+                self.findings.push(
+                    Finding::new(
+                        &diagnostics::REPEATED_RUN_NODE,
+                        format!(
+                            "gate {} is declared more than once in {}; list everything it blocks in one node",
+                            key.1, key.0
+                        ),
+                        gate.site.clone(),
+                    )
+                    .with_earlier((*first).clone()),
+                );
+            } else {
+                gates.insert(key, &gate.site);
+            }
+        }
+        let mut orders: BTreeMap<&str, &Site> = BTreeMap::new();
+        for order in declared.fix_orders() {
+            let namespace = order.value.namespace.as_str();
+            if let Some(first) = orders.get(namespace) {
+                self.findings.push(
+                    Finding::new(
+                        &diagnostics::REPEATED_RUN_NODE,
+                        format!("fix-order is declared more than once in {namespace}"),
+                        order.site.clone(),
+                    )
+                    .with_earlier((*first).clone()),
+                );
+            } else {
+                orders.insert(namespace, &order.site);
+            }
+        }
+    }
+
+    // ---- formatters -----------------------------------------------------
+
+    /// Two format actions in effect that select one file conflict
+    /// unless one subsumes the other or exactly one of them resolves a
+    /// configuration file for it.
+    fn formatters(&mut self, effective: &[EffectiveAction]) {
+        let formatters: Vec<&EffectiveAction> = effective
+            .iter()
+            .filter(|action| {
+                action.action.kind == ActionKind::Format
+                    && action.action.on.level == ScopeLevel::Files
+                    && self.declared.state(&action.name) == Some(State::On)
+            })
+            .collect();
+        if formatters.len() < 2 {
+            return;
+        }
+        let mut resolved: BTreeMap<(String, String), bool> = BTreeMap::new();
+        let mut conflicts: BTreeMap<(&str, &str), (String, usize)> = BTreeMap::new();
+        for file in self.index.files() {
+            let owners: Vec<&EffectiveAction> = formatters
+                .iter()
+                .copied()
+                .filter(|action| selects(&action.action, file))
+                .collect();
+            for (at, first) in owners.iter().enumerate() {
+                for second in &owners[at + 1..] {
+                    if subsumes(first, second) || subsumes(second, first) {
+                        continue;
+                    }
+                    let configured = [first, second]
+                        .into_iter()
+                        .filter(|action| self.configured(&action.action, &file.path, &mut resolved))
+                        .count();
+                    if configured == 1 {
+                        continue;
+                    }
+                    let entry = conflicts
+                        .entry((first.name.as_str(), second.name.as_str()))
+                        .or_insert_with(|| (file.path.clone(), 0));
+                    entry.1 += 1;
+                }
+            }
+        }
+        for ((first, second), (path, count)) in conflicts {
+            let more = if count > 1 {
+                format!(" (and {} more files)", count - 1)
+            } else {
+                String::new()
+            };
+            let site = self
+                .declared
+                .declared_action(second)
+                .map(|action| action.site.clone())
+                .unwrap_or_else(|| Site::new(path.clone(), None));
+            self.report(
+                &diagnostics::FORMATTER_CONFLICT,
+                format!(
+                    "{path}{more} is formatted by both {first} and {second}; disable one, narrow one with except, or give exactly one a config it resolves"
+                ),
+                &site,
+            );
+        }
+    }
+
+    /// Whether one of the action's configuration file names exists in a
+    /// directory at or above the file.
+    fn configured(
+        &self,
+        action: &Action,
+        path: &str,
+        resolved: &mut BTreeMap<(String, String), bool>,
+    ) -> bool {
+        let Some(config) = &action.config else {
+            return false;
+        };
+        let mut dir = parent(path);
+        loop {
+            for name in &config.names {
+                let found = *resolved
+                    .entry((dir.to_owned(), name.clone()))
+                    .or_insert_with(|| {
+                        let at = if dir == "." {
+                            self.root.join(name)
+                        } else {
+                            self.root.join(dir).join(name)
+                        };
+                        std::fs::symlink_metadata(at).is_ok_and(|meta| meta.is_file())
+                    });
+                if found {
+                    return true;
+                }
+            }
+            if dir == "." {
+                return false;
+            }
+            dir = parent(dir);
+        }
+    }
+}
+
+/// The fields a `configure` of an action may write.
+const ACTION_FIELDS: &[&str] = &[
+    "except",
+    "group",
+    "member",
+    "batch",
+    "slots",
+    "narrow",
+    "config",
+    "var",
+    "env",
+    "timeout",
+    "exclusive",
+    "needs",
+    "attach",
+    "inputs",
+    "outputs",
+    "label",
+    "args",
+    "require",
+    "check",
+    "fix",
+    "run",
+];
+
+/// The fields a `configure` of a tool may write.
+const TOOL_FIELDS: &[&str] = &[
+    "env", "needs", "require", "version", "env-drop", "pin", "prune", "cache", "provide",
+];
+
+/// The fields a `configure` of a whole library may write.
+const LIBRARY_FIELDS: &[&str] = &["except", "env", "needs", "timeout"];
+
+/// The nodes a `configure` writes, as a map spells them.
+fn written(configure: &Configure) -> Vec<&'static str> {
+    let mut fields = Vec::new();
+    macro_rules! written {
+        ($($field:ident => $node:literal),* $(,)?) => {
+            $(if configure.$field.is_some() {
+                fields.push($node);
+            })*
+        };
+    }
+    written!(
+        except => "except", group => "group", member => "member", batch => "batch",
+        slots => "slots", narrow => "narrow", config => "config", vars => "var", env => "env",
+        timeout => "timeout", exclusive => "exclusive", needs => "needs", attach => "attach",
+        inputs => "inputs", outputs => "outputs", labels => "label", args => "args",
+        requires => "require", check => "check", fix => "fix", run => "run",
+        version => "version", env_drop => "env-drop", pins => "pin", prune => "prune",
+        caches => "cache", providers => "provide",
+    );
+    fields
+}
+
+/// Whether the action's selection holds the file: every term written
+/// must hold, one value of a term is enough, and no `except` pattern
+/// may match.
+fn selects(action: &Action, file: &map_model::File) -> bool {
+    let on = &action.on;
+    let class = file.class.as_deref();
+    (on.classes.is_empty()
+        || on
+            .classes
+            .iter()
+            .any(|wanted| class == Some(wanted.written())))
+        && (on.tags.is_empty() || on.tags.iter().any(|tag| file.tags.contains(tag.written())))
+        && !on
+            .not_tags
+            .iter()
+            .any(|tag| file.tags.contains(tag.written()))
+        && (on.globs.is_empty()
+            || on
+                .globs
+                .iter()
+                .any(|glob| map_model::selects(glob, &file.path)))
+        && !(on.classes.is_empty() && on.tags.is_empty() && on.globs.is_empty())
+        && !action
+            .except
+            .iter()
+            .any(|pattern| map_model::selects(pattern, &file.path))
+}
+
+fn subsumes(first: &EffectiveAction, second: &EffectiveAction) -> bool {
+    first
+        .action
+        .subsumes
+        .iter()
+        .any(|subsumed| subsumed.written() == second.name)
+}
+
+/// The facts a tool's version probe yields: the groups its expression
+/// names.
+fn facts_of(tool: &Tool) -> BTreeSet<String> {
+    tool.version
+        .as_ref()
+        .and_then(|probe| Regex::new(probe.r#match.as_str()).ok())
+        .map(|regex| regex.capture_names().flatten().map(str::to_owned).collect())
+        .unwrap_or_default()
+}
+
+/// Every `{name}` of an argument; a doubled brace is a literal one.
+fn placeholders(text: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        if let Some(literal) = after.strip_prefix('{') {
+            rest = literal;
+            continue;
+        }
+        let Some(close) = after.find('}') else {
+            break;
+        };
+        found.push(&after[..close]);
+        rest = &after[close + 1..];
+    }
+    found
+}
+
+/// What a place expands, for a message.
+fn listed(names: &Names) -> String {
+    let mut all: Vec<String> = names
+        .plain
+        .iter()
+        .map(|name| format!("{{{name}}}"))
+        .collect();
+    if !names.vars.is_empty() {
+        all.push("{var.NAME}".to_owned());
+    }
+    if !names.tools.is_empty() {
+        all.push("{tool.NAME}".to_owned());
+    }
+    if !names.facts.is_empty() {
+        all.push("{fact.NAME}".to_owned());
+    }
+    if !names.captures.is_empty() {
+        all.push("{capture.ACTION.KEY}".to_owned());
+    }
+    if all.is_empty() {
+        "nothing".to_owned()
+    } else {
+        all.join(" ")
+    }
+}
+
+/// The names of `names`, owned.
+fn plain(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+/// Whether `text` is a path into a JSON record, as a parser field
+/// spells one.
+fn is_json_path(text: &str) -> bool {
+    !text.is_empty()
+        && text.split('.').all(|segment| {
+            let key = segment.split('[').next().unwrap_or_default();
+            !key.is_empty()
+                && key
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                && segment.matches('[').count() == segment.matches(']').count()
+        })
+}
+
+fn is_version_bound(bound: &str) -> bool {
+    let version = bound.trim_start_matches(['>', '<', '=']);
+    version.len() < bound.len() && version.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// The directory holding `path`; `.` for a file at the root.
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or(".", |(dir, _)| dir)
+}

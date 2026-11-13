@@ -4,6 +4,7 @@
 //! publishes.
 
 mod affected;
+mod areas;
 mod authority;
 mod classify;
 mod config;
@@ -138,7 +139,7 @@ enum Command {
     /// Regenerate the per-version files under .config/generated/releases/
     /// and the configured markdown changelog from the map, the changelog
     /// and the commit graph: write what changed, delete what no release
-    /// derives; reads git
+    /// derives; reads git. `map suggest` drafts the map's area lines
     Map(MapArgs),
     /// Decide, for each line and each channel the branch may publish on,
     /// whether CD releases its latest version, does nothing, or is
@@ -356,6 +357,7 @@ struct ExplainArgs {
 }
 
 #[derive(Debug, clap::Args)]
+#[command(args_conflicts_with_subcommands = true)]
 struct MapArgs {
     /// The repository root holding map/ and changelog/ (default: the
     /// current directory)
@@ -363,6 +365,28 @@ struct MapArgs {
     root: Option<PathBuf>,
     /// Write nothing; fail naming every file that differs from what
     /// the changelog derives, is missing, or is no longer derived
+    #[arg(long)]
+    check: bool,
+    #[command(subcommand)]
+    command: Option<MapCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+enum MapCommand {
+    /// Draft the area lines of the map from one walk of the whole
+    /// repository: each top-level directory holding a classified file
+    /// or a marker, and the root files; writes nothing
+    Suggest(MapSuggestArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct MapSuggestArgs {
+    /// The repository root holding map/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Draft nothing; fail naming every classified file and marker
+    /// that lies outside every area the map declares
     #[arg(long)]
     check: bool,
 }
@@ -386,6 +410,24 @@ enum ListCommand {
     Selectors(RootArgs),
     /// Every dependency edge, with its kind and each source stating it
     Edges(RootArgs),
+    /// Every file or directory an area matches, with its role and the
+    /// files read under it
+    Areas(RootArgs),
+    /// Every unit of the index, with its kinds, identifier, workspaces
+    /// and tags
+    Units(RootArgs),
+    /// Every action the map and its libraries declare, with its kind,
+    /// whether it is in effect, its tool, and the layers that
+    /// configure it
+    Actions(RootArgs),
+    /// Every tool the map and its libraries declare, with how it is
+    /// provided, the directories it creates, and the layers that
+    /// configure it
+    Tools(RootArgs),
+    /// What each named path selects in the index: its files, the
+    /// directories holding them, their units and workspaces, and the
+    /// inputs they are part of
+    Targets(TargetsArgs),
     /// Every document the changelog index holds, with its family, date
     /// directory and identity, then each family's count
     Changelog(RootArgs),
@@ -584,6 +626,16 @@ enum LibraryCommand {
 }
 
 #[derive(Debug, clap::Args)]
+struct TargetsArgs {
+    /// The repository root holding map/ (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Files or directories, relative to the root
+    #[arg(value_name = "PATH", required = true)]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct RootArgs {
     /// The repository root holding map/ (default: the current directory)
     #[arg(long, value_name = "DIR")]
@@ -631,6 +683,11 @@ pub fn run(cli: Cli) -> Exit {
         Command::List(ListCommand::Profiles(args)) => list::profiles(args.root),
         Command::List(ListCommand::Selectors(args)) => list::selectors(args.root),
         Command::List(ListCommand::Edges(args)) => list::edges(args.root),
+        Command::List(ListCommand::Areas(args)) => list::areas(args.root),
+        Command::List(ListCommand::Units(args)) => list::units(args.root),
+        Command::List(ListCommand::Actions(args)) => list::actions(args.root),
+        Command::List(ListCommand::Tools(args)) => list::tools(args.root),
+        Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
         Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
         Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),
         Command::List(ListCommand::Refs(args)) => refs::run(args.root, &indexing),
@@ -684,6 +741,16 @@ pub fn run(cli: Cli) -> Exit {
             json: args.json,
             indexing: &indexing,
         }),
+        Command::Map(MapArgs {
+            command: Some(MapCommand::Suggest(args)),
+            ..
+        }) => {
+            if args.check {
+                areas::check(args.root)
+            } else {
+                areas::suggest(args.root)
+            }
+        }
         Command::Map(args) => map::run(map::Args {
             root: args.root,
             check: args.check,

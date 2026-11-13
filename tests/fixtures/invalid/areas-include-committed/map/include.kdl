@@ -1,0 +1,4 @@
+// A committed map cannot include an ignored path.
+repo heron {
+    include "pkg/local"
+}

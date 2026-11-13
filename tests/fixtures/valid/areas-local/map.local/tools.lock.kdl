@@ -1,0 +1,5 @@
+// The local record of resolved tools is no map document: nothing here
+// binds under the map schema, and nothing has to.
+tools {
+    tool "rust.cargo" version="1.94.1" origin=host
+}

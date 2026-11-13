@@ -55,10 +55,7 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: 
             "buildprint": buildprint,
             "changes": reaching,
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        vet::print_json(document, Some(&mapped));
     } else {
         println!("fingerprint {component} {buildprint}");
     }

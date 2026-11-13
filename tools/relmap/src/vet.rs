@@ -17,6 +17,7 @@ use kdlith_engine::{
     CheckScope, Definition, Extensions, LAYERED, Layered, ReadOptions, Reading, Source, TypedReader,
 };
 use map_model::{Catalog, Classification, Finding, Graph, Identities, Level, Model, Tree};
+use run_model::Declarations;
 
 use crate::library;
 use crate::paths;
@@ -25,6 +26,14 @@ use crate::{Exit, Indexing};
 /// The sources manifest a repository may keep at its root, naming where
 /// `$relmap/` and any other named source resolve.
 const SOURCES_MANIFEST: &str = "sources.kdl";
+
+/// The directory of uncommitted local map documents, beside `map/`:
+/// they are read after the committed ones, for every verb.
+const MAP_LOCAL: &str = "map.local";
+
+/// The local record of resolved tools: kept under `map.local/`, and no
+/// map document.
+const TOOLS_LOCK: &str = "tools.lock.kdl";
 
 /// The changelog configuration line channels are declared in.
 const CHANGELOG_CONFIG: &str = "changelog/config.kdl";
@@ -63,7 +72,7 @@ pub(crate) fn run(
         Err(exit) => return exit,
     };
     let (exit, counts) = match family {
-        Family::Map => match set.classified() {
+        Family::Map => match set.classified(Strictness::Vet) {
             Ok(map) => (
                 Exit::Clean,
                 format!(
@@ -93,7 +102,17 @@ pub(crate) fn run(
 /// identifying, connecting, and linking written to stderr; the exit to
 /// end with when an error is among them.
 pub(crate) fn classified(root: Option<PathBuf>) -> Result<Mapped, Exit> {
-    DocumentSet::open(Family::Map, root, &[])?.classified()
+    DocumentSet::open(Family::Map, root, &[])?.classified(Strictness::Use)
+}
+
+/// How much of what the map leaves unsaid a reading reports.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Strictness {
+    /// `vet map`: a file no class claims is reported at the severity
+    /// the map's policy gives it.
+    Vet,
+    /// Every other verb: such a file is not its concern.
+    Use,
 }
 
 /// The declared changes and releases of the repository at `root`, with
@@ -225,6 +244,7 @@ pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
         dir: root.join(Family::Changelog.dir()),
         root,
         entries: Vec::new(),
+        local: Vec::new(),
         shown: RefCell::new(BTreeSet::new()),
     };
     set.settled()
@@ -238,6 +258,55 @@ pub(crate) struct Mapped {
     pub(crate) classified: Classification,
     pub(crate) identities: Identities,
     pub(crate) graph: Graph,
+    /// The files, units and workspaces of the map's areas, as run
+    /// planning reads them.
+    pub(crate) index: map_model::Index,
+    /// The run declarations of the map and of the libraries it
+    /// imports.
+    pub(crate) declared: Declarations,
+    /// Each local document read after the committed map, by its path
+    /// from the root, in byte order; empty when there is none.
+    pub(crate) local: Vec<String>,
+}
+
+/// The whole repository walked as one area and classified against the
+/// map, beside the walk of the areas the map declares: what `map
+/// suggest` drafts areas from and checks them against.
+pub(crate) struct Surveyed {
+    pub(crate) model: Model,
+    pub(crate) catalog: Catalog,
+    pub(crate) whole: Tree,
+    pub(crate) areas: Tree,
+    pub(crate) classified: Classification,
+}
+
+/// The survey of the repository at `root`; see [`Surveyed`].
+pub(crate) fn surveyed(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
+    DocumentSet::open(Family::Map, root, &[])?.surveyed()
+}
+
+/// Write `document` to stdout as the one JSON document of a verb, with
+/// the `map_local` member saying which local documents the map was
+/// read with (`mapped` is `None` for a verb that read no map).
+pub(crate) fn print_json(document: serde_json::Value, mapped: Option<&Mapped>) {
+    let mut document = document;
+    if let serde_json::Value::Object(members) = &mut document {
+        members.insert("map_local".to_owned(), map_local(mapped));
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&document).unwrap_or_default()
+    );
+}
+
+/// The `map_local` member of a JSON document: `null` when the verb read
+/// no map or no local document applied, else the local documents'
+/// paths.
+fn map_local(mapped: Option<&Mapped>) -> serde_json::Value {
+    match mapped {
+        Some(mapped) if !mapped.local.is_empty() => serde_json::json!(mapped.local),
+        _ => serde_json::Value::Null,
+    }
 }
 
 /// The map's names as the changelog's link checks ask for them.
@@ -278,6 +347,8 @@ struct DocumentSet {
     root: PathBuf,
     dir: PathBuf,
     entries: Vec<PathBuf>,
+    /// The entries read from `map.local/`, by path from the root.
+    local: Vec<String>,
     /// Each diagnostic already written: a second reading of the same
     /// sources repeats their notes, which are shown once.
     shown: RefCell<BTreeSet<String>>,
@@ -293,10 +364,25 @@ impl DocumentSet {
             Exit::Usage
         })?;
         let dir = root.join(family.dir());
-        let entries = changelog_model::documents(&dir).map_err(|error| {
+        let mut entries = changelog_model::documents(&dir).map_err(|error| {
             eprintln!("relmap: cannot read {}/: {error}", family.dir());
             Exit::Findings
         })?;
+        let mut local = Vec::new();
+        let local_dir = root.join(MAP_LOCAL);
+        if family == Family::Map && local_dir.is_dir() {
+            let documents = changelog_model::documents(&local_dir).map_err(|error| {
+                eprintln!("relmap: cannot read {MAP_LOCAL}/: {error}");
+                Exit::Findings
+            })?;
+            for document in documents {
+                if document.strip_prefix(&local_dir).ok() == Some(Path::new(TOOLS_LOCK)) {
+                    continue;
+                }
+                local.push(paths::shown(&root, &document));
+                entries.push(document);
+            }
+        }
         if entries.is_empty() {
             eprintln!("relmap: {}/ holds no .kdl documents", family.dir());
             return Err(Exit::Findings);
@@ -313,6 +399,7 @@ impl DocumentSet {
             root,
             dir,
             entries,
+            local,
             shown: RefCell::new(BTreeSet::new()),
         })
     }
@@ -383,7 +470,7 @@ impl DocumentSet {
         }
         let map = DocumentSet::open(Family::Map, Some(self.root.clone()), &[])?;
         map.shown.replace(self.shown.borrow().clone());
-        map.classified().map(Some)
+        map.classified(Strictness::Use).map(Some)
     }
 
     /// Index every change, release, and configuration document, leaving
@@ -480,11 +567,15 @@ impl DocumentSet {
         self.report(read)
     }
 
-    /// Read the map family, build its model, classify the repository's
-    /// files against it, resolve every identifier, build the dependency
-    /// graph, link every unit and channel the map names, and report
-    /// every finding.
-    fn classified(&self) -> Result<Mapped, Exit> {
+    /// Read the map family and build its model and the catalog its
+    /// classification draws on, reporting every finding.
+    fn read_map(&self) -> Result<(Reading<map_proc::Item>, Model, Catalog), Exit> {
+        if !self.local.is_empty() {
+            eprintln!(
+                "relmap: note: {MAP_LOCAL}/ applies: {}",
+                self.local.join(" ")
+            );
+        }
         let definition = self.report_loaded(map_schema())?;
         let map = self.report(read_with(
             &definition,
@@ -503,19 +594,49 @@ impl DocumentSet {
             Entries::Sources(&[library::profiles_entry()]),
         ))?;
         let catalog = Catalog::new(&library, &map);
-        let tree = Tree::walk(&self.root, &model).map_err(|error| {
+        Ok((map, model, catalog))
+    }
+
+    /// Read the map family, build its model, classify the files of the
+    /// repository's areas against it, resolve every identifier, build
+    /// the dependency graph, link every unit and channel the map names,
+    /// and report every finding.
+    fn classified(&self, strictness: Strictness) -> Result<Mapped, Exit> {
+        let (map, model, catalog) = self.read_map()?;
+        let tree = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(|error| {
             eprintln!("relmap: cannot walk the repository: {error}");
             Exit::Findings
         })?;
+        let areas = map_model::areas(&model, &tree);
+        if areas.iter().any(|finding| finding.level() == Level::Error) {
+            self.render_all(&areas);
+            return Err(Exit::Findings);
+        }
         let channels = self.channels()?;
         let classified = map_model::classify(&model, &catalog, &tree);
         let identities = map_model::identify(&model, &catalog, &tree, &classified);
         let graph = map_model::connect(&model, &catalog, &tree, &classified, &identities);
-        let mut findings = classified.findings().to_vec();
+        let index =
+            map_model::Index::new(&model, &catalog, &tree, &classified, &identities, &graph);
+        let declared = Declarations::read(&map);
+        let mut findings = areas;
+        findings.extend(
+            classified
+                .findings()
+                .iter()
+                .filter(|finding| {
+                    strictness == Strictness::Vet
+                        || finding.code() != &diagnostics::UNCLASSIFIED_PATH
+                })
+                .cloned(),
+        );
         findings.extend_from_slice(identities.findings());
         findings.extend_from_slice(graph.findings());
         findings.extend(map_model::link(&model, &classified, &tree));
         findings.extend(map_model::channels(&model, &channels));
+        if strictness == Strictness::Vet {
+            findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
+        }
         findings.sort();
         self.render_all(&findings);
         if findings
@@ -529,6 +650,32 @@ impl DocumentSet {
             classified,
             identities,
             graph,
+            index,
+            declared,
+            local: self.local.clone(),
+        })
+    }
+
+    /// Read the map family and walk the whole repository as one area,
+    /// with the exclusions the area walk applies, classified against
+    /// the map; beside it, the walk of the areas the map declares.
+    fn surveyed(&self) -> Result<Surveyed, Exit> {
+        let (_, model, catalog) = self.read_map()?;
+        let walked = |tree: std::io::Result<Tree>| {
+            tree.map_err(|error| {
+                eprintln!("relmap: cannot walk the repository: {error}");
+                Exit::Findings
+            })
+        };
+        let whole = walked(Tree::whole(&self.root, &model))?;
+        let areas = walked(Tree::walk(&self.root, &model, &catalog.anchor_names()))?;
+        let classified = map_model::classify(&model, &catalog, &whole);
+        Ok(Surveyed {
+            model,
+            catalog,
+            whole,
+            areas,
+            classified,
         })
     }
 

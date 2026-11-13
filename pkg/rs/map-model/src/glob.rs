@@ -53,6 +53,15 @@ pub(crate) fn unit(pattern: &str, path: &str) -> bool {
             .all(|(pattern, segment)| wildcard(pattern, segment))
 }
 
+/// Whether the file at `path` matches a file pattern read from the
+/// repository root, as a class glob, an action's `glob` and its
+/// `except` are: a pattern without `/` names the file at any depth; one
+/// with `/` is matched segment by segment, where `**` spans any number
+/// of segments.
+pub fn selects(pattern: &str, path: &str) -> bool {
+    file(pattern, ".", path)
+}
+
 /// Whether the file at `path` matches a file pattern read from `anchor`:
 /// a pattern without `/` names the file at any depth below the anchor;
 /// one with `/` is matched segment by segment from the anchor, where
@@ -68,6 +77,12 @@ pub(crate) fn file(pattern: &str, anchor: &str, path: &str) -> bool {
     let pattern: Vec<&str> = pattern.split('/').collect();
     let path: Vec<&str> = relative.split('/').collect();
     segments(&pattern, &path)
+}
+
+/// Whether one path segment matches one pattern segment, where `*`
+/// stands for any run of characters.
+pub(crate) fn segment(pattern: &str, name: &str) -> bool {
+    wildcard(pattern, name)
 }
 
 /// `path` relative to `anchor`, when it lies strictly below it.

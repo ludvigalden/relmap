@@ -213,5 +213,6 @@
     "cli-wrapper",
     "homebrew-formula",
     "tern-gen-binary"
-  ]
+  ],
+  "map_local": null
 }

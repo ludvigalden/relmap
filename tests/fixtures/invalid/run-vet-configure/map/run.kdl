@@ -1,0 +1,35 @@
+// Configures that reach nothing, or write what their target lacks.
+repo tern {
+    // nothing is named so
+    configure rust.clippy {
+        timeout "5m"
+    }
+    // no library is named so
+    configure python {
+        except "vendor/**"
+    }
+    // a pin belongs to a tool
+    configure rust.rustfmt {
+        pin "1.94.1"
+    }
+    // a form belongs to an action
+    configure rust.cargo {
+        check "cargo" "--version"
+    }
+    // a form cannot be set for a whole library
+    configure go {
+        check "gofmt" "-l" "{files}"
+    }
+    // a map document's layer is decided by its place
+    configure node.biome-format layer=core {
+        timeout "5m"
+    }
+    // an action needs actions
+    configure rust.rustfmt {
+        needs rust.cargo tern.nothing
+    }
+    // a tool needs tools
+    configure rust.cargo {
+        needs rust.rustfmt
+    }
+}

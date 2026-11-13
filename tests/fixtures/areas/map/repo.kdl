@@ -1,0 +1,26 @@
+// A repository whose map looks in three places: the packages, the
+// documentation, and the markdown files of the root. The Cargo
+// workspace and the Go module are rooted above every area; a crate
+// holds a node package; the examples are data.
+repo heron {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    // The rust library's cargo tool declares the target directory it
+    // creates, so the walk never enters one.
+    import "$relmap/profiles/rust/tools.kdl"
+
+    area "pkg" "docs" "*.md"
+    // Whole crates kept as examples: their files are classified, and
+    // their manifests make no unit.
+    area "examples" role=fixture
+
+    // A Rust file that says it is generated, in its first line.
+    class generated-rust {
+        tags generated
+        glob "*.rs"
+        content #"\A// @generated"#
+        overrides rust-source
+    }
+}

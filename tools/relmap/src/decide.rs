@@ -59,16 +59,15 @@ pub(crate) fn run(args: Args) -> Exit {
         Err(exit) => return exit,
     };
     if args.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document(
+        vet::print_json(
+            document(
                 &args.branch,
                 &evaluated.head,
                 &evaluated.channels,
                 evaluated.watermark.as_deref(),
-                &evaluated.decisions
-            ))
-            .unwrap_or_default()
+                &evaluated.decisions,
+            ),
+            Some(&evaluated.mapped),
         );
     } else {
         print(

@@ -132,10 +132,7 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
             "presented": presented.to_string(),
             "state": state(&legs, &marker, evaluated, &undeclared),
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        vet::print_json(document, Some(&mapped));
     } else {
         println!("{presented}");
     }

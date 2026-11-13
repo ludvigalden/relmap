@@ -302,6 +302,83 @@ codes! {
     /// its year: one lock per path.
     LOCK_UNDER_YEAR = "RELMAP-LOCK002", "lock-under-year-lock", Error,
         "lock <target> is not written: year lock <path> already covers <family>/<year>; regenerate <family>/<year> instead";
+    /// The map declares no area, so there is nowhere to look.
+    NO_AREAS = "RELMAP-AREA001", "no-areas", Error,
+        "the map declares no area, so no file is read; add area lines to a map document (relmap map suggest drafts them)";
+    /// An area pattern matches no file or directory.
+    AREA_MATCHES_NOTHING = "RELMAP-AREA002", "area-matches-nothing", Warning,
+        "area \"<pattern>\" matches no file or directory";
+    /// An area or include value is no path pattern.
+    INVALID_AREA = "RELMAP-AREA003", "invalid-area-pattern", Error,
+        "area \"<pattern>\" is no area pattern; write a path from the root, where * matches within one segment";
+    /// A committed map document includes an ignored path.
+    INCLUDE_OUTSIDE_LOCAL = "RELMAP-AREA004", "include-outside-local", Error,
+        "include is read only from a document under map.local/; a committed map cannot include an ignored path";
+    /// A marker or a classified file lies outside every area.
+    OUTSIDE_AREAS = "RELMAP-AREA005", "outside-areas", Error,
+        "<path> lies outside every area: <what>; add area \"<pattern>\"";
+    /// A tool's prune value is no directory name.
+    PRUNE_NOT_A_NAME = "RELMAP-AREA006", "prune-not-a-name", Error,
+        "prune \"<value>\" is no directory name; prune matches one name at any depth";
+    /// A regular expression a declaration writes does not compile.
+    INVALID_REGEX = "RELMAP-RUN001", "invalid-regex", Error,
+        "<where> is no regular expression: <reason>";
+    /// A regular expression lacks a named group its place requires, or
+    /// names a group that place does not read.
+    REGEX_GROUPS = "RELMAP-RUN002", "regex-groups", Error,
+        "<where>: <what>";
+    /// A placeholder names nothing its place can expand.
+    UNKNOWN_PLACEHOLDER = "RELMAP-RUN003", "unknown-placeholder", Error,
+        "<where> uses {<placeholder>}, which <reason>";
+    /// A `when` or `unless` names no condition.
+    UNKNOWN_CONDITION = "RELMAP-RUN004", "unknown-condition", Error,
+        "args <name> of <action> tests \"<condition>\", which is no condition";
+    /// Two format actions in effect select one file and neither, or
+    /// both, resolve a configuration for it.
+    FORMATTER_CONFLICT = "RELMAP-RUN005", "formatter-conflict", Error,
+        "<path> is formatted by both <action> and <action>; disable one, narrow one with except, or give exactly one a config it resolves";
+    /// A tool and an action of one namespace share a name.
+    TOOL_ACTION_NAME = "RELMAP-RUN006", "tool-action-same-name", Error,
+        "<name> names both a tool and an action; a configure could not tell them apart, so rename one";
+    /// A configure names no library, action or tool in effect.
+    UNKNOWN_CONFIGURE_TARGET = "RELMAP-RUN007", "unknown-configure-target", Error,
+        "configure <target> names no action, tool or library the map imports";
+    /// A configure writes a field its target does not have.
+    CONFIGURE_FIELD = "RELMAP-RUN008", "configure-field", Error,
+        "configure <target> writes <field>, which <reason>";
+    /// An action's forms do not fit its kind.
+    ACTION_FORMS = "RELMAP-RUN009", "action-forms", Error,
+        "action <action> <reason>";
+    /// A configure's layer is missing where a library writes it, or
+    /// written where the document decides it.
+    CONFIGURE_LAYER = "RELMAP-RUN010", "configure-layer", Error,
+        "configure <target> <reason>";
+    /// A pin is neither a version nor a way to read one.
+    INVALID_PIN = "RELMAP-RUN011", "invalid-pin", Error,
+        "pin of <tool> <reason>";
+    /// A parser writes a node its format does not read, or the wrong
+    /// number of values.
+    PARSER_SHAPE = "RELMAP-RUN012", "parser-shape", Error,
+        "parser <parser> <reason>";
+    /// An action's group names neither `config` nor a kind that fits
+    /// what the action runs on.
+    UNKNOWN_GROUP = "RELMAP-RUN013", "unknown-group", Error,
+        "action <action> groups by <group>, which <reason>";
+    /// A repository is named like a library it imports.
+    NAMESPACE_COLLISION = "RELMAP-RUN014", "namespace-collision", Error,
+        "the repository is named <name>, as a library it imports; their declarations would share one namespace";
+    /// A node that stands once per namespace is written again.
+    REPEATED_RUN_NODE = "RELMAP-RUN015", "repeated-run-node", Error,
+        "<node> is declared more than once<where>";
+    /// A requirement compares its value with nothing.
+    EMPTY_REQUIREMENT = "RELMAP-RUN016", "empty-requirement", Error,
+        "require \"<value>\" of <owner> states no at-least, at-most or equals";
+    /// A configure's needs name no action, or no tool, in effect.
+    UNKNOWN_NEED = "RELMAP-RUN017", "unknown-need", Error,
+        "configure <target> needs <name>, which is no <kind> the map imports";
+    /// A provider writes what its method does not read.
+    PROVIDER_SHAPE = "RELMAP-RUN018", "provider-shape", Error,
+        "provide <method> of <tool> <reason>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

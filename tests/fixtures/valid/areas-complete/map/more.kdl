@@ -1,0 +1,5 @@
+// The rest of what a walk of the whole tree finds: the root manifests,
+// the map itself, and the scratch sources.
+repo heron {
+    area "Cargo.toml" "go.mod" "sources.kdl" "map" "scratch"
+}

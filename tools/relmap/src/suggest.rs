@@ -166,10 +166,7 @@ pub(crate) fn run(args: Args) -> Exit {
             "locked": locked,
             "not_closed": rows,
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        vet::print_json(document, Some(&mapped));
     } else {
         for period in &suggest {
             println!("suggest {period}");

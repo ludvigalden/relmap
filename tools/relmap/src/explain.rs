@@ -125,10 +125,7 @@ fn line(args: &Args) -> Exit {
                     .collect::<Vec<_>>()
             ),
         );
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&Value::Object(document)).unwrap_or_default()
-        );
+        vet::print_json(Value::Object(document), Some(&evaluated.mapped));
     } else {
         for one in &explained {
             for text in &one.text {
@@ -751,10 +748,7 @@ fn version_file(args: &Args, version: &str) -> Exit {
             "query": "explain",
             "version_file": Value::Object(value),
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        vet::print_json(document, Some(&mapped));
     } else {
         let mut text = vec![format!(
             "explain {} {} line {} channel {} release-file {}{}",
