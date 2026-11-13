@@ -489,7 +489,8 @@ keeps the core classes. The library declares kubectl, helm, helmfile
 (which needs helm), kustomize, argo, argocd, flux, k3d, k9s, kompose,
 kubeseal, stern, tilt and timoni, each with its versions, a default
 version and release recipes with published digests; each is runnable
-as `relmap run kubernetes.TOOL-run -- ARGS`. Only the two checks below
+as `relmap run kubernetes.TOOL-run -- ARGS`, k9s's as an `interactive`
+session on the terminal. Only the two checks below
 read the repository alone; the rest talk to a cluster.
 
 | Action                       | Kind | Selects              | Default | Labels | Notes                                                                        |

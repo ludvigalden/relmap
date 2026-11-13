@@ -357,9 +357,11 @@ profile kubernetes layer=ecosystem {
         on repo
         run "k3d"
     }
+    // A full-screen terminal UI: the session owns the terminal.
     action k9s-run kind=run tool=kubernetes.k9s {
         about "Runs k9s with the arguments given after --"
         on repo
+        interactive #true
         run "k9s"
     }
     action kompose-run kind=run tool=kubernetes.kompose {
