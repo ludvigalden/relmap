@@ -62,6 +62,7 @@ Repository-level nodes:
 | `disable NS.A…`                                 | take actions out of effect                                 |
 | `configure TARGET { … }`                        | override an action, a library's actions, or a tool (below) |
 | `env NAME "VALUE"`                              | a variable set for every task of the repository            |
+| `accept-licence NS.T…`                          | the tools whose licence the repository accepts (below)     |
 | `fail-on LEVEL`                                 | the lowest finding severity that fails a run; once per map |
 | `tool`, `parser`, `action`, `gate`, `fix-order` | the repository's own declarations, as in a library         |
 
@@ -99,8 +100,11 @@ tool cargo {
 | `version "PROGRAM" "ARG"… match=REGEX`            | the probe that prints the installed version; every named group of the expression is a fact, `{fact.NAME}`, and the group `version` is required (`RELMAP-RUN002`) |
 | `env NAME "VALUE"`                                | set for the probe and for every task of the tool                                                                                                                 |
 | `env-drop NAME…`                                  | variables of the caller a task of the tool never sees                                                                                                            |
-| `pin "VERSION"`                                   | the version itself                                                                                                                                               |
-| `pin toml\|json\|yaml "FILE" "KEY"`               | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer                                                                        |
+| `pin "VERSION"`                                   | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                         |
+| `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]` | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`) |
+| `versions git\|json\|npm "WHERE" [tag=REGEX] [path=] [registry=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                       |
+| `default-version "VERSION"`                       | the version used when no pin source yields one, and offline where nothing is recorded                                                                            |
+| `licence "NAME" url="URL" accept=required`        | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                        |
 | `pin line "FILE" REGEX [capture=GROUP]`           | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands |
 | `require "VALUE" at-least= at-most= equals= why=` | a precondition on probed facts; at least one comparison (`RELMAP-RUN016`)                                                                                        |
 | `needs NS.T…`                                     | tools put before this one on a task's PATH                                                                                                                       |
@@ -108,26 +112,98 @@ tool cargo {
 | `cache NAME env=VAR scope=checkout\|user\|run`    | where a tool-native cache lives: per checkout, per user, or per run                                                                                              |
 | `provide host`                                    | found on PATH                                                                                                                                                    |
 | `provide env "VAR"`                               | a path the named environment variable holds                                                                                                                      |
-| `provide recipe [relocatable=#false] { … }`       | declared steps that fill an empty directory; `provide` nodes are tried in the order written                                                                      |
+| `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }` | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over |
 
 A recipe's steps run in the order written:
 
 | Step                                                                    | Meaning                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `fetch "URL" [as="NAME"] { os …; arch …; sha256 …; sha256-from "URL" }` | download one file. `os linux= macos=` and `arch x64= arm64=` say how the URL spells each platform (`{os}`, `{arch}`). `sha256 "DIGEST"` is the file's digest on every platform, `sha256 linux-x64= linux-arm64= macos-x64= macos-arm64=` one per platform; `sha256-from "URL"` names where upstream publishes it. One or the other, not both (`RELMAP-RUN018`) |
-| `unpack gunzip\|tar\|unzip [as="NAME"] [strip=N]`                       | unpack the file fetched before it                                                                                                                                                                                                                                                                                                                              |
+| `fetch "URL" [as="NAME"] { … }`, `fetch linux="URL" macos="URL" { … }` | download one file (one URL, or one per system). Children: `os linux= macos=`, `arch x64= arm64=`, `triple linux-x64= linux-arm64= macos-x64= macos-arm64= linux-x64-musl= linux-arm64-musl=` and `libc gnu= musl=` say how the URL spells the platform; `sha256 "DIGEST"` (or `linux-x64=` … one per platform, or `"{resolved.NAME}"`), else `sha256-from`/`sha512-from "URL" [format=single\|list\|json] [name=] [column=N] [path=] [encoding=hex\|sri]`, and `signature minisign "URL" key="KEY"` or `signature pgp "URL" keyring="FILE"`. A digest is written or published, not both (`RELMAP-RUN018`) |
+| `unpack gunzip\|tar\|unzip\|pkg\|auto [as="NAME"] [strip=N\|strip-prefix="DIR"]` | unpack the file fetched before it: `tar` tells gzip, xz, bzip2 and zstd apart by the content, `pkg` expands a macOS package with `pkgutil --expand-full`, `auto` goes by the file's name; `strip-prefix` unpacks one directory of the archive (placeholders allowed) |
+| `resolve json "URL" { value NAME "PATH" }`, `resolve text "URL" match=REGEX` | look values up once per version, before anything is fetched: `{resolved.NAME}` for the steps after it, recorded in the local lock |
 | `run "PROGRAM" "ARG"… { env NAME "VALUE" }`                             | any command                                                                                                                                                                                                                                                                                                                                                    |
 
 and beside the steps:
 
-- `bin NAME "PATH"` — an executable the filled directory holds, by the
-  name it is called by; at least one (`RELMAP-RUN018`);
+- `bin NAME "PATH" [glob=#true] [via=NS.T]` — an executable the filled
+  directory holds, by the name it is called by; at least one
+  (`RELMAP-RUN018`). relmap makes it executable. With `glob=#true` the
+  path is a pattern that must match exactly one file (else
+  `RELMAP-TOOL008`); with `via` the file is run by that tool's
+  executable through a launcher relmap writes into the entry
+  (`exec TOOL FILE "$@"`), and the tool is a requirement of the recipe;
+- `size "784MB"` — what the download weighs, shown by `relmap tools
+  list`; where it is not written, the lock records the bytes fetched;
+- `arg NAME "VALUE"` — with `from=`, a value of the template's;
 - `inputs "PATTERN"…` — repository files whose content keys the entry,
   for a tool built from the repository;
 - `requires NS.T…` — tools whose resolved versions key the entry.
 
-Placeholders in a recipe: `{prefix}` `{version}` `{os}` `{arch}`
-`{triple}` `{repo}`, and `{tool.NAME}` for a required tool.
+Placeholders in a recipe: `{prefix}` and `{work}` (in `run` steps),
+`{version}` and its parts `{version.major}` `{version.minor}`
+`{version.patch}` `{version.pre}` `{version.build}`, `{version.raw}`
+(the version as published: the `raw` group of the `versions` tag
+expression, else the whole tag), `{os}` `{arch}` `{triple}` `{libc}`
+`{platform}`, `{host.distro}` (the os-release `ID` and `VERSION_ID`,
+`ubuntu22.04`; also `.id`, `.version` and `.compact`, `ubuntu2204`),
+`{resolved.NAME}`, `{repo}`, and `{tool.NAME}` for a required tool. A
+digest source's URL, `name` and `path` also take `{url}` and `{file}`
+(the fetched file's name). In a JSON path a placeholder is one key,
+whatever it holds (`path="{version}.{arch}-linux.shasum"`).
+
+A `when` condition joins with ` and ` any of `version OP V`, `os
+linux|macos`, `arch x64|arm64`, `libc gnu|musl`, `distro VALUE` (the
+os-release `ID`, or it and its version) and `file PATH`.
+
+### Versions
+
+`versions` says where the versions a pin is resolved against are
+listed:
+
+- `versions git "URL"`: the tags `git ls-remote --tags --refs` lists;
+- `versions json "URL" path="[*].version" { where …; alias NAME { where … } }`:
+  the values at the path of a JSON document (the part through the last
+  `[*]` names the records, which every `where` must hold); an `alias`
+  names the newest version whose record holds its conditions;
+- `versions npm "PACKAGE" [registry="URL"]`: the versions of an npm
+  registry package, its dist-tags as aliases.
+
+`tag=REGEX` reads the version out of each tag or value (its `version`
+group, else the whole match; absent, an optional `v` and a version).
+Pre-releases are left out unless the pin names one. A pin that is one
+version is used as written; `latest`, an alias or a range resolves to
+the newest listed version it allows (with `require-asset=#true`, the
+newest whose first download answers), once: the local lock records the
+pin, what it resolved to (`listed`) and the tag (`raw`), and later runs
+reuse that until `relmap tools install --refresh`. Offline, a pin the
+lock does not record falls back to `default-version` where the pin
+allows it, else `RELMAP-TOOL004`. `relmap tools versions NS.T` lists the
+versions, `relmap tools outdated` compares the lock with the newest
+each pin allows. A range pin of a tool without `versions` is
+`RELMAP-RUN021`.
+
+### Recipe templates
+
+```kdl
+recipe-template npm-package {
+    arg package
+    arg dir default="node_modules"
+    requires node.node
+    run "{tool.npm}" "install" "--prefix" "{prefix}" "{arg.package}@{version}"
+}
+tool upm {
+    provide recipe from=node.npm-package {
+        arg package "upm"
+        bin upm "node_modules/.bin/upm"
+    }
+}
+```
+
+A library declares a template once; a recipe that names it with
+`from=` runs its steps first, then its own, with `{arg.NAME}` replaced
+by the recipe's `arg` or the template's default. Its `bin`, `inputs`
+and `requires` add to the recipe's. An argument the template does not
+declare, or one without a default left out, is `RELMAP-RUN020`.
 
 ## Parser
 
@@ -247,6 +323,9 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `on units { kinds; tags; not-tags }`               | members are units of the kinds                                                                                                                                                                                                                                           |
 | `on workspaces { kinds }`                          | members are workspaces of the kinds                                                                                                                                                                                                                                      |
 | `on repo`                                          | the repository; no member. Exactly one `on`                                                                                                                                                                                                                              |
+| `on commits { range "A..B" }`                      | each commit of the range (absent: `{base}..HEAD`) is one task, `{commit.sha}` and its message in a file, `{commit.message-file}`. `{base}` is `--base REF`, else the merge base with the branch's upstream, else with `origin/HEAD`; with none the action is skipped as `no-base`. Run on a whole-repository request, and by the commit-msg hook |
+| `network #true`                                    | the tasks need the network; under `--offline` they are a prominent `network-denied` skip (`RELMAP-EXE023`) unless `--allow-skip network-denied`. A form may say it alone (`check … { network #true }`) |
+| `cwd repo\|group\|unit\|"DIR"`                       | where the tasks run (below)                                                                                                                                                                                                                                              |
 | `except "PATTERN"…`                                | paths the action never selects                                                                                                                                                                                                                                           |
 | `group KIND\|config`                               | one invocation per unit or workspace of the kind that holds the members, or per nearest configuration file. Absent: all members together for files, one invocation per member otherwise                                                                                  |
 | `member "ARG"…`                                    | what each member becomes in `{members}`                                                                                                                                                                                                                                  |
@@ -254,7 +333,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `slots N`                                          | how many of the run's process slots one invocation takes                                                                                                                                                                                                                 |
 | `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip                                                                                                                                                                                |
 | `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`                                                                                                                                                                                         |
-| `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands |
+| `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
 | `env NAME "VALUE"`                                 | set for the action's tasks                                                                                                                                                                                                                                               |
 | `timeout "90s"\|"10m"\|"1h"`                       | the time limit of one invocation                                                                                                                                                                                                                                         |
 | `exclusive "KEY"…`                                 | at most one task holding a key runs at a time                                                                                                                                                                                                                            |
@@ -280,6 +359,20 @@ the group's root) and `version OP N` with `>=`, `>`, `<=`, `<` or `=`
 (the tool's probed version compared). A condition the action cannot
 decide — `config` without a `config` node, `fix` without a fix form,
 `version` without a probed tool — is `RELMAP-RUN004`.
+
+### Where a task runs
+
+A task runs in its group's directory unless `cwd` says otherwise:
+`repo` the repository root, `group` the group's directory, `unit` the
+root of the unit holding the group's directory, `"DIR"` a directory
+from the root. The group's directory is the root for `on files`
+without `group`, `on repo` and `on commits`; each member for `on dirs`,
+`on units` and `on workspaces` without `group`; the unit, workspace or
+configuration directory a `group` names otherwise. Every path a form's
+arguments carry — `{files}`, `{dirs}`, `{path}`, `{dir}`, `{config}`,
+`{unit.root}`, `{workspace.root}` — is relative to the task's
+directory; `{unit.path}` and `{workspace.path}` are from the root, and
+`{repo}` and `{group.root}` absolute.
 
 ### Forms
 
@@ -321,8 +414,8 @@ Which forms an action has follows from its kind (`RELMAP-RUN009`):
 | Place                                          | Expands                                                                                                                                                                                                                     |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | a form's arguments                             | `{members}`; `{files}` (on files), `{dirs}` (on dirs); each `args` group by its name; and everything a value expands                                                                                                        |
-| `member`                                       | `{path}` `{dir}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` (on units), `{workspace.root}` (on workspaces); and everything a value expands                                                                    |
-| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}`; `{config}` where the action has a `config` node; `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
+| `member`                                       | `{path}` `{dir}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` `{unit.path}` (on units), `{workspace.root}` `{workspace.path}` (on workspaces), `{commit.sha}` `{commit.message-file}` (on commits); and everything a value expands |
+| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` node; `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
 | `parse … path=`                                | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                       |
 
 `{tool.NAME}` is the path of an executable: NAME is the action's tool

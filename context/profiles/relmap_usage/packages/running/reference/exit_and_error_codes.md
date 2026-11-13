@@ -110,6 +110,19 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN016  | error   | a `require` states no `at-least`, `at-most` or `equals`                                                             |
 | RELMAP-RUN017  | error   | a `configure`'s `needs` names no action, or no tool, the map imports                                                |
 | RELMAP-RUN018  | error   | a `provide` writes what its method does not read                                                                    |
+| RELMAP-RUN020  | error   | a recipe gives its template an `arg` it does not declare, or leaves out one without a default                       |
+| RELMAP-RUN021  | error   | a tool's `versions`, `default-version` or range pin cannot be resolved as written                                   |
+
+The run verbs and `relmap tools` add these, each the code of the
+cause or skip it names:
+
+| Code           | Level   | Meaning                                                                                                             |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                    |
+| RELMAP-TOOL014 | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                             |
+| RELMAP-TOOL015 | error   | a fetched file's signature does not verify                                                                          |
+| RELMAP-TOOL016 | error   | the program that checks a declared signature (`minisign`, `gpg`) is not on PATH; nothing is installed               |
+| RELMAP-TOOL017 | error   | no version a tool lists satisfies its pin (or has its download, with `require-asset`), or the versions do not list  |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and exit

@@ -2,11 +2,11 @@
 
 ## Hooks
 
-relmap ships three git hooks. `relmap hook install` writes them into
+relmap ships four git hooks. `relmap hook install` writes them into
 git's hooks directory (`core.hooksPath` respected; the default
 `--root` names the repository) and prints one `installed <path>` line
 per script. A hook file relmap did not write is never overwritten
-(`foreign-hook`). `relmap hook install --print` writes the three
+(`foreign-hook`). `relmap hook install --print` writes the four
 scripts to stdout instead and installs nothing:
 
     # pre-commit
@@ -14,12 +14,13 @@ scripts to stdout instead and installs nothing:
     # relmap hook: written by relmap hook install
     exec relmap hook run pre-commit
 
-Each script is one `exec relmap hook run <hook>` line (post-rewrite
-and post-merge pass git's arguments through).
+Each script is one `exec relmap hook run <hook>` line (commit-msg,
+post-rewrite and post-merge pass git's arguments through).
 
 | Hook           | Does                                                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
+| `commit-msg`   | runs the check actions declared `on commits` against the message file git names, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file) |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                      |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                     |
 
