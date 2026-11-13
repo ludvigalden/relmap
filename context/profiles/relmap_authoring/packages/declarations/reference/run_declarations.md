@@ -155,6 +155,12 @@ A `when` condition joins with ` and ` any of `version OP V`, `os
 linux|macos`, `arch x64|arm64`, `libc gnu|musl`, `distro VALUE` (the
 os-release `ID`, or it and its version) and `file PATH`.
 
+A signature is checked by the host's `minisign` or `gpg` when the
+file is first fetched (a missing checker is `RELMAP-TOOL016`, a bad
+signature `RELMAP-TOOL015`); its digest is then recorded with the
+origin `signed` and holds the file from then on. `keyring` names a file
+of the repository, or `$relmap/PATH` one the built-in library embeds.
+
 ### Versions
 
 `versions` says where the versions a pin is resolved against are
