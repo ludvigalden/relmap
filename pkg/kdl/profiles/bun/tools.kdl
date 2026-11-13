@@ -3,9 +3,7 @@
 // document has its actions in effect; each is named bun.NAME, here too.
 //
 // Verified on Linux x64 against Bun 1.4.4; the macOS and Linux arm64
-// recipes follow the same release naming and are not run here. A host
-// whose CPU lacks AVX2 needs Bun's baseline build, which a repository
-// names with `configure bun.bun { provide … }`.
+// recipes follow the same release naming and are not run here.
 profile bun layer=ecosystem {
     import "../node/profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
@@ -22,6 +20,17 @@ profile bun layer=ecosystem {
         cache packages env=BUN_INSTALL_CACHE_DIR scope=user
         prune "node_modules"
         provide host
+        // An x64 CPU without AVX2 runs Bun's baseline build.
+        provide recipe when="arch x64 and not cpu avx2" {
+            fetch "https://github.com/oven-sh/bun/releases/download/bun-v{version}/bun-{os}-x64-baseline.zip" {
+                os linux="linux" macos="darwin"
+                sha256-from "https://github.com/oven-sh/bun/releases/download/bun-v{version}/SHASUMS256.txt" format=list name="{file}"
+            }
+            unpack unzip strip=1 as="bin"
+            run "ln" "-sf" "bun" "{prefix}/bin/bunx"
+            bin bun "bin/bun"
+            bin bunx "bin/bunx"
+        }
         provide recipe {
             fetch "https://github.com/oven-sh/bun/releases/download/bun-v{version}/bun-{os}-{arch}.zip" {
                 os linux="linux" macos="darwin"

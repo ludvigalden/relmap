@@ -1,19 +1,42 @@
 // The interactive run library: terminal tools a developer uses at a
 // pinned version, each runnable through relmap:
 // `relmap run interactive.TOOL-run -- ARGS`. They check nothing, so the
-// runners are the only actions, and they run only when named. relmap
-// hands a run its standard input only where that is no terminal, so a
-// full-screen session is better started from the store path
-// `relmap tools list` shows. What it declares is named
-// interactive.NAME, here too.
+// runners are the only actions, and they run only when named. The
+// full-screen tools' runners are interactive: the tool gets the
+// terminal for as long as it runs. nu's is not, so a script can run
+// `nu -c` through it. What it declares is named interactive.NAME, here
+// too.
 //
 // Verified on Linux x64 at the default versions below: each installed
-// from its recipe and run with --version or --help. The macOS and
-// Linux arm64 recipes follow the same release naming and are not run
-// here.
+// from its recipe and run with --version, the interactive ones on a
+// terminal. The macOS and Linux arm64 recipes follow the same release
+// naming and are not run here.
 profile interactive layer=ecosystem {
     import "../core/parsers.kdl" repeated=coalesce
 
+    tool claude-code {
+        about "Anthropic's agentic coding tool for the terminal; needs an account beyond --version"
+        version "claude" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions npm "@anthropic-ai/claude-code"
+        default-version "2.1.311"
+        env DISABLE_AUTOUPDATER "1"
+        env DISABLE_TELEMETRY "1"
+        provide host
+        // The package of the same name is a launcher that copies one of
+        // these per-platform native packages into place on install; the
+        // recipe takes the native package directly, checked against the
+        // registry's integrity.
+        provide recipe {
+            fetch "https://registry.npmjs.org/@anthropic-ai/claude-code-{os}-{arch}{libc}/-/claude-code-{os}-{arch}{libc}-{version}.tgz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                libc gnu="" musl="-musl"
+                sha512-from "https://registry.npmjs.org/@anthropic-ai/claude-code-{os}-{arch}{libc}" format=json path="versions.{version}.dist.integrity" encoding=sri
+            }
+            unpack tar strip=1 as="bin"
+            bin claude "bin/claude"
+        }
+    }
     tool bottom {
         about "A terminal system monitor, btm"
         version "btm" "--version" match=#"(?:btm|bottom) (?<version>\d+\.\d+\.\d+)"#
@@ -140,9 +163,22 @@ profile interactive layer=ecosystem {
 
     // Each tool with the arguments given after `--`, from the repository
     // root: `relmap run interactive.TOOL-run -- ARGS`.
+    // The full-screen ones are interactive: run from a terminal, they
+    // own it until they end, and they are refused under --json or
+    // where standard input or output is no terminal.
+    action claude-code-run kind=run tool=interactive.claude-code {
+        about "Runs the resolved claude-code with the arguments given"
+        on repo
+        interactive #true
+        run "claude" {
+            ok 0
+            parse core.exit
+        }
+    }
     action bottom-run kind=run tool=interactive.bottom {
         about "Runs the resolved bottom with the arguments given"
         on repo
+        interactive #true
         run "btm" {
             ok 0
             parse core.exit
@@ -151,6 +187,7 @@ profile interactive layer=ecosystem {
     action gitui-run kind=run tool=interactive.gitui {
         about "Runs the resolved gitui with the arguments given"
         on repo
+        interactive #true
         run "gitui" {
             ok 0
             parse core.exit
@@ -159,6 +196,7 @@ profile interactive layer=ecosystem {
     action hunk-run kind=run tool=interactive.hunk {
         about "Runs the resolved hunk with the arguments given"
         on repo
+        interactive #true
         run "hunk" {
             ok 0
             parse core.exit
@@ -167,6 +205,7 @@ profile interactive layer=ecosystem {
     action jnv-run kind=run tool=interactive.jnv {
         about "Runs the resolved jnv with the arguments given"
         on repo
+        interactive #true
         run "jnv" {
             ok 0
             parse core.exit
@@ -175,6 +214,7 @@ profile interactive layer=ecosystem {
     action neovim-run kind=run tool=interactive.neovim {
         about "Runs the resolved neovim with the arguments given"
         on repo
+        interactive #true
         run "nvim" {
             ok 0
             parse core.exit
@@ -191,6 +231,7 @@ profile interactive layer=ecosystem {
     action zellij-run kind=run tool=interactive.zellij {
         about "Runs the resolved zellij with the arguments given"
         on repo
+        interactive #true
         run "zellij" {
             ok 0
             parse core.exit

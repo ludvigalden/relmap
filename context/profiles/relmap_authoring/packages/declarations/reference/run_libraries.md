@@ -406,9 +406,9 @@ to run a job.
 
 `bun/tools.kdl` declares Bun, pinned by `.bun-version` or
 `packageManager`, from its release with the checksum list it
-publishes, over the node profile's packages. A host whose CPU lacks
-AVX2 needs Bun's baseline build, which a repository provides with
-`configure bun.bun { provide … }`.
+publishes, over the node profile's packages. On an x64 CPU without
+AVX2 the recipe takes Bun's baseline build (`when="arch x64 and not
+cpu avx2"`).
 
 | Action            | Kind    | Selects                                                   | Default | Labels | Notes                                                 |
 | ----------------- | ------- | --------------------------------------------------------- | ------- | ------ | ----------------------------------------------------- |
@@ -449,7 +449,9 @@ tools an account.
 ## interactive
 
 `interactive/tools.kdl` declares terminal tools at a default version:
-bottom (`btm`), gitui, hunk, jnv, neovim (`nvim`), nu and zellij, each
-with an `interactive.TOOL-run` runner. relmap hands a run its standard
-input only where that is no terminal, so a full-screen session is
-started from the store path `relmap tools list` shows.
+claude-code (`claude`, from its per-platform npm package; it needs an
+account beyond its version), bottom (`btm`), gitui, hunk, jnv, neovim
+(`nvim`), nu and zellij, each with an `interactive.TOOL-run` runner.
+The full-screen tools' runners are `interactive #true`: run from a
+terminal, the tool owns it until it ends. nu's runner is not, so a
+script can run `nu -c` through it.
