@@ -100,6 +100,16 @@ fonts, audio, video and PDF, tagged `asset`), `json-lines`
 generated). The taplo formatter is handed the configuration it resolved
 (`--config`), so a map may name one kept elsewhere:
 `configure core.taplo-format { config ".config/taplo.toml" }`.
+It also classifies `archive` (`*.zip`, `*.tar`, `*.gz` and the like,
+tagged `asset`) and `rc-config`, a tool's run-control file (`.*rc`,
+which `prettier-config` overrides for `.prettierrc`). The docs
+profile classifies typeset documents: `typst-source` (`*.typ`),
+`latex-source` (`*.tex`, `*.sty`, `*.cls`, `*.bib`) and
+`lilypond-source` (`*.ly`, `*.ily`).
+
+The whitespace, final-newline and conflict-marker checks pass by every
+file of an area declared `role=fixture` (the `fixture` tag), so a
+fixer never rewrites a test's input.
 
 ## rust
 

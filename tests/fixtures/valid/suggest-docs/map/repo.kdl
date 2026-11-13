@@ -1,0 +1,7 @@
+// The draft's tree with the docs profile imported, whose classes
+// claim its typeset documents.
+repo heron {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/docs/profile.kdl"
+    area "."
+}

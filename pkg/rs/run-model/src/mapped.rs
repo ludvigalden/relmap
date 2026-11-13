@@ -30,6 +30,10 @@ fn depth(root: &str) -> usize {
     }
 }
 
+/// The tag every file of an area declared `role=fixture` carries in
+/// the engine's view, whatever its class says.
+pub const FIXTURE_TAG: &str = "fixture";
+
 impl<'a> MapIndex<'a> {
     /// The view of `index`, whose paths are read under `root`.
     pub fn new(index: &'a map_model::Index, root: &Path) -> Self {
@@ -41,10 +45,16 @@ impl<'a> MapIndex<'a> {
                     depth(right).cmp(&depth(left)).then_with(|| left.cmp(right))
                 });
                 units.dedup();
+                let mut tags: Vec<String> = file.tags.iter().cloned().collect();
+                // A file of an area declared as fixture data carries the
+                // fixture tag, so an action can leave such data as it is.
+                if file.fixture && !tags.iter().any(|tag| tag == FIXTURE_TAG) {
+                    tags.push(FIXTURE_TAG.to_owned());
+                }
                 FileEntry {
                     path: file.path.clone(),
                     class: file.class.clone(),
-                    tags: file.tags.iter().cloned().collect(),
+                    tags,
                     units,
                 }
             })

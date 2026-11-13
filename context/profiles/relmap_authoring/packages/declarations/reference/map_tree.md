@@ -108,8 +108,12 @@ nothing, and every verb that reads files fails with `RELMAP-AREA001`;
   belongs to all three.
 - `area "PATTERN"… role=fixture` declares a tree that holds real
   markers but is data (example projects, a fixture corpus): its files
-  are classified like any other, and its markers make no unit. Where
-  areas nest, the deepest one decides.
+  are classified like any other, and its markers make no unit. Every
+  file of it carries the `fixture` tag in the run verbs, so an action
+  can pass such data by (`not-tags fixture`); the core library's
+  whitespace, final-newline and conflict-marker checks do, as a fixer
+  must never rewrite a test's input. Where areas nest, the deepest one
+  decides.
 - A pattern that matches no file or directory is a warning
   (`RELMAP-AREA002`); a value that is no path pattern (`**`, a leading
   `/`, a `..` segment) is `RELMAP-AREA003`.

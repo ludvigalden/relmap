@@ -4597,6 +4597,44 @@ case invalid-areas-include-committed
     stderr include is read only from a document under map.local/
     stderr --> map/include.kdl:3:5
 
+# Files of an area declared as fixture data carry the fixture tag: the
+# whitespace, newline and conflict-marker checks leave them as they are.
+case suggest-fixture-data-kept
+    kind relmap
+    fixture suggest
+    layer valid/suggest-fixture
+    run check --only core.trailing-whitespace --only core.final-newline --only core.conflict-markers
+    exit 0
+    stderr-lacks tests/fixtures/case/index.js
+
+case suggest-fixture-data-checked-outside-fixture-area
+    kind relmap
+    fixture suggest
+    layer valid/suggest-mapped
+    run check --only core.trailing-whitespace
+    exit 1
+    stderr tests/fixtures/case/index.js
+
+# The core profile classifies media and the configuration files beside
+# a repository's sources; the docs profile, typeset documents.
+case classes-media-and-tool-configuration
+    kind relmap
+    fixture suggest
+    layer valid/suggest-fixture
+    run classify assets/logo.png tools/.shellcheckrc conf/.taplo.toml
+    exit 0
+    stdout file assets/logo.png class media
+    stdout file tools/.shellcheckrc class rc-config
+    stdout file conf/.taplo.toml class toml-config
+
+case classes-typeset-documents
+    kind relmap
+    fixture suggest
+    layer valid/suggest-docs
+    run classify docs/guide.typ
+    exit 0
+    stdout file docs/guide.typ class typst-source
+
 # The tern map looks at its whole tree; the draft says the same.
 case tern-map-suggest
     kind relmap

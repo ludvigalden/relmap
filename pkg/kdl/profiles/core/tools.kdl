@@ -55,6 +55,10 @@ profile core layer=core {
 
     // ---- file hygiene -------------------------------------------------------
 
+    // Fixture data (an area declared role=fixture) is kept byte for
+    // byte: the whitespace, newline and conflict-marker checks pass it
+    // by, as a fixer must never rewrite a test's input.
+
     // grep exits 0 when a line matched, 1 when none did and 2 on an
     // error; -I skips binary files, -H names the file even when one is
     // given. Verified against GNU grep 3.11.
@@ -62,7 +66,7 @@ profile core layer=core {
         about "Finds lines that end in spaces or tabs"
         on files {
             tags source config docs test manifest
-            not-tags generated
+            not-tags generated fixture
         }
         // Markdown spells a line break as two trailing spaces: the
         // action below judges it.
@@ -100,6 +104,7 @@ profile core layer=core {
         about "Finds merge conflict markers left in files"
         on files {
             tags source config docs test manifest
+            not-tags fixture
         }
         check "grep" "-nHIE" "^(<{{7}}|>{{7}}|[|]{{7}})( |$)" "{files}" {
             ok 1
@@ -125,7 +130,7 @@ profile core layer=core {
         about "Finds text files that do not end in a line break"
         on files {
             tags source config docs test manifest
-            not-tags generated
+            not-tags generated fixture
         }
         check "sh" "-c" #"s=0; for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '%s\n' "$f"; s=1; fi; done; exit $s"# "sh" "{files}" {
             ok 0

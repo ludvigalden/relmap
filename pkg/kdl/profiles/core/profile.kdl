@@ -14,6 +14,9 @@ profile core layer=core {
         tag generated description="Produced by a tool, never edited by hand"
         tag data description="Records and samples a program reads"
         tag asset description="Media a build ships as it is: images, fonts, audio, video"
+        // relmap gives this tag to every file of an area declared
+        // role=fixture: data kept as it is, whatever its class.
+        tag fixture parent=test description="Data of an area declared as fixture data"
     }
 
     class json-config {
@@ -67,6 +70,16 @@ profile core layer=core {
         tags code source
         content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?(?:ba|da|k)?sh\b"#
         overrides shell-script
+    }
+    // Archives, kept as they are: no text check reads them.
+    class archive {
+        tags asset
+        glob "*.zip" "*.tar" "*.tgz" "*.gz" "*.xz" "*.zst" "*.bz2" "*.7z"
+    }
+    // A tool's run-control file (.shellcheckrc, .npmrc and the like).
+    class rc-config {
+        tags config
+        glob ".*rc"
     }
     // Container build files.
     class dockerfile {
@@ -128,6 +141,7 @@ profile core layer=core {
     class prettier-config {
         tags config
         glob ".prettierrc"
+        overrides rc-config
     }
     // The versions a version manager installs, one tool a line.
     class tool-versions {

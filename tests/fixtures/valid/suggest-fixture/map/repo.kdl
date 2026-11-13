@@ -1,0 +1,8 @@
+// The draft's tree with its test inputs declared as fixture data: the
+// hygiene checks leave them as they are.
+repo heron {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    area "."
+    area "tests/fixtures" role=fixture
+}
