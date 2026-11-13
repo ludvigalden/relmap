@@ -240,7 +240,22 @@ fn launch(
     let env = env::build(cx.options, &tools, &dirs.tmp, &declared);
     let cwd = at(root, &task.cwd);
     let path = env.get("PATH").map_or("", String::as_str);
-    let Some(exe) = env::which(&program, &cwd, path) else {
+    // A program that is an executable of the task's own tool is the
+    // one that tool resolved to: another tool on the task's PATH with an
+    // executable of that name (a runtime that bundles a package manager)
+    // does not stand in for it.
+    let own = task
+        .tool
+        .as_deref()
+        .and_then(|tool| cx.store.resolve(tool).ok())
+        .and_then(|resolved| {
+            resolved
+                .bins
+                .iter()
+                .find(|(name, _)| *name == program)
+                .map(|(_, path)| path.clone())
+        });
+    let Some(exe) = own.or_else(|| env::which(&program, &cwd, path)) else {
         let evidence = if program.contains('/') {
             format!("{program} is not an executable file")
         } else {

@@ -11504,3 +11504,19 @@ case libs-node-extra-npm-run
     run run node.npm-run -- --version
     exit 0
     stdout 10.9.4
+
+# A form's program that is an executable of the action's own tool runs
+# the executable that tool resolved to, though a tool it needs puts
+# another of that name earlier on the task's PATH.
+case registry-eco-own-executable
+    kind relmap
+    fixture run/base
+    layer registry/own-exe
+    env STUB_TOOLS %tree%/rec
+    env RT_BIN %tree%/rt/rt
+    step stub link %case%/bin pm
+    step chmod +x rt/rt rt/pm
+    run run demo.pm-run -- hello
+    exit 0
+    stdout pm resolved on its own
+    stdout-lacks bundled

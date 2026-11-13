@@ -1,0 +1,19 @@
+// A package manager that needs a runtime whose directory also holds an
+// executable of the package manager's name.
+repo demo {
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        provide env "RT_BIN"
+    }
+    tool pm {
+        version "pm" "--version" match=#"pm (?<version>\S+)"#
+        needs demo.rt
+        provide host
+    }
+    action pm-run kind=run tool=demo.pm {
+        on repo
+        run "pm" {
+            ok 0
+        }
+    }
+}
