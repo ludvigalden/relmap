@@ -36,7 +36,11 @@ checks read text, has no gate. Each orders its fixers
 (`grep -nH`: a path and a line), `core.sarif`, `core.junit` and
 `core.exit`. A map that wants the parsers alone imports that document.
 
-`core/tools.kdl` adds checks for the file classes of every repository.
+`core/tools.kdl` adds checks for the file classes of every repository,
+and the tool `core.minisign` (minisign 0.12, from its release archives,
+their digests checked against the project's own signing key): a recipe
+whose download carries a `signature minisign` may `requires
+core.minisign` to have the store provide the checker.
 The hygiene checks need nothing but POSIX tools from the host (`grep`,
 `sh`, `find`) and are in effect wherever the document is imported. The
 others are opt-in, each with a pinned tool and a recipe: prettier

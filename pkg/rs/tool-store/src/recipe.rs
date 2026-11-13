@@ -1483,7 +1483,11 @@ impl Store {
                         url,
                         pinned.as_deref().map(|hex| (hex, *looked_up)),
                         sums.as_ref(),
-                        signature.as_ref(),
+                        // The checker is looked for where the installer
+                        // looks: the tools the recipe requires, then PATH.
+                        signature
+                            .as_ref()
+                            .map(|signature| (signature, path.as_str())),
                         work,
                         known,
                         notes,
@@ -1595,7 +1599,7 @@ impl Store {
         url: &str,
         pinned: Option<(&str, bool)>,
         sums: Option<&Sums>,
-        signature: Option<&Sig>,
+        signature: Option<(&Sig, &str)>,
         work: &Path,
         known: &[FetchRecord],
         notes: &mut Vec<String>,
@@ -1699,8 +1703,8 @@ impl Store {
         // A signature is checked when the file is first seen; once its
         // digest is recorded, the digest is what holds it.
         let signed = match (signature, recorded) {
-            (Some(signature), None) => {
-                self.verify_signature(tool, signature, &dest, work)?;
+            (Some((signature, search)), None) => {
+                self.verify_signature(tool, signature, &dest, work, search)?;
                 true
             }
             _ => false,
@@ -1739,20 +1743,22 @@ impl Store {
     }
 
     /// Checks a downloaded file against its detached signature with a
-    /// program on PATH: `minisign` and the declared public key, or
-    /// `gpg` and the declared keyring in a scratch home.
+    /// program on `search` (the installer's PATH: the tools the recipe
+    /// requires, then the host's): `minisign` and the declared public
+    /// key, or `gpg` and the declared keyring in a scratch home.
     fn verify_signature(
         &self,
         tool: &str,
         signature: &Sig,
         file: &Path,
         work: &Path,
+        search: &str,
     ) -> Result<(), Fail> {
         let program = match signature.kind {
             SignatureKind::Minisign => "minisign",
             SignatureKind::Pgp => "gpg",
         };
-        let Some(exe) = sys::which(program, &self.path) else {
+        let Some(exe) = sys::which(program, search) else {
             return Err(Fail::hard(
                 Failure::VerifierMissing,
                 format!(

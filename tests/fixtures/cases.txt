@@ -9957,6 +9957,18 @@ case registry-signature-verified
     stdout tool demo.ts ok version 1.0.0
     file-holds map.local/tools.lock.kdl origin=signed
 
+# G6. The checker may be a tool the recipe requires: the store provides
+# it, and none on the host's PATH is needed.
+case registry-signature-verifier-required
+    kind relmap
+    fixture run/base
+    layer registry/signature
+    path-without minisign
+    run tools install demo.tr
+    exit 0
+    stdout tool demo.tr ok version 1.0.0
+    file-holds map.local/tools.lock.kdl origin=signed
+
 case registry-signature-rejected
     kind relmap
     fixture run/base

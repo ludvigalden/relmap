@@ -386,6 +386,44 @@ profile core layer=core {
         }
     }
 
+    // ---- minisign ------------------------------------------------------------
+
+    // The program that checks minisign signatures, for a recipe whose
+    // download is signed (`signature minisign …`): such a recipe may
+    // `requires core.minisign` instead of counting on the host's.
+    // Verified against minisign 0.12. Its archives are signed with the
+    // project's key RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3,
+    // which the digests below were checked against; one Linux archive
+    // holds both architectures.
+    tool minisign {
+        about "Checks minisign signatures"
+        version "minisign" "-v" match=#"^minisign (?<version>\d+\.\d+(?:\.\d+)?)"#
+        pin "0.12"
+        default-version "0.12"
+        provide host
+        provide recipe when="os linux and arch x64" {
+            fetch "https://github.com/jedisct1/minisign/releases/download/{version}/minisign-{version}-linux.tar.gz" {
+                sha256 linux-x64="9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73"
+            }
+            unpack tar strip=1
+            bin minisign "x86_64/minisign"
+        }
+        provide recipe when="os linux and arch arm64" {
+            fetch "https://github.com/jedisct1/minisign/releases/download/{version}/minisign-{version}-linux.tar.gz" {
+                sha256 linux-arm64="9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73"
+            }
+            unpack tar strip=1
+            bin minisign "aarch64/minisign"
+        }
+        provide recipe when="os macos" {
+            fetch "https://github.com/jedisct1/minisign/releases/download/{version}/minisign-{version}-macos.zip" {
+                sha256 macos-x64="89000b19535765f9cffc65a65d64a820f433ef6db8020667f7570e06bf6aac63" macos-arm64="89000b19535765f9cffc65a65d64a820f433ef6db8020667f7570e06bf6aac63"
+            }
+            unpack unzip
+            bin minisign "minisign"
+        }
+    }
+
     // ---- hadolint ------------------------------------------------------------
 
     // Verified against hadolint 2.14.0: a JSON array; exit 1 when a

@@ -169,8 +169,9 @@ macOS what `sysctl` reports in `machdep.cpu.features`,
 lower case) and `file PATH`, each of which `not` negates:
 `when="arch x64 and not cpu avx2"`.
 
-A signature is checked by the host's `minisign` or `gpg` when the
-file is first fetched (a missing checker is `RELMAP-TOOL016`, a bad
+A signature is checked by `minisign` or `gpg`, found where the
+recipe's `run` steps look (the tools it `requires`, then the host's
+PATH), when the file is first fetched (a missing checker is `RELMAP-TOOL016`, a bad
 signature `RELMAP-TOOL015`); its digest is then recorded with the
 origin `signed` and holds the file from then on. `keyring` names a file
 of the repository, or `$relmap/PATH` one the built-in library embeds.

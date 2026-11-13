@@ -20,4 +20,23 @@ repo demo {
             bin tg "bin/tg"
         }
     }
+    // The same download, its checker a tool the recipe requires: the
+    // store builds it, and the host need not have one.
+    tool tr {
+        version "tr" "--version" match=#"ts (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            requires demo.verifier
+            fetch "file://{repo}/dist/ts" as="bin/tr" {
+                signature minisign "{url}.minisig" key="RWQfixturekey"
+            }
+            bin tr "bin/tr"
+        }
+    }
+    tool verifier {
+        provide recipe {
+            fetch "file://{repo}/verifiers/minisign" as="bin/minisign"
+            bin minisign "bin/minisign"
+        }
+    }
 }
