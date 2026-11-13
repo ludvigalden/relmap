@@ -122,21 +122,42 @@ each also with an extension or a dash suffix (`LICENSE.MIT`,
 `LICENSE.md` is license text. A file that only starts with the word,
 such as `LICENSING.txt`, is not claimed.
 
-## Tools
+## Run libraries
 
-A tool document declares a tool a map enables by its namespaced name:
+A profile's `tools.kdl` declares the tools, parsers and actions of its
+ecosystem, each named `PROFILE.NAME`; a map that imports the document
+has its actions in effect:
 
 ```kdl
-tool rustfmt {
-    about "Formats Rust sources"
-    granularity file
-    classes rust-source
+profile rust layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/tools.kdl" repeated=coalesce
+
+    tool cargo {
+        about "Cargo and the Rust toolchain"
+        version "cargo" "--version" match=#"cargo (?<version>\S+)"#
+        prune "target"
+        provide host
+    }
+    action rustfmt kind=format tool=rust.cargo {
+        on files {
+            classes rust-source
+            not-tags generated
+        }
+        check "rustfmt" "--check" "--files-with-diff" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error fixable=#true
+        }
+        fix "rustfmt" "{files}"
+    }
 }
 ```
 
-`granularity component|part|file` states what one run of the tool
-covers. relmap records which files and units a tool covers; it never
-runs the tool.
+A library imports the profile documents whose classes, tags and kinds
+its actions select by, and the libraries it refers to, each with
+`repeated=coalesce`. `reference/run_declarations.md` is the reference
+of every node.
 
 ## The built-in library
 
@@ -153,7 +174,8 @@ repository's map documents lean on:
 | `terraform/profile.kdl`                            | `tf-stack` and the `terraform-bindings` inference                                                                                                       |
 | `cloudflare/profile.kdl`                           | `cf-worker` with environments and the assets ships edge                                                                                                 |
 | `content-site/profile.kdl`                         | `content-site`, a versioned site keyed by its domain                                                                                                    |
-| `rust/tools.kdl`, `node/tools.kdl`, `go/tools.kdl` | the tools (`rustfmt`, `biome`, `gofmt` among them) a map enables by namespace                                                                           |
+| `core/tools.kdl`                                   | the parsers every run library reads tool output with (`core.paths`, `core.positions`, `core.sarif`, `core.junit`, `core.exit`)                          |
+| `rust/tools.kdl`, `node/tools.kdl`, `go/tools.kdl` | each ecosystem's tools and actions (`rust.rustfmt`, `node.biome-format`, `go.gofmt` among them), in effect in a map that imports the document           |
 
 `relmap library check DIR` compares a directory holding `profiles/`
 and `schemas/` trees with the embedded library; any difference fails

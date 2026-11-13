@@ -6,6 +6,16 @@ root instead (the default is the current directory). A `--root` that
 cannot be opened is a usage error: the run prints
 `relmap: cannot open root <DIR>: <reason>` and exits 2.
 
+## What a run reads
+
+A verb that reads the map reads the documents under `map/`, then the
+documents under `map.local/` when that directory exists (an
+uncommitted sibling holding local overrides; `map.local/tools.lock.kdl`
+is not one of them), and the files of the areas the map declares:
+nothing outside an area is read. A run that read a local document says
+so on stderr, `relmap: note: map.local/ applies: <paths>`, and a JSON
+document carries the same paths as `map_local`.
+
 ## Index options
 
 Two options are global and may sit anywhere before the subcommand:
@@ -27,7 +37,9 @@ Verbs that report facts write one line per fact, sorted, and end with
 a summary line (`refs check total=27 resolved=27 unresolved=0`,
 `pending 5 changes`). Where a verb accepts `--json`, it instead
 writes one JSON document carrying every fact; the document opens with
-a `"schema"` and a `"query"` envelope naming the verb. `relmap
+a `"schema"` and a `"query"` envelope naming the verb, and a verb that
+reads the map adds `"map_local"`: `null`, or the sorted paths of the
+`map.local/` documents the map was read with. `relmap
 affected` always writes one JSON document; `relmap export` writes
 files and prints nothing on success.
 

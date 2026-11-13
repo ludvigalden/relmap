@@ -12,7 +12,7 @@ _reads git_ fail closed without a usable repository;
 | `vet map` / `vet changelog`                                       | validate every document of a family against the embedded schema; optional positional files narrow the report, the whole family is still read                         |
 | `list parts` … `list refs`                                        | report what the map and changelog hold (below)                                                                                                                       |
 | `refs check`                                                      | resolve every commit ref through the rewrites and the history; reads git                                                                                             |
-| `classify [PATH]...`                                              | where each named path sits in the map: class, part, components, workspaces, inputs; every file when none is named                                                    |
+| `classify [PATH]...`                                              | where each named path sits in the map: class, part, components, workspaces, inputs, the nearest unit of each kind, tags; every file when none is named               |
 | `identity [PATH]... --json`                                       | the public identifiers of each component and part, by dimension, with the source of the one in effect                                                                |
 | `reach <PATH>... --impact <IMPACT> --json`                        | every unit a change to the paths reaches, with its effective impact, line, the path that brought it, and the edges it stopped at                                     |
 | `affected [CHANGE] / --path <PATH>...`                            | what one change means for every unit (outcome, impact, bump, next version, why), the lines' verdicts, the release set, the stale artifacts; always one JSON document |
@@ -29,10 +29,21 @@ _reads git_ fail closed without a usable repository;
 | `hook run <HOOK> / hook install [--print]`                        | the git hooks; `reference/hooks_and_locks.md`                                                                                                                        |
 | `export --out <DIR> [--target] ...`                               | changelog data for pipelines; `reference/exports.md`; reads no git                                                                                                   |
 | `lock --check / lock regenerate / lock suggest`                   | the changelog period locks; `reference/hooks_and_locks.md`                                                                                                           |
+| `map suggest [--check]`                                           | draft the map's `area` lines from one walk of the whole repository; `--check` writes nothing and fails when a classified file or a marker lies outside every area    |
 | `library check <DIR>`                                             | compare the built-in schema and profile library with a source directory; any difference fails                                                                        |
 
 `list` subcommands: `parts`, `components`, `profiles`, `selectors`,
-`edges`, `changelog`, `releases`, `refs` (the last reads git).
+`edges`, `areas`, `units`, `actions`, `tools`, `targets <PATH>...`,
+`changelog`, `releases`, `refs` (the last reads git).
+
+Every verb that reads the map reads the files of its areas and nothing
+else, and fails with `RELMAP-AREA001` on a map that declares none.
+Only `vet map` reports a file no class claims; the others read past
+it. `vet map` also checks the run declarations (the `RELMAP-RUN*`
+codes). When `map.local/` holds documents, each such verb says so on
+stderr (`relmap: note: map.local/ applies: map.local/local.kdl`) and
+every JSON document carries their paths as `map_local`, which is
+`null` otherwise.
 
 ## Shapes
 
@@ -56,6 +67,17 @@ A finding replaces `ok:` with `failed:` and exits 1.
     selector glob pkg/rs/* components [pkg/rs/ledger pkg/rs/report]
     $ relmap list edges
     edge apps/console pkg/es/client kind build from [manifest:node-package]
+    $ relmap list areas
+    area pkg role - files 6
+    area examples role fixture files 2
+    $ relmap list units
+    unit pkg/rs/ledger kinds [rust-crate] id tern-ledger workspaces [node-workspace:. rust-workspace:.] tags [library rust]
+    $ relmap list actions
+    action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo]
+    $ relmap list tools
+    tool rust.cargo provide [host] prune [target] configured []
+    $ relmap list targets pkg/rs/ledger
+    target pkg/rs/ledger files 7 dirs [pkg/rs/ledger pkg/rs/ledger/src pkg/rs/ledger/src/v2] units [. pkg/rs/ledger] workspaces [node-workspace:. rust-workspace:.] inputs []
     $ relmap list changelog
     document changes 2026/09/28 report-pdf-export changelog/changes/2026/09/28/report-pdf-export.kdl
     $ relmap list releases
@@ -63,14 +85,30 @@ A finding replaces `ok:` with `failed:` and exits 1.
     $ relmap list refs
     ref changelog/changes/2026/10/13/ledger-internal-cache.kdl commit dc9081… -> c2c1cf7… via replace:rc1-amend
 
+`list targets` resolves each path as a request for it would be: a
+file selects itself, a directory every file at or below it, and the
+files select the directories holding them, the nearest unit of each
+kind at or above them, their workspaces, and the inputs they are part
+of. A path that does not exist, that leaves the repository, or that
+holds no file of an area is a usage error (exit 2).
+
+`list actions` shows each action as it stands once every `configure`
+is laid over it: `state` is `on`, `disabled` (the map disables it) or
+`opt-in` (declared `default=off` and not enabled), and `configured`
+lists the layer of each configure applied, lowest first. A file in an
+area declared `role=fixture` ends its `classify` line with `role
+fixture`; one in an area that the walk left out (ignored, excluded,
+pruned, a symbolic link) is `absent`.
+
 `list refs` and `refs check` follow every commit ref through the
 rewrite records (`via direct`, `via replace:<slug>`, `via
 fallback:<slug>`), then resolve it in the repository's history;
 `refs check` ends with `refs check total=27 resolved=27 unresolved=0`.
 
-    $ relmap classify pkg/rs/ledger/src/cache.rs apps/console
-    file pkg/rs/ledger/src/cache.rs class rust-source part pkg/rs/ledger/src/cache.rs components [pkg/rs/ledger] workspaces [] inputs []
+    $ relmap classify pkg/rs/ledger/src/cache.rs apps/console scratch/notes.rs
+    file pkg/rs/ledger/src/cache.rs class rust-source part pkg/rs/ledger/src/cache.rs components [pkg/rs/ledger] workspaces [] inputs [] units [go-module:. rust-crate:pkg/rs/ledger] tags [code rust source]
     file apps/console absent
+    file scratch/notes.rs outside every area
     $ relmap identity pkg/rs/ledger
     unit pkg/rs/ledger id tern-ledger inferred claims [rust:rust-crate=tern-ledger] binaries [tern-ledger] inferred
     $ relmap reach pkg/rs/ledger/src/cache.rs
@@ -119,6 +157,20 @@ accounted for print `referenced by [<slugs>]` or `exempt <name>`.
     map: records=19 written=0 deleted=0 unchanged=19
     $ relmap map --check
     failed: map --check records=19 differ=1        # exit 1, with a GEN00x diagnostic per file
+    $ relmap map suggest
+    area "docs" "pkg" "tools" "*.md" "Cargo.toml"
+    area "examples" role=fixture
+    $ relmap map suggest --check
+    error[RELMAP-AREA005]: scratch lies outside every area: no area reaches scratch/notes.rs; add area "scratch"
+      --> scratch
+    failed: map suggest --check areas=5 outside=1
+
+`map suggest` walks the whole repository once, leaving out what every
+walk leaves out (ignored, excluded and untracked paths, pruned
+directories, nested work trees, symbolic links), and prints the area
+lines holding every classified file and marker; it writes nothing.
+`--check` reports each directory no area reaches into once, with the
+count of what lies below it, and each stray file beside an area.
 
     $ relmap decide --branch beta
     decision es-runtime beta none version 1.2.0-beta.1 tag runtime-v1.2.0-beta.1 reason tag exists and identity matches

@@ -1,0 +1,389 @@
+# Run declarations
+
+What a repository checks, fixes, tests, builds and runs is declared in
+the map, as data: a **tool** is an executable and how to get it, a
+**parser** is how a tool's output is read, and an **action** is one way
+of invoking a tool over files, directories, units or workspaces.
+relmap's own code holds no tool name, flag or output format.
+
+`relmap vet map` reads, links and checks every node on this page;
+`relmap list actions` and `relmap list tools` show each declaration as
+it stands once every `configure` is laid over it.
+
+## Names and libraries
+
+A run library is a profile document, by convention
+`profiles/NAME/tools.kdl` beside the profile's `profile.kdl`. What a
+document declares is named `NS.NAME`, where `NS` is the name of the
+`profile` or `repo` root that declares it, and every reference spells
+both parts, in the declaring document too: `tool=rust.cargo`,
+`parse core.paths`, `needs demo.bins`.
+
+- An import's `as=` changes no name: the built-in rust library's
+  actions are `rust.NAME` however it is imported.
+- A tool and an action of one namespace never share a name
+  (`RELMAP-RUN006`), so `configure NS.NAME` always means one
+  declaration. Tools, parsers and actions are otherwise separate: a
+  parser may share a name with either.
+- A repository is not named like a library it imports
+  (`RELMAP-RUN014`).
+- Syntax throughout: a node with arguments for every field of several
+  values (`classes rust-source markdown`), one value per property, a
+  placeholder as `{name}`, a literal brace doubled (`{{`, `}}`).
+
+```kdl
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"     // in effect: its actions apply
+    area "pkg" "tools" "*.md" "*.toml"
+    enable house.headers                         // an action declared default=off
+    disable rust.rustfmt
+    configure rust { except "vendor/**" }        // every action of a library
+    configure rust.rustfmt { timeout "5m" }      // one action, field by field
+    configure rust.cargo { pin "1.94.1" }        // one tool
+    env CI "1"
+    fail-on warn
+    tool …; parser …; action …                   // the repository's own: demo.NAME
+}
+```
+
+Importing a library puts its actions in effect. `disable NS.A…` takes
+actions out; `enable NS.A…` puts in the ones a library declares
+`default=off`; `disable` wins where both name one action. Several map
+documents may import one library when each import after the first
+says `repeated=coalesce` (documents are read in byte order of their
+paths, and a library's own imports say it already).
+
+Repository-level nodes:
+
+| Node                                            | Meaning                                                    |
+| ----------------------------------------------- | ---------------------------------------------------------- |
+| `enable NS.A…`                                  | put actions declared `default=off` in effect               |
+| `disable NS.A…`                                 | take actions out of effect                                 |
+| `configure TARGET { … }`                        | override an action, a library's actions, or a tool (below) |
+| `env NAME "VALUE"`                              | a variable set for every task of the repository            |
+| `fail-on LEVEL`                                 | the lowest finding severity that fails a run; once per map |
+| `tool`, `parser`, `action`, `gate`, `fix-order` | the repository's own declarations, as in a library         |
+
+## Tool
+
+```kdl
+tool cargo {
+    about "Cargo and the Rust toolchain"
+    version "cargo" "--version" match=#"cargo (?<version>\S+)"#
+    env RUSTUP_AUTO_INSTALL "0"
+    env-drop RUSTC_WRAPPER
+    pin toml "rust-toolchain.toml" "toolchain.channel"
+    require "{fact.version}" at-least="1.85" why="edition 2024"
+    needs demo.linker
+    prune "target"
+    cache target env=CARGO_TARGET_DIR scope=checkout
+    provide host
+    provide env "CARGO_BIN"
+    provide recipe {
+        fetch "https://example.org/{version}/tool-{os}-{arch}.tar.gz" {
+            os linux="linux" macos="darwin"
+            arch x64="x86_64" arm64="aarch64"
+            sha256 linux-x64="…64 hex digits…" macos-arm64="…"
+        }
+        unpack tar strip=1
+        run "chmod" "+x" "{prefix}/bin/tool"
+        bin tool "bin/tool"
+    }
+}
+```
+
+| Child                                             | Meaning                                                                                                                                                          |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `about "TEXT"`                                    | what the tool is                                                                                                                                                 |
+| `version "PROGRAM" "ARG"… match=REGEX`            | the probe that prints the installed version; every named group of the expression is a fact, `{fact.NAME}`, and the group `version` is required (`RELMAP-RUN002`) |
+| `env NAME "VALUE"`                                | set for the probe and for every task of the tool                                                                                                                 |
+| `env-drop NAME…`                                  | variables of the caller a task of the tool never sees                                                                                                            |
+| `pin "VERSION"`                                   | the version itself                                                                                                                                               |
+| `pin toml\|json\|yaml "FILE" "KEY"`               | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer                                                                        |
+| `pin line "FILE" REGEX [capture=GROUP]`           | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands |
+| `require "VALUE" at-least= at-most= equals= why=` | a precondition on probed facts; at least one comparison (`RELMAP-RUN016`)                                                                                        |
+| `needs NS.T…`                                     | tools put before this one on a task's PATH                                                                                                                       |
+| `prune "DIR"…`                                    | directory names the tool creates: never walked, at any depth (`reference/map_tree.md`); a name, not a path (`RELMAP-AREA006`)                                    |
+| `cache NAME env=VAR scope=checkout\|user\|run`    | where a tool-native cache lives: per checkout, per user, or per run                                                                                              |
+| `provide host`                                    | found on PATH                                                                                                                                                    |
+| `provide env "VAR"`                               | a path the named environment variable holds                                                                                                                      |
+| `provide recipe [relocatable=#false] { … }`       | declared steps that fill an empty directory; `provide` nodes are tried in the order written                                                                      |
+
+A recipe's steps run in the order written:
+
+| Step                                                                    | Meaning                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetch "URL" [as="NAME"] { os …; arch …; sha256 …; sha256-from "URL" }` | download one file. `os linux= macos=` and `arch x64= arm64=` say how the URL spells each platform (`{os}`, `{arch}`). `sha256 "DIGEST"` is the file's digest on every platform, `sha256 linux-x64= linux-arm64= macos-x64= macos-arm64=` one per platform; `sha256-from "URL"` names where upstream publishes it. One or the other, not both (`RELMAP-RUN018`) |
+| `unpack gunzip\|tar\|unzip [as="NAME"] [strip=N]`                       | unpack the file fetched before it                                                                                                                                                                                                                                                                                                                              |
+| `run "PROGRAM" "ARG"… { env NAME "VALUE" }`                             | any command                                                                                                                                                                                                                                                                                                                                                    |
+
+and beside the steps:
+
+- `bin NAME "PATH"` — an executable the filled directory holds, by the
+  name it is called by; at least one (`RELMAP-RUN018`);
+- `inputs "PATTERN"…` — repository files whose content keys the entry,
+  for a tool built from the repository;
+- `requires NS.T…` — tools whose resolved versions key the entry.
+
+Placeholders in a recipe: `{prefix}` `{version}` `{os}` `{arch}`
+`{triple}` `{repo}`, and `{tool.NAME}` for a required tool.
+
+## Parser
+
+A parser is declared once and named by each action form that reads
+output with it. Formats: `lines`, `json`, the standards `sarif` and
+`junit`, `exit` (nothing is read: the exit class is the verdict and
+the output's tail the detail), and `adapter`.
+
+```kdl
+parser diagnostics format=json framing=lines {
+    where "reason" equals="compiler-message"
+    where "message.spans[is_primary].file_name" exists=#true
+    path "message.spans[is_primary].file_name"
+    line "message.spans[is_primary].line_start"
+    severity "message.level" default=info {
+        map error error
+        map warning warn
+    }
+    rule "message.code.code" default="rustc"
+    message "message.message"
+    fixable "message.children[*].spans[*].suggestion_applicability" contains="MachineApplicable"
+}
+parser unit-tests format=lines {
+    test #"^test (?<name>\S+) \.\.\. (?<status>ok|FAILED|ignored)"# {
+        map ok passed
+        map FAILED failed
+        map ignored skipped
+    }
+    total #"^test result: \w+\. (?<passed>\d+) passed; (?<failed>\d+) failed; (?<skipped>\d+) ignored"#
+}
+```
+
+Header properties: `format=`; `framing=document|lines|stream` (json
+only: the whole output is one document, one document per line, or
+documents one after another with other text between them skipped);
+`incomplete=#true` (every finding of the parser means the tool did not
+see everything it was given: the findings are kept and the task is a
+tool error); `tool=NS.T` (adapter only).
+
+### lines
+
+Each rule is tried on each line in the order written; the first that
+matches decides the line.
+
+| Node                                 | Meaning                                                                                                                |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `match REGEX`                        | a finding; its groups fill the fields. It captures `path` or `message`                                                 |
+| `header REGEX`                       | its groups fill the findings of the lines that follow                                                                  |
+| `amend REGEX`                        | its groups are added to the finding before it                                                                          |
+| `skip REGEX`                         | the line is dropped                                                                                                    |
+| `test REGEX { map SPELLING STATUS }` | a test result: the groups `name` and `status`, the status mapped to `passed`, `failed` or `skipped`                    |
+| `total REGEX`                        | the tool's own count, cross-checked against the results read: any of the groups `passed`, `failed`, `skipped`, `total` |
+
+The groups a finding reads are `path`, `line`, `column`, `end_line`,
+`end_column`, `severity`, `rule`, `message` and `detail`; a group of
+any other name is an error (`RELMAP-RUN002`), as is an expression that
+does not compile (`RELMAP-RUN001`). A field node without a path
+rewrites the group of its name: `path strip-prefix="./"`,
+`rule default="lint"`, `severity { map warning warn }`.
+
+### json
+
+| Node                                                                                                | Meaning                                                                                                                                                                                            |
+| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `records "PATH"`                                                                                    | the records of a document; absent, the document itself, or each element of an array                                                                                                                |
+| `where "PATH" equals="V"` / `differs="V"` / `exists=#true`                                          | a record failing any condition yields nothing                                                                                                                                                      |
+| `path` `line` `column` `end-line` `end-column` `rule` `message` `detail` `"PATH"`                   | where a finding field is read                                                                                                                                                                      |
+| `severity "PATH" default=LEVEL { map SPELLING LEVEL; like REGEX LEVEL }`                            | the level, from the tool's own spelling                                                                                                                                                            |
+| `fixable "PATH" contains="V"` / `equals="V"` / `exists=#true`                                       | whether the finding can be fixed                                                                                                                                                                   |
+| `match "PATH" REGEX`                                                                                | a position inside a text field: the groups it captures replace the record's fields when the text matches                                                                                           |
+| `test { key "PATH"…; status "PATH"; map SPELLING STATUS; output "PATH"; dir "PATH"; locate REGEX }` | records sharing the values at `key` are one test: its status is the last mapped value, its output the values at `output` joined, its failure located by `locate` (groups `path`, `line`, `column`) |
+| `total { where …; passed "PATH"; failed "PATH"; skipped "PATH"; total "PATH" }`                     | the tool's own count, read from the records `where` keeps                                                                                                                                          |
+
+A path is keys joined by dots; `[*]` takes every element, `[key]` the
+elements whose key is truthy, `[key=value]` those whose key equals the
+value. A field node also takes `default="VALUE"`, `prefix="TEXT"`,
+`strip-prefix="TEXT"` (both may hold `{group.root}`, `{group.id}`,
+`{repo}`), and the children `map SPELLING VALUE` and `like REGEX
+VALUE`, which rewrite the value read: `map` by the exact value,
+`like` by the first expression it matches.
+
+### adapter
+
+`parser P format=adapter tool=NS.T { run "PROGRAM" "ARG"… { env … } }`
+hands the raw output to a declared program on its standard input; the
+program writes relmap's finding and test records. The program is an
+ordinary tool, provided like any other.
+
+## Action
+
+```kdl
+action clippy kind=lint tool=rust.cargo {
+    about "Lints Rust crates"
+    on units { kinds rust-crate }
+    group rust-workspace
+    member "-p" "{unit.id}"
+    config "clippy.toml" ".clippy.toml"
+    exclusive "cargo:{group.root}"
+    subsumes rust.check
+    check "cargo" "clippy" "--message-format=json" "{members}" {
+        ok 0
+        findings 101
+        parse rust.diagnostics
+    }
+    fix "cargo" "clippy" "--fix" "--allow-dirty" "{members}"
+}
+```
+
+The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
+`build`, `generate`, `install`, `run`; `tool=NS.T` is optional;
+`default=off` declares the action without putting it in effect.
+
+| Child                                              | Meaning                                                                                                                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `about "TEXT"`                                     | what the action does                                                                                                                                                                                   |
+| `on files\|dirs { classes; tags; not-tags; glob }` | members are files, or the directories holding them, selected by class, tag and pattern                                                                                                                 |
+| `on units { kinds; tags; not-tags }`               | members are units of the kinds                                                                                                                                                                         |
+| `on workspaces { kinds }`                          | members are workspaces of the kinds                                                                                                                                                                    |
+| `on repo`                                          | the repository; no member. Exactly one `on`                                                                                                                                                            |
+| `except "PATTERN"…`                                | paths the action never selects                                                                                                                                                                         |
+| `group KIND\|config`                               | one invocation per unit or workspace of the kind that holds the members, or per nearest configuration file. Absent: all members together for files, one invocation per member otherwise                |
+| `member "ARG"…`                                    | what each member becomes in `{members}`                                                                                                                                                                |
+| `batch N`                                          | at most N members per invocation                                                                                                                                                                       |
+| `slots N`                                          | how many of the run's process slots one invocation takes                                                                                                                                               |
+| `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip                                                                                                              |
+| `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`                                                                                                                       |
+| `var NAME { read METHOD …; default "VALUE" }`      | a per-group value read from a manifest, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands |
+| `env NAME "VALUE"`                                 | set for the action's tasks                                                                                                                                                                             |
+| `timeout "90s"\|"10m"\|"1h"`                       | the time limit of one invocation                                                                                                                                                                       |
+| `exclusive "KEY"…`                                 | at most one task holding a key runs at a time                                                                                                                                                          |
+| `require "VALUE" at-least= at-most= equals= why=`  | a precondition, as on a tool; may also name `{var.NAME}`                                                                                                                                               |
+| `subsumes NS.A…`                                   | the action reports everything those do, and replaces them where both would run                                                                                                                         |
+| `needs NS.A…`                                      | actions planned before this one                                                                                                                                                                        |
+| `attach "UNIT"… [deps=#false]`                     | (on `repo`) the units the action speaks for                                                                                                                                                            |
+| `inputs "PATTERN"…`                                | paths that bring the action into scope                                                                                                                                                                 |
+| `outputs "PATTERN"…`                               | (generate) the committed files the action owns                                                                                                                                                         |
+| `label NAME…`                                      | the action runs only when a label is asked for, or when it is named                                                                                                                                    |
+| `args NAME "ARG"… when=COND` / `unless=COND`       | arguments expanded as `{NAME}` where the condition holds, as nothing where it does not                                                                                                                 |
+| `check`, `fix`, `run`                              | the forms (below)                                                                                                                                                                                      |
+
+Selection terms of different names all apply; the values of one term
+are alternatives. A pattern without `/` names a file at any depth; one
+with `/` is read from the repository root, where `*` matches within a
+segment and `**` any number of segments.
+
+The conditions of `when` and `unless` are `config` (a configuration
+file resolved), `fix` (the fix form is running), `narrowed` (the
+request is narrower than the group), `file PATH` (the file exists in
+the group's root) and `version OP N` with `>=`, `>`, `<=`, `<` or `=`
+(the tool's probed version compared). A condition the action cannot
+decide — `config` without a `config` node, `fix` without a fix form,
+`version` without a probed tool — is `RELMAP-RUN004`.
+
+### Forms
+
+```kdl
+check "prettier" "--list-different" "{files}" {
+    ok 0
+    findings 1
+    stream stderr
+    outcome skip exit=2 reason="no-files-matched"
+    outcome error match=#"^Failed to parse .* configuration"# stream=stdout
+    parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+    capture key="target.name" value="executable" { where "reason" equals="compiler-artifact" }
+}
+```
+
+A form is a command line: the program, then its arguments.
+
+| Child                                                                                   | Meaning                                                                                                                                                          |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok CODE…`                                                                              | exit codes that mean success; absent, 0                                                                                                                          |
+| `findings CODE…`                                                                        | exit codes that mean the tool reported findings. A code in neither list is a tool error                                                                          |
+| `stream stdout\|stderr\|both`                                                           | what parsers, captures and outcomes read unless they say otherwise; absent, stdout                                                                               |
+| `parse NS.P [stream=] [rule=] [severity=] [message=] [fixable=] [path=]`                | a parser reading the output, and what a finding carries where the output does not say; repeatable. `path=` is a template the finding's path is rewritten through |
+| `capture key="PATH" value="PATH" [stream=] { where … }`                                 | named values read from JSON records, for the actions that need this one: `{capture.ACTION.KEY}`                                                                  |
+| `outcome clean\|findings\|error\|skip [exit=N] [match=REGEX] [stream=] [reason="TEXT"]` | an exit that needs the output to classify; tried in order before the exit codes; at least one of `exit` and `match`                                              |
+
+Which forms an action has follows from its kind (`RELMAP-RUN009`):
+
+| Kind                   | Forms                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------- |
+| `format`, `lint`       | `check`; optionally `fix`, the writing form                                         |
+| `typecheck`            | `check`                                                                             |
+| `test`, `build`, `run` | `run`                                                                               |
+| `install`              | `run`, which installs; optionally `check`, the probe that says whether it is needed |
+| `generate`             | `run`, which writes `outputs`; optionally `check`, the generator's own compare mode |
+
+### Placeholders
+
+| Place                                          | Expands                                                                                                                                                                                                                     |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a form's arguments                             | `{members}`; `{files}` (on files), `{dirs}` (on dirs); each `args` group by its name; and everything a value expands                                                                                                        |
+| `member`                                       | `{path}` `{dir}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` (on units), `{workspace.root}` (on workspaces); and everything a value expands                                                                    |
+| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}`; `{config}` where the action has a `config` node; `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
+| `parse … path=`                                | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                       |
+
+`{tool.NAME}` is the path of an executable: NAME is the action's tool
+or a tool it needs, by its name in its namespace, or a `bin` of one of
+their recipes. `{fact.NAME}` is a group of the tool's version probe.
+`{capture.ACTION.KEY}` names an action this one `needs`, by its name
+in its namespace. A placeholder that names nothing its place expands
+is `RELMAP-RUN003`; an `args` group may not take a name relmap expands
+itself.
+
+## Gates and fix order
+
+```kdl
+gate typecheck [speculative=#true] [level=info] { blocks format lint test }
+fix-order generate lint format
+```
+
+A gate orders the kinds of its own namespace's actions: a member with
+a finding of the gating kind, at `level` or above (`error` unless
+written), does not run the blocked kinds. `speculative=#true` starts
+the blocked kinds at once and discards their results for a member
+whose gate fails. `fix-order` is the order the namespace's fixers
+write in. One gate per kind and one `fix-order` per namespace
+(`RELMAP-RUN015`).
+
+## configure
+
+`configure TARGET { … }` overrides declarations without restating
+them. The target is `NS.NAME`, an action or a tool, or `NS`, every
+action of that library (`RELMAP-RUN007` when it names nothing).
+
+- On an action: `except`, `env` and `needs` add to the action's; any
+  other field written replaces the action's, a form (`check`, `fix`,
+  `run`) as a whole. `on`, `kind`, `tool` and `subsumes` cannot be
+  configured: narrow with `except`, or declare another action.
+- On a library: `except`, `env`, `needs` and `timeout` only.
+- On a tool: `env`, `prune` and `needs` add; `version`, `env-drop`,
+  `pin`, `require`, `cache` and `provide` replace.
+
+A field the target does not have is `RELMAP-RUN008`.
+
+Configures apply lowest layer first, so the highest layer's word
+stands: `core`, `ecosystem`, `structure`, then the map (`repo`), then
+`map.local/` (`local`); within one layer a library-wide configure
+before one of a single declaration. A configure in a library document
+says its layer (`configure rust.rustfmt layer=structure { … }`); one in
+a map or local document never does, because its place decides
+(`RELMAP-RUN010`).
+
+## Formatter ownership
+
+Two format actions in effect that select the same file are an error
+naming both (`RELMAP-RUN005`), unless one `subsumes` the other or
+exactly one of them resolves a `config` file at or above the file:
+that one owns it.
+
+## The built-in run libraries
+
+| Document         | Declares                                                                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/tools.kdl` | the parsers `core.paths` (one path per line), `core.positions` (`path:line[:column]: [severity:] message`), `core.sarif`, `core.junit`, `core.exit` |
+| `rust/tools.kdl` | the tool `rust.cargo` (prunes `target`) and the action `rust.rustfmt`                                                                               |
+| `go/tools.kdl`   | the tool `go.go` and the action `go.gofmt`                                                                                                          |
+| `node/tools.kdl` | the tool `node.biome` (prunes `node_modules`) and the action `node.biome-format`                                                                    |

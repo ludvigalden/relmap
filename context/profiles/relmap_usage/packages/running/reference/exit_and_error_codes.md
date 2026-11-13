@@ -24,7 +24,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-MAP002  | error   | a unit override repeats the path or selector of an earlier one                                                      |
 | RELMAP-MAP003  | error   | a unit selector names parts to include, which no single component could contain                                     |
 | RELMAP-MAP004  | error   | a selector the map writes matches no component                                                                      |
-| RELMAP-MAP005  | error   | a file is matched by no class (the unknown-unit policy decides its level)                                           |
+| RELMAP-MAP005  | error   | a file is matched by no class; `vet map` alone (the unknown-unit policy decides)                                    |
 | RELMAP-MAP006  | error   | a file matches several classes equally and no `overrides` orders them                                               |
 | RELMAP-MAP007  | error   | a marker file that must hold a key cannot be parsed                                                                 |
 | RELMAP-MAP008  | error   | an `apply` names a profile the library does not hold                                                                |
@@ -86,6 +86,30 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-GEN009  | error   | the configured markdown changelog path leaves the repository                                                        |
 | RELMAP-LOCK001 | error   | a committed lock cannot be used as it stands and must be re-created from its sources                                |
 | RELMAP-LOCK002 | error   | a month lock would be written where a year lock already covers its year                                             |
+| RELMAP-AREA001 | error   | the map declares no area, so no file is read                                                                        |
+| RELMAP-AREA002 | warning | an area pattern matches no file or directory                                                                        |
+| RELMAP-AREA003 | error   | an area or include value is no path pattern                                                                         |
+| RELMAP-AREA004 | error   | a committed map document includes an ignored path                                                                   |
+| RELMAP-AREA005 | error   | a classified file or a marker lies outside every area (`map suggest --check`)                                       |
+| RELMAP-AREA006 | error   | a tool's `prune` value is no single directory name                                                                  |
+| RELMAP-RUN001  | error   | a regular expression a declaration writes does not compile                                                          |
+| RELMAP-RUN002  | error   | an expression lacks a named group its place reads, or names one nothing reads                                       |
+| RELMAP-RUN003  | error   | a placeholder names nothing its place expands                                                                       |
+| RELMAP-RUN004  | error   | a `when` or `unless` tests a condition the action cannot decide                                                     |
+| RELMAP-RUN005  | error   | two format actions in effect select one file and not exactly one resolves a config                                  |
+| RELMAP-RUN006  | error   | a tool and an action of one namespace share a name                                                                  |
+| RELMAP-RUN007  | error   | a `configure` names no action, tool or library the map imports                                                      |
+| RELMAP-RUN008  | error   | a `configure` writes a field its target does not have                                                               |
+| RELMAP-RUN009  | error   | an action's forms do not fit its kind                                                                               |
+| RELMAP-RUN010  | error   | a library's `configure` writes no layer, or a map document's writes one                                             |
+| RELMAP-RUN011  | error   | a `pin` is neither a version nor a way to read one                                                                  |
+| RELMAP-RUN012  | error   | a parser writes a node or a value its format does not read                                                          |
+| RELMAP-RUN013  | error   | an action's `group` names neither `config` nor a kind that fits its members                                         |
+| RELMAP-RUN014  | error   | the repository is named like a library it imports                                                                   |
+| RELMAP-RUN015  | error   | `fail-on`, a gate of one kind, or a `fix-order` is declared more than once                                          |
+| RELMAP-RUN016  | error   | a `require` states no `at-least`, `at-most` or `equals`                                                             |
+| RELMAP-RUN017  | error   | a `configure`'s `needs` names no action, or no tool, the map imports                                                |
+| RELMAP-RUN018  | error   | a `provide` writes what its method does not read                                                                    |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and exit
