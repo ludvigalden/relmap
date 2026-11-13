@@ -1,0 +1,25 @@
+// Configures that write a field their target lacks, of the fields a
+// configure holds for one kind of target only.
+repo tern {
+    // where a task runs is an action's, and not a library's to set
+    configure rust {
+        cwd repo
+    }
+    // network belongs to an action
+    configure rust.cargo {
+        network #true
+    }
+    // where versions are listed belongs to a tool
+    configure rust.clippy {
+        versions git "https://example.org/clippy.git"
+        default-version "1.0.0"
+    }
+    // accepted where they belong
+    configure rust.rustfmt {
+        cwd repo
+        network #false
+    }
+    configure go.go {
+        default-version "1.26.0"
+    }
+}

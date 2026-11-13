@@ -4881,6 +4881,20 @@ case invalid-run-configure
     stderr configure rust.rustfmt needs tern.nothing, which is no action the map imports
     stderr configure rust.cargo needs rust.rustfmt, which is no tool the map imports
 
+# The fields a configure holds for one kind of target are refused on
+# every other, never laid over it unseen.
+case invalid-run-configure-fields
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-configure-fields
+    run vet map
+    exit 1
+    errors RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN008
+    stderr configure rust writes cwd, which cannot be set for every action of a library at once
+    stderr configure rust.cargo writes network, which a tool does not have
+    stderr configure rust.clippy writes versions, which an action does not have
+    stderr configure rust.clippy writes default-version, which an action does not have
+
 case invalid-run-forms
     kind relmap
     fixture tern

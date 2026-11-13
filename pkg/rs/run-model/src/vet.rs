@@ -1834,11 +1834,23 @@ const ACTION_FIELDS: &[&str] = &[
     "check",
     "fix",
     "run",
+    "network",
+    "cwd",
 ];
 
 /// The fields a `configure` of a tool may write.
 const TOOL_FIELDS: &[&str] = &[
-    "env", "needs", "require", "version", "env-drop", "pin", "prune", "cache", "provide",
+    "env",
+    "needs",
+    "require",
+    "version",
+    "env-drop",
+    "pin",
+    "prune",
+    "cache",
+    "provide",
+    "versions",
+    "default-version",
 ];
 
 /// The fields a `configure` of a whole library may write.
@@ -1861,7 +1873,8 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         inputs => "inputs", outputs => "outputs", labels => "label", args => "args",
         requires => "require", check => "check", fix => "fix", run => "run",
         version => "version", env_drop => "env-drop", pins => "pin", prune => "prune",
-        caches => "cache", providers => "provide",
+        caches => "cache", providers => "provide", network => "network", cwd => "cwd",
+        versions => "versions", default_version => "default-version",
     );
     fields
 }
