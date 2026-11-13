@@ -14,10 +14,60 @@ the state is not `complete`, and the exit code.
 
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)
-exits 2, its summary `vacuous` with the cause `usage`, however it is
-malformed. A request that is well formed and selects nothing is not
+exits 2, its summary record `vacuous` with the cause `usage`, however
+it is malformed. A request that is well formed and selects nothing is not
 malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
 whatever the exit.
+
+## Tasks and their causes
+
+Each task ends `clean`, `findings`, `changed` (a writing form changed
+files), `error` (the tool failed: neither a finding nor a pass),
+`skipped` or `unverified`. A task that is not clean names one cause:
+
+- an exit code its form lists neither as `ok` nor as `findings` is
+  `unexpected-exit`; a `findings` exit with nothing parsed is
+  `nonzero-no-findings`, except under the `exit` parser, whose finding
+  is the failure itself with the output's tail as its detail; output
+  the parser cannot read is `unparseable-output`;
+- `timeout`, `killed`, `spawn-failed`, `interrupted`,
+  `output-truncated`; `vacuous` and `test-count-mismatch` (below);
+  `incomplete`, where a parser declared `incomplete` read a finding
+  (the findings are kept);
+- `fix-escape` and `fix-reverted` (see Fixing), `generate-escape`,
+  `writer-failed` (a writing form failed); `outcome-error`, where an `outcome error` rule matched;
+  `parser-invalid`; `unresolved-placeholder`.
+
+Each is a tool error: it never counts as a finding, never blocks
+another action, and withholds the verdict. `reference/exit_and_error_codes.md`
+gives each its `RELMAP-EXE*` code. A finding's path is made relative
+to the repository from the task's working directory; a finding outside
+the repository keeps its message and loses its path.
+
+## Widened tasks
+
+A task that runs on more than the request asks for (one file of a
+crate, with a tool that runs per crate) is `widened`: only its
+findings inside the request are kept, and a finding located on what
+contains the request (its package, its unit) is kept too. The filter
+applies to findings, never to the task's status: a widened task whose
+tool failed, or whose every finding lies outside the request while
+its exit says failure, is `unverified` (`outside-request`), and the
+run is `withheld`, not clean. An action declared `narrow skip` is not
+widened: it is skipped (`cannot-narrow`) unless the request covers its
+group.
+
+## Skips
+
+Every action in effect that produced no task, and every task that did
+not run, is listed with a reason: `no-targets`, `disabled`,
+`subsumed`, `config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
+(declared `default=off`, or carrying a label not asked for with
+`--with`), `no-base` (an action on commits with no base), a reason an
+`outcome skip` rule declares, or one of the prominent reasons:
+`prerequisite-failed`, `needs-install`, `tool-missing`,
+`tool-unusable`, `tool-pin-mismatch` and `network-denied`. A prominent
+skip withholds the verdict (exit 3); the others are listed and do not.
 
 ## Tests
 
@@ -62,6 +112,16 @@ plans no gate.
 
 ## Fixing
 
+`relmap fix` runs the writing forms one at a time over any file they
+share, in each library's `fix-order`, after their gates; a member that
+does not compile is handed to no fixer, and generated outputs are no
+fixer's to write. Then the check forms run again over the same
+request, and that check is the verdict. A fixer that breaks a member
+which had passed its gate has the member put back (`fix-reverted`).
+Under a request narrower than a fixer's group, the fixer runs on the
+group and every file outside the request it changed is put back and
+reported, unless `--widen` keeps them.
+
 A fixer may change what it was given and nothing else. Every file it
 could have touched is hashed before and after: its members, the files
 beside them, and every file in a directory it made there, however deep
@@ -75,7 +135,11 @@ would, and says so.
 
 ## Killed and cut-short tasks
 
-Every task has a time limit. A task killed at it (`timeout`), or ended
+Every task has a time limit: the action's `timeout`, else 5 minutes
+for `format`, 10 for `generate`, 15 for `typecheck` and `lint`, 30 for
+`test`, `build` and `install`, and an hour for `run`; a task killed
+at it says the limit and where it came from. At the limit the task's process group is
+asked to end, given 5 seconds, then killed. A task killed at it (`timeout`), or ended
 by the run's interrupt (`interrupted`), keeps what it had said by then:
 its task record and each of those findings carry `"partial": true`
 (the key is written only when true), the human view notes it, and the
