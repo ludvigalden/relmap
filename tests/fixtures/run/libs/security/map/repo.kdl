@@ -20,5 +20,5 @@ repo sample {
         tags docs
         glob "*.txt"
     }
-    enable security.gitleaks-check security.trufflehog-check security.trivy-fs
+    enable security.gitleaks-check security.trufflehog-check security.trivy-fs security.betterleaks-check
 }

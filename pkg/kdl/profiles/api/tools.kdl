@@ -314,4 +314,96 @@ profile api layer=ecosystem {
         on repo
         run "wiretap"
     }
+
+    // ---- code generator plugins -------------------------------------------
+
+    // The Go plugin of protoc and buf, at the release of the protobuf
+    // runtime the Go module depends on. A buf.gen.yaml that names it as
+    // a local plugin finds it on the PATH once the map says
+    // `configure api.buf { needs api.protoc-gen-go }`.
+    tool protoc-gen-go {
+        about "protoc-gen-go, the Go code generator for Protocol Buffers"
+        version "protoc-gen-go" "--version" match=#"protoc-gen-go v(?<version>\d+\.\d+\.\d+)"#
+        pin line "go.mod" #"google\.golang\.org/protobuf v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/protocolbuffers/protobuf-go" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "1.36.12"
+        provide host
+        provide recipe {
+            fetch "https://github.com/protocolbuffers/protobuf-go/releases/download/v{version}/protoc-gen-go.v{version}.{os}.{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            unpack tar as="bin"
+            bin protoc-gen-go "bin/protoc-gen-go"
+        }
+    }
+
+    // ---- FlatBuffers and OpenAPI linting -----------------------------------
+
+    // flatc, at the release of the FlatBuffers runtime a Go module
+    // depends on, so what it generates matches the library that reads
+    // it. Linux builds are x64 only.
+    tool flatc {
+        about "flatc, the FlatBuffers schema compiler"
+        version "flatc" "--version" match=#"flatc version (?<version>\d+\.\d+\.\d+)"#
+        pin line "go.mod" #"github\.com/google/flatbuffers v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/google/flatbuffers" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "25.12.19"
+        provide host
+        provide recipe {
+            fetch "https://github.com/google/flatbuffers/releases/download/v{version}/{triple}.zip" {
+                triple linux-x64="Linux.flatc.binary.g++-13" macos-x64="MacIntel.flatc.binary" macos-arm64="Mac.flatc.binary"
+            }
+            unpack unzip
+            bin flatc "flatc"
+        }
+    }
+    action flatc-run kind=run tool=api.flatc {
+        about "Runs flatc with the arguments given after --"
+        on repo
+        run "flatc"
+    }
+
+    // Spectral's standalone build, at the version of the CLI package a
+    // repository depends on. Its rulesets are the ones it bundles: a
+    // repository that overrides them in its package manager runs its
+    // own installed Spectral instead, so the linter is opt-in.
+    tool spectral {
+        about "Spectral, the OpenAPI and AsyncAPI linter"
+        version "spectral" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/@stoplight~1spectral-cli/version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin json "package-lock.json" "/packages/node_modules~1@stoplight~1spectral-cli/version"
+        pin line "package.json" #"^\s*"@stoplight/spectral-cli":\s*"(?<version>\d+\.\d+\.\d+)""#
+        versions git "https://github.com/stoplightio/spectral" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "6.15.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/stoplightio/spectral/releases/download/v{version}/spectral-{os}-{arch}" as="bin/spectral" {
+                os linux="linux" macos="macos"
+                arch x64="x64" arm64="arm64"
+            }
+            bin spectral "bin/spectral"
+        }
+    }
+    // The OpenAPI documents under a Spectral ruleset, one run per
+    // ruleset, from its directory. Exit 1: a result at error severity.
+    action spectral-lint kind=lint tool=api.spectral default=off {
+        about "Lints OpenAPI documents with the repository's Spectral ruleset"
+        on files {
+            classes openapi-spec openapi-spec-json
+            not-tags generated
+        }
+        group config
+        config ".spectral.yaml" ".spectral.yml" ".spectral.json" required=#true
+        check "spectral" "lint" "--format" "sarif" "--quiet" "--ruleset" "{config}" "{files}" {
+            ok 0
+            findings 1
+            parse core.sarif
+        }
+    }
+    action spectral-run kind=run tool=api.spectral {
+        about "Runs spectral with the arguments given after --"
+        on repo
+        run "spectral"
+    }
 }

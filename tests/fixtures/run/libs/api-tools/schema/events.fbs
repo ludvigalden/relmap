@@ -1,0 +1,7 @@
+namespace sample;
+
+table Event {
+  id: uint64;
+}
+
+root_type Event;

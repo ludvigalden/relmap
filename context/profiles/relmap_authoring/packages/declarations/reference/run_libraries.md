@@ -290,7 +290,15 @@ runnable; relmap calls no hook manager.
 The api profile maps a buf module by its `buf.yaml` (`buf-module`) and
 classifies `proto-source`, `buf-config`, OpenAPI documents by their
 version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
-`k6-script` (a script that imports k6). `api.wiretap` and `api.k6-load` are runnable only.
+`k6-script` (a script that imports k6), and FlatBuffers schemas
+(`flatbuffers-schema`, `*.fbs`). `api.wiretap` and `api.k6-load` are
+runnable only, as are `api.flatc` (flatc, pinned by the
+`github.com/google/flatbuffers` requirement of `go.mod`; Linux builds
+are x64 only), `api.protoc-gen-go` (pinned by the
+`google.golang.org/protobuf` requirement of `go.mod`; a buf.gen.yaml
+that names it as a local plugin needs `configure api.buf { needs
+api.protoc-gen-go }`) and `api.spectral` (Spectral's standalone build,
+pinned by the `@stoplight/spectral-cli` version the lockfile resolved).
 
 | Action                 | Kind     | Selects                          | Default | Labels | Notes                                                              |
 | ---------------------- | -------- | -------------------------------- | ------- | ------ | ------------------------------------------------------------------ |
@@ -303,6 +311,7 @@ version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
 | `api.hurl-test`        | test     | `hurl-file`                      | off     | -      | network; read as JUnit                                             |
 | `api.k6-load`          | run      | `k6-script`, one a task          | on      | -      | k6 2.4.0; network; by name only (a load run counts no test); a crossed threshold is a finding |
 | `api.openapi-breaking` | lint     | OpenAPI documents, one a task    | off     | -      | openapi-changes 0.4.1; breaking changes over the history           |
+| `api.spectral-lint`    | lint     | OpenAPI documents, not generated, one task per `.spectral.yaml` (or `.yml`, `.json`), which is required | off | - | Spectral 6.15.0 unless pinned; read as SARIF; the rulesets it bundles, so a repository that overrides them runs its own installed Spectral |
 
 ## build
 
@@ -526,9 +535,10 @@ The security profile classifies files SOPS encrypted
 (`sops-encrypted-yaml`, `sops-encrypted-json`: `*.enc.yaml`,
 `*.sops.yaml` and the like, tagged generated, so no formatter rewrites
 them) and the scanners' ignore lists (`scanner-ignore`). The library
-declares archgate, cosign, gitleaks, infisical (released from the
-platform's repository until 0.41) and infisical-cli, mkcert, sops,
-trivy and trufflehog, each with its versions, a default version and
+declares archgate, betterleaks (gitleaks' successor; its 2.x command
+line, release candidates for now), cosign, gitleaks, infisical
+(released from the platform's repository until 0.41) and
+infisical-cli, mkcert, sops, trivy and trufflehog, each with its versions, a default version and
 release recipes (mkcert publishes no digest: the first download is
 recorded); each is runnable as `relmap run security.TOOL-run -- ARGS`.
 
@@ -536,6 +546,7 @@ recorded); each is runnable as `relmap run security.TOOL-run -- ARGS`.
 | --------------------------- | ---- | --------------------------------------------------------- | ------- | ------ | ---------------------------------------------------------------------------------------- |
 | `security.archgate-check`   | lint | files, not generated, below a `.archgate` directory       | on      | -      | archgate 0.61.0; one task per `.archgate`, which is required; read as SARIF              |
 | `security.gitleaks-check`   | lint | every file                                                | off     | -      | gitleaks 8.30.1; redacted; the nearest `.gitleaks.toml`                                   |
+| `security.betterleaks-check` | lint | the repository                                           | off     | -      | betterleaks 2.0.0-rc.7; `fs .`, redacted, no provider asked; `.betterleaks.toml` at the root, or the one the map names |
 | `security.trufflehog-check` | lint | every file                                                | off     | -      | trufflehog 3.99.9; nothing verified with a provider; an unverified secret is a warning  |
 | `security.trivy-fs`         | lint | the repository                                            | off     | -      | trivy 0.76.2; vulnerabilities, misconfigurations and secrets; needs the network; SARIF  |
 

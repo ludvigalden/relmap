@@ -13365,6 +13365,62 @@ case libs-security-trivy-clean
     exit 0
     records expect/trivy-clean.jsonl
 
+# security.betterleaks-check: the filesystem scan's report, one
+# redacted finding with its position.
+case libs-security-betterleaks-findings
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/betterleaks-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin betterleaks
+    run check --only security.betterleaks-check --json
+    exit 1
+    records expect/betterleaks-findings.jsonl
+
+# security.betterleaks-check: a report of no finding.
+case libs-security-betterleaks-clean
+    kind relmap
+    fixture run/libs/security
+    env STUB_TOOLS %tree%/rec/betterleaks-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin betterleaks
+    run check --only security.betterleaks-check --json
+    exit 0
+    records expect/betterleaks-clean.jsonl
+
+# api.spectral-lint: the standalone Spectral under the ruleset beside
+# the document, read as SARIF: the ruleset's error and the bundled
+# rules' warnings.
+case libs-api-spectral-findings
+    kind relmap
+    fixture run/libs/api
+    layer run/libs/api-tools
+    env STUB_TOOLS %tree%/rec/spectral-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin spectral
+    run check --only api.spectral-lint --json
+    exit 1
+    records expect/spectral-findings.jsonl
+
+# flatc and protoc-gen-go are pinned by the runtimes go.mod requires; a
+# FlatBuffers schema has a class.
+case libs-api-tools-pinned-by-go-mod
+    kind relmap
+    fixture run/libs/api
+    layer run/libs/api-tools
+    run tools list
+    exit 0
+    stdout tool api.flatc pin 25.12.19 from go.mod version
+    stdout tool api.protoc-gen-go pin 1.36.11 from go.mod version
+
+case libs-api-flatbuffers-schema-class
+    kind relmap
+    fixture run/libs/api
+    layer run/libs/api-tools
+    run classify schema/events.fbs
+    exit 0
+    stdout file schema/events.fbs class flatbuffers-schema
+
 # Every action of the library in effect: the map vets clean.
 case libs-security-vet
     kind relmap

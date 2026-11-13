@@ -1,0 +1,42 @@
+{
+ "schema_version": "1",
+ "findings": []
+,
+ "scan": {
+  "state": "complete",
+  "source": {
+   "type": "filesystem",
+   "targets": [
+    "."
+   ]
+  },
+  "started": "2026-01-01T00:00:00Z",
+  "finished": "2026-01-01T00:00:01Z",
+  "betterleaks_version": "2.0.0-rc.7",
+  "config_hash": "b43613651a5af9bcb4b33623d686a0ee81573d888d7c9a579fbf27a6232b87b9",
+  "bytes_scanned": 21,
+  "num_findings": 0,
+  "confidence_counts": {
+   "high": 0,
+   "medium": 0,
+   "low": 0,
+   "none": 0,
+   "other": 0
+  },
+  "severity_counts": {
+   "high": 0,
+   "medium": 0,
+   "unknown": 0,
+   "none": 0
+  },
+  "status_counts": {
+   "valid": 0,
+   "invalid": 0,
+   "revoked": 0,
+   "needs_validation": 0,
+   "unknown": 0,
+   "error": 0,
+   "none": 0
+  }
+ }
+}

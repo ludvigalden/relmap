@@ -324,4 +324,57 @@ profile security layer=ecosystem {
         on repo
         run "trufflehog"
     }
+
+    // ---- betterleaks ---------------------------------------------------------
+
+    // Betterleaks, gitleaks' successor. Its 2.x command line (`fs`,
+    // `--output`) is the one used here; a 2.x configuration may require
+    // it (`minVersion`), and 2.x releases are candidates for now.
+    tool betterleaks {
+        about "Betterleaks, the secret scanner"
+        version "betterleaks" "--version" match=#"v?(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
+        versions git "https://github.com/betterleaks/betterleaks" require-asset=#true
+        default-version "2.0.0-rc.7"
+        provide host
+        provide recipe {
+            fetch "https://github.com/betterleaks/betterleaks/releases/download/v{version}/betterleaks_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://github.com/betterleaks/betterleaks/releases/download/v{version}/checksums.txt"
+            }
+            unpack tar as="bin"
+            bin betterleaks "bin/betterleaks"
+        }
+    }
+    // The JSON scan report: its findings, each with where it is.
+    parser betterleaks format=json {
+        records "findings"
+        path "location.path"
+        line "location.start_line"
+        column "location.start_column"
+        end-line "location.end_line"
+        end-column "location.end_column"
+        rule "rule_id"
+        message "description"
+        severity default=error
+    }
+    // The working tree, as betterleaks' own filesystem scan reads it,
+    // redacted, with nothing sent to a provider. The nearest
+    // .betterleaks.toml is the configuration.
+    action betterleaks-check kind=lint tool=security.betterleaks default=off {
+        about "Finds secrets in the working tree with betterleaks"
+        on repo
+        config ".betterleaks.toml"
+        args conf "--config" "{config}" when="config"
+        check "betterleaks" "fs" "." "--no-banner" "--redact" "--output" "-" "{conf}" {
+            ok 0
+            findings 1
+            parse security.betterleaks
+        }
+    }
+    action betterleaks-run kind=run tool=security.betterleaks {
+        about "Runs betterleaks with the arguments given after --"
+        on repo
+        run "betterleaks"
+    }
 }

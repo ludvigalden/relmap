@@ -12,6 +12,11 @@ profile api layer=ecosystem {
         tags api code source
         glob "*.proto"
     }
+    // A FlatBuffers schema, the input of flatc.
+    class flatbuffers-schema {
+        tags api code source
+        glob "*.fbs"
+    }
     class buf-config {
         tags api config
         glob "buf.yaml" "buf.gen.yaml" "buf.work.yaml" "buf.lock"
