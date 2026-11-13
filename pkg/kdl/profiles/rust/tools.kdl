@@ -189,7 +189,9 @@ profile rust layer=ecosystem {
             findings 101
             parse rust.diagnostics
         }
-        fix "cargo" "clippy" "--fix" "--allow-dirty" "--allow-staged" "--all-targets" "{members}"
+        // relmap hashes and restores what a fixer writes itself, so
+        // cargo's own guards against a dirty or unversioned tree are off.
+        fix "cargo" "clippy" "--fix" "--allow-dirty" "--allow-staged" "--allow-no-vcs" "--all-targets" "{members}"
     }
     // Documentation warnings: broken intra-doc links and the like. On
     // request only (`--with doc`): it builds every crate's docs.
