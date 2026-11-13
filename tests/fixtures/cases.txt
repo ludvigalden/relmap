@@ -5927,7 +5927,8 @@ case run-fix-order
     file-holds src/a.txt GOOD a
     file-holds src/b.txt GOOD b
     stderr demo.lintfix@.  fix   clean
-    stderr demo.fmt@.      fix   changed        2     0               0.0  changed 2 file(s)
+    stderr demo.fmt@.      fix   changed        2     0
+    stderr changed 2 file(s)
     stderr demo.fmt@.      check clean
     stderr 4 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 0
     records scenarios/records/fix-order.jsonl
@@ -6100,7 +6101,8 @@ case run-generate-fix
     exit 0
     file-holds out/all.txt one
     file-holds out/count.txt 2
-    stderr demo.gen@.  run   changed        0     0               0.0  changed 2 file(s)
+    stderr demo.gen@.  run   changed        0     0
+    stderr changed 2 file(s)
     stderr demo.gen@.  run   clean
 
 # Generators. A write outside the declared outputs is a tool error; in
