@@ -80,7 +80,7 @@ repo demo {
     }
     action below-error kind=lint tool=demo.stub {
         on repo
-        check "stub" "exit" "1" "src/a.txt:1: warning: a warning" "src/a.txt:2: note: a note" "src/a.txt:3: help: a hint" {
+        check "stub" "exit" "0" "src/a.txt:1: warning: a warning" "src/a.txt:2: note: a note" "src/a.txt:3: help: a hint" {
             ok 0
             findings 1
             parse demo.levels
@@ -88,7 +88,7 @@ repo demo {
     }
     action hint-only kind=lint tool=demo.stub {
         on repo
-        check "stub" "exit" "1" "src/a.txt:3: help: a hint" {
+        check "stub" "exit" "0" "src/a.txt:3: help: a hint" {
             ok 0
             findings 1
             parse demo.levels

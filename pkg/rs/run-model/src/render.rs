@@ -4,7 +4,7 @@
 use crate::codes;
 use crate::model::Decls;
 use crate::record::{Finding, SummaryRecord, TaskRecord};
-use crate::status::{Cause, Skip, TaskStatus};
+use crate::status::{Cause, RunState, Skip, TaskStatus};
 
 fn first_line(text: &str, limit: usize) -> String {
     let line = text.lines().next().unwrap_or("");
@@ -248,6 +248,13 @@ pub fn problems(
             "",
         ),
         _ => {}
+    }
+    if summary.state == RunState::Complete {
+        for id in &summary.failed_by_exit {
+            said.push(format!(
+                "note: {id} exited with its findings code, and fails the run though none of its findings reaches the threshold"
+            ));
+        }
     }
     said.iter().map(|line| format!("{line}\n")).collect()
 }

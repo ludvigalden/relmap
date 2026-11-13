@@ -28,6 +28,8 @@ pub struct ParseCx<'a> {
     /// The task's working directory, repository-relative.
     pub cwd: &'a str,
     pub action: &'a str,
+    /// The task the output is from.
+    pub task: &'a str,
     pub tool: Option<&'a str>,
     /// Values for placeholders inside parser fields (`{group.id}`,
     /// `{group.path}`, `{var.NAME}`).
@@ -461,9 +463,15 @@ pub fn run(
             }
         },
     };
-    for test in &parsed.tests {
+    for (number, test) in parsed.tests.iter().enumerate() {
         if test.status == TestStatus::Failed {
-            let failure = test_failure(cx, parser, parse, test);
+            let mut failure = test_failure(cx, parser, parse, test);
+            // A failure without a place is that one test of this task:
+            // another task's test of the same name is another failure,
+            // as the counts say.
+            if failure.path.is_none() {
+                failure.origin = Some(format!("{}#{}#{number}", cx.task, parser.name));
+            }
             parsed.findings.push(failure);
         }
     }

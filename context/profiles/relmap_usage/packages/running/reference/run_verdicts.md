@@ -25,3 +25,30 @@ skipped, or a warning printed beside `running 0 tests`, do not make it
 green. Its findings are still listed. A test action must therefore
 read test verdicts; one whose parsers cannot (an `exit` parser alone)
 is refused by `vet map` (`RELMAP-RUN023`).
+
+A failed test the output gives no place (no file) is one test of one
+task: the same test name failing in two units is two failures, in the
+test counts and in the findings alike.
+
+## Findings and the threshold
+
+Findings are de-duplicated across tasks on their path, range, rule and
+message; every count is computed from that one list. When two tools
+report one finding at different severities, the higher severity is
+kept (and it is fixable when either says so).
+
+Any finding fails a complete run (exit 1) unless `--fail-on SEVERITY`,
+or the map's `fail-on`, raises the threshold. The threshold applies to
+findings, never to a tool's own verdict: a task whose exit code (or an
+`outcome` rule) says it found something fails the run even when every
+finding it reported lies below the threshold; the run stays
+`complete`, exits 1, and a note names the task.
+
+## Gates
+
+A member a gate withholds (a unit that does not compile is not linted)
+was not verified by the actions the gate blocked. That is no loss when
+the finding that blocked it fails the run by itself at the threshold:
+the run is `complete` and exits 1. When it does not (a gate with
+`level=warn` and `--fail-on error`, or a blocking finding outside the
+request), the verdict is `withheld` with the cause `blocked-by`, exit 3.

@@ -5272,6 +5272,31 @@ case run-e7-dedup
     stderr 2 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
     records scenarios/records/e7.jsonl
 
+# E7. One finding reported at two severities keeps the higher: a
+# warning from one linter and an error from another fail the run at
+# --fail-on error.
+case run-e7-highest-severity
+    kind relmap
+    fixture run/base
+    layer run/e7
+    step stub cp variants/severities.kdl map/e7.kdl
+    run check --fail-on error --json
+    exit 1
+    stderr 2 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 1
+    stdout "severity":"error","message":"the same thing"
+
+# E7. A failed test the output gives no place is one test of one task:
+# the same test name failing in two crates is two failures, in the
+# counts and in the findings alike.
+case run-e7-tests-per-task
+    kind relmap
+    fixture run/base
+    layer run/e7-tests
+    run test --json
+    exit 1
+    stderr 2 task(s): 2 error(s), 0 warning(s), 0 info, 0 hint(s); tests 0 passed, 2 failed, 0 skipped; complete; exit 1
+    stdout "counts":{"error":2,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":2,"skipped":0}
+
 # Any finding fails a run unless `--fail-on` raises the threshold: a
 # warning below it is listed and the run is clean.
 case run-fail-on-flag
@@ -5281,6 +5306,20 @@ case run-fail-on-flag
     run check --fail-on error
     exit 0
     stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+
+# A tool whose exit says it failed fails the run even when its findings
+# all lie below the threshold: --fail-on never turns a tool's own
+# failure green.
+case run-fail-on-tool-failed
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    run check --fail-on error --json
+    exit 1
+    stderr note: demo.two@. exited with its findings code
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+    stdout "state":"complete","cause":null,"exit":1
 
 # Without a threshold the warning fails the run.
 case run-fail-on-default
@@ -5575,6 +5614,19 @@ case run-gate-level
     exit 1
     stderr 1 member(s) withheld, typecheck of c
     stdout "id":"demo.lint@.","action":"demo.lint","form":"check","status":"clean","cause":null,"detail":null,"exit":0,"members":["a","b"],"widened":false,"blocked":[{"member":"c","by":"typecheck of c"}]
+
+# Gates. A member withheld by a warning the threshold lets pass was
+# never linted, and nothing else fails the run: the verdict is withheld,
+# not green.
+case run-gate-level-below-threshold
+    kind relmap
+    fixture run/base
+    layer run/gate-level
+    run check --fail-on error --json
+    exit 3
+    stderr 1 member(s) withheld, typecheck of c
+    stderr withheld (blocked-by); exit 3
+    stdout "state":"withheld","cause":"blocked-by","exit":3
 
 # Gates. An action that subsumes the gating action replaces it where
 # both would run, and gates in its place.

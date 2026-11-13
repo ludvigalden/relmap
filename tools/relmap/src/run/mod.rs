@@ -220,6 +220,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         exit: exit.code(),
         skipped: Vec::new(),
         map_local: Vec::new(),
+        failed_by_exit: Vec::new(),
     };
     println!("{}", summary.to_json());
 }

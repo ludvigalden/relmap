@@ -179,21 +179,37 @@ pub fn captures(form: &Form, stdout: &str, stderr: &str) -> Vec<(String, String)
     out
 }
 
-/// De-duplicates findings on (path, range, rule, message), keeping the
-/// first of each.
+/// De-duplicates findings on (path, range, rule, message), and origin
+/// for those without a path. Of the findings one key gathers, the place
+/// of the first is kept with the highest severity any of them has; it is
+/// fixable when any is, and incomplete when any is.
 pub fn dedup(findings: Vec<Finding>) -> Vec<Finding> {
     let mut out: Vec<Finding> = Vec::with_capacity(findings.len());
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = std::collections::BTreeMap::new();
     for finding in findings {
-        let (path, range, rule, message) = finding.identity();
+        let (path, range, rule, message, origin) = finding.identity();
         let key = (
             path.map(str::to_string),
             range,
             rule.map(str::to_string),
             message.to_string(),
+            origin.map(str::to_string),
         );
-        if seen.insert(key) {
-            out.push(finding);
+        match seen.get(&key) {
+            Some(&at) => {
+                let kept: &mut Finding = &mut out[at];
+                let fixable = kept.fixable || finding.fixable;
+                let incomplete = kept.incomplete || finding.incomplete;
+                if finding.severity > kept.severity {
+                    *kept = finding;
+                }
+                kept.fixable = fixable;
+                kept.incomplete = incomplete;
+            }
+            None => {
+                seen.insert(key, out.len());
+                out.push(finding);
+            }
         }
     }
     out
@@ -350,6 +366,7 @@ pub fn interpret(
         roots: cx.roots,
         cwd: &task.cwd,
         action: &task.action,
+        task: &task.id,
         tool: task.tool.as_deref(),
         vars: &vars,
     };

@@ -159,6 +159,7 @@ fn refuse(
             exit,
             skipped: skips.to_vec(),
             map_local: session.decls.map_local.clone(),
+            failed_by_exit: Vec::new(),
         },
         peak_slots: 0,
         scratch: None,

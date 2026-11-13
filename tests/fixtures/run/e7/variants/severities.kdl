@@ -1,0 +1,24 @@
+// The same finding at two severities: a linter that only warns, and
+// one that calls it an error.
+repo demo {
+    action one kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/one-warn" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action two kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/one" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

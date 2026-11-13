@@ -1,0 +1,14 @@
+// One linter whose only finding is a warning, and whose exit says it
+// failed.
+repo demo {
+    action two kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/two-failing" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

@@ -63,11 +63,18 @@ pub fn sort(findings: &mut [Finding]) {
 
 /// The exit code that follows from a state and the counts: `0` complete
 /// and nothing at or above the threshold, `1` complete with findings,
-/// `3` any other state.
-pub fn exit_code(state: RunState, counts: &Counts, fail_on: Option<Severity>) -> u8 {
+/// `3` any other state. A task whose exit says it found something fails
+/// a complete run even when its findings lie below the threshold: the
+/// tool's own verdict is never turned green.
+pub fn exit_code(
+    state: RunState,
+    counts: &Counts,
+    fail_on: Option<Severity>,
+    failed_by_exit: bool,
+) -> u8 {
     if state != RunState::Complete {
         3
-    } else if counts.at_least(fail_on.unwrap_or(Severity::Hint)) > 0 {
+    } else if counts.at_least(fail_on.unwrap_or(Severity::Hint)) > 0 || failed_by_exit {
         1
     } else {
         0
@@ -104,6 +111,16 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .iter()
         .find(|skip| skip.reason.prominent())
         .map(|skip| Cause::Skip(skip.reason.clone()));
+    // A member a gate withheld was not verified by what the gate
+    // blocked. That is no loss only when the finding that blocked it
+    // fails the run by itself at the threshold.
+    let threshold = input.fail_on.unwrap_or(Severity::Hint);
+    let withheld_member = input
+        .tasks
+        .iter()
+        .flat_map(|task| &task.blocked)
+        .any(|entry| entry.reported.is_none_or(|severity| severity < threshold))
+        .then_some(Cause::Skip(SkipReason::BlockedBy));
     let unselected =
         (!input.unselected.is_empty() && !input.hook).then_some(Cause::Skip(SkipReason::NoTargets));
     let attempted = input
@@ -132,12 +149,29 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         (RunState::Vacuous, Some(cause))
     } else if timeout {
         (RunState::Partial, Some(Cause::Timeout))
-    } else if let Some(cause) = withholding_task.or(withholding_skip).or(unselected) {
+    } else if let Some(cause) = withholding_task
+        .or(withholding_skip)
+        .or(withheld_member)
+        .or(unselected)
+    {
         (RunState::Withheld, Some(cause))
     } else {
         (RunState::Complete, None)
     };
-    let exit = exit_code(state, &counts, input.fail_on);
+    // The tasks whose own exit said failure while nothing they reported
+    // reaches the threshold.
+    let failed_by_exit: Vec<String> = input
+        .tasks
+        .iter()
+        .filter(|task| task.failed)
+        .filter(|task| {
+            !findings
+                .iter()
+                .any(|finding| finding.action == task.action && finding.severity >= threshold)
+        })
+        .map(|task| task.id.clone())
+        .collect();
+    let exit = exit_code(state, &counts, input.fail_on, !failed_by_exit.is_empty());
     let summary = SummaryRecord {
         counts,
         tests,
@@ -147,6 +181,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         exit,
         skipped: input.skips.to_vec(),
         map_local: input.map_local.to_vec(),
+        failed_by_exit,
     };
     Verdict { findings, summary }
 }

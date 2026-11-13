@@ -12,6 +12,16 @@ use crate::plan::{Mode, Task};
 use crate::status::{Cause, RunState, Skip, TaskStatus};
 
 /// One finding.
+/// What two findings must share to be one: path, range (line, column,
+/// end line, end column), rule, message, and origin.
+pub type Identity<'a> = (
+    Option<&'a str>,
+    [Option<u32>; 4],
+    Option<&'a str>,
+    &'a str,
+    Option<&'a str>,
+);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Finding {
     pub tool: Option<String>,
@@ -33,6 +43,11 @@ pub struct Finding {
     /// The record means the tool could not analyse what it was given.
     /// Not part of the JSON form: the task's status carries it.
     pub incomplete: bool,
+    /// Where a finding that names no place came from, when that tells it
+    /// apart from another with the same words: a failed test without a
+    /// location is one test of one task. Part of the identity, never
+    /// written.
+    pub origin: Option<String>,
 }
 
 impl Finding {
@@ -52,16 +67,19 @@ impl Finding {
             unit: None,
             fixable: false,
             incomplete: false,
+            origin: None,
         }
     }
 
-    /// What two findings must share to be the same finding.
-    pub fn identity(&self) -> (Option<&str>, [Option<u32>; 4], Option<&str>, &str) {
+    /// What de-duplication compares: path, range, rule and message, and
+    /// for a finding without a path its origin.
+    pub fn identity(&self) -> Identity<'_> {
         (
             self.path.as_deref(),
             [self.line, self.column, self.end_line, self.end_column],
             self.rule.as_deref(),
             self.message.as_str(),
+            self.origin.as_deref().filter(|_| self.path.is_none()),
         )
     }
 
@@ -214,6 +232,10 @@ pub struct BlockedMember {
     pub member: String,
     /// `KIND of ORIGIN`: the gating kind and where its finding lies.
     pub by: String,
+    /// The highest severity among the reported findings that block
+    /// it; `None` when what blocks it is not among the reported
+    /// findings (it lies outside the request). Never written.
+    pub reported: Option<Severity>,
 }
 
 /// One task as reported.
@@ -245,6 +267,9 @@ pub struct TaskRecord {
     /// error report shows it; the JSON record does not carry it, as it
     /// holds whatever paths the tool printed.
     pub output: Option<String>,
+    /// The tool's exit, or an outcome rule, said it found something.
+    /// Never written: the status and the exit carry it.
+    pub failed: bool,
 }
 
 impl TaskRecord {
@@ -277,6 +302,7 @@ impl TaskRecord {
                 config: task.config.clone(),
             },
             output: None,
+            failed: false,
         }
     }
 
@@ -287,6 +313,7 @@ impl TaskRecord {
         self.detail = result.detail.clone();
         self.findings = result.findings.len() as u64;
         self.tests = TestCounts::of(&result.tests);
+        self.failed = result.failure && result.status == TaskStatus::Findings;
         self.output = (result.status == TaskStatus::Error && !result.excerpt.trim().is_empty())
             .then(|| result.excerpt.trim().to_string());
     }
@@ -348,6 +375,10 @@ pub struct SummaryRecord {
     /// The `map.local/` documents the map was read with, sorted; `null`
     /// in JSON when none applied.
     pub map_local: Vec<String>,
+    /// The tasks whose exit said they found something while none of
+    /// their findings reaches the threshold: they fail the run all the
+    /// same. Never written.
+    pub failed_by_exit: Vec<String>,
 }
 
 impl SummaryRecord {

@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use crate::glob::{parent, under};
 use crate::index::{self, Index};
-use crate::model::{ActionKind, Decls, On};
+use crate::model::{ActionKind, Decls, On, Severity};
 use crate::outcome::TaskResult;
 use crate::plan::{Task, gate_applies};
 use crate::record::BlockedMember;
@@ -37,6 +37,8 @@ struct Block {
     origin: String,
     /// The gating action: it does not block its own tasks.
     action: String,
+    /// The finding's severity, when it is among the reported ones.
+    reported: Option<Severity>,
 }
 
 /// What the gating tasks finished so far have blocked.
@@ -152,6 +154,11 @@ impl GateState {
                 .iter()
                 .filter(|finding| finding.severity >= gate.level)
             {
+                let reported = result
+                    .findings
+                    .iter()
+                    .any(|kept| kept.identity() == finding.identity())
+                    .then_some(finding.severity);
                 let mut regions: Vec<(Region, String)> = Vec::new();
                 match &finding.path {
                     Some(path) => regions.push((region_for(index, task, path), path.clone())),
@@ -182,6 +189,7 @@ impl GateState {
                                     region: Region::Tree(dependent),
                                     origin: root.clone(),
                                     action: task.action.clone(),
+                                    reported,
                                 });
                             }
                         }
@@ -196,6 +204,7 @@ impl GateState {
                         region,
                         origin,
                         action: task.action.clone(),
+                        reported,
                     });
                 }
             }
@@ -239,9 +248,14 @@ impl GateState {
                 .filter(|block| hits(index, &block.region, task, member))
                 .collect();
             if !by.is_empty() {
+                // The member is no loss to the verdict when one finding
+                // that blocks it fails the run itself: the most severe
+                // reported one decides.
+                let reported = by.iter().filter_map(|block| block.reported).max();
                 out.push(BlockedMember {
                     member: member.to_string(),
                     by: describe(by),
+                    reported,
                 });
             }
         }
