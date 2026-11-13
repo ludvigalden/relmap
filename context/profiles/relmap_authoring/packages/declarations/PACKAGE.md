@@ -1,9 +1,11 @@
 ---
 description: >-
-  Writing declarations for relmap: the map/ tree (workspaces, components,
-  parts, identifiers, dependencies), the changelog/ tree (dated changes,
-  releases, rewrites), the changelog configuration, the $relmap library
-  imports, and the lock files as authored inputs.
+  Writing declarations for relmap: the map/ tree (areas, workspaces,
+  components, parts, identifiers, dependencies, and the tools and
+  actions a repository runs), the built-in run libraries, the
+  changelog/ tree (dated changes, releases, rewrites), the changelog
+  configuration, the $relmap library imports, and the lock files as
+  authored inputs.
 binds_to_depth: main...
 ---
 

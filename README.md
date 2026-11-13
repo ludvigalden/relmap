@@ -16,4 +16,10 @@ It maintains two related declarations:
   structured change categories, and consumed to drive the release and
   distribution of Rust tools and JavaScript/TypeScript packages.
 
-Status: early design stage; no code has landed yet.
+From the same maps it provisions each repository's tools and runs its
+checks, fixers and tests (`relmap check`, `relmap fix`, `relmap test`),
+with the tools, their output formats and their actions declared as
+data in run libraries.
+
+The user documentation is under `context/`: `relmap_usage` for running
+the CLI, `relmap_authoring` for writing declarations.
