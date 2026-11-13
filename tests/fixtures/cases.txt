@@ -7545,6 +7545,28 @@ case run-code-no-tasks
     errors RELMAP-EXE019
     stdout "state":"vacuous","cause":"no-tasks","exit":3
 
+# A malformed request is refused alike however it is malformed: exit 2
+# and the cause usage, an unknown action and a kind the verb does not
+# run as a path that does not exist.
+case run-usage-unknown-action
+    kind relmap
+    fixture run/base
+    layer run/e4
+    run check --only demo.nope --json
+    exit 2
+    errors RELMAP-REQ004
+    stdout "state":"vacuous","cause":"usage","exit":2
+    stderr vacuous (usage); exit 2
+
+case run-usage-kind-not-run
+    kind relmap
+    fixture run/base
+    layer run/e4
+    run check --kind test --json
+    exit 2
+    errors RELMAP-REQ005
+    stdout "state":"vacuous","cause":"usage","exit":2
+
 # Request paths: outside the repository, missing, outside every area.
 case run-code-path-outside-repository
     kind relmap
@@ -7553,7 +7575,7 @@ case run-code-path-outside-repository
     run check ../elsewhere --json
     exit 2
     errors RELMAP-REQ001
-    stdout "state":"vacuous","cause":"no-tasks","exit":2
+    stdout "state":"vacuous","cause":"usage","exit":2
 
 case run-code-path-missing
     kind relmap
@@ -10007,6 +10029,17 @@ case registry-network-allowed-skip
     stderr-lacks RELMAP-EXE023
     stderr network-denied
 
+# --allow-skip lets only network-denied pass: a missing tool, an install
+# not done or a failed prerequisite never reads as a complete
+# verification, so asking for one is a usage error.
+case run-allow-skip-tool-missing-refused
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run check --allow-skip tool-missing
+    exit 2
+    stderr invalid value 'tool-missing' for '--allow-skip <REASON>'
+
 # G12. Each commit of the range is one task, its message in a file.
 case registry-commits
     kind relmap
@@ -12236,6 +12269,28 @@ case run-interactive-not-selected
     exit 0
     stdout demo.plain
     stdout-lacks demo.session
+
+# An interactive task has a time limit like any other: at it the session
+# is ended with its whole group, and the run is partial.
+case run-interactive-timeout
+    kind program
+    fixture run/base
+    layer run/interactive-limit
+    run sh tty.sh demo.session
+    exit 3
+    stdout timeout: killed after 1s
+
+# The run waits for what an interactive task's leader left in its group,
+# within the limit, and ends it there: nothing outlives the run.
+case run-interactive-group-outlives-leader
+    kind program
+    fixture run/base
+    layer run/interactive-limit
+    settle 3
+    run sh tty.sh demo.leaver
+    exit 3
+    stdout timeout: killed after 1s
+    no-file late.marker
 
 # Only an action of kind run can be interactive.
 case run-interactive-kind

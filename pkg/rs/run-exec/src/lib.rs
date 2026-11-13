@@ -165,10 +165,30 @@ fn refuse(
         scratch: None,
         notes: Vec::new(),
     };
-    // The reasons are already said; the summary's cause is theirs.
+    // The reasons are already said: the human view does not repeat
+    // them, and the record carries the cause.
+    if session.options.json {
+        let _ = writeln!(stdout, "{}", outcome.summary.to_json());
+        let _ = stdout.flush();
+    }
+    let quiet = Options {
+        json: false,
+        ..session.options.clone()
+    };
     let mut silent = outcome.clone();
-    silent.summary.cause = None;
-    emit(session, &silent, &[], stdout, stderr);
+    if silent.summary.cause == Some(Cause::NoTasks) {
+        silent.summary.cause = None;
+    }
+    emit(
+        &Session {
+            options: &quiet,
+            ..*session
+        },
+        &silent,
+        &[],
+        stdout,
+        stderr,
+    );
     outcome
 }
 
@@ -186,7 +206,7 @@ fn refuse_plan(
             .iter()
             .map(|error| (codes::of_plan_error(error), error.to_string()))
             .collect(),
-        Cause::NoTasks,
+        if usage { Cause::Usage } else { Cause::NoTasks },
         if usage { EXIT_USAGE } else { 3 },
         stdout,
         stderr,
@@ -356,9 +376,19 @@ pub fn run(
     }
 
     // A prominent skip the caller allows is only listed: it keeps its
-    // name and no longer withholds the verdict.
+    // name and no longer withholds the verdict. A skip that leaves what
+    // was asked unverifiable (no tool, no install, a failed
+    // prerequisite) is never allowed, whatever the caller says.
     let allowed = |reason: &mut SkipReason| {
         if reason.prominent()
+            && !matches!(
+                reason,
+                SkipReason::ToolMissing
+                    | SkipReason::ToolUnusable
+                    | SkipReason::ToolPinMismatch
+                    | SkipReason::NeedsInstall
+                    | SkipReason::PrerequisiteFailed
+            )
             && options
                 .allow_skip
                 .iter()

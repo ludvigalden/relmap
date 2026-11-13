@@ -315,7 +315,7 @@ fn launch(
         }),
     };
     let output = if interactive {
-        proc::run_interactive(spec, cancel)
+        proc::run_interactive(spec, cx.limits.grace, cancel)
     } else {
         proc::run(spec, cx.limits, cancel)
     }

@@ -236,7 +236,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
                 "files": in_scope,
                 "unchecked": unchecked,
                 "errors": plan.errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                "cause": plan.errors.first().map(|_| Cause::NoTasks.as_str()),
+                "cause": plan.errors.first().map(|_| if usage {
+                    Cause::Usage.as_str()
+                } else {
+                    Cause::NoTasks.as_str()
+                }),
                 "exit": exit.code(),
                 "map_local": if world.decls.map_local.is_empty() {
                     serde_json::Value::Null

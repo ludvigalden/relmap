@@ -12,9 +12,12 @@ the state is not `complete`, and the exit code.
 | `withheld` | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
 | `vacuous`  | 3     | nothing ran                                                                                  |
 
-A malformed request (an unknown flag, a path outside the repository,
-an action that does not exist) exits 2. Findings are listed whatever
-the exit.
+A malformed request (an unknown flag, a path outside the repository or
+missing, an action that does not exist, a kind the verb does not run)
+exits 2, its summary `vacuous` with the cause `usage`, however it is
+malformed. A request that is well formed and selects nothing is not
+malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
+whatever the exit.
 
 ## Tests
 
@@ -92,3 +95,21 @@ that died are swept by the next. The shared `relmap-scratch-<uid>`
 directory must be a real directory (not a link) owned by the user; one
 that is not is left alone, nothing is made or swept through it, and the
 next location is used, with a note.
+
+## Allowed skips
+
+`--allow-skip REASON` lists a prominent skip of that reason without
+letting it withhold the verdict. It accepts `network-denied` alone (an
+`--offline` run that leaves out the tasks needing the network, by
+choice). A skip that leaves what was asked unverifiable, such as
+`tool-missing`, `tool-unusable`, `tool-pin-mismatch`, `needs-install`
+or `prerequisite-failed`, is never allowed: naming one is a usage
+error, and such a skip always withholds the verdict.
+
+## Interactive tasks
+
+An interactive `run` action owns the terminal while it runs, and still
+has its time limit: at the limit its process group is asked to end,
+given the grace period, and killed, and the run is `partial`. The run
+waits for what the session left running in its group once the session
+itself ended, within the same limit.

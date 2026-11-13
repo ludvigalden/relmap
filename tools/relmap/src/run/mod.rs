@@ -142,9 +142,15 @@ pub(crate) struct RunFlags {
     /// origin/HEAD)
     #[arg(long, value_name = "REF")]
     pub(crate) base: Option<String>,
-    /// Let a prominent skip of this reason (such as network-denied) be
-    /// listed without withholding the verdict; repeatable
-    #[arg(long = "allow-skip", value_name = "REASON")]
+    /// Let a prominent skip of this reason be listed without withholding
+    /// the verdict; repeatable. Only network-denied: a tool that is
+    /// missing or unusable, an install not done or a prerequisite that
+    /// failed leaves what was asked unverified, and is never allowed
+    #[arg(
+        long = "allow-skip",
+        value_name = "REASON",
+        value_parser = clap::builder::PossibleValuesParser::new(["network-denied"])
+    )]
     pub(crate) allow_skip: Vec<String>,
 }
 
@@ -217,6 +223,13 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
     if !json {
         return;
     }
+    // A request that is malformed is refused as such, whatever stopped
+    // it.
+    let cause = if exit == Exit::Usage {
+        Cause::Usage
+    } else {
+        cause
+    };
     let summary = SummaryRecord {
         counts: Counts::default(),
         tests: TestCounts::default(),

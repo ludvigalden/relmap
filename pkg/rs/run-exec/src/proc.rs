@@ -307,8 +307,10 @@ fn end_group(child: &mut Child, group: Pid, grace: Duration) -> (Option<ExitStat
 /// terminal's foreground group while it runs, so the terminal's own
 /// signals (^C, ^Z) reach it alone. SIGINT, SIGTERM and SIGHUP relmap
 /// receives are passed on to its group. The terminal's foreground group
-/// is put back when it ends.
-pub fn run_interactive(spec: Spec<'_>, cancel: &Cancel) -> io::Result<Output> {
+/// is put back when it ends. The time limit holds as for any task: at it
+/// the group is asked to end, given `grace`, and killed; the run waits
+/// for what the leader left in its group as well, within the limit.
+pub fn run_interactive(spec: Spec<'_>, grace: Duration, cancel: &Cancel) -> io::Result<Output> {
     let started = Instant::now();
     let mut command = Command::new(spec.exe);
     if let Some(name) = spec.argv.first() {
@@ -334,32 +336,75 @@ pub fn run_interactive(spec: Spec<'_>, cancel: &Cancel) -> io::Result<Output> {
         // A read before the hand-over stopped it; it may go on now.
         let _ = kill_process_group(group, Signal::CONT);
     }
+    let deadline = spec.timeout.map(|limit| started + limit);
     let mut passed = 0;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => {}
-            Err(_) => break None,
+    let mut ended = None;
+    let mut status: Option<ExitStatus> = None;
+    let mut killed = false;
+    // Until the leader ends, and then until the rest of its group has:
+    // what the session started in the background is part of it, and is
+    // ended with it at the limit.
+    loop {
+        if status.is_none() {
+            match child.try_wait() {
+                Ok(Some(done)) => status = Some(done),
+                Ok(None) => {}
+                Err(_) => break,
+            }
+        }
+        if status.is_some() && !(group_exists(group) && ours(group, true)) {
+            break;
         }
         let received = signals::received();
         if received > passed {
             passed = received;
+            ended = Some(Ended::Interrupt);
             let signal = match signals::last() {
                 libc::SIGINT => Signal::INT,
                 libc::SIGHUP => Signal::HUP,
                 _ => Signal::TERM,
             };
-            let _ = kill_process_group(group, signal);
-        } else if cancel.is_set() {
-            let _ = kill_process_group(group, Signal::TERM);
+            if ours(group, status.is_some()) {
+                let _ = kill_process_group(group, signal);
+            }
+        } else if cancel.is_set() && ended.is_none() {
+            ended = Some(Ended::Cancel);
+            if ours(group, status.is_some()) {
+                let _ = kill_process_group(group, Signal::TERM);
+            }
+        } else if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            ended = Some(Ended::Timeout);
+            let (done, kill) = if status.is_some() {
+                // Only the leader's background is left: it gets the
+                // request, the grace, then the kill.
+                if ours(group, true) {
+                    let _ = kill_process_group(group, Signal::TERM);
+                }
+                let until = Instant::now() + grace;
+                while Instant::now() < until && group_exists(group) && ours(group, true) {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                let left = group_exists(group) && ours(group, true);
+                if left {
+                    let _ = kill_process_group(group, Signal::KILL);
+                }
+                (status, left)
+            } else {
+                end_group(&mut child, group, grace)
+            };
+            status = done;
+            killed = kill;
+            break;
         }
         std::thread::sleep(Duration::from_millis(20));
-    };
+    }
     if let Some(own) = own {
         let _ = rustix::termios::tcsetpgrp(&terminal, own);
     }
     Ok(Output {
         exit: status.and_then(|status| status.code()),
+        ended,
+        killed,
         seconds: started.elapsed().as_secs_f64(),
         ..Output::default()
     })
