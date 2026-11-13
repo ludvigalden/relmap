@@ -283,5 +283,12 @@ is split into several invocations. `[widened]` marks a task that runs
 on more than the request asks for and keeps only what lies inside it;
 `after` names the tasks it waits for (a gate or a `needs`).
 
-`plan` runs no action; it may run a tool's version probe. It exits 0
-when the request can be planned.
+`plan` runs no action, installs nothing and fetches nothing. It asks
+every tool a task uses its version where the tool is to be had so (on
+the host, or already in the store), so `when="version …"` arguments are
+decided as a run would decide them, and a task whose tool or action
+`require` is unmet is listed as the `tool-unusable` skip a run would
+make. A tool that is not to be had without installing is said so in its
+tasks' notes (`… is not to be had without installing: tool-missing: …`).
+It exits 0 when the request can be planned, 2 when it cannot (cause
+`usage` or `map-invalid`).

@@ -1,12 +1,12 @@
 //! `relmap plan VERB`: the tasks a verb would run and why, the actions
 //! it would skip and why, and how many files in scope no action
-//! selects. No action runs; a tool on the host is asked its version
-//! where a task's arguments turn on it.
+//! selects. No action runs; every tool a task uses is asked its version
+//! where it is to be had without installing or fetching anything.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use run_model::plan::{Mode, Plan, Role, Task};
-use run_model::status::Cause;
+use run_model::status::{Cause, Skip, SkipReason};
 use serde_json::json;
 
 use super::{Request, RunFlags, World, plan_request};
@@ -61,6 +61,52 @@ fn task_record(task: &Task) -> serde_json::Value {
         "errors": task.errors.iter().map(|error| error.placeholder.clone()).collect::<Vec<_>>(),
         "notes": task.notes,
     })
+}
+
+/// What the probes found, laid over the plan: a task whose tool, or
+/// whose action's `require`, is unmet by the probed facts is skipped as
+/// a run would skip it (`tool-unusable`); a task whose tool cannot be had
+/// without installing or fetching carries a note saying so.
+fn probed(
+    decls: &run_model::model::Decls,
+    planned: &run_model::plan::PlanRequest,
+    unavailable: &BTreeMap<String, tool_store::Unresolved>,
+    plan: &mut Plan,
+) {
+    let mut kept = Vec::new();
+    for mut task in std::mem::take(&mut plan.tasks) {
+        let Some(tool) = task.tool.clone() else {
+            kept.push(task);
+            continue;
+        };
+        let why = match unavailable.get(&tool) {
+            Some(unresolved) if unresolved.kind == tool_store::Failure::Unusable => {
+                Some(format!("{tool}: {}", unresolved.cause))
+            }
+            Some(unresolved) => {
+                task.notes.push(format!(
+                    "{tool} is not to be had without installing: {}: {}",
+                    unresolved.kind.code(),
+                    unresolved.cause
+                ));
+                None
+            }
+            None => planned
+                .facts
+                .get(&tool)
+                .and_then(|facts| run_model::plan::tool_unusable(decls, &task, facts)),
+        };
+        match why {
+            Some(evidence) => plan.skips.push(Skip {
+                id: task.id.clone(),
+                action: task.action.clone(),
+                reason: SkipReason::ToolUnusable,
+                evidence,
+            }),
+            None => kept.push(task),
+        }
+    }
+    plan.tasks = kept;
 }
 
 /// The human view of a plan: one line per task, one per skipped
@@ -155,34 +201,45 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
     let mut planned = plan_request(&world, &options, &request, scope);
     planned.batch = batch;
     let mut plan = run_model::plan::plan(&world.decls, &index, &planned);
-    // Arguments that turn on a tool's version are decided by asking the
-    // tool, where it is to be had without installing anything.
-    let tools: BTreeSet<&String> = plan
+    // Every tool a task uses is asked its version where it is to be had
+    // without installing or fetching anything, so that arguments that
+    // turn on it and `require` preconditions show as a run would decide
+    // them; a tool that is not to be had so is said to be.
+    let tools: BTreeSet<String> = plan
         .tasks
         .iter()
-        .filter(|task| !task.errors.is_empty() || !task.lates().is_empty())
-        .filter_map(|task| task.tool.as_ref())
+        .filter_map(|task| task.tool.clone())
         .collect();
-    if !tools.is_empty()
-        && let Ok(store) = world.store(&options)
-    {
-        for tool in tools {
-            if let Ok(resolved) = store.resolve(tool) {
-                planned.facts.insert(tool.clone(), resolved.facts.clone());
-                if let Some(exe) = resolved.exe() {
-                    planned
-                        .tools
-                        .insert(tool.clone(), exe.to_string_lossy().into_owned());
-                }
-                for (bin, path) in &resolved.bins {
-                    planned.bins.insert(
-                        (tool.clone(), bin.clone()),
-                        path.to_string_lossy().into_owned(),
-                    );
+    let mut unavailable: BTreeMap<String, tool_store::Unresolved> = BTreeMap::new();
+    if !tools.is_empty() {
+        match world.store(&options) {
+            Ok(store) => {
+                for tool in &tools {
+                    match store.resolve(tool) {
+                        Ok(resolved) => {
+                            planned.facts.insert(tool.clone(), resolved.facts.clone());
+                            if let Some(exe) = resolved.exe() {
+                                planned
+                                    .tools
+                                    .insert(tool.clone(), exe.to_string_lossy().into_owned());
+                            }
+                            for (bin, path) in &resolved.bins {
+                                planned.bins.insert(
+                                    (tool.clone(), bin.clone()),
+                                    path.to_string_lossy().into_owned(),
+                                );
+                            }
+                        }
+                        Err(unresolved) => {
+                            unavailable.insert(tool.clone(), unresolved);
+                        }
+                    }
                 }
             }
+            Err(exit) => return exit,
         }
         plan = run_model::plan::plan(&world.decls, &index, &planned);
+        probed(&world.decls, &planned, &unavailable, &mut plan);
     }
     for error in &plan.errors {
         eprintln!(

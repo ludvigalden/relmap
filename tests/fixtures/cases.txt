@@ -8173,7 +8173,7 @@ case run-world-plan-only-several
     stdout plan: tasks=5
 
 # Conditional arguments: `config` and its `unless`, `file`, and the
-# version conditions waiting for the probe.
+# version conditions decided by the probe of the tool on the host.
 case run-world-args-plan
     kind relmap
     fixture run/base
@@ -8181,9 +8181,9 @@ case run-world-args-plan
     run plan check --only demo.flags
     exit 0
     stdout demo.flags@crates/app
-    stdout stub echo --config fmt.toml --in-workspace  [after demo.types@crates/app demo.types@crates/cli demo.types@crates/core; nothing provides {fact.version}; nothing provides {fact.version}]
+    stdout stub echo --config fmt.toml --in-workspace --modern  [after demo.types@crates/app demo.types@crates/cli demo.types@crates/core]
     stdout demo.flags@crates/core
-    stdout check requested        1     1  stub echo --defaults --in-workspace
+    stdout check requested        1     1  stub echo --defaults --in-workspace --modern
 
 # `narrowed` holds for a file task whose group selects a file the
 # request leaves out, and not when the request covers the group.
@@ -10365,6 +10365,20 @@ case registry-network-allowed-skip
     exit 0
     stderr-lacks RELMAP-EXE023
     stderr network-denied
+
+# `plan` asks each tool its version where it is to be had without
+# installing anything: an unmet requirement is the skip a run would
+# make, and a tool that is not to be had is said to be on its task.
+case run-plan-probes-tools
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run plan check
+    exit 0
+    stdout demo.with-old@.
+    stdout tool-unusable: demo.old: needs stub 2 or newer
+    stdout demo.ghost is not to be had without installing: tool-missing: host: no-such-tool-anywhere is not on PATH
+    stdout demo.pinned is not to be had without installing: tool-pin-mismatch
 
 # --allow-skip lets only network-denied pass: a missing tool, an install
 # not done or a failed prerequisite never reads as a complete
