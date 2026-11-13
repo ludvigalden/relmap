@@ -2,7 +2,7 @@
 
 [package]
 name = "changelog-proc"
-version = "0.1.1"
+version = "0.3.1"
 description = "Generated kdlith processor for the relmap-changelog schema."
 license.workspace = true
 edition = "2024"
@@ -16,4 +16,4 @@ workspace = true
 kdlith-diagnostic = { workspace = true }
 kdlith-engine = { workspace = true }
 kdlith-model = { workspace = true }
-kdlith-superproc = { workspace = true }
+kdlith-schema-kdl = { workspace = true }
