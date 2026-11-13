@@ -1,11 +1,31 @@
-// Go tools a map can enable, imported under a namespace (as=go) so a map
-// spells them go.gofmt.
+// The Go run library: the toolchain and the actions that run it. A map
+// that imports this document has its actions in effect; each is named
+// go.NAME, here too.
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
+    import "../core/tools.kdl" repeated=coalesce
 
-    tool gofmt {
+    tool go {
+        about "The Go toolchain"
+        version "go" "version" match=#"go version go(?<version>[\d.]+)"#
+        pin line "go.mod" #"^go\s+(?<version>[\d.]+)"#
+        provide host
+    }
+
+    action gofmt kind=format tool=go.go {
         about "Formats Go sources"
-        granularity file
-        classes go-source
+        on files {
+            classes go-source
+            not-tags generated
+        }
+        // Exit 0 with paths listed means unformatted files; exit 2 that
+        // a file does not parse, reported on stderr.
+        check "gofmt" "-l" "{files}" {
+            ok 0
+            findings 2
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.positions stream=stderr rule="syntax" severity=error
+        }
+        fix "gofmt" "-w" "{files}"
     }
 }

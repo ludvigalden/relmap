@@ -43,8 +43,4 @@ pub(crate) const NODES: &[NodeShape] = &[
         .declaration()
         .ty("InferenceDef"),
     NodeShape::new("binding").under(&["infer"]).ty("TfBinding"),
-    NodeShape::new("tool")
-        .under(&["profile"])
-        .declaration()
-        .ty("Tool"),
 ];

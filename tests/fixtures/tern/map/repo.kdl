@@ -10,14 +10,18 @@ repo tern {
     import "$relmap/profiles/terraform/profile.kdl"
     import "$relmap/profiles/cloudflare/profile.kdl"
     import "$relmap/profiles/content-site/profile.kdl"
-    import "$relmap/profiles/rust/tools.kdl" as=rust
-    import "$relmap/profiles/node/tools.kdl" as=node
-    import "$relmap/profiles/go/tools.kdl" as=go
+    import "$relmap/profiles/rust/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+    import "$relmap/profiles/go/tools.kdl"
+
+    // The whole tree is the repository: every directory below the root
+    // is read, less what git ignores and what this map excludes.
+    area "."
 
     apply content-site {
         at "content/docs"
     }
-    enable rust.rustfmt node.biome go.gofmt
+    enable rust.rustfmt node.biome-format go.gofmt
 
     // Release-wide behaviour. Each key is a deliberate choice, not a default
     // restated: the defaults are the opposite where noted.

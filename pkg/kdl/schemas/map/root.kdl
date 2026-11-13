@@ -11,6 +11,8 @@ schema relmap-map version="0" {
     import "artifacts.kdl"
     import "rules.kdl"
     import "profiles.kdl"
+    import "parsers.kdl"
+    import "run.kdl"
 
     types {
         string Name {
@@ -59,8 +61,9 @@ schema relmap-map version="0" {
             match #"(?<name>[a-z][a-z0-9-]*)"#
             capture name String
         }
-        codec NamespacedName output=String {
-            match #"(?:(?<namespace>[a-z][a-z0-9-]*)\.)?(?<local>[a-z][a-z0-9-]*)"#
+        // NAMESPACE.NAME: how a tool, a parser or an action is spelled.
+        codec QualifiedName output=String {
+            match #"(?<namespace>[a-z][a-z0-9-]*)\.(?<local>[a-z][a-z0-9-]*)"#
             capture namespace String
             capture local String
         }
@@ -75,7 +78,9 @@ schema relmap-map version="0" {
         }
         object Import {
             field path String
-            field namespace "optional<Name>"
+            // Inert: a library's namespace is its profile name, whatever
+            // the import says.
+            field alias "optional<Name>"
             field repeated "optional<RepeatedImport>"
         }
         object Apply {
@@ -83,7 +88,7 @@ schema relmap-map version="0" {
             field at "list<RepoPath>"
         }
         object Enable {
-            field tools "list<ToolRef>"
+            field actions "list<ActionRef>"
         }
         object Policy {
             field version-authority VersionAuthority {
@@ -105,6 +110,9 @@ schema relmap-map version="0" {
             field tags "list<TagRef>"
             field globs "list<Glob>"
             field overrides "optional<ClassRef>"
+            // An expression the head of a file must match for the class
+            // to claim it.
+            field content "optional<Regex>"
             field attributes "map<String, Attribute>"
         }
         object Glob {
@@ -145,6 +153,17 @@ schema relmap-map version="0" {
         children artifact
         children rule
         children check
+        children area
+        children tool
+        children parser
+        children gate
+        children fix-order max-occurs=1
+        children action
+        children disable
+        children configure
+        children env
+        children fail-on max-occurs=1
+        children include
     }
 
     node profile role=container type=Profile {
@@ -166,12 +185,17 @@ schema relmap-map version="0" {
         children part
         children infer
         children tool
+        children parser
+        children gate
+        children fix-order max-occurs=1
+        children action
+        children configure
     }
 
     node import role=source-import type=Import {
         parents repo profile
         field path arg=0
-        field namespace property=as
+        field alias property=as
         field repeated property=repeated
     }
 
@@ -189,11 +213,11 @@ schema relmap-map version="0" {
         children at min-occurs=1
     }
 
-    // Tools are declared in namespaced tool documents and enabled by
-    // their namespaced name, such as rust.rustfmt.
+    // Puts actions a library declares `default=off` in effect. An
+    // imported library's other actions apply unless a map disables them.
     node enable role=record type=Enable {
         parents repo
-        field tools {
+        field actions {
             from {
                 args
             }
@@ -277,9 +301,17 @@ schema relmap-map version="0" {
             }
             duplicate-keys reject
         }
+        field content {
+            from {
+                child content {
+                    argument 0
+                }
+            }
+        }
         children tags max-occurs=1
         children glob
         children overrides max-occurs=1
+        children content max-occurs=1
         identity {
             domain classes
             compose qualified-name name
@@ -351,6 +383,7 @@ schema relmap-map version="0" {
         }
         match {
             path-prefix "map"
+            path-prefix "map.local"
         }
     }
 

@@ -26,6 +26,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/content-site/profile.kdl",
     "profiles/core/changelog.kdl",
     "profiles/core/profile.kdl",
+    "profiles/core/tools.kdl",
     "profiles/go/profile.kdl",
     "profiles/go/tools.kdl",
     "profiles/node/profile.kdl",
@@ -42,9 +43,11 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/map/edges.kdl",
     "schemas/map/inputs.kdl",
     "schemas/map/lines.kdl",
+    "schemas/map/parsers.kdl",
     "schemas/map/profiles.kdl",
     "schemas/map/root.kdl",
     "schemas/map/rules.kdl",
+    "schemas/map/run.kdl",
     "schemas/map/workspace.kdl",
 ];
 

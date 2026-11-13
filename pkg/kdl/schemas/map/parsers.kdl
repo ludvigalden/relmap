@@ -1,0 +1,516 @@
+// Output parsers: how a tool's output becomes findings and test results.
+// A parser is data. `lines` applies regular expressions with named groups
+// to each line; `json` reads fields by path from each record of a
+// document, of one document per line, or of a stream of documents;
+// `sarif` and `junit` are the standard formats; `exit` reads nothing, the
+// exit class being the verdict; `adapter` hands the output to a declared
+// program that writes relmap's records.
+schema relmap-map version="0" {
+    types {
+        enum ParserFormat {
+            member lines
+            member json
+            member sarif
+            member junit
+            member exit
+            member adapter
+        }
+        // How JSON output is cut into documents.
+        enum Framing {
+            member document description="The whole output is one document"
+            member lines description="One document per line"
+            member stream description="Documents one after another, in any layout; other text between them is skipped"
+        }
+        enum TestStatus {
+            member passed
+            member failed
+            member skipped
+        }
+
+        // A path into one JSON record: keys joined by dots; [*] takes
+        // every element, [key] the elements whose key is truthy,
+        // [key=value] those whose key equals the value.
+        string JsonPath {
+            pattern #"^[A-Za-z_][A-Za-z0-9_-]*(\[(\*|[A-Za-z_][A-Za-z0-9_-]*(=[^\]]*)?)\])*(\.[A-Za-z_][A-Za-z0-9_-]*(\[(\*|[A-Za-z_][A-Za-z0-9_-]*(=[^\]]*)?)\])*)*$"#
+        }
+
+        object Parser {
+            field namespace Name
+            field name Name
+            field format ParserFormat
+            field framing "optional<Framing>"
+            // adapter: the tool that provides the program.
+            field tool "optional<ToolRef>"
+            // Every finding of the parser means the tool did not see
+            // everything it was given: the findings are kept and the task
+            // is a tool error.
+            field incomplete Bool {
+                fallback #false
+            }
+            // lines: tried on each line in the order written; the first
+            // that matches decides the line. json: `match` only, each
+            // refining a record from a position inside a text field.
+            field rules "list<ParseRule>"
+            // json: the records of a document. Absent: the document, or
+            // each element when it is an array.
+            field records "optional<JsonPath>"
+            // A record failing any condition yields nothing.
+            field where "list<Where>"
+            field path "optional<FieldSource>"
+            field line "optional<FieldSource>"
+            field column "optional<FieldSource>"
+            field end-line "optional<FieldSource>"
+            field end-column "optional<FieldSource>"
+            field rule "optional<FieldSource>"
+            field message "optional<FieldSource>"
+            field detail "optional<FieldSource>"
+            field severity "optional<SeveritySource>"
+            field fixable "optional<FlagSource>"
+            field tests "list<TestSource>"
+            field total "optional<TotalSource>"
+            field adapter "optional<Command>"
+        }
+        union ParseRule {
+            variant match Match
+            variant header LinePattern
+            variant amend LinePattern
+            variant skip LinePattern
+        }
+        // lines: one expression whose groups path, line, column,
+        // end-line, end-column, severity, rule and message fill a
+        // finding. json: a field path, then an expression read against
+        // the text at it.
+        object Match {
+            field operands "list<String>"
+        }
+        // header: the groups it captures fill the findings of the lines
+        // that follow. amend: its groups are added to the finding before
+        // it. skip: the line is dropped.
+        object LinePattern {
+            field regex Regex
+        }
+        object Where {
+            field path JsonPath
+            field equals "optional<String>"
+            field differs "optional<String>"
+            field exists "optional<Bool>"
+            constraints {
+                exactly-one-field equals differs exists
+            }
+        }
+        // Where a finding field comes from and how its value is
+        // rewritten: a JSON path (json), or the group of the same name
+        // (lines); then `map` and `like` by the value read, `default`
+        // where there is none, and the prefixes.
+        object FieldSource {
+            field path "optional<JsonPath>"
+            field default "optional<String>"
+            field prefix "optional<Arg>"
+            field strip-prefix "optional<Arg>"
+            field values "map<String, MappedValue>"
+            field likes "list<Like>"
+        }
+        object MappedValue {
+            field value String
+        }
+        // The first expression the value matches gives the field's value.
+        object Like {
+            field regex Regex
+            field value String
+        }
+        // A severity as the tool spells it, mapped to a level.
+        object SeveritySource {
+            field path "optional<JsonPath>"
+            field default "optional<Level>"
+            field levels "map<String, LevelName>"
+            field likes "list<LikeLevel>"
+        }
+        object LevelName {
+            field level Level
+        }
+        object LikeLevel {
+            field regex Regex
+            field level Level
+        }
+        // True when a value at the path equals `equals`, any equals
+        // `contains`, or one exists.
+        object FlagSource {
+            field path JsonPath
+            field contains "optional<String>"
+            field equals "optional<String>"
+            field exists "optional<Bool>"
+            constraints {
+                exactly-one-field contains equals exists
+            }
+        }
+        // Test results. lines: `match` with the groups name and status.
+        // json: the records sharing the values at `key` are one test,
+        // whose status is the last mapped value at `status`, whose output
+        // is the values at `output` joined, whose directory is the value
+        // at `dir`, and whose failure is located by `locate` (groups
+        // path, line, column) in that output.
+        object TestSource {
+            field match "optional<Regex>"
+            field key "optional<list<JsonPath>>"
+            field status "optional<JsonPath>"
+            field output "optional<JsonPath>"
+            field dir "optional<FieldSource>"
+            field locate "optional<Regex>"
+            field statuses "map<String, StatusName>"
+            constraints {
+                exactly-one-field match key
+                requires key status
+            }
+        }
+        object StatusName {
+            field status TestStatus
+        }
+        // The tool's own count of what it ran, cross-checked against the
+        // verdicts read. lines: `match` with the groups passed, failed,
+        // skipped and total. json: paths into the records `where` keeps.
+        object TotalSource {
+            field match "optional<Regex>"
+            field where "list<Where>"
+            field passed "optional<JsonPath>"
+            field failed "optional<JsonPath>"
+            field skipped "optional<JsonPath>"
+            field total "optional<JsonPath>"
+        }
+    }
+
+    node parser role=declaration type=Parser {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field format property=format
+        field framing property=framing
+        field tool property=tool
+        field incomplete property=incomplete
+        field rules {
+            from {
+                children match
+                children header
+                children amend
+                children skip
+            }
+        }
+        field records {
+            from {
+                child records {
+                    argument 0
+                }
+            }
+        }
+        field where {
+            from {
+                children where
+            }
+        }
+        field path child=path
+        field line child=line
+        field column child=column
+        field end-line child=end-line
+        field end-column child=end-column
+        field rule child=rule
+        field message child=message
+        field detail child=detail
+        field severity child=severity
+        field fixable child=fixable
+        field tests {
+            from {
+                children test
+            }
+        }
+        field total child=total
+        field adapter child=run
+        // Each format admits only its own vocabulary.
+        children match max-occurs=0 {
+            when-any {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children header max-occurs=0 {
+            when property=format equals=lines
+        }
+        children amend max-occurs=0 {
+            when property=format equals=lines
+        }
+        children skip max-occurs=0 {
+            when property=format equals=lines
+        }
+        children records max-occurs=0 {
+            when property=format equals=json max-occurs=1
+        }
+        children where max-occurs=0 {
+            when property=format equals=json
+        }
+        children path max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children line max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children column max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children end-line max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children end-column max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children rule max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children message max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children detail max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children severity max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children fixable max-occurs=0 {
+            when property=format equals=json max-occurs=1
+        }
+        children test max-occurs=0 {
+            when property=format equals=lines
+            when property=format equals=json max-occurs=1
+        }
+        children total max-occurs=0 {
+            when-any max-occurs=1 {
+                when property=format equals=lines
+                when property=format equals=json
+            }
+        }
+        children run max-occurs=0 {
+            when property=format equals=adapter max-occurs=1
+        }
+        identity {
+            domain parsers
+            compose qualified-name namespace name
+        }
+    }
+
+    node match type=Match parent=parser {
+        field operands {
+            from {
+                args
+            }
+        }
+    }
+
+    node header amend skip type=LinePattern parent=parser {
+        field regex arg=0
+    }
+
+    node where type=Where {
+        parents parser capture total
+        field path arg=0
+        field equals property=equals
+        field differs property=differs
+        field exists property=exists
+    }
+
+    node path line column end-line end-column rule message detail type=FieldSource parent=parser {
+        field path arg=0
+        field default property=default
+        field prefix property=prefix
+        field strip-prefix property=strip-prefix
+        field values {
+            from {
+                entries map key="arg(0)" value=MappedValue
+            }
+            duplicate-keys reject
+        }
+        field likes {
+            from {
+                children like
+            }
+        }
+    }
+
+    node dir type=FieldSource parent=test {
+        field path arg=0
+        field default property=default
+        field prefix property=prefix
+        field strip-prefix property=strip-prefix
+        field values {
+            from {
+                entries map key="arg(0)" value=MappedValue
+            }
+            duplicate-keys reject
+        }
+        field likes {
+            from {
+                children like
+            }
+        }
+    }
+
+    node map type=MappedValue {
+        parents path line column end-line end-column rule message detail dir
+        field value arg=1
+    }
+
+    node like type=Like {
+        parents path line column end-line end-column rule message detail dir
+        field regex arg=0
+        field value arg=1
+    }
+
+    node severity type=SeveritySource parent=parser {
+        field path arg=0
+        field default property=default
+        field levels {
+            from {
+                entries map key="arg(0)" value=LevelName
+            }
+            duplicate-keys reject
+        }
+        field likes {
+            from {
+                children like
+            }
+        }
+    }
+
+    node map type=LevelName parent=severity {
+        field level arg=1
+    }
+
+    node like type=LikeLevel parent=severity {
+        field regex arg=0
+        field level arg=1
+    }
+
+    node fixable type=FlagSource parent=parser {
+        field path arg=0
+        field contains property=contains
+        field equals property=equals
+        field exists property=exists
+    }
+
+    node test type=TestSource parent=parser {
+        field match arg=0
+        field key {
+            from {
+                child key {
+                    args
+                }
+            }
+        }
+        field status {
+            from {
+                child status {
+                    argument 0
+                }
+            }
+        }
+        field output {
+            from {
+                child output {
+                    argument 0
+                }
+            }
+        }
+        field dir child=dir
+        field locate {
+            from {
+                child locate {
+                    argument 0
+                }
+            }
+        }
+        field statuses {
+            from {
+                entries map key="arg(0)" value=StatusName
+            }
+            duplicate-keys reject
+        }
+        children key max-occurs=1
+        children status max-occurs=1
+        children output max-occurs=1
+        children dir max-occurs=1
+        children locate max-occurs=1
+        children map min-occurs=1
+    }
+
+    node map type=StatusName parent=test {
+        field status arg=1
+    }
+
+    node total type=TotalSource parent=parser {
+        field match arg=0
+        field where {
+            from {
+                children where
+            }
+        }
+        field passed {
+            from {
+                child passed {
+                    argument 0
+                }
+            }
+        }
+        field failed {
+            from {
+                child failed {
+                    argument 0
+                }
+            }
+        }
+        field skipped {
+            from {
+                child skipped {
+                    argument 0
+                }
+            }
+        }
+        field total {
+            from {
+                child total {
+                    argument 0
+                }
+            }
+        }
+        children passed max-occurs=1
+        children failed max-occurs=1
+        children skipped max-occurs=1
+        children total max-occurs=1
+    }
+}

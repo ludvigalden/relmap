@@ -1,0 +1,25 @@
+// The core run library: the parsers every other library reads tool
+// output with. What it declares is named core.NAME, here too.
+profile core layer=core {
+    import "profile.kdl" repeated=coalesce
+
+    // One path per line, as formatters list the files that differ.
+    parser paths format=lines {
+        match #"^(?<path>[^\s].*)$"#
+    }
+    // path:line[:column]: [severity:] message, as compilers print.
+    parser positions format=lines {
+        match #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?:(?<column>\d+):)?\s*(?:(?<severity>error|warning|note|info):\s*)?(?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+            map note info
+            map info info
+        }
+    }
+    parser sarif format=sarif
+    parser junit format=junit
+    // No structured output: the exit class is the verdict and the tail
+    // of the output is the detail.
+    parser exit format=exit
+}

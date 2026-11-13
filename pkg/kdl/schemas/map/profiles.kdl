@@ -25,11 +25,6 @@ schema relmap-map version="0" {
             member callee-first
             member caller-first
         }
-        enum Granularity {
-            member component
-            member part
-            member file
-        }
         enum InheritFrom {
             member workspace
         }
@@ -94,12 +89,6 @@ schema relmap-map version="0" {
         object TfBinding {
             field kind EdgeKind
             field ordering "optional<Ordering>"
-        }
-        object Tool {
-            field name Name
-            field about "optional<Text>"
-            field granularity Granularity
-            field classes "list<ClassRef>"
         }
     }
 
@@ -371,40 +360,6 @@ schema relmap-map version="0" {
         field ordering property=ordering
     }
 
-    // A tool a map enables by its namespaced name. relmap records which
-    // files and units a tool covers; it never runs the tool.
-    node tool role=declaration type=Tool parent=profile {
-        field name arg=0
-        field about {
-            from {
-                child about {
-                    argument 0
-                }
-            }
-        }
-        field granularity {
-            from {
-                child granularity {
-                    argument 0
-                }
-            }
-        }
-        field classes {
-            from {
-                children classes {
-                    args
-                }
-            }
-        }
-        children about max-occurs=1
-        children granularity min-occurs=1 max-occurs=1
-        identity {
-            domain tools
-            compose qualified-name name
-        }
-    }
-
     reference KindRef target=Kind codec=NameSpelling lookup=kinds qualification=explicit
     reference InferenceRef target=InferenceDef codec=NameSpelling lookup=inferences qualification=explicit
-    reference ToolRef target=Tool codec=NamespacedName lookup=tools qualification=imported-or-context
 }

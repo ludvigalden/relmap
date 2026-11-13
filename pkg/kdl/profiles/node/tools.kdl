@@ -1,11 +1,30 @@
-// Node tools a map can enable, imported under a namespace (as=node) so a
-// map spells them node.biome.
+// The Node run library: the tools and the actions that run them. A map
+// that imports this document has its actions in effect; each is named
+// node.NAME, here too.
 profile node layer=ecosystem {
     import "profile.kdl" repeated=coalesce
+    import "../core/tools.kdl" repeated=coalesce
 
     tool biome {
         about "Formats and lints JavaScript, TypeScript, and JSON"
-        granularity file
-        classes es-source package-manifest
+        version "biome" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        // The dependency directory package managers create.
+        prune "node_modules"
+        provide host
+    }
+
+    action biome-format kind=format tool=node.biome {
+        about "Formats JavaScript, TypeScript, and JSON"
+        on files {
+            classes es-source package-manifest
+            not-tags generated
+        }
+        config "biome.json" "biome.jsonc"
+        check "biome" "format" "--colors=off" "{files}" {
+            ok 0
+            findings 1
+            parse core.exit rule="format" severity=error message="Files are not formatted" fixable=#true
+        }
+        fix "biome" "format" "--write" "--colors=off" "{files}"
     }
 }

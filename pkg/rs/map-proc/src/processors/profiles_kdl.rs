@@ -3,7 +3,7 @@
 //! Handlers for the items `profiles.kdl` declares.
 
 use super::Item;
-use crate::types::{InferenceDef, Kind, Tool};
+use crate::types::{InferenceDef, Kind};
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::declaration_with::<Kind>(|fields| {
@@ -19,5 +19,4 @@ pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     })
     .node("part"),
     ::kdlith_engine::Handler::declaration::<InferenceDef>(),
-    ::kdlith_engine::Handler::declaration::<Tool>(),
 ];

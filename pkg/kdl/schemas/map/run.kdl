@@ -1,0 +1,1325 @@
+// The run vocabulary: what a repository checks, fixes, tests, builds and
+// runs. A tool is an executable relmap can probe, pin and provide; an
+// action is one way of invoking it over a selection of files, directories,
+// units or workspaces. Every tool-specific fact is data in these
+// declarations; relmap holds none. A run library is a profile document;
+// what it declares is named PROFILE.NAME (rust.clippy), and what a map
+// declares REPO.NAME.
+schema relmap-map version="0" {
+    types {
+        // The kind fixes which verb plans an action and how kinds gate
+        // one another.
+        enum ActionKind {
+            member format
+            member lint
+            member typecheck
+            member test
+            member build
+            member generate
+            member install
+            member run
+        }
+        // What one member of an action's selection is.
+        enum ScopeLevel {
+            member files description="Files selected by class, tag and glob"
+            member dirs description="The directories holding the selected files"
+            member units description="Units selected by kind"
+            member workspaces description="Workspaces selected by kind"
+            member repo description="The repository as a whole; no selection"
+        }
+        enum Stream {
+            member stdout
+            member stderr
+            member both
+        }
+        // The level of a finding. `warn` as everywhere in relmap.
+        enum Level {
+            member error
+            member warn
+            member info
+            member hint
+        }
+        enum Switch {
+            member on
+            member off
+        }
+        // What an action does when the request is narrower than one of
+        // its groups: run the group and keep what the request asked for,
+        // or skip.
+        enum Narrow {
+            member widen
+            member skip
+        }
+        enum OutcomeClass {
+            member clean
+            member findings
+            member error
+            member skip
+        }
+        enum ProvideMethod {
+            member host description="Found on PATH; used only when its probed version satisfies the pin"
+            member env description="A path the named environment variable holds"
+            member recipe description="Declared steps that fill an empty store entry"
+        }
+        enum UnpackFormat {
+            member gunzip
+            member tar
+            member unzip
+        }
+        // Where a tool-native cache lives: per checkout, per user, or
+        // per run.
+        enum CacheScope {
+            member checkout
+            member user
+            member run
+        }
+        enum AreaRole {
+            member fixture description="Files are classified; markers inside select no unit"
+        }
+        // Lowest precedence first: a higher layer's field replaces a
+        // lower one's.
+        enum ConfigureLayer {
+            member core
+            member ecosystem
+            member structure
+            member repo
+            member local
+        }
+
+        // One argv element. A placeholder is {name}; a literal brace is
+        // doubled. relmap expands placeholders; the pattern checks the
+        // braces.
+        string Arg {
+            pattern #"^([^{}]|\{\{|\}\}|\{[a-z][a-z0-9.-]*\})*$"#
+        }
+        // A regular expression; relmap compiles it when the map is
+        // vetted.
+        string Regex {
+            min-length 1
+        }
+        string Duration {
+            pattern #"^[1-9][0-9]*(s|m|h)$"#
+        }
+        string EnvName {
+            pattern #"^[A-Za-z_][A-Za-z0-9_]*$"#
+        }
+        // The name an executable is called by.
+        string BinName {
+            pattern #"^[A-Za-z0-9][A-Za-z0-9._+-]*$"#
+        }
+        string Sha256 {
+            pattern #"^[0-9a-f]{64}$"#
+        }
+        // What `when` and `unless` test: a configuration file resolved,
+        // the fix form running, the request narrower than the group, a
+        // file present in the group's root, or the tool's probed version
+        // compared.
+        string Condition {
+            pattern #"^(config|fix|narrowed|file [^ ].*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*)$"#
+        }
+        // What a `configure` names: NS.NAME, an action or a tool, or NS,
+        // every action of that library.
+        string ConfigureTarget {
+            pattern #"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)?$"#
+        }
+        // NS.NAME where the schema cannot say which domain is meant.
+        string QualifiedSpelling {
+            pattern #"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$"#
+        }
+        // How an invocation is grouped: `config`, or the name of a
+        // component or workspace kind.
+        string GroupBy {
+            format kebab-case
+        }
+
+        // A tool, a parser and an action are each named NAMESPACE.NAME:
+        // the namespace is the name of the profile or repository that
+        // declares them, and every reference spells both.
+        object Tool {
+            field namespace Name
+            field name Name
+            field about "optional<Text>"
+            field version "optional<Probe>"
+            // Set for the probe and for every task of the tool.
+            field env "map<EnvName, EnvValue>"
+            // Variables of the caller a task of the tool never sees.
+            field env-drop "list<EnvName>"
+            // Where the repository pins the version; the first that
+            // yields a value wins.
+            field pins "list<Pin>"
+            field requires "list<Requirement>"
+            // Tools put before this one on a task's PATH.
+            field needs "list<ToolRef>"
+            // Directory names the tool creates; never walked, at any
+            // depth.
+            field prune "list<String>"
+            field caches "map<Name, Cache>"
+            // How relmap obtains the tool, in order of preference.
+            field providers "list<Provider>"
+        }
+        // Prints the installed version; every named group of `match` is
+        // a fact, and the group `version` is the one a pin is compared
+        // with.
+        object Probe {
+            field program Arg
+            field args "list<Arg>"
+            field match Regex
+        }
+        // One value is the version itself; a method (toml, json, yaml,
+        // line), a file and a key read it from the repository.
+        object Pin {
+            field source "list<String>"
+            field capture "optional<String>"
+        }
+        // A precondition on probed facts and variables.
+        object Requirement {
+            field value Arg
+            field at-least "optional<Arg>"
+            field at-most "optional<Arg>"
+            field equals "optional<Arg>"
+            field why "optional<Text>"
+        }
+        object Cache {
+            field env EnvName
+            field scope CacheScope
+        }
+        object Provider {
+            field method ProvideMethod
+            // env: the variable holding the executable's path.
+            field var "optional<EnvName>"
+            // recipe: whether the filled entry may be moved into place.
+            field relocatable Bool {
+                fallback #true
+            }
+            field steps "list<RecipeStep>"
+            field bins "map<BinName, BinPath>"
+            // Repository files whose content keys the entry.
+            field inputs "list<String>"
+            // Tools whose resolved versions key the entry.
+            field requires "list<ToolRef>"
+        }
+        // The steps of a recipe, in the order written.
+        union RecipeStep {
+            variant fetch Fetch
+            variant unpack Unpack
+            variant run Command
+        }
+        object Fetch {
+            field url Arg
+            field as "optional<String>"
+            field os "optional<OsNames>"
+            field arch "optional<ArchNames>"
+            field sha256 "optional<Checksums>"
+            field sha256-from "optional<Arg>"
+        }
+        // How the URL spells each platform relmap runs on.
+        object OsNames {
+            field linux "optional<String>"
+            field macos "optional<String>"
+        }
+        object ArchNames {
+            field x64 "optional<String>"
+            field arm64 "optional<String>"
+        }
+        // The digest of the fetched file: one for every platform, or one
+        // per platform.
+        object Checksums {
+            field any "optional<Sha256>"
+            field linux-x64 "optional<Sha256>"
+            field linux-arm64 "optional<Sha256>"
+            field macos-x64 "optional<Sha256>"
+            field macos-arm64 "optional<Sha256>"
+        }
+        object Unpack {
+            field format UnpackFormat
+            field as "optional<String>"
+            field strip "optional<Integer>"
+            constraints {
+                bound strip min=0 max=16
+            }
+        }
+        // A command line with its own environment: a recipe step, or an
+        // adapter parser's program.
+        object Command {
+            field program Arg
+            field args "list<Arg>"
+            field env "map<EnvName, EnvValue>"
+        }
+        object BinPath {
+            field path Arg
+        }
+
+        // Kind order within one library. A member with a finding of
+        // `kind` at `level` or above does not run the blocked kinds.
+        object Gate {
+            field namespace Name
+            field kind ActionKind
+            field blocks "list<ActionKind>"
+            field speculative Bool {
+                fallback #false
+            }
+            field level Level {
+                fallback error
+            }
+        }
+        // The order one library's fixers write in, by kind.
+        object FixOrder {
+            field namespace Name
+            field kinds "list<ActionKind>"
+        }
+
+        object Action {
+            field namespace Name
+            field name Name
+            field kind ActionKind
+            field tool "optional<ToolRef>"
+            // off: declared, and in effect only where a map enables it.
+            field default Switch {
+                fallback on
+            }
+            field about "optional<Text>"
+            field on Scope
+            field except "list<String>"
+            field group "optional<GroupBy>"
+            field member "list<Arg>"
+            field batch "optional<Integer>"
+            field slots "optional<Integer>"
+            field narrow "optional<Narrow>"
+            field config "optional<ConfigFiles>"
+            field vars "map<Name, Var>"
+            field env "map<EnvName, EnvValue>"
+            field timeout "optional<Duration>"
+            field exclusive "list<Arg>"
+            field subsumes "list<ActionRef>"
+            field needs "list<ActionRef>"
+            field attach "list<Attach>"
+            field inputs "list<String>"
+            field outputs "list<String>"
+            field labels "list<Name>"
+            field args "list<ArgGroup>"
+            field requires "list<Requirement>"
+            field check "optional<Invocation>"
+            field fix "optional<Invocation>"
+            field run "optional<Invocation>"
+            constraints {
+                requires fix check
+                bound batch min=1 max=1000000
+                bound slots min=1 max=1024
+            }
+        }
+        // Terms of different names all apply; the values of one term are
+        // alternatives. Paths are narrowed by the action's `except`.
+        object Scope {
+            field level ScopeLevel
+            field classes "list<ClassRef>"
+            field tags "list<TagRef>"
+            field not-tags "list<TagRef>"
+            field kinds "list<KindRef>"
+            field globs "list<String>"
+        }
+        // The nearest of these file names at or above a member is its
+        // config.
+        object ConfigFiles {
+            field names "list<String>"
+            field required Bool {
+                fallback #false
+            }
+        }
+        // A per-group value read from a manifest: the first reader that
+        // yields a value wins, else the default.
+        object Var {
+            field readers "list<Extractor>"
+            field default "optional<String>"
+        }
+        object EnvValue {
+            field value String
+        }
+        // The units a repository-level action speaks for; with deps,
+        // also everything those units are built from.
+        object Attach {
+            field units "list<String>"
+            field deps Bool {
+                fallback #true
+            }
+        }
+        // Arguments expanded as {NAME} where the condition holds, and
+        // as nothing where it does not.
+        object ArgGroup {
+            field name Name
+            field args "list<Arg>"
+            field when "optional<Condition>"
+            field unless "optional<Condition>"
+            constraints {
+                at-most-one when unless
+            }
+        }
+        // One command line. An exit code in neither list is a tool error;
+        // `ok` absent means 0.
+        object Invocation {
+            field program Arg
+            field args "list<Arg>"
+            field ok "list<Integer>"
+            field findings "list<Integer>"
+            // The output parsers, captures and outcomes read unless they
+            // say otherwise. Absent: stdout.
+            field stream "optional<Stream>"
+            field parses "list<ParseUse>"
+            field captures "list<CaptureSpec>"
+            // Tried in order, before the exit classes.
+            field outcomes "list<Outcome>"
+            constraints {
+                bound ok min=0 max=255
+                bound findings min=0 max=255
+            }
+        }
+        // A parser reading the output, and what a finding carries where
+        // the output does not say.
+        object ParseUse {
+            field parser ParserRef
+            field stream "optional<Stream>"
+            field rule "optional<Text>"
+            field severity "optional<Level>"
+            field message "optional<Text>"
+            field fixable "optional<Bool>"
+            // A template the finding's path is rewritten through.
+            field path "optional<Arg>"
+        }
+        // Named values read from JSON output records, for the actions
+        // that need this one: {capture.ACTION.KEY}.
+        object CaptureSpec {
+            field key JsonPath
+            field value JsonPath
+            field stream "optional<Stream>"
+            field where "list<Where>"
+        }
+        // An exit that needs the output to classify: every condition
+        // written must hold.
+        object Outcome {
+            field class OutcomeClass
+            field exit "optional<Integer>"
+            field match "optional<Regex>"
+            field stream "optional<Stream>"
+            field reason "optional<Text>"
+            constraints {
+                bound exit min=0 max=255
+            }
+        }
+
+        // The only places relmap looks.
+        object Area {
+            field paths "list<String>"
+            field role "optional<AreaRole>"
+        }
+        // Ignored paths a local document lets the walk enter.
+        object Include {
+            field paths "list<String>"
+        }
+        object Disable {
+            field actions "list<ActionRef>"
+        }
+        // Set for every task of the repository.
+        object RepoEnv {
+            field name EnvName
+            field value String
+        }
+        // The lowest finding severity that fails a run.
+        object FailOn {
+            field severity Level
+        }
+        // A field-wise override of one action, of every action of a
+        // library, or of one tool: a field written here replaces the
+        // declaration's; `except`, `env` and `needs` add to it.
+        object Configure {
+            field namespace Name
+            field target ConfigureTarget
+            field layer "optional<ConfigureLayer>"
+            field except "optional<list<String>>"
+            field group "optional<GroupBy>"
+            field member "optional<list<Arg>>"
+            field batch "optional<Integer>"
+            field slots "optional<Integer>"
+            field narrow "optional<Narrow>"
+            field config "optional<ConfigFiles>"
+            field vars "optional<map<Name, Var>>"
+            field env "optional<map<EnvName, EnvValue>>"
+            field timeout "optional<Duration>"
+            field exclusive "optional<list<Arg>>"
+            field needs "optional<list<QualifiedSpelling>>"
+            field attach "optional<list<Attach>>"
+            field inputs "optional<list<String>>"
+            field outputs "optional<list<String>>"
+            field labels "optional<list<Name>>"
+            field args "optional<list<ArgGroup>>"
+            field requires "optional<list<Requirement>>"
+            field check "optional<Invocation>"
+            field fix "optional<Invocation>"
+            field run "optional<Invocation>"
+            field version "optional<Probe>"
+            field env-drop "optional<list<EnvName>>"
+            field pins "optional<list<Pin>>"
+            field prune "optional<list<String>>"
+            field caches "optional<map<Name, Cache>>"
+            field providers "optional<list<Provider>>"
+            constraints {
+                bound batch min=1 max=1000000
+                bound slots min=1 max=1024
+            }
+        }
+    }
+
+    // ---- tools ----------------------------------------------------------
+
+    node tool role=declaration type=Tool {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field env {
+            from {
+                entries env key="arg(0)" value=EnvValue
+            }
+            duplicate-keys reject
+        }
+        field requires {
+            from {
+                children require
+            }
+        }
+        field needs {
+            from {
+                children needs {
+                    args
+                }
+            }
+        }
+        field version child=version
+        field env-drop {
+            from {
+                children env-drop {
+                    args
+                }
+            }
+        }
+        field pins {
+            from {
+                children pin
+            }
+        }
+        field prune {
+            from {
+                children prune {
+                    args
+                }
+            }
+        }
+        field caches {
+            from {
+                entries cache key="arg(0)" value=Cache
+            }
+            duplicate-keys reject
+        }
+        field providers {
+            from {
+                children provide
+            }
+        }
+        children about max-occurs=1
+        children version max-occurs=1
+        identity {
+            domain tools
+            compose qualified-name namespace name
+        }
+    }
+
+    node version type=Probe {
+        parents tool configure
+        field program arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field match property=match
+    }
+
+    node pin type=Pin {
+        parents tool configure
+        field source {
+            from {
+                args
+            }
+        }
+        field capture property=capture
+    }
+
+    node require type=Requirement {
+        parents tool action configure
+        field value arg=0
+        field at-least property=at-least
+        field at-most property=at-most
+        field equals property=equals
+        field why property=why
+    }
+
+    node cache type=Cache {
+        parents tool configure
+        field env property=env
+        field scope property=scope
+    }
+
+    node provide type=Provider {
+        parents tool configure
+        field method arg=0
+        field var arg=1
+        field relocatable property=relocatable
+        field steps {
+            from {
+                children fetch
+                children unpack
+                children run
+            }
+        }
+        field bins {
+            from {
+                entries bin key="arg(0)" value=BinPath
+            }
+            duplicate-keys reject
+        }
+        field inputs {
+            from {
+                children inputs {
+                    args
+                }
+            }
+        }
+        field requires {
+            from {
+                children requires {
+                    args
+                }
+            }
+        }
+        // Only a recipe has steps.
+        children fetch max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children unpack max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children run max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children bin max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children inputs max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children requires max-occurs=0 {
+            when property=method equals=recipe
+        }
+    }
+
+    node fetch type=Fetch parent=provide {
+        field url arg=0
+        field as property=as
+        field os child=os
+        field arch child=arch
+        field sha256 child=sha256
+        field sha256-from {
+            from {
+                child sha256-from {
+                    argument 0
+                }
+            }
+        }
+        children os max-occurs=1
+        children arch max-occurs=1
+        children sha256 max-occurs=1
+        children sha256-from max-occurs=1
+    }
+
+    node os type=OsNames parent=fetch {
+        field linux property=linux
+        field macos property=macos
+    }
+
+    node arch type=ArchNames parent=fetch {
+        field x64 property=x64
+        field arm64 property=arm64
+    }
+
+    node sha256 type=Checksums parent=fetch {
+        field any arg=0
+        field linux-x64 property=linux-x64
+        field linux-arm64 property=linux-arm64
+        field macos-x64 property=macos-x64
+        field macos-arm64 property=macos-arm64
+    }
+
+    node unpack type=Unpack parent=provide {
+        field format arg=0
+        field as property=as
+        field strip property=strip
+    }
+
+    node run type=Command {
+        parents provide parser
+        field program arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field env {
+            from {
+                entries env key="arg(0)" value=EnvValue
+            }
+            duplicate-keys reject
+        }
+    }
+
+    node bin type=BinPath parent=provide {
+        field path arg=1
+    }
+
+    // ---- kind order -----------------------------------------------------
+
+    node gate role=record type=Gate {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field kind arg=0
+        field speculative property=speculative
+        field level property=level
+        field blocks {
+            from {
+                child blocks {
+                    args
+                }
+            }
+        }
+        children blocks min-occurs=1 max-occurs=1
+    }
+
+    node fix-order role=record type=FixOrder {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field kinds {
+            from {
+                args
+            }
+        }
+    }
+
+    // ---- actions --------------------------------------------------------
+
+    node action role=declaration type=Action {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field kind property=kind
+        field tool property=tool
+        field default property=default
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field on child=on
+        field except {
+            from {
+                children except {
+                    args
+                }
+            }
+        }
+        field group {
+            from {
+                child group {
+                    argument 0
+                }
+            }
+        }
+        field member {
+            from {
+                child member {
+                    args
+                }
+            }
+        }
+        field batch {
+            from {
+                child batch {
+                    argument 0
+                }
+            }
+        }
+        field slots {
+            from {
+                child slots {
+                    argument 0
+                }
+            }
+        }
+        field narrow {
+            from {
+                child narrow {
+                    argument 0
+                }
+            }
+        }
+        field config child=config
+        field vars {
+            from {
+                entries var key="arg(0)" value=Var
+            }
+            duplicate-keys reject
+        }
+        field env {
+            from {
+                entries env key="arg(0)" value=EnvValue
+            }
+            duplicate-keys reject
+        }
+        field timeout {
+            from {
+                child timeout {
+                    argument 0
+                }
+            }
+        }
+        field exclusive {
+            from {
+                children exclusive {
+                    args
+                }
+            }
+        }
+        field attach {
+            from {
+                children attach
+            }
+        }
+        field inputs {
+            from {
+                children inputs {
+                    args
+                }
+            }
+        }
+        field outputs {
+            from {
+                children outputs {
+                    args
+                }
+            }
+        }
+        field labels {
+            from {
+                children label {
+                    args
+                }
+            }
+        }
+        field args {
+            from {
+                children args
+            }
+        }
+        field requires {
+            from {
+                children require
+            }
+        }
+        field check child=check
+        field fix child=fix
+        field run child=run
+        field subsumes {
+            from {
+                children subsumes {
+                    args
+                }
+            }
+        }
+        field needs {
+            from {
+                children needs {
+                    args
+                }
+            }
+        }
+        children about max-occurs=1
+        children on min-occurs=1 max-occurs=1
+        children group max-occurs=1
+        children member max-occurs=1
+        children batch max-occurs=1
+        children slots max-occurs=1
+        children narrow max-occurs=1
+        children config max-occurs=1
+        children timeout max-occurs=1
+        children check max-occurs=1
+        children fix max-occurs=1
+        children run max-occurs=1
+        identity {
+            domain actions
+            compose qualified-name namespace name
+        }
+    }
+
+    // Singular nodes declare (class, tag); plural nodes refer, as
+    // everywhere in a map.
+    node on type=Scope parent=action {
+        field level arg=0
+        field classes {
+            from {
+                children classes {
+                    args
+                }
+            }
+        }
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+        field not-tags {
+            from {
+                children not-tags {
+                    args
+                }
+            }
+        }
+        field kinds {
+            from {
+                children kinds {
+                    args
+                }
+            }
+        }
+        field globs {
+            from {
+                children glob {
+                    args
+                }
+            }
+        }
+        // Classes and globs select files; kinds select units and
+        // workspaces; tags select files and units; the repository takes
+        // no term.
+        children classes max-occurs=0 {
+            when-any {
+                when property=level equals=files
+                when property=level equals=dirs
+            }
+        }
+        children glob max-occurs=0 {
+            when-any {
+                when property=level equals=files
+                when property=level equals=dirs
+            }
+        }
+        children kinds max-occurs=0 {
+            when-any {
+                when property=level equals=units
+                when property=level equals=workspaces
+            }
+        }
+        children tags max-occurs=0 {
+            when-any {
+                when property=level equals=files
+                when property=level equals=dirs
+                when property=level equals=units
+            }
+        }
+        children not-tags max-occurs=0 {
+            when-any {
+                when property=level equals=files
+                when property=level equals=dirs
+                when property=level equals=units
+            }
+        }
+    }
+
+    node config type=ConfigFiles {
+        parents action configure
+        field names {
+            from {
+                args
+            }
+        }
+        field required property=required
+    }
+
+    node var type=Var {
+        parents action configure
+        field readers {
+            from {
+                children read
+            }
+        }
+        field default {
+            from {
+                child default {
+                    argument 0
+                }
+            }
+        }
+        children read min-occurs=1
+        children default max-occurs=1
+    }
+
+    node read type=Extractor parent=var {
+        field method arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field from property=from
+        field capture property=capture
+    }
+
+    node env type=EnvValue {
+        parents tool action configure run
+        field value arg=1
+    }
+
+    node attach type=Attach {
+        parents action configure
+        field units {
+            from {
+                args
+            }
+        }
+        field deps property=deps
+    }
+
+    node args type=ArgGroup {
+        parents action configure
+        field name arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field when property=when
+        field unless property=unless
+    }
+
+    node check fix run type=Invocation {
+        parents action configure
+        field program arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field ok {
+            from {
+                child ok {
+                    args
+                }
+            }
+        }
+        field findings {
+            from {
+                child findings {
+                    args
+                }
+            }
+        }
+        field stream {
+            from {
+                child stream {
+                    argument 0
+                }
+            }
+        }
+        field parses {
+            from {
+                children parse
+            }
+        }
+        field captures {
+            from {
+                children capture
+            }
+        }
+        field outcomes {
+            from {
+                children outcome
+            }
+        }
+        children ok max-occurs=1
+        children findings max-occurs=1
+        children stream max-occurs=1
+    }
+
+    node parse type=ParseUse {
+        parents check fix run
+        field parser arg=0
+        field stream property=stream
+        field rule property=rule
+        field severity property=severity
+        field message property=message
+        field fixable property=fixable
+        field path property=path
+    }
+
+    node capture type=CaptureSpec {
+        parents check fix run
+        field key property=key
+        field value property=value
+        field stream property=stream
+        field where {
+            from {
+                children where
+            }
+        }
+    }
+
+    node outcome type=Outcome {
+        parents check fix run
+        field class arg=0
+        field exit property=exit
+        field match property=match
+        field stream property=stream
+        field reason property=reason
+    }
+
+    // ---- what a repository adds ------------------------------------------
+
+    node area role=record type=Area parent=repo {
+        field paths {
+            from {
+                args
+            }
+        }
+        field role property=role
+    }
+
+    node include role=record type=Include parent=repo {
+        field paths {
+            from {
+                args
+            }
+        }
+    }
+
+    node disable role=record type=Disable parent=repo {
+        field actions {
+            from {
+                args
+            }
+        }
+    }
+
+    node env role=record type=RepoEnv parent=repo {
+        field name arg=0
+        field value arg=1
+    }
+
+    node fail-on role=record type=FailOn parent=repo {
+        field severity arg=0
+    }
+
+    node configure role=record type=Configure {
+        parents repo profile
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field target arg=0
+        field layer property=layer
+        field except {
+            from {
+                children except {
+                    args
+                }
+            }
+        }
+        field group {
+            from {
+                child group {
+                    argument 0
+                }
+            }
+        }
+        field member {
+            from {
+                child member {
+                    args
+                }
+            }
+        }
+        field batch {
+            from {
+                child batch {
+                    argument 0
+                }
+            }
+        }
+        field slots {
+            from {
+                child slots {
+                    argument 0
+                }
+            }
+        }
+        field narrow {
+            from {
+                child narrow {
+                    argument 0
+                }
+            }
+        }
+        field config child=config
+        field vars {
+            from {
+                entries var key="arg(0)" value=Var
+            }
+            duplicate-keys reject
+        }
+        field env {
+            from {
+                entries env key="arg(0)" value=EnvValue
+            }
+            duplicate-keys reject
+        }
+        field timeout {
+            from {
+                child timeout {
+                    argument 0
+                }
+            }
+        }
+        field exclusive {
+            from {
+                children exclusive {
+                    args
+                }
+            }
+        }
+        field attach {
+            from {
+                children attach
+            }
+        }
+        field inputs {
+            from {
+                children inputs {
+                    args
+                }
+            }
+        }
+        field outputs {
+            from {
+                children outputs {
+                    args
+                }
+            }
+        }
+        field labels {
+            from {
+                children label {
+                    args
+                }
+            }
+        }
+        field args {
+            from {
+                children args
+            }
+        }
+        field requires {
+            from {
+                children require
+            }
+        }
+        field check child=check
+        field fix child=fix
+        field run child=run
+        field needs {
+            from {
+                children needs {
+                    args
+                }
+            }
+        }
+        field version child=version
+        field env-drop {
+            from {
+                children env-drop {
+                    args
+                }
+            }
+        }
+        field pins {
+            from {
+                children pin
+            }
+        }
+        field prune {
+            from {
+                children prune {
+                    args
+                }
+            }
+        }
+        field caches {
+            from {
+                entries cache key="arg(0)" value=Cache
+            }
+            duplicate-keys reject
+        }
+        field providers {
+            from {
+                children provide
+            }
+        }
+        children group max-occurs=1
+        children member max-occurs=1
+        children batch max-occurs=1
+        children slots max-occurs=1
+        children narrow max-occurs=1
+        children config max-occurs=1
+        children timeout max-occurs=1
+        children check max-occurs=1
+        children fix max-occurs=1
+        children run max-occurs=1
+        children version max-occurs=1
+    }
+
+    // Always NAMESPACE.NAME, in the declaring document too: one spelling
+    // per declaration, the one relmap prints and its command line takes.
+    reference ToolRef target=Tool codec=QualifiedName lookup=tools qualification=explicit
+    reference ActionRef target=Action codec=QualifiedName lookup=actions qualification=explicit
+    reference ParserRef target=Parser codec=QualifiedName lookup=parsers qualification=explicit
+}

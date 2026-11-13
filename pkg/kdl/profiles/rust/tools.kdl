@@ -1,11 +1,36 @@
-// Rust tools a map can enable, imported under a namespace (as=rust) so a
-// map spells them rust.rustfmt.
+// The Rust run library: the toolchain and the actions that run it. A
+// map that imports this document has its actions in effect; each is
+// named rust.NAME, here too.
 profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
+    import "../core/tools.kdl" repeated=coalesce
 
-    tool rustfmt {
+    tool cargo {
+        about "Cargo and the Rust toolchain"
+        version "cargo" "--version" match=#"cargo (?<version>\S+)"#
+        pin toml "rust-toolchain.toml" "toolchain.channel"
+        // The build directory cargo creates beside a workspace.
+        prune "target"
+        provide host
+    }
+
+    action rustfmt kind=format tool=rust.cargo {
         about "Formats Rust sources"
-        granularity file
-        classes rust-source
+        on files {
+            classes rust-source
+            not-tags generated
+        }
+        group rust-crate
+        var edition {
+            read toml "Cargo.toml" "package.edition"
+            read inherit "package.edition" from=workspace
+            default "2021"
+        }
+        check "rustfmt" "--check" "--files-with-diff" "--edition" "{var.edition}" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "rustfmt" "--edition" "{var.edition}" "{files}"
     }
 }
