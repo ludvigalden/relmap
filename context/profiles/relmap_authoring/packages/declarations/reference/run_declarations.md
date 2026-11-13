@@ -509,7 +509,10 @@ hygiene, prettier, taplo, rumdl, yamllint, shellcheck, hadolint,
 actionlint, dprint, shfmt), `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl` and
 `python/tools.kdl`, the libraries of further ecosystems and tools
 (`zig`, `wasm`, `gleam`, `config`, `docs`, `git` and the others
-`reference/run_libraries.md` lists), and the shared parsers of
-`core/parsers.kdl`.
+`reference/run_libraries.md` lists), the infrastructure libraries
+`terraform`, `cloud`, `kubernetes`, `containers`, `services`,
+`security` and `sql`, which also declare every tool they know with a
+`kind=run` action (`NS.TOOL-run`) that passes the arguments after `--`
+through, and the shared parsers of `core/parsers.kdl`.
 `reference/run_libraries.md` lists every action they declare: its
 kind, what it selects, whether it is in effect by default, its labels.
