@@ -36,14 +36,14 @@ repo demo {
     import "$relmap/profiles/core/tools.kdl"
     import "$relmap/profiles/rust/tools.kdl"     // in effect: its actions apply
     area "pkg" "tools" "*.md" "*.toml"
-    enable house.headers                         // an action declared default=off
+    enable core.shell-lint                       // an action declared default=off
     disable rust.rustfmt
     configure rust { except "vendor/**" }        // every action of a library
     configure rust.rustfmt { timeout "5m" }      // one action, field by field
     configure rust.cargo { pin "1.94.1" }        // one tool
     env CI "1"
     fail-on warn
-    tool …; parser …; action …                   // the repository's own: demo.NAME
+    // tool, parser, action, gate, fix-order: the repository's own, demo.NAME
 }
 ```
 
@@ -65,6 +65,7 @@ Repository-level nodes:
 | `accept-licence NS.T…`                          | the tools whose licence the repository accepts (below)     |
 | `fail-on LEVEL`                                 | the lowest finding severity that fails a run; once per map |
 | `tool`, `parser`, `action`, `gate`, `fix-order` | the repository's own declarations, as in a library         |
+| `recipe-template`                               | a template recipes name with `from=` (below)               |
 
 ## Tool
 
@@ -85,7 +86,7 @@ tool cargo {
         fetch "https://example.org/{version}/tool-{os}-{arch}.tar.gz" {
             os linux="linux" macos="darwin"
             arch x64="x86_64" arm64="aarch64"
-            sha256 linux-x64="…64 hex digits…" macos-arm64="…"
+            sha256-from "https://example.org/{version}/SHA256SUMS"
         }
         unpack tar strip=1
         run "chmod" "+x" "{prefix}/bin/tool"
@@ -211,23 +212,31 @@ each pin allows. A range pin of a tool without `versions` is
 ### Recipe templates
 
 ```kdl
-recipe-template npm-package {
+recipe-template npm-tarball {
     arg package
-    arg dir default="node_modules"
-    requires node.node
-    run "{tool.npm}" "install" "--prefix" "{prefix}" "{arg.package}@{version}"
+    arg file
+    fetch "https://registry.npmjs.org/{arg.package}/-/{arg.file}-{version}.tgz" {
+        sha512-from "https://registry.npmjs.org/{arg.package}" format=json path="versions.{version}.dist.integrity" encoding=sri
+    }
+    unpack tar strip=1
 }
 tool upm {
-    provide recipe from=node.npm-package {
+    version "upm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+    versions npm "upm"
+    needs node.node
+    provide host
+    provide recipe from=node.npm-tarball {
         arg package "upm"
-        bin upm "node_modules/.bin/upm"
+        arg file "upm"
+        bin upm "dist/upm.mjs" via=node.node
     }
 }
 ```
 
-A library declares a template once; a recipe that names it with
-`from=` runs its steps first, then its own, with `{arg.NAME}` replaced
-by the recipe's `arg` or the template's default. Its `bin`, `inputs`
+A library declares a template once (`arg NAME [default="VALUE"]`, then
+steps, `bin`, `inputs` and `requires` as a recipe has them); a recipe
+that names it with `from=` runs its steps first, then its own, with
+`{arg.NAME}` replaced by the recipe's `arg` or the template's default. Its `bin`, `inputs`
 and `requires` add to the recipe's. An argument the template does not
 declare, or one without a default left out, is `RELMAP-RUN020`.
 
@@ -267,7 +276,8 @@ only: the whole output is one document, one document per line, or
 documents one after another with other text between them skipped);
 `incomplete=#true` (every finding of the parser means the tool did not
 see everything it was given: the findings are kept and the task is a
-tool error); `tool=NS.T` (adapter only).
+tool error); `tool=NS.T` (adapter only). A `sarif` or `junit` parser
+takes no child: the standard says where everything is.
 
 ### lines
 
@@ -301,7 +311,7 @@ rewrites the group of its name: `path strip-prefix="./"`,
 | `severity "PATH" default=LEVEL { map SPELLING LEVEL; like REGEX LEVEL }`                            | the level, from the tool's own spelling                                                                                                                                                            |
 | `fixable "PATH" contains="V"` / `equals="V"` / `exists=#true`                                       | whether the finding can be fixed                                                                                                                                                                   |
 | `match "PATH" REGEX`                                                                                | a position inside a text field: the groups it captures replace the record's fields when the text matches                                                                                           |
-| `test { key "PATH"…; status "PATH"; map SPELLING STATUS; output "PATH"; dir "PATH"; locate REGEX }` | records sharing the values at `key` are one test: its status is the last mapped value, its output the values at `output` joined, its failure located by `locate` (groups `path`, `line`, `column`) |
+| `test { key "PATH"…; status "PATH"; map SPELLING STATUS; output "PATH"; dir "PATH"; locate REGEX }` | at most one; records sharing the values at `key` are one test: its status is the last mapped value, its output the values at `output` joined, its failure located by `locate` (groups `path`, `line`, `column`) |
 | `total { where …; passed "PATH"; failed "PATH"; skipped "PATH"; total "PATH" }`                     | the tool's own count, read from the records `where` keeps                                                                                                                                          |
 
 A path is keys joined by dots; `[*]` takes every element, `[key]` the
@@ -361,7 +371,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `slots N`                                          | how many of the run's process slots one invocation takes                                                                                                                                                                                                                 |
 | `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip                                                                                                                                                                                |
 | `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`; a name may be a directory (`.archgate`)                                                                                                                                                 |
-| `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
+| `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX [capture=GROUP]`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
 | `env NAME "VALUE"`                                 | set for the action's tasks                                                                                                                                                                                                                                               |
 | `timeout "90s"\|"10m"\|"1h"`                       | the time limit of one invocation                                                                                                                                                                                                                                         |
 | `exclusive "KEY"…`                                 | at most one task holding a key runs at a time                                                                                                                                                                                                                            |
@@ -444,6 +454,10 @@ Which forms an action has follows from its kind (`RELMAP-RUN009`):
 | `install`              | `run`, which installs; optionally `check`, the probe that says whether it is needed |
 | `generate`             | `run`, which writes `outputs`; optionally `check`, the generator's own compare mode |
 
+A `fix` form needs a `check` form beside it. Only a `generate` action
+declares `outputs`, only an action `on repo` is `attach`ed to units,
+and an action `on repo` has no `member` (`RELMAP-RUN009` each).
+
 A `run` action runs only when it is named: `relmap run NS.A -- ARGS`
 appends the arguments after `--` to its `run` form, and a tool's name
 stands for its one run action. What the tool prints is shown as it
@@ -481,13 +495,13 @@ as the same file.
 ## Gates and fix order
 
 ```kdl
-gate typecheck [speculative=#true] [level=info] { blocks format lint test }
+gate typecheck level=info { blocks format lint test }
 fix-order generate lint format
 ```
 
 A gate orders the kinds of its own namespace's actions: a member with
 a finding of the gating kind, at `level` or above (`error` unless
-written), does not run the blocked kinds. `speculative=#true` starts
+written), does not run the blocked kinds. `speculative=#true` on the gate starts
 the blocked kinds at once and discards their results for a member
 whose gate fails. `fix-order` is the order the namespace's fixers
 write in. One gate per kind and one `fix-order` per namespace
@@ -500,12 +514,16 @@ them. The target is `NS.NAME`, an action or a tool, or `NS`, every
 action of that library (`RELMAP-RUN007` when it names nothing).
 
 - On an action: `except`, `env` and `needs` add to the action's; any
-  other field written replaces the action's, a form (`check`, `fix`,
-  `run`) as a whole. `on`, `kind`, `tool` and `subsumes` cannot be
+  other field written (`group`, `member`, `batch`, `slots`, `narrow`,
+  `config`, `var`, `timeout`, `exclusive`, `attach`, `inputs`,
+  `outputs`, `label`, `args`, `require`, `network`, `cwd`) replaces the
+  action's, a form (`check`, `fix`, `run`) as a whole. `on`, `kind`,
+  `tool`, `default`, `subsumes` and `interactive` cannot be
   configured: narrow with `except`, or declare another action.
 - On a library: `except`, `env`, `needs` and `timeout` only.
 - On a tool: `env`, `prune` and `needs` add; `version`, `env-drop`,
-  `pin`, `require`, `cache` and `provide` replace.
+  `pin`, `require`, `cache`, `provide`, `versions` and
+  `default-version` replace.
 
 A field the target does not have is `RELMAP-RUN008`.
 
