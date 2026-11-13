@@ -137,6 +137,27 @@ pub fn summary(summary: &SummaryRecord) -> String {
     out
 }
 
+/// What the error report shows of a failed tool's output under its
+/// diagnostic: its first lines, where a tool usually says why, and its
+/// last, where it says where it stopped.
+fn output_tail(output: &str) -> Vec<String> {
+    const HEAD: usize = 2;
+    const TAIL: usize = 6;
+    let lines: Vec<&str> = output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let shown: Vec<&str> = if lines.len() <= HEAD + TAIL {
+        lines
+    } else {
+        let mut shown = lines[..HEAD].to_vec();
+        shown.push("…");
+        shown.extend_from_slice(&lines[lines.len() - TAIL..]);
+        shown
+    };
+    shown.iter().map(|line| first_line(line, 240)).collect()
+}
+
 /// The coded diagnostics of a run: one for each task that failed as a
 /// tool or could not be verified, each skip that withholds the verdict,
 /// each requested path nothing selects (outside the hook), and a run
@@ -157,8 +178,8 @@ pub fn problems(
     };
     // A task that ran in two passes says a thing once.
     let mut said: Vec<String> = Vec::new();
-    let mut say = |code: &diagnostics::Code, message: &str, at: &str| {
-        let line = diagnostics::render(diagnostics::Level::Error, code, message, at, None);
+    let mut say = |code: &diagnostics::Code, message: &str, at: &str, tail: &str| {
+        let line = diagnostics::render(diagnostics::Level::Error, code, message, at, None) + tail;
         if !said.contains(&line) {
             said.push(line);
         }
@@ -181,10 +202,20 @@ pub fn problems(
             } else {
                 first_line(detail, 240)
             };
+            // The tool's own last words, which say why it failed.
+            let tail: String = task
+                .output
+                .as_deref()
+                .map(output_tail)
+                .unwrap_or_default()
+                .iter()
+                .map(|line| format!("\n  | {line}"))
+                .collect();
             say(
                 code,
                 &format!("{}: {said}", task.id),
                 &site(&task.action, &task.id),
+                &tail,
             );
         }
     }
@@ -194,6 +225,7 @@ pub fn problems(
                 code,
                 &format!("{}: {}", skip.id, first_line(&skip.evidence, 240)),
                 &site(&skip.action, &skip.id),
+                "",
             );
         }
     }
@@ -203,15 +235,17 @@ pub fn problems(
                 &diagnostics::NO_TARGETS,
                 &format!("no action selects {path}"),
                 path,
+                "",
             );
         }
     }
     match &summary.cause {
-        Some(Cause::NoTasks) => say(&diagnostics::NO_TASKS, "the run planned no task", "map"),
+        Some(Cause::NoTasks) => say(&diagnostics::NO_TASKS, "the run planned no task", "map", ""),
         Some(Cause::Interrupted) if !interrupted => say(
             &diagnostics::INTERRUPTED,
             "the run was interrupted before every task ran",
             "map",
+            "",
         ),
         _ => {}
     }

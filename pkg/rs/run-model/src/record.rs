@@ -240,6 +240,9 @@ pub struct TaskRecord {
     pub seconds: f64,
     pub argv: Vec<String>,
     pub provenance: Provenance,
+    /// The head and tail of what the tool printed, for a task that
+    /// ended as a tool error: the one place its own reason shows.
+    pub output: Option<String>,
 }
 
 impl TaskRecord {
@@ -271,6 +274,7 @@ impl TaskRecord {
                 version: None,
                 config: task.config.clone(),
             },
+            output: None,
         }
     }
 
@@ -281,6 +285,8 @@ impl TaskRecord {
         self.detail = result.detail.clone();
         self.findings = result.findings.len() as u64;
         self.tests = TestCounts::of(&result.tests);
+        self.output = (result.status == TaskStatus::Error && !result.excerpt.trim().is_empty())
+            .then(|| result.excerpt.trim().to_string());
     }
 
     pub fn to_json(&self) -> String {
@@ -321,6 +327,9 @@ impl TaskRecord {
             self.provenance.config.as_deref().unwrap_or("tool defaults"),
         );
         out.raw("provenance", &provenance.finish());
+        if let Some(output) = &self.output {
+            out.str("output", output);
+        }
         out.finish()
     }
 }
