@@ -294,6 +294,11 @@ impl Store {
                     "triple" => return Some(platform.triple()),
                     "platform" => return Some(platform.id()),
                     "url" => return url.map(str::to_owned),
+                    // A fetch may name a file of the repository; a step
+                    // that runs binds it when it runs.
+                    "repo" if !deferred => {
+                        return Some(self.repo.to_string_lossy().into_owned());
+                    }
                     "os" => spell(os, platform.os_name(), "operating-system"),
                     "arch" => spell(arch, platform.arch_name(), "architecture"),
                     _ => return None,
@@ -834,9 +839,24 @@ impl Store {
                 "work" => Some(work.to_string_lossy().into_owned()),
                 "repo" => Some(self.repo.to_string_lossy().into_owned()),
                 _ => {
+                    // A required tool by its full name, by its name in
+                    // its namespace, or by an executable it provides.
                     let wanted = name.strip_prefix("tool.")?;
-                    let required = plan.requires.iter().find(|r| r.tool == wanted)?;
-                    Some(required.exe()?.to_string_lossy().into_owned())
+                    let local = |tool: &str| tool.rsplit('.').next() == Some(wanted);
+                    if let Some(required) = plan
+                        .requires
+                        .iter()
+                        .find(|r| r.tool == wanted || local(&r.tool))
+                    {
+                        return Some(required.exe()?.to_string_lossy().into_owned());
+                    }
+                    plan.requires.iter().find_map(|required| {
+                        required
+                            .bins
+                            .iter()
+                            .find(|(bin, _)| bin == wanted)
+                            .map(|(_, path)| path.to_string_lossy().into_owned())
+                    })
                 }
             }
         };
@@ -1127,6 +1147,7 @@ impl Store {
                     let out = File::create(&target).map_err(io)?;
                     let mut command = tool("gzip")?;
                     command.arg("-dc").arg(source);
+                    proc::prepared(&mut command);
                     // stdout goes to the file; only stderr is captured.
                     let done = command
                         .stdout(Stdio::from(out))

@@ -119,14 +119,15 @@ fn select_value(text: &str, select: &PinSelect) -> Result<Option<String>, String
     match select {
         PinSelect::Text => Ok(Some(text.trim().to_owned())),
         PinSelect::Line { pattern, capture } => {
+            // The first line the expression matches holds the pin.
             let regex = Regex::new(pattern).map_err(|e| e.to_string())?;
-            Ok(match capture {
+            Ok(text.lines().find_map(|line| match capture {
                 Some(group) => regex
-                    .captures(text)
+                    .captures(line)
                     .and_then(|found| found.name(group))
                     .map(|hit| hit.as_str().to_owned()),
-                None => capture_version(&regex, text),
-            })
+                None => capture_version(&regex, line),
+            }))
         }
         PinSelect::Toml(key) => {
             let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
