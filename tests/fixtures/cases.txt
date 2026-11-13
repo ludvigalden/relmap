@@ -11408,3 +11408,19 @@ case libs-rust-eco-configure
     run run rust.cargo-run --json -- --version
     exit 3
     stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0"
+
+# A name the listing neither knows as an alias nor as latest or stable
+# (a channel such as nightly) is not resolved against the listed
+# versions: it is installed as written, as for a tool that lists
+# nothing.
+case registry-eco-versions-channel
+    kind relmap
+    fixture run/base
+    layer registry/versions-channel
+    step stub write .ft-version nightly
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    run tools install demo.ft
+    exit 0
+    stdout tool demo.ft ok version nightly

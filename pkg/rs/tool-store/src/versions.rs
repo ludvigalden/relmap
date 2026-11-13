@@ -61,6 +61,12 @@ impl Listing {
         self.versions.iter().find(|listed| !listed.pre)
     }
 
+    /// Whether the listing gives a version to this name of a pin:
+    /// `latest`, `stable`, or one of its aliases.
+    pub fn names(&self, pin: &str) -> bool {
+        pin == "latest" || pin == "stable" || self.aliases.contains_key(pin)
+    }
+
     /// The versions a pin allows, newest first: a range's matches, an
     /// alias's version, or for `latest` (and `stable` where no alias of
     /// that name is listed) every stable version.

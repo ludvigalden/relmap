@@ -345,6 +345,12 @@ impl Store {
             };
         }
         let listing = self.listing(decl)?;
+        // A name the listing does not know (a channel such as nightly)
+        // is the installer's to resolve, as for a tool that lists
+        // nothing.
+        if kind == PinKind::Moving && !listing.names(&pin.value) {
+            return Ok(pin.clone());
+        }
         let candidates = listing
             .matching(&text)
             .map_err(|e| Fail::hard(Failure::Declaration, e))?;

@@ -179,7 +179,9 @@ listed:
 
 `tag=REGEX` reads the version out of each tag or value (its `version`
 group, else the whole match; absent, an optional `v` and a version).
-Pre-releases are left out unless the pin names one. A pin that is one
+Pre-releases are left out unless the pin names one. A name the listing knows neither as an
+alias nor as `latest` or `stable` (a channel such as `nightly`) is not
+resolved: it is installed as written, as for a tool that lists nothing. A pin that is one
 version is used as written; `latest`, an alias or a range resolves to
 the newest listed version it allows (with `require-asset=#true`, the
 newest whose first download answers), once: the local lock records the
