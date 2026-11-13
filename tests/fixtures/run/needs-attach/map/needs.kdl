@@ -1,0 +1,21 @@
+// Two workspaces, a build of each, and a harness attached to the first
+// that needs the build: it waits for the build of its own workspace and
+// plans no other.
+repo demo {
+    import "$relmap/profiles/rust/profile.kdl"
+    action build kind=build tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        run "stub" "echo" "built"
+    }
+    action harness kind=test tool=demo.stub {
+        on repo
+        needs demo.build
+        attach "a"
+        run "stub" "echo" "ok 1 - harness" {
+            parse demo.tap
+        }
+    }
+}

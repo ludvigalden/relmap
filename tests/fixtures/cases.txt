@@ -9190,6 +9190,18 @@ case libs-python-script-ruff
     exit 0
     stdout ruff check --output-format=json --no-cache --force-exclude --color=never scripts/report
 
+# A repository-level action attached to a unit needs the prerequisite
+# tasks of that unit's line only: the build of its own workspace.
+case run-needs-attached-unit-only
+    kind relmap
+    fixture run/base
+    layer run/needs-attach
+    run plan test
+    exit 0
+    stdout demo.build@a
+    stdout-lacks demo.build@b
+    stdout demo.harness@.
+
 # rust.build runs when an action needs it, and names each executable
 # cargo makes: the harness runs the one called good.
 case libs-rust-build-captured

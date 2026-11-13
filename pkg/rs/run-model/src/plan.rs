@@ -1493,7 +1493,6 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         }
     }
     // A prerequisite nothing on its ancestry line needs is not planned.
-    let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
     loop {
         let before = drafts.len();
         let keep: Vec<bool> = drafts
@@ -1502,7 +1501,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 task.role != Role::Prerequisite
                     || drafts.iter().any(|other| {
                         cx.action(&other.action).needs.contains(&task.action)
-                            && on_line(&other.group, &task.group)
+                            && serves(other, &task.group)
                     })
             })
             .collect();
@@ -1764,10 +1763,22 @@ struct World<'a> {
     req: &'a PlanRequest,
 }
 
+/// Whether a prerequisite task of the group `group` serves `needer`:
+/// their groups lie on one ancestry line, or, for an action on the
+/// repository attached to units, one of those units lies on one line
+/// with it, so a harness attached to one crate needs the build of its
+/// workspace and no other.
+fn serves(needer: &Task, group: &str) -> bool {
+    let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
+    if needer.on == On::Repo && !needer.members.is_empty() {
+        return needer.members.iter().any(|unit| on_line(unit, group));
+    }
+    on_line(&needer.group, group)
+}
+
 /// Fills in `needs`, `gated_by`, `speculative` and `phase`, and puts the
 /// tasks in their deterministic order.
 fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
-    let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
     let count = tasks.len();
     let mut needs: Vec<Vec<usize>> = vec![Vec::new(); count];
     let mut gated: Vec<Vec<usize>> = vec![Vec::new(); count];
@@ -1779,7 +1790,7 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
             if other_at == at {
                 continue;
             }
-            if action.needs.contains(&other.action) && on_line(&task.group, &other.group) {
+            if action.needs.contains(&other.action) && serves(task, &other.group) {
                 needs[at].push(other_at);
             }
         }
