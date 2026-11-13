@@ -1,0 +1,5 @@
+# The secrets-detection fixture under tests/fixtures/run/libs/security/
+# carries deliberately fake credentials, in history that is never
+# rewritten. This value fingerprint (SHA-256 of the matched literal)
+# suppresses only that one fake value in the history scan.
+faca881d974c20b30d4664c422b503f1d364aee30c262d19ca18318f4f653b33
