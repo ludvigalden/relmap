@@ -6669,3 +6669,34 @@ case run-tool-cycle
     stderr tools depend on each other
 
 # ---- end run: tools and the store ----
+
+# ==== run: fix scope, the summary's map.local, the hook duty ====
+
+# E9. A fixer of files grouped by crate writes every file of the crate it
+# runs in, as a formatter following module declarations does. A write
+# inside the group but outside the request is put back and reported on
+# the task: the run is complete, not a fix-escape.
+case run-fix-group-restores
+    kind relmap
+    fixture run/base
+    layer run/fix-group
+    run fix u/a.txt --json
+    exit 0
+    errors
+    file-holds u/a.txt GOOD a
+    file-holds u/b.txt BAD b
+    stderr restored 1 file(s) outside the request: u/b.txt
+    stdout "form":"fix","status":"changed","cause":null,"detail":"restored 1 file(s) outside the request: u/b.txt"
+    stdout "state":"complete","cause":null,"exit":0,"skipped":[]
+
+# E9. `--widen` keeps a write inside the group outside the request.
+case run-fix-group-widen
+    kind relmap
+    fixture run/base
+    layer run/fix-group
+    run fix --widen u/a.txt --json
+    exit 0
+    file-holds u/a.txt GOOD a
+    file-holds u/b.txt GOOD b
+    stdout "changed":["u/a.txt","u/b.txt"]
+

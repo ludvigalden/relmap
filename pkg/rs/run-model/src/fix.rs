@@ -3,7 +3,7 @@
 //! generator's outputs.
 //!
 //! The declaration says nothing about write scope; it follows from the
-//! task. A fixer may write its members: the files it was given, the
+//! task. A fixer may write its members: the files its group selects, the
 //! files of the directories it was given, the trees of its units. A
 //! generator may write its declared outputs and nothing else. Generated
 //! outputs are never a fixer's to write.
@@ -77,7 +77,12 @@ impl<'a> WriteScope<'a> {
             return false;
         }
         match self.task.on {
-            On::Files => self.task.members.iter().any(|member| member == path),
+            On::Files => self
+                .task
+                .members
+                .iter()
+                .chain(&self.task.extent)
+                .any(|member| member == path),
             On::Dirs => self
                 .task
                 .members

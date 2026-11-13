@@ -170,6 +170,10 @@ pub struct Task {
     /// Files, directories, unit roots or workspace roots; for a
     /// repository-level action the units it is attached to.
     pub members: Vec<String>,
+    /// For an action on files: every file the action selects in the
+    /// group, whatever the request asked for. A fixer may write these;
+    /// those outside the request are put back.
+    pub extent: Vec<String>,
     /// For a repository-level action: the attached units and everything
     /// they are built from.
     pub cover: Vec<String>,
@@ -330,6 +334,9 @@ struct Cx<'a> {
 
 struct Selection {
     groups: BTreeMap<String, Vec<String>>,
+    /// For an action on files: every file selected in each group, inside
+    /// the scope or not.
+    extents: BTreeMap<String, Vec<String>>,
     cover: Vec<String>,
     orphans: usize,
     hits: BTreeSet<String>,
@@ -444,6 +451,7 @@ impl Cx<'_> {
     fn select(&self, action: &Action, scope: &Scope) -> Selection {
         let mut out = Selection {
             groups: BTreeMap::new(),
+            extents: BTreeMap::new(),
             cover: Vec::new(),
             orphans: 0,
             hits: BTreeSet::new(),
@@ -498,6 +506,7 @@ impl Cx<'_> {
                         out.hits.insert(path.clone());
                     }
                 }
+                out.extents = all;
             }
             On::Dirs => {
                 let mut targets: BTreeMap<String, String> = BTreeMap::new();
@@ -785,6 +794,7 @@ impl Cx<'_> {
         }
         let reach = self.reach(scope);
         let mut out = Vec::new();
+        let extents = selection.extents;
         for (group, mut members) in selection.groups {
             members.sort();
             members.dedup();
@@ -872,6 +882,7 @@ impl Cx<'_> {
                     part: None,
                     cwd: group.clone(),
                     members,
+                    extent: extents.get(&group).cloned().unwrap_or_default(),
                     cover: selection.cover.clone(),
                     widened,
                     restore_outside_request: form == FormName::Fix && widened && !self.req.widen,
