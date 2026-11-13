@@ -716,6 +716,10 @@ pub struct Parser {
     /// JSON: the records inside each value. Absent: the value itself, or
     /// its elements when it is an array.
     pub records: Option<String>,
+    /// JSON: records taken from the entries of an object, the value's
+    /// own (`Some(None)`) or the one at a path: each entry is a record
+    /// `{key, value}`, one per element where the value is an array.
+    pub entries: Option<Option<String>>,
     pub wheres: Vec<Where>,
     pub fields: Vec<(Field, FieldSpec)>,
     pub matches: Vec<FieldMatch>,
@@ -746,6 +750,7 @@ impl Parser {
             format,
             framing: Framing::Document,
             records: None,
+            entries: None,
             wheres: Vec::new(),
             fields: Vec::new(),
             matches: Vec::new(),

@@ -54,6 +54,10 @@ schema relmap-map version="0" {
             // json: the records of a document. Absent: the document, or
             // each element when it is an array.
             field records "optional<JsonPath>"
+            // json: records taken from the entries of an object (the
+            // document's, or the one at the path): each entry is a record
+            // {key, value}, one per element where the value is an array.
+            field entries "optional<Entries>"
             // A record failing any condition yields nothing.
             field where "list<Where>"
             field path "optional<FieldSource>"
@@ -117,6 +121,9 @@ schema relmap-map version="0" {
         object Like {
             field regex Regex
             field value String
+        }
+        object Entries {
+            field path "optional<JsonPath>"
         }
         // A severity as the tool spells it, mapped to a level.
         object SeveritySource {
@@ -205,6 +212,7 @@ schema relmap-map version="0" {
                 }
             }
         }
+        field entries child=entries
         field where {
             from {
                 children where
@@ -244,6 +252,9 @@ schema relmap-map version="0" {
             when property=format equals=lines
         }
         children records max-occurs=0 {
+            when property=format equals=json max-occurs=1
+        }
+        children entries max-occurs=0 {
             when property=format equals=json max-occurs=1
         }
         children where max-occurs=0 {
@@ -331,6 +342,10 @@ schema relmap-map version="0" {
                 args
             }
         }
+    }
+
+    node entries type=Entries parent=parser {
+        field path arg=0
     }
 
     node header amend skip type=LinePattern parent=parser {

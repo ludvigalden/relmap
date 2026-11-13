@@ -12104,6 +12104,28 @@ case registry-outputs-group-escape
     errors RELMAP-EXE012 RELMAP-EXE012
     file-holds a/gen/out.dat stale
 
+# JSON records taken from an object's entries: each entry a record
+# {key, value}, one per element of an array value; at the document or at
+# a path.
+case registry-json-entries
+    kind relmap
+    fixture run/base
+    layer registry/json-entries
+    run check --only demo.keyed --only demo.nested --json
+    exit 1
+    stdout "rule":"E1","severity":"warn","message":"first","detail":null,"path":"src/a.txt","line":1
+    stdout "rule":"E2","severity":"warn","message":"second","detail":null,"path":"src/a.txt","line":3
+    stdout "message":"one problem","detail":null,"path":"src/b.txt"
+
+case registry-json-entries-and-records
+    kind relmap
+    fixture run/base
+    layer registry/json-entries-both
+    run vet map
+    exit 1
+    errors RELMAP-RUN012
+    stderr writes both records and entries
+
 # ---- terraform library ----
 
 # terraform.terraform-fmt: the files that differ, exit 3.

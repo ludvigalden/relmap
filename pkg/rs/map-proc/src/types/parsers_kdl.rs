@@ -51,6 +51,7 @@ object_type! {
         "incomplete" => incomplete: bool,
         "rules" => rules: ::std::vec::Vec<ParseRule>,
         "records" => records: ::core::option::Option<JsonPath>,
+        "entries" => entries: ::core::option::Option<Entries>,
         "where" => r#where: ::std::vec::Vec<Where>,
         "path" => path: ::core::option::Option<FieldSource>,
         "line" => line: ::core::option::Option<FieldSource>,
@@ -136,6 +137,13 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct Entries {
+        "path" => path: ::core::option::Option<JsonPath>,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct SeveritySource {
         "path" => path: ::core::option::Option<JsonPath>,
         "default" => default: ::core::option::Option<Level>,
@@ -215,6 +223,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <FieldSource as ::kdlith_engine::Shaped>::SHAPE,
     <MappedValue as ::kdlith_engine::Shaped>::SHAPE,
     <Like as ::kdlith_engine::Shaped>::SHAPE,
+    <Entries as ::kdlith_engine::Shaped>::SHAPE,
     <SeveritySource as ::kdlith_engine::Shaped>::SHAPE,
     <LevelName as ::kdlith_engine::Shaped>::SHAPE,
     <LikeLevel as ::kdlith_engine::Shaped>::SHAPE,

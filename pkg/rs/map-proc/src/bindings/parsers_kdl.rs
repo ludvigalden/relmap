@@ -22,6 +22,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .declaration()
         .ty("Parser"),
     NodeShape::new("match").under(&["parser"]).ty("Match"),
+    NodeShape::new("entries").under(&["parser"]).ty("Entries"),
     NodeShape::new("header")
         .under(&["parser"])
         .ty("LinePattern"),

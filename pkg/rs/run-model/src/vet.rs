@@ -919,6 +919,12 @@ impl Vet<'_> {
                 "writes framing, which only format=json reads".to_owned(),
             );
         }
+        if parser.records.is_some() && parser.entries.is_some() {
+            shape(
+                self,
+                "writes both records and entries; the records come from one of them".to_owned(),
+            );
+        }
         if format == ParserFormat::Adapter {
             if parser.adapter.is_none() {
                 shape(

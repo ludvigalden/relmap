@@ -114,6 +114,30 @@ pub fn parse(
     let shaper = Shaper::new(cx);
     let mut records: Vec<Value> = Vec::new();
     for value in values(text, parser.framing)? {
+        if let Some(at) = &parser.entries {
+            let objects: Vec<Value> = match at {
+                Some(path) => eval(&value, path).into_iter().cloned().collect(),
+                None => vec![value],
+            };
+            for object in objects {
+                let Value::Object(members) = object else {
+                    continue;
+                };
+                for (key, member) in members {
+                    let items = match member {
+                        Value::Array(items) => items,
+                        other => vec![other],
+                    };
+                    for item in items {
+                        let mut record = serde_json::Map::new();
+                        record.insert("key".to_string(), Value::String(key.clone()));
+                        record.insert("value".to_string(), item);
+                        records.push(Value::Object(record));
+                    }
+                }
+            }
+            continue;
+        }
         match &parser.records {
             Some(path) => records.extend(eval(&value, path).into_iter().cloned()),
             None => match value {

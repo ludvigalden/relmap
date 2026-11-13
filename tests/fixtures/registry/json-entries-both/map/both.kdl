@@ -1,0 +1,8 @@
+// A parser that names both records and entries.
+repo demo {
+    parser both format=json {
+        records "items"
+        entries
+        path "key"
+    }
+}

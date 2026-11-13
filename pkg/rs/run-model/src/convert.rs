@@ -531,6 +531,10 @@ fn parser(name: &str, declared: &read::Parser) -> Parser {
         .records
         .as_ref()
         .map(|records| records.as_str().to_owned());
+    out.entries = declared
+        .entries
+        .as_ref()
+        .map(|entries| entries.path.as_ref().map(|path| path.as_str().to_owned()));
     out.wheres = wheres(&declared.r#where);
     for rule in &declared.rules {
         match rule {
