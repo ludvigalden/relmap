@@ -8811,10 +8811,21 @@ case libs-node-tsc-findings
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/tsc-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.tsc packages/broken --json
     exit 1
     records expect/tsc-findings.jsonl
+
+# node.tsc: an error of the project itself, with no file, is a finding.
+case libs-node-tsc-project
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/tsc-project:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run check --only node.tsc packages/broken --json
+    exit 1
+    records expect/tsc-project.jsonl
 
 # node.tsc: no error.
 case libs-node-tsc-clean
@@ -8822,7 +8833,7 @@ case libs-node-tsc-clean
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/tsc-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.tsc packages/good --json
     exit 0
     records expect/tsc-clean.jsonl
@@ -8833,7 +8844,7 @@ case libs-node-tsc-error
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/tsc-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.tsc packages/good --json
     exit 3
     records expect/tsc-error.jsonl
@@ -8844,7 +8855,7 @@ case libs-node-biomefmt-findings
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/biomefmt-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.biome-format packages/lint --json
     exit 1
     records expect/biomefmt-findings.jsonl
@@ -8855,7 +8866,7 @@ case libs-node-biomefmt-clean
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/biomefmt-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.biome-format packages/good --json
     exit 0
     records expect/biomefmt-clean.jsonl
@@ -8866,7 +8877,7 @@ case libs-node-biomefmt-error
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/biomefmt-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.biome-format packages/good --json
     exit 3
     records expect/biomefmt-error.jsonl
@@ -8877,7 +8888,7 @@ case libs-node-biomelint-findings
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/biomelint-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.biome-lint packages/lint --json
     exit 1
     records expect/biomelint-findings.jsonl
@@ -8888,7 +8899,7 @@ case libs-node-biomelint-clean
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/biomelint-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.biome-lint packages/good --json
     exit 0
     records expect/biomelint-clean.jsonl
@@ -8899,7 +8910,7 @@ case libs-node-biomelint-error
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/biomelint-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.biome-lint packages/good --json
     exit 3
     records expect/biomelint-error.jsonl
@@ -8910,7 +8921,7 @@ case libs-node-eslint-findings
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/eslint-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.eslint packages/plain --json
     exit 1
     records expect/eslint-findings.jsonl
@@ -8921,7 +8932,7 @@ case libs-node-eslint-clean
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/eslint-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.eslint packages/plain --json
     exit 0
     records expect/eslint-clean.jsonl
@@ -8932,7 +8943,7 @@ case libs-node-eslint-error
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/eslint-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.eslint packages/plain --json
     exit 3
     records expect/eslint-error.jsonl
@@ -8943,7 +8954,7 @@ case libs-node-vitest-findings
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/vitest-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run test --only node.vitest packages/lint --json
     exit 1
     records expect/vitest-findings.jsonl
@@ -8954,7 +8965,7 @@ case libs-node-vitest-clean
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/vitest-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run test --only node.vitest packages/good --json
     exit 0
     records expect/vitest-clean.jsonl
@@ -8965,7 +8976,7 @@ case libs-node-vitest-error
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/vitest-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run test --only node.vitest packages/good --json
     exit 3
     records expect/vitest-error.jsonl
@@ -8976,7 +8987,7 @@ case libs-node-nodetest-findings
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/nodetest-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run test --only node.node-test packages/plain --json
     exit 1
     records expect/nodetest-findings.jsonl
@@ -8987,7 +8998,7 @@ case libs-node-nodetest-clean
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/nodetest-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run test --only node.node-test packages/plain --json
     exit 0
     records expect/nodetest-clean.jsonl
@@ -8998,7 +9009,7 @@ case libs-node-install-needed
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/install-needed:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run check --only node.tsc packages/good --json
     exit 3
     records expect/install-needed.jsonl
@@ -9010,11 +9021,41 @@ case libs-node-install-run
     env STUB_TOOLS %tree%/rec/install-run:%tree%/rec/versions
     env STUB_ROOT %tree%
     env STUB_STATE %case%/stub-applied
-    step stub link %case%/bin node pnpm biome cmp
+    step stub link %case%/bin node pnpm biome sh
     run install --only node.install --json
     exit 0
     records expect/install-run.jsonl
 
+
+# node.install: pnpm's copy of the lockfile, in pnpm's own style, never
+# equals a committed lockfile a formatter keeps; the probe holds when the
+# copy is no older and pnpm's own check of the manifests holds.
+case libs-node-install-styled-lock
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub write node_modules/.pnpm/lock.yaml lockfileVersion:_'9.0'
+    run install --only node.install
+    exit 0
+    errors
+    stderr node.install@.  run   clean
+    stderr already satisfied
+
+# node.install: a lockfile newer than pnpm's copy of it needs an install.
+case libs-node-install-stale-lock
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub write node_modules/.pnpm/lock.yaml lockfileVersion:_'9.0'
+    step touch -d 2099-01-01 pnpm-lock.yaml
+    run check --only node.tsc packages/good
+    exit 3
+    errors RELMAP-EXE021 RELMAP-EXE021
+    stderr node.install@. is not satisfied
 
 # ---- python library ----
 

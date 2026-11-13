@@ -116,15 +116,15 @@ are a precondition: only `relmap install` runs `node.install`, and the
 actions that need it are skipped (`needs-install`) until its probe
 holds.
 
-| Action              | Kind      | Selects                                                               | Default | Labels | Notes                                                                                                   |
-| ------------------- | --------- | --------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------- |
-| `node.install`      | install   | `node-workspace` workspaces                                           | on      | -      | `pnpm install --frozen-lockfile`; the probe compares the lockfile with pnpm's copy of what it installed |
-| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | needs `node.install`                                                                                    |
-| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config` files, not generated   | on      | -      | Biome 2.2.4; `biome.json` or `biome.jsonc` required; fix form                                           |
-| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | Biome's linter; fix form                                                                                |
-| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs `node.install`; fix form                     |
-| `node.vitest`       | test      | `node-package` units with a `vitest.config.*`                         | on      | -      | read as JUnit; needs `node.install`                                                                     |
-| `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                              |
+| Action              | Kind      | Selects                                                               | Default | Labels | Notes                                                                                                                                                   |
+| ------------------- | --------- | --------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node.install`      | install   | `node-workspace` workspaces                                           | on      | -      | `pnpm install --frozen-lockfile`; the probe holds when pnpm's copy of the lockfile is no older than the lockfile and pnpm's own dependency check passes |
+| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | needs `node.install`                                                                                                                                    |
+| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config` files, not generated   | on      | -      | Biome 2.2.4; `biome.json` or `biome.jsonc` required; fix form                                                                                           |
+| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | Biome's linter; fix form                                                                                                                                |
+| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs `node.install`; fix form                                                                     |
+| `node.vitest`       | test      | `node-package` units with a `vitest.config.*`                         | on      | -      | read as JUnit; needs `node.install`                                                                                                                     |
+| `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                                                                              |
 
 ## python
 

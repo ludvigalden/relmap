@@ -80,6 +80,9 @@ profile node layer=ecosystem {
     // tsc --pretty false: FILE(LINE,COLUMN): error TSNNNN: MESSAGE
     parser tsc format=lines {
         match #"^(?<path>[^(\s][^(]*)\((?<line>\d+),(?<column>\d+)\): (?<severity>error|warning) (?<rule>TS\d+): (?<message>.*)$"#
+        // An error of the project itself, with no file: a type library
+        // or an option it cannot resolve.
+        match #"^(?<severity>error|warning) (?<rule>TS\d+): (?<message>.*)$"#
         severity {
             map error error
             map warning warn
@@ -124,15 +127,20 @@ profile node layer=ecosystem {
 
     // ---- install --------------------------------------------------------
 
-    // Installed when the lockfile pnpm keeps of what it installed is
-    // the workspace's lockfile. (pnpm writes both in the same instant,
-    // so comparing their times says nothing.)
+    // Installed when pnpm's copy of the lockfile it installed from is
+    // no older than the workspace's lockfile (pnpm rewrites the copy on
+    // every install, up to date or not), and pnpm's own check of the
+    // manifests against what it installed holds. The copy is not
+    // compared byte for byte: pnpm writes it in its own style, which a
+    // committed lockfile that a formatter keeps never equals. Verified
+    // against pnpm 10.18.1: an absent install, a changed manifest and a
+    // newer lockfile each fail the probe.
     action install kind=install tool=node.pnpm {
         about "Installs a pnpm workspace's dependencies from its lockfile"
         on workspaces {
             kinds node-workspace
         }
-        check "cmp" "-s" "pnpm-lock.yaml" "node_modules/.pnpm/lock.yaml"
+        check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
         run "pnpm" "install" "--frozen-lockfile" {
             ok 0
             parse core.exit
