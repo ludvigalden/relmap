@@ -1909,9 +1909,10 @@ fn task_lookup(
         "repo" => return value(absolute(&req.repo_root, ".")),
         "group.root" => return value(absolute(&req.repo_root, &task.group)),
         "group.id" => {
+            let kinds = decls.action(&task.action).map(id_kinds).unwrap_or_default();
             return value(
                 index::unit_at(index, &task.group)
-                    .map_or(task.group.clone(), |unit| unit.id.clone()),
+                    .map_or(task.group.clone(), |unit| unit.id_for(&kinds).to_string()),
             );
         }
         "config" => {
@@ -1993,8 +1994,13 @@ fn task_lookup(
     {
         match (name, task.on) {
             ("unit.id", On::Units) => {
+                let kinds = decls
+                    .action(&task.action)
+                    .map(|action| action.select.kinds.clone())
+                    .unwrap_or_default();
                 return value(
-                    index::unit_at(index, member).map_or(member.clone(), |unit| unit.id.clone()),
+                    index::unit_at(index, member)
+                        .map_or(member.clone(), |unit| unit.id_for(&kinds).to_string()),
                 );
             }
             ("unit.root", On::Units) | ("workspace.root", On::Workspaces) => {
@@ -2046,6 +2052,17 @@ fn task_lookup(
     Lookup::Unknown
 }
 
+/// The kinds whose identity names a task's group: the kind the action
+/// groups by, then the kinds it selects.
+pub fn id_kinds(action: &Action) -> Vec<String> {
+    let mut kinds = Vec::new();
+    if let Some(Group::Kind(kind)) = &action.group {
+        kinds.push(kind.clone());
+    }
+    kinds.extend(action.select.kinds.iter().cloned());
+    kinds
+}
+
 /// The arguments one member becomes.
 fn member_args(
     decls: &Decls,
@@ -2067,7 +2084,9 @@ fn member_args(
             } else {
                 path.clone()
             }),
-            "unit.id" => Lookup::Value(unit.map_or(member.to_string(), |unit| unit.id.clone())),
+            "unit.id" => Lookup::Value(unit.map_or(member.to_string(), |unit| {
+                unit.id_for(&action.select.kinds).to_string()
+            })),
             "unit.root" | "workspace.root" => Lookup::Value(path.clone()),
             "unit.path" | "workspace.path" => Lookup::Value(member.to_string()),
             "commit.sha" | "commit.message-file" if task.on == On::Commits => {

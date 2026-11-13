@@ -54,6 +54,7 @@ impl<'a> MapIndex<'a> {
             .map(|unit| Unit {
                 root: unit.root.clone(),
                 id: unit.id.clone().unwrap_or_else(|| unit.root.clone()),
+                ids: unit.ids.clone(),
                 kinds: unit.kinds.iter().cloned().collect(),
                 tags: unit.tags.iter().cloned().collect(),
             })

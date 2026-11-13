@@ -27,8 +27,22 @@ pub struct Unit {
     /// The identity its manifest gives it (a crate or package name); the
     /// root when it has none.
     pub id: String,
+    /// The identity each of its kinds reads, by kind: a directory that is
+    /// both a crate and a package has a name for each.
+    pub ids: BTreeMap<String, String>,
     pub kinds: Vec<String>,
     pub tags: Vec<String>,
+}
+
+impl Unit {
+    /// The identity of the first of the kinds that reads one, else the
+    /// unit's own: what `{unit.id}` is for an action on those kinds.
+    pub fn id_for(&self, kinds: &[String]) -> &str {
+        kinds
+            .iter()
+            .find_map(|kind| self.ids.get(kind))
+            .unwrap_or(&self.id)
+    }
 }
 
 /// A workspace: a directory grouping units of an ecosystem.
@@ -218,6 +232,7 @@ impl MemIndex {
         self.units.push(Unit {
             root: root.to_string(),
             id: id.to_string(),
+            ids: BTreeMap::new(),
             kinds: kinds.iter().map(|kind| kind.to_string()).collect(),
             tags: Vec::new(),
         });

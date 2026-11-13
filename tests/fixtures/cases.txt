@@ -9027,6 +9027,17 @@ case libs-rust-clippy-error
     exit 3
     records expect/clippy-error.jsonl
 
+# A crate directory that is also a node package reads a name for each
+# kind; cargo is handed the crate's, not the package's.
+case libs-rust-clippy-dual-kind-id
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-dual
+    run plan check --only rust.clippy crates/good
+    exit 0
+    stdout --message-format=json -p good
+    stdout-lacks @sample/good-bindings
+
 # rust.check: the compile error of the crate that does not build.
 case libs-rust-check-findings
     kind relmap

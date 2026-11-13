@@ -368,7 +368,7 @@ fn adapters(
     else {
         return out;
     };
-    let mut values: BTreeMap<String, String> = outcome::parser_vars(cx.index, task);
+    let mut values: BTreeMap<String, String> = outcome::parser_vars(cx.decls, cx.index, task);
     values.insert("repo".to_string(), cx.repo.to_string_lossy().into_owned());
     values.insert(
         "scratch".to_string(),

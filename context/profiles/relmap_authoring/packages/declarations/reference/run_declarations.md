@@ -494,6 +494,10 @@ library gives each tool that is not a checker such an action, named
 | a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` node; `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
 | `parse … path=`                                | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                       |
 
+`{unit.id}` is the identity the unit's kind reads, its crate or
+package name; a directory that is units of several kinds (a crate that
+is also a node package) has one for each, and an action is given the
+one of the kinds it selects (or groups by, for `{group.id}`).
 `{tool.NAME}` is the path of an executable: NAME is the action's tool
 or a tool it needs, by its name in its namespace, or a `bin` of one of
 their recipes. `{fact.NAME}` is a group of the tool's version probe.

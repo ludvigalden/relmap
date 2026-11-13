@@ -266,10 +266,15 @@ fn classify(
 }
 
 /// The placeholder values parsers may use for a task.
-pub fn parser_vars(index: &dyn Index, task: &Task) -> BTreeMap<String, String> {
+pub fn parser_vars(decls: &Decls, index: &dyn Index, task: &Task) -> BTreeMap<String, String> {
     let mut vars = BTreeMap::new();
     vars.insert("group.path".to_string(), task.group.clone());
-    let id = index::unit_at(index, &task.group).map_or(task.group.clone(), |unit| unit.id.clone());
+    let kinds = decls
+        .action(&task.action)
+        .map(crate::plan::id_kinds)
+        .unwrap_or_default();
+    let id = index::unit_at(index, &task.group)
+        .map_or(task.group.clone(), |unit| unit.id_for(&kinds).to_string());
     vars.insert("group.id".to_string(), id);
     for (name, value) in &task.vars {
         vars.insert(format!("var.{name}"), value.clone());
@@ -360,7 +365,7 @@ pub fn interpret(
     result.failure = failure;
     result.captures = captures(form, &out, &err);
 
-    let vars = parser_vars(cx.index, task);
+    let vars = parser_vars(cx.decls, cx.index, task);
     let parse_cx = ParseCx {
         index: cx.index,
         roots: cx.roots,
