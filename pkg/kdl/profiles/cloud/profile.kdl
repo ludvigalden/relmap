@@ -1,0 +1,19 @@
+// The cloud profile: Packer templates and their variable files.
+profile cloud layer=ecosystem {
+    about "Packer templates and the configuration of cloud CLIs"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag cloud description="Cloud provider CLIs and machine images"
+    }
+
+    class packer-template {
+        tags cloud config source
+        glob "*.pkr.hcl" "*.pkrvars.hcl"
+    }
+    class packer-template-json {
+        tags cloud config source
+        glob "*.pkr.json"
+        overrides json-config
+    }
+}

@@ -547,3 +547,21 @@ server is started.
 | Action               | Kind   | Selects                               | Default | Labels | Notes                         |
 | -------------------- | ------ | ------------------------------------- | ------- | ------ | ----------------------------- |
 | `services.caddy-fmt` | format | `caddyfile` files, not generated, one per task | on      | -      | caddy 2.11.9; fix form |
+
+## cloud
+
+The cloud profile classifies Packer templates and variable files
+(`packer-template`: `*.pkr.hcl`, `*.pkrvars.hcl`; `packer-template-json`:
+`*.pkr.json`). The library declares awscli (version 2, its archive's
+PGP signature checked against the key the library carries; laid out by
+the archive's own installer), azure-cli (a virtual environment of the
+host's Python 3.10 or later, `cloud.python3`), flyctl, gcloud (the
+current release of its channel; it runs on the host's Python), octopus
+and packer, each with its versions and a default version; each is
+runnable as `relmap run cloud.TOOL-run -- ARGS`, the CLIs needing
+credentials for anything past their version.
+
+| Action                  | Kind      | Selects                                     | Default | Labels | Notes                                                                 |
+| ----------------------- | --------- | ------------------------------------------- | ------- | ------ | --------------------------------------------------------------------- |
+| `cloud.packer-fmt`      | format    | `packer-template` files, not generated      | on      | -      | packer 1.16.2; a template that does not parse makes the task incomplete; fix form |
+| `cloud.packer-validate` | typecheck | directories of Packer templates             | off     | -      | `-syntax-only`: a full validation needs the plugins `packer init` fetches |

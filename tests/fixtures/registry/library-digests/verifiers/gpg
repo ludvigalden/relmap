@@ -1,0 +1,11 @@
+#!/bin/sh
+# Accepts a signature once it was handed an armoured public key to
+# read; a keyring that is no such key fails the import.
+case "$*" in
+*--dearmor*)
+    for last; do :; done
+    grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' "$last" || { echo "gpg: no valid OpenPGP data found" >&2; exit 2; }
+    exit 0 ;;
+esac
+echo "gpg: Good signature" >&2
+exit 0

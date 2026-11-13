@@ -1,0 +1,24 @@
+// Digests and keys as the built-in libraries carry them: a SHA-512 sums
+// list, and a signature checked against a keyring the library embeds.
+repo demo {
+    tool te {
+        version "te" "--version" match=#"ts (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/te" as="bin/te" {
+                signature pgp "{url}.asc" keyring="$relmap/profiles/cloud/awscli.asc"
+            }
+            bin te "bin/te"
+        }
+    }
+    tool t5 {
+        version "t5" "--version" match=#"ts (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/te" as="bin/t5" {
+                sha512-from "file://{repo}/dist/SHA512SUMS"
+            }
+            bin t5 "bin/t5"
+        }
+    }
+}

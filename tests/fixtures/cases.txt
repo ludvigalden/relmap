@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=77
+    stdout ok: library check files=80
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=77
+    stdout ok: library check files=80
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -12052,6 +12052,28 @@ case registry-config-directory
     stdout "argv":["stub","echo",".tooldir","x.txt"]
     stdout-lacks top.txt
 
+# A signature checked against a keyring a built-in library embeds
+# ($relmap/PATH), and a digest read from a SHA-512 sums list.
+case registry-library-keyring
+    kind relmap
+    fixture run/base
+    layer registry/library-digests
+    step stub cp verifiers/gpg %case%/bin/gpg
+    step stub chmod 755 %case%/bin/gpg
+    run tools install demo.te
+    exit 0
+    stdout tool demo.te ok version 1.0.0
+    file-holds map.local/tools.lock.kdl origin=signed
+
+case registry-sha512-list
+    kind relmap
+    fixture run/base
+    layer registry/library-digests
+    run tools install demo.t5
+    exit 0
+    stdout tool demo.t5 ok version 1.0.0
+    file-holds map.local/tools.lock.kdl digest="sha512:
+
 # ---- terraform library ----
 
 # terraform.terraform-fmt: the files that differ, exit 3.
@@ -12536,3 +12558,77 @@ case libs-services-configure
     exit 0
     stdout action services.caddy-fmt kind format state on tool services.caddy on files forms [check fix] except [vendor/**] timeout - configured [repo]
 
+
+# ---- cloud library ----
+
+# cloud.packer-fmt: the template that differs, exit 3.
+case libs-cloud-packerfmt-findings
+    kind relmap
+    fixture run/libs/cloud
+    env STUB_TOOLS %tree%/rec/packerfmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin packer
+    run check --only cloud.packer-fmt images/bad --json
+    exit 1
+    records expect/packerfmt-findings.jsonl
+
+# cloud.packer-fmt: a template that does not parse stops the run: the finding is kept, the task incomplete.
+case libs-cloud-packerfmt-syntax
+    kind relmap
+    fixture run/libs/cloud
+    env STUB_TOOLS %tree%/rec/packerfmt-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin packer
+    run check --only cloud.packer-fmt images/broken --json
+    exit 3
+    records expect/packerfmt-syntax.jsonl
+
+# cloud.packer-fmt: nothing listed.
+case libs-cloud-packerfmt-clean
+    kind relmap
+    fixture run/libs/cloud
+    env STUB_TOOLS %tree%/rec/packerfmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin packer
+    run check --only cloud.packer-fmt images/good --json
+    exit 0
+    records expect/packerfmt-clean.jsonl
+
+# cloud.packer-validate: a syntax error at its line.
+case libs-cloud-validate-findings
+    kind relmap
+    fixture run/libs/cloud
+    env STUB_TOOLS %tree%/rec/validate-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin packer
+    run check --only cloud.packer-validate images/broken --json
+    exit 1
+    records expect/validate-findings.jsonl
+
+# cloud.packer-validate: the syntax check passes.
+case libs-cloud-validate-clean
+    kind relmap
+    fixture run/libs/cloud
+    env STUB_TOOLS %tree%/rec/validate-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin packer
+    run check --only cloud.packer-validate images/good --json
+    exit 0
+    records expect/validate-clean.jsonl
+
+# Every action of the library in effect: the map vets clean.
+case libs-cloud-vet
+    kind relmap
+    fixture run/libs/cloud
+    run vet map
+    exit 0
+    stdout ok: vet map documents=1
+
+# A repository's configure of a tool and of an action of the library.
+case libs-cloud-configure
+    kind relmap
+    fixture run/libs/cloud
+    layer run/libs/cloud-configure
+    run list actions
+    exit 0
+    stdout action cloud.packer-fmt kind format state on tool cloud.packer on files forms [check fix] except [images/vendor/**] timeout - configured [repo]

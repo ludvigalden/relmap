@@ -1,0 +1,9 @@
+Error: Missing item separator
+
+  on build.pkr.hcl line 3, in build:
+   2:   sources = [source.null.missing
+   3: }
+
+Expected a comma to mark the beginning of the next item.
+
+
