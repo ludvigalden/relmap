@@ -1,0 +1,13 @@
+// Terraform modules, two stacks marked by their lock files and two
+// terragrunt units: one of each with findings, one clean. The recorded
+// tool outputs the cases replay are no part of it; every opt-in action
+// of the library is in effect but OpenTofu's formatter, which formats
+// the same files as Terraform's and has a layer of its own.
+repo sample {
+    import "$relmap/profiles/terraform/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable terraform.tflint-check terraform.terragrunt-hclfmt terraform.terraform-validate terraform.terraform-docs-generate
+}

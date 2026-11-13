@@ -69,6 +69,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/swift/profile.kdl",
     "profiles/swift/tools.kdl",
     "profiles/terraform/profile.kdl",
+    "profiles/terraform/tools.kdl",
     "profiles/utilities/tools.kdl",
     "profiles/wasm/profile.kdl",
     "profiles/wasm/tools.kdl",

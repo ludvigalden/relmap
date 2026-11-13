@@ -456,3 +456,26 @@ account beyond its version), bottom (`btm`), gitui, hunk, jnv, neovim
 The full-screen tools' runners are `interactive #true`: run from a
 terminal, the tool owns it until it ends. nu's runner is not, so a
 script can run `nu -c` through it.
+
+## terraform
+
+The terraform profile classifies `tf-source` (`*.tf`), `tf-vars`
+(`*.tfvars`, `*.tftest.hcl`), `terragrunt-config` (`terragrunt.hcl`,
+`terragrunt.stack.hcl`, `*.terragrunt.hcl`), `tf-tool-config` (the
+version files and `.tflint.hcl`) and `tf-lock`; a directory holding a
+`.terraform.lock.hcl` is a `tf-stack`. `terraform.terraform` is pinned
+by `.terraform-version` and `terraform.tofu` by `.opentofu-version`;
+every tool lists its versions from its git tags and has a release
+recipe whose digest is read from the published sums. `.terraform` and
+`.terragrunt-cache` are never walked. Each tool is also runnable as it
+is, `relmap run terraform.TOOL-run -- ARGS`, for terraform, tofu,
+tflint, terraform-docs, terragrunt and atmos.
+
+| Action                              | Kind      | Selects                                        | Default | Labels | Notes                                                                                                                       |
+| ----------------------------------- | --------- | ---------------------------------------------- | ------- | ------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `terraform.terraform-fmt`           | format    | `tf-source`, `tf-vars` files, not generated    | on      | -      | terraform 1.17.2; a file that does not parse is a finding and the task incomplete; fix form                                 |
+| `terraform.tofu-fmt`                | format    | as terraform-fmt                               | off     | -      | tofu 1.13.9; enabled in place of terraform-fmt; fix form                                                                     |
+| `terraform.terragrunt-hclfmt`       | format    | `terragrunt-config` files, one per task        | off     | -      | terragrunt 1.2.2; fix form                                                                                                  |
+| `terraform.tflint-check`            | lint      | directories of `tf-source` files               | off     | -      | tflint 0.66.0 and its bundled rules; the nearest `.tflint.hcl`; fix form                                                     |
+| `terraform.terraform-validate`      | typecheck | `tf-stack` units                               | off     | -      | needs the network: initialised without a backend into the task's scratch directory, the lock read-only                      |
+| `terraform.terraform-docs-generate` | generate  | directories of `tf-source` files               | off     | -      | terraform-docs 0.25.1; the nearest `.terraform-docs.yml` required; writes `README.md`, which is why it is off unless enabled |
