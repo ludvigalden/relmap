@@ -66,3 +66,12 @@ outside it, is reported the same way and cannot be put back. A fixer
 the run's interrupt ended has what it wrote put back, as a fix guard
 would, and says so.
 
+## Scratch
+
+Each run makes one private directory under
+`$TMPDIR/relmap-scratch-<uid>/` (else `/tmp`, else
+`~/.cache/relmap/scratch`) and removes it at the end; the roots of runs
+that died are swept by the next. The shared `relmap-scratch-<uid>`
+directory must be a real directory (not a link) owned by the user; one
+that is not is left alone, nothing is made or swept through it, and the
+next location is used, with a note.
