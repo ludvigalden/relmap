@@ -7,9 +7,16 @@
 | 0    | clean    | the run found nothing to report, or reported only warnings and info                                                                                                                                                                                                                                                                                                         |
 | 1    | findings | any error-level diagnostic (a schema violation, an uncovered commit under the error policy, a drifted version file, a lock that must be re-created), or a load failure: a declaration that cannot be read, a git command that failed                                                                                                                                        |
 | 2    | usage    | the command line was wrong: an unknown verb, subcommand or flag, a missing required argument (`relmap export` without `--out`, `relmap lock` with neither `--check` nor a subcommand, `relmap decide` without `--branch`), a target relmap does not export, or an argument naming no usable path (a `--root` that cannot be opened, a line the branch publishes nothing on) |
+| 3    | withheld | the result cannot vouch for what was asked (`check`, `fix`, `test`, `install`, `run`, `plan`, `tools`): a tool error, a prominent skip, a cut-short or interrupted task, a request nothing selects, or a tool that cannot be had |
 
-The run verbs (`check`, `fix`, `test`, `run`) exit 0 or 1 only when
-their verdict is complete, and 3 otherwise; `reference/run_verdicts.md`.
+The run verbs (`check`, `fix`, `test`, `install`, `run`) exit 0 or 1
+only when their verdict is complete, and 3 otherwise;
+`reference/run_verdicts.md`. `relmap plan` exits 0 when it can plan
+the request, 2 when the request is malformed, and 3 when the plan
+cannot run (a formatter conflict, a cycle, an action with no form the
+verb runs). `relmap tools` exits 3 when a tool cannot be had, and
+`tools outdated` 1 when a lock is behind; `relmap store verify` exits
+1 when an entry is no longer what was installed.
 
 `--help` and `--version` exit 0.
 
@@ -114,26 +121,83 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN016  | error   | a `require` states no `at-least`, `at-most` or `equals`                                                             |
 | RELMAP-RUN017  | error   | a `configure`'s `needs` names no action, or no tool, the map imports                                                |
 | RELMAP-RUN018  | error   | a `provide` writes what its method does not read                                                                    |
+| RELMAP-RUN019  | error   | `needs` and gates order the tasks of a plan in a circle (the plan cannot run, exit 3)                               |
 | RELMAP-RUN020  | error   | a recipe gives its template an `arg` it does not declare, or leaves out one without a default                       |
 | RELMAP-RUN021  | error   | a tool's `versions`, `default-version` or range pin cannot be resolved as written                                   |
 | RELMAP-RUN022  | error   | an action other than a run action is declared `interactive #true`                                                   |
 | RELMAP-RUN023  | error   | a test action's parsers read no test verdict (only `exit`, or none with test rules, junit or an adapter)            |
 
-The run verbs and `relmap tools` add these, each the code of the
-cause or skip it names:
+A request the run verbs cannot honour is refused before anything runs,
+exit 2 unless the row says otherwise:
 
-| Code           | Level   | Meaning                                                                                                             |
-| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
+| Code           | Level   | Condition                                                                                                         |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| RELMAP-REQ001  | error   | a requested path leaves the repository                                                                            |
+| RELMAP-REQ002  | error   | nothing exists at a requested path                                                                                |
+| RELMAP-REQ003  | error   | a requested path lies in no declared area, and no action's `inputs` reach it                                      |
+| RELMAP-REQ004  | error   | `--only`, `relmap run` or `relmap plan run` names no declared action                                              |
+| RELMAP-REQ005  | error   | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for                          |
+| RELMAP-REQ006  | error   | the action asked for declares no form the verb runs (the plan cannot run: exit 3)                                 |
+| RELMAP-REQ007  | error   | `relmap run` names a tool that more than one `run` action runs; the message names them                            |
+
+A task's cause, and a skip that withholds the verdict, are reported
+with these codes; the token after the colon is the cause or skip
+reason the records carry. Each withholds the verdict (exit 3) unless
+the row says otherwise:
+
+| Code           | Level   | Condition                                                                                                         |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE001  | error   | a tool ended with an exit code its form lists neither as `ok` nor as `findings`: `unexpected-exit`                |
+| RELMAP-EXE002  | error   | a tool's exit says findings and its parsers read none: `nonzero-no-findings`                                      |
+| RELMAP-EXE003  | error   | a tool printed what its declared parser cannot read: `unparseable-output`                                         |
+| RELMAP-EXE004  | error   | a test action executed no test: `vacuous`                                                                         |
+| RELMAP-EXE005  | error   | a parser read another number of test verdicts than the tool says it ran: `test-count-mismatch`                    |
+| RELMAP-EXE006  | error   | a parser declared `incomplete` read a finding: the tool could not analyse what it was given                       |
+| RELMAP-EXE007  | error   | a task was killed at its time limit: `timeout`                                                                    |
+| RELMAP-EXE008  | error   | a tool was ended by a signal: `killed`                                                                            |
+| RELMAP-EXE009  | error   | a task's program could not be started: `spawn-failed`                                                             |
+| RELMAP-EXE010  | error   | a task run wider than the request failed, and nothing it found lies inside the request: `outside-request`         |
+| RELMAP-EXE011  | error   | a fixer wrote outside what it was given: `fix-escape`                                                             |
+| RELMAP-EXE012  | error   | a generator wrote outside its declared outputs: `generate-escape`                                                 |
+| RELMAP-EXE013  | error   | a writing form (a fixer, a generator, an install) ended in failure: `writer-failed`                               |
+| RELMAP-EXE014  | error   | a fixer broke a member that had passed its gate; the member was put back: `fix-reverted`                          |
+| RELMAP-EXE015  | error   | an `outcome error` rule of the form matched: `outcome-error`                                                      |
+| RELMAP-EXE016  | error   | a parser cannot be used as declared, or its adapter wrote nothing: `parser-invalid`                               |
+| RELMAP-EXE017  | error   | an argument names a value nothing provides for the task: `unresolved-placeholder`                                 |
+| RELMAP-EXE018  | error   | the run was interrupted: `interrupted`                                                                            |
+| RELMAP-EXE019  | error   | the verb planned no task: `no-tasks`                                                                              |
+| RELMAP-EXE020  | error   | an action a task needs failed, was skipped or could not be verified: the skip `prerequisite-failed`               |
+| RELMAP-EXE021  | error   | what a task needs is not installed (an install action's probe does not hold): the skip `needs-install`            |
+| RELMAP-EXE022  | error   | a requested path exists and no action selects it: `no-targets` (listed, not failed, by the hook)                  |
+| RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                  |
+| RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)   |
 | RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written |
-| RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                    |
-| RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)     |
-| RELMAP-TOOL014 | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                             |
-| RELMAP-TOOL015 | error   | a fetched file's signature does not verify                                                                          |
-| RELMAP-TOOL016 | error   | the program that checks a declared signature (`minisign`, `gpg`) is not on PATH; nothing is installed               |
-| RELMAP-TOOL017 | error   | no version a tool lists satisfies its pin (or has its download, with `require-asset`), or the versions do not list  |
+
+A tool that cannot be had is the skip named in its row (`tool-missing`
+where the row names none) for the tasks that need it, and fails
+`relmap tools install` with exit 3:
+
+| Code           | Level   | Condition                                                                                                         |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TOOL001 | error   | no `provide` of a tool has it: the skip `tool-missing`                                                            |
+| RELMAP-TOOL002 | error   | a tool exists at a version its pin does not allow: the skip `tool-pin-mismatch`                                   |
+| RELMAP-TOOL003 | error   | a `require` of a tool or of an action is unmet: the skip `tool-unusable`                                          |
+| RELMAP-TOOL004 | error   | getting a tool needs the network and the run is `--offline`, with nothing recorded to fall back on                |
+| RELMAP-TOOL005 | error   | a tool resolves to something other than the local lock records, and the run is `--frozen`                         |
+| RELMAP-TOOL006 | error   | a fetched file does not have the digest expected of it                                                            |
+| RELMAP-TOOL007 | error   | a store entry failed its integrity check again after it was rebuilt once                                          |
+| RELMAP-TOOL008 | error   | a recipe step failed, or what it built does not run (or a `bin glob` matches no single file)                      |
+| RELMAP-TOOL009 | error   | a tool's declaration cannot be carried out as written                                                             |
+| RELMAP-TOOL010 | error   | the tool store cannot be opened or kept                                                                           |
+| RELMAP-TOOL011 | error   | `map.local/tools.lock.kdl` does not read                                                                          |
+| RELMAP-TOOL012 | warning | `map.local/tools.lock.kdl` cannot be written; what was resolved is used, and not recorded                         |
+| RELMAP-TOOL013 | error   | tools need each other (`needs`, a recipe's `requires`) in a circle                                                 |
+| RELMAP-TOOL014 | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                           |
+| RELMAP-TOOL015 | error   | a fetched file's signature does not verify                                                                        |
+| RELMAP-TOOL016 | error   | the program that checks a declared signature (`minisign`, `gpg`) is not to be had; nothing is installed           |
+| RELMAP-TOOL017 | error   | no version a tool lists satisfies its pin (or has its download, with `require-asset`), or the versions do not list |
 
 Load failures no registered code covers print one `relmap: <reason>`
-line (for example `relmap: git cat-file --batch failed: …`) and exit
-
-1. Diagnostics raised by the schema readers themselves carry the
-   reader's own codes (`KDLITH-*`).
+line (for example `relmap: git cat-file --batch failed: …`) and
+exit 1. Diagnostics raised by the schema readers themselves carry
+the reader's own codes (`KDLITH-*`).
