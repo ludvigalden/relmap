@@ -55,10 +55,13 @@ impl Which {
     }
 }
 
-/// One duty of a hook: a name for the trace, and the step it runs.
+/// One duty of a hook: a name for the trace, the step it runs, and
+/// whether it reads the changelog family, without which it has nothing
+/// to do.
 struct Duty {
     name: &'static str,
     run: fn(&mut Run) -> Step,
+    changelog: bool,
 }
 
 /// Whether the hook goes on after a duty.
@@ -71,42 +74,52 @@ const PRE_COMMIT: &[Duty] = &[
     Duty {
         name: "validate",
         run: validate,
+        changelog: false,
     },
     Duty {
         name: "staged-refs",
         run: staged_refs,
+        changelog: true,
     },
     Duty {
         name: "same-commit-code",
         run: same_commit_code,
+        changelog: true,
     },
     Duty {
         name: "coverage",
         run: staged_coverage,
+        changelog: true,
     },
     Duty {
         name: "refuse",
         run: refuse,
+        changelog: false,
     },
     Duty {
         name: "checks",
         run: checks,
+        changelog: false,
     },
     Duty {
         name: "locks",
         run: locks,
+        changelog: true,
     },
     Duty {
         name: "regenerate",
         run: regenerate,
+        changelog: true,
     },
     Duty {
         name: "markdown",
         run: markdown,
+        changelog: true,
     },
     Duty {
         name: "stage",
         run: stage,
+        changelog: false,
     },
 ];
 
@@ -119,22 +132,27 @@ const POST_REWRITE: &[Duty] = &[
     Duty {
         name: "record-rewrites",
         run: record_rewrites,
+        changelog: true,
     },
     Duty {
         name: "locks",
         run: locks,
+        changelog: true,
     },
     Duty {
         name: "regenerate",
         run: regenerate,
+        changelog: true,
     },
     Duty {
         name: "markdown",
         run: markdown,
+        changelog: true,
     },
     Duty {
         name: "stage",
         run: stage,
+        changelog: false,
     },
 ];
 
@@ -142,14 +160,17 @@ const POST_MERGE: &[Duty] = &[
     Duty {
         name: "locks",
         run: locks,
+        changelog: true,
     },
     Duty {
         name: "regenerate",
         run: regenerate,
+        changelog: true,
     },
     Duty {
         name: "markdown",
         run: markdown,
+        changelog: true,
     },
 ];
 
@@ -170,6 +191,9 @@ struct Run<'a> {
     /// Whether pre-commit also runs the checks and tests related to
     /// the staged paths.
     checks: bool,
+    /// Whether the repository keeps a changelog family; one that keeps
+    /// only a map has its map vetted and its checks run, nothing else.
+    changelog: bool,
     /// The staged paths, read once for hygiene.
     staged: Option<Vec<Staged>>,
     loaded: Option<Loaded>,
@@ -210,12 +234,14 @@ pub(crate) fn run(
         Ok((_, probe)) => trace_git(indexing, which, &probe, "the repository exists"),
         Err(error) => return git_failed(which, &error),
     }
+    let changelog = root.join("changelog").is_dir();
     let mut run = Run {
         which,
         root,
         indexing,
         args,
         checks,
+        changelog,
         staged: None,
         loaded: None,
         refusals: 0,
@@ -223,6 +249,16 @@ pub(crate) fn run(
         plan: None,
     };
     for duty in which.duties() {
+        if duty.changelog && !run.changelog {
+            if indexing.trace {
+                eprintln!(
+                    "trace: hook {} duty {} skipped: no changelog/",
+                    which.name(),
+                    duty.name
+                );
+            }
+            continue;
+        }
         if indexing.trace {
             eprintln!("trace: hook {} duty {}", which.name(), duty.name);
         }
@@ -318,9 +354,15 @@ impl Run<'_> {
 }
 
 /// Step 1: both families vetted whole, as `vet map` and `vet
-/// changelog` vet them; the work tree's documents are read.
+/// changelog` vet them; the work tree's documents are read. A
+/// repository without a changelog has its map vetted alone.
 fn validate(run: &mut Run) -> Step {
-    for family in [vet::Family::Map, vet::Family::Changelog] {
+    let families: &[vet::Family] = if run.changelog {
+        &[vet::Family::Map, vet::Family::Changelog]
+    } else {
+        &[vet::Family::Map]
+    };
+    for &family in families {
         let exit = vet::run(family, Some(run.root.clone()), &[], run.indexing);
         if exit != Exit::Clean {
             return Step::Stop(exit);

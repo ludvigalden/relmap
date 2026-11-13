@@ -6733,6 +6733,42 @@ case run-map-local-plan
 # tests. The staged paths are resolved as any request is and the checks
 # and tests they select run on the work tree, installing nothing.
 
+# A repository that keeps a map and no changelog: the hook vets the map
+# and runs the checks duty, and has no changelog duty to fail on.
+case run-hook-without-changelog
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step stub rm changelog
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run hook run pre-commit --checks
+    exit 1
+    errors
+    stderr demo.lint@.  check findings       1
+    stderr-lacks changelog/
+    stdout hook pre-commit: refused
+
+case run-hook-without-changelog-clean
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step stub rm changelog
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/b.txt GOOD
+    step git add src/b.txt
+    run hook run pre-commit --checks
+    exit 0
+    errors
+    stdout ok: vet map
+    stdout-lacks vet changelog
+    stdout hook pre-commit: ok touched=0
+
 # Added, modified, deleted and renamed paths are all read. The modified
 # file's finding refuses the commit; the renamed data file runs the
 # suite and, with the data file renamed away, its directory's linter;
