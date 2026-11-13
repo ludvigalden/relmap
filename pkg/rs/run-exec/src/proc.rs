@@ -246,6 +246,7 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0);
+    signals::clear_in_child(&mut command);
     let mut child = command.spawn()?;
     let group = Pid::from_child(&child);
 

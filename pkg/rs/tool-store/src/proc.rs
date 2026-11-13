@@ -2,6 +2,7 @@
 
 use std::io::{self, Read};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -44,10 +45,29 @@ impl Captured {
     }
 }
 
+/// What the embedding program does to every command before it is
+/// spawned.
+static PREPARE: OnceLock<fn(&mut Command)> = OnceLock::new();
+
+/// Has `prepare` see every command the store spawns, before it starts:
+/// a program that changes its own signal mask or the like undoes that
+/// for the probes, fetchers and installers here. The first call stands.
+pub fn prepare_children(prepare: fn(&mut Command)) {
+    let _ = PREPARE.set(prepare);
+}
+
+/// Applies what [`prepare_children`] was given.
+pub(crate) fn prepared(command: &mut Command) {
+    if let Some(prepare) = PREPARE.get() {
+        prepare(command);
+    }
+}
+
 /// Runs `command`, capturing stdout and stderr. The caller sets stdin.
 /// After `timeout` the process is killed.
 pub(crate) fn run(mut command: Command, timeout: Option<Duration>) -> io::Result<Captured> {
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    prepared(&mut command);
     let mut child = command.spawn()?;
     let mut out = child.stdout.take();
     let mut err = child.stderr.take();

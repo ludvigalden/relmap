@@ -97,6 +97,7 @@ pub use decl::{
 pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
 pub use maint::{Entry, GcOptions, GcReport};
 pub use platform::{Arch, Libc, Os, Platform};
+pub use proc::prepare_children;
 pub use store::{Store, TaskEnv};
 
 /// An error of the store itself (not of one tool).

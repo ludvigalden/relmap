@@ -8,8 +8,10 @@
 //! other thread exists; a thread that already runs keeps its old mask
 //! and may still be ended by a signal.
 //!
-//! Child processes do not inherit the mask: the standard library resets
-//! it when it spawns.
+//! A child process would inherit the mask, and a tool that never sees
+//! a request to end can only be killed: [`clear_in_child`] gives every
+//! child an empty mask again, and [`install`] has the tool store do the
+//! same for what it spawns.
 //!
 //! While a run is active ([`Active`]) a signal only raises a flag the
 //! engine polls: it stops starting tasks, ends its children, cleans up
@@ -56,6 +58,31 @@ mod sys {
         }
     }
 
+    /// Empties the signal mask of the calling thread.
+    pub(super) fn unblock() {
+        let mut set = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+        // SAFETY: `sigemptyset` initialises the set, which outlives the
+        // call that installs it; the old mask is not asked for.
+        unsafe {
+            libc::sigemptyset(set.as_mut_ptr());
+            libc::pthread_sigmask(libc::SIG_SETMASK, set.as_ptr(), std::ptr::null_mut());
+        }
+    }
+
+    /// Has the child `command` starts begin with an empty signal mask.
+    pub(super) fn clear_in_child(command: &mut std::process::Command) {
+        use std::os::unix::process::CommandExt as _;
+        // SAFETY: the closure runs in the child between fork and exec
+        // and only calls `sigemptyset` and `pthread_sigmask`, both
+        // async-signal-safe, on a value it owns.
+        unsafe {
+            command.pre_exec(|| {
+                unblock();
+                Ok(())
+            });
+        }
+    }
+
     /// Waits for one of the signals; they must be blocked.
     pub(super) fn wait() -> i32 {
         let set = set();
@@ -70,6 +97,8 @@ mod sys {
 mod sys {
     pub(super) fn block() {}
 
+    pub(super) fn clear_in_child(_command: &mut std::process::Command) {}
+
     pub(super) fn wait() -> i32 {
         loop {
             std::thread::park();
@@ -77,10 +106,17 @@ mod sys {
     }
 }
 
+/// Has the child `command` starts take signals as if this process had
+/// never blocked any.
+pub fn clear_in_child(command: &mut std::process::Command) {
+    sys::clear_in_child(command);
+}
+
 /// Starts receiving the signals. Idempotent.
 pub fn install() {
     INSTALL.call_once(|| {
         sys::block();
+        tool_store::prepare_children(clear_in_child);
         let spawned = std::thread::Builder::new()
             .name("signals".to_string())
             .spawn(|| {
