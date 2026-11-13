@@ -146,6 +146,9 @@ fn condition(condition: &str) -> Option<Cond> {
         ("fix", "") => Some(Cond::Fix),
         ("narrowed", "") => Some(Cond::Narrowed),
         ("file", path) if !path.is_empty() => Some(Cond::File(path.to_owned())),
+        ("var", name) if !name.is_empty() && !name.contains(' ') => {
+            Some(Cond::Var(name.to_owned()))
+        }
         ("version", bound) if !bound.is_empty() => {
             Some(Cond::Version(bound.split_whitespace().collect()))
         }

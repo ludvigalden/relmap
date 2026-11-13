@@ -1483,10 +1483,17 @@ impl Vet<'_> {
                     .then_some("needs the fix form the action lacks"),
                 ("narrowed", "") => None,
                 ("file", path) if !path.is_empty() => None,
+                ("var", name) if !name.is_empty() && !name.contains(' ') => (!declared
+                    .vars
+                    .keys()
+                    .any(|declared| declared.as_str() == name))
+                .then_some("names a variable the action does not declare"),
                 ("version", bound) if is_version_bound(bound) => {
                     (!probed).then_some("needs a tool with a version probe")
                 }
-                _ => Some("is no condition; write config, fix, narrowed, file PATH or version >=N"),
+                _ => Some(
+                    "is no condition; write config, fix, narrowed, file PATH, var NAME or version >=N",
+                ),
             };
             if let Some(problem) = problem {
                 self.report(

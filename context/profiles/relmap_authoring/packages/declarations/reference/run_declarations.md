@@ -386,7 +386,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `slots N`                                          | how many of the run's process slots one invocation takes                                                                                                                                                                                                                 |
 | `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip                                                                                                                                                                                |
 | `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`; a name may be a directory (`.archgate`)                                                                                                                                                 |
-| `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX [capture=GROUP]`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
+| `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces not grouped by `config`, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX [capture=GROUP]`, `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
 | `env NAME "VALUE"`                                 | set for the action's tasks                                                                                                                                                                                                                                               |
 | `timeout "90s"\|"10m"\|"1h"`                       | the time limit of one invocation                                                                                                                                                                                                                                         |
 | `exclusive "KEY"…`                                 | at most one task holding a key runs at a time                                                                                                                                                                                                                            |
@@ -415,10 +415,13 @@ outputs is an escape.
 The conditions of `when` and `unless` are `config` (a configuration
 file resolved), `fix` (the fix form is running), `narrowed` (the
 request is narrower than the group), `file PATH` (the file exists in
-the group's root) and `version OP N` with `>=`, `>`, `<=`, `<` or `=`
-(the tool's probed version compared). A condition the action cannot
-decide — `config` without a `config` node, `fix` without a fix form,
-`version` without a probed tool — is `RELMAP-RUN004`.
+the group's root), `var NAME` (the action's variable yielded a value:
+`args script "run" "typecheck" when="var script"` with `var script {
+read json "package.json" "/scripts/typecheck" }`) and `version OP N`
+with `>=`, `>`, `<=`, `<` or `=` (the tool's probed version compared).
+A condition the action cannot decide — `config` without a `config`
+node, `fix` without a fix form, `var` naming no variable of the
+action, `version` without a probed tool — is `RELMAP-RUN004`.
 
 ### Where a task runs
 

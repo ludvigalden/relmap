@@ -822,8 +822,11 @@ impl Cx<'_> {
             // the member that holds the first file the variable reads.
             let mut dir = group.to_string();
             // A unit or workspace member holds its own manifest: read it
-            // there, whatever group the member is invoked in.
+            // there, whatever group the member is invoked in; members
+            // grouped by their nearest configuration share the manifest
+            // beside it, the project that configuration makes.
             if matches!(action.on, On::Units | On::Workspaces)
+                && !matches!(action.group, Some(Group::Config))
                 && let Some(member) = member
             {
                 dir = member.to_string();
@@ -2144,6 +2147,7 @@ fn holds(
                     && task.extent.iter().any(|path| !req.scope.contains(path)))
         }
         Cond::File(path) => index.exists(&join(&task.cwd, path)),
+        Cond::Var(name) => task.vars.contains_key(name),
         Cond::Version(spec) => {
             let version = task
                 .tool

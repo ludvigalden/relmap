@@ -249,6 +249,8 @@ pub enum Cond {
     File(String),
     /// A comparison against the tool's probed `version` fact (`>=3`).
     Version(String),
+    /// The task's variable of this name yielded a value.
+    Var(String),
 }
 
 /// `args NAME "ARG"… [when=…] [unless=…]`: a named argument group, used in
