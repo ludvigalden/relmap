@@ -38,7 +38,7 @@ degradation.
 | `hook run <HOOK> [--checks \| --no-checks] / hook install [--print] [--checks \| --no-checks]` | the four git hooks; `reference/hooks_and_locks.md`                                                                                                                   |
 | `export --out <DIR> [--target] ...`                               | changelog data for pipelines; `reference/exports.md`; reads no git                                                                                                   |
 | `lock --check / lock regenerate / lock suggest`                   | the changelog period locks; `reference/hooks_and_locks.md`                                                                                                           |
-| `map suggest [--check]`                                           | draft the map's `area` lines from one walk of the whole repository; `--check` writes nothing and fails when a classified file or a marker lies outside every area    |
+| `map suggest [--check]`                                           | draft the map's `area` lines from one walk of the whole repository, or, with no map yet, a whole first map (its imports and areas); `--check` writes nothing and fails when a classified file or a marker lies outside every area |
 | `library check <DIR>`                                             | compare the built-in schema and profile library with a source directory; any difference fails                                                                        |
 
 `list` subcommands: `parts`, `components`, `profiles`, `selectors`,
@@ -174,6 +174,18 @@ accounted for print `referenced by [<slugs>]` or `exempt <name>`.
     error[RELMAP-AREA005]: scratch lies outside every area: no area reaches scratch/notes.rs; add area "scratch"
       --> scratch
     failed: map suggest --check areas=5 outside=1
+
+With no document under `map/`, the draft is a whole first map:
+
+    $ relmap map suggest
+    // A first map, drafted from one walk of the repository: the run
+    // library of each profile its files or units take, and its areas.
+    repo demo {
+        import "$relmap/profiles/core/tools.kdl"
+        import "$relmap/profiles/node/tools.kdl"
+        import "$relmap/profiles/rust/tools.kdl"
+        area "."
+    }
 
 `map suggest` walks the whole repository once, leaving out what every
 walk leaves out (ignored, excluded and untracked paths, pruned

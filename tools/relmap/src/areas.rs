@@ -35,7 +35,13 @@ fn wanted(survey: &Surveyed) -> BTreeSet<&str> {
 /// share it and every one of them is wanted; `.` alone when that is
 /// everything.
 pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
-    let survey = match vet::surveyed(root) {
+    let draft = !vet::has_map(root.as_deref());
+    let name = repo_name(root.as_deref());
+    let survey = match if draft {
+        vet::surveyed_draft(root)
+    } else {
+        vet::surveyed(root)
+    } {
         Ok(survey) => survey,
         Err(exit) => return exit,
     };
@@ -103,6 +109,20 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
         );
         return Exit::Findings;
     }
+    if draft {
+        // A repository with no map yet: a whole first document, the
+        // libraries of the profiles whose classes or kinds its files
+        // take, then its areas.
+        println!("// A first map, drafted from one walk of the repository: the run");
+        println!("// library of each profile its files or units take, and its areas.");
+        println!("repo {name} {{");
+        for import in drafted_imports(&survey) {
+            println!("    import \"$relmap/profiles/{import}\"");
+        }
+        println!("    {}", line(patterns.iter().map(String::as_str), false));
+        println!("}}");
+        return Exit::Clean;
+    }
     println!("{}", line(patterns.iter().map(String::as_str), false));
     let fixtures: Vec<&str> = survey
         .model
@@ -114,6 +134,77 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
         println!("{}", line(fixtures.into_iter(), true));
     }
     Exit::Clean
+}
+
+/// The documents a first map imports: the core run library, then for
+/// each other profile that declares a class some file takes, or a kind
+/// some unit or workspace is, its run library where it has one, else
+/// its profile. A class read from one directory alone (`in-dir`) names
+/// a layout, which a unit of its profile must confirm.
+fn drafted_imports(survey: &Surveyed) -> Vec<String> {
+    let catalog = &survey.catalog;
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    for (_, placed) in survey.classified.files() {
+        if let Some(profile) = placed
+            .class
+            .as_deref()
+            .filter(|class| !catalog.class_in_dir(class))
+            .and_then(|class| catalog.class_profile(class))
+        {
+            used.insert(profile);
+        }
+    }
+    for (_, component) in survey.classified.components() {
+        used.extend(
+            component
+                .kinds()
+                .filter_map(|kind| catalog.kind_profile(kind)),
+        );
+    }
+    for (_, kinds) in survey.classified.workspaces() {
+        used.extend(kinds.filter_map(|kind| catalog.kind_profile(kind)));
+    }
+    let libraries: BTreeMap<&str, bool> = crate::library::profile_names().into_iter().collect();
+    let document = |profile: &str| {
+        if libraries.get(profile).copied().unwrap_or(false) {
+            format!("{profile}/tools.kdl")
+        } else {
+            format!("{profile}/profile.kdl")
+        }
+    };
+    let mut imports = vec![document("core")];
+    imports.extend(
+        used.into_iter()
+            .filter(|profile| *profile != "core")
+            .map(document),
+    );
+    imports
+}
+
+/// The name a drafted map gives the repository: its directory's, as a
+/// bare word where KDL allows one, else quoted.
+fn repo_name(root: Option<&std::path::Path>) -> String {
+    let dir = root
+        .unwrap_or_else(|| std::path::Path::new("."))
+        .canonicalize()
+        .ok()
+        .and_then(|dir| {
+            dir.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .unwrap_or_else(|| "repository".to_owned());
+    let bare = dir
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && dir
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'));
+    if bare {
+        dir
+    } else {
+        format!("\"{}\"", dir.replace('\\', "\\\\").replace('"', "\\\""))
+    }
 }
 
 /// Fail when a classified file or a marker of the repository at `root`

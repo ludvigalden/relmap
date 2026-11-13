@@ -130,6 +130,15 @@ file and every marker: each top-level directory holding one, then the
 root files, a whole extension (`"*.md"`) where several files share it
 and every one is wanted; `area "."` when that is everything. A fixture
 area the map already declares is printed on its own line.
+In a repository with no map yet (no document under `map/`), `relmap
+map suggest` drafts a whole first document instead: it surveys the
+repository with every built-in profile, and prints a `repo` node,
+named after the directory, that imports the core run library and the
+run library (else the profile) of each profile whose classes the
+files take or whose kinds the units are, then the area lines. A class
+read from one directory alone (`in-dir`, such as a site's `pages`)
+counts only through a unit of its profile. Write the draft to a file
+outside `map/` first: an empty document under `map/` is a map.
 `relmap map suggest --check` writes nothing and fails
 (`RELMAP-AREA005`) when a classified file or a marker lies outside
 every declared area; it is the step for CI.

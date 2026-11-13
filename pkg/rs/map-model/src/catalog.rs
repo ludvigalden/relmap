@@ -134,6 +134,24 @@ impl Catalog {
         self.profiles.iter().map(String::as_str)
     }
 
+    /// The library profile that declares the class, if one does.
+    pub fn class_profile(&self, name: &str) -> Option<&str> {
+        self.classes.get(name)?.profile.as_deref()
+    }
+
+    /// Whether every glob of the class is read from one directory
+    /// (`in-dir`): a convention of a tree's layout, not of a file.
+    pub fn class_in_dir(&self, name: &str) -> bool {
+        self.classes.get(name).is_some_and(|class| {
+            !class.globs.is_empty() && class.globs.iter().all(|(_, dir)| dir.is_some())
+        })
+    }
+
+    /// The library profile that declares the kind, if one does.
+    pub fn kind_profile(&self, name: &str) -> Option<&str> {
+        self.kinds.get(name)?.profile.as_deref()
+    }
+
     /// Every file name a unit can be found or read by: the marker
     /// files of every kind, and the files their identities and
     /// inferences read from the unit's directory.

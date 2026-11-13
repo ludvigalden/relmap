@@ -244,6 +244,7 @@ pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
         dir: root.join(Family::Changelog.dir()),
         root,
         entries: Vec::new(),
+        draft: None,
         local: Vec::new(),
         shown: RefCell::new(BTreeSet::new()),
     };
@@ -283,6 +284,34 @@ pub(crate) struct Surveyed {
 /// The survey of the repository at `root`; see [`Surveyed`].
 pub(crate) fn surveyed(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
     DocumentSet::open(Family::Map, root, &[])?.surveyed()
+}
+
+/// Whether the repository at `root` has a map to read: a `map/`
+/// directory holding a document.
+pub(crate) fn has_map(root: Option<&Path>) -> bool {
+    let root = root.unwrap_or_else(|| Path::new("."));
+    changelog_model::documents(&root.join(Family::Map.dir()))
+        .is_ok_and(|documents| !documents.is_empty())
+}
+
+/// The survey of the repository at `root` under a map that imports
+/// every built-in profile and reads everything, for a repository with
+/// no map yet.
+pub(crate) fn surveyed_draft(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
+    let root = root.unwrap_or_else(|| PathBuf::from("."));
+    let root = root.canonicalize().map_err(|error| {
+        eprintln!("relmap: cannot open root {}: {error}", root.display());
+        Exit::Usage
+    })?;
+    let set = DocumentSet {
+        dir: root.join(Family::Map.dir()),
+        draft: Some(library::draft_map_entry("map/draft.kdl")),
+        root,
+        entries: Vec::new(),
+        local: Vec::new(),
+        shown: RefCell::new(BTreeSet::new()),
+    };
+    set.surveyed()
 }
 
 /// Write `document` to stdout as the one JSON document of a verb, with
@@ -347,6 +376,8 @@ struct DocumentSet {
     root: PathBuf,
     dir: PathBuf,
     entries: Vec<PathBuf>,
+    /// A map held in memory, read in place of the entries.
+    draft: Option<Source>,
     /// The entries read from `map.local/`, by path from the root.
     local: Vec<String>,
     /// Each diagnostic already written: a second reading of the same
@@ -399,6 +430,7 @@ impl DocumentSet {
             root,
             dir,
             entries,
+            draft: None,
             local,
             shown: RefCell::new(BTreeSet::new()),
         })
@@ -577,11 +609,16 @@ impl DocumentSet {
             );
         }
         let definition = self.report_loaded(map_schema())?;
+        let paths = self.paths();
+        let entries = match &self.draft {
+            Some(draft) => Entries::Sources(std::slice::from_ref(draft)),
+            None => Entries::Paths(&paths),
+        };
         let map = self.report(read_with(
             &definition,
             map_proc::reader,
             read_options(&self.root),
-            Entries::Paths(&self.paths()),
+            entries,
         ))?;
         let model = map_model::build(&map).map_err(|findings| {
             self.render_all(&findings);

@@ -148,6 +148,32 @@ pub(crate) fn profiles_entry() -> Source {
     )
 }
 
+/// The names of the built-in profiles, and whether each declares a run
+/// library beside its profile document.
+pub(crate) fn profile_names() -> Vec<(&'static str, bool)> {
+    FILES
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix("profiles/")?.strip_suffix("/profile.kdl"))
+        .map(|name| (name, file(&format!("profiles/{name}/tools.kdl")).is_some()))
+        .collect()
+}
+
+/// A map held in memory, at `path`, that imports every built-in
+/// profile and reads the whole repository: what `relmap map suggest`
+/// surveys a repository with before it has a map of its own.
+pub(crate) fn draft_map_entry(path: &str) -> Source {
+    let imports: String = profile_names()
+        .iter()
+        .map(|(name, _)| {
+            format!("    import \"${SOURCE}/profiles/{name}/profile.kdl\" repeated=coalesce\n")
+        })
+        .collect();
+    Source::new(
+        path,
+        format!("repo draft {{\n{imports}    area \".\"\n}}\n"),
+    )
+}
+
 /// A changelog configuration held in memory, at `path`, that adds
 /// nothing to the built-in core layer: what a repository without its
 /// own configuration is read under.
