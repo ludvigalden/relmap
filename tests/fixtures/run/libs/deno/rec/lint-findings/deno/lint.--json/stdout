@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "diagnostics": [
+    {
+      "filename": "file://@ROOT@/src/bad.ts",
+      "range": {
+        "start": {
+          "line": 1,
+          "col": 6,
+          "bytePos": 6
+        },
+        "end": {
+          "line": 1,
+          "col": 7,
+          "bytePos": 7
+        }
+      },
+      "message": "`a` is never used",
+      "code": "no-unused-vars",
+      "hint": "If this is intentional, prefix it with an underscore like `_a`"
+    }
+  ],
+  "errors": [],
+  "checked_files": [
+    "@ROOT@/src/bad.ts"
+  ]
+}

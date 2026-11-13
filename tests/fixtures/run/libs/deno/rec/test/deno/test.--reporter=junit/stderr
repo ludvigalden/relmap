@@ -1,0 +1,5 @@
+Check src/x_test.ts
+error: Test failed
+
+Stack backtrace:
+   0: <unknown>

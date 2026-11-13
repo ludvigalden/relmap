@@ -1,0 +1,13 @@
+
+from @ROOT@/src/bad.ts:
+1 | -const a = 1
+1 | +const a = 1;
+2 | -export function f(x: number): string { return x }
+2 | +export function f(x: number): string {
+3 | +  return x;
+4 | +}
+
+error: Found 1 not formatted file in 3 files
+
+Stack backtrace:
+   0: <unknown>

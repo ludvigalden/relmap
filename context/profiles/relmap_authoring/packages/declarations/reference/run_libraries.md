@@ -400,3 +400,35 @@ to run a job.
 | `github.act-list` | lint | `github-workflow` files | off     | -      | act 0.2.97; `act --list` reads every workflow, runs no job            |
 | `github.act-run`  | run  | the repository          | on      | -      | `relmap run github.act-run -- ARGS`                                   |
 | `github.gh-run`   | run  | the repository          | on      | -      | gh 2.104.0; `relmap run github.gh-run -- ARGS`; needs the network     |
+
+## bun
+
+`bun/tools.kdl` declares Bun, pinned by `.bun-version` or
+`packageManager`, from its release with the checksum list it
+publishes, over the node profile's packages. A host whose CPU lacks
+AVX2 needs Bun's baseline build, which a repository provides with
+`configure bun.bun { provide … }`.
+
+| Action            | Kind    | Selects                                                   | Default | Labels | Notes                                                 |
+| ----------------- | ------- | --------------------------------------------------------- | ------- | ------ | ----------------------------------------------------- |
+| `bun.bun-test`    | test    | `node-package` units                                      | off     | -      | Bun 1.4.4; JUnit written to standard output           |
+| `bun.bun-install` | install | `node-package` units, one task per `bun.lock`, required   | on      | -      | `bun install --frozen-lockfile`; needs the network    |
+| `bun.bun-run`     | run     | the repository                                            | on      | -      | `relmap run bun.bun-run -- ARGS`                      |
+
+## deno
+
+The deno profile maps a project by its `deno.json` or `deno.jsonc`
+(`deno-project`), over the node profile's sources, with `deno-config`
+and `deno-lock`. `deno/tools.kdl` declares Deno, pinned by `.dvmrc`,
+from its release with the digest beside it (from 2.0.1), and its tools;
+the formatter and linter run only where a `deno.json` is, which is
+what makes Deno the owner of a project's sources. Deno runs with its
+update check and prompts off; the type checker gates the rest.
+
+| Action            | Kind      | Selects                                                         | Default | Labels | Notes                                     |
+| ----------------- | --------- | --------------------------------------------------------------- | ------- | ------ | ----------------------------------------- |
+| `deno.deno-fmt`   | format    | `es-source`, `markdown`, `json-config` files, not generated     | on      | -      | Deno 2.9.8; `deno.json` required; fix form |
+| `deno.deno-lint`  | lint      | `es-source` files, not generated                                | on      | -      | `deno.json` required; fix form            |
+| `deno.deno-check` | typecheck | `deno-project` units                                            | off     | -      | needs the network                         |
+| `deno.deno-test`  | test      | `deno-project` units                                            | on      | -      | JUnit on standard output; needs the network |
+| `deno.deno-run`   | run       | the repository                                                  | on      | -      | `relmap run deno.deno-run -- ARGS`        |

@@ -1,0 +1,4 @@
+%CWD%
+test
+--reporter=junit
+--reporter-outfile=/dev/stdout

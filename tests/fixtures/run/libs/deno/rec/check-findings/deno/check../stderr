@@ -1,0 +1,12 @@
+Check src/bad.ts
+Check src/good.ts
+Check src/x_test.ts
+TS2322 [ERROR]: Type 'number' is not assignable to type 'string'.
+export function f(x: number): string { return x }
+                                       ~~~~~~
+    at file://@ROOT@/src/bad.ts:2:40
+
+error: Type checking failed.
+
+Stack backtrace:
+   0: <unknown>

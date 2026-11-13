@@ -1,0 +1,12 @@
+// A Deno project for the deno library: one clean source, one with
+// format, lint and type findings, and a test file with a passing and a
+// failing test. deno-check is enabled in a layer of its own, so the
+// format and lint cases are not gated by it. The recorded tool outputs
+// the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/deno/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

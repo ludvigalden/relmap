@@ -1,0 +1,76 @@
+// The Bun run library: the runtime, its package manager and its test
+// runner, over the node profile's packages. A map that imports this
+// document has its actions in effect; each is named bun.NAME, here too.
+//
+// Verified on Linux x64 against Bun 1.4.4; the macOS and Linux arm64
+// recipes follow the same release naming and are not run here. A host
+// whose CPU lacks AVX2 needs Bun's baseline build, which a repository
+// names with `configure bun.bun { provide … }`.
+profile bun layer=ecosystem {
+    import "../node/profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool bun {
+        about "The Bun JavaScript runtime and package manager"
+        version "bun" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin line ".bun-version" #"^\s*v?(?<version>\d+\.\d+\.\d+)\s*$"#
+        pin line "package.json" #"^\s*"packageManager":\s*"bun@(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/oven-sh/bun" tag=#"^bun-v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "1.4.4"
+        env BUN_RUNTIME_TRANSPILER_CACHE_PATH "0"
+        env DO_NOT_TRACK "1"
+        cache packages env=BUN_INSTALL_CACHE_DIR scope=user
+        prune "node_modules"
+        provide host
+        provide recipe {
+            fetch "https://github.com/oven-sh/bun/releases/download/bun-v{version}/bun-{os}-{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="aarch64"
+                sha256-from "https://github.com/oven-sh/bun/releases/download/bun-v{version}/SHASUMS256.txt" format=list name="{file}"
+            }
+            unpack unzip strip=1 as="bin"
+            run "ln" "-sf" "bun" "{prefix}/bin/bunx"
+            bin bun "bin/bun"
+            bin bunx "bin/bunx"
+        }
+    }
+
+    // bun test writes its JUnit report to the file it is given, here
+    // its standard output, after its own banner line; its progress goes
+    // to standard error. Off unless a repository enables it: a Node
+    // package does not imply Bun.
+    action bun-test kind=test tool=bun.bun default=off {
+        about "Runs a package's tests with bun test"
+        on units {
+            kinds node-package
+        }
+        run "bun" "test" "--reporter=junit" "--reporter-outfile=/dev/stdout" {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+    // Dependencies of a package Bun locks, from its lockfile; only
+    // `relmap install` runs it.
+    action bun-install kind=install tool=bun.bun {
+        about "Installs a Bun project's dependencies from its lockfile"
+        on units {
+            kinds node-package
+        }
+        group config
+        config "bun.lock" "bun.lockb" required=#true
+        network #true
+        run "bun" "install" "--frozen-lockfile" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action bun-run kind=run tool=bun.bun {
+        about "Runs the resolved bun with the arguments given"
+        on repo
+        run "bun" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

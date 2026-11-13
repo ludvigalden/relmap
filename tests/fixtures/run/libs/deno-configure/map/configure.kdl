@@ -1,0 +1,11 @@
+// A repository's configure laid over a built-in action: deno lint told
+// to check one rule set of the repository's choosing.
+repo sample {
+    configure deno.deno-lint {
+        check "deno" "lint" "--json" "--rules-tags=recommended" "{files}" {
+            ok 0
+            findings 1
+            parse deno.lint severity=error
+        }
+    }
+}
