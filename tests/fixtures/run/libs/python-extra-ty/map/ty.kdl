@@ -1,0 +1,4 @@
+// ty enabled over the same projects.
+repo sample {
+    enable python.ty-check
+}

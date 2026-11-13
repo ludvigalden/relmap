@@ -1,0 +1,4 @@
+%CWD%
+--check
+--no-color
+fmt/good.py

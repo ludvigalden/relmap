@@ -1,0 +1,12 @@
+// Three Python projects for the python library's black and ty: one to
+// format, one with type errors and a clean one. ty is enabled in a layer
+// of its own, so the format cases are not gated by it. The recorded tool
+// outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/python/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable python.black-format
+}

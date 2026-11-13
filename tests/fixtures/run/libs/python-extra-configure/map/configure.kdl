@@ -1,0 +1,12 @@
+// A repository's configure laid over a built-in action: black given the
+// line length of the repository's choosing.
+repo sample {
+    configure python.black-format {
+        check "black" "--check" "--no-color" "--line-length" "100" "{files}" {
+            ok 0
+            findings 1 123
+            stream stderr
+            parse python.black rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+    }
+}

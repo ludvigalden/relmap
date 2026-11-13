@@ -16,7 +16,7 @@ profile python layer=ecosystem {
     }
     class python-lock {
         tags python generated
-        glob "uv.lock"
+        glob "uv.lock" "poetry.lock" "pixi.lock"
     }
     class python-source {
         tags python code source

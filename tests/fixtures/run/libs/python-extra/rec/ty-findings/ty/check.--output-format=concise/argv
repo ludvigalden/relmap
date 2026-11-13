@@ -1,0 +1,6 @@
+%CWD%
+check
+--output-format=concise
+--no-progress
+--color=never
+.

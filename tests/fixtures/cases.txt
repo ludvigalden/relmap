@@ -11520,3 +11520,85 @@ case registry-eco-own-executable
     exit 0
     stdout pm resolved on its own
     stdout-lacks bundled
+
+# ---- python: black, ty, the package managers and the runners ----
+
+# Every action of the python library, black and ty enabled, vets clean.
+case libs-python-extra-vet
+    kind relmap
+    fixture run/libs/python-extra
+    layer run/libs/python-extra-ty
+    run vet map
+    exit 0
+    errors
+
+# python.black-format: a file to reformat and one that does not parse,
+# on stderr; exit 123.
+case libs-python-extra-black-findings
+    kind relmap
+    fixture run/libs/python-extra
+    env STUB_TOOLS %tree%/rec/black-findings
+    env STUB_ROOT %tree%
+    step stub link %case%/bin black
+    run check --only python.black-format fmt --json
+    exit 1
+    records expect/black-findings.jsonl
+
+# python.black-format: a formatted file.
+case libs-python-extra-black-clean
+    kind relmap
+    fixture run/libs/python-extra
+    env STUB_TOOLS %tree%/rec/black-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin black
+    run check --only python.black-format fmt/good.py --json
+    exit 0
+    records expect/black-clean.jsonl
+
+# python.ty-check: an unresolved import and a wrong return type.
+case libs-python-extra-ty-findings
+    kind relmap
+    fixture run/libs/python-extra
+    layer run/libs/python-extra-ty
+    env STUB_TOOLS %tree%/rec/ty-findings
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ty
+    run check --only python.ty-check types --json
+    exit 1
+    records expect/ty-findings.jsonl
+
+# python.ty-check: a project that type-checks.
+case libs-python-extra-ty-clean
+    kind relmap
+    fixture run/libs/python-extra
+    layer run/libs/python-extra-ty
+    env STUB_TOOLS %tree%/rec/ty-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ty
+    run check --only python.ty-check clean --json
+    exit 0
+    records expect/ty-clean.jsonl
+
+# A repository's configure replaces black's check form.
+case libs-python-extra-configure
+    kind relmap
+    fixture run/libs/python-extra
+    layer run/libs/python-extra-configure
+    env STUB_TOOLS %tree%/rec/black-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin black
+    run check --only python.black-format fmt/good.py --json
+    exit 0
+    stdout "argv":["black","--check","--no-color","--line-length","100","fmt/good.py"]
+
+# python.python-run: the resolved Python with the arguments given, its
+# output shown.
+case libs-python-extra-run
+    kind relmap
+    fixture run/libs/python-extra
+    env STUB_TOOLS %tree%/rec/python-run
+    env STUB_ROOT %tree%
+    step stub link %case%/bin python3
+    run run python.python-run -- --version
+    exit 0
+    stdout Python 3.13.1

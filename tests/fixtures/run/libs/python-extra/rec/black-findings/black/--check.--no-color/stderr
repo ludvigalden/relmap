@@ -1,0 +1,8 @@
+error: cannot parse: fmt/broken.py:1:4
+    def (:
+       ^
+ParseError: bad input
+would reformat fmt/ugly.py
+
+Oh no! 💥 💔 💥
+1 file would be reformatted, 1 file would be left unchanged, 1 file would fail to reformat.

@@ -164,7 +164,12 @@ The python profile maps a project by its `pyproject.toml`
 (`python-project`), with `python-source`, `python-test`
 (`test_*.py`, `*_test.py`, `conftest.py`), `python-manifest` and
 `python-lock` (`uv.lock`). `python.ruff` is pinned with a release
-recipe; `python.uv` comes from the host or its release. mypy and
+recipe; `python.uv` comes from the host or its release.
+`python.python` is CPython as python-build-standalone builds it (pinned
+by `.python-version`, a minor version meaning its newest release), and
+black, ty, pixi, poetry and rye each have a recipe; black and poetry
+fall back to a virtual environment of that Python where no executable
+is published. `poetry.lock` and `pixi.lock` are `python-lock` files. mypy and
 pytest run in the project's own environment, which only
 `relmap install` syncs.
 
@@ -175,6 +180,11 @@ pytest run in the project's own environment, which only
 | `python.ruff-format` | format    | as ruff-check                                       | on      | -      | fix form                                                            |
 | `python.mypy`        | typecheck | `python-project` units                              | off     | -      | in the project's environment; needs `python.install`                |
 | `python.pytest`      | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install` |
+| `python.black-format` | format  | as ruff-check                                       | off     | -      | black 26.10.1; subsumes `python.ruff-format`; fix form              |
+| `python.ty-check`    | typecheck | `python-project` units                              | off     | -      | ty 0.0.103                                                          |
+| `python.poetry-install` | install | `python-project` units with a `poetry.lock`        | on      | -      | `poetry sync`; probed with `poetry check --lock`; needs the network |
+| `python.pixi-install` | install  | `pixi.toml`, `pixi.lock`, one task per `pixi.lock`  | on      | -      | `pixi install --locked`; needs the network                          |
+| `python.TOOL-run`    | run       | the repository                                      | on      | -      | `python-run`, `uv-run`, `pixi-run`, `poetry-run`, `rye-run`         |
 
 ## Runnable tools
 
