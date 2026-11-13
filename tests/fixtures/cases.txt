@@ -10396,7 +10396,8 @@ case libs-python-pytest-clean
     exit 0
     records expect/pytest-clean.jsonl
 
-# python.pytest: no test collected: exit 5.
+# python.pytest: no test collected, exit 5: a project without tests is
+# passed by as a declared skip, not a tool error.
 case libs-python-pytest-error
     kind relmap
     fixture run/libs/python
@@ -10404,7 +10405,7 @@ case libs-python-pytest-error
     env STUB_ROOT %tree%
     step stub link %case%/bin uv ruff sh
     run test --only python.pytest --json
-    exit 3
+    exit 0
     records expect/pytest-error.jsonl
 
 # python.pytest: uv sync --check says the environment is outdated: the suite is skipped.

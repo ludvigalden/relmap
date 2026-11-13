@@ -242,7 +242,7 @@ pytest run in the project's own environment, which only
 | `python.ruff-check`  | lint      | `python-source`, `python-test` files, not generated | on      | -      | ruff 0.16.9; severity by rule code; fix form                        |
 | `python.ruff-format` | format    | as ruff-check, and `markdown`                        | on      | -      | the Python blocks of markdown too, as `ruff format .` does; fix form |
 | `python.mypy`        | typecheck | `python-project` units                              | off     | -      | in the project's environment; needs `python.install`                |
-| `python.pytest`      | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install` |
+| `python.pytest`      | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install`; a project where pytest collects no test is a `no-tests-collected` skip |
 | `python.black-format` | format  | as ruff-check                                       | off     | -      | black 26.10.1; subsumes `python.ruff-format`; fix form              |
 | `python.ty-check`    | typecheck | `python-project` units                              | off     | -      | ty 0.0.103                                                          |
 | `python.poetry-install` | install | `python-project` units with a `poetry.lock`        | on      | -      | `poetry sync`; probed with `poetry check --lock`; needs the network |

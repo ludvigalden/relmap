@@ -197,6 +197,9 @@ profile python layer=ecosystem {
         run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
             ok 0
             findings 1
+            // pytest exits 5 when it collects no test: a project
+            // without tests is passed by, not an error.
+            outcome skip exit=5 reason="no-tests-collected"
             parse core.junit
         }
     }
