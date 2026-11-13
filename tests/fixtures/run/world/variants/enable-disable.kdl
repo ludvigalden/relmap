@@ -1,0 +1,5 @@
+// Enables and disables one action: disable wins.
+repo demo {
+    enable demo.extra
+    disable demo.extra
+}

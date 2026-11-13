@@ -7688,7 +7688,7 @@ case run-world-byte-limit
     exit 0
     stdout "id":"demo.notes@.#1"
     stdout "id":"demo.notes@.#2"
-    stdout "files":425
+    stdout "tasks":5,"skipped":0
 
 # ==== run: outcome rules and failure thresholds ====
 
@@ -7781,3 +7781,55 @@ case run-fail-on-hint
     layer run/outcome
     run check --only demo.hint-only --fail-on hint
     exit 1
+
+# An action declared default=off is listed and runs only once the map
+# enables it; where the map both enables and disables it, disable wins.
+case run-world-default-off
+    kind relmap
+    fixture run/base
+    layer run/world
+    run plan check --only demo.extra
+    exit 0
+    stdout disabled: declared default=off and not enabled
+
+case run-world-enabled
+    kind relmap
+    fixture run/base
+    layer run/world
+    step stub cp variants/enable.kdl map/enable.kdl
+    run check --only demo.extra
+    exit 0
+    stderr demo.extra@.
+
+case run-world-enable-disable
+    kind relmap
+    fixture run/base
+    layer run/world
+    step stub cp variants/enable-disable.kdl map/enable-disable.kdl
+    run plan check --only demo.extra
+    exit 0
+    stdout disabled: disabled by the repository
+
+# The plan of fix: the gate first, then the fixers of the requested file
+# in the library's order (lint, then format).
+case run-world-plan-fix
+    kind relmap
+    fixture run/base
+    layer run/world
+    run plan fix crates/app/src/main.txt --json
+    exit 0
+    errors
+    records scenarios/records/world-plan-fix.jsonl
+
+# A package that does not compile withholds the gated kinds of its
+# members and of the packages built from it; members elsewhere run.
+case run-world-gate-dependents
+    kind relmap
+    fixture run/base
+    layer run/world
+    step stub write crates/core/src/lib.txt BROKEN
+    run check --only demo.dirs --only demo.pages
+    exit 1
+    stderr check skipped        1     0               0.0  blocked-by: blocked-by typecheck of crates/core
+    stderr demo.dirs@docs             check clean
+    stderr demo.pages@web             check clean

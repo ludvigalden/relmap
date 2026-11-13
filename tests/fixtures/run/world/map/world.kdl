@@ -11,7 +11,7 @@ repo demo {
         on units {
             kinds pkg
         }
-        check "stub" "compile" "{unit.root}" {
+        check "stub" "compile" "." {
             ok 0
             findings 1
             parse demo.gcc
