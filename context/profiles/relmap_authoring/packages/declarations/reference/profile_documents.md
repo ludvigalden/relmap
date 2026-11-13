@@ -131,7 +131,7 @@ has its actions in effect:
 ```kdl
 profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
-    import "../core/tools.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
 
     tool cargo {
         about "Cargo and the Rust toolchain"
@@ -164,18 +164,20 @@ of every node.
 The `$relmap` library the binary embeds holds the profiles a
 repository's map documents lean on:
 
-| Document                                           | Declares                                                                                                                                                |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/profile.kdl`                                 | the content tags (code, source, test, config, manifest, docs, generated), the generic configuration classes, including `kdl-config`, and `license-text` |
-| `core/changelog.kdl`                               | the built-in changelog configuration layer (see `reference/changelog_config.md`)                                                                        |
-| `rust/profile.kdl`                                 | `rust-workspace`, `rust-crate`, `rust-module`                                                                                                           |
-| `node/profile.kdl`                                 | `node-workspace`, `node-package`                                                                                                                        |
-| `go/profile.kdl`                                   | `go-workspace`, `go-module`, `go-package`, `go-binary`                                                                                                  |
-| `terraform/profile.kdl`                            | `tf-stack` and the `terraform-bindings` inference                                                                                                       |
-| `cloudflare/profile.kdl`                           | `cf-worker` with environments and the assets ships edge                                                                                                 |
-| `content-site/profile.kdl`                         | `content-site`, a versioned site keyed by its domain                                                                                                    |
-| `core/tools.kdl`                                   | the parsers every run library reads tool output with (`core.paths`, `core.positions`, `core.sarif`, `core.junit`, `core.exit`)                          |
-| `rust/tools.kdl`, `node/tools.kdl`, `go/tools.kdl` | each ecosystem's tools and actions (`rust.rustfmt`, `node.biome-format`, `go.gofmt` among them), in effect in a map that imports the document           |
+| Document                                                               | Declares                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/profile.kdl`                                                     | the content tags (code, source, test, config, manifest, docs, generated), the generic configuration classes, including `kdl-config`, `license-text`, `shell-script`, `shell-executable`, `dockerfile` and `github-workflow` |
+| `core/changelog.kdl`                                                   | the built-in changelog configuration layer (see `reference/changelog_config.md`)                                                                                                                                            |
+| `rust/profile.kdl`                                                     | `rust-workspace`, `rust-crate`, `rust-module`                                                                                                                                                                               |
+| `node/profile.kdl`                                                     | `node-workspace`, `node-package`                                                                                                                                                                                            |
+| `go/profile.kdl`                                                       | `go-workspace`, `go-module`, `go-package`, `go-binary`, and `go-generated` sources                                                                                                                                          |
+| `python/profile.kdl`                                                   | `python-project` and its sources, tests, manifest and lock                                                                                                                                                                  |
+| `terraform/profile.kdl`                                                | `tf-stack` and the `terraform-bindings` inference                                                                                                                                                                           |
+| `cloudflare/profile.kdl`                                               | `cf-worker` with environments and the assets ships edge                                                                                                                                                                     |
+| `content-site/profile.kdl`                                             | `content-site`, a versioned site keyed by its domain                                                                                                                                                                        |
+| `core/parsers.kdl`                                                     | the parsers every run library reads tool output with (`core.paths`, `core.positions`, `core.matched-lines`, `core.sarif`, `core.junit`, `core.exit`)                                                                        |
+| `core/tools.kdl`                                                       | file hygiene checks and the formatters and linters of the generic file classes                                                                                                                                              |
+| `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl`, `python/tools.kdl` | each ecosystem's tools and actions, in effect in a map that imports the document; `reference/run_libraries.md` lists them                                                                                                   |
 
 `relmap library check DIR` compares a directory holding `profiles/`
 and `schemas/` trees with the embedded library; any difference fails

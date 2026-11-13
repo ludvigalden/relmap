@@ -1,0 +1,145 @@
+# Built-in run libraries
+
+relmap embeds a run library for each ecosystem it maps, beside the
+profiles: `profiles/NAME/tools.kdl`, imported as
+`$relmap/profiles/NAME/tools.kdl`. Importing one puts its actions in
+effect, except those declared `default=off`, which a map switches on
+with `enable NS.NAME`; `disable`, `configure` and the rest of
+`reference/run_declarations.md` apply to them as to a repository's
+own. `relmap list actions` and `relmap list tools` show each as it
+stands in a repository.
+
+```kdl
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    enable core.shell-lint core.prettier-format
+    configure rust.cargo { pin "1.94.1" }
+}
+```
+
+Every library records, in a comment, the versions its flags, exit
+codes and output shapes were verified against; a tool is pinned where
+its output decides the verdict, and the pin is what a recipe installs
+into the tool store when the host has another version (see
+`relmap tools`). Each library gates its own actions: a member with an
+error of the library's `typecheck` kind is not formatted, linted or
+tested (`gate typecheck { blocks format lint test }`); core, whose
+checks read text, has no gate. Each orders its fixers
+`fix-order generate lint format`.
+
+## core
+
+`core/parsers.kdl` holds the parsers every library reads output with:
+`core.paths` (one path per line), `core.positions`
+(`path:line[:column]: [severity:] message`), `core.matched-lines`
+(`grep -nH`: a path and a line), `core.sarif`, `core.junit` and
+`core.exit`. A map that wants the parsers alone imports that document.
+
+`core/tools.kdl` adds checks for the file classes of every repository.
+The hygiene checks need nothing but POSIX tools from the host (`grep`,
+`sh`, `find`) and are in effect wherever the document is imported. The
+others are opt-in, each with a pinned tool and a recipe: prettier
+installs with the host's npm, yamllint into a virtual environment of
+the host's Python, the rest from their release archives. The
+formatters among them run only where their configuration file is
+found at or above a file, which is also what makes them its owner.
+
+| Action                     | Kind   | Selects                                                                    | Default | Labels | Notes                                                                                              |
+| -------------------------- | ------ | -------------------------------------------------------------------------- | ------- | ------ | -------------------------------------------------------------------------------------------------- |
+| `core.trailing-whitespace` | lint   | files tagged source, config, docs, test or manifest, not generated         | on      | -      | grep; fix form                                                                                     |
+| `core.conflict-markers`    | lint   | files tagged source, config, docs, test or manifest                        | on      | -      | grep                                                                                               |
+| `core.private-keys`        | lint   | every file                                                                 | on      | -      | grep; PEM private key armour                                                                       |
+| `core.final-newline`       | lint   | as trailing-whitespace                                                     | on      | -      | sh; fix form                                                                                       |
+| `core.large-files`         | lint   | every file                                                                 | on      | -      | find; over 1 MiB, a warning                                                                        |
+| `core.prettier-format`     | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, not generated | off     | -      | prettier 3.8.1; one task per configuration, which is required; fix form                            |
+| `core.taplo-format`        | format | `*.toml`, not generated                                                    | off     | -      | taplo 0.10.0; `taplo.toml` or `.taplo.toml` required; fix form                                     |
+| `core.markdown-lint`       | lint   | `markdown`, not generated                                                  | off     | -      | rumdl 0.3.4; `.rumdl.toml` or `rumdl.toml` required; fix form                                      |
+| `core.yaml-lint`           | lint   | `yaml-config`, not generated                                               | off     | -      | yamllint 1.38.0; its default rules with 120-column lines where the repository has no configuration |
+| `core.shell-lint`          | lint   | `shell-script`, `shell-executable`, not generated                          | off     | -      | shellcheck 0.11.0                                                                                  |
+| `core.dockerfile-lint`     | lint   | `dockerfile`                                                               | off     | -      | hadolint 2.14.0                                                                                    |
+| `core.workflow-lint`       | lint   | `github-workflow`                                                          | off     | -      | actionlint 1.7.7; every finding an error                                                           |
+
+The core profile classifies what these select: `shell-script`
+(`*.sh`, `*.bash`), `shell-executable` (a file whose first line runs a
+POSIX shell), `dockerfile` (`Dockerfile`, `Dockerfile.*`,
+`*.Dockerfile`, `Containerfile`) and `github-workflow` (YAML under
+`.github/workflows`).
+
+## rust
+
+The tool `rust.cargo` is pinned by `rust-toolchain.toml`
+(`toolchain.channel`) or a `rust-toolchain` file; a toolchain the host
+lacks is installed into the store with the host's rustup (`rust.rustup`),
+and no probe installs one by itself. Each checkout has its own target
+directory outside the tree, and `target` is never walked. cargo's
+tasks share that directory, so they run one at a time (the exclusive
+key `cargo-build-dir`).
+
+| Action          | Kind      | Selects                                                | Default | Labels | Notes                                                           |
+| --------------- | --------- | ------------------------------------------------------ | ------- | ------ | --------------------------------------------------------------- |
+| `rust.rustfmt`  | format    | `rust-source` files, not generated, one task per crate | on      | -      | the crate's edition; fix form                                   |
+| `rust.check`    | typecheck | `rust-crate` units, one task per workspace             | on      | -      | `--keep-going`, all targets; subsumed by clippy                 |
+| `rust.clippy`   | lint      | `rust-crate` units, one task per workspace             | on      | -      | subsumes `rust.check` and gates in its place; fix form          |
+| `rust.doc`      | lint      | `rust-crate` units, one task per workspace             | on      | `doc`  | runs with `--with doc` or when named                            |
+| `rust.lockfile` | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -      | check `cargo metadata --locked`; run `cargo update --workspace` |
+| `rust.test`     | test      | `rust-crate` units, one task per workspace             | on      | -      | libtest's totals cross-checked                                  |
+
+## go
+
+The tool `go.go` is pinned by the `toolchain` line of `go.mod`, else
+its `go` line, and runs with `GOTOOLCHAIN=local`, so the go that runs
+is the one resolved; a missing toolchain is installed from the Go
+module proxy's toolchain archive. `go.golangci-lint` needs `go.go`
+first on its PATH. A package directory is a target: tools are handed
+explicit `./DIR` patterns. The go profile classifies generated sources
+(`go-generated`) by their `// Code generated … DO NOT EDIT.` line. The
+go gate is at `level=info`: a package the toolchain cannot load is
+withheld even when the reason is no error.
+
+| Action              | Kind      | Selects                                                                          | Default | Labels | Notes                                                                                 |
+| ------------------- | --------- | -------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------- |
+| `go.gofmt`          | format    | `go-source`, `go-test` files, not generated, outside `testdata`                  | on      | -      | fix form                                                                              |
+| `go.gofumpt-format` | format    | as gofmt, one task per module                                                    | off     | -      | gofumpt 0.9.1; subsumes `go.gofmt`; fix form                                          |
+| `go.build`          | typecheck | directories of `go-source`, `go-test`, `go-generated` files, one task per module | on      | -      | `go list -e -export -test`; dependents reported                                       |
+| `go.vet`            | lint      | as build                                                                         | on      | -      |                                                                                       |
+| `go.golangci`       | lint      | as build, at most 64 directories a task                                          | on      | -      | golangci-lint 2.5.0; skipped where built with an older Go than the module's; fix form |
+| `go.mod-tidy`       | lint      | `go-module-manifest`, `go-lock` files, one task per module                       | on      | -      | `go mod tidy -diff`; fix form                                                         |
+| `go.test`           | test      | directories of `go-test` files, one task per module                              | on      | -      | `go test -json -vet=off`                                                              |
+
+## node
+
+`node.node` is pinned by `.nvmrc`, `.node-version` or an exact
+`engines.node`, `node.pnpm` by `packageManager`, and `node.biome` by its
+`@biomejs/biome` dependency; each has a release recipe. Dependencies
+are a precondition: only `relmap install` runs `node.install`, and the
+actions that need it are skipped (`needs-install`) until its probe
+holds.
+
+| Action              | Kind      | Selects                                                               | Default | Labels | Notes                                                                                                   |
+| ------------------- | --------- | --------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------- |
+| `node.install`      | install   | `node-workspace` workspaces                                           | on      | -      | `pnpm install --frozen-lockfile`; the probe compares the lockfile with pnpm's copy of what it installed |
+| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | needs `node.install`                                                                                    |
+| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config` files, not generated   | on      | -      | Biome 2.2.4; `biome.json` or `biome.jsonc` required; fix form                                           |
+| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | Biome's linter; fix form                                                                                |
+| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs `node.install`; fix form                     |
+| `node.vitest`       | test      | `node-package` units with a `vitest.config.*`                         | on      | -      | read as JUnit; needs `node.install`                                                                     |
+| `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                              |
+
+## python
+
+The python profile maps a project by its `pyproject.toml`
+(`python-project`), with `python-source`, `python-test`
+(`test_*.py`, `*_test.py`, `conftest.py`), `python-manifest` and
+`python-lock` (`uv.lock`). `python.ruff` is pinned with a release
+recipe; `python.uv` comes from the host or its release. mypy and
+pytest run in the project's own environment, which only
+`relmap install` syncs.
+
+| Action               | Kind      | Selects                                             | Default | Labels | Notes                                                               |
+| -------------------- | --------- | --------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------- |
+| `python.install`     | install   | `python-project` units with a `uv.lock`             | on      | -      | `uv sync --locked`; probed with `uv sync --check`                   |
+| `python.ruff-check`  | lint      | `python-source`, `python-test` files, not generated | on      | -      | ruff 0.16.9; severity by rule code; fix form                        |
+| `python.ruff-format` | format    | as ruff-check                                       | on      | -      | fix form                                                            |
+| `python.mypy`        | typecheck | `python-project` units                              | off     | -      | in the project's environment; needs `python.install`                |
+| `python.pytest`      | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install` |

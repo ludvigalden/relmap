@@ -40,6 +40,9 @@ Read on demand:
 - tools, parsers and actions: what a repository checks, fixes, tests
   and runs, and how a map switches and configures what its libraries
   declare — `reference/run_declarations.md`
+- the built-in run libraries: every action they declare, what it
+  selects and whether it is in effect by default —
+  `reference/run_libraries.md`
 - workspace and unit overrides, including public identifiers inference
   cannot derive — `reference/workspaces_units.md`
 - release lines, version files, channels and tag templates —

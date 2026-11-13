@@ -377,13 +377,14 @@ a map or local document never does, because its place decides
 Two format actions in effect that select the same file are an error
 naming both (`RELMAP-RUN005`), unless one `subsumes` the other or
 exactly one of them resolves a `config` file at or above the file:
-that one owns it.
+that one owns it. An action whose `config` is `required=#true`
+formats only the files that resolve one, so it claims no other.
 
 ## The built-in run libraries
 
-| Document         | Declares                                                                                                                                            |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/tools.kdl` | the parsers `core.paths` (one path per line), `core.positions` (`path:line[:column]: [severity:] message`), `core.sarif`, `core.junit`, `core.exit` |
-| `rust/tools.kdl` | the tool `rust.cargo` (prunes `target`) and the action `rust.rustfmt`                                                                               |
-| `go/tools.kdl`   | the tool `go.go` and the action `go.gofmt`                                                                                                          |
-| `node/tools.kdl` | the tool `node.biome` (prunes `node_modules`) and the action `node.biome-format`                                                                    |
+relmap embeds a run library per ecosystem: `core/tools.kdl` (file
+hygiene, prettier, taplo, rumdl, yamllint, shellcheck, hadolint,
+actionlint), `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl` and
+`python/tools.kdl`, and the shared parsers of `core/parsers.kdl`.
+`reference/run_libraries.md` lists every action they declare: its
+kind, what it selects, whether it is in effect by default, its labels.
