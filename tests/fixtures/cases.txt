@@ -7927,6 +7927,17 @@ case run-code-kind-not-run-named
     errors RELMAP-REQ005
     stderr demo.killed is a lint action; install does not run that kind
 
+# A named action of a kind the verb runs, left out by --kind: the
+# refusal names the --kind conflict, not the verb.
+case run-code-kind-left-out
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check --only demo.killed --kind format
+    exit 2
+    errors RELMAP-REQ005
+    stderr demo.killed is a lint action, and --kind format leaves that kind out; drop --kind or add --kind lint
+
 # Naming under fix an action that has no fix form.
 case run-code-no-form
     kind relmap

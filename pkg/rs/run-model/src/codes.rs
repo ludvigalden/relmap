@@ -96,7 +96,9 @@ pub fn of_plan_error(error: &PlanError) -> &'static Code {
     match error {
         PlanError::UnknownAction(_) | PlanError::RunNeedsOneAction => &diagnostics::UNKNOWN_ACTION,
         PlanError::AmbiguousTool { .. } => &diagnostics::AMBIGUOUS_TOOL,
-        PlanError::KindNotRun { .. } => &diagnostics::KIND_NOT_RUN,
+        PlanError::KindNotRun { .. } | PlanError::KindLeftOut { .. } => {
+            &diagnostics::KIND_NOT_RUN
+        }
         PlanError::NoForm { .. } => &diagnostics::NO_FORM,
         PlanError::FormatterConflict { .. } => &diagnostics::FORMATTER_CONFLICT,
         PlanError::Cycle(_) => &diagnostics::TASK_CYCLE,

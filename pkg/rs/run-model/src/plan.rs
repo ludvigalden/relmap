@@ -294,6 +294,13 @@ pub enum PlanError {
         kind: &'static str,
         action: Option<String>,
     },
+    /// An action named with `--only` is of a kind the verb runs, but
+    /// not of the kinds `--kind` asks for.
+    KindLeftOut {
+        action: String,
+        kind: &'static str,
+        kinds: Vec<&'static str>,
+    },
     /// The action declares no form the verb can run.
     NoForm { action: String, verb: &'static str },
     /// Two formatters select the same files and it is not the case that
@@ -345,6 +352,15 @@ impl std::fmt::Display for PlanError {
                 kind,
                 action: None,
             } => write!(out, "{verb} does not run {kind} actions"),
+            PlanError::KindLeftOut {
+                action,
+                kind,
+                kinds,
+            } => write!(
+                out,
+                "{action} is a {kind} action, and --kind {} leaves that kind out; drop --kind or add --kind {kind}",
+                kinds.join(" --kind ")
+            ),
             PlanError::NoForm { action, verb } => {
                 write!(out, "{action} declares no form {verb} can run")
             }
@@ -1198,6 +1214,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                     }
                 } else {
                     PlanError::UnknownAction(name.clone())
+                });
+            }
+            Some(action)
+                if !want.contains(&action.kind) && req.verb.kinds().contains(&action.kind) =>
+            {
+                plan.errors.push(PlanError::KindLeftOut {
+                    action: name.clone(),
+                    kind: action.kind.as_str(),
+                    kinds: req.kinds.iter().map(|kind| kind.as_str()).collect(),
                 });
             }
             Some(action) if !want.contains(&action.kind) => {

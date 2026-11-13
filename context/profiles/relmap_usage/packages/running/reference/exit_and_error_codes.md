@@ -138,7 +138,7 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ002  | error   | nothing exists at a requested path                                                                                |
 | RELMAP-REQ003  | error   | a requested path lies in no declared area, and no action's `inputs` reach it                                      |
 | RELMAP-REQ004  | error   | `--only`, `relmap run` or `relmap plan run` names no declared action                                              |
-| RELMAP-REQ005  | error   | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for                          |
+| RELMAP-REQ005  | error   | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only` |
 | RELMAP-REQ006  | error   | the action asked for declares no form the verb runs (the plan cannot run: exit 3)                                 |
 | RELMAP-REQ007  | error   | `relmap run` names a tool that more than one `run` action runs; the message names them                            |
 
