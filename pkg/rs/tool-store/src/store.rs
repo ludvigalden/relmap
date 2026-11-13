@@ -1,0 +1,883 @@
+//! The store handle: resolving tools through their providers, the
+//! version probe, the local lock, and a task's PATH and caches.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs::{self, File, OpenOptions};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
+
+use regex::Regex;
+
+use crate::decl::{CacheDecl, CacheScope, Provide, ToolDecl};
+use crate::lock::{LockEntry, LockFile};
+use crate::pin::{self, Pin};
+use crate::platform::Platform;
+use crate::template::Template;
+use crate::{
+    Failure, FetchRecord, Options, Provenance, Resolved, StoreError, Unresolved, hash, proc, sys,
+};
+
+/// How long a version probe may take.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The pattern of a probe that declares none.
+const DEFAULT_VERSION: &str = r"(?<version>\d+\.\d+(?:\.\d+)?)";
+
+/// Why one provider did not provide.
+pub(crate) struct Fail {
+    pub(crate) kind: Failure,
+    pub(crate) cause: String,
+    pub(crate) detail: String,
+    /// A hard failure ends the search through the providers.
+    pub(crate) hard: bool,
+}
+
+impl Fail {
+    pub(crate) fn soft(kind: Failure, cause: impl Into<String>) -> Self {
+        Self {
+            kind,
+            cause: cause.into(),
+            detail: String::new(),
+            hard: false,
+        }
+    }
+
+    pub(crate) fn hard(kind: Failure, cause: impl Into<String>) -> Self {
+        Self {
+            hard: true,
+            ..Self::soft(kind, cause)
+        }
+    }
+
+    pub(crate) fn detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = detail.into();
+        self
+    }
+}
+
+/// What a provider found, before the tool-level checks.
+pub(crate) struct Draft {
+    pub(crate) version: Option<String>,
+    pub(crate) provenance: Provenance,
+    pub(crate) bins: Vec<(String, PathBuf)>,
+    pub(crate) facts: BTreeMap<String, String>,
+    pub(crate) prefix: Option<PathBuf>,
+    pub(crate) recipe: Option<String>,
+    pub(crate) installed: bool,
+    pub(crate) fetches: Vec<FetchRecord>,
+    pub(crate) notes: Vec<String>,
+}
+
+pub(crate) type Facts = BTreeMap<String, String>;
+type Outcome = Result<Arc<Resolved>, Unresolved>;
+
+struct LockState {
+    file: LockFile,
+    dirty: BTreeMap<String, LockEntry>,
+}
+
+/// What a task that uses some tools gets in its environment.
+#[derive(Clone, Debug, Default)]
+pub struct TaskEnv {
+    /// Directories to put first on PATH: those of each tool, then of the
+    /// tools it needs.
+    pub path: Vec<PathBuf>,
+    /// Variables to set: the tools' declared `env`, and each declared
+    /// cache's variable pointing at its directory.
+    pub vars: Vec<(String, String)>,
+}
+
+impl TaskEnv {
+    /// The PATH value: these directories, then `inherited`.
+    pub fn path_var(&self, inherited: &str) -> String {
+        join_path(&self.path, inherited)
+    }
+}
+
+pub(crate) fn join_path(dirs: &[PathBuf], inherited: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for dir in dirs {
+        let dir = dir.to_string_lossy().into_owned();
+        if !parts.contains(&dir) {
+            parts.push(dir);
+        }
+    }
+    for dir in inherited.split(':').filter(|dir| !dir.is_empty()) {
+        if !parts.iter().any(|known| known == dir) {
+            parts.push(dir.to_owned());
+        }
+    }
+    parts.join(":")
+}
+
+/// A name as one path component.
+pub(crate) fn safe(name: &str) -> String {
+    let out: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || "._+-".contains(c) {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    match out.as_str() {
+        "" | "." | ".." => "_".to_owned(),
+        _ => out,
+    }
+}
+
+/// A store, the declared tools, and what this process resolved so far.
+pub struct Store {
+    pub(crate) opts: Options,
+    pub(crate) root: PathBuf,
+    pub(crate) repo: PathBuf,
+    pub(crate) platform: Platform,
+    pub(crate) tools: BTreeMap<String, ToolDecl>,
+    /// The invoking PATH.
+    pub(crate) path: String,
+    lock_path: PathBuf,
+    memo: Mutex<HashMap<String, Arc<OnceLock<Outcome>>>>,
+    probes: Mutex<HashMap<String, Result<Facts, String>>>,
+    lock: Mutex<LockState>,
+}
+
+impl Store {
+    /// Opens the store for a repository and its declared tools.
+    ///
+    /// Fails when the platform is unsupported, when no store location
+    /// can be derived, when the lock does not parse, or when the tools'
+    /// `needs` and `requires` form a cycle or name an undeclared tool.
+    pub fn open(opts: Options, tools: Vec<ToolDecl>) -> Result<Self, StoreError> {
+        let platform = match opts.platform {
+            Some(platform) => platform,
+            None => Platform::detect()?,
+        };
+        let absolute = |path: &Path| {
+            std::path::absolute(path).map_err(|e| StoreError::new("store-location", e.to_string()))
+        };
+        let set = |name: &str| opts.env.get(name).filter(|value| !value.is_empty());
+        let base = if let Some(path) = &opts.store {
+            absolute(path)?
+        } else if let Some(path) = set("RELMAP_STORE") {
+            absolute(Path::new(path))?
+        } else if let Some(cache) = set("XDG_CACHE_HOME").filter(|dir| Path::new(dir).is_absolute())
+        {
+            Path::new(cache).join("relmap/store")
+        } else if let Some(home) = set("HOME") {
+            Path::new(home).join(".cache/relmap/store")
+        } else {
+            return Err(StoreError::new(
+                "store-location",
+                "no store location: none of RELMAP_STORE, XDG_CACHE_HOME and HOME is set",
+            ));
+        };
+        let repo = fs::canonicalize(&opts.repo).or_else(|_| absolute(&opts.repo))?;
+        let lock_path = match &opts.lock {
+            Some(path) => absolute(path)?,
+            None => repo.join("map.local/tools.lock.kdl"),
+        };
+        let file = match fs::read_to_string(&lock_path) {
+            Ok(text) => LockFile::parse(&text).map_err(|e| {
+                StoreError::new("lock-unreadable", format!("{}: {e}", lock_path.display()))
+            })?,
+            Err(_) => LockFile::default(),
+        };
+        let tools: BTreeMap<String, ToolDecl> = tools
+            .into_iter()
+            .map(|tool| (tool.name.clone(), tool))
+            .collect();
+        check_graph(&tools)?;
+        Ok(Self {
+            root: base.join("v1"),
+            repo,
+            platform,
+            path: opts.env.get("PATH").cloned().unwrap_or_default(),
+            lock_path,
+            tools,
+            opts,
+            memo: Mutex::new(HashMap::new()),
+            probes: Mutex::new(HashMap::new()),
+            lock: Mutex::new(LockState {
+                file,
+                dirty: BTreeMap::new(),
+            }),
+        })
+    }
+
+    /// The store's directory (the versioned root everything lives under).
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// The platform entries are built for.
+    pub fn platform(&self) -> Platform {
+        self.platform
+    }
+
+    /// Where the local lock is.
+    pub fn lock_path(&self) -> &Path {
+        &self.lock_path
+    }
+
+    /// The names of the declared tools.
+    pub fn tool_names(&self) -> impl Iterator<Item = &str> {
+        self.tools.keys().map(String::as_str)
+    }
+
+    /// Resolves a tool: probes, checks the pin, installs if a recipe has
+    /// to. The answer is remembered for the life of this handle.
+    pub fn resolve(&self, tool: &str) -> Result<Arc<Resolved>, Unresolved> {
+        let cell = {
+            let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(memo.entry(tool.to_owned()).or_default())
+        };
+        cell.get_or_init(|| self.resolve_fresh(tool)).clone()
+    }
+
+    fn resolve_fresh(&self, tool: &str) -> Outcome {
+        let started = Instant::now();
+        let fail = |kind, cause: String, detail: String| Unresolved {
+            tool: tool.to_owned(),
+            kind,
+            cause,
+            detail,
+        };
+        let Some(decl) = self.tools.get(tool) else {
+            return Err(fail(
+                Failure::Declaration,
+                "the tool is not declared".to_owned(),
+                String::new(),
+            ));
+        };
+        let pin = match self.opts.pins.get(tool) {
+            Some(value) => Some(Pin {
+                value: value.clone(),
+                source: "override".to_owned(),
+            }),
+            None => pin::resolve(&decl.pins, &self.repo)
+                .map_err(|e| fail(Failure::Declaration, e, String::new()))?,
+        };
+        for need in &decl.needs {
+            if let Err(error) = self.resolve(need) {
+                return Err(fail(
+                    error.kind,
+                    format!("needs {need}: {}", error.cause),
+                    error.detail,
+                ));
+            }
+        }
+        let host_only = [Provide::Host { names: Vec::new() }];
+        let provides = if decl.provides.is_empty() {
+            &host_only[..]
+        } else {
+            &decl.provides[..]
+        };
+        let mut causes: Vec<(Failure, String)> = Vec::new();
+        let mut detail = String::new();
+        let mut found = None;
+        for provide in provides {
+            let (label, result) = match provide {
+                Provide::Host { names } => ("host", self.host(decl, names, pin.as_ref())),
+                Provide::Env { var } => ("env", self.env(decl, var, pin.as_ref())),
+                Provide::Recipe(recipe) => ("recipe", self.recipe(decl, recipe, pin.as_ref())),
+            };
+            match result {
+                Ok(draft) => {
+                    found = Some(draft);
+                    break;
+                }
+                Err(error) => {
+                    causes.push((error.kind, format!("{label}: {}", error.cause)));
+                    if !error.detail.is_empty() {
+                        detail = error.detail;
+                    }
+                    if error.hard {
+                        let kind = error.kind;
+                        let cause = join_causes(&causes);
+                        return Err(fail(kind, cause, detail));
+                    }
+                }
+            }
+        }
+        let Some(mut draft) = found else {
+            let kind = [Failure::OfflineRefused, Failure::PinMismatch]
+                .into_iter()
+                .find(|kind| causes.iter().any(|(k, _)| k == kind))
+                .unwrap_or(Failure::Missing);
+            return Err(fail(kind, join_causes(&causes), detail));
+        };
+        for (_, cause) in &causes {
+            draft.notes.push(format!("not {cause}"));
+        }
+        if let Some(pin) = &pin
+            && pin.source != "declared"
+        {
+            draft
+                .notes
+                .insert(0, format!("pin {} from {}", pin.value, pin.source));
+        }
+        if let Err(why) = self.check_requires(decl, &draft.facts) {
+            return Err(fail(Failure::Unusable, why.0, why.1));
+        }
+        let entry = LockEntry {
+            tool: tool.to_owned(),
+            platform: self.platform.id(),
+            version: draft.version.clone().unwrap_or_default(),
+            pin: pin.as_ref().map(|pin| pin.value.clone()),
+            provenance: draft.provenance.to_string(),
+            recipe: draft.recipe.clone(),
+            fetches: draft.fetches.clone(),
+        };
+        {
+            let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+            let recorded = lock.file.get(tool, &entry.platform);
+            if recorded != Some(&entry) {
+                if self.opts.frozen {
+                    let cause = match recorded {
+                        None => "the frozen lock has no entry for this tool".to_owned(),
+                        Some(old) => format!(
+                            "the frozen lock records {} {}, this run resolved {} {}",
+                            old.version, old.provenance, entry.version, entry.provenance
+                        ),
+                    };
+                    return Err(fail(Failure::LockMismatch, cause, String::new()));
+                }
+                lock.dirty.insert(tool.to_owned(), entry);
+            }
+        }
+        Ok(Arc::new(Resolved {
+            tool: tool.to_owned(),
+            version: draft.version,
+            pin: pin.map(|pin| pin.value),
+            provenance: draft.provenance,
+            bins: draft.bins,
+            facts: draft.facts,
+            prefix: draft.prefix,
+            recipe: draft.recipe,
+            installed: draft.installed,
+            fetches: draft.fetches,
+            notes: draft.notes,
+            seconds: started.elapsed().as_secs_f64(),
+        }))
+    }
+
+    /// The name a tool's own executable is called by.
+    pub(crate) fn exe_name(decl: &ToolDecl) -> String {
+        match decl.version.as_ref().and_then(|probe| probe.argv.first()) {
+            Some(name) => name.clone(),
+            None => decl
+                .name
+                .rsplit('.')
+                .next()
+                .unwrap_or(&decl.name)
+                .to_owned(),
+        }
+    }
+
+    fn host(&self, decl: &ToolDecl, names: &[String], pin: Option<&Pin>) -> Result<Draft, Fail> {
+        let own = [Self::exe_name(decl)];
+        let names = if names.is_empty() { &own[..] } else { names };
+        let mut bins = Vec::new();
+        for name in names {
+            match sys::which(name, &self.path) {
+                Some(path) => bins.push((name.clone(), path)),
+                None => {
+                    return Err(Fail::soft(
+                        Failure::Missing,
+                        format!("{name} is not on PATH"),
+                    ));
+                }
+            }
+        }
+        let facts = self
+            .probe(decl, &bins, &self.needs_dirs(decl), false)
+            .map_err(|e| Fail::soft(Failure::Missing, format!("the version probe failed: {e}")))?;
+        let version = facts
+            .as_ref()
+            .and_then(|facts| facts.get("version").cloned());
+        let notes = self
+            .check_pin(decl, pin, version.as_deref())
+            .map_err(|e| Fail::soft(Failure::PinMismatch, e))?;
+        Ok(Draft {
+            version,
+            provenance: Provenance::Host(bins[0].1.clone()),
+            bins,
+            facts: facts.unwrap_or_default(),
+            prefix: None,
+            recipe: None,
+            installed: false,
+            fetches: Vec::new(),
+            notes,
+        })
+    }
+
+    fn env(&self, decl: &ToolDecl, var: &str, pin: Option<&Pin>) -> Result<Draft, Fail> {
+        let Some(value) = self.opts.env.get(var).filter(|value| !value.is_empty()) else {
+            return Err(Fail::soft(Failure::Missing, format!("{var} is not set")));
+        };
+        let path = self.repo.join(value);
+        if !sys::is_executable(&path) {
+            return Err(Fail::hard(
+                Failure::Missing,
+                format!("{var} names {value}, which is not an executable file"),
+            ));
+        }
+        let bins = vec![(Self::exe_name(decl), path)];
+        let facts = self
+            .probe(decl, &bins, &self.needs_dirs(decl), false)
+            .map_err(|e| Fail::hard(Failure::Missing, format!("the version probe failed: {e}")))?;
+        let version = facts
+            .as_ref()
+            .and_then(|facts| facts.get("version").cloned());
+        let notes = self
+            .check_pin(decl, pin, version.as_deref())
+            .map_err(|e| Fail::hard(Failure::PinMismatch, format!("{var}: {e}")))?;
+        Ok(Draft {
+            version,
+            provenance: Provenance::Env(var.to_owned()),
+            bins,
+            facts: facts.unwrap_or_default(),
+            prefix: None,
+            recipe: None,
+            installed: false,
+            fetches: Vec::new(),
+            notes,
+        })
+    }
+
+    /// Whether a host or environment executable of `version` satisfies
+    /// the pin; `Err` says why not.
+    fn check_pin(
+        &self,
+        decl: &ToolDecl,
+        pin: Option<&Pin>,
+        version: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let Some(pin) = pin else {
+            return Ok(Vec::new());
+        };
+        let Some(version) = version else {
+            return Err(format!(
+                "there is no version probe to check the pin {} with",
+                pin.value
+            ));
+        };
+        if !pin.moving() {
+            return if pin::satisfies(version, &pin.value) {
+                Ok(Vec::new())
+            } else {
+                Err(format!("it is {version}, the pin wants {}", pin.value))
+            };
+        }
+        match self.locked_resolution(&decl.name, &pin.value) {
+            Some(locked) if locked == version => Ok(Vec::new()),
+            Some(locked) => Err(format!(
+                "it is {version}, the moving pin {} is locked to {locked}",
+                pin.value
+            )),
+            None if decl
+                .provides
+                .iter()
+                .any(|provide| matches!(provide, Provide::Recipe(_))) =>
+            {
+                Err(format!(
+                    "the moving pin {} has no resolved version yet; a recipe resolves it",
+                    pin.value
+                ))
+            }
+            None => Ok(vec![format!(
+                "moving pin {} resolved to {version}",
+                pin.value
+            )]),
+        }
+    }
+
+    /// The version the lock resolved a moving pin to.
+    pub(crate) fn locked_resolution(&self, tool: &str, pin: &str) -> Option<String> {
+        if self.opts.refresh {
+            return None;
+        }
+        self.locked(tool)
+            .filter(|entry| entry.pin.as_deref() == Some(pin) && !entry.version.is_empty())
+            .map(|entry| entry.version)
+    }
+
+    /// The lock's entry for a tool on this platform, as read at open.
+    pub(crate) fn locked(&self, tool: &str) -> Option<LockEntry> {
+        let lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        lock.file.get(tool, &self.platform.id()).cloned()
+    }
+
+    /// The PATH directories of the tools `decl` needs, resolved already.
+    pub(crate) fn needs_dirs(&self, decl: &ToolDecl) -> Vec<PathBuf> {
+        let mut dirs = Vec::new();
+        for need in &decl.needs {
+            if let Ok(resolved) = self.resolve(need) {
+                dirs.extend(resolved.path_dirs());
+            }
+        }
+        dirs
+    }
+
+    /// Runs the version probe. `Ok(None)`: the tool declares none.
+    ///
+    /// `bins` are the tool's executables; their directories and `extra`
+    /// lead the probe's PATH. The answer is remembered per executable
+    /// unless `fresh`.
+    pub(crate) fn probe(
+        &self,
+        decl: &ToolDecl,
+        bins: &[(String, PathBuf)],
+        extra: &[PathBuf],
+        fresh: bool,
+    ) -> Result<Option<Facts>, String> {
+        let Some(probe) = &decl.version else {
+            return Ok(None);
+        };
+        let Some(first) = probe.argv.first() else {
+            return Err("the version probe has no command".to_owned());
+        };
+        let mut dirs: Vec<PathBuf> = bins
+            .iter()
+            .filter_map(|(_, path)| path.parent().map(Path::to_path_buf))
+            .collect();
+        dirs.extend(extra.iter().cloned());
+        let path = join_path(&dirs, &self.path);
+        let exe = match bins.iter().find(|(name, _)| name == first) {
+            Some((_, exe)) => exe.clone(),
+            None => sys::which(first, &path).ok_or_else(|| format!("{first} was not found"))?,
+        };
+        let memo_key = format!(
+            "{}\0{:?}\0{:?}\0{path}",
+            exe.display(),
+            probe.argv,
+            decl.env
+        );
+        if !fresh {
+            let probes = self.probes.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(known) = probes.get(&memo_key) {
+                return known.clone().map(Some);
+            }
+        }
+        let run = || -> Result<Facts, String> {
+            let pattern = probe.pattern.as_deref().unwrap_or(DEFAULT_VERSION);
+            let regex = Regex::new(pattern).map_err(|e| format!("version pattern: {e}"))?;
+            let mut command = Command::new(&exe);
+            command
+                .args(&probe.argv[1..])
+                .env_clear()
+                .envs(&self.opts.env)
+                .env("PATH", &path)
+                .envs(decl.env.iter().map(|(k, v)| (k, v)))
+                .current_dir(&self.repo)
+                .stdin(Stdio::null());
+            let done = proc::run(command, Some(PROBE_TIMEOUT)).map_err(|e| e.to_string())?;
+            if !done.ok() {
+                return Err(format!("{}: {}", done.status(), done.tail(300)));
+            }
+            let text = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&done.stdout),
+                String::from_utf8_lossy(&done.stderr)
+            );
+            let Some(found) = regex.captures(&text) else {
+                return Err(format!(
+                    "its output does not match `{pattern}`: {}",
+                    done.tail(200)
+                ));
+            };
+            let mut facts = Facts::new();
+            for name in regex.capture_names().flatten() {
+                if let Some(hit) = found.name(name) {
+                    facts.insert(name.to_owned(), hit.as_str().to_owned());
+                }
+            }
+            Ok(facts)
+        };
+        let result = run();
+        self.probes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(memo_key, result.clone());
+        result.map(Some)
+    }
+
+    /// Checks the tool's `require` nodes; `Err` is (why, what was seen).
+    fn check_requires(&self, decl: &ToolDecl, facts: &Facts) -> Result<(), (String, String)> {
+        let lookup = |name: &str| -> Option<String> {
+            if let Some(fact) = name.strip_prefix("fact.") {
+                facts.get(fact).cloned()
+            } else if let Some(var) = name.strip_prefix("var.") {
+                self.opts.vars.get(var).cloned()
+            } else {
+                None
+            }
+        };
+        let expand =
+            |text: &str| -> Result<String, String> { Template::parse(text)?.finish(&lookup) };
+        for require in &decl.requires {
+            let why = |seen: String| (require.why.clone(), seen);
+            let value = expand(&require.value).map_err(|e| why(format!("require: {e}")))?;
+            if let Some(bound) = &require.at_least {
+                let bound = expand(bound).map_err(|e| why(format!("require: {e}")))?;
+                if pin::compare_versions(&value, &bound).is_lt() {
+                    return Err(why(format!("{value} is older than {bound}")));
+                }
+            }
+            if let Some(bound) = &require.below {
+                let bound = expand(bound).map_err(|e| why(format!("require: {e}")))?;
+                if pin::compare_versions(&value, &bound).is_ge() {
+                    return Err(why(format!("{value} is not older than {bound}")));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes what this process resolved into the local lock and answers
+    /// with the tools whose entry changed. Frozen, nothing is written
+    /// (differences were reported as each tool's failure).
+    ///
+    /// The lock's directory is created when missing, with a `.gitignore`
+    /// that ignores everything in it.
+    pub fn write_lock(&self) -> Result<Vec<String>, StoreError> {
+        let io = |e: std::io::Error| StoreError::new("lock-unwritable", e.to_string());
+        let mut state = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.dirty.is_empty() || self.opts.frozen {
+            return Ok(Vec::new());
+        }
+        let dir = self.lock_path.parent().unwrap_or(Path::new("."));
+        if !dir.is_dir() {
+            fs::create_dir_all(dir).map_err(io)?;
+            fs::write(dir.join(".gitignore"), "*\n").map_err(io)?;
+        }
+        let mut guard_name = self.lock_path.clone().into_os_string();
+        guard_name.push(".flock");
+        let guard = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&guard_name)
+            .map_err(io)?;
+        sys::lock_exclusive(&guard, true).map_err(io)?;
+        let mut file = match fs::read_to_string(&self.lock_path) {
+            Ok(text) => LockFile::parse(&text).map_err(|e| {
+                StoreError::new(
+                    "lock-unreadable",
+                    format!("{}: {e}", self.lock_path.display()),
+                )
+            })?,
+            Err(_) => LockFile::default(),
+        };
+        let mut changed = Vec::new();
+        for (tool, entry) in std::mem::take(&mut state.dirty) {
+            if file.get(&tool, &entry.platform) != Some(&entry) {
+                file.insert(entry);
+                changed.push(tool);
+            }
+        }
+        if !changed.is_empty() {
+            let mut staged = self.lock_path.clone().into_os_string();
+            staged.push(format!(".{}.tmp", std::process::id()));
+            fs::write(&staged, file.render()).map_err(io)?;
+            fs::rename(&staged, &self.lock_path).map_err(io)?;
+        }
+        state.file = file;
+        Ok(changed)
+    }
+
+    /// The directory of a declared cache, created.
+    ///
+    /// `checkout`: under the store, keyed by the BLAKE3 of the canonical
+    /// checkout path. `user`: under the store, shared. `run`: under
+    /// `scratch`, which must then be given.
+    pub fn cache_dir(
+        &self,
+        tool: &str,
+        cache: &CacheDecl,
+        scratch: Option<&Path>,
+    ) -> Result<PathBuf, StoreError> {
+        let base = self
+            .root
+            .join("cache")
+            .join(safe(tool))
+            .join(safe(&cache.name));
+        let dir = match cache.scope {
+            CacheScope::User => base.join("shared"),
+            CacheScope::Checkout => {
+                let key = hash::blake3_text(&self.repo.to_string_lossy());
+                base.join(format!("co-{}", &key[..16]))
+            }
+            CacheScope::Run => match scratch {
+                Some(scratch) => scratch
+                    .join("cache")
+                    .join(safe(tool))
+                    .join(safe(&cache.name)),
+                None => {
+                    return Err(StoreError::new(
+                        "cache-scope",
+                        format!(
+                            "cache {} of {tool} is scoped to a run, and there is no scratch directory",
+                            cache.name
+                        ),
+                    ));
+                }
+            },
+        };
+        fs::create_dir_all(&dir)
+            .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
+        Ok(dir)
+    }
+
+    /// What a task that uses `tools` gets: PATH directories (each tool's,
+    /// then those of the tools it needs, in declaration order) and
+    /// variables (declared `env` and cache locations; a tool's own win
+    /// over those of the tools it needs).
+    pub fn task_env(&self, tools: &[&str], scratch: Option<&Path>) -> Result<TaskEnv, Unresolved> {
+        let mut order: Vec<Arc<Resolved>> = Vec::new();
+        for tool in tools {
+            self.closure(tool, &mut order)?;
+        }
+        let mut env = TaskEnv::default();
+        let mut vars = BTreeMap::new();
+        for resolved in order.iter().rev() {
+            let decl = &self.tools[&resolved.tool];
+            for (key, value) in &decl.env {
+                vars.insert(key.clone(), value.clone());
+            }
+            for cache in &decl.caches {
+                let dir = self
+                    .cache_dir(&resolved.tool, cache, scratch)
+                    .map_err(|e| Unresolved {
+                        tool: resolved.tool.clone(),
+                        kind: Failure::Declaration,
+                        cause: e.message,
+                        detail: String::new(),
+                    })?;
+                vars.insert(cache.env.clone(), dir.to_string_lossy().into_owned());
+            }
+        }
+        for resolved in &order {
+            for dir in resolved.path_dirs() {
+                if !env.path.contains(&dir) {
+                    env.path.push(dir);
+                }
+            }
+        }
+        env.vars = vars.into_iter().collect();
+        Ok(env)
+    }
+
+    fn closure(&self, tool: &str, order: &mut Vec<Arc<Resolved>>) -> Result<(), Unresolved> {
+        if order.iter().any(|known| known.tool == tool) {
+            return Ok(());
+        }
+        let resolved = self.resolve(tool)?;
+        order.push(resolved);
+        for need in &self.tools[tool].needs {
+            self.closure(need, order)?;
+        }
+        Ok(())
+    }
+
+    /// Appends a line to the store's event log; failures are ignored.
+    pub(crate) fn event(&self, kind: &str, tool: &str, detail: &str) {
+        let dir = self.root.join("log");
+        if fs::create_dir_all(&dir).is_err() {
+            return;
+        }
+        if let Ok(mut log) = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("events.log"))
+        {
+            let line = format!(
+                "{} pid={} {kind} {tool} {detail}\n",
+                sys::now(),
+                std::process::id()
+            );
+            let _ = log.write_all(line.as_bytes());
+        }
+    }
+
+    pub(crate) fn say(&self, message: &str) {
+        if let Some(progress) = &self.opts.progress {
+            progress(message);
+        }
+    }
+
+    /// Opens (creating) the lock file of an entry key.
+    pub(crate) fn lock_file(&self, key: &str) -> std::io::Result<File> {
+        let dir = self.root.join("locks");
+        fs::create_dir_all(&dir)?;
+        OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(dir.join(format!("{key}.lock")))
+    }
+}
+
+fn join_causes(causes: &[(Failure, String)]) -> String {
+    causes
+        .iter()
+        .map(|(_, cause)| cause.as_str())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Refuses references to undeclared tools and cycles among `needs` and
+/// recipe `requires`.
+fn check_graph(tools: &BTreeMap<String, ToolDecl>) -> Result<(), StoreError> {
+    fn edges(decl: &ToolDecl) -> impl Iterator<Item = &String> {
+        decl.needs
+            .iter()
+            .chain(decl.provides.iter().flat_map(|provide| match provide {
+                Provide::Recipe(recipe) => recipe.requires.iter(),
+                _ => [].iter(),
+            }))
+    }
+    fn visit<'a>(
+        name: &'a str,
+        tools: &'a BTreeMap<String, ToolDecl>,
+        done: &mut Vec<&'a str>,
+        stack: &mut Vec<&'a str>,
+    ) -> Result<(), StoreError> {
+        if done.contains(&name) {
+            return Ok(());
+        }
+        if stack.contains(&name) {
+            return Err(StoreError::new(
+                "tool-cycle",
+                format!(
+                    "tools depend on each other: {} -> {name}",
+                    stack.join(" -> ")
+                ),
+            ));
+        }
+        stack.push(name);
+        for next in edges(&tools[name]) {
+            if !tools.contains_key(next) {
+                return Err(StoreError::new(
+                    "tool-undeclared",
+                    format!("{name} refers to {next}, which is not declared"),
+                ));
+            }
+            visit(next, tools, done, stack)?;
+        }
+        stack.pop();
+        done.push(name);
+        Ok(())
+    }
+    let mut done = Vec::new();
+    for name in tools.keys() {
+        visit(name, tools, &mut done, &mut Vec::new())?;
+    }
+    Ok(())
+}

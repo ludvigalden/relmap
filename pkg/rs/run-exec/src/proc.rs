@@ -1,0 +1,337 @@
+//! One sub-process: spawned in its own process group with a constructed
+//! environment, its two output streams drained concurrently into bounded
+//! buffers that spill to files, ended at a time limit or on request.
+
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
+
+use crate::signals;
+
+/// A request to end one task early (a speculative task whose gate
+/// failed).
+#[derive(Debug, Default)]
+pub struct Cancel(AtomicBool);
+
+impl Cancel {
+    pub fn set(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// What to run.
+pub struct Spec<'a> {
+    /// The executable file.
+    pub exe: &'a Path,
+    /// The whole argv; `argv[0]` is what the process sees as its name.
+    pub argv: &'a [String],
+    pub cwd: &'a Path,
+    /// The complete environment.
+    pub env: &'a BTreeMap<String, String>,
+    /// Bytes for standard input; absent: `/dev/null`.
+    pub stdin: Option<Vec<u8>>,
+    pub timeout: Option<Duration>,
+    /// Where a stream that outgrows memory goes, and its file-name stem.
+    pub spill_dir: &'a Path,
+    pub spill_stem: &'a str,
+}
+
+/// The engine's tunables for a process.
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub spill: usize,
+    pub grace: Duration,
+    pub linger: Duration,
+}
+
+/// Why a process was ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ended {
+    /// It ran past its time limit.
+    Timeout,
+    /// The run was interrupted.
+    Interrupt,
+    /// Its task was cancelled.
+    Cancel,
+}
+
+/// What became of a process.
+#[derive(Debug, Default)]
+pub struct Output {
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    /// `None`: ended by a signal.
+    pub exit: Option<i32>,
+    pub ended: Option<Ended>,
+    /// The group had to be killed after the grace period.
+    pub killed: bool,
+    /// A stream outgrew memory and went through a file.
+    pub spilled: bool,
+    /// Something outside the group kept a pipe open; reading stopped.
+    pub abandoned: bool,
+    pub seconds: f64,
+}
+
+/// A stream's bytes: in memory up to a limit, then in a file.
+struct Sink {
+    memory: Vec<u8>,
+    file: Option<File>,
+    path: PathBuf,
+    limit: usize,
+    failed: bool,
+}
+
+impl Sink {
+    fn push(&mut self, bytes: &[u8]) {
+        if self.failed {
+            return;
+        }
+        if self.file.is_none() && self.memory.len() + bytes.len() > self.limit {
+            match File::create(&self.path) {
+                Ok(mut file) => {
+                    self.failed = file.write_all(&self.memory).is_err();
+                    self.memory = Vec::new();
+                    self.file = Some(file);
+                }
+                Err(_) => {
+                    // Nowhere to spill: keep what fits and drop the rest
+                    // rather than stop reading.
+                    self.failed = true;
+                    return;
+                }
+            }
+        }
+        match &mut self.file {
+            Some(file) => self.failed |= file.write_all(bytes).is_err(),
+            None => self.memory.extend_from_slice(bytes),
+        }
+    }
+
+    /// The whole stream, and whether it went through a file.
+    fn take(&mut self) -> (Vec<u8>, bool) {
+        match self.file.take() {
+            Some(mut file) => {
+                let _ = file.flush();
+                drop(file);
+                (std::fs::read(&self.path).unwrap_or_default(), true)
+            }
+            None => (std::mem::take(&mut self.memory), false),
+        }
+    }
+}
+
+fn drain(mut pipe: impl Read + Send + 'static, sink: Arc<Mutex<Sink>>) -> Receiver<()> {
+    let (done, finished) = mpsc::channel();
+    // Not a scoped thread: a pipe some stray process keeps open must not
+    // hold the run.
+    std::thread::spawn(move || {
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match pipe.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(count) => sink
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(&buffer[..count]),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        let _ = done.send(());
+    });
+    finished
+}
+
+/// Whether a process of the group still runs. A member that has ended
+/// and only waits to be reaped by whoever inherited it does not count:
+/// where that takes a while, the group would otherwise look alive for
+/// the whole grace period.
+fn group_exists(group: Pid) -> bool {
+    if test_kill_process_group(group).is_err() {
+        return false;
+    }
+    live_members(group).unwrap_or(true)
+}
+
+/// Reads the process table for a running member of the group; `None`
+/// where there is no such table to read.
+fn live_members(group: Pid) -> Option<bool> {
+    let wanted = group.as_raw_nonzero().get().to_string();
+    let mut any = false;
+    for entry in std::fs::read_dir("/proc").ok()?.flatten() {
+        let name = entry.file_name();
+        if !name
+            .to_string_lossy()
+            .bytes()
+            .all(|byte| byte.is_ascii_digit())
+        {
+            continue;
+        }
+        any = true;
+        let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
+            continue;
+        };
+        // `PID (NAME) STATE PPID PGRP …`; the name may hold anything.
+        let Some((_, rest)) = stat.rsplit_once(") ") else {
+            continue;
+        };
+        let mut fields = rest.split(' ');
+        let (state, _parent, pgrp) = (fields.next(), fields.next(), fields.next());
+        if pgrp == Some(wanted.as_str()) && !matches!(state, Some("Z" | "X")) {
+            return Some(true);
+        }
+    }
+    any.then_some(false)
+}
+
+/// Ends a process group: a request, a grace period, then a kill if the
+/// group is still there. Answers the leader's status and whether the
+/// kill was needed.
+fn end_group(child: &mut Child, group: Pid, grace: Duration) -> (Option<ExitStatus>, bool) {
+    let _ = kill_process_group(group, Signal::TERM);
+    let deadline = Instant::now() + grace;
+    let mut status = None;
+    loop {
+        if status.is_none() {
+            status = child.try_wait().ok().flatten();
+        }
+        if status.is_some() && !group_exists(group) {
+            return (status, false);
+        }
+        if Instant::now() >= deadline || signals::urgent() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let killed = group_exists(group);
+    if killed {
+        let _ = kill_process_group(group, Signal::KILL);
+    }
+    if status.is_none() {
+        status = child.wait().ok();
+    }
+    (status, killed)
+}
+
+/// Runs one process to its end.
+pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output> {
+    let started = Instant::now();
+    let mut command = Command::new(spec.exe);
+    if let Some(name) = spec.argv.first() {
+        command.arg0(name);
+    }
+    command
+        .args(spec.argv.iter().skip(1))
+        .current_dir(spec.cwd)
+        .env_clear()
+        .envs(spec.env)
+        .stdin(if spec.stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let mut child = command.spawn()?;
+    let group = Pid::from_child(&child);
+
+    let sink = |name: &str| {
+        Arc::new(Mutex::new(Sink {
+            memory: Vec::new(),
+            file: None,
+            path: spec.spill_dir.join(format!("{}.{name}", spec.spill_stem)),
+            limit: limits.spill,
+            failed: false,
+        }))
+    };
+    let (out_sink, err_sink) = (sink("stdout"), sink("stderr"));
+    let mut readers = Vec::new();
+    if let Some(pipe) = child.stdout.take() {
+        readers.push(drain(pipe, Arc::clone(&out_sink)));
+    }
+    if let Some(pipe) = child.stderr.take() {
+        readers.push(drain(pipe, Arc::clone(&err_sink)));
+    }
+    if let (Some(bytes), Some(mut pipe)) = (spec.stdin, child.stdin.take()) {
+        std::thread::spawn(move || {
+            let _ = pipe.write_all(&bytes);
+        });
+    }
+
+    let deadline = spec.timeout.map(|limit| started + limit);
+    let mut pause = Duration::from_millis(1);
+    let mut ended = None;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {}
+            Err(_) => break None,
+        }
+        ended = if signals::interrupted() {
+            Some(Ended::Interrupt)
+        } else if cancel.is_set() {
+            Some(Ended::Cancel)
+        } else if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            Some(Ended::Timeout)
+        } else {
+            None
+        };
+        if ended.is_some() {
+            break None;
+        }
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(20));
+    };
+    let mut output = Output {
+        ended,
+        ..Output::default()
+    };
+    let status = if ended.is_some() {
+        let (status, killed) = end_group(&mut child, group, limits.grace);
+        output.killed = killed;
+        status
+    } else {
+        status
+    };
+    output.exit = status.and_then(|status| status.code());
+
+    // The leader is gone. Its output ends when every writer is; what
+    // still holds a pipe after the linger is not waited for.
+    let patience = Instant::now() + limits.linger;
+    for reader in &readers {
+        let left = patience.saturating_duration_since(Instant::now());
+        if reader.recv_timeout(left).is_err() {
+            output.abandoned = true;
+        }
+    }
+    if output.abandoned && ended.is_some() && group_exists(group) {
+        let _ = kill_process_group(group, Signal::KILL);
+    }
+    let (stdout, spilled_out) = out_sink
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    let (stderr, spilled_err) = err_sink
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    output.stdout = stdout;
+    output.stderr = stderr;
+    output.spilled = spilled_out || spilled_err;
+    output.seconds = started.elapsed().as_secs_f64();
+    Ok(output)
+}

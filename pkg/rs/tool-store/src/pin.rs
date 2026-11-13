@@ -1,0 +1,224 @@
+//! Pins: where the wanted version comes from, and what satisfies it.
+
+use std::cmp::Ordering;
+use std::path::Path;
+
+use regex::Regex;
+use serde_json::Value;
+
+use crate::decl::{PinSelect, PinSource};
+
+/// A resolved pin.
+#[derive(Clone, Debug)]
+pub(crate) struct Pin {
+    pub(crate) value: String,
+    /// `declared`, `override`, or the file it was read from.
+    pub(crate) source: String,
+}
+
+impl Pin {
+    /// A pin that names no version (`stable`, `lts`): it cannot be
+    /// compared with a probed version, only resolved.
+    pub(crate) fn moving(&self) -> bool {
+        is_moving(&self.value)
+    }
+}
+
+/// Whether a pin string is not a version: versions start with a digit,
+/// optionally after `v`.
+pub(crate) fn is_moving(pin: &str) -> bool {
+    let digits = pin.strip_prefix('v').unwrap_or(pin);
+    !digits.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// A pin holds when the version equals it or extends it by a dot
+/// component (`1.24` holds for `1.24.7`); a leading `v` is ignored.
+pub(crate) fn satisfies(version: &str, pin: &str) -> bool {
+    let version = version.strip_prefix('v').unwrap_or(version);
+    let pin = pin.strip_prefix('v').unwrap_or(pin);
+    version == pin
+        || version
+            .strip_prefix(pin)
+            .is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// Orders two versions by their dot components' leading numbers.
+pub(crate) fn compare_versions(a: &str, b: &str) -> Ordering {
+    fn parts(text: &str) -> Vec<u64> {
+        text.strip_prefix('v')
+            .unwrap_or(text)
+            .split('.')
+            .map(|part| {
+                let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+                digits.parse().unwrap_or(0)
+            })
+            .collect()
+    }
+    let (a, b) = (parts(a), parts(b));
+    for index in 0..a.len().max(b.len()) {
+        let left = a.get(index).copied().unwrap_or(0);
+        let right = b.get(index).copied().unwrap_or(0);
+        if left != right {
+            return left.cmp(&right);
+        }
+    }
+    Ordering::Equal
+}
+
+/// The first source that yields a value.
+pub(crate) fn resolve(sources: &[PinSource], repo: &Path) -> Result<Option<Pin>, String> {
+    for source in sources {
+        match source {
+            PinSource::Literal(value) => {
+                return Ok(Some(Pin {
+                    value: value.clone(),
+                    source: "declared".to_owned(),
+                }));
+            }
+            PinSource::File {
+                path,
+                select,
+                pattern,
+            } => {
+                let Ok(text) = std::fs::read_to_string(repo.join(path)) else {
+                    continue;
+                };
+                let Some(mut value) =
+                    select_value(&text, select).map_err(|e| format!("pin {path}: {e}"))?
+                else {
+                    continue;
+                };
+                if let Some(pattern) = pattern {
+                    let regex = Regex::new(pattern).map_err(|e| format!("pin {path}: {e}"))?;
+                    match capture_version(&regex, &value) {
+                        Some(found) => value = found,
+                        None => continue,
+                    }
+                }
+                let value = value.trim().to_owned();
+                if value.is_empty() {
+                    continue;
+                }
+                return Ok(Some(Pin {
+                    value,
+                    source: path.clone(),
+                }));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn capture_version(regex: &Regex, text: &str) -> Option<String> {
+    let found = regex.captures(text)?;
+    let hit = found.name("version").or_else(|| found.get(0))?;
+    Some(hit.as_str().to_owned())
+}
+
+fn select_value(text: &str, select: &PinSelect) -> Result<Option<String>, String> {
+    match select {
+        PinSelect::Text => Ok(Some(text.trim().to_owned())),
+        PinSelect::Line(pattern) => {
+            let regex = Regex::new(pattern).map_err(|e| e.to_string())?;
+            Ok(capture_version(&regex, text))
+        }
+        PinSelect::Toml(key) => {
+            let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+            let mut current = toml::Value::Table(table);
+            for part in key.split('.') {
+                current = match current {
+                    toml::Value::Table(mut table) => match table.remove(part) {
+                        Some(next) => next,
+                        None => return Ok(None),
+                    },
+                    _ => return Ok(None),
+                };
+            }
+            Ok(match current {
+                toml::Value::String(text) => Some(text),
+                toml::Value::Integer(n) => Some(n.to_string()),
+                toml::Value::Float(n) => Some(n.to_string()),
+                _ => None,
+            })
+        }
+        PinSelect::Json(pointer) => {
+            let value: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+            Ok(scalar(value.pointer(pointer)))
+        }
+        PinSelect::Yaml(pointer) => Ok(scalar(yaml(text)?.pointer(pointer))),
+    }
+}
+
+fn scalar(value: Option<&Value>) -> Option<String> {
+    match value? {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    }
+}
+
+/// The first YAML document as a JSON value: mappings by their keys'
+/// text, sequences, scalars as their text. Anchors and aliases are
+/// refused; nesting is bounded.
+fn yaml(text: &str) -> Result<Value, String> {
+    use granit_parser::{Event, Parser, options};
+
+    enum Open {
+        Map(serde_json::Map<String, Value>, Option<String>),
+        Seq(Vec<Value>),
+    }
+    fn attach(stack: &mut [Open], root: &mut Option<Value>, value: Value) {
+        match stack.last_mut() {
+            None => {
+                root.get_or_insert(value);
+            }
+            Some(Open::Seq(items)) => items.push(value),
+            Some(Open::Map(members, pending)) => match pending.take() {
+                Some(key) => {
+                    members.insert(key, value);
+                }
+                None => {
+                    *pending = Some(match value {
+                        Value::String(key) => key,
+                        other => other.to_string(),
+                    });
+                }
+            },
+        }
+    }
+    let options = options! {
+        flow_nesting_limit: 64,
+        block_nesting_limit: 64,
+    };
+    let mut stack: Vec<Open> = Vec::new();
+    let mut root = None;
+    for next in Parser::new_from_str_with_options(text, options) {
+        let (event, _) = next.map_err(|error| error.to_string())?;
+        match event {
+            Event::Alias(_) => return Err("aliases are not read".to_owned()),
+            Event::Scalar(_, _, anchor, _)
+            | Event::SequenceStart(_, anchor, _)
+            | Event::MappingStart(_, anchor, _)
+                if anchor != 0 =>
+            {
+                return Err("anchors are not read".to_owned());
+            }
+            Event::Scalar(value, _, _, _) => {
+                attach(&mut stack, &mut root, Value::String(value.into_owned()));
+            }
+            Event::SequenceStart(..) => stack.push(Open::Seq(Vec::new())),
+            Event::MappingStart(..) => stack.push(Open::Map(serde_json::Map::new(), None)),
+            Event::SequenceEnd | Event::MappingEnd => {
+                let value = match stack.pop() {
+                    Some(Open::Seq(items)) => Value::Array(items),
+                    Some(Open::Map(members, _)) => Value::Object(members),
+                    None => return Err("a collection closes that never opened".to_owned()),
+                };
+                attach(&mut stack, &mut root, value);
+            }
+            Event::DocumentEnd if root.is_some() => break,
+            _ => {}
+        }
+    }
+    Ok(root.unwrap_or(Value::Null))
+}

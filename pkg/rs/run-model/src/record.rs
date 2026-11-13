@@ -1,0 +1,433 @@
+//! Record types and their JSON form.
+//!
+//! Three records leave a run on stdout, one JSON object per line: a
+//! `finding` per finding, a `task` per task, and one `summary` last. A
+//! `test` record is the form an adapter writes test verdicts in. Keys
+//! are snake_case and written in a fixed order; absent values are `null`
+//! so every record of a type has the same shape.
+
+use crate::model::{Severity, TestStatus};
+use crate::outcome::TaskResult;
+use crate::plan::{Mode, Task};
+use crate::status::{Cause, RunState, Skip, TaskStatus};
+
+/// One finding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Finding {
+    pub tool: Option<String>,
+    pub action: String,
+    pub rule: Option<String>,
+    pub severity: Severity,
+    pub message: String,
+    pub detail: Option<String>,
+    /// Repository-relative; absent when the tool named no path or one
+    /// outside the repository.
+    pub path: Option<String>,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+    pub end_line: Option<u32>,
+    pub end_column: Option<u32>,
+    /// The root of the nearest unit holding the path.
+    pub unit: Option<String>,
+    pub fixable: bool,
+    /// The record means the tool could not analyse what it was given.
+    /// Not part of the JSON form: the task's status carries it.
+    pub incomplete: bool,
+}
+
+impl Finding {
+    pub fn new(action: &str, tool: Option<&str>) -> Finding {
+        Finding {
+            tool: tool.map(str::to_string),
+            action: action.to_string(),
+            rule: None,
+            severity: Severity::Error,
+            message: String::new(),
+            detail: None,
+            path: None,
+            line: None,
+            column: None,
+            end_line: None,
+            end_column: None,
+            unit: None,
+            fixable: false,
+            incomplete: false,
+        }
+    }
+
+    /// What two findings must share to be the same finding.
+    pub fn identity(&self) -> (Option<&str>, [Option<u32>; 4], Option<&str>, &str) {
+        (
+            self.path.as_deref(),
+            [self.line, self.column, self.end_line, self.end_column],
+            self.rule.as_deref(),
+            self.message.as_str(),
+        )
+    }
+
+    pub fn to_json(&self) -> String {
+        let mut out = Object::new("finding");
+        out.opt_str("tool", self.tool.as_deref());
+        out.str("action", &self.action);
+        out.opt_str("rule", self.rule.as_deref());
+        out.str("severity", self.severity.as_str());
+        out.str("message", &self.message);
+        out.opt_str("detail", self.detail.as_deref());
+        out.opt_str("path", self.path.as_deref());
+        out.opt_num("line", self.line);
+        out.opt_num("column", self.column);
+        out.opt_num("end_line", self.end_line);
+        out.opt_num("end_column", self.end_column);
+        out.opt_str("unit", self.unit.as_deref());
+        out.bool("fixable", self.fixable);
+        out.finish()
+    }
+}
+
+/// One test's verdict.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TestRecord {
+    pub name: String,
+    pub status: TestStatus,
+    /// Where a failure was located, when the output says.
+    pub path: Option<String>,
+    pub line: Option<u32>,
+    /// A failed test's output.
+    pub detail: Option<String>,
+}
+
+impl TestRecord {
+    pub fn to_json(&self) -> String {
+        let mut out = Object::new("test");
+        out.str("name", &self.name);
+        out.str("status", self.status.as_str());
+        out.opt_str("path", self.path.as_deref());
+        out.opt_num("line", self.line);
+        out.opt_str("detail", self.detail.as_deref());
+        out.finish()
+    }
+}
+
+/// Tests by status.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TestCounts {
+    pub passed: u64,
+    pub failed: u64,
+    pub skipped: u64,
+}
+
+impl TestCounts {
+    pub fn of(tests: &[TestRecord]) -> TestCounts {
+        let mut counts = TestCounts::default();
+        for test in tests {
+            match test.status {
+                TestStatus::Passed => counts.passed += 1,
+                TestStatus::Failed => counts.failed += 1,
+                TestStatus::Skipped => counts.skipped += 1,
+            }
+        }
+        counts
+    }
+
+    pub fn total(&self) -> u64 {
+        self.passed + self.failed + self.skipped
+    }
+
+    pub fn add(&mut self, other: TestCounts) {
+        self.passed += other.passed;
+        self.failed += other.failed;
+        self.skipped += other.skipped;
+    }
+
+    fn to_json(self) -> String {
+        format!(
+            "{{\"passed\":{},\"failed\":{},\"skipped\":{}}}",
+            self.passed, self.failed, self.skipped
+        )
+    }
+}
+
+/// Findings by severity.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub error: u64,
+    pub warn: u64,
+    pub info: u64,
+    pub hint: u64,
+}
+
+impl Counts {
+    pub fn of(findings: &[Finding]) -> Counts {
+        let mut counts = Counts::default();
+        for finding in findings {
+            match finding.severity {
+                Severity::Error => counts.error += 1,
+                Severity::Warn => counts.warn += 1,
+                Severity::Info => counts.info += 1,
+                Severity::Hint => counts.hint += 1,
+            }
+        }
+        counts
+    }
+
+    pub fn total(&self) -> u64 {
+        self.error + self.warn + self.info + self.hint
+    }
+
+    /// Findings at or above a severity.
+    pub fn at_least(&self, level: Severity) -> u64 {
+        let by_level = [
+            (Severity::Error, self.error),
+            (Severity::Warn, self.warn),
+            (Severity::Info, self.info),
+            (Severity::Hint, self.hint),
+        ];
+        by_level
+            .iter()
+            .filter(|(severity, _)| *severity >= level)
+            .map(|(_, count)| count)
+            .sum()
+    }
+
+    fn to_json(self) -> String {
+        format!(
+            "{{\"error\":{},\"warn\":{},\"info\":{},\"hint\":{}}}",
+            self.error, self.warn, self.info, self.hint
+        )
+    }
+}
+
+/// Where a task's tool came from and what it read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Provenance {
+    /// `store:<key>` or `host:<path>`.
+    pub binary: Option<String>,
+    /// The tool's probed version.
+    pub version: Option<String>,
+    /// The configuration file the task resolved; absent: tool defaults.
+    pub config: Option<String>,
+}
+
+/// A member withheld from a task, and by what.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockedMember {
+    pub member: String,
+    /// `KIND of ORIGIN`: the gating kind and where its finding lies.
+    pub by: String,
+}
+
+/// One task as reported.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskRecord {
+    /// `action@group[#n]`.
+    pub id: String,
+    pub action: String,
+    /// `check`, `fix` or `run`; `probe` for an install probe.
+    pub form: String,
+    pub status: TaskStatus,
+    pub cause: Option<Cause>,
+    /// One line of evidence for the cause.
+    pub detail: Option<String>,
+    pub exit: Option<i32>,
+    pub members: Vec<String>,
+    pub widened: bool,
+    pub blocked: Vec<BlockedMember>,
+    /// How many findings the task reports.
+    pub findings: u64,
+    pub tests: TestCounts,
+    /// Files a write form changed.
+    pub changed: Vec<String>,
+    pub seconds: f64,
+    pub argv: Vec<String>,
+    pub provenance: Provenance,
+}
+
+impl TaskRecord {
+    /// The record of a task as planned: skipped until something says
+    /// otherwise. Late-bound argument values print as their placeholders.
+    pub fn planned(task: &Task) -> TaskRecord {
+        TaskRecord {
+            id: task.id.clone(),
+            action: task.action.clone(),
+            form: if task.mode == Mode::Probe {
+                "probe".to_string()
+            } else {
+                task.form.as_str().to_string()
+            },
+            status: TaskStatus::Skipped,
+            cause: None,
+            detail: None,
+            exit: None,
+            members: task.members.clone(),
+            widened: task.widened,
+            blocked: Vec::new(),
+            findings: 0,
+            tests: TestCounts::default(),
+            changed: Vec::new(),
+            seconds: 0.0,
+            argv: task.argv.iter().map(|arg| arg.to_string()).collect(),
+            provenance: Provenance {
+                binary: None,
+                version: None,
+                config: task.config.clone(),
+            },
+        }
+    }
+
+    /// Takes over what interpretation made of the task.
+    pub fn settle(&mut self, result: &TaskResult) {
+        self.status = result.status;
+        self.cause = result.cause.clone();
+        self.detail = result.detail.clone();
+        self.findings = result.findings.len() as u64;
+        self.tests = TestCounts::of(&result.tests);
+    }
+
+    pub fn to_json(&self) -> String {
+        let mut out = Object::new("task");
+        out.str("id", &self.id);
+        out.str("action", &self.action);
+        out.str("form", &self.form);
+        out.str("status", self.status.as_str());
+        out.opt_str("cause", self.cause.as_ref().map(Cause::as_str));
+        out.opt_str("detail", self.detail.as_deref());
+        match self.exit {
+            Some(code) => out.raw("exit", &code.to_string()),
+            None => out.raw("exit", "null"),
+        }
+        out.raw("members", &strings(&self.members));
+        out.bool("widened", self.widened);
+        let blocked: Vec<String> = self
+            .blocked
+            .iter()
+            .map(|entry| {
+                let mut object = Object::bare();
+                object.str("member", &entry.member);
+                object.str("by", &entry.by);
+                object.finish()
+            })
+            .collect();
+        out.raw("blocked", &format!("[{}]", blocked.join(",")));
+        out.raw("findings", &self.findings.to_string());
+        out.raw("tests", &self.tests.to_json());
+        out.raw("changed", &strings(&self.changed));
+        out.raw("seconds", &format!("{:.3}", self.seconds.max(0.0)));
+        out.raw("argv", &strings(&self.argv));
+        let mut provenance = Object::bare();
+        provenance.opt_str("binary", self.provenance.binary.as_deref());
+        provenance.opt_str("version", self.provenance.version.as_deref());
+        provenance.str(
+            "config",
+            self.provenance.config.as_deref().unwrap_or("tool defaults"),
+        );
+        out.raw("provenance", &provenance.finish());
+        out.finish()
+    }
+}
+
+/// The last record of a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SummaryRecord {
+    pub counts: Counts,
+    pub tests: TestCounts,
+    /// How many tasks were reported.
+    pub tasks: u64,
+    pub state: RunState,
+    pub cause: Option<Cause>,
+    pub exit: u8,
+    /// Every action that produced no task, with its reason.
+    pub skipped: Vec<Skip>,
+    /// Whether the repository's local overlay contributed declarations.
+    pub map_local: bool,
+}
+
+impl SummaryRecord {
+    pub fn to_json(&self) -> String {
+        let mut out = Object::new("summary");
+        out.raw("counts", &self.counts.to_json());
+        out.raw("tests", &self.tests.to_json());
+        out.raw("tasks", &self.tasks.to_string());
+        out.str("state", self.state.as_str());
+        out.opt_str("cause", self.cause.as_ref().map(Cause::as_str));
+        out.raw("exit", &self.exit.to_string());
+        let skipped: Vec<String> = self
+            .skipped
+            .iter()
+            .map(|skip| {
+                let mut object = Object::bare();
+                object.str("id", &skip.id);
+                object.str("action", &skip.action);
+                object.str("reason", skip.reason.as_str());
+                object.str("evidence", &skip.evidence);
+                object.finish()
+            })
+            .collect();
+        out.raw("skipped", &format!("[{}]", skipped.join(",")));
+        out.bool("map_local", self.map_local);
+        out.finish()
+    }
+}
+
+fn quote(text: &str) -> String {
+    serde_json::Value::String(text.to_string()).to_string()
+}
+
+fn strings(values: &[String]) -> String {
+    let quoted: Vec<String> = values.iter().map(|value| quote(value)).collect();
+    format!("[{}]", quoted.join(","))
+}
+
+/// A JSON object written key by key, in the order given.
+struct Object {
+    text: String,
+}
+
+impl Object {
+    fn new(kind: &str) -> Object {
+        let mut object = Object::bare();
+        object.str("type", kind);
+        object
+    }
+
+    fn bare() -> Object {
+        Object {
+            text: String::from("{"),
+        }
+    }
+
+    fn raw(&mut self, key: &str, json: &str) {
+        if self.text.len() > 1 {
+            self.text.push(',');
+        }
+        self.text.push_str(&quote(key));
+        self.text.push(':');
+        self.text.push_str(json);
+    }
+
+    fn str(&mut self, key: &str, value: &str) {
+        self.raw(key, &quote(value));
+    }
+
+    fn opt_str(&mut self, key: &str, value: Option<&str>) {
+        match value {
+            Some(value) => self.str(key, value),
+            None => self.raw(key, "null"),
+        }
+    }
+
+    fn opt_num(&mut self, key: &str, value: Option<u32>) {
+        match value {
+            Some(value) => self.raw(key, &value.to_string()),
+            None => self.raw(key, "null"),
+        }
+    }
+
+    fn bool(&mut self, key: &str, value: bool) {
+        self.raw(key, if value { "true" } else { "false" });
+    }
+
+    fn finish(mut self) -> String {
+        self.text.push('}');
+        self.text
+    }
+}

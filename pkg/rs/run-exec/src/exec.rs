@@ -1,0 +1,941 @@
+//! One task, from its planned form to a record: late arguments filled,
+//! the process run, its output interpreted, and for the forms that
+//! write, what they wrote accounted for.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use run_model::expand::{self, Arg, Late};
+use run_model::fix::{self, WriteScope, Written};
+use run_model::gate::GateState;
+use run_model::glob::{GlobSet, parent, under};
+use run_model::index::Index;
+use run_model::model::{ActionKind, Decls, FormName, Format, On, Ref, Stream};
+use run_model::outcome::{self, Interpret, Kill, Observed, Reading, TaskResult};
+use run_model::plan::{self, Mode, PlanRequest, Task};
+use run_model::record::TaskRecord;
+use run_model::status::{Cause, SkipReason, TaskStatus};
+use tool_store::{Failure, Resolved, Store, Unresolved};
+
+use crate::env;
+use crate::options::Options;
+use crate::proc::{self, Cancel, Ended, Limits, Spec};
+use crate::scratch::{Scratch, TaskDirs};
+use crate::tree::{self, Backup};
+
+/// A tool as provisioning left it: ready, or the skip it causes.
+pub(crate) type ToolState = Result<Arc<Resolved>, (SkipReason, String)>;
+
+/// What every task of a run shares.
+pub(crate) struct Cx<'a> {
+    pub decls: &'a Decls,
+    pub index: &'a (dyn Index + Sync),
+    pub store: &'a Store,
+    pub options: &'a Options,
+    /// The request, with the facts and paths of the provisioned tools.
+    pub request: PlanRequest,
+    /// The repository root, canonical.
+    pub repo: PathBuf,
+    /// Every spelling of the root a tool may print.
+    pub roots: Vec<String>,
+    pub scratch: &'a Scratch,
+    pub tools: BTreeMap<Ref, ToolState>,
+    /// Values captured from prerequisite output, by action and key.
+    pub captures: Mutex<BTreeMap<(Ref, String), String>>,
+    /// Remarks for the report.
+    pub notes: Mutex<Vec<String>>,
+    pub limits: Limits,
+}
+
+impl Cx<'_> {
+    fn note(&self, text: String) {
+        self.notes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(text);
+    }
+}
+
+/// How a store failure reads as a skip.
+pub(crate) fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
+    let reason = match unresolved.kind {
+        Failure::PinMismatch => SkipReason::ToolPinMismatch,
+        Failure::Unusable | Failure::Declaration => SkipReason::ToolUnusable,
+        Failure::Missing
+        | Failure::OfflineRefused
+        | Failure::LockMismatch
+        | Failure::ChecksumMismatch
+        | Failure::StoreCorrupt
+        | Failure::InstallFailed => SkipReason::ToolMissing,
+    };
+    let evidence = if unresolved.kind.code() == reason.as_str() {
+        format!("{}: {}", unresolved.tool, unresolved.cause)
+    } else {
+        format!(
+            "{}: {}: {}",
+            unresolved.tool,
+            unresolved.kind.code(),
+            unresolved.cause
+        )
+    };
+    (reason, evidence)
+}
+
+/// The tools a task uses: its own, and those its arguments name.
+pub(crate) fn tool_names(task: &Task) -> Vec<Ref> {
+    let mut names: Vec<Ref> = task.tool.iter().cloned().collect();
+    for late in task.lates() {
+        match late {
+            Late::Tool(name) => names.push(name),
+            Late::Fact {
+                tool: Some(name), ..
+            } => names.push(name),
+            _ => {}
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// A finished task.
+pub(crate) struct Finished {
+    pub record: TaskRecord,
+    pub result: TaskResult,
+    /// The task was cancelled: its result is not to be used.
+    pub discarded: bool,
+}
+
+/// What running one form of a task came to.
+struct Ran {
+    result: TaskResult,
+    exit: Option<i32>,
+    argv: Vec<String>,
+    changed: Vec<String>,
+    discarded: bool,
+}
+
+impl Ran {
+    fn refused(result: TaskResult) -> Ran {
+        Ran {
+            result,
+            exit: None,
+            argv: Vec::new(),
+            changed: Vec::new(),
+            discarded: false,
+        }
+    }
+}
+
+struct Launched {
+    output: proc::Output,
+    argv: Vec<String>,
+    kill: Option<Kill>,
+    env: BTreeMap<String, String>,
+    cwd: PathBuf,
+    timeout: Duration,
+}
+
+fn at(root: &Path, path: &str) -> PathBuf {
+    if path == "." {
+        root.to_path_buf()
+    } else {
+        root.join(path)
+    }
+}
+
+/// Fills the late arguments of a form and runs it. `root` stands for the
+/// repository root: the tree itself, or a scratch copy of part of it.
+fn launch(
+    cx: &Cx<'_>,
+    task: &Task,
+    argv: &[Arg],
+    dirs: &TaskDirs,
+    cancel: &Cancel,
+    root: &Path,
+    stem: &str,
+) -> Result<Launched, Box<TaskResult>> {
+    let fill = |late: &Late| -> Option<String> {
+        let tool = |name: &Ref| cx.tools.get(name).and_then(|state| state.as_ref().ok());
+        match late {
+            Late::Capture { action, key } => cx
+                .captures
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&(action.clone(), key.clone()))
+                .cloned(),
+            Late::Tool(name) => tool(name)
+                .and_then(|resolved| resolved.exe())
+                .map(|exe| exe.to_string_lossy().into_owned()),
+            Late::Fact {
+                tool: name,
+                name: fact,
+            } => name
+                .as_ref()
+                .and_then(tool)
+                .and_then(|resolved| resolved.facts.get(fact).cloned()),
+            Late::Scratch => Some(dirs.scratch.to_string_lossy().into_owned()),
+        }
+    };
+    let missing = |late: Late| match late {
+        Late::Capture { .. } => TaskResult::skipped(
+            SkipReason::PrerequisiteFailed,
+            &format!("{late} was not produced"),
+        ),
+        _ => TaskResult::skipped(SkipReason::ToolMissing, &format!("{late} is not available")),
+    };
+    let mut resolved = Vec::with_capacity(argv.len());
+    for arg in argv {
+        resolved.push(arg.resolve(&fill).map_err(missing)?);
+    }
+    let mut declared = Vec::with_capacity(task.env.len());
+    for (name, value) in &task.env {
+        declared.push((name.clone(), value.resolve(&fill).map_err(missing)?));
+    }
+    let Some(program) = resolved.first().cloned() else {
+        return Err(Box::new(TaskResult::spawn_failed(
+            "the form names no program",
+        )));
+    };
+
+    let names = tool_names(task);
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let tools = cx
+        .store
+        .task_env(&names, Some(&dirs.root))
+        .map_err(|unresolved| {
+            let (reason, evidence) = tool_skip(&unresolved);
+            TaskResult::skipped(reason, &evidence)
+        })?;
+    let drop: &[String] = task
+        .tool
+        .as_ref()
+        .and_then(|tool| cx.options.env_drop.get(tool))
+        .map_or(&[], Vec::as_slice);
+    let env = env::build(cx.options, &tools, drop, &dirs.tmp, &declared);
+    let cwd = at(root, &task.cwd);
+    let path = env.get("PATH").map_or("", String::as_str);
+    let Some(exe) = env::which(&program, &cwd, path) else {
+        let evidence = if program.contains('/') {
+            format!("{program} is not an executable file")
+        } else {
+            format!("{program} is not on the task's PATH")
+        };
+        return Err(Box::new(TaskResult::skipped(
+            SkipReason::ToolMissing,
+            &evidence,
+        )));
+    };
+    let (limit, source) = match task.timeout_secs {
+        Some(secs) => (secs, "the action's declaration".to_string()),
+        None => (
+            cx.options.timeouts.for_kind(task.kind),
+            format!("the default for {} actions", task.kind.as_str()),
+        ),
+    };
+    let timeout = Duration::from_secs(limit);
+    let spec = Spec {
+        exe: &exe,
+        argv: &resolved,
+        cwd: &cwd,
+        env: &env,
+        stdin: None,
+        timeout: Some(timeout),
+        spill_dir: &dirs.out,
+        spill_stem: stem,
+    };
+    let output = proc::run(spec, cx.limits, cancel)
+        .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
+    if output.spilled {
+        cx.note(format!(
+            "{}: {} byte(s) of output went through a spill file",
+            task.id,
+            output.stdout.len() + output.stderr.len()
+        ));
+    }
+    if output.abandoned {
+        cx.note(format!(
+            "{}: a process outside its group kept its output open; reading stopped",
+            task.id
+        ));
+    }
+    let kill = (output.ended == Some(Ended::Timeout)).then_some(Kill {
+        limit_secs: limit,
+        source,
+    });
+    Ok(Launched {
+        output,
+        argv: resolved,
+        kill,
+        env,
+        cwd,
+        timeout,
+    })
+}
+
+/// Runs the adapter sub-processes of a form: each gets the output its
+/// parser reads on standard input and writes records.
+fn adapters(
+    cx: &Cx<'_>,
+    task: &Task,
+    form: FormName,
+    launched: &Launched,
+    dirs: &TaskDirs,
+    cancel: &Cancel,
+) -> BTreeMap<Ref, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let Some(form) = cx
+        .decls
+        .action(&task.action)
+        .and_then(|action| action.form(form))
+    else {
+        return out;
+    };
+    let mut values: BTreeMap<String, String> = outcome::parser_vars(cx.index, task);
+    values.insert("repo".to_string(), cx.repo.to_string_lossy().into_owned());
+    for (number, parse) in form.parses.iter().enumerate() {
+        let Some(parser) = cx.decls.parsers.get(&parse.parser) else {
+            continue;
+        };
+        if parser.format != Format::Adapter || parser.adapter.is_empty() {
+            continue;
+        }
+        let argv: Vec<String> = parser
+            .adapter
+            .iter()
+            .map(|arg| expand::substitute(arg, &values))
+            .collect();
+        let input = match parse.stream.unwrap_or(form.stream) {
+            Stream::Stdout => launched.output.stdout.clone(),
+            Stream::Stderr => launched.output.stderr.clone(),
+            Stream::Both => {
+                let mut both = launched.output.stdout.clone();
+                both.push(b'\n');
+                both.extend_from_slice(&launched.output.stderr);
+                both
+            }
+        };
+        let path = launched.env.get("PATH").map_or("", String::as_str);
+        let Some(exe) = env::which(&argv[0], &launched.cwd, path) else {
+            cx.note(format!(
+                "{}: adapter {} of {} is not on the task's PATH",
+                task.id, argv[0], parser.name
+            ));
+            continue;
+        };
+        let stem = format!("adapter{number}");
+        let spec = Spec {
+            exe: &exe,
+            argv: &argv,
+            cwd: &launched.cwd,
+            env: &launched.env,
+            stdin: Some(input),
+            timeout: Some(launched.timeout),
+            spill_dir: &dirs.out,
+            spill_stem: &stem,
+        };
+        match proc::run(spec, cx.limits, cancel) {
+            Ok(output) if output.exit == Some(0) => {
+                out.insert(parser.name.clone(), output.stdout);
+            }
+            Ok(output) => cx.note(format!(
+                "{}: adapter {} ended with {}",
+                task.id,
+                parser.name,
+                output
+                    .exit
+                    .map_or("a signal".to_string(), |code| format!("exit {code}"))
+            )),
+            Err(error) => cx.note(format!("{}: adapter {}: {error}", task.id, parser.name)),
+        }
+    }
+    out
+}
+
+/// Which form of a task to run, how to read it, and where.
+struct How<'a> {
+    form: FormName,
+    reading: Reading,
+    /// What stands for the repository root, and every spelling of it.
+    place: (&'a Path, &'a [String]),
+    /// Names the files output spills to.
+    stem: &'a str,
+}
+
+/// Runs one form of a task and interprets its output.
+fn run_form(
+    cx: &Cx<'_>,
+    task: &Task,
+    argv: &[Arg],
+    how: How<'_>,
+    dirs: &TaskDirs,
+    cancel: &Cancel,
+) -> Ran {
+    let How {
+        form,
+        reading,
+        place: (root, roots),
+        stem,
+    } = how;
+    let launched = match launch(cx, task, argv, dirs, cancel, root, stem) {
+        Ok(launched) => launched,
+        Err(result) => return Ran::refused(*result),
+    };
+    let adapter = if reading == Reading::Verdict && launched.output.ended.is_none() {
+        adapters(cx, task, form, &launched, dirs, cancel)
+    } else {
+        BTreeMap::new()
+    };
+    let observed = Observed {
+        stdout: &launched.output.stdout,
+        stderr: &launched.output.stderr,
+        exit: launched.output.exit,
+        kill: launched.kill.clone(),
+        adapter,
+    };
+    let interpret = Interpret {
+        decls: cx.decls,
+        index: cx.index,
+        roots,
+        scope: &cx.request.scope,
+    };
+    let mut result = outcome::interpret(&interpret, task, form, reading, &observed);
+    if launched.output.ended == Some(Ended::Interrupt) {
+        result = TaskResult::new(std::mem::take(&mut result.excerpt)).fail(
+            Cause::Interrupted,
+            "ended when the run was interrupted".to_string(),
+        );
+    }
+    if reading == Reading::Verdict && result.status.ran() && !result.captures.is_empty() {
+        let mut captures = cx.captures.lock().unwrap_or_else(PoisonError::into_inner);
+        for (key, value) in &result.captures {
+            captures.insert((task.action.clone(), key.clone()), value.clone());
+        }
+    }
+    Ran {
+        result,
+        exit: launched.output.exit,
+        argv: launched.argv,
+        changed: Vec::new(),
+        discarded: launched.output.ended == Some(Ended::Cancel),
+    }
+}
+
+/// Whether a file belongs to a member of an action on `on`.
+fn holds(on: On, member: &str, file: &str) -> bool {
+    match on {
+        On::Files => member == file,
+        On::Dirs => parent(file) == member,
+        On::Units | On::Workspaces => under(file, member),
+        On::Repo => true,
+    }
+}
+
+fn some(paths: &[String]) -> String {
+    let shown: Vec<&str> = paths.iter().take(4).map(String::as_str).collect();
+    format!(
+        "{}{}",
+        shown.join(", "),
+        if paths.len() > 4 { " …" } else { "" }
+    )
+}
+
+/// The files a write form may have touched: the files given, the files
+/// directly in the given directories (a fixer may create one beside its
+/// members), and for a generator its outputs on disk. Directories that
+/// appear are not walked: build output is not the tree.
+fn survey(
+    repo: &Path,
+    files: &BTreeSet<String>,
+    dirs: &BTreeSet<String>,
+    outputs: &[String],
+) -> BTreeSet<String> {
+    let mut all = files.clone();
+    all.extend(tree::list(repo, dirs));
+    all.extend(tree::matching(repo, outputs));
+    all
+}
+
+/// The fix guard: after a fixer changed members, its gates run again
+/// over them. A member that now fails is put back.
+fn guard(
+    cx: &Cx<'_>,
+    task: &Task,
+    guards: &[(Task, bool)],
+    changed: &[String],
+    backup: &Backup,
+    dirs: &TaskDirs,
+    cancel: &Cancel,
+) -> Option<(Vec<String>, String)> {
+    let mut state = GateState::new();
+    let mut unknown: Option<String> = None;
+    for (number, (gate, judged)) in guards.iter().enumerate() {
+        let members: Vec<String> = gate
+            .members
+            .iter()
+            .filter(|member| changed.iter().any(|file| holds(gate.on, member, file)))
+            .cloned()
+            .collect();
+        if gate.on != On::Repo && members.is_empty() {
+            continue;
+        }
+        let narrowed = plan::with_members(cx.decls, cx.index, &cx.request, gate, members);
+        let ran = run_form(
+            cx,
+            &narrowed,
+            &narrowed.argv,
+            How {
+                form: narrowed.form,
+                reading: Reading::Verdict,
+                place: (&cx.repo, &cx.roots),
+                stem: &format!("guard{number}"),
+            },
+            dirs,
+            cancel,
+        );
+        let readable = match ran.result.status {
+            TaskStatus::Clean | TaskStatus::Findings => true,
+            TaskStatus::Unverified => ran.result.cause == Some(Cause::OutsideRequest),
+            _ => false,
+        };
+        if readable {
+            state.learn(cx.decls, cx.index, &narrowed, &ran.result);
+        } else if *judged && unknown.is_none() {
+            unknown = Some(format!(
+                "{} could not be run again after the fix ({})",
+                gate.id,
+                ran.result
+                    .cause
+                    .as_ref()
+                    .map_or("no verdict", |cause| cause.as_str())
+            ));
+        }
+    }
+    let blocked = state.blocked(cx.decls, cx.index, task);
+    let files: Vec<String> = if unknown.is_some() {
+        changed.to_vec()
+    } else {
+        changed
+            .iter()
+            .filter(|file| {
+                blocked
+                    .iter()
+                    .any(|entry| task.on == On::Repo || holds(task.on, &entry.member, file))
+            })
+            .cloned()
+            .collect()
+    };
+    if files.is_empty() {
+        return None;
+    }
+    for file in &files {
+        backup.restore(file);
+    }
+    let why = unknown.unwrap_or_else(|| {
+        format!(
+            "{} fails after the fix",
+            blocked.first().map_or("a gate", |entry| entry.by.as_str())
+        )
+    });
+    Some((files, why))
+}
+
+/// A write form: a fix form, or a generator writing in place. Members
+/// and their surroundings are hashed before and after; what changed is
+/// classified, and what the task had no right to change, or changed
+/// outside the request, is put back.
+fn write(
+    cx: &Cx<'_>,
+    task: &Task,
+    guards: &[(Task, bool)],
+    dirs: &TaskDirs,
+    cancel: &Cancel,
+) -> Ran {
+    let repo = &cx.repo;
+    let generator = task.kind == ActionKind::Generate;
+    let outputs: Vec<String> = if generator {
+        cx.decls
+            .action(&task.action)
+            .map(|action| action.outputs.clone())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut files: BTreeSet<String> = WriteScope::new(cx.decls, task)
+        .watch(cx.index)
+        .into_iter()
+        .collect();
+    files.extend(
+        cx.index
+            .files()
+            .iter()
+            .filter(|file| under(&file.path, &task.group))
+            .map(|file| file.path.clone()),
+    );
+    let mut listed: BTreeSet<String> = files.iter().map(|path| parent(path).to_string()).collect();
+    listed.insert(task.group.clone());
+    if matches!(task.on, On::Dirs | On::Units | On::Workspaces) {
+        listed.extend(task.members.iter().cloned());
+    }
+    let before_paths = survey(repo, &files, &listed, &outputs);
+    let before = tree::digests(repo, &before_paths);
+    let backup = Backup::take(repo, &dirs.work.join("before"), before.keys());
+
+    let launched = match launch(cx, task, &task.argv, dirs, cancel, repo, "write") {
+        Ok(launched) => launched,
+        Err(result) => return Ran::refused(*result),
+    };
+
+    let mut after_paths = survey(repo, &files, &listed, &outputs);
+    after_paths.extend(before_paths);
+    let after = tree::digests(repo, &after_paths);
+    let changed = tree::changed(&before, &after);
+    let out = String::from_utf8_lossy(&launched.output.stdout);
+    let err = String::from_utf8_lossy(&launched.output.stderr);
+    let written = Written {
+        exit: launched.output.exit,
+        kill: launched.kill.clone(),
+        changed: &changed,
+        excerpt: outcome::excerpt(&out, &err),
+    };
+    let settled = fix::settle_write(
+        cx.decls,
+        &cx.request.scope,
+        task,
+        cx.request.widen,
+        &written,
+    );
+    let mut result = settled.result;
+    let lost: Vec<String> = settled
+        .restore
+        .iter()
+        .chain(&settled.escaped)
+        .filter(|path| !backup.restore(path))
+        .cloned()
+        .collect();
+    if !lost.is_empty() {
+        let detail = result.detail.take().unwrap_or_default();
+        result.detail = Some(format!("{detail}; could not put back {}", some(&lost)));
+    } else if !settled.escaped.is_empty() {
+        let detail = result.detail.take().unwrap_or_default();
+        result.detail = Some(format!("{detail}; put back"));
+    }
+    let mut kept = settled.changed;
+    if launched.output.ended == Some(Ended::Interrupt) {
+        result = TaskResult::new(std::mem::take(&mut result.excerpt)).fail(
+            Cause::Interrupted,
+            "ended when the run was interrupted".to_string(),
+        );
+    } else if result.status == TaskStatus::Changed
+        && !generator
+        && let Some((reverted, why)) = guard(cx, task, guards, &kept, &backup, dirs, cancel)
+    {
+        kept.retain(|path| !reverted.contains(path));
+        result = TaskResult::new(std::mem::take(&mut result.excerpt)).fail(
+            Cause::FixReverted,
+            format!(
+                "put back {} file(s): {why}: {}",
+                reverted.len(),
+                some(&reverted)
+            ),
+        );
+    }
+    Ran {
+        result,
+        exit: launched.output.exit,
+        argv: launched.argv,
+        changed: kept,
+        discarded: launched.output.ended == Some(Ended::Cancel),
+    }
+}
+
+/// Whether a generator's drift check can run in a scratch copy: its
+/// action says what it reads.
+pub(crate) fn drifts_in_copy(decls: &Decls, task: &Task) -> bool {
+    decls
+        .action(&task.action)
+        .is_some_and(|action| !action.inputs.is_empty())
+}
+
+/// A generator without a compare mode: its outputs as committed against
+/// what it writes now. In a scratch copy of its inputs and outputs when
+/// it declares its inputs; otherwise in place, with the outputs
+/// snapshotted and put back.
+fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
+    let Some(action) = cx.decls.action(&task.action) else {
+        return Ran::refused(TaskResult::spawn_failed("the action is not declared"));
+    };
+    let repo = &cx.repo;
+    let globs = GlobSet::new(&action.outputs);
+    let committed_paths = tree::matching(repo, &action.outputs);
+    let committed = tree::digests(repo, &committed_paths);
+    let (mut ran, drifted, escaped, note);
+    if drifts_in_copy(cx.decls, task) {
+        let copy = dirs.work.join("tree");
+        let mut subset = tree::matching(repo, &action.inputs);
+        subset.extend(committed_paths.iter().cloned());
+        subset.extend(task.config.iter().cloned());
+        for path in &subset {
+            tree::copy(repo, &copy, path);
+        }
+        let _ = std::fs::create_dir_all(at(&copy, &task.cwd));
+        let mut request = cx.request.clone();
+        request.repo_root = copy.to_string_lossy().into_owned();
+        let moved = plan::with_members(cx.decls, cx.index, &request, task, task.members.clone());
+        let mut roots = cx.roots.clone();
+        roots.push(request.repo_root.clone());
+        let mut before_paths = BTreeSet::new();
+        tree::walk(&copy, ".", &mut before_paths);
+        let before = tree::digests(&copy, &before_paths);
+        ran = run_form(
+            cx,
+            &moved,
+            &moved.argv,
+            How {
+                form: moved.form,
+                reading: Reading::Verdict,
+                place: (&copy, &roots),
+                stem: "run",
+            },
+            dirs,
+            cancel,
+        );
+        let mut after_paths = BTreeSet::new();
+        tree::walk(&copy, ".", &mut after_paths);
+        let after = tree::digests(&copy, &after_paths);
+        let mut outside: Vec<String> = tree::changed(&before, &after)
+            .into_iter()
+            .filter(|path| !globs.matches(path))
+            .collect();
+        // Run in a copy, the generator has no business in the tree.
+        let real = tree::digests(repo, &tree::matching(repo, &action.outputs));
+        outside.extend(
+            tree::changed(&committed, &real)
+                .into_iter()
+                .map(|path| format!("{path} (in the repository)")),
+        );
+        let generated: BTreeMap<String, tree::Digest> = after
+            .into_iter()
+            .filter(|(path, _)| globs.matches(path))
+            .collect();
+        drifted = fix::drift(task, &committed, &generated);
+        escaped = outside;
+        note = format!("compared in a scratch copy of {} file(s)", subset.len());
+    } else {
+        let backup = Backup::take(repo, &dirs.work.join("before"), &committed_paths);
+        let indexed: Vec<String> = cx
+            .index
+            .files()
+            .iter()
+            .map(|file| file.path.clone())
+            .collect();
+        let before = tree::digests(repo, &indexed);
+        ran = run_form(
+            cx,
+            task,
+            &task.argv,
+            How {
+                form: task.form,
+                reading: Reading::Verdict,
+                place: (repo, &cx.roots),
+                stem: "run",
+            },
+            dirs,
+            cancel,
+        );
+        let generated = tree::digests(repo, &tree::matching(repo, &action.outputs));
+        drifted = fix::drift(task, &committed, &generated);
+        let mut lost = Vec::new();
+        for path in tree::changed(&committed, &generated) {
+            if !backup.restore(&path) {
+                lost.push(path);
+            }
+        }
+        let after = tree::digests(repo, &indexed);
+        escaped = tree::changed(&before, &after)
+            .into_iter()
+            .filter(|path| !globs.matches(path))
+            .collect();
+        note = if lost.is_empty() {
+            format!(
+                "compared in place, the action declares no inputs: {} output file(s) snapshotted and put back",
+                committed.len()
+            )
+        } else {
+            format!("compared in place; could not put back {}", some(&lost))
+        };
+    }
+    let interrupted = ran.result.cause == Some(Cause::Interrupted);
+    if !interrupted {
+        ran.result = fix::settle_drift(task, ran.result, drifted, &escaped);
+    }
+    ran.result.detail = Some(match ran.result.detail.take() {
+        Some(detail) => format!("{detail}; {note}"),
+        None => note,
+    });
+    ran
+}
+
+/// `install`: probe, run when not satisfied, probe again.
+fn install(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
+    let place = (cx.repo.as_path(), cx.roots.as_slice());
+    let probe = |stem: &str| {
+        task.probe_argv.as_ref().map(|argv| {
+            run_form(
+                cx,
+                task,
+                argv,
+                How {
+                    form: FormName::Check,
+                    reading: Reading::Probe,
+                    place,
+                    stem,
+                },
+                dirs,
+                cancel,
+            )
+        })
+    };
+    if let Some(mut first) = probe("probe") {
+        if first.result.satisfied == Some(true) {
+            first.result.detail = Some("already satisfied".to_string());
+            return first;
+        }
+        if first.result.satisfied.is_none() {
+            return first;
+        }
+    }
+    let mut ran = run_form(
+        cx,
+        task,
+        &task.argv,
+        How {
+            form: task.form,
+            reading: Reading::Verdict,
+            place,
+            stem: "run",
+        },
+        dirs,
+        cancel,
+    );
+    if !ran.result.status.ran() {
+        return ran;
+    }
+    if ran.result.failure {
+        ran.result = TaskResult::new(std::mem::take(&mut ran.result.excerpt)).fail(
+            Cause::WriterFailed,
+            "the install reported a failure".to_string(),
+        );
+        return ran;
+    }
+    match probe("probe-again") {
+        Some(again) if again.result.satisfied == Some(true) => {
+            ran.result.status = TaskStatus::Changed;
+            ran.result.detail = Some("installed; the probe confirms".to_string());
+        }
+        Some(_) => {
+            ran.result = TaskResult::new(std::mem::take(&mut ran.result.excerpt)).fail(
+                Cause::WriterFailed,
+                "installed, but the probe still fails".to_string(),
+            );
+        }
+        None => {
+            ran.result.status = TaskStatus::Changed;
+            ran.result.detail = Some("installed; the action declares no probe".to_string());
+        }
+    }
+    ran
+}
+
+/// Runs one task to its record. `guards` are the gating tasks a fixer's
+/// changes are checked against, each with whether it gave a verdict
+/// before the fixer ran.
+pub(crate) fn execute(
+    cx: &Cx<'_>,
+    task: &Task,
+    guards: &[(Task, bool)],
+    cancel: &Cancel,
+) -> Finished {
+    let started = Instant::now();
+    let mut record = TaskRecord::planned(task);
+    let done = |mut record: TaskRecord, ran: Ran| {
+        record.settle(&ran.result);
+        record.exit = ran.exit;
+        if !ran.argv.is_empty() {
+            record.argv = ran.argv;
+        }
+        record.changed = ran.changed;
+        record.seconds = started.elapsed().as_secs_f64();
+        Finished {
+            record,
+            result: ran.result,
+            discarded: ran.discarded,
+        }
+    };
+    for name in tool_names(task) {
+        if let Some(Err((reason, evidence))) = cx.tools.get(&name) {
+            return done(
+                record,
+                Ran::refused(TaskResult::skipped(reason.clone(), evidence)),
+            );
+        }
+    }
+    if let Some(tool) = &task.tool
+        && let Some(Ok(resolved)) = cx.tools.get(tool)
+    {
+        record.provenance.binary = Some(resolved.provenance.to_string());
+        record.provenance.version = resolved.version.clone();
+        if let Some(why) = plan::tool_unusable(cx.decls, task, &resolved.facts) {
+            return done(
+                record,
+                Ran::refused(TaskResult::skipped(SkipReason::ToolUnusable, &why)),
+            );
+        }
+    }
+    if let Some(result) = TaskResult::unresolved(task) {
+        return done(record, Ran::refused(result));
+    }
+    let dirs = match cx.scratch.task_dirs(&task.id) {
+        Ok(dirs) => dirs,
+        Err(error) => {
+            let result = TaskResult::spawn_failed(&format!("no scratch directory: {error}"));
+            return done(record, Ran::refused(result));
+        }
+    };
+    let place = (cx.repo.as_path(), cx.roots.as_slice());
+    let ran = match task.mode {
+        Mode::Probe => run_form(
+            cx,
+            task,
+            &task.argv,
+            How {
+                form: task.form,
+                reading: Reading::Probe,
+                place,
+                stem: "probe",
+            },
+            &dirs,
+            cancel,
+        ),
+        Mode::Install => install(cx, task, &dirs, cancel),
+        Mode::Drift => drift(cx, task, &dirs, cancel),
+        Mode::Normal if task.writer => write(cx, task, guards, &dirs, cancel),
+        Mode::Normal => run_form(
+            cx,
+            task,
+            &task.argv,
+            How {
+                form: task.form,
+                reading: Reading::Verdict,
+                place,
+                stem: "run",
+            },
+            &dirs,
+            cancel,
+        ),
+    };
+    cx.scratch.release(&dirs);
+    done(record, ran)
+}

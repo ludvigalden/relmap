@@ -1,0 +1,2054 @@
+//! Planning: a verb and a scope in, a pure [`Plan`] out.
+//!
+//! For each action in effect whose kind the verb runs, the planner
+//! selects its targets inside the scope, groups them into invocations,
+//! splits groups into batches and expands argv. Prerequisites (`needs`)
+//! and gating actions are added; `subsumes` and formatter ownership
+//! remove what another task covers; every action that produced no task
+//! is listed with a reason.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::expand::{self, Arg, ExpandError, Late, Lookup};
+use crate::glob::{GlobSet, join, parent, relative, under};
+use crate::index::{self, Index};
+use crate::model::{
+    Action, ActionKind, Cond, Decls, FormName, Gate, Group, On, Ref, local_name, namespace,
+};
+use crate::scope::Scope;
+use crate::status::{Skip, SkipReason};
+
+/// What the caller asked relmap to do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verb {
+    /// typecheck, lint, format and generate in their check form.
+    Check,
+    /// generate, lint and format in their write form.
+    Fix,
+    /// test actions.
+    Test,
+    /// install actions: probe, run, probe again.
+    Install,
+    /// One action by name, whatever its kind.
+    Run,
+}
+
+impl Verb {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Verb::Check => "check",
+            Verb::Fix => "fix",
+            Verb::Test => "test",
+            Verb::Install => "install",
+            Verb::Run => "run",
+        }
+    }
+
+    /// The kinds the verb runs. `build` actions run only as prerequisites.
+    pub fn kinds(self) -> &'static [ActionKind] {
+        match self {
+            Verb::Check => &[
+                ActionKind::Generate,
+                ActionKind::Typecheck,
+                ActionKind::Format,
+                ActionKind::Lint,
+            ],
+            Verb::Fix => &[ActionKind::Generate, ActionKind::Format, ActionKind::Lint],
+            Verb::Test => &[ActionKind::Test],
+            Verb::Install => &[ActionKind::Install],
+            Verb::Run => &ActionKind::ALL,
+        }
+    }
+}
+
+/// The request a plan is made for.
+#[derive(Clone, Debug)]
+pub struct PlanRequest {
+    pub verb: Verb,
+    pub scope: Scope,
+    /// `--only NS.A`; for [`Verb::Run`] exactly the action to run.
+    pub only: Vec<Ref>,
+    /// `--kind K`: narrows the verb's kinds.
+    pub kinds: Vec<ActionKind>,
+    /// `--with LABEL`.
+    pub with: Vec<String>,
+    /// `--dependents`: also everything built from the requested units.
+    pub dependents: bool,
+    /// `--widen`: a fixer wider than the request keeps what it writes.
+    pub widen: bool,
+    /// Arguments after `--` for [`Verb::Run`], appended to argv.
+    pub extra_args: Vec<String>,
+    /// The most bytes of member arguments one invocation may carry; the
+    /// caller derives it from the platform's argument-size limit.
+    pub byte_limit: usize,
+    /// `plan --batch N`: overrides every action's `batch`.
+    pub batch: Option<u32>,
+    /// The repository root as an absolute path, for `{repo}` and
+    /// `{group.root}`.
+    pub repo_root: String,
+    /// Probed facts per tool, when the caller resolved tools before
+    /// planning. Facts not given stay late-bound.
+    pub facts: BTreeMap<Ref, BTreeMap<String, String>>,
+    /// Executable paths per tool, when already resolved.
+    pub tools: BTreeMap<Ref, String>,
+    /// Files left out of every file and directory selection: the hook
+    /// passes the files that hold conflict markers.
+    pub leave_out: BTreeSet<String>,
+}
+
+impl PlanRequest {
+    pub fn new(verb: Verb, scope: Scope) -> PlanRequest {
+        PlanRequest {
+            verb,
+            scope,
+            only: Vec::new(),
+            kinds: Vec::new(),
+            with: Vec::new(),
+            dependents: false,
+            widen: false,
+            extra_args: Vec::new(),
+            byte_limit: 96_000,
+            batch: None,
+            repo_root: String::new(),
+            facts: BTreeMap::new(),
+            tools: BTreeMap::new(),
+            leave_out: BTreeSet::new(),
+        }
+    }
+}
+
+/// How the executor treats a task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Run the form; classify the output.
+    Normal,
+    /// An install action's check form, run only to learn whether what
+    /// other tasks need is installed: the exit class is the answer.
+    Probe,
+    /// A generator without a compare mode: snapshot its outputs, run it,
+    /// compare, and leave the tree as it was.
+    Drift,
+    /// `install`: probe (`probe_argv`, when declared), run when not
+    /// satisfied, probe again.
+    Install,
+}
+
+/// Why a task is in the plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The verb runs its kind and the scope selects it.
+    Requested,
+    /// It gates a planned task and nothing planned stands in for it.
+    Gate,
+    /// A planned task needs it. It runs when a task that needs it is
+    /// about to run; if none does, it is not run and not reported.
+    Prerequisite,
+}
+
+/// One invocation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Task {
+    /// `action@group[#n]`.
+    pub id: String,
+    pub action: Ref,
+    pub tool: Option<Ref>,
+    pub kind: ActionKind,
+    pub on: On,
+    pub form: FormName,
+    pub mode: Mode,
+    pub role: Role,
+    /// The group's directory, repository-relative: the task's identity
+    /// and working directory.
+    pub group: String,
+    /// The batch number within the group, when the group was split.
+    pub part: Option<u32>,
+    pub cwd: String,
+    /// Files, directories, unit roots or workspace roots; for a
+    /// repository-level action the units it is attached to.
+    pub members: Vec<String>,
+    /// For a repository-level action: the attached units and everything
+    /// they are built from.
+    pub cover: Vec<String>,
+    /// The tool runs on more than the request asked for; findings are
+    /// filtered to the request afterwards.
+    pub widened: bool,
+    /// A fix form wider than the request: files outside the request that
+    /// it changes are put back.
+    pub restore_outside_request: bool,
+    /// The configuration file resolved for the group.
+    pub config: Option<String>,
+    pub vars: BTreeMap<String, String>,
+    pub argv: Vec<Arg>,
+    /// [`Mode::Install`]: the probe form's argv.
+    pub probe_argv: Option<Vec<Arg>>,
+    pub env: Vec<(String, Arg)>,
+    pub timeout_secs: Option<u64>,
+    /// Concurrency weight.
+    pub slots: u32,
+    /// Keys of which one holder runs at a time.
+    pub exclusive: Vec<String>,
+    /// The task writes tracked files: writers run one at a time, in plan
+    /// order.
+    pub writer: bool,
+    /// Tasks that must have run, and succeeded, first.
+    pub needs: Vec<String>,
+    /// Tasks whose findings may withhold members of this one.
+    pub gated_by: Vec<String>,
+    /// The (library, kind) pairs the task gates as: its own, and those of
+    /// the actions it subsumes.
+    pub gate_keys: Vec<(String, ActionKind)>,
+    /// Every gate over this task is speculative: it may start at once,
+    /// and its results for a member are discarded if the gate fails.
+    pub speculative: bool,
+    /// Tasks of one phase have no order between them; a phase starts
+    /// when the phases before it are done.
+    pub phase: u32,
+    /// The task uses `{scratch}`.
+    pub scratch: bool,
+    /// Placeholders nothing provides: the task cannot run as declared.
+    pub errors: Vec<ExpandError>,
+    /// One-line remarks for the report.
+    pub notes: Vec<String>,
+}
+
+impl Task {
+    /// The late-bound values the task's arguments and environment need.
+    pub fn lates(&self) -> Vec<Late> {
+        let mut out: Vec<Late> = self
+            .argv
+            .iter()
+            .chain(self.probe_argv.iter().flatten())
+            .chain(self.env.iter().map(|(_, value)| value))
+            .flat_map(|arg| arg.lates().cloned())
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+}
+
+/// A request the planner cannot honour as given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlanError {
+    /// `--only`, or `run`, names no declared action.
+    UnknownAction(String),
+    /// `run` was given no action, or more than one.
+    RunNeedsOneAction,
+    /// The verb does not run the kind (`--kind`), or the kind of an
+    /// action named with `--only`.
+    KindNotRun {
+        verb: &'static str,
+        kind: &'static str,
+        action: Option<String>,
+    },
+    /// The action declares no form the verb can run.
+    NoForm { action: String, verb: &'static str },
+    /// Two formatters select the same files and it is not the case that
+    /// exactly one of them resolves a configuration file.
+    FormatterConflict {
+        first: String,
+        second: String,
+        files: usize,
+        example: String,
+    },
+    /// `needs` or gates order tasks in a circle.
+    Cycle(String),
+}
+
+impl PlanError {
+    /// Whether the error is the request's (exit 2) rather than the
+    /// declarations'.
+    pub fn is_usage(&self) -> bool {
+        !matches!(
+            self,
+            PlanError::FormatterConflict { .. } | PlanError::Cycle(_) | PlanError::NoForm { .. }
+        )
+    }
+}
+
+impl std::fmt::Display for PlanError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PlanError::UnknownAction(name) => write!(out, "no action is named {name}"),
+            PlanError::RunNeedsOneAction => write!(out, "run takes exactly one action"),
+            PlanError::KindNotRun {
+                verb,
+                kind,
+                action: Some(action),
+            } => {
+                write!(
+                    out,
+                    "{action} is a {kind} action; {verb} does not run that kind"
+                )
+            }
+            PlanError::KindNotRun {
+                verb,
+                kind,
+                action: None,
+            } => write!(out, "{verb} does not run {kind} actions"),
+            PlanError::NoForm { action, verb } => {
+                write!(out, "{action} declares no form {verb} can run")
+            }
+            PlanError::FormatterConflict {
+                first,
+                second,
+                files,
+                example,
+            } => {
+                write!(
+                    out,
+                    "{first} and {second} both format {files} file(s), such as {example}"
+                )
+            }
+            PlanError::Cycle(id) => write!(out, "the order of tasks is circular at {id}"),
+        }
+    }
+}
+
+/// The tasks a verb would run, and why not the rest.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// In a deterministic order: by phase, then kind (fix order for
+    /// writers), then id.
+    pub tasks: Vec<Task>,
+    pub skips: Vec<Skip>,
+    pub errors: Vec<PlanError>,
+    /// Request paths that exist but that no action selects.
+    pub unselected: Vec<String>,
+}
+
+struct Cx<'a> {
+    decls: &'a Decls,
+    index: &'a dyn Index,
+    req: &'a PlanRequest,
+    generated: GlobSet,
+}
+
+struct Selection {
+    groups: BTreeMap<String, Vec<String>>,
+    cover: Vec<String>,
+    orphans: usize,
+    hits: BTreeSet<String>,
+}
+
+impl Cx<'_> {
+    fn action(&self, name: &str) -> &Action {
+        &self.decls.actions[name].action
+    }
+
+    fn tags_of(&self, path: &str, tags: &[String]) -> Vec<String> {
+        let mut tags = tags.to_vec();
+        if self.generated.matches(path) && !tags.iter().any(|tag| tag == "generated") {
+            tags.push("generated".to_string());
+        }
+        tags
+    }
+
+    fn selects_file(&self, action: &Action, globs: &GlobSet, except: &GlobSet, path: &str) -> bool {
+        let Some(file) = self.index.file(path) else {
+            return false;
+        };
+        if self.req.leave_out.contains(path) {
+            return false;
+        }
+        let select = &action.select;
+        let tags = self.tags_of(path, &file.tags);
+        let any_term =
+            !(select.classes.is_empty() && select.tags.is_empty() && select.globs.is_empty());
+        let hit = !any_term
+            || file
+                .class
+                .as_ref()
+                .is_some_and(|class| select.classes.contains(class))
+            || tags.iter().any(|tag| select.tags.contains(tag))
+            || globs.matches(path);
+        hit && !tags.iter().any(|tag| select.not_tags.contains(tag)) && !except.matches(path)
+    }
+
+    /// The group a file, directory or unit root belongs to.
+    fn group_of(&self, action: &Action, path: &str, dir: &str) -> Option<String> {
+        match &action.group {
+            None => Some(match action.on {
+                On::Files | On::Repo => ".".to_string(),
+                On::Dirs | On::Units | On::Workspaces => path.to_string(),
+            }),
+            Some(Group::All) => Some(".".to_string()),
+            Some(Group::Config) => Some(
+                self.index
+                    .nearest_config(dir, &action.config)
+                    .map_or(".".to_string(), |file| parent(&file).to_string()),
+            ),
+            Some(Group::Kind(kind)) => index::unit_of(self.index, path, Some(kind))
+                .map(|unit| unit.root.clone())
+                .or_else(|| {
+                    index::workspace_of(self.index, path, Some(kind)).map(|ws| ws.root.clone())
+                })
+                .or_else(|| {
+                    matches!(action.on, On::Units | On::Workspaces).then(|| path.to_string())
+                }),
+        }
+    }
+
+    fn is_file(&self, path: &str) -> bool {
+        self.index.file(path).is_some() || (self.index.exists(path) && !self.index.is_dir(path))
+    }
+
+    /// Whether a request path reaches something the patterns name.
+    fn patterns_hit(&self, patterns: &GlobSet, path: &str) -> bool {
+        if patterns.is_empty() {
+            return false;
+        }
+        if !self.index.is_dir(path) {
+            return patterns.matches(path);
+        }
+        let inside = format!("{path}/x");
+        patterns.globs().iter().any(|glob| {
+            glob.matches(&inside) || (glob.prefix() != "." && under(glob.prefix(), path))
+        }) || self
+            .index
+            .files()
+            .iter()
+            .any(|file| under(&file.path, path) && patterns.matches(&file.path))
+    }
+
+    /// The units a request reaches through `--dependents`.
+    fn reach(&self, scope: &Scope) -> BTreeSet<String> {
+        if scope.is_whole() || !self.req.dependents {
+            return BTreeSet::new();
+        }
+        let mut start: BTreeSet<String> = self
+            .index
+            .units()
+            .iter()
+            .filter(|unit| scope.touches(&unit.root))
+            .map(|unit| unit.root.clone())
+            .collect();
+        for path in &scope.paths {
+            start.extend(self.index.inputs_at(path));
+        }
+        index::dependents(self.index, &start)
+    }
+
+    fn in_reach(&self, reach: &BTreeSet<String>, path: &str) -> bool {
+        !reach.is_empty()
+            && index::unit_of(self.index, path, None).is_some_and(|unit| reach.contains(&unit.root))
+    }
+
+    fn select(&self, action: &Action, scope: &Scope) -> Selection {
+        let mut out = Selection {
+            groups: BTreeMap::new(),
+            cover: Vec::new(),
+            orphans: 0,
+            hits: BTreeSet::new(),
+        };
+        let except = GlobSet::new(&action.except);
+        let globs = GlobSet::new(&action.select.globs);
+        let inputs = GlobSet::new(&action.inputs);
+        let reach = self.reach(scope);
+        match action.on {
+            On::Files => {
+                let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
+                for file in self.index.files() {
+                    if !self.selects_file(action, &globs, &except, &file.path) {
+                        continue;
+                    }
+                    match self.group_of(action, &file.path, parent(&file.path)) {
+                        Some(group) => all.entry(group).or_default().push(file.path.clone()),
+                        None if scope.contains(&file.path) => out.orphans += 1,
+                        None => {}
+                    }
+                }
+                for (group, members) in &all {
+                    let picked: Vec<String> = members
+                        .iter()
+                        .filter(|path| scope.contains(path) || self.in_reach(&reach, path))
+                        .cloned()
+                        .collect();
+                    for path in &scope.paths {
+                        if picked.iter().any(|member| under(member, path)) {
+                            out.hits.insert(path.clone());
+                        }
+                    }
+                    if !picked.is_empty() {
+                        out.groups.insert(group.clone(), picked);
+                    }
+                }
+                // A request for one of the action's inputs runs the group
+                // that input belongs to.
+                for path in &scope.paths {
+                    if !self.patterns_hit(&inputs, path) {
+                        continue;
+                    }
+                    let dir = if self.index.is_dir(path) {
+                        path.as_str()
+                    } else {
+                        parent(path)
+                    };
+                    if let Some(group) = self.group_of(action, path, dir)
+                        && let Some(members) = all.get(&group)
+                    {
+                        out.groups.insert(group, members.clone());
+                        out.hits.insert(path.clone());
+                    }
+                }
+            }
+            On::Dirs => {
+                let mut targets: BTreeMap<String, String> = BTreeMap::new();
+                for file in self.index.files() {
+                    if !self.selects_file(action, &globs, &except, &file.path) {
+                        continue;
+                    }
+                    let dir = parent(&file.path);
+                    if targets.contains_key(dir) {
+                        continue;
+                    }
+                    match self.group_of(action, dir, dir) {
+                        Some(group) => {
+                            targets.insert(dir.to_string(), group);
+                        }
+                        None if scope.contains(&file.path) => out.orphans += 1,
+                        None => {}
+                    }
+                }
+                let nearest = |from: &str| -> Option<String> {
+                    let mut dir = from;
+                    loop {
+                        if targets.contains_key(dir) {
+                            return Some(dir.to_string());
+                        }
+                        if dir == "." {
+                            return None;
+                        }
+                        dir = parent(dir);
+                    }
+                };
+                let mut picked: BTreeSet<String> = BTreeSet::new();
+                if scope.is_whole() {
+                    picked.extend(targets.keys().cloned());
+                }
+                for path in &scope.paths {
+                    let below: Vec<String> = targets
+                        .keys()
+                        .filter(|dir| under(dir, path))
+                        .cloned()
+                        .collect();
+                    let mut hit = !below.is_empty();
+                    picked.extend(below);
+                    // A requested file selects the nearest target directory
+                    // at or above it, when it is one of the action's own
+                    // files or one of its declared inputs.
+                    let above = if self.is_file(path) {
+                        let own = self.selects_file(action, &globs, &except, path);
+                        (own || inputs.matches(path))
+                            .then(|| nearest(parent(path)))
+                            .flatten()
+                    } else if self.index.is_dir(path) {
+                        (!hit && self.patterns_hit(&inputs, path))
+                            .then(|| nearest(path))
+                            .flatten()
+                    } else {
+                        inputs
+                            .matches(path)
+                            .then(|| nearest(parent(path)))
+                            .flatten()
+                    };
+                    if let Some(dir) = above {
+                        picked.insert(dir);
+                        hit = true;
+                    }
+                    if hit {
+                        out.hits.insert(path.clone());
+                    }
+                }
+                picked.extend(
+                    targets
+                        .keys()
+                        .filter(|dir| self.in_reach(&reach, dir))
+                        .cloned(),
+                );
+                for dir in picked {
+                    out.groups
+                        .entry(targets[&dir].clone())
+                        .or_default()
+                        .push(dir);
+                }
+            }
+            On::Units | On::Workspaces => {
+                let select = &action.select;
+                let candidates: Vec<(String, &[String])> = if action.on == On::Units {
+                    self.index
+                        .units()
+                        .iter()
+                        .filter(|unit| {
+                            (select.tags.is_empty()
+                                || unit.tags.iter().any(|tag| select.tags.contains(tag)))
+                                && !unit.tags.iter().any(|tag| select.not_tags.contains(tag))
+                        })
+                        .map(|unit| (unit.root.clone(), unit.kinds.as_slice()))
+                        .collect()
+                } else {
+                    self.index
+                        .workspaces()
+                        .iter()
+                        .map(|ws| (ws.root.clone(), ws.kinds.as_slice()))
+                        .collect()
+                };
+                let matching: Vec<String> = candidates
+                    .into_iter()
+                    .filter(|(root, kinds)| {
+                        (select.kinds.is_empty()
+                            || kinds.iter().any(|kind| select.kinds.contains(kind)))
+                            && !except.matches(root)
+                    })
+                    .map(|(root, _)| root)
+                    .collect();
+                // A request for one of the action's inputs that lies in no
+                // member selects the members of the group it belongs to.
+                let outside: Vec<(&String, Option<String>)> = scope
+                    .paths
+                    .iter()
+                    .filter(|path| {
+                        !matching
+                            .iter()
+                            .any(|root| under(path, root) || under(root, path))
+                    })
+                    .filter(|path| self.patterns_hit(&inputs, path))
+                    .map(|path| {
+                        let group = match &action.group {
+                            Some(Group::Kind(_)) => self
+                                .group_of(action, path, path)
+                                .filter(|group| group != path),
+                            _ => None,
+                        };
+                        (path, group)
+                    })
+                    .collect();
+                for root in &matching {
+                    // A requested path inside a member selects the nearest
+                    // member at or above it, not every member around it.
+                    let mut wanted = scope.is_whole() || reach.contains(root);
+                    for (path, group) in &outside {
+                        if group.is_none() || *group == self.group_of(action, root, root) {
+                            out.hits.insert((*path).clone());
+                            wanted = true;
+                        }
+                    }
+                    for path in &scope.paths {
+                        let nearest = matching
+                            .iter()
+                            .filter(|candidate| under(path, candidate))
+                            .max_by_key(|candidate| candidate.len());
+                        if under(root, path) || nearest == Some(root) {
+                            out.hits.insert(path.clone());
+                            wanted = true;
+                        }
+                    }
+                    if wanted && let Some(group) = self.group_of(action, root, root) {
+                        out.groups.entry(group).or_default().push(root.clone());
+                    }
+                }
+            }
+            On::Repo => {
+                if action.always() {
+                    out.groups.insert(".".to_string(), Vec::new());
+                    return out;
+                }
+                let mut units: Vec<String> = Vec::new();
+                let mut cover: BTreeSet<String> = BTreeSet::new();
+                for attach in &action.attach {
+                    let pattern = GlobSet::new(std::slice::from_ref(&attach.pattern));
+                    let matched: BTreeSet<String> = self
+                        .index
+                        .units()
+                        .iter()
+                        .filter(|unit| pattern.matches(&unit.root))
+                        .map(|unit| unit.root.clone())
+                        .collect();
+                    if attach.deps {
+                        cover.extend(index::dependencies(self.index, &matched));
+                    } else {
+                        cover.extend(matched.iter().cloned());
+                    }
+                    units.extend(matched);
+                }
+                units.sort();
+                units.dedup();
+                let mut patterns: Vec<String> = action.inputs.clone();
+                patterns.extend(action.outputs.iter().cloned());
+                let patterns = GlobSet::new(&patterns);
+                for path in &scope.paths {
+                    let hit = cover.iter().any(|unit| {
+                        !unit.starts_with("input:") && (under(unit, path) || under(path, unit))
+                    }) || self
+                        .index
+                        .inputs_at(path)
+                        .iter()
+                        .any(|input| cover.contains(input))
+                        || self.patterns_hit(&patterns, path);
+                    if hit {
+                        out.hits.insert(path.clone());
+                    }
+                }
+                if scope.is_whole() || !out.hits.is_empty() {
+                    out.groups.insert(".".to_string(), units);
+                    out.cover = cover
+                        .into_iter()
+                        .filter(|unit| !unit.starts_with("input:"))
+                        .collect();
+                }
+            }
+        }
+        out
+    }
+
+    /// The values of an action's variables read at a directory.
+    fn read_vars(
+        &self,
+        action: &Action,
+        group: &str,
+        member: Option<&str>,
+    ) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        for var in &action.vars {
+            // Without a group of a named kind there is no manifest
+            // directory to read at: use the nearest directory at or above
+            // the member that holds the first file the variable reads.
+            let mut dir = group.to_string();
+            let anchored = matches!(action.group, Some(Group::Kind(_)))
+                || !matches!(action.on, On::Files | On::Dirs);
+            if !anchored
+                && let Some(member) = member
+                && let Some(read) = var.reads.iter().find(|read| !read.file.is_empty())
+            {
+                let start = if action.on == On::Files {
+                    parent(member)
+                } else {
+                    member
+                };
+                if let Some(found) = self
+                    .index
+                    .nearest_config(start, std::slice::from_ref(&read.file))
+                {
+                    dir = parent(&found).to_string();
+                }
+            }
+            let value = var
+                .reads
+                .iter()
+                .find_map(|read| self.index.read_var(read, &dir))
+                .or_else(|| var.default.clone());
+            if let Some(value) = value {
+                out.insert(var.name.clone(), value);
+            }
+        }
+        out
+    }
+
+    /// The task skeletons of one action over a scope, one per group and
+    /// variable partition, not yet batched or expanded.
+    fn drafts(
+        &self,
+        action: &Action,
+        how: (FormName, Mode, Role),
+        scope: &Scope,
+        skips: &mut Vec<Skip>,
+        hits: &mut BTreeSet<String>,
+    ) -> Vec<Task> {
+        let (form, mode, role) = how;
+        let selection = self.select(action, scope);
+        let listed = role == Role::Requested;
+        let mut skip = |id: String, reason: SkipReason, evidence: String| {
+            skips.push(Skip {
+                id,
+                action: action.name.clone(),
+                reason,
+                evidence,
+            });
+        };
+        if selection.orphans > 0 && listed {
+            let kind = match &action.group {
+                Some(Group::Kind(kind)) => kind.as_str(),
+                _ => "group",
+            };
+            skip(
+                action.name.clone(),
+                SkipReason::NoTargets,
+                format!("{} file(s) lie under no {kind}", selection.orphans),
+            );
+        }
+        let reach = self.reach(scope);
+        let mut out = Vec::new();
+        for (group, mut members) in selection.groups {
+            members.sort();
+            members.dedup();
+            let id = format!("{}@{group}", action.name);
+            let mut notes = Vec::new();
+            if form == FormName::Fix && action.on == On::Units && !self.generated.is_empty() {
+                // A unit a generator owns entirely is the generator's to write.
+                let owned = |unit: &String| {
+                    let mut files = self
+                        .index
+                        .files()
+                        .iter()
+                        .filter(|file| under(&file.path, unit))
+                        .peekable();
+                    files.peek().is_some() && files.all(|file| self.generated.matches(&file.path))
+                };
+                let left_out: Vec<String> =
+                    members.iter().filter(|unit| owned(unit)).cloned().collect();
+                if !left_out.is_empty() {
+                    members.retain(|unit| !left_out.contains(unit));
+                    notes.push(format!(
+                        "left out generated unit(s) {}",
+                        left_out.join(", ")
+                    ));
+                    if members.is_empty() {
+                        continue;
+                    }
+                }
+            }
+            let config = if action.config.is_empty() {
+                None
+            } else {
+                self.index.nearest_config(&group, &action.config)
+            };
+            if config.is_none() && action.config_required {
+                skip(
+                    id,
+                    SkipReason::ConfigMissing,
+                    format!("no {} at or above {group}", action.config.join(", ")),
+                );
+                continue;
+            }
+            let widened = matches!(action.on, On::Dirs | On::Units | On::Workspaces)
+                && !scope.is_whole()
+                && members
+                    .iter()
+                    .any(|member| !scope.contains(member) && !self.in_reach(&reach, member));
+            if widened && action.narrow_skip {
+                skip(
+                    id,
+                    SkipReason::CannotNarrow,
+                    format!("the request is narrower than {group}"),
+                );
+                continue;
+            }
+            let mut parts: BTreeMap<Vec<(String, String)>, Vec<String>> = BTreeMap::new();
+            if action.vars.is_empty() || members.is_empty() {
+                let vars = self.read_vars(action, &group, None);
+                parts.insert(vars.into_iter().collect(), members);
+            } else {
+                for member in members {
+                    let vars = self.read_vars(action, &group, Some(&member));
+                    parts
+                        .entry(vars.into_iter().collect())
+                        .or_default()
+                        .push(member);
+                }
+            }
+            for (vars, members) in parts {
+                let writer = form == FormName::Fix
+                    || mode == Mode::Install
+                    || (action.kind == ActionKind::Generate
+                        && form == FormName::Run
+                        && mode == Mode::Normal);
+                out.push(Task {
+                    id: String::new(),
+                    action: action.name.clone(),
+                    tool: action.tool.clone(),
+                    kind: action.kind,
+                    on: action.on,
+                    form,
+                    mode,
+                    role,
+                    group: group.clone(),
+                    part: None,
+                    cwd: group.clone(),
+                    members,
+                    cover: selection.cover.clone(),
+                    widened,
+                    restore_outside_request: form == FormName::Fix && widened && !self.req.widen,
+                    config: config.clone(),
+                    vars: vars.into_iter().collect(),
+                    argv: Vec::new(),
+                    probe_argv: None,
+                    env: Vec::new(),
+                    timeout_secs: action.timeout_secs,
+                    slots: action.slots.unwrap_or(1),
+                    exclusive: Vec::new(),
+                    writer,
+                    needs: Vec::new(),
+                    gated_by: Vec::new(),
+                    gate_keys: gate_keys(self.decls, action),
+                    speculative: false,
+                    phase: 0,
+                    scratch: false,
+                    errors: Vec::new(),
+                    notes: notes.clone(),
+                });
+            }
+        }
+        if listed {
+            hits.extend(selection.hits);
+        }
+        out
+    }
+}
+
+/// The (library, kind) pairs an action gates as.
+fn gate_keys(decls: &Decls, action: &Action) -> Vec<(String, ActionKind)> {
+    let mut keys = vec![(action.library().to_string(), action.kind)];
+    for name in &action.subsumes {
+        if let Some(subsumed) = decls.action(name) {
+            keys.push((subsumed.library().to_string(), subsumed.kind));
+        }
+    }
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// Whether a gate applies to a task: the gate's library declares the
+/// task's action, or the task is a repository-level action attached to
+/// units (which any library's gate may block).
+pub fn gate_applies(gate: &Gate, task: &Task) -> bool {
+    gate.blocks.contains(&task.kind)
+        && (namespace(&task.action) == gate.library
+            || (task.on == On::Repo && !task.cover.is_empty()))
+}
+
+/// The form and mode a verb runs an action in; `None` when the verb has
+/// nothing to run for it.
+fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
+    let read_form = || {
+        if action.check.is_some() {
+            Some((FormName::Check, Mode::Normal))
+        } else {
+            action
+                .run
+                .is_some()
+                .then_some((FormName::Run, Mode::Normal))
+        }
+    };
+    let run_form = || {
+        if action.run.is_some() {
+            Some((FormName::Run, Mode::Normal))
+        } else {
+            action
+                .check
+                .is_some()
+                .then_some((FormName::Check, Mode::Normal))
+        }
+    };
+    match (verb, action.kind) {
+        (Verb::Check, ActionKind::Generate) => {
+            if action.check.is_some() {
+                Some((FormName::Check, Mode::Normal))
+            } else {
+                action.run.is_some().then_some((FormName::Run, Mode::Drift))
+            }
+        }
+        (Verb::Check, _) => read_form(),
+        (Verb::Fix, ActionKind::Generate) => action
+            .run
+            .is_some()
+            .then_some((FormName::Run, Mode::Normal)),
+        (Verb::Fix, _) => action
+            .fix
+            .is_some()
+            .then_some((FormName::Fix, Mode::Normal)),
+        (Verb::Install, _) => action
+            .run
+            .is_some()
+            .then_some((FormName::Run, Mode::Install)),
+        (Verb::Test | Verb::Run, _) => run_form(),
+    }
+}
+
+/// Plans a verb over a scope.
+pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
+    let outputs: Vec<String> = decls
+        .actions
+        .values()
+        .filter(|resolved| resolved.enabled && resolved.action.kind == ActionKind::Generate)
+        .flat_map(|resolved| resolved.action.outputs.iter().cloned())
+        .collect();
+    let cx = Cx {
+        decls,
+        index,
+        req,
+        generated: GlobSet::new(&outputs),
+    };
+    let mut plan = Plan::default();
+    let mut hits: BTreeSet<String> = BTreeSet::new();
+
+    // ---- which actions the verb runs ---------------------------------
+    let mut want: Vec<ActionKind> = req.verb.kinds().to_vec();
+    if req.verb == Verb::Run {
+        if req.only.len() != 1 {
+            plan.errors.push(PlanError::RunNeedsOneAction);
+            return plan;
+        }
+    } else if !req.kinds.is_empty() {
+        for kind in &req.kinds {
+            if !want.contains(kind) {
+                plan.errors.push(PlanError::KindNotRun {
+                    verb: req.verb.as_str(),
+                    kind: kind.as_str(),
+                    action: None,
+                });
+            }
+        }
+        want.retain(|kind| req.kinds.contains(kind));
+    }
+    for name in &req.only {
+        match decls.action(name) {
+            None => plan.errors.push(PlanError::UnknownAction(name.clone())),
+            Some(action) if !want.contains(&action.kind) => {
+                plan.errors.push(PlanError::KindNotRun {
+                    verb: req.verb.as_str(),
+                    kind: action.kind.as_str(),
+                    action: Some(name.clone()),
+                });
+            }
+            Some(_) => {}
+        }
+    }
+    if plan.errors.iter().any(PlanError::is_usage) {
+        return plan;
+    }
+
+    // ---- requested tasks ---------------------------------------------
+    let mut drafts: Vec<Task> = Vec::new();
+    let mut always: Vec<(&Action, FormName, Mode)> = Vec::new();
+    for (name, resolved) in &decls.actions {
+        let action = &resolved.action;
+        let named = req.only.contains(name);
+        if (!req.only.is_empty() && !named) || !want.contains(&action.kind) {
+            continue;
+        }
+        let mut skip = |reason: SkipReason, evidence: String| {
+            plan.skips.push(Skip {
+                id: name.clone(),
+                action: name.clone(),
+                reason,
+                evidence,
+            });
+        };
+        if !resolved.enabled {
+            if resolved.disabled {
+                skip(
+                    SkipReason::Disabled,
+                    "disabled by the repository".to_string(),
+                );
+            } else if named {
+                skip(
+                    SkipReason::Disabled,
+                    "declared default=off and not enabled".to_string(),
+                );
+            }
+            continue;
+        }
+        let Some((form, mode)) = pick_form(req.verb, action) else {
+            if req.verb != Verb::Fix {
+                plan.errors.push(PlanError::NoForm {
+                    action: name.clone(),
+                    verb: req.verb.as_str(),
+                });
+            }
+            continue;
+        };
+        if !action.labels.is_empty()
+            && !named
+            && !action.labels.iter().any(|label| req.with.contains(label))
+        {
+            skip(
+                SkipReason::OptIn,
+                format!("runs with --with {}", action.labels.join(" or --with ")),
+            );
+            continue;
+        }
+        if action.always() && !req.scope.is_whole() && !named {
+            always.push((action, form, mode));
+            continue;
+        }
+        let before = plan.skips.len();
+        let made = cx.drafts(
+            action,
+            (form, mode, Role::Requested),
+            &req.scope,
+            &mut plan.skips,
+            &mut hits,
+        );
+        if made.is_empty() && plan.skips.len() == before {
+            plan.skips.push(Skip {
+                id: name.clone(),
+                action: name.clone(),
+                reason: SkipReason::NoTargets,
+                evidence: no_targets_evidence(action, &req.scope),
+            });
+        }
+        drafts.extend(made);
+    }
+    // An action with nothing that brings it into scope runs whenever its
+    // verb runs anything.
+    for (action, form, mode) in always {
+        if drafts.is_empty() {
+            plan.skips.push(Skip {
+                id: action.name.clone(),
+                action: action.name.clone(),
+                reason: SkipReason::NoTargets,
+                evidence: "runs whenever its verb runs anything; nothing else is in the request"
+                    .to_string(),
+            });
+        } else {
+            drafts.extend(cx.drafts(
+                action,
+                (form, mode, Role::Requested),
+                &req.scope,
+                &mut plan.skips,
+                &mut hits,
+            ));
+        }
+    }
+    plan.unselected = req
+        .scope
+        .paths
+        .iter()
+        .filter(|path| !hits.contains(*path))
+        .cloned()
+        .collect();
+
+    // ---- gates and prerequisites, to a fixed point ---------------------
+    let mut unmet: Vec<(String, String)> = Vec::new();
+    loop {
+        let mut added: Vec<Task> = Vec::new();
+        let planned: BTreeSet<&str> = drafts.iter().map(|task| task.action.as_str()).collect();
+        // A write form reports nothing a gate could read: only read forms stand in.
+        let stands_in = |name: &str| {
+            drafts.iter().any(|task| {
+                task.form != FormName::Fix
+                    && cx.action(&task.action).subsumes.iter().any(|s| s == name)
+            })
+        };
+
+        // A gate is a prerequisite: its gating actions are planned
+        // whenever a task it blocks is, unless a planned action subsumes
+        // them.
+        let mut gating: BTreeMap<&str, (bool, Vec<String>)> = BTreeMap::new();
+        for task in &drafts {
+            for gate in decls.gates.iter().filter(|gate| gate_applies(gate, task)) {
+                for (name, resolved) in &decls.actions {
+                    let candidate = &resolved.action;
+                    if !resolved.enabled
+                        || candidate.library() != gate.library
+                        || candidate.kind != gate.kind
+                        || planned.contains(name.as_str())
+                        || stands_in(name)
+                    {
+                        continue;
+                    }
+                    // The gate runs over what it may block. For the
+                    // library's own tasks that is the request and whatever
+                    // the task takes beyond it; for a repository-level
+                    // task, the units it speaks for.
+                    let (whole, paths) = gating.entry(name.as_str()).or_default();
+                    if namespace(&task.action) == gate.library {
+                        *whole |= req.scope.is_whole();
+                        paths.extend(req.scope.paths.iter().cloned());
+                        paths.extend(
+                            task.members
+                                .iter()
+                                .filter(|member| !req.scope.contains(member))
+                                .cloned(),
+                        );
+                    }
+                    paths.extend(task.cover.iter().cloned());
+                }
+            }
+        }
+        for (name, (whole, mut paths)) in gating {
+            paths.sort();
+            paths.dedup();
+            let scope = if whole {
+                Scope::whole()
+            } else {
+                Scope { paths }
+            };
+            let action = cx.action(name);
+            if let Some((form, mode)) = pick_form(Verb::Check, action) {
+                let mut unused = BTreeSet::new();
+                added.extend(cx.drafts(
+                    action,
+                    (form, mode, Role::Gate),
+                    &scope,
+                    &mut plan.skips,
+                    &mut unused,
+                ));
+            }
+        }
+
+        // Prerequisites: an action another one needs is planned with it,
+        // over its own targets. An install prerequisite is only probed.
+        let mut needed: BTreeSet<&str> = BTreeSet::new();
+        for task in drafts.iter().chain(&added) {
+            for need in &cx.action(&task.action).needs {
+                if planned.contains(need.as_str())
+                    || added.iter().any(|other| &other.action == need)
+                {
+                    continue;
+                }
+                match decls.actions.get(need) {
+                    Some(resolved) if resolved.enabled => {
+                        needed.insert(need.as_str());
+                    }
+                    Some(_) => unmet.push((
+                        task.action.clone(),
+                        format!("needs {need}, which is not in effect"),
+                    )),
+                    None => unmet.push((
+                        task.action.clone(),
+                        format!("needs {need}, which is not declared"),
+                    )),
+                }
+            }
+        }
+        for name in needed {
+            let action = cx.action(name);
+            let choice = match (action.kind, req.verb) {
+                (ActionKind::Install, Verb::Install) => {
+                    action.run.as_ref().map(|_| (FormName::Run, Mode::Install))
+                }
+                (ActionKind::Install, _) => action
+                    .check
+                    .as_ref()
+                    .map(|_| (FormName::Check, Mode::Probe)),
+                _ => pick_form(Verb::Run, action),
+            };
+            // An install action without a probe is assumed satisfied.
+            let Some((form, mode)) = choice else { continue };
+            let mut unused = BTreeSet::new();
+            added.extend(cx.drafts(
+                action,
+                (form, mode, Role::Prerequisite),
+                &Scope::whole(),
+                &mut plan.skips,
+                &mut unused,
+            ));
+        }
+        let grew = !added.is_empty();
+        drafts.extend(added);
+        if !grew {
+            break;
+        }
+    }
+    // A task whose prerequisite cannot exist does not run.
+    unmet.sort();
+    unmet.dedup();
+    for (action, evidence) in &unmet {
+        let before = drafts.len();
+        drafts.retain(|task| &task.action != action);
+        if drafts.len() != before {
+            plan.skips.push(Skip {
+                id: action.clone(),
+                action: action.clone(),
+                reason: SkipReason::PrerequisiteFailed,
+                evidence: evidence.clone(),
+            });
+        }
+    }
+    // A prerequisite nothing on its ancestry line needs is not planned.
+    let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
+    loop {
+        let before = drafts.len();
+        let keep: Vec<bool> = drafts
+            .iter()
+            .map(|task| {
+                task.role != Role::Prerequisite
+                    || drafts.iter().any(|other| {
+                        cx.action(&other.action).needs.contains(&task.action)
+                            && on_line(&other.group, &task.group)
+                    })
+            })
+            .collect();
+        let mut keep = keep.into_iter();
+        drafts.retain(|_| keep.next().unwrap_or(true));
+        if drafts.len() == before {
+            break;
+        }
+    }
+
+    // ---- subsumption: an action replaces another where both would run --
+    let mut subsumed: Vec<(String, String, String)> = Vec::new();
+    let covering: Vec<(Ref, String, Vec<String>, FormName)> = drafts
+        .iter()
+        .filter(|task| !cx.action(&task.action).subsumes.is_empty() && task.mode != Mode::Probe)
+        .map(|task| {
+            (
+                task.action.clone(),
+                task.group.clone(),
+                task.members.clone(),
+                task.form,
+            )
+        })
+        .collect();
+    for (by, group, members, form) in &covering {
+        for target in &cx.action(by).subsumes {
+            // A write form replaces a write form; it reports nothing, so
+            // it cannot replace a read form.
+            let replaces = |task: &Task| {
+                &task.action == target && (*form != FormName::Fix || task.form == FormName::Fix)
+            };
+            for task in drafts.iter_mut().filter(|task| replaces(task)) {
+                if task.members.is_empty() || members.is_empty() {
+                    if &task.group == group {
+                        task.members.clear();
+                        subsumed.push((task.action.clone(), task.group.clone(), by.clone()));
+                        task.group.clear();
+                    }
+                    continue;
+                }
+                task.members.retain(|member| !members.contains(member));
+                if task.members.is_empty() {
+                    subsumed.push((task.action.clone(), task.group.clone(), by.clone()));
+                    task.group.clear();
+                }
+            }
+        }
+    }
+    drafts.retain(|task| !task.group.is_empty());
+    subsumed.sort();
+    subsumed.dedup();
+    for (action, group, by) in subsumed {
+        plan.skips.push(Skip {
+            id: format!("{action}@{group}"),
+            action,
+            reason: SkipReason::Subsumed,
+            evidence: format!("{by} reports everything it does"),
+        });
+    }
+
+    formatter_ownership(&cx, &mut drafts, &mut plan);
+
+    // ---- batches and ids -----------------------------------------------
+    let mut tasks: Vec<Task> = Vec::new();
+    let mut by_identity: BTreeMap<(String, String), Vec<Task>> = BTreeMap::new();
+    for draft in drafts {
+        by_identity
+            .entry((draft.action.clone(), draft.group.clone()))
+            .or_default()
+            .push(draft);
+    }
+    for ((action, group), parts) in by_identity {
+        let mut chunks: Vec<Task> = Vec::new();
+        for part in parts {
+            chunks.extend(batches(&cx, part));
+        }
+        let split = chunks.len() > 1;
+        for (at, mut chunk) in chunks.into_iter().enumerate() {
+            chunk.part = split.then_some(at as u32 + 1);
+            chunk.id = match chunk.part {
+                Some(part) => format!("{action}@{group}#{part}"),
+                None => format!("{action}@{group}"),
+            };
+            tasks.push(chunk);
+        }
+    }
+
+    relate(&cx, &mut tasks, &mut plan.errors);
+    for task in &mut tasks {
+        expand_task(decls, index, req, task);
+    }
+    plan.tasks = tasks;
+    plan.skips
+        .sort_by(|left, right| left.id.cmp(&right.id).then(left.reason.cmp(&right.reason)));
+    plan.skips.dedup();
+    plan
+}
+
+fn no_targets_evidence(action: &Action, scope: &Scope) -> String {
+    let what = match action.on {
+        On::Files => "no file it selects",
+        On::Dirs => "no directory holding files it selects",
+        On::Units => "no unit of its kinds",
+        On::Workspaces => "no workspace of its kinds",
+        On::Repo => "nothing it is attached to or reads",
+    };
+    if scope.is_whole() {
+        format!("{what} is in the index")
+    } else {
+        format!("{what} is in the request")
+    }
+}
+
+/// Two formatters selecting one file: the one that resolves a
+/// configuration file owns it; otherwise it is an error the caller
+/// reports.
+fn formatter_ownership(cx: &Cx<'_>, drafts: &mut Vec<Task>, plan: &mut Plan) {
+    let mut owners: BTreeMap<String, BTreeSet<Ref>> = BTreeMap::new();
+    for task in drafts
+        .iter()
+        .filter(|task| task.kind == ActionKind::Format && task.on == On::Files)
+    {
+        for member in &task.members {
+            owners
+                .entry(member.clone())
+                .or_default()
+                .insert(task.action.clone());
+        }
+    }
+    let mut remove: BTreeMap<Ref, BTreeMap<String, Ref>> = BTreeMap::new();
+    let mut conflicts: BTreeMap<(Ref, Ref), (usize, String)> = BTreeMap::new();
+    for (file, actions) in owners.iter().filter(|(_, actions)| actions.len() > 1) {
+        let resolving: Vec<&Ref> = actions
+            .iter()
+            .filter(|name| {
+                let action = cx.action(name);
+                !action.config.is_empty()
+                    && cx
+                        .index
+                        .nearest_config(parent(file), &action.config)
+                        .is_some()
+            })
+            .collect();
+        if let [owner] = resolving.as_slice() {
+            for other in actions.iter().filter(|name| name != owner) {
+                remove
+                    .entry(other.clone())
+                    .or_default()
+                    .insert(file.clone(), (*owner).clone());
+            }
+        } else {
+            let mut names = actions.iter();
+            let pair = (
+                names.next().cloned().unwrap_or_default(),
+                names.next().cloned().unwrap_or_default(),
+            );
+            let entry = conflicts.entry(pair).or_insert((0, file.clone()));
+            entry.0 += 1;
+        }
+    }
+    for ((first, second), (files, example)) in conflicts {
+        plan.errors.push(PlanError::FormatterConflict {
+            first,
+            second,
+            files,
+            example,
+        });
+    }
+    for task in drafts.iter_mut() {
+        let Some(files) = remove.get(&task.action) else {
+            continue;
+        };
+        let before = task.members.len();
+        task.members.retain(|member| !files.contains_key(member));
+        let gone = before - task.members.len();
+        if gone == 0 {
+            continue;
+        }
+        let owner = files.values().next().cloned().unwrap_or_default();
+        if task.members.is_empty() {
+            plan.skips.push(Skip {
+                id: format!("{}@{}", task.action, task.group),
+                action: task.action.clone(),
+                reason: SkipReason::Subsumed,
+                evidence: format!(
+                    "{owner} resolves a configuration file for its {gone} file(s) and owns them"
+                ),
+            });
+            task.group.clear();
+        } else {
+            task.notes.push(format!(
+                "{gone} file(s) left to {owner}, which resolves a configuration file for them"
+            ));
+        }
+    }
+    drafts.retain(|task| !task.group.is_empty());
+}
+
+/// Splits a group's members over invocations: by argument bytes always,
+/// by count when declared. A batch never crosses a group.
+fn batches(cx: &Cx<'_>, task: Task) -> Vec<Task> {
+    let action = cx.action(&task.action);
+    let takes_members = action.form(task.form).is_some_and(|form| {
+        let direct = |argv: &[String]| {
+            argv.iter()
+                .any(|arg| arg == "{files}" || arg == "{members}")
+        };
+        direct(&form.argv)
+            || action.args.iter().any(|group| {
+                form.argv.contains(&format!("{{{}}}", group.name)) && direct(&group.argv)
+            })
+    });
+    if task.on == On::Repo || !takes_members || task.members.is_empty() {
+        return vec![task];
+    }
+    let most = cx
+        .req
+        .batch
+        .or(action.batch)
+        .map(|count| count.max(1) as usize);
+    let mut chunks: Vec<Vec<String>> = Vec::new();
+    let mut current: Vec<String> = Vec::new();
+    let mut size = 0usize;
+    for member in &task.members {
+        let bytes: usize = match member_args(cx.decls, cx.index, cx.req, &task, action, member) {
+            Ok(args) => args.iter().map(|arg| arg.to_string().len() + 1).sum(),
+            Err(_) => member.len() + 1,
+        };
+        let full =
+            size + bytes > cx.req.byte_limit || most.is_some_and(|most| current.len() >= most);
+        if !current.is_empty() && full {
+            chunks.push(std::mem::take(&mut current));
+            size = 0;
+        }
+        current.push(member.clone());
+        size += bytes;
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    if chunks.len() <= 1 {
+        return vec![task];
+    }
+    chunks
+        .into_iter()
+        .map(|members| Task {
+            members,
+            ..task.clone()
+        })
+        .collect()
+}
+
+/// What expansion reads beside the task.
+#[derive(Clone, Copy)]
+struct World<'a> {
+    decls: &'a Decls,
+    index: &'a dyn Index,
+    req: &'a PlanRequest,
+}
+
+/// Fills in `needs`, `gated_by`, `speculative` and `phase`, and puts the
+/// tasks in their deterministic order.
+fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
+    let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
+    let count = tasks.len();
+    let mut needs: Vec<Vec<usize>> = vec![Vec::new(); count];
+    let mut gated: Vec<Vec<usize>> = vec![Vec::new(); count];
+    let mut speculative = vec![false; count];
+    for at in 0..count {
+        let task = &tasks[at];
+        let action = cx.action(&task.action);
+        for (other_at, other) in tasks.iter().enumerate() {
+            if other_at == at {
+                continue;
+            }
+            if action.needs.contains(&other.action) && on_line(&task.group, &other.group) {
+                needs[at].push(other_at);
+            }
+        }
+        let mut firm = false;
+        for (other_at, other) in tasks.iter().enumerate() {
+            if other.action == task.action
+                || other.mode == Mode::Probe
+                || other.form == FormName::Fix
+            {
+                continue;
+            }
+            let gates: Vec<&Gate> = other
+                .gate_keys
+                .iter()
+                .filter_map(|(library, kind)| cx.decls.gate(library, *kind))
+                .filter(|gate| gate_applies(gate, task))
+                .collect();
+            if gates.is_empty() {
+                continue;
+            }
+            gated[at].push(other_at);
+            firm |= gates.iter().any(|gate| !gate.speculative);
+        }
+        speculative[at] = !gated[at].is_empty() && !firm;
+    }
+    // Longest-path layering over needs and firm gates; writers follow the
+    // declared fix order.
+    let rank = |task: &Task| cx.decls.fix_rank(namespace(&task.action), task.kind);
+    let mut phase = vec![0u32; count];
+    let mut rounds = 0;
+    loop {
+        let mut moved = false;
+        for at in 0..count {
+            let mut least = 0;
+            for dep in needs[at].iter().chain(if speculative[at] {
+                [].iter()
+            } else {
+                gated[at].iter()
+            }) {
+                least = least.max(phase[*dep] + 1);
+            }
+            let generators = |other: &Task| other.writer && other.kind == ActionKind::Generate;
+            if tasks[at].writer && tasks[at].mode != Mode::Install {
+                // Writers follow the declared fix order, and a fixer starts
+                // only when everything that reads the tree (gates,
+                // prerequisites) is done.
+                let fixer = tasks[at].kind != ActionKind::Generate;
+                for other in 0..count {
+                    let earlier = tasks[other].writer && rank(&tasks[other]) < rank(&tasks[at]);
+                    if earlier || (fixer && !tasks[other].writer) {
+                        least = least.max(phase[other] + 1);
+                    }
+                }
+            } else if tasks[at].kind > ActionKind::Build {
+                // Generators write before anything reads what they generate.
+                for other in 0..count {
+                    if generators(&tasks[other]) {
+                        least = least.max(phase[other] + 1);
+                    }
+                }
+            }
+            if least > phase[at] {
+                phase[at] = least;
+                moved = true;
+            }
+        }
+        rounds += 1;
+        if !moved {
+            break;
+        }
+        if rounds > count + 2 {
+            let stuck = (0..count)
+                .max_by_key(|at| phase[*at])
+                .map(|at| tasks[at].id.clone())
+                .unwrap_or_default();
+            errors.push(PlanError::Cycle(stuck));
+            break;
+        }
+    }
+    let ids: Vec<String> = tasks.iter().map(|task| task.id.clone()).collect();
+    for (at, task) in tasks.iter_mut().enumerate() {
+        task.needs = needs[at].iter().map(|dep| ids[*dep].clone()).collect();
+        task.gated_by = gated[at].iter().map(|dep| ids[*dep].clone()).collect();
+        task.needs.sort();
+        task.gated_by.sort();
+        task.speculative = speculative[at];
+        task.phase = phase[at];
+    }
+    let order = |task: &Task| {
+        let within = if task.writer {
+            rank(task)
+        } else {
+            task.kind as usize
+        };
+        (
+            task.phase,
+            within,
+            task.action.clone(),
+            task.group.clone(),
+            task.part,
+        )
+    };
+    tasks.sort_by_key(order);
+}
+
+fn absolute(root: &str, path: &str) -> String {
+    if root.is_empty() {
+        path.to_string()
+    } else if path == "." {
+        root.to_string()
+    } else {
+        format!("{}/{path}", root.trim_end_matches('/'))
+    }
+}
+
+fn resolve_local<'a, T>(table: &'a BTreeMap<Ref, T>, from: &str, name: &str) -> Option<&'a Ref> {
+    let own = format!("{}.{name}", namespace(from));
+    table
+        .get_key_value(&own)
+        .or_else(|| table.get_key_value(name))
+        .map(|(key, _)| key)
+        .or_else(|| table.keys().find(|key| local_name(key) == name))
+}
+
+fn task_lookup(
+    decls: &Decls,
+    index: &dyn Index,
+    req: &PlanRequest,
+    task: &Task,
+    name: &str,
+) -> Lookup {
+    let value = |text: String| Lookup::Value(text);
+    match name {
+        "repo" => return value(absolute(&req.repo_root, ".")),
+        "group.root" => return value(absolute(&req.repo_root, &task.group)),
+        "group.path" => return value(task.group.clone()),
+        "group.id" => {
+            return value(
+                index::unit_at(index, &task.group)
+                    .map_or(task.group.clone(), |unit| unit.id.clone()),
+            );
+        }
+        "config" => {
+            return match &task.config {
+                Some(config) => value(relative(config, &task.cwd)),
+                None => Lookup::Unknown,
+            };
+        }
+        "scratch" => return Lookup::Late(Late::Scratch),
+        _ => {}
+    }
+    if let Some(var) = name.strip_prefix("var.") {
+        return task
+            .vars
+            .get(var)
+            .map_or(Lookup::Unknown, |found| value(found.clone()));
+    }
+    if let Some(tool) = name.strip_prefix("tool.") {
+        return match resolve_local(&decls.tools, &task.action, tool) {
+            Some(full) => match req.tools.get(full) {
+                Some(path) => value(path.clone()),
+                None => Lookup::Late(Late::Tool(full.clone())),
+            },
+            None => Lookup::Unknown,
+        };
+    }
+    if let Some(fact) = name.strip_prefix("fact.") {
+        let known = task
+            .tool
+            .as_ref()
+            .and_then(|tool| req.facts.get(tool))
+            .and_then(|facts| facts.get(fact));
+        return match known {
+            Some(found) => value(found.clone()),
+            None => Lookup::Late(Late::Fact {
+                tool: task.tool.clone(),
+                name: fact.to_string(),
+            }),
+        };
+    }
+    if let Some(rest) = name.strip_prefix("capture.") {
+        // `capture.A.K` or `capture.NS.A.K`: the longest action name wins.
+        let mut parts = rest.splitn(3, '.');
+        let (first, second, third) = (parts.next(), parts.next(), parts.next());
+        if let (Some(ns), Some(local), Some(key)) = (first, second, third) {
+            let full = format!("{ns}.{local}");
+            if decls.actions.contains_key(&full) {
+                return Lookup::Late(Late::Capture {
+                    action: full,
+                    key: key.to_string(),
+                });
+            }
+        }
+        if let Some((local, key)) = rest.split_once('.')
+            && let Some(full) = resolve_local(&decls.actions, &task.action, local)
+        {
+            return Lookup::Late(Late::Capture {
+                action: full.clone(),
+                key: key.to_string(),
+            });
+        }
+        return Lookup::Unknown;
+    }
+    Lookup::Unknown
+}
+
+/// The arguments one member becomes.
+fn member_args(
+    decls: &Decls,
+    index: &dyn Index,
+    req: &PlanRequest,
+    task: &Task,
+    action: &Action,
+    member: &str,
+) -> Result<Vec<Arg>, ExpandError> {
+    let path = relative(member, &task.cwd);
+    let unit = index::unit_at(index, member);
+    let lookup = |name: &str| -> Lookup {
+        match name {
+            "path" => Lookup::Value(path.clone()),
+            "dir" => Lookup::Value(if task.on == On::Files {
+                parent(&path).to_string()
+            } else {
+                path.clone()
+            }),
+            "unit.id" => Lookup::Value(unit.map_or(member.to_string(), |unit| unit.id.clone())),
+            "unit.root" => Lookup::Value(member.to_string()),
+            "unit.rel" => Lookup::Value(path.clone()),
+            _ => task_lookup(decls, index, req, task, name),
+        }
+    };
+    action
+        .member
+        .iter()
+        .map(|template| expand::expand(template, &lookup))
+        .collect()
+}
+
+fn holds(
+    index: &dyn Index,
+    req: &PlanRequest,
+    task: &Task,
+    cond: &Cond,
+) -> Result<bool, ExpandError> {
+    Ok(match cond {
+        Cond::Config => task.config.is_some(),
+        Cond::Fix => task.form == FormName::Fix,
+        Cond::Narrowed => !req.scope.is_whole(),
+        Cond::File(path) => index.exists(&join(&task.cwd, path)),
+        Cond::Version(spec) => {
+            let version = task
+                .tool
+                .as_ref()
+                .and_then(|tool| req.facts.get(tool))
+                .and_then(|facts| facts.get("version"));
+            match version {
+                Some(version) => expand::version_satisfies(version, spec),
+                None => {
+                    return Err(ExpandError {
+                        placeholder: "fact.version".to_string(),
+                        argument: format!("version {spec}"),
+                    });
+                }
+            }
+        }
+    })
+}
+
+fn expand_argv(
+    world: World<'_>,
+    task: &Task,
+    action: &Action,
+    argv: &[String],
+    nested: bool,
+    errors: &mut Vec<ExpandError>,
+) -> Vec<Arg> {
+    let mut out = Vec::new();
+    let World { decls, index, req } = world;
+    let lookup = |name: &str| task_lookup(decls, index, req, task, name);
+    for template in argv {
+        let sole = expand::sole_placeholder(template);
+        if matches!(sole.as_deref(), Some("files" | "members")) {
+            if task.on == On::Repo {
+                continue;
+            }
+            for member in &task.members {
+                match member_args(decls, index, req, task, action, member) {
+                    Ok(args) => out.extend(args),
+                    Err(error) => errors.push(error),
+                }
+            }
+            continue;
+        }
+        if !nested
+            && let Some(name) = &sole
+            && let Some(group) = action.args.iter().find(|group| &group.name == name)
+        {
+            let when = group
+                .when
+                .as_ref()
+                .map_or(Ok(true), |cond| holds(index, req, task, cond));
+            let unless = group
+                .unless
+                .as_ref()
+                .map_or(Ok(false), |cond| holds(index, req, task, cond));
+            match (when, unless) {
+                (Ok(true), Ok(false)) => {
+                    out.extend(expand_argv(
+                        World { decls, index, req },
+                        task,
+                        action,
+                        &group.argv,
+                        true,
+                        errors,
+                    ));
+                }
+                (Err(error), _) | (_, Err(error)) => errors.push(error),
+                _ => {}
+            }
+            continue;
+        }
+        match expand::expand(template, &lookup) {
+            Ok(arg) => out.push(arg),
+            Err(error) => errors.push(error),
+        }
+    }
+    out
+}
+
+/// Expands a task's argv, environment and exclusive keys from its
+/// action's declaration. Called by the planner, and again by
+/// [`with_members`] when a gate withholds members.
+fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut Task) {
+    let Some(action) = decls.action(&task.action) else {
+        return;
+    };
+    let view = task.clone();
+    let mut errors = Vec::new();
+    let mut argv = match action.form(view.form) {
+        Some(form) => expand_argv(
+            World { decls, index, req },
+            &view,
+            action,
+            &form.argv,
+            false,
+            &mut errors,
+        ),
+        None => Vec::new(),
+    };
+    if req.verb == Verb::Run && view.role == Role::Requested {
+        argv.extend(req.extra_args.iter().map(|arg| Arg::lit(arg)));
+    }
+    let probe_argv = match (view.mode, &action.check) {
+        (Mode::Install, Some(check)) => Some(expand_argv(
+            World { decls, index, req },
+            &view,
+            action,
+            &check.argv,
+            false,
+            &mut errors,
+        )),
+        _ => None,
+    };
+    let lookup = |name: &str| task_lookup(decls, index, req, &view, name);
+    let mut env: Vec<(String, Arg)> = Vec::new();
+    for (name, value) in decls.env.iter().chain(&action.env) {
+        match expand::expand(value, &lookup) {
+            Ok(arg) => {
+                env.retain(|(existing, _)| existing != name);
+                env.push((name.clone(), arg));
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    let mut exclusive = Vec::new();
+    for key in &action.exclusive {
+        match expand::expand(key, &lookup) {
+            Ok(arg) => exclusive.push(arg.to_string()),
+            Err(error) => errors.push(error),
+        }
+    }
+    task.scratch = argv
+        .iter()
+        .chain(probe_argv.iter().flatten())
+        .chain(env.iter().map(|(_, value)| value))
+        .any(|arg| arg.lates().any(|late| *late == Late::Scratch));
+    task.argv = argv;
+    task.probe_argv = probe_argv;
+    task.env = env;
+    task.exclusive = exclusive;
+    task.errors = errors;
+}
+
+/// The same task over fewer members: what remains after a gate withheld
+/// some. Argv is expanded again.
+pub fn with_members(
+    decls: &Decls,
+    index: &dyn Index,
+    req: &PlanRequest,
+    task: &Task,
+    members: Vec<String>,
+) -> Task {
+    let mut narrowed = Task {
+        members,
+        ..task.clone()
+    };
+    expand_task(decls, index, req, &mut narrowed);
+    narrowed
+}
+
+/// Why a task's tool cannot be used, judged from the facts its version
+/// probe yielded: the first `require` of the tool that does not hold.
+/// `None` when every requirement holds or the task has no tool.
+pub fn tool_unusable(
+    decls: &Decls,
+    task: &Task,
+    facts: &BTreeMap<String, String>,
+) -> Option<String> {
+    let tool = decls.tools.get(task.tool.as_ref()?)?;
+    let mut values: BTreeMap<String, String> = BTreeMap::new();
+    for (name, value) in facts {
+        values.insert(format!("fact.{name}"), value.clone());
+    }
+    for (name, value) in &task.vars {
+        values.insert(format!("var.{name}"), value.clone());
+    }
+    for require in &tool.requires {
+        let have = expand::substitute(&require.left, &values);
+        let least = expand::substitute(&require.at_least, &values);
+        let (have_key, least_key) = (expand::version_key(&have), expand::version_key(&least));
+        if have.contains('{') || least.contains('{') || have_key.is_empty() || least_key.is_empty()
+        {
+            return Some(format!(
+                "cannot evaluate the requirement {} at-least {}",
+                require.left, require.at_least
+            ));
+        }
+        if have_key < least_key {
+            let why = expand::substitute(&require.why, &values);
+            return Some(if why.is_empty() {
+                format!("{have} is older than {least}")
+            } else {
+                why
+            });
+        }
+    }
+    None
+}
+
+/// The files in scope that no action in effect selects: by class, tag or
+/// glob for file and directory actions, by lying under a selected unit
+/// or workspace for the others. Nothing is silently unchecked if this is
+/// reported.
+pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<String> {
+    let outputs: Vec<String> = decls
+        .actions
+        .values()
+        .filter(|resolved| resolved.enabled && resolved.action.kind == ActionKind::Generate)
+        .flat_map(|resolved| resolved.action.outputs.iter().cloned())
+        .collect();
+    let req = PlanRequest::new(Verb::Check, Scope::whole());
+    let cx = Cx {
+        decls,
+        index,
+        req: &req,
+        generated: GlobSet::new(&outputs),
+    };
+    let actions: Vec<&Action> = decls
+        .actions
+        .values()
+        .filter(|resolved| resolved.enabled)
+        .map(|resolved| &resolved.action)
+        .collect();
+    let mut roots: Vec<String> = Vec::new();
+    let mut by_file: Vec<(&Action, GlobSet, GlobSet)> = Vec::new();
+    for action in actions {
+        match action.on {
+            On::Files | On::Dirs => {
+                by_file.push((
+                    action,
+                    GlobSet::new(&action.select.globs),
+                    GlobSet::new(&action.except),
+                ));
+            }
+            On::Units | On::Workspaces => {
+                roots.extend(
+                    cx.select(action, &Scope::whole())
+                        .groups
+                        .into_values()
+                        .flatten(),
+                );
+            }
+            On::Repo => {}
+        }
+    }
+    index
+        .files()
+        .iter()
+        .filter(|file| scope.contains(&file.path))
+        .filter(|file| !roots.iter().any(|root| under(&file.path, root)))
+        .filter(|file| {
+            !by_file
+                .iter()
+                .any(|(action, globs, except)| cx.selects_file(action, globs, except, &file.path))
+        })
+        .map(|file| file.path.clone())
+        .collect()
+}

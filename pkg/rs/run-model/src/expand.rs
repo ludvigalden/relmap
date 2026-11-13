@@ -1,0 +1,256 @@
+//! Placeholder expansion.
+//!
+//! A placeholder is `{name}`; `{{` and `}}` spell literal braces. A brace
+//! that opens no well-formed placeholder is literal. Values known at plan
+//! time are substituted; values only the executor knows (captures, tool
+//! paths, probed facts, the scratch directory) stay symbolic as
+//! [`Late`] pieces; a name nothing provides is an error value.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::model::Ref;
+
+/// A value the executor fills in just before it spawns the task.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Late {
+    /// `{capture.A.K}`: the value action `A` captured under key `K`.
+    Capture { action: Ref, key: String },
+    /// `{tool.NAME}`: the path of a tool's executable.
+    Tool(Ref),
+    /// `{fact.NAME}`: a value the version probe of the task's tool yields.
+    Fact { tool: Option<Ref>, name: String },
+    /// `{scratch}`: a per-task directory outside the repository.
+    Scratch,
+}
+
+impl fmt::Display for Late {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Late::Capture { action, key } => write!(out, "{{capture.{action}.{key}}}"),
+            Late::Tool(name) => write!(out, "{{tool.{name}}}"),
+            Late::Fact { name, .. } => write!(out, "{{fact.{name}}}"),
+            Late::Scratch => write!(out, "{{scratch}}"),
+        }
+    }
+}
+
+/// A piece of an expanded argument.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Piece {
+    Lit(String),
+    Late(Late),
+}
+
+/// One expanded argument: text, with late-bound values kept symbolic.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Arg {
+    pub pieces: Vec<Piece>,
+}
+
+impl Arg {
+    pub fn lit(text: &str) -> Arg {
+        Arg {
+            pieces: vec![Piece::Lit(text.to_string())],
+        }
+    }
+
+    /// The late-bound values the argument still needs.
+    pub fn lates(&self) -> impl Iterator<Item = &Late> {
+        self.pieces.iter().filter_map(|piece| match piece {
+            Piece::Late(late) => Some(late),
+            Piece::Lit(_) => None,
+        })
+    }
+
+    pub fn is_resolved(&self) -> bool {
+        self.lates().next().is_none()
+    }
+
+    /// The final text, with every late-bound value supplied by `fill`;
+    /// the first value `fill` cannot supply is the error.
+    pub fn resolve(&self, fill: &dyn Fn(&Late) -> Option<String>) -> Result<String, Late> {
+        let mut out = String::new();
+        for piece in &self.pieces {
+            match piece {
+                Piece::Lit(text) => out.push_str(text),
+                Piece::Late(late) => out.push_str(&fill(late).ok_or_else(|| late.clone())?),
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// The text of the argument; late-bound values print as their
+/// placeholders.
+impl fmt::Display for Arg {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        for piece in &self.pieces {
+            match piece {
+                Piece::Lit(text) => out.write_str(text)?,
+                Piece::Late(late) => write!(out, "{late}")?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A placeholder nothing provides.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExpandError {
+    pub placeholder: String,
+    /// The declared argument it appears in.
+    pub argument: String,
+}
+
+impl fmt::Display for ExpandError {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            out,
+            "nothing provides {{{}}} in \"{}\"",
+            self.placeholder, self.argument
+        )
+    }
+}
+
+/// What a name resolves to.
+pub enum Lookup {
+    Value(String),
+    Late(Late),
+    Unknown,
+}
+
+/// A token of a declared argument.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Token {
+    Lit(String),
+    Name(String),
+}
+
+fn is_name(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars.next().is_some_and(|first| first.is_ascii_lowercase())
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+}
+
+/// Splits a declared argument into literal text and placeholder names.
+pub fn tokenize(template: &str) -> Vec<Token> {
+    let mut tokens = Vec::new();
+    let mut lit = String::new();
+    let mut rest = template;
+    while let Some(first) = rest.chars().next() {
+        if let Some(after) = rest.strip_prefix("{{") {
+            lit.push('{');
+            rest = after;
+        } else if let Some(after) = rest.strip_prefix("}}") {
+            lit.push('}');
+            rest = after;
+        } else if first == '{'
+            && let Some(close) = rest.find('}')
+            && is_name(&rest[1..close])
+        {
+            if !lit.is_empty() {
+                tokens.push(Token::Lit(std::mem::take(&mut lit)));
+            }
+            tokens.push(Token::Name(rest[1..close].to_string()));
+            rest = &rest[close + 1..];
+        } else {
+            lit.push(first);
+            rest = &rest[first.len_utf8()..];
+        }
+    }
+    if !lit.is_empty() {
+        tokens.push(Token::Lit(lit));
+    }
+    tokens
+}
+
+/// The placeholder a declared argument consists of, when it is nothing
+/// else (`{files}`, `{members}`, an argument group's name).
+pub fn sole_placeholder(template: &str) -> Option<String> {
+    match tokenize(template).as_slice() {
+        [Token::Name(name)] => Some(name.clone()),
+        _ => None,
+    }
+}
+
+/// Expands one declared argument.
+pub fn expand(template: &str, lookup: &dyn Fn(&str) -> Lookup) -> Result<Arg, ExpandError> {
+    fn push(out: &mut Vec<Piece>, text: &str) {
+        match out.last_mut() {
+            Some(Piece::Lit(last)) => last.push_str(text),
+            _ => out.push(Piece::Lit(text.to_string())),
+        }
+    }
+    let mut out: Vec<Piece> = Vec::new();
+    for token in tokenize(template) {
+        match token {
+            Token::Lit(text) => push(&mut out, &text),
+            Token::Name(name) => match lookup(&name) {
+                Lookup::Value(value) => push(&mut out, &value),
+                Lookup::Late(late) => out.push(Piece::Late(late)),
+                Lookup::Unknown => {
+                    return Err(ExpandError {
+                        placeholder: name,
+                        argument: template.to_string(),
+                    });
+                }
+            },
+        }
+    }
+    if out.is_empty() {
+        out.push(Piece::Lit(String::new()));
+    }
+    Ok(Arg { pieces: out })
+}
+
+/// Substitutes the names a table knows and leaves every other
+/// placeholder as written: for values declared inside parsers, where an
+/// unknown name is not the parser's to judge.
+pub fn substitute(template: &str, values: &BTreeMap<String, String>) -> String {
+    let mut out = String::new();
+    for token in tokenize(template) {
+        match token {
+            Token::Lit(text) => out.push_str(&text),
+            Token::Name(name) => match values.get(&name) {
+                Some(value) => out.push_str(value),
+                None => {
+                    out.push('{');
+                    out.push_str(&name);
+                    out.push('}');
+                }
+            },
+        }
+    }
+    out
+}
+
+/// The digit runs of a version, for ordering (`1.26.0` → `[1, 26, 0]`).
+pub fn version_key(version: &str) -> Vec<u64> {
+    version
+        .split(|ch: char| !ch.is_ascii_digit())
+        .filter(|run| !run.is_empty())
+        .map(|run| run.parse().unwrap_or(u64::MAX))
+        .collect()
+}
+
+/// Whether a version satisfies a comparison such as `>=3`, `<1.80`,
+/// `=2.5` or a bare `3` (the version starts with those components).
+pub fn version_satisfies(version: &str, spec: &str) -> bool {
+    let spec = spec.trim();
+    let (op, wanted) = ["<=", ">=", "==", "!=", "<", ">", "="]
+        .iter()
+        .find_map(|op| spec.strip_prefix(op).map(|rest| (*op, rest.trim())))
+        .unwrap_or(("~", spec));
+    let have = version_key(version);
+    let want = version_key(wanted);
+    match op {
+        "<=" => have <= want,
+        ">=" => have >= want,
+        "<" => have < want,
+        ">" => have > want,
+        "!=" => have != want,
+        "=" | "==" => have == want,
+        _ => have.starts_with(&want),
+    }
+}
