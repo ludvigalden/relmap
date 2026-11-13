@@ -473,6 +473,22 @@ cpu avx2"`).
 | `bun.bun-install` | install | `node-package` units, one task per `bun.lock`, required   | on      | -      | `bun install --frozen-lockfile`; needs the network    |
 | `bun.bun-run`     | run     | the repository                                            | on      | -      | `relmap run bun.bun-run -- ARGS`                      |
 
+## cloudflare
+
+`cloudflare/tools.kdl` declares wrangler, the Workers command line,
+pinned by its `wrangler` dependency or a pnpm catalog's entry for it,
+installed with the host's npm into the store and run by the host's
+node. wrangler, and the local Workers runtime a framework's tooling
+starts through it, keep their state in `.wrangler` beside a worker's
+configuration: the tool prunes that name, so it is never walked and
+nothing a generator writes there is an escape. The profile classifies
+`wrangler.jsonc` and `wrangler.toml` (`wrangler-config`), and
+`_headers` and `_redirects` (`static-routing`).
+
+| Action                     | Kind | Selects        | Default | Labels | Notes                                                    |
+| -------------------------- | ---- | -------------- | ------- | ------ | -------------------------------------------------------- |
+| `cloudflare.wrangler-run`  | run  | the repository | on      | -      | wrangler 4.151.1; `relmap run cloudflare.wrangler-run -- dev --cwd DIR` |
+
 ## deno
 
 The deno profile maps a project by its `deno.json` or `deno.jsonc`

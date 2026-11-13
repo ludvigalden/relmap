@@ -571,7 +571,7 @@ relmap embeds a run library per ecosystem: `core/tools.kdl` (file
 hygiene, prettier, taplo, rumdl, yamllint, shellcheck, hadolint,
 actionlint, dprint, shfmt), `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl` and
 `python/tools.kdl`, the libraries of further ecosystems and tools
-(`zig`, `wasm`, `gleam`, `config`, `docs`, `git` and the others
+(`zig`, `wasm`, `gleam`, `config`, `docs`, `git`, `cloudflare` and the others
 `reference/run_libraries.md` lists), the infrastructure libraries
 `terraform`, `cloud`, `kubernetes`, `containers`, `services`,
 `security` and `sql`, which also declare every tool they know with a
