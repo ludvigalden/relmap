@@ -279,6 +279,8 @@ pub(crate) struct Surveyed {
     pub(crate) whole: Tree,
     pub(crate) areas: Tree,
     pub(crate) classified: Classification,
+    /// The run declarations of the map and of the libraries it imports.
+    pub(crate) declared: Declarations,
 }
 
 /// The survey of the repository at `root`; see [`Surveyed`].
@@ -312,6 +314,16 @@ pub(crate) fn surveyed_draft(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
         shown: RefCell::new(BTreeSet::new()),
     };
     set.surveyed()
+}
+
+/// The run declarations of `document`, a map held in memory read over
+/// the repository at `root`, and of the libraries it imports.
+pub(crate) fn declared_draft(
+    root: Option<PathBuf>,
+    document: Source,
+) -> Result<Declarations, Exit> {
+    let (map, _, _) = DocumentSet::draft(root, document)?.read_map()?;
+    Ok(Declarations::read(&map))
 }
 
 /// Write `document` to stdout as the one JSON document of a verb, with
@@ -432,6 +444,25 @@ impl DocumentSet {
             entries,
             draft: None,
             local,
+            shown: RefCell::new(BTreeSet::new()),
+        })
+    }
+
+    /// The map family as `document` alone, a map held in memory, over
+    /// the repository at `root`; no document under `map/` or
+    /// `map.local/` is read.
+    fn draft(root: Option<PathBuf>, document: Source) -> Result<Self, Exit> {
+        let root = root.unwrap_or_else(|| PathBuf::from("."));
+        let root = root.canonicalize().map_err(|error| {
+            eprintln!("relmap: cannot open root {}: {error}", root.display());
+            Exit::Usage
+        })?;
+        Ok(Self {
+            dir: root.join(Family::Map.dir()),
+            root,
+            entries: Vec::new(),
+            draft: Some(document),
+            local: Vec::new(),
             shown: RefCell::new(BTreeSet::new()),
         })
     }
@@ -700,7 +731,8 @@ impl DocumentSet {
     /// with the exclusions the area walk applies, classified against
     /// the map; beside it, the walk of the areas the map declares.
     fn surveyed(&self) -> Result<Surveyed, Exit> {
-        let (_, model, catalog) = self.read_map()?;
+        let (map, model, catalog) = self.read_map()?;
+        let declared = Declarations::read(&map);
         let walked = |tree: std::io::Result<Tree>| {
             tree.map_err(|error| {
                 eprintln!("relmap: cannot walk the repository: {error}");
@@ -716,6 +748,7 @@ impl DocumentSet {
             whole,
             areas,
             classified,
+            declared,
         })
     }
 

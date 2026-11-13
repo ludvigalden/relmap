@@ -38,7 +38,7 @@ degradation.
 | `hook run <HOOK> [--checks \| --no-checks] / hook install [--print] [--checks \| --no-checks]` | the four git hooks; `reference/hooks_and_locks.md`                                                                                                                   |
 | `export --out <DIR> [--target] ...`                               | changelog data for pipelines; `reference/exports.md`; reads no git                                                                                                   |
 | `lock --check / lock regenerate / lock suggest`                   | the changelog period locks; `reference/hooks_and_locks.md`                                                                                                           |
-| `map suggest [--check]`                                           | draft the map's `area` lines from one walk of the whole repository, or, with no map yet, a whole first map (its imports and areas); `--check` writes nothing and fails when a classified file or a marker lies outside every area |
+| `map suggest [--check]`                                           | draft the map's `area` lines, fixture areas, library imports and opt-in enables from one walk of the whole repository (a whole `repo` document where there is no map yet); `--check` writes nothing and fails when a classified file or a marker lies outside every area |
 | `library check <DIR>`                                             | compare the built-in schema and profile library with a source directory; any difference fails                                                                        |
 
 `list` subcommands: `parts`, `components`, `profiles`, `selectors`,
@@ -169,7 +169,9 @@ accounted for print `referenced by [<slugs>]` or `exempt <name>`.
     failed: map --check records=19 differ=1        # exit 1, with a GEN00x diagnostic per file
     $ relmap map suggest
     area "docs" "pkg" "tools" "*.md" "Cargo.toml"
-    area "examples" role=fixture
+    area "examples" "pkg/rs/ledger/tests/fixtures" role=fixture
+    import "$relmap/profiles/go/tools.kdl"
+    enable core.markdown-lint
     $ relmap map suggest --check
     error[RELMAP-AREA005]: scratch lies outside every area: no area reaches scratch/notes.rs; add area "scratch"
       --> scratch
@@ -190,7 +192,11 @@ With no document under `map/`, the draft is a whole first map:
 `map suggest` walks the whole repository once, leaving out what every
 walk leaves out (ignored, excluded and untracked paths, pruned
 directories, nested work trees, symbolic links), and prints the area
-lines holding every classified file and marker; it writes nothing.
+lines holding every classified file and marker, the fixture areas, and
+the `import` and `enable` lines the map lacks for what it found
+(`reference/map_tree.md` in the authoring profile); it writes nothing.
+Run where `map/` holds no document, it prints a whole map document
+instead, the imports first.
 `--check` reports each directory no area reaches into once, with the
 count of what lies below it, and each stray file beside an area.
 

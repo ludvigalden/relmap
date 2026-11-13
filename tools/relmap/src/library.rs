@@ -175,6 +175,38 @@ pub(crate) fn draft_map_entry(path: &str) -> Source {
     )
 }
 
+/// The library's run library of the profile `name`, by its import
+/// path: its `tools.kdl` where it has one, else its `profile.kdl`; none
+/// for a name the library does not hold.
+pub(crate) fn library_import(name: &str) -> Option<String> {
+    ["tools.kdl", "profile.kdl"]
+        .into_iter()
+        .map(|document| format!("profiles/{name}/{document}"))
+        .find(|path| file(path).is_some())
+        .map(|path| format!("${SOURCE}/{path}"))
+}
+
+/// The import path of the profile `name`'s `profile.kdl`, where the
+/// library holds one.
+pub(crate) fn profile_import(name: &str) -> Option<String> {
+    let path = format!("profiles/{name}/profile.kdl");
+    file(&path).map(|_| format!("${SOURCE}/{path}"))
+}
+
+/// A map document held in memory, at `map/suggest.kdl`, of the
+/// repository `name`: the `imports` (import paths), each coalesced, and
+/// one area that is the whole tree.
+pub(crate) fn draft_entry(name: &str, imports: &[String]) -> Source {
+    let imports: String = imports
+        .iter()
+        .map(|path| format!("    import \"{path}\" repeated=coalesce\n"))
+        .collect();
+    Source::new(
+        "map/suggest.kdl",
+        format!("repo {name} {{\n{imports}    area \".\"\n}}\n"),
+    )
+}
+
 /// A changelog configuration held in memory, at `path`, that adds
 /// nothing to the built-in core layer: what a repository without its
 /// own configuration is read under.

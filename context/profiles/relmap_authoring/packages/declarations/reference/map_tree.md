@@ -132,17 +132,31 @@ Never walked, inside any area:
 exclusions, and prints the `area` lines that hold every classified
 file and every marker: each top-level directory holding one, then the
 root files, a whole extension (`"*.md"`) where several files share it
-and every one is wanted; `area "."` when that is everything. A fixture
-area the map already declares is printed on its own line.
-In a repository with no map yet (no document under `map/`), `relmap
-map suggest` drafts a whole first document instead: it surveys the
-repository with every built-in profile, and prints a `repo` node,
-named after the directory, that imports the core run library and the
-run library (else the profile) of each profile whose classes the
-files take or whose kinds the units are, then the area lines. A class
-read from one directory alone (`in-dir`, such as a site's `pages`)
-counts only through a unit of its profile. Write the draft to a file
-outside `map/` first: an empty document under `map/` is a map.
+and every one is wanted; `area "."` when that is everything. On a
+line of its own, `role=fixture`, come the fixture areas the map
+declares and every outermost directory named as test inputs
+conventionally are (`fixtures`, `__fixtures__`, `testdata`,
+`test-data`, `test_data`, `__snapshots__`). Then the lines the map
+lacks:
+
+- `import` for the core run library, and for each ecosystem found
+  outside fixture data: by a marker of one of its kinds, or by its
+  classes claiming a file no class of the map claims. That is the
+  profile's `tools.kdl` where one of its actions would run on what was
+  found, else its `profile.kdl`, which classifies the files and runs
+  nothing (a Typst document, a Ruby script beside no `Gemfile`);
+- `enable` for each opt-in action of those libraries whose
+  configuration file lies at or above a file it selects (`rumdl.toml`
+  for `core.markdown-lint`, a `.shellcheckrc` beside the scripts for
+  `core.shell-lint`).
+
+A repository with no map yet (no document under `map/`) gets the same
+as one first document: it is surveyed with every built-in profile, and
+a `repo` node named after the directory holds the imports, then the
+areas and enables. A class read from one directory alone (`in-dir`,
+such as a site's `pages`) counts only through a unit of its profile.
+Write the draft to a file outside `map/` first: an empty document under
+`map/` is a map.
 `relmap map suggest --check` writes nothing and fails
 (`RELMAP-AREA005`) when a classified file or a marker lies outside
 every declared area; it is the step for CI.

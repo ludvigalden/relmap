@@ -4597,6 +4597,46 @@ case invalid-areas-include-committed
     stderr include is read only from a document under map.local/
     stderr --> map/include.kdl:3:5
 
+# Without a map, the draft is a whole map document read against every
+# profile of the library: the core library, the run library of each
+# ecosystem whose marker lies outside test inputs (the crate), the
+# profile alone of one whose classes claim files but run nothing here
+# (the Typst document), a fixture area for the directory named as test
+# inputs are, and the opt-in actions whose configuration lies at or
+# above what they select (.shellcheckrc beside the script; the taplo
+# configuration has no other TOML file below it). The node package
+# among the test inputs makes no library.
+case suggest-draft-without-map
+    kind relmap
+    fixture suggest
+    run map suggest
+    exit 0
+    stdout import "$relmap/profiles/core/tools.kdl"
+    stdout import "$relmap/profiles/docs/profile.kdl"
+    stdout import "$relmap/profiles/rust/tools.kdl"
+    stdout area "."
+    stdout area "tests/fixtures" role=fixture
+    stdout enable core.shell-lint
+    stdout }
+    stdout-lacks node
+    stdout-lacks taplo
+
+# With a map, the lines it lacks: the profile whose classes claim a
+# file no class of the map does, the fixture area and the opt-in action;
+# not the libraries it imports.
+case suggest-with-map-lacking
+    kind relmap
+    fixture suggest
+    layer valid/suggest-mapped
+    run map suggest
+    exit 0
+    stdout area "."
+    stdout area "tests/fixtures" role=fixture
+    stdout import "$relmap/profiles/docs/profile.kdl"
+    stdout enable core.shell-lint
+    stdout-lacks rust/tools.kdl
+    stdout-lacks core/tools.kdl
+
 # Files of an area declared as fixture data carry the fixture tag: the
 # whitespace, newline and conflict-marker checks leave them as they are.
 case suggest-fixture-data-kept
