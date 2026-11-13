@@ -1,0 +1,6 @@
+@ROOT@/packages/good
+exec
+vitest
+run
+--reporter=junit
+--silent

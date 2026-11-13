@@ -1,30 +1,248 @@
-// The Node run library: the tools and the actions that run them. A map
-// that imports this document has its actions in effect; each is named
-// node.NAME, here too.
+// The Node run library: the runtime, the package manager, and the
+// actions that run them. A map that imports this document has its
+// actions in effect; each is named node.NAME, here too.
+//
+// Project dependencies are a precondition, not something a check
+// creates: the actions that need them name node.install, and only
+// `relmap install` runs it. Verified against Node.js 22.23.4, pnpm
+// 10.28.0, TypeScript 6.0.2, Biome 2.2.4, ESLint 10.1.0 and Vitest
+// 3.2.4.
 profile node layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
 
+    tool node {
+        about "The Node.js runtime"
+        version "node" "--version" match=#"v(?<version>\d+(?:\.\d+)*)"#
+        pin line ".nvmrc" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"#
+        pin line ".node-version" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"#
+        // An exact engines.node; a range pins nothing.
+        pin line "package.json" #"^\s*"node":\s*"v?(?<version>\d+\.\d+\.\d+)""#
+        env-drop NODE_PATH
+        prune "node_modules"
+        provide host
+        provide recipe {
+            fetch "https://nodejs.org/dist/v{version}/node-v{version}-{os}-{arch}.tar.xz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://nodejs.org/dist/v{version}/SHASUMS256.txt"
+            }
+            unpack tar strip=1
+            bin node "bin/node"
+            bin npm "bin/npm"
+            bin npx "bin/npx"
+        }
+    }
+    tool pnpm {
+        about "pnpm, at the version the workspace's packageManager names"
+        version "pnpm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"packageManager":\s*"pnpm@(?<version>\d+\.\d+\.\d+)"#
+        needs node.node
+        // pnpm must neither ask nor update itself, and its store is the
+        // user's, shared between checkouts.
+        env CI "1"
+        env npm_config_update_notifier "false"
+        env COREPACK_ENABLE_STRICT "0"
+        cache store env=npm_config_store_dir scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-{os}-{arch}" as="bin/pnpm" {
+                os linux="linux" macos="macos"
+                arch x64="x64" arm64="arm64"
+            }
+            bin pnpm "bin/pnpm"
+        }
+    }
     tool biome {
         about "Formats and lints JavaScript, TypeScript, and JSON"
         version "biome" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        // The dependency directory package managers create.
-        prune "node_modules"
+        pin line "package.json" #"^\s*"@biomejs/biome":\s*"(?<version>\d+\.\d+\.\d+)""#
+        pin "2.2.4"
         provide host
+        provide recipe {
+            fetch "https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%40{version}/biome-{os}-{arch}" as="bin/biome" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+            }
+            bin biome "bin/biome"
+        }
     }
 
+    // A package that does not type-check is neither formatted, linted
+    // nor tested.
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // tsc --pretty false: FILE(LINE,COLUMN): error TSNNNN: MESSAGE
+    parser tsc format=lines {
+        match #"^(?<path>[^(\s][^(]*)\((?<line>\d+),(?<column>\d+)\): (?<severity>error|warning) (?<rule>TS\d+): (?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // Biome's GitHub reporter: one workflow command per diagnostic.
+    parser biome format=lines {
+        match #"^::(?<severity>error|warning|notice) title=(?<rule>[^,]+),file=(?<path>[^,]+),line=(?<line>\d+),endLine=(?<end_line>\d+),col=(?<column>\d+),endColumn=(?<end_column>\d+)::(?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+            map notice info
+        }
+    }
+    // TAP as `node --test` prints it: a skipped or to-do test is
+    // reported ok with a directive, and nested tests are indented. A
+    // suite is reported like a test, so the count of tests printed at
+    // the end cannot be cross-checked.
+    parser tap format=lines {
+        test #"^\s*(?:not )?ok \d+ - (?<name>.+?) # (?<status>SKIP|TODO)\b.*$"# {
+            map SKIP skipped
+            map TODO skipped
+        }
+        test #"^\s*(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+    }
+    // ESLint's stylish report: a file's path, then its messages.
+    parser eslint format=lines {
+        skip #"^\s*$"#
+        skip #"^\s*✖ \d+ problems?"#
+        skip #"^\s+\d+ errors? and \d+ warnings? potentially fixable"#
+        header #"^(?<path>/\S.*)$"#
+        match #"^\s+(?<line>\d+):(?<column>\d+)\s+(?<severity>error|warning)\s+(?<message>.+?)(?:\s{2,}(?<rule>[@\w/-]+))?\s*$"#
+        severity {
+            map error error
+            map warning warn
+        }
+        rule default="eslint"
+    }
+
+    // ---- install --------------------------------------------------------
+
+    // Installed when the lockfile pnpm keeps of what it installed is
+    // the workspace's lockfile. (pnpm writes both in the same instant,
+    // so comparing their times says nothing.)
+    action install kind=install tool=node.pnpm {
+        about "Installs a pnpm workspace's dependencies from its lockfile"
+        on workspaces {
+            kinds node-workspace
+        }
+        check "cmp" "-s" "pnpm-lock.yaml" "node_modules/.pnpm/lock.yaml"
+        run "pnpm" "install" "--frozen-lockfile" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- format and lint -------------------------------------------------
+
+    // Biome formats and lints where a repository configures it; its
+    // configuration is what makes it the owner of a package's sources.
     action biome-format kind=format tool=node.biome {
-        about "Formats JavaScript, TypeScript, and JSON"
+        about "Formats JavaScript, TypeScript, and JSON where Biome is configured"
         on files {
-            classes es-source package-manifest
+            classes es-source package-manifest json-config
             not-tags generated
         }
-        config "biome.json" "biome.jsonc"
-        check "biome" "format" "--colors=off" "{files}" {
+        group config
+        config "biome.json" "biome.jsonc" required=#true
+        check "biome" "format" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
-            parse core.exit rule="format" severity=error message="Files are not formatted" fixable=#true
+            parse node.biome fixable=#true
         }
-        fix "biome" "format" "--write" "--colors=off" "{files}"
+        fix "biome" "format" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}"
+    }
+    action biome-lint kind=lint tool=node.biome {
+        about "Lints JavaScript, TypeScript, and JSON where Biome is configured"
+        on files {
+            classes es-source package-manifest json-config
+            not-tags generated
+        }
+        group config
+        config "biome.json" "biome.jsonc" required=#true
+        check "biome" "lint" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+            ok 0
+            findings 1
+            parse node.biome
+        }
+        fix "biome" "lint" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+            // 1: findings remain that have no safe fix.
+            ok 0 1
+        }
+    }
+    // ESLint from the package's own dependencies; off unless a
+    // repository enables it.
+    action eslint kind=lint tool=node.pnpm default=off {
+        about "Lints JavaScript and TypeScript with the package's ESLint"
+        on files {
+            classes es-source
+            not-tags generated
+        }
+        group node-package
+        config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" "eslint.config.ts" "eslint.config.mts" required=#true
+        needs node.install
+        check "pnpm" "exec" "eslint" "--format" "stylish" "--no-color" "--no-warn-ignored" "{files}" {
+            ok 0
+            findings 1
+            parse node.eslint
+        }
+        fix "pnpm" "exec" "eslint" "--fix" "--no-color" "--no-warn-ignored" "{files}" {
+            ok 0 1
+        }
+    }
+
+    // ---- typecheck -------------------------------------------------------
+
+    // One invocation per tsconfig.json, with the TypeScript the
+    // package depends on. tsc exits 2 when it reports errors.
+    action tsc kind=typecheck tool=node.pnpm {
+        about "Type-checks TypeScript projects"
+        on units {
+            kinds node-package
+        }
+        group config
+        config "tsconfig.json" required=#true
+        needs node.install
+        check "pnpm" "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." {
+            ok 0
+            findings 1 2
+            parse node.tsc
+        }
+    }
+
+    // ---- test ---------------------------------------------------------
+
+    // Vitest, where a package configures it, read as JUnit XML.
+    action vitest kind=test tool=node.pnpm {
+        about "Runs a package's Vitest suite"
+        on units {
+            kinds node-package
+        }
+        config "vitest.config.ts" "vitest.config.mts" "vitest.config.js" "vitest.config.mjs" required=#true
+        needs node.install
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+    // Node's own test runner, reporting TAP; off unless a repository
+    // enables it.
+    action node-test kind=test tool=node.node default=off {
+        about "Runs a package's tests with node --test"
+        on units {
+            kinds node-package
+        }
+        run "node" "--test" "--test-reporter=tap" {
+            ok 0
+            findings 1
+            parse node.tap
+        }
     }
 }

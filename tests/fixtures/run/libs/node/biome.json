@@ -1,0 +1,5 @@
+{
+  "files": { "includes": ["packages/**", "!**/node_modules"] },
+  "formatter": { "indentStyle": "space" },
+  "linter": { "enabled": true, "rules": { "recommended": true } }
+}

@@ -8683,4 +8683,216 @@ case libs-go-test-build
     records expect/test-build.jsonl
 
 
+# ---- node library ----
+
+# node.tsc: tsc's errors at their positions, after the install probe.
+case libs-node-tsc-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/tsc-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.tsc packages/broken --json
+    exit 1
+    records expect/tsc-findings.jsonl
+
+# node.tsc: no error.
+case libs-node-tsc-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/tsc-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.tsc packages/good --json
+    exit 0
+    records expect/tsc-clean.jsonl
+
+# node.tsc: pnpm exec that cannot find the program exits 254 (recorded with a name that is not installed).
+case libs-node-tsc-error
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/tsc-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.tsc packages/good --json
+    exit 3
+    records expect/tsc-error.jsonl
+
+# node.biome-format: the GitHub reporter's annotation for a file that differs.
+case libs-node-biomefmt-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomefmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.biome-format packages/lint --json
+    exit 1
+    records expect/biomefmt-findings.jsonl
+
+# node.biome-format: nothing differs.
+case libs-node-biomefmt-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomefmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.biome-format packages/good --json
+    exit 0
+    records expect/biomefmt-clean.jsonl
+
+# node.biome-format: a configuration Biome rejects exits 1 with no annotation.
+case libs-node-biomefmt-error
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomefmt-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.biome-format packages/good --json
+    exit 3
+    records expect/biomefmt-error.jsonl
+
+# node.biome-lint: annotations with the rule and its severity.
+case libs-node-biomelint-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomelint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.biome-lint packages/lint --json
+    exit 1
+    records expect/biomelint-findings.jsonl
+
+# node.biome-lint: no annotation.
+case libs-node-biomelint-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomelint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.biome-lint packages/good --json
+    exit 0
+    records expect/biomelint-clean.jsonl
+
+# node.biome-lint: a configuration Biome rejects exits 1 with no annotation.
+case libs-node-biomelint-error
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomelint-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.biome-lint packages/good --json
+    exit 3
+    records expect/biomelint-error.jsonl
+
+# node.eslint: the stylish report: a file's path, then its messages.
+case libs-node-eslint-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/eslint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.eslint packages/plain --json
+    exit 1
+    records expect/eslint-findings.jsonl
+
+# node.eslint: an empty report.
+case libs-node-eslint-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/eslint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.eslint packages/plain --json
+    exit 0
+    records expect/eslint-clean.jsonl
+
+# node.eslint: a configuration naming an unknown rule exits 2.
+case libs-node-eslint-error
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/eslint-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.eslint packages/plain --json
+    exit 3
+    records expect/eslint-error.jsonl
+
+# node.vitest: the JUnit report: a pass and a failure.
+case libs-node-vitest-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/vitest-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run test --only node.vitest packages/lint --json
+    exit 1
+    records expect/vitest-findings.jsonl
+
+# node.vitest: a pass and a skip.
+case libs-node-vitest-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/vitest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run test --only node.vitest packages/good --json
+    exit 0
+    records expect/vitest-clean.jsonl
+
+# node.vitest: a configuration that does not load exits 1 with no report.
+case libs-node-vitest-error
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/vitest-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run test --only node.vitest packages/good --json
+    exit 3
+    records expect/vitest-error.jsonl
+
+# node.node-test: TAP: passes, a failure and a skip.
+case libs-node-nodetest-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/nodetest-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run test --only node.node-test packages/plain --json
+    exit 1
+    records expect/nodetest-findings.jsonl
+
+# node.node-test: passes and a skip.
+case libs-node-nodetest-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/nodetest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run test --only node.node-test packages/plain --json
+    exit 0
+    records expect/nodetest-clean.jsonl
+
+# node.tsc: the install probe fails: the type check is skipped, naming the install to run.
+case libs-node-install-needed
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-needed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run check --only node.tsc packages/good --json
+    exit 3
+    records expect/install-needed.jsonl
+
+# node.install: relmap install: the probe fails, pnpm installs, the probe then holds.
+case libs-node-install-run
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome cmp
+    run install --only node.install --json
+    exit 0
+    records expect/install-run.jsonl
+
+
 # ==== end built-in run libraries ====

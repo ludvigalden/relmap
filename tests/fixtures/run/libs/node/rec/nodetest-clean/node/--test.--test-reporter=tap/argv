@@ -1,0 +1,3 @@
+@ROOT@/packages/plain
+--test
+--test-reporter=tap

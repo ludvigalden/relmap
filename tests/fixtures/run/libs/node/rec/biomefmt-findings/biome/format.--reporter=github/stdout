@@ -1,0 +1,1 @@
+::error title=format,file=packages/lint/src/index.ts,line=1,endLine=1,col=2,endColumn=2::Formatter would have printed the following content:

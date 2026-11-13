@@ -1,0 +1,8 @@
+@ROOT@/packages/broken
+exec
+tsc
+--noEmit
+--pretty
+false
+-p
+.

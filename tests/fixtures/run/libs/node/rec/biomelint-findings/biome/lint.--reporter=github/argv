@@ -1,0 +1,10 @@
+@ROOT@
+lint
+--reporter=github
+--colors=off
+--no-errors-on-unmatched
+packages/lint/package.json
+packages/lint/src/index.test.ts
+packages/lint/src/index.ts
+packages/lint/tsconfig.json
+packages/lint/vitest.config.ts
