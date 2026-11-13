@@ -379,6 +379,14 @@ codes! {
     /// A provider writes what its method does not read.
     PROVIDER_SHAPE = "RELMAP-RUN018", "provider-shape", Error,
         "provide <method> of <tool> <reason>";
+    /// A recipe that names a template gives it an argument it does not
+    /// declare, or leaves out one without a default.
+    TEMPLATE_ARGS = "RELMAP-RUN020", "template-args", Error,
+        "<provider> <reason>";
+    /// A tool's versions, default version or pin cannot be resolved as
+    /// written.
+    VERSIONS_SHAPE = "RELMAP-RUN021", "versions-shape", Error,
+        "<tool> <reason>";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";
@@ -473,6 +481,9 @@ codes! {
     /// A requested path exists and no action selects it.
     NO_TARGETS = "RELMAP-EXE022", "no-targets", Error,
         "no action selects <path>";
+    /// A task needs the network and the run is offline.
+    NETWORK_DENIED = "RELMAP-EXE023", "network-denied", Error,
+        "<task>: <detail>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";
@@ -513,6 +524,20 @@ codes! {
     /// Tools need each other in a circle.
     TOOL_CYCLE = "RELMAP-TOOL013", "tool-cycle", Error,
         "tools depend on each other: <chain>";
+    /// Installing a tool needs its licence accepted, and the map does
+    /// not accept it.
+    TOOL_LICENCE_REFUSED = "RELMAP-TOOL014", "tool-licence-refused", Error,
+        "<task>: <detail>";
+    /// A fetched file's signature does not verify.
+    TOOL_SIGNATURE_INVALID = "RELMAP-TOOL015", "tool-signature-invalid", Error,
+        "<task>: <detail>";
+    /// The program that checks a declared signature is not on PATH.
+    TOOL_VERIFIER_MISSING = "RELMAP-TOOL016", "tool-verifier-missing", Error,
+        "<task>: <detail>";
+    /// No version the tool lists satisfies its pin, or its versions
+    /// cannot be listed.
+    TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
+        "<task>: <detail>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

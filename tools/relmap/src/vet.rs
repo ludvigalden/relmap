@@ -902,6 +902,14 @@ pub(crate) fn tool_lock(path: &Path, text: &str) -> Result<tool_store::LockFile,
                 provenance: tool.provenance.as_str().to_owned(),
                 recipe: tool.recipe.clone(),
                 fetches,
+                listed: tool.listed.clone(),
+                raw: tool.raw.clone(),
+                size: tool.size.and_then(|size| u64::try_from(size).ok()),
+                resolved: tool
+                    .resolved
+                    .iter()
+                    .map(|value| (value.name.as_str().to_owned(), value.value.clone()))
+                    .collect(),
             });
         }
     }

@@ -84,7 +84,7 @@ fn region_for(index: &dyn Index, task: &Task, path: &str) -> Region {
             .map(|member| Region::Tree(member.clone()))
             .or_else(unit_tree)
             .unwrap_or_else(|| Region::File(path.to_string())),
-        On::Repo => unit_tree().unwrap_or_else(|| Region::File(path.to_string())),
+        On::Repo | On::Commits => unit_tree().unwrap_or_else(|| Region::File(path.to_string())),
     }
 }
 
@@ -122,6 +122,7 @@ fn hits(index: &dyn Index, region: &Region, task: &Task, member: &str) -> bool {
         (On::Repo, Region::File(path) | Region::Dir(path)) => {
             index::unit_of(index, path, None).is_some_and(|unit| task.cover.contains(&unit.root))
         }
+        (On::Commits, _) => false,
     }
 }
 

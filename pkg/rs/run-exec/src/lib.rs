@@ -42,7 +42,7 @@ use run_model::model::Decls;
 use run_model::plan::{self, Plan, PlanRequest, Task, Verb};
 use run_model::record::{Counts, Finding, SummaryRecord, TaskRecord, TestCounts};
 use run_model::render;
-use run_model::status::{Cause, RunState, Skip};
+use run_model::status::{Cause, RunState, Skip, SkipReason};
 use run_model::verdict::{self, EXIT_USAGE, RunInput};
 use tool_store::Store;
 
@@ -353,6 +353,26 @@ pub fn run(
         }
     }
 
+    // A prominent skip the caller allows is only listed: it keeps its
+    // name and no longer withholds the verdict.
+    let allowed = |reason: &mut SkipReason| {
+        if reason.prominent()
+            && options
+                .allow_skip
+                .iter()
+                .any(|name| name == reason.as_str())
+        {
+            *reason = SkipReason::Declared(reason.as_str().to_owned());
+        }
+    };
+    for skip in &mut skips {
+        allowed(&mut skip.reason);
+    }
+    for task in &mut tasks {
+        if let Some(Cause::Skip(reason)) = &mut task.cause {
+            allowed(reason);
+        }
+    }
     let verdict = verdict::derive(RunInput {
         tasks: &tasks,
         findings,

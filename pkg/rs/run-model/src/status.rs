@@ -56,6 +56,10 @@ pub enum SkipReason {
     ToolMissing,
     ToolUnusable,
     ToolPinMismatch,
+    /// The task needs the network, and the run is offline.
+    NetworkDenied,
+    /// An action on commits has no base to start its range from.
+    NoBase,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -75,6 +79,8 @@ impl SkipReason {
             SkipReason::ToolMissing => "tool-missing",
             SkipReason::ToolUnusable => "tool-unusable",
             SkipReason::ToolPinMismatch => "tool-pin-mismatch",
+            SkipReason::NetworkDenied => "network-denied",
+            SkipReason::NoBase => "no-base",
             SkipReason::Declared(reason) => reason,
         }
     }
@@ -89,6 +95,7 @@ impl SkipReason {
                 | SkipReason::ToolMissing
                 | SkipReason::ToolUnusable
                 | SkipReason::ToolPinMismatch
+                | SkipReason::NetworkDenied
         )
     }
 }

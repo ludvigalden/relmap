@@ -155,11 +155,13 @@ schema relmap-map version="0" {
         children check
         children area
         children tool
+        children recipe-template
         children parser
         children gate
         children fix-order max-occurs=1
         children action
         children disable
+        children accept-licence
         children configure
         children env
         children fail-on max-occurs=1
@@ -185,6 +187,7 @@ schema relmap-map version="0" {
         children part
         children infer
         children tool
+        children recipe-template
         children parser
         children gate
         children fix-order max-occurs=1

@@ -3,6 +3,7 @@
 //! them to the executor; `tools` and `store` show and keep what the
 //! map pins. Records go to stdout, the human view to stderr.
 
+mod commits;
 mod plan;
 mod store;
 mod tools;
@@ -132,6 +133,15 @@ pub(crate) struct RunFlags {
     /// to stdout
     #[arg(long)]
     pub(crate) json: bool,
+    /// The revision an action on commits starts its range from (default:
+    /// the merge base with the current branch's upstream, else with
+    /// origin/HEAD)
+    #[arg(long, value_name = "REF")]
+    pub(crate) base: Option<String>,
+    /// Let a prominent skip of this reason (such as network-denied) be
+    /// listed without withholding the verdict; repeatable
+    #[arg(long = "allow-skip", value_name = "REASON")]
+    pub(crate) allow_skip: Vec<String>,
 }
 
 impl RunFlags {
@@ -153,6 +163,8 @@ impl RunFlags {
             },
             keep_scratch: self.keep_scratch,
             json: self.json,
+            base: self.base.clone(),
+            allow_skip: self.allow_skip.clone(),
             ..Options::default()
         }
     }
@@ -402,15 +414,22 @@ pub(crate) fn execute(
         Ok(store) => store,
         Err(exit) => return exit,
     };
-    let index = world.index();
     let mut planned = plan_request(world, options, request, scope);
     planned.leave_out = leave_out.clone();
-    let plan = run_model::plan::plan(&world.decls, &index, &planned);
+    let gathered = commits::gather(&world.root, &world.decls, options);
+    gathered.apply(&mut planned);
+    execute_planned(world, options, &store, &planned)
+}
+
+/// Run the plan of a request already made.
+fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
+    let index = world.index();
+    let plan = run_model::plan::plan(&world.decls, &index, planned);
     let session = Session {
         decls: &world.decls,
         index: &index,
-        store: &store,
-        request: &planned,
+        store,
+        request: planned,
         repo_root: &world.root,
         options,
     };
@@ -485,4 +504,49 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
         eprintln!("note: no action selects {}", nowhere.join(", "));
     }
     worst
+}
+
+/// The commit-msg duty: every action on commits the check verb runs,
+/// given the message being committed, run with nothing installed.
+pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
+    let options = Options {
+        no_install: true,
+        hook: true,
+        ..Options::default()
+    };
+    let world = match World::open(Some(root.to_path_buf()), false) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let names: Vec<String> = world
+        .decls
+        .actions
+        .values()
+        .filter(|resolved| {
+            resolved.enabled
+                && resolved.action.on == run_model::model::On::Commits
+                && Verb::Check.kinds().contains(&resolved.action.kind)
+        })
+        .map(|resolved| resolved.action.name.clone())
+        .collect();
+    if names.is_empty() {
+        eprintln!("hook commit-msg: no action checks commit messages");
+        return Exit::Clean;
+    }
+    let store = match world.store(&options) {
+        Ok(store) => store,
+        Err(exit) => return exit,
+    };
+    let request = Request {
+        verb: Verb::Check,
+        paths: Vec::new(),
+        action: None,
+        extra: Vec::new(),
+        widen: false,
+    };
+    let mut planned = plan_request(&world, &options, &request, Scope::whole());
+    planned.only = names;
+    let message = std::path::absolute(message).unwrap_or_else(|_| message.to_path_buf());
+    planned.message = Some(message.to_string_lossy().into_owned());
+    execute_planned(&world, &options, &store, &planned)
 }

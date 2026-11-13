@@ -20,10 +20,15 @@
 //!   absent for an unpinned tool.
 //! - `provenance` is `host:<path>`, `env:<VAR>` or `store:<key>`.
 //! - `recipe` is the hash of the normalised recipe (store entries only).
+//! - `listed` is what a moving pin or a range resolved to among the
+//!   versions the tool lists, `raw` that version as the upstream
+//!   publishes it, `size` what the download weighs, and each `value` a
+//!   value a recipe looked up for the version (`{resolved.NAME}`);
+//!   later runs reuse them until `--refresh`.
 //! - each `fetch` names the upstream URL, the URL actually fetched
 //!   (`from`, written only when a mirror rule made it differ), the
 //!   digest with its algorithm, and the digest's origin: `pinned`,
-//!   `upstream`, `tofu`.
+//!   `upstream`, `tofu`, `signed`.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -39,6 +44,8 @@ pub enum Origin {
     Upstream,
     /// Trusted on first use.
     Tofu,
+    /// Its upstream signature verified on first use.
+    Signed,
 }
 
 impl Origin {
@@ -48,12 +55,13 @@ impl Origin {
             Self::Pinned => "pinned",
             Self::Upstream => "upstream",
             Self::Tofu => "tofu",
+            Self::Signed => "signed",
         }
     }
 
     /// The origin a lock's spelling names.
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Pinned, Self::Upstream, Self::Tofu]
+        [Self::Pinned, Self::Upstream, Self::Tofu, Self::Signed]
             .into_iter()
             .find(|origin| origin.name() == name)
     }
@@ -91,6 +99,14 @@ pub struct LockEntry {
     pub recipe: Option<String>,
     /// The downloads the entry was built from.
     pub fetches: Vec<FetchRecord>,
+    /// The version a moving pin or a range resolved to, as listed.
+    pub listed: Option<String>,
+    /// The version as its upstream publishes it, where it differs.
+    pub raw: Option<String>,
+    /// What the download weighs, in bytes.
+    pub size: Option<u64>,
+    /// Values a recipe looked up for this version.
+    pub resolved: Vec<(String, String)>,
 }
 
 /// The lock file's content.
@@ -131,11 +147,28 @@ impl LockFile {
             if let Some(recipe) = &entry.recipe {
                 let _ = write!(out, " recipe={}", kdl::quote(recipe));
             }
-            if entry.fetches.is_empty() {
+            if let Some(listed) = &entry.listed {
+                let _ = write!(out, " listed={}", kdl::quote(listed));
+            }
+            if let Some(raw) = &entry.raw {
+                let _ = write!(out, " raw={}", kdl::quote(raw));
+            }
+            if let Some(size) = entry.size {
+                let _ = write!(out, " size={size}");
+            }
+            if entry.fetches.is_empty() && entry.resolved.is_empty() {
                 out.push('\n');
                 continue;
             }
             out.push_str(" {\n");
+            for (name, value) in &entry.resolved {
+                let _ = writeln!(
+                    out,
+                    "        value {} {}",
+                    kdl::quote(name),
+                    kdl::quote(value)
+                );
+            }
             for fetch in &entry.fetches {
                 let _ = write!(out, "        fetch {}", kdl::quote(&fetch.url));
                 if fetch.from != fetch.url {

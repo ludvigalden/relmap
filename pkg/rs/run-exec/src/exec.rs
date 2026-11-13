@@ -62,13 +62,18 @@ impl Cx<'_> {
 pub(crate) fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     let reason = match unresolved.kind {
         Failure::PinMismatch => SkipReason::ToolPinMismatch,
-        Failure::Unusable | Failure::Declaration => SkipReason::ToolUnusable,
+        Failure::Unusable | Failure::Declaration | Failure::LicenceRefused => {
+            SkipReason::ToolUnusable
+        }
         Failure::Missing
         | Failure::OfflineRefused
         | Failure::LockMismatch
         | Failure::ChecksumMismatch
         | Failure::StoreCorrupt
-        | Failure::InstallFailed => SkipReason::ToolMissing,
+        | Failure::InstallFailed
+        | Failure::SignatureInvalid
+        | Failure::VerifierMissing
+        | Failure::NoVersion => SkipReason::ToolMissing,
     };
     let evidence = if unresolved.kind.code() == reason.as_str() {
         format!("{}: {}", unresolved.tool, unresolved.cause)
@@ -482,7 +487,7 @@ fn holds(on: On, member: &str, file: &str) -> bool {
         On::Files => member == file,
         On::Dirs => parent(file) == member,
         On::Units | On::Workspaces => under(file, member),
-        On::Repo => true,
+        On::Repo | On::Commits => true,
     }
 }
 
@@ -609,10 +614,7 @@ fn write(
     let repo = &cx.repo;
     let generator = task.kind == ActionKind::Generate;
     let outputs: Vec<String> = if generator {
-        cx.decls
-            .action(&task.action)
-            .map(|action| action.outputs.clone())
-            .unwrap_or_default()
+        task.outputs.clone()
     } else {
         Vec::new()
     };
@@ -721,8 +723,8 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
         return Ran::refused(TaskResult::spawn_failed("the action is not declared"));
     };
     let repo = &cx.repo;
-    let globs = GlobSet::new(&action.outputs);
-    let committed_paths = tree::matching(repo, &action.outputs);
+    let globs = GlobSet::new(&task.outputs);
+    let committed_paths = tree::matching(repo, &task.outputs);
     let committed = tree::digests(repo, &committed_paths);
     let (mut ran, drifted, escaped, note);
     if drifts_in_copy(cx.decls, task) {
@@ -763,7 +765,7 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
             .filter(|path| !globs.matches(path))
             .collect();
         // Run in a copy, the generator has no business in the tree.
-        let real = tree::digests(repo, &tree::matching(repo, &action.outputs));
+        let real = tree::digests(repo, &tree::matching(repo, &task.outputs));
         outside.extend(
             tree::changed(&committed, &real)
                 .into_iter()
@@ -802,7 +804,7 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
             dirs,
             cancel,
         );
-        let generated = tree::digests(repo, &tree::matching(repo, &action.outputs));
+        let generated = tree::digests(repo, &tree::matching(repo, &task.outputs));
         drifted = fix::drift(task, &committed, &generated);
         let mut lost = Vec::new();
         for path in tree::changed(&committed, &generated) {

@@ -56,6 +56,17 @@ pub(crate) fn set_mode(_path: &Path, _mode: u32) -> io::Result<()> {
     Ok(())
 }
 
+/// Makes a symbolic link at `link` holding `target` as written.
+#[cfg(unix)]
+pub(crate) fn symlink(target: &str, link: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn symlink(target: &str, link: &Path) -> io::Result<()> {
+    std::fs::copy(link.parent().unwrap_or(Path::new(".")).join(target), link).map(|_| ())
+}
+
 /// Removes a tree, including one a tool left read-only directories in.
 pub(crate) fn remove_tree(path: &Path) -> io::Result<()> {
     let Ok(meta) = std::fs::symlink_metadata(path) else {

@@ -22,16 +22,23 @@ use crate::{Exit, Indexing};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
 pub(crate) enum Which {
     PreCommit,
+    CommitMsg,
     PostRewrite,
     PostMerge,
 }
 
 impl Which {
-    const ALL: [Which; 3] = [Which::PreCommit, Which::PostRewrite, Which::PostMerge];
+    const ALL: [Which; 4] = [
+        Which::PreCommit,
+        Which::CommitMsg,
+        Which::PostRewrite,
+        Which::PostMerge,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Which::PreCommit => "pre-commit",
+            Which::CommitMsg => "commit-msg",
             Which::PostRewrite => "post-rewrite",
             Which::PostMerge => "post-merge",
         }
@@ -41,6 +48,7 @@ impl Which {
     fn duties(self) -> &'static [Duty] {
         match self {
             Which::PreCommit => PRE_COMMIT,
+            Which::CommitMsg => COMMIT_MSG,
             Which::PostRewrite => POST_REWRITE,
             Which::PostMerge => POST_MERGE,
         }
@@ -101,6 +109,11 @@ const PRE_COMMIT: &[Duty] = &[
         run: stage,
     },
 ];
+
+const COMMIT_MSG: &[Duty] = &[Duty {
+    name: "commit-checks",
+    run: commit_checks,
+}];
 
 const POST_REWRITE: &[Duty] = &[
     Duty {
@@ -354,6 +367,28 @@ fn checks(run: &mut Run) -> Step {
     }
     let paths: Vec<String> = staged.iter().map(|staged| staged.path.clone()).collect();
     match crate::run::staged(&run.root, &paths, &conflicted) {
+        Exit::Clean => Step::Next,
+        exit => Step::Stop(exit),
+    }
+}
+
+/// The commit-msg duty: the repository's actions on commits, given the
+/// message git is about to commit (the file git names).
+fn commit_checks(run: &mut Run) -> Step {
+    let Some(file) = run.args.first() else {
+        eprintln!("relmap: hook commit-msg takes the file git writes the message to");
+        return Step::Stop(Exit::Usage);
+    };
+    let message = Path::new(file);
+    let message = if message.is_absolute() {
+        message.to_path_buf()
+    } else {
+        // git runs its hooks at the top of the work tree.
+        std::env::current_dir()
+            .map(|here| here.join(message))
+            .unwrap_or_else(|_| message.to_path_buf())
+    };
+    match crate::run::commit_message(&run.root, &message) {
         Exit::Clean => Step::Next,
         exit => Step::Stop(exit),
     }
@@ -814,7 +849,7 @@ const MARKER: &str = "# relmap hook: written by relmap hook install";
 fn script(which: Which, checks: bool) -> String {
     let args = match which {
         Which::PreCommit => "",
-        Which::PostRewrite | Which::PostMerge => " \"$@\"",
+        Which::CommitMsg | Which::PostRewrite | Which::PostMerge => " \"$@\"",
     };
     let duty = if checks && which == Which::PreCommit {
         "--checks "

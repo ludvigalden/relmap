@@ -28,6 +28,7 @@ enum_type! {
         "units" => Units,
         "workspaces" => Workspaces,
         "repo" => Repo,
+        "commits" => Commits,
     }
 }
 
@@ -91,6 +92,58 @@ enum_type! {
         "gunzip" => Gunzip,
         "tar" => Tar,
         "unzip" => Unzip,
+        "pkg" => Pkg,
+        "auto" => Auto,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum VersionMethod {
+        "git" => Git,
+        "json" => Json,
+        "npm" => Npm,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum DigestFormat {
+        "single" => Single,
+        "list" => List,
+        "json" => Json,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum DigestEncoding {
+        "hex" => Hex,
+        "sri" => Sri,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum SignatureKind {
+        "minisign" => Minisign,
+        "pgp" => Pgp,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum ResolveMethod {
+        "json" => Json,
+        "text" => Text,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum LicenceAcceptance {
+        "none" => None,
+        "required" => Required,
     }
 }
 
@@ -150,6 +203,22 @@ string_type! {
 }
 
 string_type! {
+    pub struct ProvideCondition;
+}
+
+string_type! {
+    pub struct ValuePath;
+}
+
+string_type! {
+    pub struct Size;
+}
+
+string_type! {
+    pub struct WorkDir;
+}
+
+string_type! {
     pub struct ConfigureTarget;
 }
 
@@ -176,12 +245,85 @@ object_type! {
         "prune" => prune: ::std::vec::Vec<String>,
         "caches" => caches: ::std::collections::BTreeMap<Name, Cache>,
         "providers" => providers: ::std::vec::Vec<Provider>,
+        "versions" => versions: ::core::option::Option<VersionSource>,
+        "default-version" => default_version: ::core::option::Option<String>,
+        "licence" => licence: ::core::option::Option<Licence>,
     }
 }
 
 impl Tool {
     /// The identity domain its declarations register in.
     pub const DOMAIN: &str = "tools";
+}
+
+object_type! {
+    exhaustive;
+    pub struct VersionSource {
+        "method" => method: VersionMethod,
+        "location" => location: Arg,
+        "tag" => tag: ::core::option::Option<Regex>,
+        "path" => path: ::core::option::Option<ValuePath>,
+        "registry" => registry: ::core::option::Option<Arg>,
+        "require-asset" => require_asset: bool,
+        "where" => r#where: ::std::vec::Vec<Where>,
+        "aliases" => aliases: ::std::vec::Vec<VersionAlias>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct VersionAlias {
+        "name" => name: String,
+        "where" => r#where: ::std::vec::Vec<Where>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Licence {
+        "name" => name: Text,
+        "url" => url: ::core::option::Option<String>,
+        "accept" => accept: LicenceAcceptance,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct AcceptLicence {
+        "tools" => tools: ::std::vec::Vec<ToolRef>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct RecipeTemplate {
+        "namespace" => namespace: Name,
+        "name" => name: Name,
+        "args" => args: ::std::collections::BTreeMap<Name, TemplateArg>,
+        "steps" => steps: ::std::vec::Vec<RecipeStep>,
+        "bins" => bins: ::std::collections::BTreeMap<BinName, BinPath>,
+        "inputs" => inputs: ::std::vec::Vec<String>,
+        "requires" => requires: ::std::vec::Vec<ToolRef>,
+    }
+}
+
+impl RecipeTemplate {
+    /// The identity domain its declarations register in.
+    pub const DOMAIN: &str = "recipe-templates";
+}
+
+object_type! {
+    exhaustive;
+    pub struct TemplateArg {
+        "default" => default: ::core::option::Option<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct TemplateValue {
+        "value" => value: String,
+    }
 }
 
 object_type! {
@@ -198,6 +340,8 @@ object_type! {
     pub struct Pin {
         "source" => source: ::std::vec::Vec<String>,
         "capture" => capture: ::core::option::Option<String>,
+        "match" => r#match: ::core::option::Option<Regex>,
+        "range" => range: bool,
     }
 }
 
@@ -230,6 +374,10 @@ object_type! {
         "bins" => bins: ::std::collections::BTreeMap<BinName, BinPath>,
         "inputs" => inputs: ::std::vec::Vec<String>,
         "requires" => requires: ::std::vec::Vec<ToolRef>,
+        "when" => when: ::core::option::Option<ProvideCondition>,
+        "from" => from: ::core::option::Option<TemplateRef>,
+        "args" => args: ::std::collections::BTreeMap<Name, TemplateValue>,
+        "size" => size: ::core::option::Option<Size>,
     }
 }
 
@@ -239,18 +387,84 @@ union_type! {
         "fetch" => Fetch(Fetch),
         "unpack" => Unpack(Unpack),
         "run" => Run(Command),
+        "resolve" => Resolve(Resolve),
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Resolve {
+        "method" => method: ResolveMethod,
+        "url" => url: Arg,
+        "values" => values: ::std::collections::BTreeMap<Name, ResolvedValue>,
+        "match" => r#match: ::core::option::Option<Regex>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct ResolvedValue {
+        "path" => path: ValuePath,
     }
 }
 
 object_type! {
     exhaustive;
     pub struct Fetch {
-        "url" => url: Arg,
+        "url" => url: ::core::option::Option<Arg>,
+        "linux" => linux: ::core::option::Option<Arg>,
+        "macos" => macos: ::core::option::Option<Arg>,
         "as" => r#as: ::core::option::Option<String>,
         "os" => os: ::core::option::Option<OsNames>,
         "arch" => arch: ::core::option::Option<ArchNames>,
+        "triple" => triple: ::core::option::Option<TripleNames>,
+        "libc" => libc: ::core::option::Option<LibcNames>,
         "sha256" => sha256: ::core::option::Option<Checksums>,
-        "sha256-from" => sha256_from: ::core::option::Option<Arg>,
+        "sha256-from" => sha256_from: ::core::option::Option<DigestSource>,
+        "sha512-from" => sha512_from: ::core::option::Option<DigestSource>,
+        "signature" => signature: ::core::option::Option<Signature>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct DigestSource {
+        "url" => url: Arg,
+        "format" => format: DigestFormat,
+        "name" => name: ::core::option::Option<Arg>,
+        "column" => column: ::core::option::Option<i64>,
+        "path" => path: ::core::option::Option<ValuePath>,
+        "encoding" => encoding: DigestEncoding,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Signature {
+        "kind" => kind: SignatureKind,
+        "url" => url: Arg,
+        "key" => key: ::core::option::Option<String>,
+        "keyring" => keyring: ::core::option::Option<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct TripleNames {
+        "linux-x64" => linux_x64: ::core::option::Option<String>,
+        "linux-arm64" => linux_arm64: ::core::option::Option<String>,
+        "macos-x64" => macos_x64: ::core::option::Option<String>,
+        "macos-arm64" => macos_arm64: ::core::option::Option<String>,
+        "linux-x64-musl" => linux_x64_musl: ::core::option::Option<String>,
+        "linux-arm64-musl" => linux_arm64_musl: ::core::option::Option<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct LibcNames {
+        "gnu" => gnu: ::core::option::Option<String>,
+        "musl" => musl: ::core::option::Option<String>,
     }
 }
 
@@ -287,6 +501,7 @@ object_type! {
         "format" => format: UnpackFormat,
         "as" => r#as: ::core::option::Option<String>,
         "strip" => strip: ::core::option::Option<i64>,
+        "strip-prefix" => strip_prefix: ::core::option::Option<Arg>,
     }
 }
 
@@ -303,6 +518,8 @@ object_type! {
     exhaustive;
     pub struct BinPath {
         "path" => path: Arg,
+        "glob" => glob: bool,
+        "via" => via: ::core::option::Option<ToolRef>,
     }
 }
 
@@ -357,6 +574,8 @@ object_type! {
         "check" => check: ::core::option::Option<Invocation>,
         "fix" => fix: ::core::option::Option<Invocation>,
         "run" => run: ::core::option::Option<Invocation>,
+        "network" => network: ::core::option::Option<bool>,
+        "cwd" => cwd: ::core::option::Option<WorkDir>,
     }
 }
 
@@ -374,6 +593,7 @@ object_type! {
         "not-tags" => not_tags: ::std::vec::Vec<TagRef>,
         "kinds" => kinds: ::std::vec::Vec<KindRef>,
         "globs" => globs: ::std::vec::Vec<String>,
+        "range" => range: ::core::option::Option<Arg>,
     }
 }
 
@@ -429,6 +649,7 @@ object_type! {
         "parses" => parses: ::std::vec::Vec<ParseUse>,
         "captures" => captures: ::std::vec::Vec<CaptureSpec>,
         "outcomes" => outcomes: ::std::vec::Vec<Outcome>,
+        "network" => network: ::core::option::Option<bool>,
     }
 }
 
@@ -536,6 +757,10 @@ object_type! {
         "prune" => prune: ::core::option::Option<::std::vec::Vec<String>>,
         "caches" => caches: ::core::option::Option<::std::collections::BTreeMap<Name, Cache>>,
         "providers" => providers: ::core::option::Option<::std::vec::Vec<Provider>>,
+        "network" => network: ::core::option::Option<bool>,
+        "cwd" => cwd: ::core::option::Option<WorkDir>,
+        "versions" => versions: ::core::option::Option<VersionSource>,
+        "default-version" => default_version: ::core::option::Option<String>,
     }
 }
 
@@ -560,6 +785,13 @@ reference_type! {
     }
 }
 
+reference_type! {
+    pub struct TemplateRef => RecipeTemplate {
+        lookup: "recipe-templates",
+        qualifiers: [],
+    }
+}
+
 /// The shapes of this document's types, in declaration order.
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ActionKind as ::kdlith_engine::Shaped>::SHAPE,
@@ -571,6 +803,12 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <OutcomeClass as ::kdlith_engine::Shaped>::SHAPE,
     <ProvideMethod as ::kdlith_engine::Shaped>::SHAPE,
     <UnpackFormat as ::kdlith_engine::Shaped>::SHAPE,
+    <VersionMethod as ::kdlith_engine::Shaped>::SHAPE,
+    <DigestFormat as ::kdlith_engine::Shaped>::SHAPE,
+    <DigestEncoding as ::kdlith_engine::Shaped>::SHAPE,
+    <SignatureKind as ::kdlith_engine::Shaped>::SHAPE,
+    <ResolveMethod as ::kdlith_engine::Shaped>::SHAPE,
+    <LicenceAcceptance as ::kdlith_engine::Shaped>::SHAPE,
     <CacheScope as ::kdlith_engine::Shaped>::SHAPE,
     <AreaRole as ::kdlith_engine::Shaped>::SHAPE,
     <ConfigureLayer as ::kdlith_engine::Shaped>::SHAPE,
@@ -581,17 +819,34 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <BinName as ::kdlith_engine::Shaped>::SHAPE,
     <Sha256 as ::kdlith_engine::Shaped>::SHAPE,
     <Condition as ::kdlith_engine::Shaped>::SHAPE,
+    <ProvideCondition as ::kdlith_engine::Shaped>::SHAPE,
+    <ValuePath as ::kdlith_engine::Shaped>::SHAPE,
+    <Size as ::kdlith_engine::Shaped>::SHAPE,
+    <WorkDir as ::kdlith_engine::Shaped>::SHAPE,
     <ConfigureTarget as ::kdlith_engine::Shaped>::SHAPE,
     <QualifiedSpelling as ::kdlith_engine::Shaped>::SHAPE,
     <GroupBy as ::kdlith_engine::Shaped>::SHAPE,
     <Tool as ::kdlith_engine::Shaped>::SHAPE,
+    <VersionSource as ::kdlith_engine::Shaped>::SHAPE,
+    <VersionAlias as ::kdlith_engine::Shaped>::SHAPE,
+    <Licence as ::kdlith_engine::Shaped>::SHAPE,
+    <AcceptLicence as ::kdlith_engine::Shaped>::SHAPE,
+    <RecipeTemplate as ::kdlith_engine::Shaped>::SHAPE,
+    <TemplateArg as ::kdlith_engine::Shaped>::SHAPE,
+    <TemplateValue as ::kdlith_engine::Shaped>::SHAPE,
     <Probe as ::kdlith_engine::Shaped>::SHAPE,
     <Pin as ::kdlith_engine::Shaped>::SHAPE,
     <Requirement as ::kdlith_engine::Shaped>::SHAPE,
     <Cache as ::kdlith_engine::Shaped>::SHAPE,
     <Provider as ::kdlith_engine::Shaped>::SHAPE,
     <RecipeStep as ::kdlith_engine::Shaped>::SHAPE,
+    <Resolve as ::kdlith_engine::Shaped>::SHAPE,
+    <ResolvedValue as ::kdlith_engine::Shaped>::SHAPE,
     <Fetch as ::kdlith_engine::Shaped>::SHAPE,
+    <DigestSource as ::kdlith_engine::Shaped>::SHAPE,
+    <Signature as ::kdlith_engine::Shaped>::SHAPE,
+    <TripleNames as ::kdlith_engine::Shaped>::SHAPE,
+    <LibcNames as ::kdlith_engine::Shaped>::SHAPE,
     <OsNames as ::kdlith_engine::Shaped>::SHAPE,
     <ArchNames as ::kdlith_engine::Shaped>::SHAPE,
     <Checksums as ::kdlith_engine::Shaped>::SHAPE,
@@ -620,4 +875,5 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ToolRef as ::kdlith_engine::Shaped>::SHAPE,
     <ActionRef as ::kdlith_engine::Shaped>::SHAPE,
     <ParserRef as ::kdlith_engine::Shaped>::SHAPE,
+    <TemplateRef as ::kdlith_engine::Shaped>::SHAPE,
 ];

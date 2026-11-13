@@ -7,5 +7,6 @@ use kdlith_engine::NodeShape;
 pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("lock").record().ty("Lock"),
     NodeShape::new("tool").under(&["lock"]).ty("LockedTool"),
+    NodeShape::new("value").under(&["tool"]).ty("LockedValue"),
     NodeShape::new("fetch").under(&["tool"]).ty("LockedFetch"),
 ];

@@ -28,7 +28,7 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("amend").under(&["parser"]).ty("LinePattern"),
     NodeShape::new("skip").under(&["parser"]).ty("LinePattern"),
     NodeShape::new("where")
-        .under(&["parser", "capture", "total"])
+        .under(&["parser", "capture", "total", "versions", "alias"])
         .ty("Where"),
     NodeShape::new("path").under(&["parser"]).ty("FieldSource"),
     NodeShape::new("line").under(&["parser"]).ty("FieldSource"),

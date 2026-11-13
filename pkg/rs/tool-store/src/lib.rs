@@ -84,6 +84,8 @@ mod recipe;
 mod store;
 mod sys;
 mod template;
+mod values;
+mod versions;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -91,14 +93,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use decl::{
-    Bin, CacheDecl, CacheScope, Fetch, Mirror, PinSelect, PinSource, PinnedDigest, Provide, Recipe,
-    Require, Run, Step, ToolDecl, Unpack, UnpackKind, VersionProbe,
+    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Licence, Mirror, PinSelect,
+    PinSource, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature,
+    SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
+    VersionSource,
 };
 pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
 pub use maint::{Entry, GcOptions, GcReport};
-pub use platform::{Arch, Libc, Os, Platform};
+pub use platform::{Arch, Distro, Libc, Os, Platform};
 pub use proc::prepare_children;
 pub use store::{Store, TaskEnv};
+pub use versions::{Listed, Listing, Outdated};
 
 /// An error of the store itself (not of one tool).
 #[derive(Clone, Debug)]
@@ -176,6 +181,8 @@ pub struct Options {
     pub files: Option<Vec<String>>,
     /// Told when something slow happens.
     pub progress: Option<Progress>,
+    /// The tools whose licence the repository accepts.
+    pub accepted_licences: Vec<String>,
     /// Fault injection for the failure scenarios:
     /// `corrupt-after-install:<tool>` damages each freshly installed
     /// entry of that tool.
@@ -207,6 +214,7 @@ impl Options {
             fetcher: None,
             files: None,
             progress: None,
+            accepted_licences: Vec::new(),
             fault: None,
         }
     }
@@ -258,6 +266,8 @@ pub struct Resolved {
     pub fetches: Vec<FetchRecord>,
     /// Remarks: what was waited for, rebuilt, or skipped.
     pub notes: Vec<String>,
+    /// What the download weighs, in bytes: declared, else downloaded.
+    pub size: Option<u64>,
     /// How long resolving took.
     pub seconds: f64,
 }
@@ -308,6 +318,15 @@ pub enum Failure {
     InstallFailed,
     /// The declaration cannot be carried out as written.
     Declaration,
+    /// Installing it needs the repository to accept its licence.
+    LicenceRefused,
+    /// A fetched file's signature does not verify.
+    SignatureInvalid,
+    /// The program that checks a signature is not on PATH.
+    VerifierMissing,
+    /// No listed version satisfies the pin, or the versions cannot be
+    /// listed.
+    NoVersion,
 }
 
 impl Failure {
@@ -323,6 +342,10 @@ impl Failure {
             Self::StoreCorrupt => "tool-store-corrupt",
             Self::InstallFailed => "tool-install-failed",
             Self::Declaration => "tool-declaration",
+            Self::LicenceRefused => "tool-licence-refused",
+            Self::SignatureInvalid => "tool-signature-invalid",
+            Self::VerifierMissing => "tool-verifier-missing",
+            Self::NoVersion => "tool-no-version",
         }
     }
 }

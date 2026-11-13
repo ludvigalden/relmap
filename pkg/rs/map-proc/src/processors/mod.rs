@@ -18,9 +18,9 @@ mod workspace_kdl;
 use kdlith_engine::item_type;
 
 use crate::types::{
-    Action, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge, Enable, Exclude, Facet,
-    FailOn, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line, Parser, Policy, RepoEnv,
-    Rule, Suppress, Tag, Target, Tool, Unit, Untracked, Workspace,
+    AcceptLicence, Action, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge, Enable,
+    Exclude, Facet, FailOn, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line, Parser,
+    Policy, RecipeTemplate, RepoEnv, Rule, Suppress, Tag, Target, Tool, Unit, Untracked, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -50,6 +50,7 @@ item_type! {
         InferenceDef => InferenceDef,
         Parser => Parser,
         Tool => Tool,
+        RecipeTemplate => RecipeTemplate,
         Gate => Gate,
         FixOrder => FixOrder,
         Action => Action,
@@ -57,6 +58,7 @@ item_type! {
         Include => Include,
         Disable => Disable,
         RepoEnv => RepoEnv,
+        AcceptLicence => AcceptLicence,
         FailOn => FailOn,
         Configure => Configure,
     }

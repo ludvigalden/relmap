@@ -26,6 +26,7 @@ schema relmap-map version="0" {
             member units description="Units selected by kind"
             member workspaces description="Workspaces selected by kind"
             member repo description="The repository as a whole; no selection"
+            member commits description="Commits of a range, each with its message in a file"
         }
         enum Stream {
             member stdout
@@ -62,9 +63,41 @@ schema relmap-map version="0" {
             member recipe description="Declared steps that fill an empty store entry"
         }
         enum UnpackFormat {
-            member gunzip
-            member tar
-            member unzip
+            member gunzip description="One gzip-compressed file"
+            member tar description="A tar archive; tar tells its compression by its content"
+            member unzip description="A zip archive"
+            member pkg description="A macOS installer package, expanded by pkgutil"
+            member auto description="Chosen by the fetched file's name"
+        }
+        // Where a tool's versions are listed.
+        enum VersionMethod {
+            member git description="The tags of a git repository, by git ls-remote"
+            member json description="Values of a JSON document"
+            member npm description="An npm registry package: its versions, its dist-tags as aliases"
+        }
+        // How a published checksum file is laid out.
+        enum DigestFormat {
+            member single description="The file holds one digest"
+            member list description="One line per file: a digest and the file's name"
+            member json description="A JSON document; path= says where the digest is"
+        }
+        enum DigestEncoding {
+            member hex
+            member sri description="ALGORITHM-BASE64, as npm's integrity"
+        }
+        enum SignatureKind {
+            member minisign
+            member pgp
+        }
+        enum ResolveMethod {
+            member json
+            member text
+        }
+        // Whether installing a tool needs the repository to accept its
+        // licence.
+        enum LicenceAcceptance {
+            member none
+            member required
         }
         // Where a tool-native cache lives: per checkout, per user, or
         // per run.
@@ -107,8 +140,10 @@ schema relmap-map version="0" {
         string BinName {
             pattern #"^[A-Za-z0-9][A-Za-z0-9._+-]*$"#
         }
+        // Sixty-four hexadecimal digits, or the value a recipe's resolve
+        // step looked up: {resolved.NAME}.
         string Sha256 {
-            pattern #"^[0-9a-f]{64}$"#
+            pattern #"^([0-9a-f]{64}|\{resolved\.[a-z][a-z0-9-]*\})$"#
         }
         // What `when` and `unless` test: a configuration file resolved,
         // the fix form running, the request narrower than the group, a
@@ -116,6 +151,28 @@ schema relmap-map version="0" {
         // compared.
         string Condition {
             pattern #"^(config|fix|narrowed|file [^ ].*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*)$"#
+        }
+        // What `provide … when=` tests, conditions joined by ` and `:
+        // the version being provided compared, the platform's operating
+        // system, architecture or C library, the host's distribution,
+        // or a file of the repository.
+        string ProvideCondition {
+            pattern #"^(version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+)( and (version (>=|<=|>|<|=) ?[0-9][0-9A-Za-z.+-]*|os (linux|macos)|arch (x64|arm64)|libc (gnu|musl)|distro [^ ]+|file [^ ]+))*$"#
+        }
+        // Where a value lies in a JSON document: keys joined by dots,
+        // [*] every element, [N] one, [key=value] those whose key equals
+        // the value. A placeholder is one key, whatever it holds.
+        string ValuePath {
+            min-length 1
+        }
+        // How the size of a download is written: 784MB, 1.2GB, 900KB.
+        string Size {
+            pattern #"^[0-9]+(\.[0-9]+)?(B|KB|MB|GB)$"#
+        }
+        // Where a task runs: the repository root, its group's directory,
+        // its member unit's root, or a repository-relative directory.
+        string WorkDir {
+            min-length 1
         }
         // What a `configure` names: NS.NAME, an action or a tool, or NS,
         // every action of that library.
@@ -156,6 +213,61 @@ schema relmap-map version="0" {
             field caches "map<Name, Cache>"
             // How relmap obtains the tool, in order of preference.
             field providers "list<Provider>"
+            // Where the versions a pin is resolved against are listed.
+            field versions "optional<VersionSource>"
+            // The version used when no pin source yields one.
+            field default-version "optional<String>"
+            field licence "optional<Licence>"
+        }
+        // The versions of a tool: tags of a git repository, values of a
+        // JSON document, or an npm package. `tag` reads a version out of
+        // each tag or value (its group `version`, else the whole match;
+        // its group `raw`, else the whole text, is the version as
+        // published); `require-asset` accepts a version only when the
+        // recipe's download exists.
+        object VersionSource {
+            field method VersionMethod
+            field location Arg
+            field tag "optional<Regex>"
+            field path "optional<ValuePath>"
+            field registry "optional<Arg>"
+            field require-asset Bool {
+                fallback #false
+            }
+            field where "list<Where>"
+            field aliases "list<VersionAlias>"
+        }
+        // A named version: the newest whose record holds every condition.
+        object VersionAlias {
+            field name String
+            field where "list<Where>"
+        }
+        object Licence {
+            field name Text
+            field url "optional<String>"
+            field accept LicenceAcceptance {
+                fallback none
+            }
+        }
+        // The licences of tools a repository accepts.
+        object AcceptLicence {
+            field tools "list<ToolRef>"
+        }
+        // A recipe a library declares once and tools fill with arguments.
+        object RecipeTemplate {
+            field namespace Name
+            field name Name
+            field args "map<Name, TemplateArg>"
+            field steps "list<RecipeStep>"
+            field bins "map<BinName, BinPath>"
+            field inputs "list<String>"
+            field requires "list<ToolRef>"
+        }
+        object TemplateArg {
+            field default "optional<String>"
+        }
+        object TemplateValue {
+            field value String
         }
         // Prints the installed version; every named group of `match` is
         // a fact, and the group `version` is the one a pin is compared
@@ -170,6 +282,14 @@ schema relmap-map version="0" {
         object Pin {
             field source "list<String>"
             field capture "optional<String>"
+            // Applied to the value read: its `version` group, else the
+            // whole match, is the pin.
+            field match "optional<Regex>"
+            // The value is a range of versions, resolved through the
+            // tool's `versions`.
+            field range Bool {
+                fallback #false
+            }
         }
         // A precondition on probed facts and variables.
         object Requirement {
@@ -197,20 +317,87 @@ schema relmap-map version="0" {
             field inputs "list<String>"
             // Tools whose resolved versions key the entry.
             field requires "list<ToolRef>"
+            // Tried only where every condition holds.
+            field when "optional<ProvideCondition>"
+            // recipe: the template whose steps come first.
+            field from "optional<TemplateRef>"
+            field args "map<Name, TemplateValue>"
+            // recipe: what the download weighs, as information.
+            field size "optional<Size>"
         }
         // The steps of a recipe, in the order written.
         union RecipeStep {
             variant fetch Fetch
             variant unpack Unpack
             variant run Command
+            variant resolve Resolve
+        }
+        // A lookup made once per version before anything is fetched:
+        // values read from a JSON document, or the groups an expression
+        // captures in a text, each {resolved.NAME}.
+        object Resolve {
+            field method ResolveMethod
+            field url Arg
+            field values "map<Name, ResolvedValue>"
+            field match "optional<Regex>"
+        }
+        object ResolvedValue {
+            field path ValuePath
         }
         object Fetch {
-            field url Arg
+            field url "optional<Arg>"
+            // One URL per operating system, in place of url.
+            field linux "optional<Arg>"
+            field macos "optional<Arg>"
             field as "optional<String>"
             field os "optional<OsNames>"
             field arch "optional<ArchNames>"
+            field triple "optional<TripleNames>"
+            field libc "optional<LibcNames>"
             field sha256 "optional<Checksums>"
-            field sha256-from "optional<Arg>"
+            field sha256-from "optional<DigestSource>"
+            field sha512-from "optional<DigestSource>"
+            field signature "optional<Signature>"
+        }
+        // Where upstream publishes a digest of the fetched file.
+        object DigestSource {
+            field url Arg
+            field format DigestFormat {
+                fallback list
+            }
+            // list: the name of the line to read; absent, the fetched
+            // file's name.
+            field name "optional<Arg>"
+            // list: which word of the line is the digest (1 is the first).
+            field column "optional<Integer>"
+            // json: where the digest lies.
+            field path "optional<ValuePath>"
+            field encoding DigestEncoding {
+                fallback hex
+            }
+            constraints {
+                bound column min=1 max=64
+            }
+        }
+        // A detached signature of the fetched file, checked by a host
+        // program: minisign with a public key, or gpg with a keyring.
+        object Signature {
+            field kind SignatureKind
+            field url Arg
+            field key "optional<String>"
+            field keyring "optional<String>"
+        }
+        object TripleNames {
+            field linux-x64 "optional<String>"
+            field linux-arm64 "optional<String>"
+            field macos-x64 "optional<String>"
+            field macos-arm64 "optional<String>"
+            field linux-x64-musl "optional<String>"
+            field linux-arm64-musl "optional<String>"
+        }
+        object LibcNames {
+            field gnu "optional<String>"
+            field musl "optional<String>"
         }
         // How the URL spells each platform relmap runs on.
         object OsNames {
@@ -234,8 +421,11 @@ schema relmap-map version="0" {
             field format UnpackFormat
             field as "optional<String>"
             field strip "optional<Integer>"
+            // A directory of the archive whose content is unpacked.
+            field strip-prefix "optional<Arg>"
             constraints {
                 bound strip min=0 max=16
+                at-most-one strip strip-prefix
             }
         }
         // A command line with its own environment: a recipe step, or an
@@ -247,6 +437,13 @@ schema relmap-map version="0" {
         }
         object BinPath {
             field path Arg
+            // The path is a pattern that matches exactly one file.
+            field glob Bool {
+                fallback #false
+            }
+            // The file is run by this tool's executable, through a
+            // launcher relmap writes.
+            field via "optional<ToolRef>"
         }
 
         // Kind order within one library. A member with a finding of
@@ -301,6 +498,10 @@ schema relmap-map version="0" {
             field check "optional<Invocation>"
             field fix "optional<Invocation>"
             field run "optional<Invocation>"
+            // The tasks need the network; offline, they are skipped.
+            field network "optional<Bool>"
+            // Where the tasks run: repo, group, unit, or a directory.
+            field cwd "optional<WorkDir>"
             constraints {
                 requires fix check
                 bound batch min=1 max=1000000
@@ -316,6 +517,8 @@ schema relmap-map version="0" {
             field not-tags "list<TagRef>"
             field kinds "list<KindRef>"
             field globs "list<String>"
+            // commits: the revision range, git's A..B.
+            field range "optional<Arg>"
         }
         // The nearest of these file names at or above a member is its
         // config.
@@ -367,6 +570,8 @@ schema relmap-map version="0" {
             field captures "list<CaptureSpec>"
             // Tried in order, before the exit classes.
             field outcomes "list<Outcome>"
+            // This form needs the network; offline, it is skipped.
+            field network "optional<Bool>"
             constraints {
                 bound ok min=0 max=255
                 bound findings min=0 max=255
@@ -460,6 +665,10 @@ schema relmap-map version="0" {
             field prune "optional<list<String>>"
             field caches "optional<map<Name, Cache>>"
             field providers "optional<list<Provider>>"
+            field network "optional<Bool>"
+            field cwd "optional<WorkDir>"
+            field versions "optional<VersionSource>"
+            field default-version "optional<String>"
             constraints {
                 bound batch min=1 max=1000000
                 bound slots min=1 max=1024
@@ -533,8 +742,20 @@ schema relmap-map version="0" {
                 children provide
             }
         }
+        field versions child=versions
+        field default-version {
+            from {
+                child default-version {
+                    argument 0
+                }
+            }
+        }
+        field licence child=licence
         children about max-occurs=1
         children version max-occurs=1
+        children versions max-occurs=1
+        children default-version max-occurs=1
+        children licence max-occurs=1
         identity {
             domain tools
             compose qualified-name namespace name
@@ -560,6 +781,47 @@ schema relmap-map version="0" {
             }
         }
         field capture property=capture
+        field match property=match
+        field range property=range
+    }
+
+    node versions type=VersionSource {
+        parents tool configure
+        field method arg=0
+        field location arg=1
+        field tag property=tag
+        field path property=path
+        field registry property=registry
+        field require-asset property=require-asset
+        field where {
+            from {
+                children where
+            }
+        }
+        field aliases {
+            from {
+                children alias
+            }
+        }
+        children alias max-occurs=0 {
+            when property=method equals=json
+        }
+    }
+
+    node alias type=VersionAlias parent=versions {
+        field name arg=0
+        field where {
+            from {
+                children where
+            }
+        }
+        children where min-occurs=1
+    }
+
+    node licence type=Licence parent=tool {
+        field name arg=0
+        field url property=url
+        field accept property=accept
     }
 
     node require type=Requirement {
@@ -582,8 +844,24 @@ schema relmap-map version="0" {
         field method arg=0
         field var arg=1
         field relocatable property=relocatable
+        field when property=when
+        field from property=from
+        field args {
+            from {
+                entries arg key="arg(0)" value=TemplateValue
+            }
+            duplicate-keys reject
+        }
+        field size {
+            from {
+                child size {
+                    argument 0
+                }
+            }
+        }
         field steps {
             from {
+                children resolve
                 children fetch
                 children unpack
                 children run
@@ -628,25 +906,142 @@ schema relmap-map version="0" {
         children requires max-occurs=0 {
             when property=method equals=recipe
         }
+        children resolve max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children arg max-occurs=0 {
+            when property=method equals=recipe
+        }
+        children size max-occurs=0 {
+            when property=method equals=recipe
+        }
     }
 
-    node fetch type=Fetch parent=provide {
-        field url arg=0
-        field as property=as
-        field os child=os
-        field arch child=arch
-        field sha256 child=sha256
-        field sha256-from {
+    node recipe-template role=declaration type=RecipeTemplate {
+        parents profile repo
+        field namespace {
             from {
-                child sha256-from {
-                    argument 0
+                parent name
+            }
+        }
+        field name arg=0
+        field args {
+            from {
+                entries arg key="arg(0)" value=TemplateArg
+            }
+            duplicate-keys reject
+        }
+        field steps {
+            from {
+                children resolve
+                children fetch
+                children unpack
+                children run
+            }
+        }
+        field bins {
+            from {
+                entries bin key="arg(0)" value=BinPath
+            }
+            duplicate-keys reject
+        }
+        field inputs {
+            from {
+                children inputs {
+                    args
                 }
             }
         }
+        field requires {
+            from {
+                children requires {
+                    args
+                }
+            }
+        }
+        identity {
+            domain recipe-templates
+            compose qualified-name namespace name
+        }
+    }
+
+    node arg type=TemplateArg parent=recipe-template {
+        field default property=default
+    }
+
+    node arg type=TemplateValue parent=provide {
+        field value arg=1
+    }
+
+    node resolve type=Resolve {
+        parents provide recipe-template
+        field method arg=0
+        field url arg=1
+        field match property=match
+        field values {
+            from {
+                entries value key="arg(0)" value=ResolvedValue
+            }
+            duplicate-keys reject
+        }
+    }
+
+    node value type=ResolvedValue parent=resolve {
+        field path arg=1
+    }
+
+    node fetch type=Fetch {
+        parents provide recipe-template
+        field url arg=0
+        field linux property=linux
+        field macos property=macos
+        field as property=as
+        field os child=os
+        field arch child=arch
+        field triple child=triple
+        field libc child=libc
+        field sha256 child=sha256
+        field sha256-from child=sha256-from
+        field sha512-from child=sha512-from
+        field signature child=signature
         children os max-occurs=1
         children arch max-occurs=1
+        children triple max-occurs=1
+        children libc max-occurs=1
         children sha256 max-occurs=1
         children sha256-from max-occurs=1
+        children sha512-from max-occurs=1
+        children signature max-occurs=1
+    }
+
+    node triple type=TripleNames parent=fetch {
+        field linux-x64 property=linux-x64
+        field linux-arm64 property=linux-arm64
+        field macos-x64 property=macos-x64
+        field macos-arm64 property=macos-arm64
+        field linux-x64-musl property=linux-x64-musl
+        field linux-arm64-musl property=linux-arm64-musl
+    }
+
+    node libc type=LibcNames parent=fetch {
+        field gnu property=gnu
+        field musl property=musl
+    }
+
+    node sha256-from sha512-from type=DigestSource parent=fetch {
+        field url arg=0
+        field format property=format
+        field name property=name
+        field column property=column
+        field path property=path
+        field encoding property=encoding
+    }
+
+    node signature type=Signature parent=fetch {
+        field kind arg=0
+        field url arg=1
+        field key property=key
+        field keyring property=keyring
     }
 
     node os type=OsNames parent=fetch {
@@ -667,14 +1062,16 @@ schema relmap-map version="0" {
         field macos-arm64 property=macos-arm64
     }
 
-    node unpack type=Unpack parent=provide {
+    node unpack type=Unpack {
+        parents provide recipe-template
         field format arg=0
         field as property=as
         field strip property=strip
+        field strip-prefix property=strip-prefix
     }
 
     node run type=Command {
-        parents provide parser
+        parents provide parser recipe-template
         field program arg=0
         field args {
             from {
@@ -689,8 +1086,11 @@ schema relmap-map version="0" {
         }
     }
 
-    node bin type=BinPath parent=provide {
+    node bin type=BinPath {
+        parents provide recipe-template
         field path arg=1
+        field glob property=glob
+        field via property=via
     }
 
     // ---- kind order -----------------------------------------------------
@@ -858,6 +1258,20 @@ schema relmap-map version="0" {
         field check child=check
         field fix child=fix
         field run child=run
+        field network {
+            from {
+                child network {
+                    argument 0
+                }
+            }
+        }
+        field cwd {
+            from {
+                child cwd {
+                    argument 0
+                }
+            }
+        }
         field subsumes {
             from {
                 children subsumes {
@@ -884,6 +1298,8 @@ schema relmap-map version="0" {
         children check max-occurs=1
         children fix max-occurs=1
         children run max-occurs=1
+        children network max-occurs=1
+        children cwd max-occurs=1
         identity {
             domain actions
             compose qualified-name namespace name
@@ -928,6 +1344,16 @@ schema relmap-map version="0" {
                     args
                 }
             }
+        }
+        field range {
+            from {
+                child range {
+                    argument 0
+                }
+            }
+        }
+        children range max-occurs=0 {
+            when property=level equals=commits
         }
         // Classes and globs select files; kinds select units and
         // workspaces; tags select files and units; the repository takes
@@ -1076,6 +1502,14 @@ schema relmap-map version="0" {
                 children outcome
             }
         }
+        field network {
+            from {
+                child network {
+                    argument 0
+                }
+            }
+        }
+        children network max-occurs=1
         children ok max-occurs=1
         children findings max-occurs=1
         children stream max-occurs=1
@@ -1143,6 +1577,14 @@ schema relmap-map version="0" {
     node env role=record type=RepoEnv parent=repo {
         field name arg=0
         field value arg=1
+    }
+
+    node accept-licence role=record type=AcceptLicence parent=repo {
+        field tools {
+            from {
+                args
+            }
+        }
     }
 
     node fail-on role=record type=FailOn parent=repo {
@@ -1304,6 +1746,32 @@ schema relmap-map version="0" {
                 children provide
             }
         }
+        field network {
+            from {
+                child network {
+                    argument 0
+                }
+            }
+        }
+        field cwd {
+            from {
+                child cwd {
+                    argument 0
+                }
+            }
+        }
+        field versions child=versions
+        field default-version {
+            from {
+                child default-version {
+                    argument 0
+                }
+            }
+        }
+        children network max-occurs=1
+        children cwd max-occurs=1
+        children versions max-occurs=1
+        children default-version max-occurs=1
         children group max-occurs=1
         children member max-occurs=1
         children batch max-occurs=1
@@ -1322,4 +1790,5 @@ schema relmap-map version="0" {
     reference ToolRef target=Tool codec=QualifiedName lookup=tools qualification=explicit
     reference ActionRef target=Action codec=QualifiedName lookup=actions qualification=explicit
     reference ParserRef target=Parser codec=QualifiedName lookup=parsers qualification=explicit
+    reference TemplateRef target=RecipeTemplate codec=QualifiedName lookup=recipe-templates qualification=explicit
 }

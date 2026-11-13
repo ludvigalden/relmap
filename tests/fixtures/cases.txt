@@ -4799,7 +4799,7 @@ case invalid-run-placeholder
     run vet map
     exit 1
     errors RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN003
-    stderr the recipe of tool tern.probe uses {scratch}, which names nothing expanded here; this place expands {arch} {os} {prefix} {repo} {triple} {version} {tool.NAME}
+    stderr the recipe of tool tern.probe uses {scratch}, which names nothing expanded here; this place expands {arch} {host.distro} {host.distro.compact} {host.distro.id} {host.distro.version} {libc} {os} {platform} {prefix} {repo} {triple} {version} {version.build} {version.major} {version.minor} {version.patch} {version.pre} {version.raw} {work} {tool.NAME}
     stderr check of tern.units-with-files uses {files}, which names nothing expanded here
     stderr check of tern.units-with-files uses {var.channel}, which names no var the action declares
     stderr check of tern.units-with-files uses {fact.runtime}, which names no group the tool's version probe captures
@@ -6337,7 +6337,7 @@ case run-tools-list-resolved
     run tools list --json
     exit 0
     stdout {"type":"tool","name":"demo.rt","pin":"3.1","pin_source":"declared","version":"3.1.4","provenance":"store:
-    stdout {"type":"tool","name":"demo.stub","pin":null,"pin_source":null,"version":null,"provenance":null,"used":false}
+    stdout {"type":"tool","name":"demo.stub","pin":null,"pin_source":null,"version":null,"provenance":null,"size":null,"used":false}
 
 # `relmap tools install` resolves every tool an action in effect uses,
 # installing what a recipe provides, and writes the lock.
@@ -7497,7 +7497,7 @@ case run-world-plan-nested
     stdout demo.pages@web
     stdout check requested        0     1  stub echo ui/index.page
     stdout demo.spaces@web
-    stdout check requested        0     1  stub echo web  [widened]
+    stdout check requested        0     1  stub echo .  [widened]
 
 # --kind narrows the verb's kinds; --only, repeated, names actions.
 case run-world-plan-kind

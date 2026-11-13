@@ -28,6 +28,76 @@ pub struct ToolDecl {
     pub needs: Vec<String>,
     /// Tool-native caches pointed somewhere deliberate.
     pub caches: Vec<CacheDecl>,
+    /// Where the versions a moving pin or a range is resolved against
+    /// are listed.
+    pub versions: Option<VersionSource>,
+    /// The version used when no pin source yields one.
+    pub default_version: Option<String>,
+    /// The tool's licence, when installing it needs the repository to
+    /// accept it.
+    pub licence: Option<Licence>,
+}
+
+/// A tool's licence.
+#[derive(Clone, Debug, Default)]
+pub struct Licence {
+    /// Its name.
+    pub name: String,
+    /// Where it is published.
+    pub url: Option<String>,
+    /// Installing from a recipe needs the repository's `accept-licence`.
+    pub required: bool,
+}
+
+/// How a tool's versions are listed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VersionMethod {
+    /// `git ls-remote --tags --refs` of a repository.
+    Git,
+    /// Values of a JSON document.
+    Json,
+    /// An npm registry package: the keys of its `versions`, its
+    /// `dist-tags` as aliases.
+    Npm,
+}
+
+/// A condition on a JSON record: the values at `path`, as text.
+#[derive(Clone, Debug, Default)]
+pub struct ValueWhere {
+    /// Where the values are.
+    pub path: String,
+    /// Some value equals this.
+    pub equals: Option<String>,
+    /// No value equals this.
+    pub differs: Option<String>,
+    /// The path yields a value, or yields none.
+    pub exists: Option<bool>,
+}
+
+/// Where a tool's versions are listed.
+#[derive(Clone, Debug)]
+pub struct VersionSource {
+    /// How.
+    pub method: VersionMethod,
+    /// Template (`{repo}`): a repository URL (git), a document URL
+    /// (json), or a package name (npm).
+    pub location: String,
+    /// Reads a version out of a tag or a value: its `version` group,
+    /// else the whole match; its `raw` group, else the whole text, is
+    /// the version as published. Absent: an optional `v`, then a
+    /// version.
+    pub tag: Option<String>,
+    /// json: where the version values lie. The part through the last
+    /// `[*]` names the records, the rest the value inside each.
+    pub path: Option<String>,
+    /// npm: the registry; absent, the public one.
+    pub registry: Option<String>,
+    /// Accept a version only when the recipe's first download exists.
+    pub require_asset: bool,
+    /// json: conditions every record must hold.
+    pub wheres: Vec<ValueWhere>,
+    /// json: named versions, the newest record holding the conditions.
+    pub aliases: Vec<(String, Vec<ValueWhere>)>,
 }
 
 /// The version probe: a command and the pattern its output must match.
@@ -57,6 +127,9 @@ pub enum PinSource {
         /// Applied to the selected value: its `version` group (or the
         /// whole match) is the pin.
         pattern: Option<String>,
+        /// The value is a range of versions even where it reads like
+        /// one version (`20` then means `20.x`).
+        range: bool,
     },
 }
 
@@ -90,6 +163,8 @@ pub enum Provide {
         /// Executables that must all be on PATH; empty means the probe's
         /// `argv[0]`, or the tool's short name.
         names: Vec<String>,
+        /// Tried only where the condition holds.
+        when: Option<String>,
     },
     /// The executable an environment variable names. A set variable
     /// whose executable does not satisfy the pin is a pin mismatch and
@@ -97,6 +172,8 @@ pub enum Provide {
     Env {
         /// The variable's name.
         var: String,
+        /// Tried only where the condition holds.
+        when: Option<String>,
     },
     /// Built into the store.
     Recipe(Recipe),
@@ -126,6 +203,12 @@ pub struct Recipe {
     /// Tools the recipe runs. They are resolved first, put on the
     /// installer's PATH, and their versions are part of the entry key.
     pub requires: Vec<String>,
+    /// Tried only where the condition holds: conditions joined by
+    /// ` and `, each `version OP V`, `os NAME`, `arch NAME`,
+    /// `libc NAME`, `distro VALUE` or `file PATH`.
+    pub when: Option<String>,
+    /// What the download weighs, in bytes, as declared.
+    pub size: Option<u64>,
 }
 
 impl Default for Recipe {
@@ -138,6 +221,8 @@ impl Default for Recipe {
             bins: Vec::new(),
             inputs: Vec::new(),
             requires: Vec::new(),
+            when: None,
+            size: None,
         }
     }
 }
@@ -145,38 +230,134 @@ impl Default for Recipe {
 /// An executable a recipe produces.
 #[derive(Clone, Debug)]
 pub struct Bin {
-    /// The name it is called by. It must be the file name of `path`.
+    /// The name it is called by. It must be the file name of `path`,
+    /// unless `glob` or `via` is set: then relmap puts a link or a
+    /// launcher of that name in the entry.
     pub name: String,
     /// Template; path relative to the prefix.
     pub path: String,
+    /// `path` is a pattern (`*`, `?`) that matches exactly one file.
+    pub glob: bool,
+    /// The file is run by this tool's executable through a launcher;
+    /// the tool is a requirement of the recipe.
+    pub via: Option<String>,
 }
 
 /// One recipe step.
 #[derive(Clone, Debug)]
 pub enum Step {
     /// Download a file and verify it.
-    Fetch(Fetch),
+    Fetch(Box<Fetch>),
     /// Unpack the file the latest `fetch` produced.
     Unpack(Unpack),
     /// Run an installer.
     Run(Run),
+    /// Look values up once per version, before anything is fetched.
+    Resolve(Resolve),
 }
 
-/// A download. Placeholders: `{version}`, `{os}`, `{arch}`, `{triple}`,
-/// `{platform}`.
+/// How a lookup reads its document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ResolveMethod {
+    /// Values at paths of a JSON document.
+    Json,
+    /// The named groups an expression captures in the text.
+    Text,
+}
+
+/// A lookup step: `{resolved.NAME}` for the steps after it.
+#[derive(Clone, Debug)]
+pub struct Resolve {
+    /// How the document is read.
+    pub method: ResolveMethod,
+    /// Template; the document.
+    pub url: String,
+    /// json: names and the paths (templates) of their values.
+    pub values: Vec<(String, String)>,
+    /// text: the expression whose named groups are the values.
+    pub pattern: Option<String>,
+}
+
+/// How a published digest file is laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DigestFormat {
+    /// One digest.
+    Single,
+    /// One line per file: a digest and the file's name.
+    List,
+    /// A JSON document.
+    Json,
+}
+
+/// Where upstream publishes a digest of a fetched file.
+#[derive(Clone, Debug)]
+pub struct DigestFrom {
+    /// Template; `{url}` is the fetch URL.
+    pub url: String,
+    /// The layout.
+    pub format: DigestFormat,
+    /// list: the name of the line to read (template, `{file}` the
+    /// fetched file's name); absent, the fetched file's name.
+    pub name: Option<String>,
+    /// list: the word of the line that is the digest, from 1.
+    pub column: Option<u32>,
+    /// json: where the digest lies (template).
+    pub path: Option<String>,
+    /// The digest is `ALGORITHM-BASE64` rather than hexadecimal.
+    pub sri: bool,
+}
+
+/// Which program checks a signature.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignatureKind {
+    /// `minisign` with a public key.
+    Minisign,
+    /// `gpg` with a keyring.
+    Pgp,
+}
+
+/// A detached signature of a fetched file.
+#[derive(Clone, Debug)]
+pub struct Signature {
+    /// The checking program.
+    pub kind: SignatureKind,
+    /// Template; `{url}` is the fetch URL.
+    pub url: String,
+    /// minisign: the public key.
+    pub key: Option<String>,
+    /// pgp: a keyring file, relative to the repository root.
+    pub keyring: Option<String>,
+    /// pgp: the keyring's text, where the declaration carries it.
+    pub keyring_text: Option<String>,
+}
+
+/// A download. Placeholders: `{version}` and its parts, `{os}`,
+/// `{arch}`, `{triple}`, `{libc}`, `{platform}`, `{host.distro}`,
+/// `{resolved.NAME}`.
 #[derive(Clone, Debug, Default)]
 pub struct Fetch {
-    /// Template; the upstream URL.
+    /// Template; the upstream URL. Empty when `urls` gives one per
+    /// operating system.
     pub url: String,
+    /// One URL per operating system (`linux`, `macos`).
+    pub urls: Vec<(String, String)>,
+    /// `{triple}` spellings by platform (`linux-x64`, `linux-x64-musl`,
+    /// `macos-arm64`); empty uses the canonical triple.
+    pub triple: Vec<(String, String)>,
+    /// `{libc}` spellings (`gnu`, `musl`); empty keeps the names.
+    pub libc: Vec<(String, String)>,
+    /// SHA-512 sums the upstream publishes.
+    pub sha512_from: Option<DigestFrom>,
+    /// A signature to check the file with.
+    pub signature: Option<Signature>,
     /// `{os}` spellings for this URL; empty uses the recipe's.
     pub os: Vec<(String, String)>,
     /// `{arch}` spellings for this URL; empty uses the recipe's.
     pub arch: Vec<(String, String)>,
     /// Checksums written in the declaration.
     pub sha256: Vec<PinnedDigest>,
-    /// Template; a URL where the upstream publishes SHA-256 sums.
-    /// `{url}` is the fetch URL.
-    pub sha256_from: Option<String>,
+    /// Where the upstream publishes SHA-256 sums.
+    pub sha256_from: Option<DigestFrom>,
 }
 
 /// A SHA-256 written in the declaration.
@@ -204,6 +385,10 @@ pub enum UnpackKind {
     TarBz2,
     /// A zip archive.
     Zip,
+    /// A macOS installer package, expanded by `pkgutil`.
+    Pkg,
+    /// Chosen by the fetched file's name.
+    Auto,
     /// The file itself.
     None,
 }
@@ -218,6 +403,8 @@ impl UnpackKind {
             Self::TarXz => "tar-xz",
             Self::TarBz2 => "tar-bz2",
             Self::Zip => "zip",
+            Self::Pkg => "pkg",
+            Self::Auto => "auto",
             Self::None => "none",
         }
     }
@@ -231,6 +418,8 @@ impl UnpackKind {
             Self::TarXz,
             Self::TarBz2,
             Self::Zip,
+            Self::Pkg,
+            Self::Auto,
             Self::None,
         ]
         .into_iter()
@@ -250,6 +439,30 @@ pub struct Unpack {
     pub name: Option<String>,
     /// Leading path components to drop from archive members.
     pub strip: u32,
+    /// Template; a directory of the archive whose content is unpacked.
+    pub strip_prefix: Option<String>,
+}
+
+impl UnpackKind {
+    /// The kind a file's name says it is.
+    pub fn by_name(name: &str) -> Self {
+        let lower = name.to_ascii_lowercase();
+        let tar = [
+            ".tar", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tbz", ".tar.zst",
+            ".tzst",
+        ];
+        if tar.iter().any(|suffix| lower.ends_with(suffix)) {
+            Self::Tar
+        } else if lower.ends_with(".zip") {
+            Self::Zip
+        } else if lower.ends_with(".gz") {
+            Self::Gunzip
+        } else if lower.ends_with(".pkg") {
+            Self::Pkg
+        } else {
+            Self::None
+        }
+    }
 }
 
 /// An installer step. Placeholders in `argv`, `env` values and `cwd`:

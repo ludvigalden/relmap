@@ -88,6 +88,15 @@ impl Platform {
         }
     }
 
+    /// The C library's canonical name, `gnu` or `musl`; `None` on macOS.
+    pub fn libc_name(&self) -> Option<&'static str> {
+        match self.libc {
+            Some(Libc::Gnu) => Some("gnu"),
+            Some(Libc::Musl) => Some("musl"),
+            None => None,
+        }
+    }
+
     /// `linux-x64`, `macos-arm64`: the platform without the C library.
     pub fn os_arch(&self) -> String {
         format!("{}-{}", self.os_name(), self.arch_name())
@@ -168,4 +177,40 @@ fn elf_interp(path: &Path) -> Option<String> {
         return Some(String::from_utf8_lossy(&raw[..end]).into_owned());
     }
     None
+}
+
+/// The host's distribution, as its os-release file names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Distro {
+    /// `ID`: `ubuntu`, `debian`, `alpine`.
+    pub id: String,
+    /// `VERSION_ID`: `22.04`, `12`, `3.20.1`.
+    pub version: String,
+}
+
+impl Distro {
+    /// Reads an os-release file; `None` when it names no `ID`.
+    pub fn read(path: &Path) -> Option<Self> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let value = |key: &str| {
+            text.lines().find_map(|line| {
+                let rest = line.trim().strip_prefix(key)?.strip_prefix('=')?;
+                Some(rest.trim().trim_matches(['"', '\'']).to_owned())
+            })
+        };
+        Some(Self {
+            id: value("ID")?,
+            version: value("VERSION_ID").unwrap_or_default(),
+        })
+    }
+
+    /// `ubuntu22.04`: the identifier and the version.
+    pub fn full(&self) -> String {
+        format!("{}{}", self.id, self.version)
+    }
+
+    /// `ubuntu2204`: the identifier and the version without its dots.
+    pub fn compact(&self) -> String {
+        format!("{}{}", self.id, self.version.replace('.', ""))
+    }
 }

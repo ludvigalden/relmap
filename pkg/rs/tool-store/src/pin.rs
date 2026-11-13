@@ -12,8 +12,27 @@ use crate::decl::{PinSelect, PinSource};
 #[derive(Clone, Debug)]
 pub(crate) struct Pin {
     pub(crate) value: String,
-    /// `declared`, `override`, or the file it was read from.
+    /// `declared`, `override`, `default`, or the file it was read from.
     pub(crate) source: String,
+    /// The value is a range even where it reads like a version.
+    pub(crate) range: bool,
+    /// The pin as written, where `value` is what it resolved to among
+    /// the tool's versions.
+    pub(crate) requested: Option<String>,
+    /// The version as its upstream publishes it.
+    pub(crate) raw: Option<String>,
+}
+
+impl Pin {
+    pub(crate) fn new(value: impl Into<String>, source: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            source: source.into(),
+            range: false,
+            requested: None,
+            raw: None,
+        }
+    }
 }
 
 impl Pin {
@@ -70,15 +89,13 @@ pub(crate) fn resolve(sources: &[PinSource], repo: &Path) -> Result<Option<Pin>,
     for source in sources {
         match source {
             PinSource::Literal(value) => {
-                return Ok(Some(Pin {
-                    value: value.clone(),
-                    source: "declared".to_owned(),
-                }));
+                return Ok(Some(Pin::new(value.clone(), "declared")));
             }
             PinSource::File {
                 path,
                 select,
                 pattern,
+                range,
             } => {
                 let Ok(text) = std::fs::read_to_string(repo.join(path)) else {
                     continue;
@@ -100,8 +117,8 @@ pub(crate) fn resolve(sources: &[PinSource], repo: &Path) -> Result<Option<Pin>,
                     continue;
                 }
                 return Ok(Some(Pin {
-                    value,
-                    source: path.clone(),
+                    range: *range,
+                    ..Pin::new(value, path.clone())
                 }));
             }
         }

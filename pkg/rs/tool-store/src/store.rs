@@ -14,8 +14,9 @@ use regex::Regex;
 use crate::decl::{CacheDecl, CacheScope, Provide, ToolDecl};
 use crate::lock::{LockEntry, LockFile};
 use crate::pin::{self, Pin};
-use crate::platform::Platform;
+use crate::platform::{Distro, Platform};
 use crate::template::Template;
+use crate::versions::{self, Listing, PinKind};
 use crate::{
     Failure, FetchRecord, Options, Provenance, Resolved, StoreError, Unresolved, hash, proc, sys,
 };
@@ -69,6 +70,8 @@ pub(crate) struct Draft {
     pub(crate) installed: bool,
     pub(crate) fetches: Vec<FetchRecord>,
     pub(crate) notes: Vec<String>,
+    pub(crate) size: Option<u64>,
+    pub(crate) resolved: Vec<(String, String)>,
 }
 
 pub(crate) type Facts = BTreeMap<String, String>;
@@ -145,6 +148,9 @@ pub struct Store {
     pub(crate) path: String,
     lock_path: PathBuf,
     memo: Mutex<HashMap<String, Arc<OnceLock<Outcome>>>>,
+    pub(crate) listings: Mutex<HashMap<String, Listing>>,
+    /// The host's distribution.
+    pub(crate) distro: Option<Distro>,
     probes: Mutex<HashMap<String, Result<Facts, String>>>,
     lock: Mutex<LockState>,
 }
@@ -202,8 +208,14 @@ impl Store {
             path: opts.env.get("PATH").cloned().unwrap_or_default(),
             lock_path,
             tools,
+            distro: Distro::read(Path::new(
+                opts.env
+                    .get("RELMAP_OS_RELEASE")
+                    .map_or("/etc/os-release", String::as_str),
+            )),
             opts,
             memo: Mutex::new(HashMap::new()),
+            listings: Mutex::new(HashMap::new()),
             probes: Mutex::new(HashMap::new()),
             lock: Mutex::new(LockState {
                 file,
@@ -236,7 +248,161 @@ impl Store {
         let Some(decl) = self.tools.get(tool) else {
             return Ok(None);
         };
-        Ok(pin::resolve(&decl.pins, &self.repo)?.map(|pin| (pin.value, pin.source)))
+        Ok(self.declared_pin(decl)?.map(|pin| (pin.value, pin.source)))
+    }
+
+    /// The first pin source that yields a value, else the declared
+    /// default version.
+    fn declared_pin(&self, decl: &ToolDecl) -> Result<Option<Pin>, String> {
+        if let Some(value) = self.opts.pins.get(&decl.name) {
+            return Ok(Some(Pin::new(value.clone(), "override")));
+        }
+        Ok(pin::resolve(&decl.pins, &self.repo)?.or_else(|| {
+            decl.default_version
+                .as_ref()
+                .map(|value| Pin::new(value.clone(), "default"))
+        }))
+    }
+
+    /// The version a pin stands for. A version stays as written; a
+    /// moving pin or a range of a tool that lists its versions resolves
+    /// to one of them: the one the lock recorded for that pin, else the
+    /// newest the pin allows (with `require-asset`, the newest whose
+    /// download exists). Offline, an unrecorded pin falls back to the
+    /// default version where the pin allows it.
+    fn target(&self, decl: &ToolDecl, pin: Pin) -> Result<Pin, Fail> {
+        let kind = if pin.range {
+            PinKind::Range
+        } else {
+            versions::pin_kind(&pin.value)
+        };
+        let locked = self.locked(&decl.name).filter(|_| !self.opts.refresh);
+        if kind == PinKind::Literal {
+            let mut pin = pin;
+            if needs_raw(decl) {
+                pin.raw = match &locked {
+                    Some(entry)
+                        if entry.listed.as_deref().unwrap_or(&entry.version) == pin.value
+                            && entry.raw.is_some() =>
+                    {
+                        entry.raw.clone()
+                    }
+                    _ if decl.versions.is_some() && !self.opts.offline => self
+                        .listing(decl)?
+                        .find(&pin.value)
+                        .map(|listed| listed.raw.clone()),
+                    _ => None,
+                };
+            }
+            return Ok(pin);
+        }
+        if decl.versions.is_none() {
+            if kind == PinKind::Range {
+                return Err(Fail::hard(
+                    Failure::Declaration,
+                    format!(
+                        "the pin {} is a range, and the tool declares no versions to resolve it against",
+                        pin.value
+                    ),
+                ));
+            }
+            // A moving pin of a tool that lists nothing is resolved by
+            // installing it.
+            return Ok(pin);
+        }
+        let resolved = |version: String, raw: Option<String>| Pin {
+            requested: Some(pin.value.clone()),
+            raw,
+            range: false,
+            ..Pin::new(version, pin.source.clone())
+        };
+        if let Some(entry) = &locked
+            && entry.pin.as_deref() == Some(&pin.value)
+            && let Some(listed) = &entry.listed
+        {
+            return Ok(resolved(listed.clone(), entry.raw.clone()));
+        }
+        let text = if pin.range && versions::pin_kind(&pin.value) == PinKind::Literal {
+            format!("{}.x", pin.value)
+        } else {
+            pin.value.clone()
+        };
+        if self.opts.offline {
+            let fallback = decl.default_version.as_ref().filter(|default| {
+                kind == PinKind::Moving
+                    || versions::Range::parse(&text)
+                        .is_ok_and(|range| range.allows(default, versions::is_pre(default)))
+            });
+            return match fallback {
+                Some(default) => Ok(resolved(default.clone(), None)),
+                None => Err(Fail::soft(
+                    Failure::OfflineRefused,
+                    format!(
+                        "offline, and the lock records no version for the pin {}",
+                        pin.value
+                    ),
+                )),
+            };
+        }
+        let listing = self.listing(decl)?;
+        let candidates = listing
+            .matching(&text)
+            .map_err(|e| Fail::hard(Failure::Declaration, e))?;
+        if candidates.is_empty() {
+            return Err(Fail::hard(
+                Failure::NoVersion,
+                format!("no listed version satisfies the pin {}", pin.value),
+            ));
+        }
+        let require_asset = decl
+            .versions
+            .as_ref()
+            .is_some_and(|source| source.require_asset);
+        if !require_asset {
+            let first = candidates[0];
+            return Ok(resolved(first.version.clone(), Some(first.raw.clone())));
+        }
+        let mut tried = Vec::new();
+        for listed in candidates.iter().take(20) {
+            let candidate = resolved(listed.version.clone(), Some(listed.raw.clone()));
+            let recipe = decl.provides.iter().find_map(|provide| match provide {
+                Provide::Recipe(recipe)
+                    if recipe.when.as_deref().is_none_or(|when| {
+                        self.holds(when, Some(&listed.version)).unwrap_or(false)
+                    }) =>
+                {
+                    Some(recipe)
+                }
+                _ => None,
+            });
+            let Some(recipe) = recipe else {
+                return Ok(candidate);
+            };
+            match self.first_download(decl, recipe, &candidate)? {
+                Some(url) if self.head(&url).is_none() => tried.push(listed.version.clone()),
+                _ => return Ok(candidate),
+            }
+        }
+        Err(Fail::hard(
+            Failure::NoVersion,
+            format!(
+                "no version the pin {} allows has its download yet (tried {})",
+                pin.value,
+                tried.join(", ")
+            ),
+        ))
+    }
+
+    /// The size the first recipe of a tool declares.
+    pub fn declared_size(&self, tool: &str) -> Option<u64> {
+        self.tools
+            .get(tool)?
+            .provides
+            .iter()
+            .find_map(|provide| match provide {
+                Provide::Recipe(recipe) => recipe.size,
+                _ => None,
+            })
     }
 
     /// The names of the declared tools.
@@ -269,13 +435,15 @@ impl Store {
                 String::new(),
             ));
         };
-        let pin = match self.opts.pins.get(tool) {
-            Some(value) => Some(Pin {
-                value: value.clone(),
-                source: "override".to_owned(),
-            }),
-            None => pin::resolve(&decl.pins, &self.repo)
-                .map_err(|e| fail(Failure::Declaration, e, String::new()))?,
+        let pin = match self
+            .declared_pin(decl)
+            .map_err(|e| fail(Failure::Declaration, e, String::new()))?
+        {
+            Some(pin) => Some(
+                self.target(decl, pin)
+                    .map_err(|e| fail(e.kind, e.cause, e.detail))?,
+            ),
+            None => None,
         };
         for need in &decl.needs {
             if let Err(error) = self.resolve(need) {
@@ -286,7 +454,10 @@ impl Store {
                 ));
             }
         }
-        let host_only = [Provide::Host { names: Vec::new() }];
+        let host_only = [Provide::Host {
+            names: Vec::new(),
+            when: None,
+        }];
         let provides = if decl.provides.is_empty() {
             &host_only[..]
         } else {
@@ -296,9 +467,27 @@ impl Store {
         let mut detail = String::new();
         let mut found = None;
         for provide in provides {
+            let when = match provide {
+                Provide::Host { when, .. } | Provide::Env { when, .. } => when.as_deref(),
+                Provide::Recipe(recipe) => recipe.when.as_deref(),
+            };
+            if let Some(when) = when {
+                let version = pin.as_ref().map(|pin| pin.value.as_str());
+                match self.holds(when, version) {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(why) => {
+                        return Err(fail(
+                            Failure::Declaration,
+                            format!("when: {why}"),
+                            String::new(),
+                        ));
+                    }
+                }
+            }
             let (label, result) = match provide {
-                Provide::Host { names } => ("host", self.host(decl, names, pin.as_ref())),
-                Provide::Env { var } => ("env", self.env(decl, var, pin.as_ref())),
+                Provide::Host { names, .. } => ("host", self.host(decl, names, pin.as_ref())),
+                Provide::Env { var, .. } => ("env", self.env(decl, var, pin.as_ref())),
                 Provide::Recipe(recipe) => ("recipe", self.recipe(decl, recipe, pin.as_ref())),
             };
             match result {
@@ -320,6 +509,13 @@ impl Store {
             }
         }
         let Some(mut draft) = found else {
+            if causes.is_empty() {
+                return Err(fail(
+                    Failure::Missing,
+                    "no provider's condition holds on this host".to_owned(),
+                    String::new(),
+                ));
+            }
             let kind = [Failure::OfflineRefused, Failure::PinMismatch]
                 .into_iter()
                 .find(|kind| causes.iter().any(|(k, _)| k == kind))
@@ -330,11 +526,16 @@ impl Store {
             draft.notes.push(format!("not {cause}"));
         }
         if let Some(pin) = &pin
-            && pin.source != "declared"
+            && (pin.source != "declared" || pin.requested.is_some())
         {
-            draft
-                .notes
-                .insert(0, format!("pin {} from {}", pin.value, pin.source));
+            let note = match &pin.requested {
+                Some(requested) => format!(
+                    "pin {requested} from {} resolved to {}",
+                    pin.source, pin.value
+                ),
+                None => format!("pin {} from {}", pin.value, pin.source),
+            };
+            draft.notes.insert(0, note);
         }
         if let Err(why) = self.check_requires(decl, &draft.facts) {
             return Err(fail(Failure::Unusable, why.0, why.1));
@@ -343,10 +544,22 @@ impl Store {
             tool: tool.to_owned(),
             platform: self.platform.id(),
             version: draft.version.clone().unwrap_or_default(),
-            pin: pin.as_ref().map(|pin| pin.value.clone()),
+            pin: pin
+                .as_ref()
+                .map(|pin| pin.requested.clone().unwrap_or_else(|| pin.value.clone())),
             provenance: draft.provenance.to_string(),
             recipe: draft.recipe.clone(),
             fetches: draft.fetches.clone(),
+            listed: pin
+                .as_ref()
+                .filter(|pin| pin.requested.is_some())
+                .map(|pin| pin.value.clone()),
+            raw: pin
+                .as_ref()
+                .and_then(|pin| pin.raw.clone())
+                .filter(|raw| Some(raw) != pin.as_ref().map(|pin| &pin.value)),
+            size: draft.size,
+            resolved: draft.resolved.clone(),
         };
         {
             let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
@@ -368,7 +581,7 @@ impl Store {
         Ok(Arc::new(Resolved {
             tool: tool.to_owned(),
             version: draft.version,
-            pin: pin.map(|pin| pin.value),
+            pin: pin.map(|pin| pin.requested.unwrap_or(pin.value)),
             provenance: draft.provenance,
             bins: draft.bins,
             facts: draft.facts,
@@ -377,6 +590,7 @@ impl Store {
             installed: draft.installed,
             fetches: draft.fetches,
             notes: draft.notes,
+            size: draft.size,
             seconds: started.elapsed().as_secs_f64(),
         }))
     }
@@ -428,6 +642,8 @@ impl Store {
             installed: false,
             fetches: Vec::new(),
             notes,
+            size: None,
+            resolved: Vec::new(),
         })
     }
 
@@ -462,6 +678,8 @@ impl Store {
             installed: false,
             fetches: Vec::new(),
             notes,
+            size: None,
+            resolved: Vec::new(),
         })
     }
 
@@ -909,4 +1127,38 @@ fn check_graph(tools: &BTreeMap<String, ToolDecl>) -> Result<(), StoreError> {
         visit(name, tools, &mut done, &mut Vec::new())?;
     }
     Ok(())
+}
+
+/// Whether a recipe of the tool names the version as published.
+fn needs_raw(decl: &ToolDecl) -> bool {
+    use crate::decl::Step;
+    let names = |text: &str| text.contains("{version.raw}");
+    decl.provides.iter().any(|provide| {
+        let Provide::Recipe(recipe) = provide else {
+            return false;
+        };
+        recipe.bins.iter().any(|bin| names(&bin.path))
+            || recipe.steps.iter().any(|step| match step {
+                Step::Fetch(fetch) => {
+                    names(&fetch.url)
+                        || fetch.urls.iter().any(|(_, url)| names(url))
+                        || fetch
+                            .sha256_from
+                            .as_ref()
+                            .is_some_and(|from| names(&from.url))
+                        || fetch
+                            .sha512_from
+                            .as_ref()
+                            .is_some_and(|from| names(&from.url))
+                }
+                Step::Unpack(unpack) => {
+                    unpack.strip_prefix.as_deref().is_some_and(names)
+                        || unpack.name.as_deref().is_some_and(names)
+                }
+                Step::Run(run) => run.argv.iter().any(|arg| names(arg)),
+                Step::Resolve(resolve) => {
+                    names(&resolve.url) || resolve.values.iter().any(|(_, path)| names(path))
+                }
+            })
+    })
 }

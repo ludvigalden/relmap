@@ -9,8 +9,10 @@ use map_proc::types as read;
 use run_model::Declarations;
 use run_model::expand::substitute;
 use tool_store::{
-    Bin, CacheDecl, CacheScope, Fetch, PinSelect, PinSource, PinnedDigest, Provide, Recipe,
-    Require, Run, Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, VersionProbe,
+    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Licence, PinSelect, PinSource,
+    PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature, SignatureKind,
+    Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
+    VersionSource,
 };
 
 use crate::vet;
@@ -61,8 +63,15 @@ pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
             provides: tool
                 .providers
                 .iter()
-                .map(|provider| provide(provider, own))
+                .map(|provider| provide(declared, provider, own))
                 .collect(),
+            versions: tool.versions.as_ref().map(versions),
+            default_version: tool.default_version.clone(),
+            licence: tool.licence.as_ref().map(|licence| Licence {
+                name: licence.name.as_str().to_owned(),
+                url: licence.url.clone(),
+                required: licence.accept == read::LicenceAcceptance::Required,
+            }),
             requires: tool
                 .requires
                 .iter()
@@ -106,12 +115,60 @@ pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
     tools
 }
 
+/// The tools whose licence the map accepts.
+pub(crate) fn accepted(declared: &Declarations) -> Vec<String> {
+    declared
+        .accepted_licences()
+        .map(|accepted| accepted.value.clone())
+        .collect()
+}
+
+fn wheres(conditions: &[read::Where]) -> Vec<ValueWhere> {
+    conditions
+        .iter()
+        .map(|condition| ValueWhere {
+            path: condition.path.as_str().to_owned(),
+            equals: condition.equals.clone(),
+            differs: condition.differs.clone(),
+            exists: condition.exists,
+        })
+        .collect()
+}
+
+fn versions(source: &read::VersionSource) -> VersionSource {
+    VersionSource {
+        method: match source.method {
+            read::VersionMethod::Git => VersionMethod::Git,
+            read::VersionMethod::Json => VersionMethod::Json,
+            read::VersionMethod::Npm => VersionMethod::Npm,
+        },
+        location: source.location.as_str().to_owned(),
+        tag: source.tag.as_ref().map(|tag| tag.as_str().to_owned()),
+        path: source.path.as_ref().map(|path| path.as_str().to_owned()),
+        registry: source
+            .registry
+            .as_ref()
+            .map(|registry| registry.as_str().to_owned()),
+        require_asset: source.require_asset,
+        wheres: wheres(&source.r#where),
+        aliases: source
+            .aliases
+            .iter()
+            .map(|alias| (alias.name.clone(), wheres(&alias.r#where)))
+            .collect(),
+    }
+}
+
 fn pin(pin: &read::Pin) -> Option<PinSource> {
     let source: Vec<&str> = pin.source.iter().map(String::as_str).collect();
     let file = |path: &str, select: PinSelect| PinSource::File {
         path: path.to_owned(),
         select,
-        pattern: None,
+        pattern: pin
+            .r#match
+            .as_ref()
+            .map(|pattern| pattern.as_str().to_owned()),
+        range: pin.range,
     };
     Some(match source.as_slice() {
         [version] => PinSource::Literal((*version).to_owned()),
@@ -129,29 +186,84 @@ fn pin(pin: &read::Pin) -> Option<PinSource> {
     })
 }
 
-fn provide(provider: &read::Provider, own: &str) -> Provide {
+fn provide(declared: &Declarations, provider: &read::Provider, own: &str) -> Provide {
+    let when = provider.when.as_ref().map(|when| when.as_str().to_owned());
     match provider.method {
-        read::ProvideMethod::Host => Provide::Host { names: Vec::new() },
+        read::ProvideMethod::Host => Provide::Host {
+            names: Vec::new(),
+            when,
+        },
         read::ProvideMethod::Env => Provide::Env {
             var: provider
                 .var
                 .as_ref()
                 .map(|var| var.as_str().to_owned())
                 .unwrap_or_default(),
+            when,
         },
-        read::ProvideMethod::Recipe => Provide::Recipe(recipe(provider, own)),
+        read::ProvideMethod::Recipe => Provide::Recipe(recipe(declared, provider, own)),
     }
 }
 
-fn recipe(provider: &read::Provider, own: &str) -> Recipe {
+/// `{arg.NAME}` replaced by the provider's value, else the template's
+/// default; a name neither gives stays, for vet to name.
+fn fill(text: &str, args: &BTreeMap<String, String>) -> String {
+    let mut out = text.to_owned();
+    for (name, value) in args {
+        out = out.replace(&format!("{{arg.{name}}}"), value);
+    }
+    out
+}
+
+/// What the recipe of a provider says: the steps of the template it
+/// names, filled with its arguments, then its own; the executables,
+/// inputs and requirements of both.
+fn recipe(declared: &Declarations, provider: &read::Provider, own: &str) -> Recipe {
+    let template = provider
+        .from
+        .as_ref()
+        .and_then(|from| declared.template(from.written()))
+        .map(|template| &template.value);
+    let mut args: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(template) = template {
+        for (name, arg) in &template.args {
+            if let Some(default) = &arg.default {
+                args.insert(name.as_str().to_owned(), default.clone());
+            }
+        }
+    }
+    for (name, value) in &provider.args {
+        args.insert(name.as_str().to_owned(), value.value.clone());
+    }
+    let fill = |text: &str| fill(text, &args);
     let mut steps = Vec::new();
-    for (at, step) in provider.steps.iter().enumerate() {
+    let mut all_steps: Vec<&read::RecipeStep> = Vec::new();
+    if let Some(template) = template {
+        all_steps.extend(template.steps.iter());
+    }
+    all_steps.extend(provider.steps.iter());
+    for (at, step) in all_steps.iter().enumerate() {
         match step {
+            read::RecipeStep::Resolve(resolve) => steps.push(Step::Resolve(Resolve {
+                method: match resolve.method {
+                    read::ResolveMethod::Json => ResolveMethod::Json,
+                    read::ResolveMethod::Text => ResolveMethod::Text,
+                },
+                url: fill(resolve.url.as_str()),
+                values: resolve
+                    .values
+                    .iter()
+                    .map(|(name, value)| (name.as_str().to_owned(), fill(value.path.as_str())))
+                    .collect(),
+                pattern: resolve.r#match.as_ref().map(|regex| fill(regex.as_str())),
+            })),
             read::RecipeStep::Fetch(fetch) => {
-                let spellings = |pairs: [(&str, &Option<String>); 2]| -> Vec<(String, String)> {
+                let spellings = |pairs: &[(&str, &Option<String>)]| -> Vec<(String, String)> {
                     pairs
-                        .into_iter()
-                        .filter_map(|(name, value)| Some((name.to_owned(), value.clone()?)))
+                        .iter()
+                        .filter_map(|(name, value)| {
+                            Some(((*name).to_owned(), fill(value.as_ref()?)))
+                        })
                         .collect()
                 };
                 let digests = fetch.sha256.as_ref().map_or_else(Vec::new, |sums| {
@@ -171,31 +283,78 @@ fn recipe(provider: &read::Provider, own: &str) -> Recipe {
                     })
                     .collect()
                 });
-                steps.push(Step::Fetch(Fetch {
-                    url: fetch.url.as_str().to_owned(),
+                let digest_from = |from: &read::DigestSource| DigestFrom {
+                    url: fill(from.url.as_str()),
+                    format: match from.format {
+                        read::DigestFormat::Single => DigestFormat::Single,
+                        read::DigestFormat::List => DigestFormat::List,
+                        read::DigestFormat::Json => DigestFormat::Json,
+                    },
+                    name: from.name.as_ref().map(|name| fill(name.as_str())),
+                    column: from.column.and_then(|column| u32::try_from(column).ok()),
+                    path: from.path.as_ref().map(|path| fill(path.as_str())),
+                    sri: from.encoding == read::DigestEncoding::Sri,
+                };
+                let signature = fetch.signature.as_ref().map(|signature| {
+                    let keyring = signature.keyring.as_ref().map(|path| fill(path));
+                    let embedded = keyring
+                        .as_deref()
+                        .and_then(|path| path.strip_prefix("$relmap/"))
+                        .and_then(crate::library::file);
+                    Signature {
+                        kind: match signature.kind {
+                            read::SignatureKind::Minisign => SignatureKind::Minisign,
+                            read::SignatureKind::Pgp => SignatureKind::Pgp,
+                        },
+                        url: fill(signature.url.as_str()),
+                        key: signature.key.as_ref().map(|key| fill(key)),
+                        keyring: if embedded.is_some() { None } else { keyring },
+                        keyring_text: embedded.map(str::to_owned),
+                    }
+                });
+                steps.push(Step::Fetch(Box::new(Fetch {
+                    url: fetch
+                        .url
+                        .as_ref()
+                        .map(|url| fill(url.as_str()))
+                        .unwrap_or_default(),
+                    urls: [("linux", &fetch.linux), ("macos", &fetch.macos)]
+                        .into_iter()
+                        .filter_map(|(os, url)| Some((os.to_owned(), fill(url.as_ref()?.as_str()))))
+                        .collect(),
                     os: fetch.os.as_ref().map_or_else(Vec::new, |os| {
-                        spellings([("linux", &os.linux), ("macos", &os.macos)])
+                        spellings(&[("linux", &os.linux), ("macos", &os.macos)])
                     }),
                     arch: fetch.arch.as_ref().map_or_else(Vec::new, |arch| {
-                        spellings([("x64", &arch.x64), ("arm64", &arch.arm64)])
+                        spellings(&[("x64", &arch.x64), ("arm64", &arch.arm64)])
+                    }),
+                    triple: fetch.triple.as_ref().map_or_else(Vec::new, |triple| {
+                        spellings(&[
+                            ("linux-x64", &triple.linux_x64),
+                            ("linux-arm64", &triple.linux_arm64),
+                            ("macos-x64", &triple.macos_x64),
+                            ("macos-arm64", &triple.macos_arm64),
+                            ("linux-x64-musl", &triple.linux_x64_musl),
+                            ("linux-arm64-musl", &triple.linux_arm64_musl),
+                        ])
+                    }),
+                    libc: fetch.libc.as_ref().map_or_else(Vec::new, |libc| {
+                        spellings(&[("gnu", &libc.gnu), ("musl", &libc.musl)])
                     }),
                     sha256: digests,
-                    sha256_from: fetch
-                        .sha256_from
-                        .as_ref()
-                        .map(|from| from.as_str().to_owned()),
-                }));
+                    sha256_from: fetch.sha256_from.as_ref().map(digest_from),
+                    sha512_from: fetch.sha512_from.as_ref().map(digest_from),
+                    signature,
+                })));
                 // A file no step unpacks is itself what the recipe puts
                 // in the directory, under the name `as` gives it.
-                let unpacked = matches!(
-                    provider.steps.get(at + 1),
-                    Some(read::RecipeStep::Unpack(_))
-                );
+                let unpacked = matches!(all_steps.get(at + 1), Some(read::RecipeStep::Unpack(_)));
                 if !unpacked {
                     steps.push(Step::Unpack(Unpack {
                         kind: UnpackKind::None,
-                        name: fetch.r#as.clone(),
+                        name: fetch.r#as.as_ref().map(|name| fill(name)),
                         strip: 0,
+                        strip_prefix: None,
                     }));
                 }
             }
@@ -204,22 +363,28 @@ fn recipe(provider: &read::Provider, own: &str) -> Recipe {
                     read::UnpackFormat::Gunzip => UnpackKind::Gunzip,
                     read::UnpackFormat::Tar => UnpackKind::Tar,
                     read::UnpackFormat::Unzip => UnpackKind::Zip,
+                    read::UnpackFormat::Pkg => UnpackKind::Pkg,
+                    read::UnpackFormat::Auto => UnpackKind::Auto,
                 },
-                name: unpack.r#as.clone(),
+                name: unpack.r#as.as_ref().map(|name| fill(name)),
                 strip: unpack
                     .strip
                     .and_then(|strip| u32::try_from(strip).ok())
                     .unwrap_or(0),
+                strip_prefix: unpack
+                    .strip_prefix
+                    .as_ref()
+                    .map(|prefix| fill(prefix.as_str())),
             })),
             read::RecipeStep::Run(command) => {
-                let mut argv = vec![command.program.as_str().to_owned()];
-                argv.extend(command.args.iter().map(|arg| arg.as_str().to_owned()));
+                let mut argv = vec![fill(command.program.as_str())];
+                argv.extend(command.args.iter().map(|arg| fill(arg.as_str())));
                 steps.push(Step::Run(Run {
                     argv,
                     env: command
                         .env
                         .iter()
-                        .map(|(key, value)| (key.as_str().to_owned(), value.value.clone()))
+                        .map(|(key, value)| (key.as_str().to_owned(), fill(&value.value)))
                         .collect(),
                     ..Run::default()
                 }));
@@ -227,28 +392,76 @@ fn recipe(provider: &read::Provider, own: &str) -> Recipe {
         }
     }
     // The tool's own executable comes first: it is what `{tool.NAME}`
-    // and the version probe mean.
-    let mut bins: Vec<Bin> = provider
-        .bins
-        .iter()
+    // and the version probe mean. The provider's bins replace the
+    // template's of the same name.
+    let mut named: BTreeMap<String, &read::BinPath> = BTreeMap::new();
+    if let Some(template) = template {
+        for (name, path) in &template.bins {
+            named.insert(name.as_str().to_owned(), path);
+        }
+    }
+    for (name, path) in &provider.bins {
+        named.insert(name.as_str().to_owned(), path);
+    }
+    let mut bins: Vec<Bin> = named
+        .into_iter()
         .map(|(name, path)| Bin {
-            name: name.as_str().to_owned(),
-            path: path.path.as_str().to_owned(),
+            name,
+            path: fill(path.path.as_str()),
+            glob: path.glob,
+            via: path.via.as_ref().map(|tool| tool.written().to_owned()),
         })
         .collect();
     bins.sort_by_key(|bin| bin.name != own);
+    let mut inputs: Vec<String> = Vec::new();
+    let mut requires: Vec<String> = Vec::new();
+    for (more_inputs, more_requires) in template
+        .map(|template| (&template.inputs, &template.requires))
+        .into_iter()
+        .chain([(&provider.inputs, &provider.requires)])
+    {
+        for input in more_inputs {
+            let input = fill(input);
+            if !inputs.contains(&input) {
+                inputs.push(input);
+            }
+        }
+        for tool in more_requires {
+            let tool = tool.written().to_owned();
+            if !requires.contains(&tool) {
+                requires.push(tool);
+            }
+        }
+    }
     Recipe {
         relocatable: provider.relocatable,
         steps,
         bins,
-        inputs: provider.inputs.clone(),
-        requires: provider
-            .requires
-            .iter()
-            .map(|tool| tool.written().to_owned())
-            .collect(),
+        inputs,
+        requires,
+        when: provider.when.as_ref().map(|when| when.as_str().to_owned()),
+        size: provider
+            .size
+            .as_ref()
+            .and_then(|size| parse_size(size.as_str())),
         ..Recipe::default()
     }
+}
+
+/// `784MB` in bytes; units are powers of 1000.
+pub(crate) fn parse_size(text: &str) -> Option<u64> {
+    let (number, unit) = text
+        .find(|c: char| c.is_ascii_alphabetic())
+        .map(|at| text.split_at(at))?;
+    let factor = match unit {
+        "B" => 1.0,
+        "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        _ => return None,
+    };
+    let value: f64 = number.parse().ok()?;
+    Some((value * factor).round() as u64)
 }
 
 /// The store options a run's options ask for, the local lock read by
@@ -271,5 +484,7 @@ pub(crate) fn open(
     root: &Path,
     files: Vec<String>,
 ) -> Result<Store, StoreError> {
-    Store::open(options(run, root, files), decls(declared, root))
+    let mut options = options(run, root, files);
+    options.accepted_licences = accepted(declared);
+    Store::open(options, decls(declared, root))
 }

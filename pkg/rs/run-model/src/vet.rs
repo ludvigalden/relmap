@@ -9,9 +9,10 @@ use std::path::Path;
 
 use map_model::{Catalog, Finding, Index, Site};
 use map_proc::types::{
-    Action, ActionKind, ArgGroup, Command, Configure, ConfigureLayer, FieldSource, Invocation,
-    ParseRule, Parser, ParserFormat, Pin, ProvideMethod, Provider, RecipeStep, Requirement,
-    ScopeLevel, Tool,
+    Action, ActionKind, ArgGroup, BinPath, Command, Configure, ConfigureLayer, DigestFormat,
+    FieldSource, Invocation, ParseRule, Parser, ParserFormat, Pin, ProvideMethod, Provider,
+    RecipeStep, RecipeTemplate, Requirement, Resolve, ResolveMethod, ScopeLevel, SignatureKind,
+    Tool, VersionMethod,
 };
 use regex::Regex;
 
@@ -49,6 +50,9 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
     for (name, tool) in declared.tools() {
         vet.tool(name, &tool.value, &tool.site);
     }
+    for (name, template) in declared.templates() {
+        vet.template(name, &template.value, &template.site);
+    }
     for (name, parser) in declared.parsers() {
         vet.parser(name, &parser.value, &parser.site);
     }
@@ -80,6 +84,36 @@ struct Vet<'a> {
     root: &'a Path,
     findings: Vec<Finding>,
 }
+
+/// What a recipe's steps may name, beside the fixed placeholders.
+struct RecipeNames {
+    tools: BTreeSet<String>,
+    args: BTreeSet<String>,
+    resolved: BTreeSet<String>,
+    /// A step before these fetched a file.
+    fetched: bool,
+}
+
+/// The placeholders every place of a recipe expands.
+const RECIPE_PLACEHOLDERS: &[&str] = &[
+    "version",
+    "version.major",
+    "version.minor",
+    "version.patch",
+    "version.pre",
+    "version.build",
+    "version.raw",
+    "os",
+    "arch",
+    "triple",
+    "libc",
+    "platform",
+    "repo",
+    "host.distro",
+    "host.distro.id",
+    "host.distro.version",
+    "host.distro.compact",
+];
 
 /// What the placeholders of one place may name.
 #[derive(Clone, Default)]
@@ -289,6 +323,7 @@ impl Vet<'_> {
             );
         }
         self.pins(name, &tool.pins, site);
+        self.versions(name, tool, site);
         let require_names = Names {
             facts,
             ..Names::default()
@@ -301,6 +336,113 @@ impl Vet<'_> {
         );
         for provider in &tool.providers {
             self.provider(name, provider, &tool_names, site);
+        }
+    }
+
+    /// A tool's versions: the expression must compile, and a pin that
+    /// is a range needs versions to be resolved against.
+    fn versions(&mut self, name: &str, tool: &Tool, site: &Site) {
+        let shape = |vet: &mut Self, reason: String| {
+            vet.report(
+                &diagnostics::VERSIONS_SHAPE,
+                format!("tool {name} {reason}"),
+                site,
+            );
+        };
+        if let Some(versions) = &tool.versions {
+            if let Some(tag) = &versions.tag {
+                self.regex(
+                    tag.as_str(),
+                    &format!("the versions tag of tool {name}"),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+            let method = versions.method.member();
+            if versions.registry.is_some() && versions.method != VersionMethod::Npm {
+                shape(
+                    self,
+                    format!("gives versions {method} registry=, which only npm reads"),
+                );
+            }
+            if versions.path.is_some() && versions.method != VersionMethod::Json {
+                shape(
+                    self,
+                    format!("gives versions {method} path=, which only json reads"),
+                );
+            }
+            if !versions.r#where.is_empty() && versions.method != VersionMethod::Json {
+                shape(
+                    self,
+                    format!("gives versions {method} a where, which only json reads"),
+                );
+            }
+            let names = Names {
+                plain: plain(&["repo"]),
+                ..Names::default()
+            };
+            self.placeholders(
+                versions.location.as_str(),
+                &format!("the versions of tool {name}"),
+                &names,
+                site,
+            );
+            if versions.require_asset
+                && !tool
+                    .providers
+                    .iter()
+                    .any(|provider| provider.method == ProvideMethod::Recipe)
+            {
+                shape(
+                    self,
+                    "requires an asset and has no recipe to download one with".to_owned(),
+                );
+            }
+        }
+        let moving = |value: &str| {
+            let digits = value.strip_prefix('v').unwrap_or(value);
+            !digits.starts_with(|c: char| c.is_ascii_digit())
+        };
+        if let Some(default) = &tool.default_version
+            && (moving(default) || default.contains(['^', '~', '*', ' ']))
+        {
+            shape(
+                self,
+                format!("gives default-version \"{default}\", which is not one version"),
+            );
+        }
+        for pin in &tool.pins {
+            let literal = match pin.source.as_slice() {
+                [version] => Some(version.as_str()),
+                _ => None,
+            };
+            let range = pin.range
+                || literal.is_some_and(|value| {
+                    value.starts_with(['^', '~', '>', '<', '='])
+                        || value.contains("||")
+                        || value
+                            .split(['.', '-'])
+                            .any(|part| matches!(part, "x" | "X" | "*"))
+                });
+            if range && tool.versions.is_none() {
+                shape(
+                    self,
+                    "pins a range of versions and declares no versions to resolve it against"
+                        .to_owned(),
+                );
+            }
+            if let Some(pattern) = &pin.r#match {
+                self.regex(
+                    pattern.as_str(),
+                    &format!("the pin match of tool {name}"),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
         }
     }
 
@@ -380,6 +522,14 @@ impl Vet<'_> {
                 site,
             );
         };
+        if provider.method != ProvideMethod::Recipe && provider.from.is_some() {
+            problem(self, "names a template, which only a recipe takes");
+        }
+        let template = provider
+            .from
+            .as_ref()
+            .and_then(|from| self.declared.template(from.written()))
+            .map(|template| template.value.clone());
         match provider.method {
             ProvideMethod::Env => {
                 if provider.var.is_none() {
@@ -395,10 +545,12 @@ impl Vet<'_> {
                 if provider.var.is_some() {
                     problem(self, "takes no value; its steps go in a block");
                 }
-                if provider.steps.is_empty() {
+                let template_steps = template.as_ref().is_some_and(|t| !t.steps.is_empty());
+                let template_bins = template.as_ref().is_some_and(|t| !t.bins.is_empty());
+                if provider.steps.is_empty() && !template_steps {
                     problem(self, "has no fetch, unpack or run step");
                 }
-                if provider.bins.is_empty() {
+                if provider.bins.is_empty() && !template_bins {
                     problem(self, "names no executable; write bin NAME \"PATH\"");
                 }
             }
@@ -406,29 +558,242 @@ impl Vet<'_> {
         if provider.method != ProvideMethod::Recipe {
             return;
         }
+        // The template's arguments: each given one declared, each one
+        // without a default given.
+        if let Some(from) = &provider.from {
+            match &template {
+                None => {}
+                Some(template) => {
+                    for (name, arg) in &template.args {
+                        if arg.default.is_none() && !provider.args.contains_key(name) {
+                            self.report(
+                                &diagnostics::TEMPLATE_ARGS,
+                                format!(
+                                    "provide recipe of {tool} gives {} no arg {name}, which has no default",
+                                    from.written()
+                                ),
+                                site,
+                            );
+                        }
+                    }
+                    for name in provider.args.keys() {
+                        if !template.args.contains_key(name) {
+                            self.report(
+                                &diagnostics::TEMPLATE_ARGS,
+                                format!(
+                                    "provide recipe of {tool} gives arg {name}, which {} does not declare",
+                                    from.written()
+                                ),
+                                site,
+                            );
+                        }
+                    }
+                }
+            }
+        } else if !provider.args.is_empty() {
+            problem(self, "gives arg values and names no template with from=");
+        }
         let mut required: BTreeSet<String> = tools.clone();
-        for need in &provider.requires {
+        let requires = template
+            .iter()
+            .flat_map(|template| template.requires.iter())
+            .chain(&provider.requires);
+        for need in requires {
             required.insert(local_name(need.written()).to_owned());
         }
-        let names = Names {
-            plain: plain(&["prefix", "version", "os", "arch", "triple", "repo"]),
-            tools: required,
-            ..Names::default()
-        };
         let place = format!("the recipe of tool {tool}");
-        let mut fetched = false;
-        for step in &provider.steps {
+        // A template's own steps were vetted where it is declared.
+        let steps: Vec<&RecipeStep> = template
+            .iter()
+            .flat_map(|template| template.steps.iter())
+            .collect();
+        let mut resolved = BTreeSet::new();
+        for step in &steps {
+            if let RecipeStep::Resolve(resolve) = step {
+                resolved.extend(self.resolve_names(resolve));
+            }
+        }
+        self.recipe_steps(
+            &provider.steps,
+            provider.bins.values(),
+            RecipeNames {
+                tools: required,
+                args: BTreeSet::new(),
+                resolved,
+                fetched: !steps.is_empty(),
+            },
+            &place,
+            &format!("provide recipe of {tool}"),
+            site,
+        );
+    }
+
+    /// The names a resolve step gives `{resolved.NAME}`.
+    fn resolve_names(&self, resolve: &Resolve) -> BTreeSet<String> {
+        let mut names: BTreeSet<String> = resolve
+            .values
+            .keys()
+            .map(|name| name.as_str().to_owned())
+            .collect();
+        if let Some(pattern) = &resolve.r#match
+            && let Ok(regex) = Regex::new(pattern.as_str())
+        {
+            names.extend(regex.capture_names().flatten().map(str::to_owned));
+        }
+        names
+    }
+
+    /// The steps and executables of a recipe or a template: what each
+    /// may name, and the shape of each.
+    #[allow(clippy::too_many_arguments)]
+    fn recipe_steps<'b>(
+        &mut self,
+        steps: &[RecipeStep],
+        bins: impl Iterator<Item = &'b BinPath>,
+        mut known: RecipeNames,
+        place: &str,
+        owner: &str,
+        site: &Site,
+    ) {
+        let problem = |vet: &mut Self, reason: &str| {
+            vet.report(
+                &diagnostics::PROVIDER_SHAPE,
+                format!("{owner} {reason}"),
+                site,
+            );
+        };
+        let names = |known: &RecipeNames, extra: &[&str]| {
+            let mut plain = plain(RECIPE_PLACEHOLDERS);
+            plain.extend(extra.iter().map(|name| (*name).to_owned()));
+            plain.extend(known.resolved.iter().map(|name| format!("resolved.{name}")));
+            plain.extend(known.args.iter().map(|name| format!("arg.{name}")));
+            Names {
+                plain,
+                tools: known.tools.clone(),
+                ..Names::default()
+            }
+        };
+        let mut fetched = known.fetched;
+        for step in steps {
             match step {
+                RecipeStep::Resolve(resolve) => {
+                    let here = names(&known, &[]);
+                    self.placeholders(resolve.url.as_str(), place, &here, site);
+                    for path in resolve.values.values() {
+                        self.placeholders(path.path.as_str(), place, &here, site);
+                    }
+                    match resolve.method {
+                        ResolveMethod::Json if resolve.values.is_empty() => {
+                            problem(self, "has a resolve json with no value NAME \"PATH\"");
+                        }
+                        ResolveMethod::Text => {
+                            if !resolve.values.is_empty() {
+                                problem(
+                                    self,
+                                    "has a resolve text with value nodes; its expression's groups are the values",
+                                );
+                            }
+                            match &resolve.r#match {
+                                Some(pattern) => {
+                                    self.regex(
+                                        pattern.as_str(),
+                                        &format!("the resolve of {owner}"),
+                                        site,
+                                        &[],
+                                        &[],
+                                        None,
+                                    );
+                                }
+                                None => problem(self, "has a resolve text with no match="),
+                            }
+                        }
+                        ResolveMethod::Json => {}
+                    }
+                    let found = self.resolve_names(resolve);
+                    known.resolved.extend(found);
+                }
                 RecipeStep::Fetch(fetch) => {
                     fetched = true;
-                    self.placeholders(fetch.url.as_str(), &place, &names, site);
-                    if let Some(from) = &fetch.sha256_from {
-                        self.placeholders(from.as_str(), &place, &names, site);
+                    let here = names(&known, &[]);
+                    let urls: Vec<&str> = [&fetch.url, &fetch.linux, &fetch.macos]
+                        .into_iter()
+                        .flatten()
+                        .map(|url| url.as_str())
+                        .collect();
+                    for url in &urls {
+                        self.placeholders(url, place, &here, site);
+                    }
+                    if fetch.url.is_some() && (fetch.linux.is_some() || fetch.macos.is_some()) {
+                        problem(
+                            self,
+                            "gives a fetch a URL and per-system URLs; write one or the other",
+                        );
+                    }
+                    if urls.is_empty() {
+                        problem(
+                            self,
+                            "has a fetch with no URL; write fetch \"URL\" or linux= and macos=",
+                        );
+                    }
+                    let digest = names(&known, &["url", "file"]);
+                    for (label, from) in [
+                        ("sha256-from", &fetch.sha256_from),
+                        ("sha512-from", &fetch.sha512_from),
+                    ] {
+                        let Some(from) = from else {
+                            continue;
+                        };
+                        self.placeholders(from.url.as_str(), place, &digest, site);
+                        if let Some(name) = &from.name {
+                            self.placeholders(name.as_str(), place, &digest, site);
+                        }
+                        if let Some(path) = &from.path {
+                            self.placeholders(path.as_str(), place, &digest, site);
+                        }
                         if fetch.sha256.is_some() {
                             problem(
                                 self,
-                                "gives a fetch both sha256 and sha256-from; write the digest, or where upstream publishes it",
+                                &format!(
+                                    "gives a fetch both sha256 and {label}; write the digest, or where upstream publishes it"
+                                ),
                             );
+                        }
+                        match from.format {
+                            DigestFormat::Json if from.path.is_none() => {
+                                problem(self, &format!("reads {label} as json with no path="));
+                            }
+                            DigestFormat::Json | DigestFormat::Single
+                                if from.name.is_some() || from.column.is_some() =>
+                            {
+                                problem(
+                                    self,
+                                    &format!(
+                                        "gives {label} name= or column=, which only format=list reads"
+                                    ),
+                                );
+                            }
+                            DigestFormat::List | DigestFormat::Single if from.path.is_some() => {
+                                problem(
+                                    self,
+                                    &format!("gives {label} path=, which only format=json reads"),
+                                );
+                            }
+                            _ => {}
+                        }
+                    }
+                    if fetch.sha256_from.is_some() && fetch.sha512_from.is_some() {
+                        problem(self, "gives a fetch both sha256-from and sha512-from");
+                    }
+                    if let Some(signature) = &fetch.signature {
+                        self.placeholders(signature.url.as_str(), place, &digest, site);
+                        match signature.kind {
+                            SignatureKind::Minisign if signature.key.is_none() => {
+                                problem(self, "checks a minisign signature with no key=");
+                            }
+                            SignatureKind::Pgp if signature.keyring.is_none() => {
+                                problem(self, "checks a pgp signature with no keyring=");
+                            }
+                            _ => {}
                         }
                     }
                     if fetch.sha256.as_ref().is_some_and(|sums| {
@@ -445,17 +810,49 @@ impl Vet<'_> {
                         problem(self, "gives a fetch a sha256 with no digest");
                     }
                 }
-                RecipeStep::Unpack(_) => {
+                RecipeStep::Unpack(unpack) => {
                     if !fetched {
                         problem(self, "unpacks before any fetch");
                     }
+                    if let Some(prefix) = &unpack.strip_prefix {
+                        self.placeholders(prefix.as_str(), place, &names(&known, &[]), site);
+                    }
                 }
-                RecipeStep::Run(command) => self.command(command, &place, &names, site),
+                RecipeStep::Run(command) => {
+                    let here = names(&known, &["prefix", "work"]);
+                    self.command(command, place, &here, site);
+                }
             }
         }
-        for path in provider.bins.values() {
-            self.placeholders(path.path.as_str(), &place, &names, site);
+        let here = names(&known, &[]);
+        for path in bins {
+            self.placeholders(path.path.as_str(), place, &here, site);
         }
+    }
+
+    /// A recipe template: its steps may name its own arguments.
+    fn template(&mut self, name: &str, template: &RecipeTemplate, site: &Site) {
+        let mut tools: BTreeSet<String> = BTreeSet::new();
+        for need in &template.requires {
+            tools.insert(local_name(need.written()).to_owned());
+        }
+        self.recipe_steps(
+            &template.steps,
+            template.bins.values(),
+            RecipeNames {
+                tools,
+                args: template
+                    .args
+                    .keys()
+                    .map(|arg| arg.as_str().to_owned())
+                    .collect(),
+                resolved: BTreeSet::new(),
+                fetched: false,
+            },
+            &format!("the recipe template {name}"),
+            &format!("recipe-template {name}"),
+            site,
+        );
     }
 
     fn command(&mut self, command: &Command, place: &str, names: &Names, site: &Site) {
@@ -777,26 +1174,31 @@ impl Vet<'_> {
         }
         // What an argument, an environment value and a key may name.
         let level = action.on.level;
-        let mut common = plain(&["scratch", "repo", "group.root", "group.id"]);
+        let mut common = plain(&["scratch", "repo", "group.root", "group.id", "base"]);
         if action.config.is_some() {
             common.insert("config".to_owned());
         }
         let member: &[&str] = match level {
             ScopeLevel::Files => &["path", "dir"],
             ScopeLevel::Dirs => &["dir"],
-            ScopeLevel::Units => &["unit.id", "unit.root"],
-            ScopeLevel::Workspaces => &["workspace.root"],
+            ScopeLevel::Units => &["unit.id", "unit.root", "unit.path"],
+            ScopeLevel::Workspaces => &["workspace.root", "workspace.path"],
             ScopeLevel::Repo => &[],
+            ScopeLevel::Commits => &["commit.sha", "commit.message-file"],
         };
-        // Units and workspaces run one invocation each unless grouped,
-        // so a member's own values may stand in the command line.
-        if matches!(level, ScopeLevel::Units | ScopeLevel::Workspaces) {
+        // Units, workspaces and commits run one invocation each unless
+        // grouped, so a member's own values may stand in the command
+        // line.
+        if matches!(
+            level,
+            ScopeLevel::Units | ScopeLevel::Workspaces | ScopeLevel::Commits
+        ) {
             common.extend(plain(member));
         }
         let lists: &[&str] = match level {
             ScopeLevel::Files => &["members", "files"],
             ScopeLevel::Dirs => &["members", "dirs"],
-            ScopeLevel::Units | ScopeLevel::Workspaces => &["members"],
+            ScopeLevel::Units | ScopeLevel::Workspaces | ScopeLevel::Commits => &["members"],
             ScopeLevel::Repo => &[],
         };
         for group in &action.args {

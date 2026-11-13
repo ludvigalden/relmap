@@ -338,7 +338,7 @@ schema relmap-map version="0" {
     }
 
     node where type=Where {
-        parents parser capture total
+        parents parser capture total versions alias
         field path arg=0
         field equals property=equals
         field differs property=differs

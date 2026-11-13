@@ -26,6 +26,29 @@ pub(crate) enum ToolsCommand {
     /// Say, tool by tool, whether it can be had as things stand and why
     /// not, installing nothing
     Doctor(ToolsArgs),
+    /// List the versions a tool publishes, newest first, and its named
+    /// versions
+    Versions(ToolsVersionsArgs),
+    /// Compare what the local lock records with the newest version each
+    /// pin allows and the newest version published
+    Outdated(ToolsArgs),
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsVersionsArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON record per version instead of one line
+    #[arg(long)]
+    json: bool,
+    /// Also list pre-releases
+    #[arg(long)]
+    pre: bool,
+    /// The tool, by its NS.NAME
+    #[arg(value_name = "NS.TOOL")]
+    tool: String,
 }
 
 #[derive(Debug, clap::Args)]
@@ -97,6 +120,11 @@ pub(crate) struct StoreGcArgs {
     /// repository's own files
     #[arg(long, value_name = "N", default_value_t = 3)]
     keep_built: usize,
+    /// Then remove the least recently used entries until the rest weigh
+    /// at most this much (500MB, 2GB); an entry the local lock of the
+    /// repository here records is kept
+    #[arg(long, value_name = "SIZE", value_parser = parse_max_size)]
+    max_size: Option<u64>,
     /// Say what would be removed; remove nothing
     #[arg(long)]
     dry_run: bool,
@@ -110,6 +138,44 @@ fn opened(root: Option<PathBuf>, options: &Options) -> Result<(World, Store), Ex
     let world = World::open(root, false)?;
     let store = world.store(options)?;
     Ok((world, store))
+}
+
+/// `--max-size`: a size such as 500MB or 2GB.
+fn parse_max_size(text: &str) -> Result<u64, String> {
+    super::tools::parse_size(text)
+        .ok_or_else(|| format!("{text} is not a size; write a number and B, KB, MB or GB"))
+}
+
+/// The store entries the local lock of the repository the current
+/// directory lies in records; none outside one.
+fn locked_keys() -> std::collections::BTreeSet<String> {
+    let Ok(here) = std::env::current_dir() else {
+        return Default::default();
+    };
+    let Some(root) = here.ancestors().find(|dir| dir.join("map").is_dir()) else {
+        return Default::default();
+    };
+    let path = root.join("map.local/tools.lock.kdl");
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return Default::default();
+    };
+    crate::vet::tool_lock(&path, &text)
+        .map(|lock| {
+            lock.entries()
+                .filter_map(|entry| entry.provenance.strip_prefix("store:").map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A size as people read it.
+fn shown_size(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes}B"),
+        1_000..1_000_000 => format!("{:.0}KB", bytes as f64 / 1e3),
+        1_000_000..1_000_000_000 => format!("{:.0}MB", bytes as f64 / 1e6),
+        _ => format!("{:.1}GB", bytes as f64 / 1e9),
+    }
 }
 
 /// The store alone, as the environment places it: its upkeep reads no
@@ -189,6 +255,8 @@ pub(crate) fn tools(command: ToolsCommand) -> Exit {
         ToolsCommand::List(args) => list(args),
         ToolsCommand::Install(args) => install(args),
         ToolsCommand::Doctor(args) => doctor(args),
+        ToolsCommand::Versions(args) => versions(args),
+        ToolsCommand::Outdated(args) => outdated(args),
     }
 }
 
@@ -230,6 +298,10 @@ fn list(args: ToolsArgs) -> Exit {
             .map(|entry| entry.version.as_str())
             .filter(|version| !version.is_empty());
         let provenance = locked.as_ref().map(|entry| entry.provenance.as_str());
+        let size = locked
+            .as_ref()
+            .and_then(|entry| entry.size)
+            .or_else(|| store.declared_size(&name));
         let is_used = used.contains(&name);
         if args.json {
             println!(
@@ -241,17 +313,20 @@ fn list(args: ToolsArgs) -> Exit {
                     "pin_source": pin.as_ref().map(|(_, source)| source),
                     "version": version,
                     "provenance": provenance,
+                    "size": size,
                     "used": is_used,
                 })
             );
         } else {
             println!(
-                "tool {name} pin {} from {} version {} provenance {} used {}",
+                "tool {name} pin {} from {} version {} provenance {} used {}{}",
                 pin.as_ref().map_or("-", |(value, _)| value),
                 pin.as_ref().map_or("-", |(_, source)| source),
                 version.unwrap_or("-"),
                 provenance.unwrap_or("-"),
-                if is_used { "yes" } else { "no" }
+                if is_used { "yes" } else { "no" },
+                size.map(|size| format!(" size {}", shown_size(size)))
+                    .unwrap_or_default()
             );
         }
     }
@@ -277,13 +352,18 @@ fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
                             "version": resolved.version,
                             "provenance": provenance,
                             "installed": resolved.installed,
+                            "size": resolved.size,
                         })
                     );
                 } else {
                     println!(
-                        "tool {name} ok version {} provenance {provenance}{}",
+                        "tool {name} ok version {} provenance {provenance}{}{}",
                         resolved.version.as_deref().unwrap_or("-"),
-                        if resolved.installed { " installed" } else { "" }
+                        if resolved.installed { " installed" } else { "" },
+                        resolved
+                            .size
+                            .map(|size| format!(" size {}", shown_size(size)))
+                            .unwrap_or_default()
                     );
                 }
                 for note in &resolved.notes {
@@ -331,6 +411,7 @@ fn install(args: ToolsInstallArgs) -> Exit {
         .collect();
     let mut store_options = super::tools::options(&options, &world.root, files);
     store_options.refresh = args.refresh;
+    store_options.accepted_licences = super::tools::accepted(&world.mapped.declared);
     let store = match Store::open(
         store_options,
         super::tools::decls(&world.mapped.declared, &world.root),
@@ -382,6 +463,146 @@ fn doctor(args: ToolsArgs) -> Exit {
         println!("platform {}", store.platform().id());
     }
     resolve_each(&store, &used(&world), args.json)
+}
+
+/// `relmap tools versions NAME`: what the tool lists, newest first.
+fn versions(args: ToolsVersionsArgs) -> Exit {
+    let options = Options {
+        frozen: true,
+        json: args.json,
+        ..Options::default()
+    };
+    let (_, store) = match opened(args.root, &options) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    if !store.tool_names().any(|name| name == args.tool) {
+        eprintln!("relmap: no tool is named {}", args.tool);
+        return Exit::Usage;
+    }
+    let listing = match store.versions(&args.tool) {
+        Ok(listing) => listing,
+        Err(cause) => {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    Level::Error,
+                    &diagnostics::TOOL_NO_VERSION,
+                    &format!("{}: {cause}", args.tool),
+                    &args.tool,
+                    None,
+                )
+            );
+            return Exit::Withheld;
+        }
+    };
+    for listed in listing
+        .versions
+        .iter()
+        .filter(|listed| args.pre || !listed.pre)
+    {
+        let aliases: Vec<&str> = listing
+            .aliases
+            .iter()
+            .filter(|(_, version)| **version == listed.version)
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if args.json {
+            println!(
+                "{}",
+                json!({
+                    "type": "version",
+                    "tool": args.tool,
+                    "version": listed.version,
+                    "raw": listed.raw,
+                    "pre": listed.pre,
+                    "aliases": aliases,
+                })
+            );
+        } else {
+            println!(
+                "{}{}{}{}",
+                listed.version,
+                if listed.raw == listed.version {
+                    String::new()
+                } else {
+                    format!(" raw {}", listed.raw)
+                },
+                if listed.pre { " pre" } else { "" },
+                if aliases.is_empty() {
+                    String::new()
+                } else {
+                    format!(" alias {}", aliases.join(","))
+                }
+            );
+        }
+    }
+    Exit::Clean
+}
+
+/// `relmap tools outdated`: the lock against what each tool lists.
+fn outdated(args: ToolsArgs) -> Exit {
+    let options = Options {
+        frozen: true,
+        json: args.json,
+        ..Options::default()
+    };
+    let (_, store) = match opened(args.root, &options) {
+        Ok(found) => found,
+        Err(exit) => return exit,
+    };
+    let mut exit = Exit::Clean;
+    for row in store.outdated() {
+        match row {
+            Ok(row) => {
+                let behind = match (&row.locked, &row.wanted) {
+                    (Some(locked), Some(wanted)) => locked != wanted,
+                    _ => false,
+                };
+                if behind && exit == Exit::Clean {
+                    exit = Exit::Findings;
+                }
+                if args.json {
+                    println!(
+                        "{}",
+                        json!({
+                            "type": "outdated",
+                            "tool": row.tool,
+                            "pin": row.pin,
+                            "locked": row.locked,
+                            "wanted": row.wanted,
+                            "latest": row.latest,
+                            "behind": behind,
+                        })
+                    );
+                } else {
+                    println!(
+                        "tool {} pin {} locked {} wanted {} latest {}{}",
+                        row.tool,
+                        row.pin.as_deref().unwrap_or("-"),
+                        row.locked.as_deref().unwrap_or("-"),
+                        row.wanted.as_deref().unwrap_or("-"),
+                        row.latest.as_deref().unwrap_or("-"),
+                        if behind { " behind" } else { "" }
+                    );
+                }
+            }
+            Err((tool, cause)) => {
+                exit = Exit::Withheld;
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        Level::Error,
+                        &diagnostics::TOOL_NO_VERSION,
+                        &format!("{tool}: {cause}"),
+                        &tool,
+                        None,
+                    )
+                );
+            }
+        }
+    }
+    exit
 }
 
 /// The day a time falls on, as `YYYY-MM-DD`, in UTC.
@@ -525,6 +746,8 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
             let report = match store.gc(&GcOptions {
                 older_than: Some(Duration::from_secs(args.older_than.saturating_mul(86_400))),
                 keep_input_keyed: Some(args.keep_built),
+                max_bytes: args.max_size,
+                keep: locked_keys(),
                 dry_run: args.dry_run,
             }) {
                 Ok(report) => report,

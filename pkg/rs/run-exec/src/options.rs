@@ -87,6 +87,11 @@ pub struct Options {
     pub keep_scratch: bool,
     /// `--json`: records on stdout, one JSON object per line.
     pub json: bool,
+    /// `--base REF`: where the range of an action on commits starts.
+    pub base: Option<String>,
+    /// `--allow-skip REASON`: prominent skips of these reasons are
+    /// listed and do not withhold the verdict.
+    pub allow_skip: Vec<String>,
 
     /// The request came from the hook: paths nothing selects do not fail.
     pub hook: bool,
@@ -124,6 +129,8 @@ impl Default for Options {
             env_mode: EnvMode::Inherit,
             keep_scratch: false,
             json: false,
+            base: None,
+            allow_skip: Vec::new(),
             hook: false,
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
@@ -149,6 +156,9 @@ impl Options {
         request.with = self.with.clone();
         request.dependents = self.dependents;
         request.widen = self.widen;
+        request.offline = self.offline;
+        request.hook = self.hook;
+        request.base = self.base.clone();
         request.repo_root = repo_root.to_string_lossy().into_owned();
         request
     }

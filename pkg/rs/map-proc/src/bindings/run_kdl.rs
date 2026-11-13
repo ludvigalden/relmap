@@ -17,6 +17,13 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("pin")
         .under(&["tool", "configure"])
         .ty("Pin"),
+    NodeShape::new("versions")
+        .under(&["tool", "configure"])
+        .ty("VersionSource"),
+    NodeShape::new("alias")
+        .under(&["versions"])
+        .ty("VersionAlias"),
+    NodeShape::new("licence").under(&["tool"]).ty("Licence"),
     NodeShape::new("require")
         .under(&["tool", "action", "configure"])
         .ty("Requirement"),
@@ -26,15 +33,48 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("provide")
         .under(&["tool", "configure"])
         .ty("Provider"),
-    NodeShape::new("fetch").under(&["provide"]).ty("Fetch"),
+    NodeShape::new("recipe-template")
+        .under(&["profile", "repo"])
+        .declaration()
+        .ty("RecipeTemplate"),
+    NodeShape::new("arg")
+        .under(&["recipe-template"])
+        .ty("TemplateArg"),
+    NodeShape::new("arg")
+        .under(&["provide"])
+        .ty("TemplateValue"),
+    NodeShape::new("resolve")
+        .under(&["provide", "recipe-template"])
+        .ty("Resolve"),
+    NodeShape::new("value")
+        .under(&["resolve"])
+        .ty("ResolvedValue"),
+    NodeShape::new("fetch")
+        .under(&["provide", "recipe-template"])
+        .ty("Fetch"),
+    NodeShape::new("triple").under(&["fetch"]).ty("TripleNames"),
+    NodeShape::new("libc").under(&["fetch"]).ty("LibcNames"),
+    NodeShape::new("sha256-from")
+        .under(&["fetch"])
+        .ty("DigestSource"),
+    NodeShape::new("sha512-from")
+        .under(&["fetch"])
+        .ty("DigestSource"),
+    NodeShape::new("signature")
+        .under(&["fetch"])
+        .ty("Signature"),
     NodeShape::new("os").under(&["fetch"]).ty("OsNames"),
     NodeShape::new("arch").under(&["fetch"]).ty("ArchNames"),
     NodeShape::new("sha256").under(&["fetch"]).ty("Checksums"),
-    NodeShape::new("unpack").under(&["provide"]).ty("Unpack"),
+    NodeShape::new("unpack")
+        .under(&["provide", "recipe-template"])
+        .ty("Unpack"),
     NodeShape::new("run")
-        .under(&["provide", "parser"])
+        .under(&["provide", "parser", "recipe-template"])
         .ty("Command"),
-    NodeShape::new("bin").under(&["provide"]).ty("BinPath"),
+    NodeShape::new("bin")
+        .under(&["provide", "recipe-template"])
+        .ty("BinPath"),
     NodeShape::new("gate")
         .under(&["profile", "repo"])
         .record()
@@ -95,6 +135,10 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo"])
         .record()
         .ty("RepoEnv"),
+    NodeShape::new("accept-licence")
+        .under(&["repo"])
+        .record()
+        .ty("AcceptLicence"),
     NodeShape::new("fail-on")
         .under(&["repo"])
         .record()

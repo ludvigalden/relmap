@@ -47,6 +47,11 @@ pub struct GcOptions {
     pub older_than: Option<Duration>,
     /// Per tool, keep this many of the newest input-keyed entries.
     pub keep_input_keyed: Option<usize>,
+    /// Then, while the entries left weigh more than this, remove the
+    /// least recently used.
+    pub max_bytes: Option<u64>,
+    /// Entry keys never removed: those a local lock records.
+    pub keep: BTreeSet<String>,
     /// Report without removing.
     pub dry_run: bool,
 }
@@ -177,6 +182,24 @@ impl Store {
                     .collect();
                 keyed.sort_by_key(|entry| std::cmp::Reverse((entry.last_used, entry.installed_at)));
                 doomed.extend(keyed.iter().skip(keep).map(|entry| entry.key.clone()));
+            }
+        }
+        if let Some(limit) = options.max_bytes {
+            let mut left: Vec<&Entry> = entries
+                .iter()
+                .filter(|entry| !doomed.contains(&entry.key))
+                .collect();
+            let mut total: u64 = left.iter().map(|entry| entry.bytes).sum();
+            left.sort_by_key(|entry| (entry.last_used, entry.installed_at));
+            for entry in left {
+                if total <= limit {
+                    break;
+                }
+                if options.keep.contains(&entry.key) {
+                    continue;
+                }
+                total = total.saturating_sub(entry.bytes);
+                doomed.insert(entry.key.clone());
             }
         }
         let mut kept_digests = BTreeSet::new();

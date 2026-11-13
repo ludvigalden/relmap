@@ -55,6 +55,14 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/tools/root.kdl",
 ];
 
+/// The text of an embedded file, by its path under the library.
+pub(crate) fn file(path: &str) -> Option<&'static str> {
+    FILES
+        .iter()
+        .find(|(known, _)| *known == path)
+        .map(|(_, text)| *text)
+}
+
 /// The embedded library as a named source tree.
 pub(crate) fn tree() -> SourceTree {
     SourceTree::embedded(FILES.iter().copied())

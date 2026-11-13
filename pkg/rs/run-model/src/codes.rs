@@ -10,7 +10,7 @@ use crate::status::{Cause, SkipReason};
 
 /// What a tool failure calls itself in a skip's evidence, with the code
 /// of each. A failure whose name is its skip reason is listed too.
-const TOOL_FAILURES: [(&str, &Code); 9] = [
+const TOOL_FAILURES: [(&str, &Code); 13] = [
     ("tool-missing", &diagnostics::TOOL_MISSING),
     ("tool-pin-mismatch", &diagnostics::TOOL_PIN_MISMATCH),
     ("tool-unusable", &diagnostics::TOOL_UNUSABLE),
@@ -23,6 +23,13 @@ const TOOL_FAILURES: [(&str, &Code); 9] = [
     ("tool-store-corrupt", &diagnostics::TOOL_STORE_CORRUPT),
     ("tool-install-failed", &diagnostics::TOOL_INSTALL_FAILED),
     ("tool-declaration", &diagnostics::TOOL_DECLARATION),
+    ("tool-licence-refused", &diagnostics::TOOL_LICENCE_REFUSED),
+    (
+        "tool-signature-invalid",
+        &diagnostics::TOOL_SIGNATURE_INVALID,
+    ),
+    ("tool-verifier-missing", &diagnostics::TOOL_VERIFIER_MISSING),
+    ("tool-no-version", &diagnostics::TOOL_NO_VERSION),
 ];
 
 /// The code of a tool failure by its name.
@@ -49,6 +56,7 @@ pub fn of_skip(reason: &SkipReason, evidence: &str) -> Option<&'static Code> {
         SkipReason::ToolMissing => Some(named().unwrap_or(&diagnostics::TOOL_MISSING)),
         SkipReason::ToolUnusable => Some(named().unwrap_or(&diagnostics::TOOL_UNUSABLE)),
         SkipReason::ToolPinMismatch => Some(&diagnostics::TOOL_PIN_MISMATCH),
+        SkipReason::NetworkDenied => Some(&diagnostics::NETWORK_DENIED),
         _ => None,
     }
 }

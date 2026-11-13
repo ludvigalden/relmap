@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_model::Site;
 use map_proc::types::{
-    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, Switch, Tool,
+    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate, Switch, Tool,
 };
 use map_proc::{Item, Reading, TypedItem};
 
@@ -88,6 +88,9 @@ pub struct EffectiveTool {
 #[derive(Clone, Debug, Default)]
 pub struct Declarations {
     tools: BTreeMap<String, Declared<Tool>>,
+    templates: BTreeMap<String, Declared<RecipeTemplate>>,
+    /// The tools whose licence the map accepts.
+    accepted: Vec<Declared<String>>,
     parsers: BTreeMap<String, Declared<Parser>>,
     actions: BTreeMap<String, Declared<Action>>,
     gates: Vec<Declared<Gate>>,
@@ -145,6 +148,20 @@ impl Declarations {
                     let name = format!("{}.{}", tool.namespace, tool.name);
                     let value = tool.clone();
                     declared.tools.insert(name, Declared { value, site });
+                }
+                Item::RecipeTemplate(template) => {
+                    namespace(template.namespace.as_str());
+                    let name = format!("{}.{}", template.namespace, template.name);
+                    let value = template.clone();
+                    declared.templates.insert(name, Declared { value, site });
+                }
+                Item::AcceptLicence(accept) => {
+                    for tool in &accept.tools {
+                        declared.accepted.push(Declared {
+                            value: tool.written().to_owned(),
+                            site: site.clone(),
+                        });
+                    }
                 }
                 Item::Parser(parser) => {
                     namespace(parser.namespace.as_str());
@@ -208,6 +225,23 @@ impl Declarations {
     /// Every tool, by `NS.NAME`, as declared.
     pub fn tools(&self) -> impl Iterator<Item = (&str, &Declared<Tool>)> {
         self.tools.iter().map(|(name, tool)| (name.as_str(), tool))
+    }
+
+    /// Every recipe template, by `NS.NAME`.
+    pub fn templates(&self) -> impl Iterator<Item = (&str, &Declared<RecipeTemplate>)> {
+        self.templates
+            .iter()
+            .map(|(name, template)| (name.as_str(), template))
+    }
+
+    /// The recipe template named `NS.NAME`.
+    pub fn template(&self, name: &str) -> Option<&Declared<RecipeTemplate>> {
+        self.templates.get(name)
+    }
+
+    /// The tools whose licence the map accepts, each where it is written.
+    pub fn accepted_licences(&self) -> impl Iterator<Item = &Declared<String>> {
+        self.accepted.iter()
     }
 
     /// Every parser, by `NS.NAME`.
@@ -429,7 +463,7 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
         member, vars, exclusive, attach, inputs, outputs, labels, args, requires
     );
     replace_optional!(
-        group, batch, slots, narrow, config, timeout, check, fix, run
+        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd
     );
 }
 
@@ -465,5 +499,11 @@ fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     }
     if let Some(value) = &configure.providers {
         tool.providers = value.clone();
+    }
+    if configure.versions.is_some() {
+        tool.versions = configure.versions.clone();
+    }
+    if configure.default_version.is_some() {
+        tool.default_version = configure.default_version.clone();
     }
 }

@@ -10,7 +10,7 @@ use crate::model::{
     Action, ActionKind, ArgsGroup, Attach, Capture, Cond, Constants, Decls, Field, FieldMatch,
     FieldSpec, Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass,
     OutcomeRule, ParseUse, Parser, Require, ResolvedAction, Selector, Severity, Stream, TestSpec,
-    TestStatus, Tool, Var, VarRead, Where,
+    TestStatus, Tool, Var, VarRead, Where, WorkDir,
 };
 
 /// The declarations in effect for a map.
@@ -244,6 +244,22 @@ fn form(invocation: &read::Invocation) -> Form {
                     .map(|reason| reason.as_str().to_owned()),
             })
             .collect(),
+        network: invocation.network.unwrap_or(false),
+    }
+}
+
+/// Where a `cwd` says the tasks run.
+pub fn work_dir(text: &str) -> WorkDir {
+    match text {
+        "repo" | "." => WorkDir::Repo,
+        "group" => WorkDir::Group,
+        "unit" => WorkDir::Unit,
+        path => WorkDir::Path(
+            path.strip_prefix("./")
+                .unwrap_or(path)
+                .trim_end_matches('/')
+                .to_owned(),
+        ),
     }
 }
 
@@ -309,6 +325,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         read::ScopeLevel::Units => On::Units,
         read::ScopeLevel::Workspaces => On::Workspaces,
         read::ScopeLevel::Repo => On::Repo,
+        read::ScopeLevel::Commits => On::Commits,
     };
     let written = |refs: &[read::TagRef]| -> Vec<String> {
         refs.iter().map(|tag| tag.written().to_owned()).collect()
@@ -343,6 +360,11 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
                 .map(|kind| kind.written().to_owned())
                 .collect(),
             globs: file_patterns(&declared.on.globs),
+            range: declared
+                .on
+                .range
+                .as_ref()
+                .map(|range| range.as_str().to_owned()),
         },
         except: file_patterns(&declared.except),
         group: declared.group.as_ref().map(|group| match group.as_str() {
@@ -352,6 +374,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         member: match (declared.member.is_empty(), on) {
             (false, _) => args(&declared.member),
             (true, On::Repo) => Vec::new(),
+            (true, On::Commits) => vec!["{commit.sha}".to_owned()],
             (true, _) => vec!["{path}".to_owned()],
         },
         batch: declared.batch.and_then(|batch| u32::try_from(batch).ok()),
@@ -425,6 +448,12 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         check: declared.check.as_ref().map(form),
         fix: declared.fix.as_ref().map(form),
         run: declared.run.as_ref().map(form),
+        network: declared.network.unwrap_or(false),
+        cwd: declared
+            .cwd
+            .as_ref()
+            .map(|cwd| work_dir(cwd.as_str()))
+            .unwrap_or_default(),
     }
 }
 

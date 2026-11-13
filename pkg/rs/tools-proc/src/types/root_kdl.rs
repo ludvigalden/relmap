@@ -14,6 +14,7 @@ enum_type! {
         "pinned" => Pinned,
         "upstream" => Upstream,
         "tofu" => Tofu,
+        "signed" => Signed,
     }
 }
 
@@ -33,7 +34,19 @@ object_type! {
         "pin" => pin: ::core::option::Option<String>,
         "provenance" => provenance: Text,
         "recipe" => recipe: ::core::option::Option<String>,
+        "listed" => listed: ::core::option::Option<String>,
+        "raw" => raw: ::core::option::Option<String>,
+        "size" => size: ::core::option::Option<i64>,
         "fetches" => fetches: ::std::vec::Vec<LockedFetch>,
+        "resolved" => resolved: ::std::vec::Vec<LockedValue>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct LockedValue {
+        "name" => name: Text,
+        "value" => value: String,
     }
 }
 
@@ -54,5 +67,6 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Origin as ::kdlith_engine::Shaped>::SHAPE,
     <Lock as ::kdlith_engine::Shaped>::SHAPE,
     <LockedTool as ::kdlith_engine::Shaped>::SHAPE,
+    <LockedValue as ::kdlith_engine::Shaped>::SHAPE,
     <LockedFetch as ::kdlith_engine::Shaped>::SHAPE,
 ];

@@ -46,10 +46,7 @@ pub struct WriteScope<'a> {
 
 impl<'a> WriteScope<'a> {
     pub fn new(decls: &Decls, task: &'a Task) -> WriteScope<'a> {
-        let own: Vec<String> = decls
-            .action(&task.action)
-            .map(|action| action.outputs.clone())
-            .unwrap_or_default();
+        let own: Vec<String> = task.outputs.clone();
         let others: Vec<String> = decls
             .actions
             .values()
@@ -91,7 +88,7 @@ impl<'a> WriteScope<'a> {
             On::Units | On::Workspaces => {
                 self.task.members.iter().any(|member| under(path, member))
             }
-            On::Repo => true,
+            On::Repo | On::Commits => true,
         }
     }
 

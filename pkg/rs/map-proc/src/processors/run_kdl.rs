@@ -4,11 +4,13 @@
 
 use super::Item;
 use crate::types::{
-    Action, Area, Configure, Disable, FailOn, FixOrder, Gate, Include, RepoEnv, Tool,
+    AcceptLicence, Action, Area, Configure, Disable, FailOn, FixOrder, Gate, Include,
+    RecipeTemplate, RepoEnv, Tool,
 };
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::declaration::<Tool>(),
+    ::kdlith_engine::Handler::declaration::<RecipeTemplate>(),
     ::kdlith_engine::Handler::record::<Gate>(),
     ::kdlith_engine::Handler::record::<FixOrder>(),
     ::kdlith_engine::Handler::declaration::<Action>(),
@@ -16,6 +18,7 @@ pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::record::<Include>(),
     ::kdlith_engine::Handler::record::<Disable>(),
     ::kdlith_engine::Handler::record::<RepoEnv>(),
+    ::kdlith_engine::Handler::record::<AcceptLicence>(),
     ::kdlith_engine::Handler::record::<FailOn>(),
     ::kdlith_engine::Handler::record::<Configure>(),
 ];

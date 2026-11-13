@@ -150,6 +150,9 @@ pub enum On {
     Workspaces,
     #[default]
     Repo,
+    /// The commits of a range: each one invocation, with its message in
+    /// a file.
+    Commits,
 }
 
 impl On {
@@ -160,6 +163,7 @@ impl On {
             On::Units => "units",
             On::Workspaces => "workspaces",
             On::Repo => "repo",
+            On::Commits => "commits",
         }
     }
 }
@@ -177,6 +181,8 @@ pub struct Selector {
     pub not_tags: Vec<String>,
     pub kinds: Vec<String>,
     pub globs: Vec<String>,
+    /// On commits: the revision range, `{base}` the request's base.
+    pub range: Option<String>,
 }
 
 /// Invocation grouping (`group …`). Absent: all members together for
@@ -345,6 +351,8 @@ pub struct Form {
     pub parses: Vec<ParseUse>,
     pub captures: Vec<Capture>,
     pub outcomes: Vec<OutcomeRule>,
+    /// The form needs the network.
+    pub network: bool,
 }
 
 impl Form {
@@ -357,8 +365,24 @@ impl Form {
             parses: Vec::new(),
             captures: Vec::new(),
             outcomes: Vec::new(),
+            network: false,
         }
     }
+}
+
+/// Where a task runs (`cwd`).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum WorkDir {
+    /// The directory of the task's group: the default.
+    #[default]
+    Group,
+    /// The repository root.
+    Repo,
+    /// The root of the unit that holds the group's directory, else the
+    /// group's directory.
+    Unit,
+    /// A directory, from the repository root; placeholders allowed.
+    Path(String),
 }
 
 /// Which form of an action a task runs.
@@ -429,6 +453,10 @@ pub struct Action {
     pub check: Option<Form>,
     pub fix: Option<Form>,
     pub run: Option<Form>,
+    /// Every task of the action needs the network.
+    pub network: bool,
+    /// Where its tasks run.
+    pub cwd: WorkDir,
 }
 
 impl Action {
@@ -465,7 +493,14 @@ impl Action {
             check: None,
             fix: None,
             run: None,
+            network: false,
+            cwd: WorkDir::Group,
         }
+    }
+
+    /// Whether running `form` needs the network.
+    pub fn needs_network(&self, form: FormName) -> bool {
+        self.network || self.form(form).is_some_and(|form| form.network)
     }
 
     /// The declaring library.
@@ -485,10 +520,11 @@ impl Action {
     /// still runs it: a repository-level action with no `attach`, `inputs`
     /// or `outputs` runs whenever its verb runs anything.
     pub fn always(&self) -> bool {
-        self.on == On::Repo
-            && self.attach.is_empty()
-            && self.inputs.is_empty()
-            && self.outputs.is_empty()
+        self.on == On::Commits
+            || self.on == On::Repo
+                && self.attach.is_empty()
+                && self.inputs.is_empty()
+                && self.outputs.is_empty()
     }
 }
 

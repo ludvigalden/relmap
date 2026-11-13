@@ -13,7 +13,8 @@ use crate::expand::{self, Arg, ExpandError, Late, Lookup};
 use crate::glob::{GlobSet, join, parent, relative, under};
 use crate::index::{self, Index};
 use crate::model::{
-    Action, ActionKind, Cond, Decls, FormName, Gate, Group, On, Ref, Require, local_name, namespace,
+    Action, ActionKind, Cond, Decls, FormName, Gate, Group, On, Ref, Require, WorkDir, local_name,
+    namespace,
 };
 use crate::scope::Scope;
 use crate::status::{Skip, SkipReason};
@@ -97,6 +98,39 @@ pub struct PlanRequest {
     /// Files left out of every file and directory selection: the hook
     /// passes the files that hold conflict markers.
     pub leave_out: BTreeSet<String>,
+    /// `--offline`: an action that needs the network is skipped.
+    pub offline: bool,
+    /// The request comes from the pre-commit hook: actions on commits
+    /// are not planned.
+    pub hook: bool,
+    /// The revision `{base}` names: `--base`, else the merge base the
+    /// caller found.
+    pub base: Option<String>,
+    /// The commits of each range an action on commits names (with
+    /// `{base}` replaced), oldest first, as the caller listed them.
+    pub commits: BTreeMap<String, Vec<String>>,
+    /// The file each listed commit's message was written to.
+    pub commit_files: BTreeMap<String, String>,
+    /// The commit-msg hook: the one message every action on commits
+    /// checks, in place of a range.
+    pub message: Option<String>,
+}
+
+/// The commit a message being committed stands for: none yet.
+pub const UNBORN_COMMIT: &str = "0000000000000000000000000000000000000000";
+
+/// The value of a variable that read several: one per line of this
+/// separator.
+pub const MANY: char = '\u{1f}';
+
+/// An action's range with `{base}` replaced; `None` without a base.
+pub fn commit_range(action: &Action, base: Option<&str>) -> Option<String> {
+    let range = action.select.range.as_deref().unwrap_or("{base}..HEAD");
+    if range.contains("{base}") {
+        Some(range.replace("{base}", base?))
+    } else {
+        Some(range.to_string())
+    }
 }
 
 impl PlanRequest {
@@ -117,6 +151,12 @@ impl PlanRequest {
             tools: BTreeMap::new(),
             bins: BTreeMap::new(),
             leave_out: BTreeSet::new(),
+            offline: false,
+            hook: false,
+            base: None,
+            commits: BTreeMap::new(),
+            commit_files: BTreeMap::new(),
+            message: None,
         }
     }
 }
@@ -186,6 +226,9 @@ pub struct Task {
     /// The configuration file resolved for the group.
     pub config: Option<String>,
     pub vars: BTreeMap<String, String>,
+    /// The action's outputs with the task's variables expanded, one
+    /// pattern per value of a variable that holds several.
+    pub outputs: Vec<String>,
     pub argv: Vec<Arg>,
     /// [`Mode::Install`]: the probe form's argv.
     pub probe_argv: Option<Vec<Arg>>,
@@ -383,7 +426,7 @@ impl Cx<'_> {
     fn group_of(&self, action: &Action, path: &str, dir: &str) -> Option<String> {
         match &action.group {
             None => Some(match action.on {
-                On::Files | On::Repo => ".".to_string(),
+                On::Files | On::Repo | On::Commits => ".".to_string(),
                 On::Dirs | On::Units | On::Workspaces => path.to_string(),
             }),
             Some(Group::All) => Some(".".to_string()),
@@ -668,6 +711,22 @@ impl Cx<'_> {
                     }
                 }
             }
+            On::Commits => {
+                if self.req.hook && self.req.message.is_none() {
+                    return out;
+                }
+                let commits: Vec<String> = if self.req.message.is_some() {
+                    vec![UNBORN_COMMIT.to_string()]
+                } else {
+                    commit_range(action, self.req.base.as_deref())
+                        .and_then(|range| self.req.commits.get(&range).cloned())
+                        .unwrap_or_default()
+                };
+                // One invocation per commit, each its own group.
+                for commit in commits {
+                    out.groups.insert(commit.clone(), vec![commit]);
+                }
+            }
             On::Repo => {
                 if action.always() {
                     out.groups.insert(".".to_string(), Vec::new());
@@ -782,7 +841,6 @@ impl Cx<'_> {
         hits: &mut BTreeSet<String>,
     ) -> Vec<Task> {
         let (form, mode, role) = how;
-        let selection = self.select(action, scope);
         let listed = role == Role::Requested;
         let mut skip = |id: String, reason: SkipReason, evidence: String| {
             skips.push(Skip {
@@ -792,6 +850,31 @@ impl Cx<'_> {
                 evidence,
             });
         };
+        if self.req.offline && action.needs_network(form) {
+            skip(
+                action.name.clone(),
+                SkipReason::NetworkDenied,
+                format!(
+                    "the {} form needs the network and the run is offline",
+                    form.as_str()
+                ),
+            );
+            return Vec::new();
+        }
+        if action.on == On::Commits
+            && self.req.message.is_none()
+            && !(self.req.hook)
+            && commit_range(action, self.req.base.as_deref()).is_none()
+        {
+            skip(
+                action.name.clone(),
+                SkipReason::NoBase,
+                "no --base was given and the branch has no upstream or origin/HEAD to start from"
+                    .to_string(),
+            );
+            return Vec::new();
+        }
+        let selection = self.select(action, scope);
         if selection.orphans > 0 && listed {
             let kind = match &action.group {
                 Some(Group::Kind(kind)) => kind.as_str(),
@@ -874,7 +957,22 @@ impl Cx<'_> {
                         .push(member);
                 }
             }
+            let cwd = match &action.cwd {
+                WorkDir::Group => group.clone(),
+                WorkDir::Repo => ".".to_string(),
+                WorkDir::Unit => index::unit_of(self.index, &group, None)
+                    .map_or(group.clone(), |unit| unit.root.clone()),
+                WorkDir::Path(path) => path.clone(),
+            };
+            // A commit is no place: its tasks run at the root unless a
+            // directory is named.
+            let (group_id, cwd) = match (&action.cwd, action.on) {
+                (WorkDir::Path(_), On::Commits) => (".".to_string(), cwd),
+                (_, On::Commits) => (".".to_string(), ".".to_string()),
+                _ => (group.clone(), cwd),
+            };
             for (vars, members) in parts {
+                let outputs = expand_outputs(&action.outputs, &vars);
                 let writer = form == FormName::Fix
                     || mode == Mode::Install
                     || (action.kind == ActionKind::Generate
@@ -889,9 +987,9 @@ impl Cx<'_> {
                     form,
                     mode,
                     role,
-                    group: group.clone(),
+                    group: group_id.clone(),
                     part: None,
-                    cwd: group.clone(),
+                    cwd: cwd.clone(),
                     members,
                     extent: extents.get(&group).cloned().unwrap_or_default(),
                     cover: selection.cover.clone(),
@@ -899,6 +997,7 @@ impl Cx<'_> {
                     restore_outside_request: form == FormName::Fix && widened && !self.req.widen,
                     config: config.clone(),
                     vars: vars.into_iter().collect(),
+                    outputs,
                     argv: Vec::new(),
                     probe_argv: None,
                     env: Vec::new(),
@@ -1405,6 +1504,7 @@ fn no_targets_evidence(action: &Action, scope: &Scope) -> String {
         On::Units => "no unit of its kinds",
         On::Workspaces => "no workspace of its kinds",
         On::Repo => "nothing it is attached to or reads",
+        On::Commits => "no commit of its range",
     };
     if scope.is_whole() {
         format!("{what} is in the index")
@@ -1724,13 +1824,43 @@ fn task_lookup(
             };
         }
         "scratch" => return Lookup::Late(Late::Scratch),
+        "base" => {
+            return match &req.base {
+                Some(base) => value(base.clone()),
+                None => Lookup::Unknown,
+            };
+        }
         _ => {}
     }
+    if task.on == On::Commits
+        && let [member] = task.members.as_slice()
+    {
+        match name {
+            "commit.sha" => {
+                return value(if member == UNBORN_COMMIT {
+                    String::new()
+                } else {
+                    member.clone()
+                });
+            }
+            "commit.message-file" => {
+                let file = if member == UNBORN_COMMIT {
+                    req.message.clone()
+                } else {
+                    req.commit_files.get(member).cloned()
+                };
+                return file.map_or(Lookup::Unknown, value);
+            }
+            _ => {}
+        }
+    }
     if let Some(var) = name.strip_prefix("var.") {
+        // A variable of several values, where one value is wanted, is
+        // them all, spaced.
         return task
             .vars
             .get(var)
-            .map_or(Lookup::Unknown, |found| value(found.clone()));
+            .map_or(Lookup::Unknown, |found| value(found.replace(MANY, " ")));
     }
     if let Some(wanted) = name.strip_prefix("tool.") {
         // The task's tool and the tools it needs, each by its name in
@@ -1771,6 +1901,9 @@ fn task_lookup(
                 );
             }
             ("unit.root", On::Units) | ("workspace.root", On::Workspaces) => {
+                return value(relative(member, &task.cwd));
+            }
+            ("unit.path", On::Units) | ("workspace.path", On::Workspaces) => {
                 return value(member.clone());
             }
             _ => {}
@@ -1836,7 +1969,15 @@ fn member_args(
                 path.clone()
             }),
             "unit.id" => Lookup::Value(unit.map_or(member.to_string(), |unit| unit.id.clone())),
-            "unit.root" | "workspace.root" => Lookup::Value(member.to_string()),
+            "unit.root" | "workspace.root" => Lookup::Value(relative(member, &task.cwd)),
+            "unit.path" | "workspace.path" => Lookup::Value(member.to_string()),
+            "commit.sha" | "commit.message-file" if task.on == On::Commits => {
+                let one = Task {
+                    members: vec![member.to_string()],
+                    ..task.clone()
+                };
+                task_lookup(decls, index, req, &one, name)
+            }
             _ => task_lookup(decls, index, req, task, name),
         }
     };
@@ -1940,9 +2081,64 @@ fn expand_argv(
             }
             continue;
         }
+        // A variable of several values makes one argument per value.
+        let many = task.vars.iter().find(|(name, found)| {
+            found.contains(MANY) && template.contains(&format!("{{var.{name}}}"))
+        });
+        if let Some((name, found)) = many {
+            let wanted = format!("var.{name}");
+            for one in found.split(MANY) {
+                let each = |placeholder: &str| {
+                    if placeholder == wanted {
+                        Lookup::Value(one.to_string())
+                    } else {
+                        lookup(placeholder)
+                    }
+                };
+                match expand::expand(template, &each) {
+                    Ok(arg) => out.push(arg),
+                    Err(error) => errors.push(error),
+                }
+            }
+            continue;
+        }
         match expand::expand(template, &lookup) {
             Ok(arg) => out.push(arg),
             Err(error) => errors.push(error),
+        }
+    }
+    out
+}
+
+/// An action's output patterns with the task's variables expanded; a
+/// variable of several values makes one pattern per value.
+fn expand_outputs(outputs: &[String], vars: &[(String, String)]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for pattern in outputs {
+        let mut expanded = vec![pattern.clone()];
+        for (name, value) in vars {
+            let placeholder = format!("{{var.{name}}}");
+            expanded = expanded
+                .into_iter()
+                .flat_map(|pattern| {
+                    if pattern.contains(&placeholder) {
+                        value
+                            .split(MANY)
+                            .map(|one| {
+                                let one = one.trim_matches('/').strip_prefix("./").unwrap_or(one);
+                                pattern.replace(&placeholder, one)
+                            })
+                            .collect()
+                    } else {
+                        vec![pattern]
+                    }
+                })
+                .collect();
+        }
+        for pattern in expanded {
+            if !out.contains(&pattern) {
+                out.push(pattern);
+            }
         }
     }
     out
@@ -2155,7 +2351,7 @@ pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<
                         .flatten(),
                 );
             }
-            On::Repo => {}
+            On::Repo | On::Commits => {}
         }
     }
     index

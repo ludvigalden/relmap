@@ -109,10 +109,13 @@ impl<'a> MapIndex<'a> {
         capture: Option<&str>,
     ) -> Option<String> {
         let text = std::fs::read_to_string(self.on_disk(&join(dir, file))).ok()?;
-        map_model::extract(method, &text, key, capture)
-            .ok()?
-            .into_iter()
-            .next()
+        // A pointer with `*` may select several values: the variable
+        // holds them all.
+        let found = map_model::extract(method, &text, key, capture).ok()?;
+        if found.is_empty() {
+            return None;
+        }
+        Some(found.join(&crate::plan::MANY.to_string()))
     }
 }
 

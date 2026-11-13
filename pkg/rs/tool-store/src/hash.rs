@@ -6,7 +6,7 @@ use std::io::{self, Read};
 use std::path::Path;
 
 use regex::Regex;
-use sha2::{Digest as _, Sha256};
+use sha2::{Digest as _, Sha256, Sha512};
 
 /// Lower-case hexadecimal.
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -28,7 +28,35 @@ pub(crate) fn blake3_text(text: &str) -> String {
 pub(crate) struct FileDigests {
     pub(crate) blake3: String,
     pub(crate) sha256: String,
+    pub(crate) sha512: String,
     pub(crate) bytes: u64,
+}
+
+/// The bytes a standard base64 text holds; `None` when it holds none.
+pub(crate) fn base64(text: &str) -> Option<Vec<u8>> {
+    let value = |c: u8| -> Option<u32> {
+        Some(u32::from(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' | b'-' => 62,
+            b'/' | b'_' => 63,
+            _ => return None,
+        }))
+    };
+    let mut out = Vec::new();
+    let mut acc = 0u32;
+    let mut bits = 0;
+    for c in text.trim().trim_end_matches('=').bytes() {
+        acc = (acc << 6) | value(c)?;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
 }
 
 /// Both digests of a file, read once.
@@ -36,6 +64,7 @@ pub(crate) fn digest_file(path: &Path) -> io::Result<FileDigests> {
     let mut file = File::open(path)?;
     let mut b3 = blake3::Hasher::new();
     let mut sha = Sha256::new();
+    let mut sha512 = Sha512::new();
     let mut buffer = vec![0u8; 1 << 16];
     let mut bytes = 0u64;
     loop {
@@ -45,11 +74,13 @@ pub(crate) fn digest_file(path: &Path) -> io::Result<FileDigests> {
         }
         b3.update(&buffer[..n]);
         sha.update(&buffer[..n]);
+        sha512.update(&buffer[..n]);
         bytes += n as u64;
     }
     Ok(FileDigests {
         blake3: b3.finalize().to_hex().to_string(),
         sha256: hex(&sha.finalize()),
+        sha512: hex(&sha512.finalize()),
         bytes,
     })
 }
