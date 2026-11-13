@@ -155,10 +155,10 @@ In a committed document `include` is `RELMAP-AREA004`.
 
 ## Run declarations
 
-`enable`, `disable`, `configure`, `env`, `fail-on`, `tool`, `parser`,
-`action`, `gate` and `fix-order` declare what the repository checks,
-fixes, tests and runs; `reference/run_declarations.md` is their
-reference.
+`enable`, `disable`, `configure`, `env`, `accept-licence`, `fail-on`,
+`tool`, `recipe-template`, `parser`, `action`, `gate` and `fix-order`
+declare what the repository checks, fixes, tests and runs;
+`reference/run_declarations.md` is their reference.
 
 ## Policy
 
