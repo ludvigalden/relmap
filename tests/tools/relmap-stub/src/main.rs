@@ -34,6 +34,9 @@
 //! stub chmod MODE FILE              sets the permission bits, in octal
 //! stub subst FILE FROM TO           replaces FROM by TO throughout FILE
 //! stub tgz ARCHIVE DIR              packs DIR into a gzip-compressed tar archive
+//! stub link DIR NAME…             links each NAME in DIR to the stub
+//! NAME ARG…                         linked as NAME: replays a recorded run of the tool NAME
+//!                                   from STUB_TOOLS (see `as_tool`)
 //! ```
 
 use std::fs;
@@ -115,6 +118,121 @@ fn json_string(text: &str) -> String {
     out
 }
 
+/// Prints DIR/stdout and DIR/stderr, sleeps DIR/delay seconds, and ends
+/// with signal DIR/signal or exit DIR/exit.
+fn replay(dir: &Path) -> Result<u8, String> {
+    replay_rooted(dir, None)
+}
+
+/// [`replay`], with `@ROOT@` in the output replaced by `root`.
+fn replay_rooted(dir: &Path, root: Option<&str>) -> Result<u8, String> {
+    // A recording names the directory it was made in as %CWD%, so
+    // absolute paths replay as the case's own.
+    let here = std::env::current_dir()
+        .map(|dir| dir.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let part = |name: &str| {
+        let bytes = fs::read(dir.join(name)).ok()?;
+        let text = match String::from_utf8(bytes) {
+            Ok(text) => text.replace("%CWD%", &here),
+            Err(error) => return Some(error.into_bytes()),
+        };
+        Some(match root {
+            Some(root) => text.replace("@ROOT@", root).into_bytes(),
+            None => text.into_bytes(),
+        })
+    };
+    if let Some(bytes) = part("stdout") {
+        let _ = std::io::stdout().write_all(&bytes);
+        let _ = std::io::stdout().flush();
+    }
+    if let Some(bytes) = part("stderr") {
+        let _ = std::io::stderr().write_all(&bytes);
+    }
+    let text =
+        |name: &str| part(name).map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned());
+    if let Some(delay) = text("delay") {
+        sleep(&delay);
+    }
+    if let Some(signal) = text("signal") {
+        let _ = Command::new("kill")
+            .args(["-s", &signal, &std::process::id().to_string()])
+            .status();
+        sleep("5");
+    }
+    if let Some(code) = text("exit") {
+        return code.parse().map_err(|_| format!("{code} is no exit code"));
+    }
+    Ok(0)
+}
+
+/// Copies the files below `from` over `to`, parents made.
+fn overlay(from: &Path, to: &Path) -> Result<(), String> {
+    let io = |error: std::io::Error| format!("{}: {error}", from.display());
+    for entry in fs::read_dir(from).map_err(io)?.flatten() {
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        if source.is_dir() {
+            fs::create_dir_all(&target).map_err(io)?;
+            overlay(&source, &target)?;
+        } else {
+            fs::copy(&source, &target).map_err(io)?;
+        }
+    }
+    Ok(())
+}
+
+/// Answers as the tool `name`, linked to the stub under that name: the
+/// recorded run ROOT/NAME/KEY of the first root of STUB_TOOLS (roots
+/// separated by `:`) that holds one, where KEY is the first argument
+/// (`_` when there is none, it names a path, or no recording has it).
+/// `@ROOT@` in a recorded output stands for STUB_ROOT, where the
+/// recording's absolute paths lay. A recording's `apply/` directory is
+/// copied over the working directory, as the tool's writes; once one was, a recording KEY.after
+/// is preferred to KEY, so the check a fixer is followed by can read
+/// the tree it left.
+fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
+    let roots =
+        std::env::var("STUB_TOOLS").map_err(|_| format!("{name}: STUB_TOOLS is not set"))?;
+    let marker = std::env::temp_dir().join("stub-tools-applied");
+    let applied = marker.exists();
+    let word = |at: usize| {
+        args.get(at)
+            .filter(|arg| !arg.is_empty() && !arg.contains('/'))
+            .map(String::as_str)
+    };
+    let first = word(0).unwrap_or("_");
+    let mut candidates = Vec::new();
+    if let (Some(first), Some(second)) = (word(0), word(1)) {
+        candidates.push(format!("{first}.{second}"));
+    }
+    candidates.push(first.to_owned());
+    candidates.push("_".to_owned());
+    let mut keys = Vec::new();
+    for key in candidates {
+        if applied {
+            keys.push(format!("{key}.after"));
+        }
+        keys.push(key);
+    }
+    for root in roots.split(':').filter(|root| !root.is_empty()) {
+        for key in &keys {
+            let dir = Path::new(root).join(name).join(key);
+            if !dir.is_dir() {
+                continue;
+            }
+            let apply = dir.join("apply");
+            if apply.is_dir() {
+                overlay(&apply, Path::new("."))?;
+                fs::write(&marker, "").map_err(|error| error.to_string())?;
+            }
+            return replay_rooted(&dir, std::env::var("STUB_ROOT").ok().as_deref());
+        }
+    }
+    Err(format!(
+        "{name}: no recording answers {first} under {roots}"
+    ))
+}
+
 fn run(command: &str, args: &[String]) -> Result<u8, String> {
     let io = |error: std::io::Error| error.to_string();
     let arg = |at: usize| -> Result<&str, String> {
@@ -127,43 +245,7 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
             let version = std::env::var("STUB_VERSION").unwrap_or_else(|_| "1.2.3".to_owned());
             println!("stub {version}");
         }
-        "replay" => {
-            let dir = Path::new(arg(0)?);
-            let part = |name: &str| fs::read(dir.join(name)).ok();
-            // A recording names the directory it was made in as %CWD%,
-            // so absolute paths replay as the case's own.
-            let here = std::env::current_dir()
-                .map(|dir| dir.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let placed = |bytes: Vec<u8>| -> Vec<u8> {
-                match String::from_utf8(bytes) {
-                    Ok(text) => text.replace("%CWD%", &here).into_bytes(),
-                    Err(error) => error.into_bytes(),
-                }
-            };
-            if let Some(bytes) = part("stdout") {
-                let _ = std::io::stdout().write_all(&placed(bytes));
-                let _ = std::io::stdout().flush();
-            }
-            if let Some(bytes) = part("stderr") {
-                let _ = std::io::stderr().write_all(&placed(bytes));
-            }
-            let text = |name: &str| {
-                part(name).map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned())
-            };
-            if let Some(delay) = text("delay") {
-                sleep(&delay);
-            }
-            if let Some(signal) = text("signal") {
-                let _ = Command::new("kill")
-                    .args(["-s", &signal, &std::process::id().to_string()])
-                    .status();
-                sleep("5");
-            }
-            if let Some(code) = text("exit") {
-                return code.parse().map_err(|_| format!("{code} is no exit code"));
-            }
-        }
+        "replay" => return replay(Path::new(arg(0)?)),
         "exit" => {
             for line in &args[1.min(args.len())..] {
                 println!("{line}");
@@ -342,6 +424,15 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
             let text = fs::read_to_string(arg(0)?).map_err(io)?;
             fs::write(arg(0)?, text.replace(arg(1)?, arg(2)?)).map_err(io)?;
         }
+        "link" => {
+            // Each name a link to this stub, which then answers as that
+            // tool.
+            let me = std::env::current_exe().map_err(io)?;
+            let dir = Path::new(arg(0)?);
+            for name in &args[1..] {
+                std::os::unix::fs::symlink(&me, dir.join(name)).map_err(io)?;
+            }
+        }
         "tgz" => {
             // The entries of the directory, by name, so that the
             // archive's members carry no leading `./`.
@@ -365,6 +456,24 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Linked under another name, the stub answers as that tool.
+    let called = std::env::args_os()
+        .next()
+        .and_then(|path| {
+            Path::new(&path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+        })
+        .unwrap_or_default();
+    if !called.is_empty() && called != "stub" && !called.starts_with("relmap-stub") {
+        return match as_tool(&called, &args) {
+            Ok(code) => ExitCode::from(code),
+            Err(message) => {
+                eprintln!("stub: {message}");
+                ExitCode::from(64)
+            }
+        };
+    }
     let Some((command, rest)) = args.split_first() else {
         eprintln!("stub: no command");
         return ExitCode::from(64);
