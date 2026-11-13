@@ -221,7 +221,7 @@ flags:
 | `--max-tools N`         | the most tool processes alive at once, each weighted by its action's `slots` (default 2)                                                     |
 | `--offline`             | fetch nothing: a tool is used only where it is already had                                                                                   |
 | `--no-install`          | run no tool recipe: a tool is used only where it is installed                                                                                |
-| `--frozen`              | do not rewrite `map.local/tools.lock.kdl`; resolving a tool to anything it does not record fails (`RELMAP-TOOL005`)                         |
+| `--frozen`              | do not rewrite `map.local/tools.lock.kdl`; resolving a tool it records to anything else fails (`RELMAP-TOOL005`); a tool it does not record resolves as usual |
 | `--env inherit\|clean`  | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                         |
 | `--keep-scratch`        | keep the run's scratch directory and print its path                                                                                          |
 | `--output-limit KIB`    | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                  |

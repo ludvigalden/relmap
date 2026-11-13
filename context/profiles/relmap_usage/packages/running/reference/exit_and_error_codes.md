@@ -183,7 +183,7 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TOOL002 | error   | a tool exists at a version its pin does not allow: the skip `tool-pin-mismatch`                                   |
 | RELMAP-TOOL003 | error   | a `require` of a tool or of an action is unmet: the skip `tool-unusable`                                          |
 | RELMAP-TOOL004 | error   | getting a tool needs the network and the run is `--offline`, with nothing recorded to fall back on                |
-| RELMAP-TOOL005 | error   | a tool resolves to something other than the local lock records, and the run is `--frozen`                         |
+| RELMAP-TOOL005 | error   | a tool resolves to something other than the local lock records for it, and the run is `--frozen`                  |
 | RELMAP-TOOL006 | error   | a fetched file does not have the digest expected of it                                                            |
 | RELMAP-TOOL007 | error   | a store entry failed its integrity check again after it was rebuilt once                                          |
 | RELMAP-TOOL008 | error   | a recipe step failed, or what it built does not run (or a `bin glob` matches no single file)                      |

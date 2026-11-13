@@ -70,7 +70,8 @@
 //!   A host tool of another version is never used instead.
 //! - no-install: recipes only adopt entries that exist.
 //! - frozen: the lock is not rewritten; a resolution that differs from
-//!   it is a lock mismatch, found before anything is installed.
+//!   what it records is a lock mismatch, found before anything is
+//!   installed. A tool it does not record resolves as usual.
 
 mod decl;
 mod hash;

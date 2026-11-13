@@ -6463,22 +6463,37 @@ case run-provision-frozen-matches
     exit 0
     stderr demo.lint@.  check clean
 
-# `--frozen` never rewrites the lock: resolving a tool to something the
-# lock does not record is a failure, found before the task runs.
+# `--frozen` never rewrites the lock: resolving a tool to something
+# other than what the lock records is a failure, found before anything
+# is installed.
 case run-provision-frozen-mismatch
     kind relmap
     fixture run/base
     layer run/provision
+    step relmap tools install
+    step stub subst map/tools.kdl 3.1.4 3.1.5
     run check --frozen
     exit 3
     errors RELMAP-TOOL005
-    stderr tool-lock-mismatch: recipe: the frozen lock has no entry for this tool
+    stderr tool-lock-mismatch: recipe: the frozen lock records 3.1.4 store:
+    stderr from another recipe or pin; nothing was installed
+    file-holds map.local/tools.lock.kdl 3.1.4
+
+# `--frozen` on a fresh checkout, which has no lock: tools resolve and
+# install as usual, and the lock is not written.
+case run-provision-frozen-fresh
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run check --frozen
+    exit 0
+    stderr demo.lint@.  check clean
     no-file map.local/tools.lock.kdl
 
 # The store flags hold for every verb: under test, fix and run, with
 # nothing installed, `--no-install` finds the tool missing, `--offline`
-# refuses the installer and `--frozen` refuses a resolution the lock
-# does not record; with the tool installed and locked, all three run.
+# refuses the installer, and `--frozen` with no lock installs without
+# writing one; with the tool installed and locked, all three run.
 case run-provision-test-no-install
     kind relmap
     fixture run/base
@@ -6507,9 +6522,8 @@ case run-provision-test-frozen
     layer run/provision
     step stub cp variants/verbs.kdl map/verbs.kdl
     run test --frozen
-    exit 3
-    errors RELMAP-TOOL005
-    stderr tool-lock-mismatch
+    exit 0
+    stderr demo.suite@.  run   clean
     no-file map.local/tools.lock.kdl
 
 case run-provision-test-warm
@@ -6550,9 +6564,8 @@ case run-provision-fix-frozen
     layer run/provision
     step stub cp variants/verbs.kdl map/verbs.kdl
     run fix --frozen
-    exit 3
-    errors RELMAP-TOOL005 RELMAP-TOOL005
-    stderr tool-lock-mismatch
+    exit 0
+    stderr demo.fmt@.
     no-file map.local/tools.lock.kdl
 
 case run-provision-fix-warm
@@ -6593,9 +6606,8 @@ case run-provision-run-frozen
     layer run/provision
     step stub cp variants/verbs.kdl map/verbs.kdl
     run run demo.hello --frozen
-    exit 3
-    errors RELMAP-TOOL005
-    stderr tool-lock-mismatch
+    exit 0
+    stderr demo.hello@.
     no-file map.local/tools.lock.kdl
 
 case run-provision-run-warm

@@ -644,17 +644,21 @@ impl Store {
             let mut lock = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
             let recorded = lock.file.get(tool, &entry.platform);
             if recorded != Some(&entry) {
+                // Frozen, the lock is neither rewritten nor overruled: a
+                // tool it records must resolve as recorded; a tool it
+                // does not record (a fresh checkout has no lock) resolves
+                // as usual and stays unrecorded.
                 if self.opts.frozen {
-                    let cause = match recorded {
-                        None => "the frozen lock has no entry for this tool".to_owned(),
-                        Some(old) => format!(
+                    if let Some(old) = recorded {
+                        let cause = format!(
                             "the frozen lock records {} {}, this run resolved {} {}",
                             old.version, old.provenance, entry.version, entry.provenance
-                        ),
-                    };
-                    return Err(fail(Failure::LockMismatch, cause, String::new()));
+                        );
+                        return Err(fail(Failure::LockMismatch, cause, String::new()));
+                    }
+                } else {
+                    lock.dirty.insert(tool.to_owned(), entry);
                 }
-                lock.dirty.insert(tool.to_owned(), entry);
             }
         }
         Ok(Arc::new(Resolved {

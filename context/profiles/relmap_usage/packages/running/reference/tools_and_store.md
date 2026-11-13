@@ -63,7 +63,7 @@ with none of them is trusted on first use and its digest recorded
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--offline`    | nothing is fetched, and no recipe step or task that declares the network runs; a recipe is still built when every file it fetches is in the download cache under a digest already known; a pin the lock does not record falls back to `default-version` where the pin allows it, else `RELMAP-TOOL004`; a host tool of another version is never used instead |
 | `--no-install` | recipes only adopt store entries that already exist                                                                                                                    |
-| `--frozen`     | the lock is not rewritten; a resolution that differs from it is `RELMAP-TOOL005`, found before anything is installed                                                   |
+| `--frozen`     | the lock is not rewritten; a resolution that differs from what it records is `RELMAP-TOOL005`, found before anything is installed; a tool it does not record (a fresh checkout has no lock) resolves and installs as usual and stays unrecorded |
 
 `--offline` and `--frozen` apply to `relmap tools install` too. The
 pre-commit hook's `--checks` installs nothing.

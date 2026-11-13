@@ -1113,12 +1113,8 @@ impl Store {
                         ),
                     ));
                 }
-                None => {
-                    return Err(Fail::hard(
-                        Failure::LockMismatch,
-                        "the frozen lock has no entry for this tool; nothing was installed",
-                    ));
-                }
+                // Not recorded: installed as usual, and left unrecorded.
+                None => {}
             }
         }
         if self.opts.offline
