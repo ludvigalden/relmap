@@ -20,7 +20,7 @@ mod wildmatch;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::{
+use map_kdl::types::{
     Apply, Artifact, Edge as EdgeDecl, Exclude, Input, Line, Severity, Suppress, Target, Unit,
     Untracked, Workspace,
 };

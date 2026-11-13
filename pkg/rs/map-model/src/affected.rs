@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::EdgeKind;
+use map_kdl::types::EdgeKind;
 
 use crate::classify::{Classification, FileClass, status};
 use crate::graph::{Graph, INPUT_PREFIX, Impact, Stopped};

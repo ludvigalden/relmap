@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::{Marker, Severity};
+use map_kdl::types::{Marker, Severity};
 
 use crate::catalog::{BASE_PROFILE, Catalog, KindDecl, Role, Tier};
 use crate::finding::Level;

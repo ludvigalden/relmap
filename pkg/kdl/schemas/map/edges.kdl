@@ -1,6 +1,6 @@
 // Declared dependency edges: what inference cannot see, and suppressions
 // of what it sees wrongly. The consumer comes first, the dependency second.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         // Narrows or widens what an edge implies for its consumer.
         enum EdgeEffect {

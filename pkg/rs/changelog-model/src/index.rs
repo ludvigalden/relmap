@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Barrier;
 
-use changelog_proc::{DiagnosticRecord, ItemKind, ReadError, ReadOptions, Source, TypedItem};
+use changelog_kdl::{DiagnosticRecord, ItemKind, ReadError, ReadOptions, Source, TypedItem};
 use kdlith_engine::Definition;
 use lock_model::Compat;
 
@@ -287,7 +287,7 @@ fn index_over(
     identity: Option<Compat>,
 ) -> Result<Index, IndexError> {
     let jobs = jobs.max(1);
-    changelog_proc::reader(definition).map_err(IndexError::Reader)?;
+    changelog_kdl::reader(definition).map_err(IndexError::Reader)?;
     let mut listed = Listed::default();
     for entry in std::fs::read_dir(dir).map_err(IndexError::Walk)? {
         let entry = entry.map_err(IndexError::Walk)?;
@@ -369,7 +369,7 @@ fn read_phase(
         met.wait();
         let worker = context.index();
         let workers = context.num_threads();
-        let reader = changelog_proc::reader(definition)
+        let reader = changelog_kdl::reader(definition)
             .map_err(IndexError::Reader)?
             .with_options(options.clone());
         let mut read = Vec::new();

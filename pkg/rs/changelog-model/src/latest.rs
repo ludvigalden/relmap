@@ -19,7 +19,7 @@ pub struct Fact {
 
 impl Fact {
     /// The fact of one typed release record, at `path`.
-    pub fn of(record: &changelog_proc::types::Release, path: &Path) -> Self {
+    pub fn of(record: &changelog_kdl::types::Release, path: &Path) -> Self {
         Self {
             line: record.line.as_str().to_owned(),
             version: record.version.as_str().to_owned(),

@@ -1,7 +1,7 @@
 // Release lines: the components that share one version sequence. A
 // component in no line is a line of its own. Channels are declared by the
 // changelog configuration; a line names the ones it releases on.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         string SemVer {
             pattern #"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"#

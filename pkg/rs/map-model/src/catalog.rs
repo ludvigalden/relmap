@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::{Class, Identity, Inference, InferenceDef, Kind, Marker};
-use map_proc::{Item, Reading, TypedItem};
+use map_kdl::types::{Class, Identity, Inference, InferenceDef, Kind, Marker};
+use map_kdl::{Item, Reading, TypedItem};
 
 /// Where the built-in library's profiles are addressed from.
 pub(crate) const LIBRARY_PROFILES: &str = "$relmap/profiles/";
@@ -158,7 +158,7 @@ impl Catalog {
     }
 
     fn kind(&mut self, kind: &Kind, role: Role, profile: Option<&str>) {
-        let names = |refs: &Option<Vec<map_proc::types::ClassRef>>| -> BTreeSet<String> {
+        let names = |refs: &Option<Vec<map_kdl::types::ClassRef>>| -> BTreeSet<String> {
             refs.iter()
                 .flatten()
                 .map(|class| class.written().to_owned())

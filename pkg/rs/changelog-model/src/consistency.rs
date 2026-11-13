@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use changelog_proc::ItemKind;
-use changelog_proc::types::Severity;
+use changelog_kdl::ItemKind;
+use changelog_kdl::types::Severity;
 use diagnostics::Level;
 
 use crate::config::Settled;

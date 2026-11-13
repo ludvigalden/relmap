@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use changelog_proc::types::Guard;
+use changelog_kdl::types::Guard;
 
 use crate::config::Settled;
 use crate::coverage::Commit;

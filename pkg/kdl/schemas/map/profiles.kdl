@@ -2,7 +2,7 @@
 // directory a workspace, a component, or a part, which manifest fields
 // yield its public identity, and which manifest entries and imports become
 // dependency edges. Extractors are declarative and never run code.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         enum ExtractMethod {
             member toml description="A key path into a TOML file"

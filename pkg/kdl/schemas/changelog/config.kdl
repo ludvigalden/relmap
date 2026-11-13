@@ -3,7 +3,7 @@
 // core layer, which a repository's block imports and overrides as the
 // repo layer. Keyed entries (category, channel, exempt) merge by name,
 // and a value both layers set takes the repository's.
-schema relmap-changelog version="0" {
+schema changelog version="0" {
     types {
         enum RepeatedImport {
             member reject

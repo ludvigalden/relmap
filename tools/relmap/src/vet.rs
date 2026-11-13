@@ -464,7 +464,7 @@ impl DocumentSet {
         &self,
         definition: &Definition,
         index: &Index,
-    ) -> Result<Reading<changelog_proc::ItemKind>, Exit> {
+    ) -> Result<Reading<changelog_kdl::ItemKind>, Exit> {
         let read = match changelog_model::read_index(definition, read_options(&self.root), index) {
             Ok(reading) => Ok(Read {
                 diagnostics: reading.diagnostics().to_vec(),
@@ -488,7 +488,7 @@ impl DocumentSet {
         let definition = self.report_loaded(map_schema())?;
         let map = self.report(read_with(
             &definition,
-            map_proc::reader,
+            map_kdl::reader,
             read_options(&self.root),
             Entries::Paths(&self.paths()),
         ))?;
@@ -498,7 +498,7 @@ impl DocumentSet {
         })?;
         let library = self.report(read_with(
             &definition,
-            map_proc::reader,
+            map_kdl::reader,
             read_options(&self.root).with_profile(LIBRARY_PROFILE),
             Entries::Sources(&[library::profiles_entry()]),
         ))?;
@@ -559,7 +559,7 @@ impl DocumentSet {
                 read_options(&self.root).with_profile(CONFIG_PROFILE),
             )
         };
-        let reading = self.report(read(loaded, changelog_proc::reader, options, entries))?;
+        let reading = self.report(read(loaded, changelog_kdl::reader, options, entries))?;
         changelog_model::settle(&reading).map_err(|problem| {
             config_problem(&problem);
             Exit::Findings
@@ -658,14 +658,14 @@ fn shown(root: &Path, path: &str) -> String {
 pub(crate) fn one_file(
     root: &Path,
     path: &Path,
-) -> Result<Vec<changelog_proc::types::Release>, String> {
+) -> Result<Vec<changelog_kdl::types::Release>, String> {
     let definition = changelog_schema().map_err(|records| {
         for record in records {
             eprintln!("{}", relative_to(root, record).render());
         }
         "the changelog schema does not load".to_owned()
     })?;
-    let reader = changelog_proc::reader(&definition)
+    let reader = changelog_kdl::reader(&definition)
         .map_err(|_| "the changelog reader does not build".to_owned())?
         .with_options(read_options(root));
     let mut items = Vec::new();
@@ -673,7 +673,7 @@ pub(crate) fn one_file(
         .read_local(std::slice::from_ref(&path), &mut |item| items.push(item))
         .map_err(|error| error.to_string())?;
     for item in &items {
-        if let changelog_proc::TypedItem::Diagnostic(record) = item {
+        if let changelog_kdl::TypedItem::Diagnostic(record) = item {
             eprintln!("{}", relative_to(root, (**record).clone()).render());
         }
     }
@@ -685,9 +685,9 @@ pub(crate) fn one_file(
     }
     let mut releases = Vec::new();
     for item in items {
-        if let changelog_proc::TypedItem::Record { value, .. }
-        | changelog_proc::TypedItem::Declaration { value, .. } = item
-            && let changelog_proc::ItemKind::Release(release) = value
+        if let changelog_kdl::TypedItem::Record { value, .. }
+        | changelog_kdl::TypedItem::Declaration { value, .. } = item
+            && let changelog_kdl::ItemKind::Release(release) = value
         {
             releases.push(release);
         }
@@ -801,8 +801,8 @@ pub(crate) fn render_problems(root: &Path, problems: &[Problem]) {
 
 /// The changelog schema, loaded from the embedded library.
 fn changelog_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
-    let declared = &changelog_proc::DECLARATIONS;
-    changelog_proc::load_sources_with(
+    let declared = &changelog_kdl::DECLARATIONS;
+    changelog_kdl::load_sources_with(
         &[library::schema_entry(
             "changelog",
             declared.name,
@@ -819,8 +819,8 @@ const LIBRARY_PROFILE: &str = "library";
 
 /// The map schema, loaded from the embedded library.
 fn map_schema() -> Result<Definition, Vec<DiagnosticRecord>> {
-    let declared = &map_proc::DECLARATIONS;
-    map_proc::load_sources_with(
+    let declared = &map_kdl::DECLARATIONS;
+    map_kdl::load_sources_with(
         &[library::schema_entry(
             "map",
             declared.name,

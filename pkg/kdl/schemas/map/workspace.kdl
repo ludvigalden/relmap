@@ -1,7 +1,7 @@
 // Workspaces and units as a repository declares them. Profiles infer
 // identities, versions, and edges; these nodes appear in a map only where
 // inference gives the wrong answer for one workspace or one unit.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         // Template filters such as {component.id|snake} are expanded by
         // relmap, so a template is checked only for its braces here.

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use map_proc::types::VersionFile;
+use map_kdl::types::VersionFile;
 use serde_json::Value;
 
 use crate::paths;

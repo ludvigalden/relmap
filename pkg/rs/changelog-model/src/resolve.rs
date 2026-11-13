@@ -8,7 +8,7 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use changelog_proc::ItemKind;
+use changelog_kdl::ItemKind;
 
 use crate::index::{Family, Index};
 use crate::rewrites::Rewrites;

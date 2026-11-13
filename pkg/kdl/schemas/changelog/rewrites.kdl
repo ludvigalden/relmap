@@ -1,7 +1,7 @@
 // Rewrite records: changelog/rewrites/YYYY/MM/DD/<slug>.kdl. A record
 // re-points commit refs that a squash, rebase, or amend left dangling;
 // the change and release files keep the refs their authors wrote.
-schema relmap-changelog version="0" {
+schema changelog version="0" {
     types {
         // Who wrote the record. The mode decides what the record may hold:
         // hook and manual records hold replace pairs only, a fallback

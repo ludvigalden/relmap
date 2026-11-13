@@ -1,7 +1,7 @@
 //! A version's identity: what was released, never which commits carry
 //! it. A seal, a deferral or a corrected commit ref leaves it unchanged.
 
-use changelog_proc::types::{Change, Release};
+use changelog_kdl::types::{Change, Release};
 use serde_json::{Map, Value, json};
 
 /// The domain every identity hash is taken in.

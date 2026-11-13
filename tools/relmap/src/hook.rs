@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
+use changelog_kdl::ItemKind;
 use changelog_model::{Family, GitError, Index, Probe, Rewrites, Settled, Staged, Verdict};
-use changelog_proc::ItemKind;
 use diagnostics::{Code, Level};
 
 use crate::coverage;

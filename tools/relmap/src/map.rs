@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use changelog_kdl::ItemKind;
 use changelog_model::{Family, Index};
-use changelog_proc::ItemKind;
 use diagnostics::{Code, Level};
 use release_model::{Inputs, PINS_DIR, Pins};
 

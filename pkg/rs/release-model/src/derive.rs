@@ -5,9 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use changelog_kdl::ItemKind;
+use changelog_kdl::types::{Change, Release};
 use changelog_model::{Family, Index, Owner, Resolution, Settled, Version};
-use changelog_proc::ItemKind;
-use changelog_proc::types::{Change, Release};
 use map_model::{Classification, Graph, Identities, Impact, Model, Reach, Seed};
 
 use crate::DIVERGENT_HEADS;

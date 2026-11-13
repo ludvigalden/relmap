@@ -4,11 +4,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use changelog_kdl::ItemKind;
+use changelog_kdl::types::Release;
 use changelog_model::{Family, Index, Settled, Version};
-use changelog_proc::ItemKind;
-use changelog_proc::types::Release;
+use map_kdl::types::{Delivery, Line, Order};
 use map_model::{EdgeKind, Graph, Model};
-use map_proc::types::{Delivery, Line, Order};
 
 use crate::Record;
 

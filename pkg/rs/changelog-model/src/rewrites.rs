@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use changelog_proc::ItemKind;
+use changelog_kdl::ItemKind;
 
 use crate::facts::ChangeFacts;
 use crate::index::{Family, Index};

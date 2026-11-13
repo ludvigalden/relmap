@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use changelog_proc::ItemKind;
+use changelog_kdl::ItemKind;
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::config::Settled;
@@ -182,7 +182,7 @@ pub fn limits(index: &Index, settled: &Settled) -> Vec<Problem> {
     let Some(limits) = &settled.config().limits else {
         return Vec::new();
     };
-    let max = |limit: &Option<changelog_proc::types::Limit>| limit.as_ref().map(|limit| limit.max);
+    let max = |limit: &Option<changelog_kdl::types::Limit>| limit.as_ref().map(|limit| limit.max);
     let change_summary = max(&limits.change_summary);
     let release_summary = max(&limits.release_summary);
     let release_paragraph = max(&limits.release_paragraph);

@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use changelog_proc::ItemKind;
+use changelog_kdl::ItemKind;
 
 use crate::config::Settled;
 use crate::facts::ChangeFacts;

@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use changelog_kdl::ItemKind;
 use changelog_model::{Family, Identity, Index, Release, Releases, Rewrites, Settled, Via};
-use changelog_proc::ItemKind;
 use map_model::Outcome;
 use release_model::Pins;
 

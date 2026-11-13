@@ -1,6 +1,6 @@
 // Change records: changelog/changes/YYYY/MM/DD/<slug>.kdl, one change
 // per file, dated by the UTC committer date of its newest commit.
-schema relmap-changelog version="0" {
+schema changelog version="0" {
     types {
         object Change {
             field slug Name

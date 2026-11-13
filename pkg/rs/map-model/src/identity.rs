@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::Extractor;
+use map_kdl::types::Extractor;
 
 use crate::catalog::{Catalog, Role};
 use crate::classify::{Classification, Home};
@@ -512,7 +512,7 @@ fn module_path(relative: &str) -> String {
 pub(crate) mod source {
     //! Reading one value set out of a manifest by an extractor.
 
-    use map_proc::types::{ExtractMethod, Extractor};
+    use map_kdl::types::{ExtractMethod, Extractor};
 
     /// Every string value `query` selects in `text`, read as `method`
     /// says.

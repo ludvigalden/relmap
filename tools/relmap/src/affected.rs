@@ -6,11 +6,11 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use changelog_proc::types::Change;
+use changelog_kdl::types::Change;
+use map_kdl::types::ArtifactKind;
 use map_model::{
     Affected, Bump, Impact, LineVerdict, Outcome, Request, Seed, StopReason, UnitOutcome,
 };
-use map_proc::types::ArtifactKind;
 use serde_json::{Map, Value, json};
 
 use crate::vet::{self, Declared, Mapped};
@@ -463,7 +463,7 @@ fn note(mapped: &Mapped, unit: &UnitOutcome) -> Option<String> {
 }
 
 /// An input as a path names it: its one path, else its name.
-fn input_shown(input: &map_proc::types::Input) -> String {
+fn input_shown(input: &map_kdl::types::Input) -> String {
     match input.paths.as_slice() {
         [only] => only.as_str().to_owned(),
         _ => format!("{}{}", map_model::INPUT_PREFIX, input.name.as_str()),

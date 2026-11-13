@@ -1,7 +1,7 @@
 // Release records: changelog/releases/YYYY/MM/DD/<line>-<version>.kdl,
 // or <line>-<version>/release.kdl beside per-component notes files. A
 // record names its line; the line and version together identify it.
-schema relmap-changelog version="0" {
+schema changelog version="0" {
     types {
         object Release {
             field line Name

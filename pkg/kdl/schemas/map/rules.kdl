@@ -1,7 +1,7 @@
 // Dependency rules and built-in checks. A rule tests every edge whose
 // consumer matches `from`; a dependency matching `forbid` is a violation
 // unless the edge passes through `via`.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         enum CheckName {
             member undeclared-import description="A part edge across components needs a manifest edge behind it"

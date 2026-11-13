@@ -55,15 +55,11 @@ const HANDLERS: &[&[::kdlith_engine::Handler<ItemKind>]] = &[
 
 /// Everything this processor declares about the schema it reads.
 pub static DECLARATIONS: ::kdlith_engine::Declarations<ItemKind> =
-    ::kdlith_engine::Declarations::new(
-        ::kdlith_engine::DefinitionKind::Schema,
-        "relmap-changelog",
-        "0",
-    )
-    .types(types::TYPES)
-    .nodes(bindings::NODES)
-    .slots(contexts::SLOTS)
-    .handlers(HANDLERS);
+    ::kdlith_engine::Declarations::new(::kdlith_engine::DefinitionKind::Schema, "changelog", "0")
+        .types(types::TYPES)
+        .nodes(bindings::NODES)
+        .slots(contexts::SLOTS)
+        .handlers(HANDLERS);
 
 /// A reader of documents written under the compiled schema `schema`.
 pub fn reader(

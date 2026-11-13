@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-pub use map_proc::types::EdgeKind;
-use map_proc::types::{EdgeEffect, InputKind};
+pub use map_kdl::types::EdgeKind;
+use map_kdl::types::{EdgeEffect, InputKind};
 
 use crate::classify::Classification;
 use crate::identity::Identities;

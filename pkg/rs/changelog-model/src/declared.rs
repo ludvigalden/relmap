@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use changelog_proc::types::{Change, Release};
-use changelog_proc::{ItemKind, Mismatch, Reading, TypedItem};
+use changelog_kdl::types::{Change, Release};
+use changelog_kdl::{ItemKind, Mismatch, Reading, TypedItem};
 
 use crate::config::{Settled, settle};
 use crate::releases::Releases;

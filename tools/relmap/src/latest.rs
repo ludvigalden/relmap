@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 
 use changelog_model::{Fact, Target, Walk};
-use map_proc::types::Line;
+use map_kdl::types::Line;
 use serde_json::{Map, Value, json};
 
 use crate::Exit;

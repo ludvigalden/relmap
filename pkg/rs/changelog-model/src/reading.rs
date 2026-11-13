@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use changelog_proc::{
+use changelog_kdl::{
     CheckScope, DiagnosticRecord, ItemKind, Layered, ReadError, ReadOptions, Reading, Source,
 };
 use kdlith_engine::Definition;
@@ -30,7 +30,7 @@ pub fn read(
     options: ReadOptions,
     paths: &[&Path],
 ) -> Result<Reading<ItemKind>, ReadingError> {
-    changelog_proc::reader(definition)
+    changelog_kdl::reader(definition)
         .map_err(ReadingError::Reader)?
         .with_options(options)
         .with_contribution_resolver(Arc::new(Layered))
@@ -65,7 +65,7 @@ pub fn read_index(
         };
         sources.push(Source::new(path.display().to_string(), text));
     }
-    changelog_proc::reader(definition)
+    changelog_kdl::reader(definition)
         .map_err(ReadingError::Reader)?
         .with_options(options)
         .with_contribution_resolver(Arc::new(Layered))

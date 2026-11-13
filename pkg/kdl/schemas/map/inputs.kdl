@@ -1,7 +1,7 @@
 // Non-code inputs: the files a component consumes without depending on
 // another unit. The input kind fixes the edge kind its consumers get. A
 // required input matching no file is an error, never an empty set.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         enum InputKind {
             member data

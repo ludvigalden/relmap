@@ -3,8 +3,8 @@
 
 use std::path::PathBuf;
 
+use changelog_kdl::Value;
 use changelog_model::{Setting, Settled};
-use changelog_proc::Value;
 use serde_json::{Map, Number, Value as Json, json};
 
 use crate::Exit;

@@ -3,7 +3,7 @@
 // and the changelog configuration in changelog/config.kdl. Each family
 // is selected by its directory; this document holds the vocabulary the
 // families share, the configuration, and the document rules.
-schema relmap-changelog version="0" {
+schema changelog version="0" {
     import "changes.kdl"
     import "releases.kdl"
     import "rewrites.kdl"

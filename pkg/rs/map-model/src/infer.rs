@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::{InferMode, InferenceDef, Input};
+use map_kdl::types::{InferMode, InferenceDef, Input};
 
 use crate::classify::Classification;
 use crate::graph::{Edge, edge_of};

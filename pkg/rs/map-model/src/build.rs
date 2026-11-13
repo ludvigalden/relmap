@@ -5,8 +5,8 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_proc::types::{Kind, Selector, Severity, Unit};
-use map_proc::{Item, Location, Origin, Reading, TypedItem};
+use map_kdl::types::{Kind, Selector, Severity, Unit};
+use map_kdl::{Item, Location, Origin, Reading, TypedItem};
 
 use crate::catalog::library_profile;
 use crate::{Declared, Finding, Form, Model, SelectorUse, Site};

@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use changelog_proc::ItemKind;
+use changelog_kdl::ItemKind;
 
 use crate::index::{Family, Identity, Index};
 

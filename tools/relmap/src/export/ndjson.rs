@@ -5,9 +5,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use changelog_kdl::ItemKind;
+use changelog_kdl::types::{Change, Notes, Release as Record};
 use changelog_model::{Family, Identity, Index, Release, Settled};
-use changelog_proc::ItemKind;
-use changelog_proc::types::{Change, Notes, Release as Record};
 use serde_json::{Map, Value, json};
 
 use super::encode::{self, EncodeError};
@@ -349,7 +349,7 @@ fn sections(record: &Record, config: &Settled, shown: Option<&BTreeSet<String>>)
     )
 }
 
-fn items(items: &[changelog_proc::types::Item], shown: Option<&BTreeSet<String>>) -> Vec<Value> {
+fn items(items: &[changelog_kdl::types::Item], shown: Option<&BTreeSet<String>>) -> Vec<Value> {
     items
         .iter()
         .filter(|item| {

@@ -4,8 +4,8 @@
 
 use std::collections::BTreeMap;
 
+use changelog_kdl::ItemKind;
 use changelog_model::Family;
-use changelog_proc::ItemKind;
 use serde_json::{Map, Value, json};
 
 use super::encode::{self, EncodeError};

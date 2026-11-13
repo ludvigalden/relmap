@@ -10,7 +10,7 @@ workspace = true
 [dependencies]
 blake3 = { workspace = true }
 changelog-model = { path = "../../pkg/rs/changelog-model" }
-changelog-proc = { path = "../../pkg/rs/changelog-proc" }
+changelog-kdl = { path = "../../pkg/rs/changelog-kdl" }
 clap = { workspace = true }
 diagnostics = { path = "../../pkg/rs/diagnostics" }
 kdlith-diagnostic = { workspace = true }
@@ -18,7 +18,7 @@ kdlith-engine = { workspace = true }
 kdlith-parse = { workspace = true }
 lock-model = { path = "../../pkg/rs/lock-model" }
 map-model = { path = "../../pkg/rs/map-model" }
-map-proc = { path = "../../pkg/rs/map-proc" }
+map-kdl = { path = "../../pkg/rs/map-kdl" }
 release-model = { path = "../../pkg/rs/release-model" }
 serde_json = { workspace = true }
 toml = { workspace = true }

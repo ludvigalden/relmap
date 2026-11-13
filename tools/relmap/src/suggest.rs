@@ -5,8 +5,8 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use changelog_kdl::types::LockGranularity;
 use changelog_model::{Family, GitError, Identity};
-use changelog_proc::types::LockGranularity;
 use lock_model::Period;
 use serde_json::json;
 

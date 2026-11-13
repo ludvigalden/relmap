@@ -2,8 +2,8 @@
 //! the rest of the engine reads, the keyed entries in declaration order
 //! across layers, and the layer each value was taken from.
 
-use changelog_proc::types::{Bump, Category, Channel, Config, Coverage, Defaults, Exemption};
-use changelog_proc::{FromValue, ItemKind, Reading, TypedItem, Value};
+use changelog_kdl::types::{Bump, Category, Channel, Config, Coverage, Defaults, Exemption};
+use changelog_kdl::{FromValue, ItemKind, Reading, TypedItem, Value};
 
 use crate::declared::ConfigProblem;
 

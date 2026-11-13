@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use changelog_proc::ItemKind;
+use changelog_kdl::ItemKind;
 use diagnostics::Level;
 use map_model::Impact;
 use release_model::decide::{Decision, Latest, Outcome, Tag};

@@ -3,7 +3,7 @@
 // built-in library included, are rooted at `profile NAME` and reach a map
 // through imports. This document holds the two roots, the vocabulary every
 // other part of the schema shares, and the repository-wide declarations.
-schema relmap-map version="0" {
+schema map version="0" {
     import "workspace.kdl"
     import "lines.kdl"
     import "edges.kdl"

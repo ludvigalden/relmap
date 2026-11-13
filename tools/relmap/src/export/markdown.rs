@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use changelog_proc::types::{Item, Release as Record};
+use changelog_kdl::types::{Item, Release as Record};
 
 use super::Model;
 use super::ndjson::{self, Documents};

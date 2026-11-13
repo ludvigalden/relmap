@@ -1,7 +1,7 @@
 // Artifacts and targets. A component with an artifact is a buildable; one
 // whose artifact has a target is a releasable. These declarations are what
 // a pipeline reads to decide; relmap itself never builds or publishes.
-schema relmap-map version="0" {
+schema map version="0" {
     types {
         enum TargetKind {
             member github-release

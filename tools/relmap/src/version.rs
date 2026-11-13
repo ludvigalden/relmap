@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use changelog_model::{GitError, Verdict};
+use map_kdl::types::Line;
 use map_model::Outcome;
-use map_proc::types::Line;
 use release_model::{ChannelError, Legs, Marker, Presented};
 use serde_json::{Value, json};
 

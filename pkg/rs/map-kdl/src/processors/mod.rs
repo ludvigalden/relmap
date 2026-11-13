@@ -86,7 +86,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
 
 /// Everything this processor declares about the schema it reads.
 pub static DECLARATIONS: ::kdlith_engine::Declarations<Item> =
-    ::kdlith_engine::Declarations::new(::kdlith_engine::DefinitionKind::Schema, "relmap-map", "0")
+    ::kdlith_engine::Declarations::new(::kdlith_engine::DefinitionKind::Schema, "map", "0")
         .types(types::TYPES)
         .nodes(bindings::NODES)
         .slots(contexts::SLOTS)
