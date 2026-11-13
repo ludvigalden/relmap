@@ -777,13 +777,17 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
         escaped = outside;
         note = format!("compared in a scratch copy of {} file(s)", subset.len());
     } else {
-        let backup = Backup::take(repo, &dirs.work.join("before"), &committed_paths);
+        // In place, the generator may write anywhere: every file of the
+        // index is kept beside its outputs, so that the tree can be
+        // left as it was.
         let indexed: Vec<String> = cx
             .index
             .files()
             .iter()
             .map(|file| file.path.clone())
             .collect();
+        let kept: BTreeSet<&String> = committed_paths.iter().chain(&indexed).collect();
+        let backup = Backup::take(repo, &dirs.work.join("before"), kept);
         let before = tree::digests(repo, &indexed);
         ran = run_form(
             cx,
@@ -811,6 +815,11 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
             .into_iter()
             .filter(|path| !globs.matches(path))
             .collect();
+        for path in &escaped {
+            if !backup.restore(path) {
+                lost.push(path.clone());
+            }
+        }
         note = if lost.is_empty() {
             format!(
                 "compared in place, the action declares no inputs: {} output file(s) snapshotted and put back",
