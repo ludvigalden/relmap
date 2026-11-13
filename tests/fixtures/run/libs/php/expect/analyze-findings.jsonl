@@ -2,4 +2,4 @@
 {"type":"finding","tool":"php.mago","action":"php.mago-analyze","rule":"parse","severity":"error","message":"Parse error encountered during parsing","detail":null,"path":"src/bad.php","line":2,"column":6,"end_line":2,"end_column":7,"unit":".","fixable":false}
 {"type":"finding","tool":"php.mago","action":"php.mago-analyze","rule":"parse","severity":"error","message":"Parse error encountered during parsing","detail":null,"path":"src/bad.php","line":2,"column":7,"end_line":2,"end_column":7,"unit":".","fixable":false}
 {"type":"finding","tool":"php.mago","action":"php.mago-analyze","rule":"undefined-variable","severity":"error","message":"Undefined variable: `$b`.","detail":null,"path":"src/t.php","line":3,"column":28,"end_line":3,"end_column":30,"unit":".","fixable":false}
-{"type":"summary","counts":{"error":3,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":null}
+{"type":"summary","counts":{"error":3,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":[]}

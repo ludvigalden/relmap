@@ -28,4 +28,4 @@
 {"type":"skip","id":"demo.fmt","action":"demo.fmt","reason":"no-targets","evidence":"1 file(s) lie under no pkg"}
 {"type":"skip","id":"demo.strict@crates/app","action":"demo.strict","reason":"config-missing","evidence":"no lint.toml at or above crates/app"}
 {"type":"skip","id":"demo.strict@crates/core","action":"demo.strict","reason":"config-missing","evidence":"no lint.toml at or above crates/core"}
-{"type":"plan","verb":"check","tasks":26,"skipped":4,"unselected":[],"files":27,"unchecked":0,"errors":[],"cause":null,"exit":0,"map_local":null}
+{"type":"plan","verb":"check","tasks":26,"skipped":4,"unselected":[],"files":27,"unchecked":0,"errors":[],"cause":null,"exit":0,"map_local":[]}

@@ -297,11 +297,7 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
                     Cause::MapInvalid.as_str()
                 }),
                 "exit": exit.code(),
-                "map_local": if world.decls.map_local.is_empty() {
-                    serde_json::Value::Null
-                } else {
-                    json!(world.decls.map_local)
-                },
+                "map_local": world.decls.map_local,
             })
         );
     } else {

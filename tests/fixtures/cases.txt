@@ -7192,7 +7192,7 @@ case run-fix-group-restores
     file-holds u/b.txt BAD b
     stderr restored 1 file(s) outside the request: u/b.txt
     stdout "form":"fix","status":"changed","cause":null,"detail":"restored 1 file(s) outside the request: u/b.txt"
-    stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":null
+    stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[]
 
 # E9. `--widen` keeps a write inside the group outside the request.
 case run-fix-group-widen

@@ -6,4 +6,4 @@
 {"type":"task","id":"demo.unit-tests@crates/core","action":"demo.unit-tests","tool":"demo.stub","kind":"test","form":"run","mode":"normal","role":"requested","phase":1,"cwd":"crates/core","members":["crates/core"],"widened":false,"config":null,"vars":{},"argv":["sh","-c","for u; do echo \"ok 1 - $u\"; done","sh","."],"env":[],"timeout":null,"slots":1,"exclusive":[],"needs":[],"gated_by":["demo.types@crates/app","demo.types@crates/cli","demo.types@crates/core"],"speculative":false,"writer":false,"errors":[],"notes":[]}
 {"type":"skip","id":"demo.cli-only","action":"demo.cli-only","reason":"no-targets","evidence":"nothing it is attached to or reads is in the request"}
 {"type":"skip","id":"demo.soak","action":"demo.soak","reason":"opt-in","evidence":"runs with --with heavy"}
-{"type":"plan","verb":"test","tasks":6,"skipped":2,"unselected":[],"files":3,"unchecked":0,"errors":[],"cause":null,"exit":0,"map_local":null}
+{"type":"plan","verb":"test","tasks":6,"skipped":2,"unselected":[],"files":3,"unchecked":0,"errors":[],"cause":null,"exit":0,"map_local":[]}

@@ -5,4 +5,4 @@
 {"type":"finding","tool":"demo.stub","action":"demo.sarif","rule":"F401","severity":"error","message":"`json` imported but unused","detail":null,"path":"src/bad.py","line":2,"column":8,"end_line":2,"end_column":12,"unit":null,"fixable":true}
 {"type":"finding","tool":"demo.stub","action":"demo.sarif","rule":"F841","severity":"error","message":"Local variable `y` is assigned to but never used","detail":null,"path":"src/bad.py","line":5,"column":5,"end_line":5,"end_column":6,"unit":null,"fixable":true}
 {"type":"finding","tool":"demo.stub","action":"demo.sarif","rule":"F821","severity":"error","message":"Undefined name `undefined_name`","detail":null,"path":"src/bad.py","line":6,"column":12,"end_line":6,"end_column":26,"unit":null,"fixable":false}
-{"type":"summary","counts":{"error":6,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":null}
+{"type":"summary","counts":{"error":6,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":[]}

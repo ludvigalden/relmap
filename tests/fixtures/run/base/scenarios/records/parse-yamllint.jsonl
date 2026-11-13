@@ -4,4 +4,4 @@
 {"type":"finding","tool":"demo.stub","action":"demo.yamllint","rule":"indentation","severity":"error","message":"wrong indentation: expected at least 1","detail":null,"path":"c.yaml","line":3,"column":1,"end_line":null,"end_column":null,"unit":null,"fixable":false}
 {"type":"finding","tool":"demo.stub","action":"demo.yamllint","rule":"hyphens","severity":"error","message":"too many spaces after hyphen","detail":null,"path":"c.yaml","line":4,"column":4,"end_line":null,"end_column":null,"unit":null,"fixable":false}
 {"type":"finding","tool":"demo.stub","action":"demo.yamllint","rule":"key-duplicates","severity":"error","message":"duplication of key \"key\" in mapping","detail":null,"path":"c.yaml","line":5,"column":1,"end_line":null,"end_column":null,"unit":null,"fixable":false}
-{"type":"summary","counts":{"error":4,"warn":1,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":null}
+{"type":"summary","counts":{"error":4,"warn":1,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":[]}

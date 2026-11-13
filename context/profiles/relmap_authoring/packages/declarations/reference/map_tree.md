@@ -143,7 +143,7 @@ the committed ones, for every verb, and add to them: an `exclude`, an
 committed layer; see `reference/run_declarations.md`). Each run that
 reads one says so on stderr, and every JSON document a verb writes
 carries `map_local`, the paths of the local documents read (`null`
-when there is none). `map.local/tools.lock.kdl` is the local record of
+when there is none; `[]` in a run verb's summary and `plan` records). `map.local/tools.lock.kdl` is the local record of
 resolved tools and is never read as a map document.
 
 Only a local document may let the walk into a path git ignores:

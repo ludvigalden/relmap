@@ -44,7 +44,8 @@ a summary line (`refs check total=27 resolved=27 unresolved=0`,
 writes one JSON document carrying every fact; the document opens with
 a `"schema"` and a `"query"` envelope naming the verb, and a verb that
 reads the map adds `"map_local"`: `null`, or the sorted paths of the
-`map.local/` documents the map was read with. `relmap
+`map.local/` documents the map was read with (a run verb's summary and
+`plan` records hold `[]` rather than `null`). `relmap
 affected` always writes one JSON document; `relmap export` writes
 files and prints nothing on success. The run verbs are the
 exception: their human view (a table of tasks, the skips, the

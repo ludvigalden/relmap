@@ -1,2 +1,2 @@
 {"type":"task","id":"python.install@.","action":"python.install","form":"run","status":"changed","cause":null,"detail":"installed; the probe confirms","exit":0,"members":["."],"widened":false,"blocked":[],"findings":0,"tests":{"passed":0,"failed":0,"skipped":0},"changed":[],"argv":["uv","sync","--locked"],"provenance":{"binary":"host:%case%/bin/uv","version":"0.11.32","config":"uv.lock"}}
-{"type":"summary","counts":{"error":0,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":0,"skipped":[],"map_local":null}
+{"type":"summary","counts":{"error":0,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[]}

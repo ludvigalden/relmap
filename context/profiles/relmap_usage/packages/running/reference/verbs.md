@@ -52,7 +52,8 @@ it. `vet map` also checks the run declarations (the `RELMAP-RUN*`
 codes). When `map.local/` holds documents, each such verb says so on
 stderr (`relmap: note: map.local/ applies: map.local/local.kdl`) and
 every JSON document carries their paths as `map_local`, which is
-`null` otherwise.
+`null` otherwise (`[]` in the summary and `plan` records of the run
+verbs, whose list is always a list).
 
 ## Shapes
 

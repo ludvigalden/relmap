@@ -420,11 +420,7 @@ impl SummaryRecord {
             })
             .collect();
         out.raw("skipped", &format!("[{}]", skipped.join(",")));
-        if self.map_local.is_empty() {
-            out.raw("map_local", "null");
-        } else {
-            out.raw("map_local", &strings(&self.map_local));
-        }
+        out.raw("map_local", &strings(&self.map_local));
         out.finish()
     }
 }
