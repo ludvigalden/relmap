@@ -164,8 +164,8 @@ profile go layer=ecosystem {
         }
     }
     // Compiler lines of a test binary that did not build, at their
-    // positions; the `# package` lines between them carry none, and
-    // fold into one finding without a path.
+    // positions; the `# package` lines between them carry none and
+    // yield nothing: the package's own failure record names it.
     parser test-build format=json framing=lines {
         where "Action" equals="build-output"
         match "Output" #"^(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>.*?)\s*$"#

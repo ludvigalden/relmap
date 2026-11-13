@@ -1,7 +1,7 @@
 // The shared base with one area, src: what lies elsewhere is outside
 // every area.
 repo demo {
-    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/core/parsers.kdl"
 
     area "src"
 

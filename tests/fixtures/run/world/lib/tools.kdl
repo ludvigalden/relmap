@@ -1,7 +1,7 @@
 // A library of this world: a tool and two actions, named lib.NAME, that
 // the map's configures adjust.
 profile lib layer=ecosystem {
-    import "$relmap/profiles/core/tools.kdl" repeated=coalesce
+    import "$relmap/profiles/core/parsers.kdl" repeated=coalesce
     tool echo {
         version "stub" "--version" match=#"stub (?<version>\S+)"#
         provide host
