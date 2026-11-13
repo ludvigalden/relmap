@@ -1,0 +1,20 @@
+// The containers profile: the build definitions container pipelines
+// read, Earthfiles and Dagger modules.
+profile containers layer=ecosystem {
+    about "Earthfiles and Dagger modules"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag containers description="Builds and pipelines that run in containers"
+    }
+
+    class earthfile {
+        tags containers config source
+        glob "Earthfile"
+    }
+
+    component dagger-module {
+        tags containers
+        marker "dagger.json"
+    }
+}

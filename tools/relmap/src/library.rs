@@ -33,6 +33,8 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/cloudflare/profile.kdl",
     "profiles/config/profile.kdl",
     "profiles/config/tools.kdl",
+    "profiles/containers/profile.kdl",
+    "profiles/containers/tools.kdl",
     "profiles/content-site/profile.kdl",
     "profiles/core/changelog.kdl",
     "profiles/core/parsers.kdl",

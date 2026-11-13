@@ -565,3 +565,13 @@ credentials for anything past their version.
 | ----------------------- | --------- | ------------------------------------------- | ------- | ------ | --------------------------------------------------------------------- |
 | `cloud.packer-fmt`      | format    | `packer-template` files, not generated      | on      | -      | packer 1.16.2; a template that does not parse makes the task incomplete; fix form |
 | `cloud.packer-validate` | typecheck | directories of Packer templates             | off     | -      | `-syntax-only`: a full validation needs the plugins `packer init` fetches |
+
+## containers
+
+The containers profile classifies `Earthfile` (`earthfile`) and marks
+a Dagger module by its `dagger.json` (`dagger-module`). The library
+declares dagger and earthly, each with its versions, a default version
+and release recipes with published digests (Earthly's are a
+clearsigned list, whose lines are read); neither has a check, and each
+is runnable as `relmap run containers.TOOL-run -- ARGS`, which needs a
+container runtime on the host.

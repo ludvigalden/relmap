@@ -1,0 +1,9 @@
+// An Earthfile and a Dagger module; the library has no check of its
+// own, so its cases vet the map and configure its run actions.
+repo sample {
+    import "$relmap/profiles/containers/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

@@ -1,0 +1,69 @@
+// The containers run library: Dagger and Earthly, whose pipelines run
+// in a container runtime the host provides. A map that imports this
+// document has its actions in effect; each is named containers.NAME,
+// here too.
+//
+// Neither has a check of its own; each is runnable as it is
+// (`relmap run containers.TOOL-run -- ARGS`). The macOS and arm64
+// recipes follow the names upstream publishes; only the Linux x64 ones
+// were run here.
+profile containers layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // Its engine runs in a container runtime the host provides.
+    tool dagger {
+        about "The Dagger CLI, pipelines as code run in containers"
+        version "dagger" "version" match=#"dagger v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/dagger/dagger" require-asset=#true
+        default-version "0.21.11"
+        env DAGGER_NO_NAG "1"
+        env DO_NOT_TRACK "1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/dagger/dagger/releases/download/v{version}/dagger_v{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/dagger/dagger/releases/download/v{version}/checksums.txt"
+            }
+            size "1MB"
+            unpack tar as="bin"
+            bin dagger "bin/dagger"
+        }
+    }
+    // Its digests are a clearsigned list; the list's lines are read.
+    // Its builds run on BuildKit in a container runtime the host provides.
+    tool earthly {
+        about "Earthly, builds from Earthfiles run in containers"
+        version "earthly" "--version" match=#"earthly version v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/earthly/earthly" require-asset=#true
+        default-version "0.8.16"
+        env EARTHLY_DISABLE_ANALYTICS "true"
+        env DO_NOT_TRACK "1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/earthly/earthly/releases/download/v{version}/earthly-{os}-{arch}" as="bin/earthly" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/earthly/earthly/releases/download/v{version}/checksum.asc"
+            }
+            size "1MB"
+            bin earthly "bin/earthly"
+        }
+    }
+
+    fix-order generate lint format
+
+    // ---- run ----------------------------------------------------------------
+
+    action dagger-run kind=run tool=containers.dagger {
+        about "Runs dagger with the arguments given after --"
+        on repo
+        run "dagger"
+    }
+    action earthly-run kind=run tool=containers.earthly {
+        about "Runs earthly with the arguments given after --"
+        on repo
+        run "earthly"
+    }
+}
