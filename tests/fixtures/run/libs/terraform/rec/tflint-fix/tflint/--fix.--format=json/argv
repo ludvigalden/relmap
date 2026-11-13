@@ -1,0 +1,4 @@
+@ROOT@
+--fix
+--format=json
+--no-color

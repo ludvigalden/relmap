@@ -1,0 +1,5 @@
+@ROOT@
+--config
+../../.terraform-docs.yml
+--output-check
+.

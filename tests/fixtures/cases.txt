@@ -12263,6 +12263,72 @@ case libs-terraform-docs-clean
     records expect/docs-clean.jsonl
 
 # Every action of the library in effect, OpenTofu's formatter in place
+# terraform.terraform-fmt fix: both files rewritten, then checked clean.
+case libs-terraform-fmt-fix
+    kind relmap
+    fixture run/libs/terraform
+    env STUB_TOOLS %tree%/rec/fmt-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin terraform
+    run fix --only terraform.terraform-fmt modules/net --json
+    exit 0
+    records expect/fmt-fix.jsonl
+    file-lacks modules/net/main.tf {\ntype=string
+    file-holds modules/net/dev.tfvars region = "eu"
+
+# terraform.tofu-fmt fix: the same files, by tofu.
+case libs-terraform-tofu-fix
+    kind relmap
+    fixture run/libs/terraform
+    layer run/libs/terraform-tofu
+    env STUB_TOOLS %tree%/rec/tofu-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin tofu
+    run fix --only terraform.tofu-fmt modules/net --json
+    exit 0
+    records expect/tofu-fix.jsonl
+    file-lacks modules/net/main.tf {\ntype=string
+
+# terraform.terragrunt-hclfmt fix: the unit's configuration rewritten.
+case libs-terraform-hclfmt-fix
+    kind relmap
+    fixture run/libs/terraform
+    env STUB_TOOLS %tree%/rec/hclfmt-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin terragrunt
+    run fix --only terraform.terragrunt-hclfmt live/app --json
+    exit 0
+    records expect/hclfmt-fix.jsonl
+    file-holds live/app/terragrunt.hcl source = "../../modules/net"
+
+# terraform.tflint-check fix: tflint --fix removes the unused variable; the issues it cannot fix remain.
+case libs-terraform-tflint-fix
+    kind relmap
+    fixture run/libs/terraform
+    env STUB_TOOLS %tree%/rec/tflint-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin tflint
+    run fix --only terraform.tflint-check modules/net --json
+    exit 1
+    records expect/tflint-fix.jsonl
+
+# terraform.terraform-docs-generate under fix: the module's README written beside it, the one output it owns there.
+case libs-terraform-docs-fix
+    kind relmap
+    fixture run/libs/terraform
+    env STUB_TOOLS %tree%/rec/docs-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin terraform-docs
+    run fix --only terraform.terraform-docs-generate modules/net --json
+    exit 0
+    records expect/docs-fix.jsonl
+    file-holds modules/net/README.md <!-- BEGIN_TF_DOCS -->
+
 # of Terraform's: the map vets clean.
 case libs-terraform-vet
     kind relmap
@@ -12551,6 +12617,32 @@ case libs-sql-atlas-clean
     exit 0
     records expect/atlas-clean.jsonl
 
+# sql.sqruff-lint fix: sqruff fix rewrites the file, then it checks clean.
+case libs-sql-sqruff-fix
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqruff-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin sqruff
+    run fix --only sql.sqruff-lint lint/bad.sql --json
+    exit 0
+    records expect/sqruff-fix.jsonl
+    file-holds lint/bad.sql SELECT a FROM t
+
+# sql.sqlc-generate under fix: the stale generated file regenerated under the configuration's out directory.
+case libs-sql-sqlcgen-fix
+    kind relmap
+    fixture run/libs/sql
+    env STUB_TOOLS %tree%/rec/sqlcgen-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin sqlc
+    run fix --only sql.sqlc-generate db/stale --json
+    exit 0
+    records expect/sqlcgen-fix.jsonl
+    file-holds db/stale/gen/query.sql.go ListAuthors
+
 # Every action of the library in effect: the map vets clean.
 case libs-sql-vet
     kind relmap
@@ -12592,6 +12684,19 @@ case libs-services-caddy-clean
     run check --only services.caddy-fmt web/api.caddyfile --json
     exit 0
     records expect/caddy-clean.jsonl
+
+# services.caddy-fmt fix: caddy fmt --overwrite, then checked clean.
+case libs-services-caddy-fix
+    kind relmap
+    fixture run/libs/services
+    env STUB_TOOLS %tree%/rec/caddy-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin caddy
+    run fix --only services.caddy-fmt web/Caddyfile --json
+    exit 0
+    records expect/caddy-fix.jsonl
+    file-lacks web/Caddyfile {\nreverse_proxy
 
 # Every action of the library in effect: the map vets clean.
 case libs-services-vet
@@ -12667,6 +12772,19 @@ case libs-cloud-validate-clean
     run check --only cloud.packer-validate images/good --json
     exit 0
     records expect/validate-clean.jsonl
+
+# cloud.packer-fmt fix: the template rewritten, then checked clean.
+case libs-cloud-packerfmt-fix
+    kind relmap
+    fixture run/libs/cloud
+    env STUB_TOOLS %tree%/rec/packerfmt-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin packer
+    run fix --only cloud.packer-fmt images/bad --json
+    exit 0
+    records expect/packerfmt-fix.jsonl
+    file-holds images/bad/build.pkr.hcl communicator = "none"
 
 # Every action of the library in effect: the map vets clean.
 case libs-cloud-vet
