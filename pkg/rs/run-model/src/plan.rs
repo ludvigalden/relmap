@@ -1072,7 +1072,10 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             continue;
         }
         let Some((form, mode)) = pick_form(req.verb, action) else {
-            if req.verb != Verb::Fix {
+            // Under fix an action without a fix form is only checked
+            // again afterwards, unless it was named: then the request
+            // asks for a form it does not have.
+            if req.verb != Verb::Fix || named {
                 plan.errors.push(PlanError::NoForm {
                     action: name.clone(),
                     verb: req.verb.as_str(),
