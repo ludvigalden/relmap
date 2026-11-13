@@ -1,4 +1,0 @@
-::group::bad.sql
-::error title=sqruff,file=bad.sql,line=1,col=9::LT01: Expected only single space before "from". Found "  ".
-::error title=sqruff,file=bad.sql,line=1,col=11::CP01: Keywords must be consistently upper case.
-::endgroup::

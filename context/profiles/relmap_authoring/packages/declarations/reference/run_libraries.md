@@ -531,7 +531,7 @@ each is runnable as `relmap run sql.TOOL-run -- ARGS`.
 | ------------------------ | -------- | --------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------- |
 | `sql.sqlc-generate`      | generate | `sqlc-project` units                          | on      | -      | sqlc 1.31.1; check `sqlc diff`, run `sqlc generate`; owns the output directories its configuration names, beside it |
 | `sql.sqlc-vet`           | lint     | `sqlc-project` units                          | on      | -      | queries compiled against the schema, and the configuration's vet rules                                        |
-| `sql.sqruff-lint`        | lint     | `sql-source` files, not generated             | on      | -      | sqruff 0.44.0; one task per `.sqruff`, which is required; parse errors reported; fix form                     |
+| `sql.sqruff-lint`        | lint     | `sql-source` files, not generated             | on      | -      | sqruff 0.44.0; one task per `.sqruff`, which is required; its JSON report read by entries; parse errors reported; fix form |
 | `sql.atlas-migrate-lint` | lint     | `atlas-project` units                         | off     | -      | atlas 1.3.0; the newest migration on the first environment `atlas.hcl` declares; its dev database must be at hand |
 
 ## services

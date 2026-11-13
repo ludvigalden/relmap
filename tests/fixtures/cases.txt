@@ -12507,7 +12507,7 @@ case libs-sql-sqlcvet-clean
     exit 0
     records expect/sqlcvet-clean.jsonl
 
-# sql.sqruff-lint: annotations on stderr, one per violation.
+# sql.sqruff-lint: the JSON report keyed by file name, read from its entries.
 case libs-sql-sqruff-findings
     kind relmap
     fixture run/libs/sql

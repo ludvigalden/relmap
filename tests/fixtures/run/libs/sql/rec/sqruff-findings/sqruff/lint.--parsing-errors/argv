@@ -2,5 +2,5 @@
 lint
 --parsing-errors
 --format
-github-annotation-native
+json
 bad.sql

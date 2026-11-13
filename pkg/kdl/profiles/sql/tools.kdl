@@ -119,17 +119,22 @@ profile sql layer=ecosystem {
     parser sqlc-diff format=lines {
         match #"^--- a/(?<path>\S+)$"#
     }
-    // sqruff's annotations: one line per violation; a part that does not
-    // parse is `????`.
-    parser sqruff format=lines {
-        match #"^::(?<severity>error|warning|notice) title=[^,]*,file=(?<path>[^,]+),line=(?<line>\d+),col=(?<column>\d+)::(?<rule>[A-Z]+\d+|\?+): (?<message>.*)$"#
-        rule {
-            map "????" parse
-        }
-        severity {
-            map error error
-            map warning warn
-            map notice info
+    // sqruff's JSON report: an object keyed by file name, each holding
+    // its violations; a part that does not parse has no code.
+    parser sqruff format=json {
+        entries
+        path "key"
+        line "value.range.start.line"
+        column "value.range.start.character"
+        end-line "value.range.end.line"
+        end-column "value.range.end.character"
+        rule "value.code" default="parse"
+        message "value.message"
+        severity "value.severity" default=warn {
+            map Error error
+            map Warning warn
+            map Information info
+            map Hint hint
         }
     }
     // `atlas migrate lint` through the template the action gives it:
@@ -193,10 +198,9 @@ profile sql layer=ecosystem {
         }
         config ".sqruff" required=#true
         group config
-        check "sqruff" "lint" "--parsing-errors" "--format" "github-annotation-native" "{files}" {
+        check "sqruff" "lint" "--parsing-errors" "--format" "json" "{files}" {
             ok 0
             findings 1
-            stream stderr
             parse sql.sqruff
         }
         fix "sqruff" "fix" "{files}" {
