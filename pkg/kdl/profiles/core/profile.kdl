@@ -55,4 +55,10 @@ profile core layer=core {
         tags source
         glob "*.patch"
     }
+    // The manifest kdlith writes into every crate it generates; the
+    // crate's sources are claimed by its ecosystem's classes.
+    class kdlith-manifest {
+        tags generated config
+        glob "kdlith-manifest"
+    }
 }

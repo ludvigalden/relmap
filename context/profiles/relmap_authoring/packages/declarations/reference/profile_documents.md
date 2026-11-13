@@ -122,6 +122,14 @@ each also with an extension or a dash suffix (`LICENSE.MIT`,
 `LICENSE.md` is license text. A file that only starts with the word,
 such as `LICENSING.txt`, is not claimed.
 
+## Generated kdlith manifests
+
+The core profile's `kdlith-manifest` class claims the `kdlith-manifest`
+file kdlith writes into each crate it generates, at any depth, tagged
+`generated` and `config`. The crate's other files are claimed by the
+ecosystem profile's classes, so a map needs no class of its own for a
+generated reader crate.
+
 ## Tools
 
 A tool document declares a tool a map enables by its namespaced name:

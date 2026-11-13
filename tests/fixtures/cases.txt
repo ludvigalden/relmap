@@ -4058,6 +4058,24 @@ case license-text-classifies-everywhere
     stdout file COPYING class license-text
     stdout file pkg/es/runtime/LICENCE class license-text
 
+# The manifest kdlith writes into a crate it generates is claimed by
+# the core profile's class, so the map needs no class of its own for it.
+case kdlith-manifest-is-claimed
+    kind relmap
+    fixture tern
+    layer valid/kdlith-manifest
+    run vet map
+    exit 0
+    errors
+
+case kdlith-manifest-classifies
+    kind relmap
+    fixture tern
+    layer valid/kdlith-manifest
+    run classify pkg/rs/ledger/kdlith-manifest
+    exit 0
+    stdout file pkg/rs/ledger/kdlith-manifest class kdlith-manifest
+
 # Only the license names themselves: a file that merely starts with
 # the word is still matched by no class.
 case license-lookalike-is-unclassified
