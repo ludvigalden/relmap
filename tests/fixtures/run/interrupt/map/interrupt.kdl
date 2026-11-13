@@ -1,0 +1,24 @@
+// A slow linter that marks when it has started, and a fast one beside
+// it that finishes first. The case interrupts the run once the slow
+// one's marker exists.
+repo demo {
+    action slow kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "sh" "-c" "stub mark started.marker 1; stub write late.marker late" {
+            ok 0
+            parse demo.gcc
+        }
+    }
+    action fast kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "exit" "1" "src/a.txt:1:1: warning: early" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

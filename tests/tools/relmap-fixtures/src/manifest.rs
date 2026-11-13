@@ -136,6 +136,10 @@ pub(crate) struct Case {
     /// A signal sent to the case's command once a file of the composed
     /// tree exists, as `(signal, file)`.
     pub(crate) signal: Option<(String, String)>,
+    /// Seconds the harness waits after the case's command ends before
+    /// it checks the expectations: room for anything the command left
+    /// running to show itself.
+    pub(crate) settle: Option<f64>,
     pub(crate) command: Vec<String>,
     pub(crate) expects: Vec<Expect>,
 }
@@ -159,6 +163,7 @@ struct Draft {
     unset: Vec<String>,
     cwd: Option<String>,
     signal: Option<(String, String)>,
+    settle: Option<f64>,
     command: Vec<String>,
     expects: Vec<Expect>,
 }
@@ -216,6 +221,7 @@ impl Draft {
             unset: self.unset,
             cwd: self.cwd,
             signal: self.signal,
+            settle: self.settle,
             command: self.command,
             expects: self.expects,
         })
@@ -262,6 +268,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 unset: Vec::new(),
                 cwd: None,
                 signal: None,
+                settle: None,
                 command: Vec::new(),
                 expects: Vec::new(),
             });
@@ -394,6 +401,16 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     ));
                 };
                 current.signal = Some((signal.to_owned(), safe_relative(line, file)?));
+            }
+            "settle" => {
+                let value = need("a number of seconds")?;
+                let seconds: f64 = value
+                    .trim()
+                    .parse()
+                    .ok()
+                    .filter(|seconds: &f64| (0.0..=30.0).contains(seconds))
+                    .ok_or_else(|| format!("line {line}: `settle` needs seconds from 0 to 30"))?;
+                current.settle = Some(seconds);
             }
             "records" => current
                 .expects

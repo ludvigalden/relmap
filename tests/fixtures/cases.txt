@@ -69,6 +69,9 @@
 #                      case's command runs in
 #   signal NAME FILE   optional: the case's command is sent the signal
 #                      NAME once FILE exists in the composed tree
+#   settle SECONDS     optional: the harness waits this long after the
+#                      case's command ends before it checks anything,
+#                      so a process the command left behind shows itself
 #   run ARG...         whitespace-separated arguments (relmap, kdlith);
 #                      for a program case the first word is the program,
 #                      looked up on the case's PATH, and an unresolvable
@@ -7149,3 +7152,170 @@ case run-parse-exit
     exit 1
     errors
     records scenarios/records/parse-exit.jsonl
+
+# ==== run: interrupts and the codes of run failures ====
+
+# An interrupt ends the run: the task under way is ended with its whole
+# process group and reported `interrupted`, what finished is kept, the
+# run is partial with exit 3, and no scratch directory is left. The
+# slow task's shell would write late.marker had it survived.
+case run-interrupt-int
+    kind relmap
+    fixture run/base
+    layer run/interrupt
+    signal INT started.marker
+    settle 1.5
+    run check --json
+    exit 3
+    errors RELMAP-EXE018
+    stdout "id":"demo.fast@.","action":"demo.fast","form":"check","status":"findings"
+    stdout "id":"demo.slow@.","action":"demo.slow","form":"check","status":"error","cause":"interrupted"
+    stdout "state":"partial","cause":"interrupted","exit":3
+    stderr partial (interrupted); exit 3
+    no-file late.marker
+    no-files-below %case%/tmp
+
+case run-interrupt-term
+    kind relmap
+    fixture run/base
+    layer run/interrupt
+    signal TERM started.marker
+    settle 1.5
+    run check
+    exit 3
+    errors RELMAP-EXE018
+    stderr demo.slow@.  check error          2     0
+    stderr partial (interrupted); exit 3
+    no-file late.marker
+    no-files-below %case%/tmp
+
+# A task ended by a signal it was not sent by relmap is a tool error.
+case run-code-killed
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check --only demo.killed
+    exit 3
+    errors RELMAP-EXE008
+    stderr killed: ended by a signal
+
+# A program that exists but cannot be started (its interpreter does not
+# exist) is a tool error.
+case run-code-spawn-failed
+    kind relmap
+    fixture run/base
+    layer run/codes
+    step stub chmod 755 tools/broken.sh
+    run check --only demo.unspawnable
+    exit 3
+    errors RELMAP-EXE009
+    stderr spawn-failed: ./tools/broken.sh
+
+# A fix form that exits outside its `ok` codes is a tool error; the
+# re-check still runs.
+case run-code-writer-failed
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run fix --only demo.writer
+    exit 3
+    errors RELMAP-EXE013
+    stderr writer-failed: exit 4 is not an ok exit of the write form
+    stderr demo.writer@.  check clean
+
+# An `outcome error match=` rule turns a findings exit into a tool error.
+case run-code-outcome-error
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check --only demo.refused --json
+    exit 3
+    errors RELMAP-EXE015
+    stdout "status":"error","cause":"outcome-error"
+
+# A variable no reader yields and no default gives leaves its
+# placeholder unresolved: the task cannot run as declared.
+case run-code-unresolved-placeholder
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check --only demo.unread
+    exit 3
+    errors RELMAP-EXE017
+    stderr nothing provides {var.edition}
+
+# A map whose actions give the verb nothing to run.
+case run-code-no-tasks
+    kind relmap
+    fixture run/base
+    run check --json
+    exit 3
+    errors RELMAP-EXE019
+    stdout "state":"vacuous","cause":"no-tasks","exit":3
+
+# Request paths: outside the repository, missing, outside every area.
+case run-code-path-outside-repository
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check ../elsewhere --json
+    exit 2
+    errors RELMAP-REQ001
+    stdout "state":"vacuous","cause":"no-tasks","exit":2
+
+case run-code-path-missing
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check src/nope.txt
+    exit 2
+    errors RELMAP-REQ002
+    stderr src/nope.txt does not exist
+
+case run-code-path-outside-areas
+    kind relmap
+    fixture run/base
+    layer run/codes-areas
+    run check other/x.txt
+    exit 2
+    errors RELMAP-REQ003
+    stderr other/x.txt lies outside every declared area
+
+# A kind the verb does not run, asked for by --kind or by naming one.
+case run-code-kind-not-run
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run check --kind test
+    exit 2
+    errors RELMAP-REQ005
+    stderr check does not run test actions
+
+case run-code-kind-not-run-named
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run install --only demo.killed
+    exit 2
+    errors RELMAP-REQ005
+    stderr demo.killed is a lint action; install does not run that kind
+
+# Naming under fix an action that has no fix form.
+case run-code-no-form
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run fix --only demo.refused
+    exit 3
+    errors RELMAP-REQ006
+    stderr demo.refused declares no form fix can run
+
+# Actions that need each other in a circle cannot be ordered.
+case run-code-task-cycle
+    kind relmap
+    fixture run/base
+    layer run/codes
+    run test --only demo.first
+    exit 3
+    errors RELMAP-RUN019
+    stderr the order of tasks is circular

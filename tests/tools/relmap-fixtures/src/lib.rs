@@ -458,6 +458,9 @@ fn run_case(
                 None => command.output(),
                 Some((signal, file)) => signalled(&mut command, signal, &dir.join(file)),
             };
+            if let Some(seconds) = case.settle {
+                std::thread::sleep(Duration::from_secs_f64(seconds));
+            }
             let (code, stdout, stderr) = match ran {
                 Ok(output) => (
                     output.status.code(),

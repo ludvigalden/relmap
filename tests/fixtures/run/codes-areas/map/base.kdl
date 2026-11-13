@@ -1,0 +1,57 @@
+// The shared base with one area, src: what lies elsewhere is outside
+// every area.
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+
+    area "src"
+
+    class text {
+        glob "*.txt"
+    }
+    class data {
+        glob "*.dat"
+    }
+    class listing {
+        glob "*.lst"
+    }
+
+    tool stub {
+        about "The stand-in the cases run instead of a real tool"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+    }
+
+    // path:line:column: severity: message
+    parser gcc format=lines {
+        match #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+): (?<severity>error|warning): (?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+        rule default="diag"
+    }
+    // ok N - name / not ok N - name
+    parser tap format=lines {
+        test #"^(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+    }
+    // The same, with the count the tool prints of what it ran.
+    parser tap-counted format=lines {
+        test #"^(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+        total #"^# tests (?<total>\d+)$"#
+    }
+    // A line that says the tool could not read what it was given.
+    parser load format=lines incomplete=#true {
+        match #"^cannot load (?<path>\S+): (?<message>.*)$"#
+        rule default="load"
+    }
+    parser records format=json {
+        path "file"
+        message "msg"
+    }
+}
