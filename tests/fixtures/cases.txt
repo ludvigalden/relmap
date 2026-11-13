@@ -12040,6 +12040,18 @@ case registry-tmpdir-short
     run check
     exit 0
 
+# A configuration may be a directory: the files below one are selected,
+# grouped at the directory that holds it.
+case registry-config-directory
+    kind relmap
+    fixture run/base
+    layer registry/config-dir
+    run check --only demo.dirconf --json
+    exit 0
+    stdout "id":"demo.dirconf@sub"
+    stdout "argv":["stub","echo",".tooldir","x.txt"]
+    stdout-lacks top.txt
+
 # ---- terraform library ----
 
 # terraform.terraform-fmt: the files that differ, exit 3.

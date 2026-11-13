@@ -80,13 +80,14 @@ pub trait Index {
     }
 
     /// The nearest of the named configuration files at or above a
-    /// directory: its repository-relative path.
+    /// directory: its repository-relative path. A name may also be a
+    /// directory, for a tool whose configuration is one.
     fn nearest_config(&self, dir: &str, names: &[String]) -> Option<String> {
         let mut dir = dir;
         loop {
             for name in names {
                 let candidate = join(dir, name);
-                if self.exists(&candidate) {
+                if self.exists(&candidate) || (candidate != "." && self.is_dir(&candidate)) {
                     return Some(candidate);
                 }
             }

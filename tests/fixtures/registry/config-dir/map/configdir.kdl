@@ -1,0 +1,12 @@
+// A tool whose configuration is a directory: only the files below one
+// are selected, one task per directory that holds it.
+repo demo {
+    action dirconf kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        config ".tooldir" required=#true
+        group config
+        check "stub" "echo" "{config}" "{files}"
+    }
+}
