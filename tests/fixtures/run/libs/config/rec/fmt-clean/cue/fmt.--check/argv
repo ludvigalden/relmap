@@ -1,0 +1,5 @@
+@ROOT@
+fmt
+--check
+--files
+cfg/good.cue

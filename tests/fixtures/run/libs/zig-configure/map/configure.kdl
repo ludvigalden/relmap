@@ -1,0 +1,7 @@
+// The zig library configured from the map: zig fmt leaves the file that
+// does not parse alone.
+repo sample {
+    configure zig.zig-fmt {
+        except "src/broken.zig"
+    }
+}

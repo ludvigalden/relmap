@@ -1,0 +1,3 @@
+src/broken.zig:2:15: error: expected expression, found ';'
+    const a = ;
+              ^

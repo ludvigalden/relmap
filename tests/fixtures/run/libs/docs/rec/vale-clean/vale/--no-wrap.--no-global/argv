@@ -1,0 +1,6 @@
+@ROOT@
+--no-wrap
+--no-global
+--config=.vale.ini
+--output=/tmp/scratch/alerts.tmpl
+docs/clean.md

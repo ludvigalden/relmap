@@ -1,0 +1,7 @@
+// The wasm library configured from the map: grain format leaves one
+// file alone.
+repo sample {
+    configure wasm.grain-format {
+        except "grain/ugly.gr"
+    }
+}

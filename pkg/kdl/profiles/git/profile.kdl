@@ -1,0 +1,16 @@
+// The git profile: the configuration of commit-message linters and git
+// hook managers.
+profile git layer=ecosystem {
+    about "Commit-message and git hook configuration"
+    import "../core/profile.kdl" repeated=coalesce
+
+    class commitlint-config {
+        tags config
+        glob ".commitlint.yaml" ".commitlint.yml" "commitlint.yaml" "commitlint.yml"
+        overrides yaml-config
+    }
+    class git-hooks-config {
+        tags config
+        glob "lefthook.yml" "lefthook.yaml" ".lefthook.yml" ".lefthook.yaml" "lefthook-local.yml" "hk.pkl"
+    }
+}

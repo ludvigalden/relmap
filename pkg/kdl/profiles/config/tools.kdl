@@ -1,0 +1,145 @@
+// The configuration-language run library: CUE's validator and
+// formatter, and Pkl's evaluator and test runner. A map that imports
+// this document has its actions in effect; each is named config.NAME,
+// here too.
+//
+// The macOS and arm64 recipes follow the same published names; only the
+// Linux x64 ones were run here. Verified against cue 0.17.1 and pkl
+// 0.33.0.
+profile config layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool cue {
+        about "CUE, the configure-unify-execute language"
+        version "cue" "version" match=#"cue version v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/cue-lang/cue" require-asset=#true
+        default-version "0.17.1"
+        // Modules are fetched into the user's cache, not the tree.
+        cache modules env=CUE_CACHE_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/cue-lang/cue/releases/download/v{version}/cue_v{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            unpack tar
+            bin cue "cue"
+        }
+    }
+    tool pkl {
+        about "The Pkl configuration language"
+        version "pkl" "--version" match=#"Pkl (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/apple/pkl" require-asset=#true
+        default-version "0.33.0"
+        cache packages env=PKL_HOME scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/apple/pkl/releases/download/{version}/pkl-{os}-{arch}" as="pkl" {
+                os linux="linux" macos="macos"
+                arch x64="amd64" arm64="aarch64"
+            }
+            size "100MB"
+            bin pkl "pkl"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // CUE's errors: a message line ending in a colon, then one
+    // `    ./PATH:LINE:COLUMN` line per position it names; a file the
+    // package cannot hold is `    ./PATH: REASON`.
+    parser cue-errors format=lines {
+        match #"^\s+(?<path>\S+?):(?<line>\d+):(?<column>\d+)$"#
+        match #"^\s+(?<path>\S+?\.cue): (?<message>.+)$"#
+        header #"^(?<message>\S.*):$"#
+        path strip-prefix="./"
+        rule default="cue"
+        severity default=error
+    }
+    // Pkl's errors: `–– Pkl Error ––`, the message, the offending value
+    // and source lines, then `at NAME (file:///PATH, line N)` for each
+    // frame in the repository.
+    parser pkl-errors format=lines {
+        match #"^at \S+ \(file://(?<path>[^,]+), line (?<line>\d+)\)$"#
+        skip #"^(Value: |–– Pkl Error)"#
+        header #"^(?<message>[A-Z][^|]*)$"#
+        path strip-prefix="{repo}/"
+        rule default="pkl"
+        severity default=error
+    }
+
+    // ---- check, format, evaluate and test ---------------------------------
+
+    // Every package of a directory, unified with its imports; data files
+    // are checked against the schemas the package declares.
+    action cue-vet kind=lint tool=config.cue {
+        about "Validates CUE packages with cue vet"
+        on dirs {
+            classes cue-source
+            not-tags generated
+        }
+        member "./{dir}"
+        check "cue" "vet" "-c=false" "{members}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse config.cue-errors
+        }
+    }
+    action cue-fmt kind=format tool=config.cue {
+        about "Formats CUE sources with cue fmt"
+        on files {
+            classes cue-source
+            not-tags generated
+        }
+        check "cue" "fmt" "--check" "--files" "{files}" {
+            ok 0
+            findings 1
+            stream both
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "cue" "fmt" "--files" "{files}"
+    }
+    action pkl-eval kind=lint tool=config.pkl default=off {
+        about "Evaluates Pkl modules, reporting the errors they raise"
+        on files {
+            classes pkl-source
+            not-tags generated
+        }
+        check "pkl" "eval" "--format" "json" "{files}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse config.pkl-errors
+        }
+    }
+    action pkl-test kind=test tool=config.pkl default=off {
+        about "Runs Pkl test modules"
+        on files {
+            classes pkl-test
+        }
+        label test
+        run "sh" "-c" #"pkl test --junit-reports "$0" "$@" >&2; s=$?; cat "$0"/*.xml 2>/dev/null; exit $s"# "{scratch}/junit" "{files}" {
+            ok 0
+            findings 1 10
+            parse core.junit
+        }
+    }
+
+    action cue-run kind=run tool=config.cue {
+        about "Runs cue with the arguments given after --"
+        on repo
+        run "cue"
+    }
+    action pkl-run kind=run tool=config.pkl {
+        about "Runs pkl with the arguments given after --"
+        on repo
+        run "pkl"
+    }
+}

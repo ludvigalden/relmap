@@ -143,3 +143,79 @@ pytest run in the project's own environment, which only
 | `python.ruff-format` | format    | as ruff-check                                       | on      | -      | fix form                                                            |
 | `python.mypy`        | typecheck | `python-project` units                              | off     | -      | in the project's environment; needs `python.install`                |
 | `python.pytest`      | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install` |
+
+## Runnable tools
+
+Every tool of the libraries below has a `run` action, `NS.TOOL-run`,
+that runs it with the arguments given after `--`, from the repository
+root: `relmap run zig.zig -- version` names the tool, and `relmap run`
+takes a tool's name for its one `run` action. Such a task's output is
+shown as it comes (on stderr under `--json`) and it reads the caller's
+input. Each tool lists its versions and has a `default-version`, the
+version its recipe installs when nothing pins one; pins read from the
+tool's own version files come first. The recipes cover Linux and macOS
+on x64 and arm64 where the project publishes builds; a digest is
+checked wherever one is published.
+
+## zig
+
+`zig.zig` lists its versions from the keys of ziglang.org's download
+index, which also holds each archive's digest; it is pinned by
+`.zig-version`, `.zigversion` or `minimum_zig_version` in
+`build.zig.zon`. `zig.zls`, the language server, is runnable only. The
+zig profile maps a package by its `build.zig` (`zig-package`), with
+`zig-source` (`*.zig`) and `zig-manifest` (`build.zig.zon`).
+
+| Action         | Kind   | Selects                                       | Default | Labels | Notes                                                                       |
+| -------------- | ------ | --------------------------------------------- | ------- | ------ | --------------------------------------------------------------------------- |
+| `zig.zig-fmt`  | format | `zig-source`, `zig-manifest`, not generated   | on      | -      | zig 0.17.1; a file that does not parse is a `syntax` finding; fix form      |
+| `zig.zig-test` | test   | `zig-package` units                           | on      | -      | the build's `test` step; its cache in the task's scratch, so nothing replays |
+
+## wasm
+
+`wasm.wasmtime` (50.0.1) and `wasm.grain` (0.7.2, x64 builds only) are
+runnable; the profile classifies `grain-source` (`*.gr`).
+
+| Action              | Kind   | Selects        | Default | Labels | Notes                                                                 |
+| ------------------- | ------ | -------------- | ------- | ------ | --------------------------------------------------------------------- |
+| `wasm.grain-format` | format | `grain-source` | off     | -      | grain format has no check mode: each file is compared with its output |
+
+## gleam
+
+The gleam profile maps a project by its `gleam.toml` (`gleam-project`)
+with `gleam-source` files. Checking and testing resolve the project's
+Hex packages, so they need the network; for the Erlang target they also
+need the host's Erlang (escript), which no library provides.
+
+| Action              | Kind      | Selects                 | Default | Labels | Notes                         |
+| ------------------- | --------- | ----------------------- | ------- | ------ | ----------------------------- |
+| `gleam.gleam-format`| format    | `gleam-source`          | on      | -      | gleam 1.19.2; fix form        |
+| `gleam.gleam-check` | typecheck | `gleam-project` units   | on      | -      | network; gates the others     |
+| `gleam.gleam-test`  | test      | `gleam-project` units   | off     | `test` | network; the target's runtime |
+
+## config
+
+CUE (`cue-source`, `*.cue`) and Pkl (`pkl-source`, `*.pkl` and
+`PklProject`; `pkl-test`, `*_test.pkl`).
+
+| Action             | Kind   | Selects                           | Default | Labels | Notes                                     |
+| ------------------ | ------ | --------------------------------- | ------- | ------ | ----------------------------------------- |
+| `config.cue-vet`   | lint   | directories of `cue-source` files | on      | -      | cue 0.17.1; each package, unified         |
+| `config.cue-fmt`   | format | `cue-source`                      | on      | -      | fix form                                  |
+| `config.pkl-eval`  | lint   | `pkl-source`                      | off     | -      | pkl 0.33.0; the errors evaluation raises  |
+| `config.pkl-test`  | test   | `pkl-test`                        | off     | `test` | read as JUnit                             |
+
+## docs
+
+| Action           | Kind | Selects                                      | Default | Labels | Notes                                                                               |
+| ---------------- | ---- | -------------------------------------------- | ------- | ------ | ----------------------------------------------------------------------------------- |
+| `docs.vale-lint` | lint | `markdown`, `prose-markup`, not generated     | on      | -      | Vale 3.27.0; one task per `.vale.ini`, `_vale.ini` or `vale.ini`, which is required |
+
+## git
+
+`git.commitlint`, `git.lefthook`, `git.hk` and `git.git-issue` are
+runnable; relmap calls no hook manager.
+
+| Action            | Kind | Selects               | Default | Labels | Notes                                                                                     |
+| ----------------- | ---- | --------------------- | ------- | ------ | ----------------------------------------------------------------------------------------- |
+| `git.commit-lint` | lint | each commit of the range, and the commit-msg hook's message | on | - | commitlint 0.12.0; `.commitlint.yaml` (or `.yml`, `commitlint.yaml`, `commitlint.yml`) required |

@@ -1,0 +1,5 @@
+module math_test
+  facts
+    ✔ math
+
+100.0% tests pass [1 passed], 100.0% asserts pass [2 passed]

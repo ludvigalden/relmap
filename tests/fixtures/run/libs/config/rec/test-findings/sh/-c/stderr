@@ -1,0 +1,8 @@
+module math_test
+  facts
+    ✘ math
+       1 + 1 == 3 (file://%CWD%/pkl/math_test.pkl, line 5)
+         │   │
+         2   false
+
+0.0% tests pass [1/1 failed], 50.0% asserts pass [1/2 failed]

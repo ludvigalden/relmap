@@ -1,0 +1,28 @@
+// The zig profile: Zig packages, each marked by its build.zig, and their
+// sources.
+profile zig layer=ecosystem {
+    about "Zig packages and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag zig description="Zig packages"
+    }
+
+    class zig-source {
+        tags zig code source
+        glob "*.zig"
+    }
+    // build.zig.zon, the package manifest, is Zig object notation:
+    // zig fmt formats it as it formats a source.
+    class zig-manifest {
+        tags zig manifest
+        glob "build.zig.zon"
+    }
+
+    component zig-package {
+        tags zig
+        marker "build.zig"
+        contains zig-source
+        manifests zig-manifest
+    }
+}

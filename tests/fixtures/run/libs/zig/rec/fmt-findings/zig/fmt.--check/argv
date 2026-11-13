@@ -1,0 +1,9 @@
+@ROOT@
+fmt
+--check
+--color
+off
+build.zig
+src/broken.zig
+src/main.zig
+src/ugly.zig

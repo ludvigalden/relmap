@@ -1,0 +1,141 @@
+// The Zig run library: the toolchain, its formatter and a package's
+// build test step, and the Zig language server. A map that imports this
+// document has its actions in effect; each is named zig.NAME, here too.
+//
+// Both indexes are keyed by version and carry each download's digest.
+// The macOS and arm64 recipes follow the same published names; only the
+// Linux x64 ones were run here. Verified against zig 0.17.1 and zls
+// 0.17.0.
+profile zig layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool zig {
+        about "The Zig compiler and build system"
+        version "zig" "version" match=#"^(?<version>\d+\.\d+\.\d+\S*)"#
+        versions json "https://ziglang.org/download/index.json" keys=#true
+        default-version "0.17.1"
+        pin line ".zig-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
+        pin line ".zigversion" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
+        pin line "build.zig.zon" #"\.minimum_zig_version\s*=\s*"(?<version>\d+\.\d+\.\d+)""#
+        cache global env=ZIG_GLOBAL_CACHE_DIR scope=user
+        prune ".zig-cache" "zig-cache" "zig-out"
+        provide host
+        // Before 0.14.1 the archive spelled the system before the
+        // architecture.
+        provide recipe when="version < 0.14.1" {
+            fetch "https://ziglang.org/download/{version}/zig-{os}-{arch}-{version}.tar.xz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://ziglang.org/download/index.json" format=json path="{version}.{arch}-{os}.shasum"
+            }
+            unpack tar strip=1
+            bin zig "zig"
+        }
+        provide recipe {
+            fetch "https://ziglang.org/download/{version}/zig-{arch}-{os}-{version}.tar.xz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://ziglang.org/download/index.json" format=json path="{version}.{arch}-{os}.shasum"
+            }
+            size "50MB"
+            unpack tar strip=1
+            bin zig "zig"
+        }
+    }
+    // The language server an editor runs; its version follows the
+    // compiler's.
+    tool zls {
+        about "ZLS, the Zig language server"
+        version "zls" "--version" match=#"^(?<version>\d+\.\d+\.\d+\S*)"#
+        versions json "https://releases.zigtools.org/v1/zls/index.json" keys=#true
+        default-version "0.17.0"
+        pin line ".zig-version" #"^\s*(?<version>\d+\.\d+)\.\d+\s*$"# range=#true
+        provide host
+        provide recipe {
+            fetch "https://builds.zigtools.org/zls-{arch}-{os}-{version}.tar.xz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://releases.zigtools.org/v1/zls/index.json" format=json path="{version}.{arch}-{os}.shasum"
+            }
+            unpack tar
+            bin zls "zls"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `zig fmt --check` names each file that is not formatted on a line
+    // of its own; a file that does not parse is reported as
+    // `path:line:column: error: message` (read with core.positions).
+    parser unformatted format=lines {
+        match #"^(?<path>[^:\s]+\.(?:zig|zon))$"#
+    }
+    // `zig build test --summary all`: each failing test as
+    // `error: 'NAME' failed:`, and each test step that passed whole as
+    // `+- run NAME N pass (T total)`; passing tests are not listed one
+    // by one. A compile error is read with core.positions.
+    parser test format=lines {
+        test #"^error: '(?<name>[^']+)' (?<status>failed):"# {
+            map failed failed
+        }
+        test #"\+- run (?<name>\S+) \d+ (?<status>pass)(?:, \d+ skip)? \("# {
+            map pass passed
+        }
+    }
+
+    // ---- format and test ----------------------------------------------
+
+    action zig-fmt kind=format tool=zig.zig {
+        about "Formats Zig sources and manifests with zig fmt"
+        on files {
+            classes zig-source zig-manifest
+            not-tags generated
+        }
+        // 1: files differ (named on stdout), or one does not parse (on
+        // stderr).
+        check "zig" "fmt" "--check" "--color" "off" "{files}" {
+            ok 0
+            findings 1
+            stream both
+            parse zig.unformatted rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.positions rule="syntax"
+        }
+        fix "zig" "fmt" "--color" "off" "{files}"
+    }
+    // The package's own `test` step, built and run by its build script.
+    // The build's cache lives in the task's scratch directory: a cached
+    // run step replays its last verdict without running a test.
+    action zig-test kind=test tool=zig.zig {
+        about "Runs a Zig package's test step"
+        on units {
+            kinds zig-package
+        }
+        env ZIG_LOCAL_CACHE_DIR "{scratch}/zig-cache"
+        run "zig" "build" "test" "--color" "off" "--summary" "all" {
+            ok 0
+            findings 1
+            stream stderr
+            parse zig.test
+            parse core.positions rule="compile"
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action zig-run kind=run tool=zig.zig {
+        about "Runs zig with the arguments given after --"
+        on repo
+        run "zig"
+    }
+    action zls-run kind=run tool=zig.zls {
+        about "Runs zls with the arguments given after --"
+        on repo
+        run "zls"
+    }
+}

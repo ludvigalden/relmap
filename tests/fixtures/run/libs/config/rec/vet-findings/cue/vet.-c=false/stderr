@@ -1,0 +1,3 @@
+a: conflicting values int and "x" (mismatched types int and string):
+    ./t.cue:3:4
+    ./t.cue:4:4

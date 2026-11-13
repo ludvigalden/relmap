@@ -1,0 +1,14 @@
+// The wasm profile: WebAssembly runtimes and Grain sources.
+profile wasm layer=ecosystem {
+    about "WebAssembly runtimes and Grain sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag wasm description="WebAssembly"
+    }
+
+    class grain-source {
+        tags wasm code source
+        glob "*.gr"
+    }
+}

@@ -1,0 +1,19 @@
+// The docs profile: prose a style linter reads, and its configuration.
+profile docs layer=ecosystem {
+    about "Prose and the configuration of its linter"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag prose description="Prose for readers"
+    }
+
+    class vale-config {
+        tags config
+        glob ".vale.ini" "_vale.ini" "vale.ini"
+    }
+    // Prose markup beside markdown, which the core profile classifies.
+    class prose-markup {
+        tags docs source prose
+        glob "*.mdx" "*.rst" "*.adoc"
+    }
+}

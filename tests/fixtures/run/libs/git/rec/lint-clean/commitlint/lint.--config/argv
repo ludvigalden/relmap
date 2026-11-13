@@ -1,0 +1,6 @@
+@ROOT@
+lint
+--config
+.commitlint.yaml
+--message
+msg-good.txt

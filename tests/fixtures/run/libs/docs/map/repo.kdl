@@ -1,0 +1,10 @@
+// Prose under a Vale configuration that applies Vale's own style: one
+// page with a repeated word and a misspelling, one without. The
+// recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/docs/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect" "styles"
+    }
+}

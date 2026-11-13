@@ -102,7 +102,7 @@ tool cargo {
 | `env-drop NAME…`                                  | variables of the caller a task of the tool never sees                                                                                                            |
 | `pin "VERSION"`                                   | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                         |
 | `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]` | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`) |
-| `versions git\|json\|npm "WHERE" [tag=REGEX] [path=] [registry=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                       |
+| `versions git\|json\|npm "WHERE" [tag=REGEX] [path=] [keys=#true] [registry=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                       |
 | `default-version "VERSION"`                       | the version used when no pin source yields one, and offline where nothing is recorded                                                                            |
 | `licence "NAME" url="URL" accept=required`        | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                        |
 | `pin line "FILE" REGEX [capture=GROUP]`           | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands |
@@ -170,7 +170,10 @@ listed:
 - `versions json "URL" path="[*].version" { where …; alias NAME { where … } }`:
   the values at the path of a JSON document (the part through the last
   `[*]` names the records, which every `where` must hold); an `alias`
-  names the newest version whose record holds its conditions;
+  names the newest version whose record holds its conditions. With
+  `keys=#true` the versions are the keys of the object at `path`
+  (absent, the document itself) and each key's value is its record,
+  as in an index keyed by version (`{"0.15.2": {…}, "master": {…}}`);
 - `versions npm "PACKAGE" [registry="URL"]`: the versions of an npm
   registry package, its dist-tags as aliases.
 
@@ -484,6 +487,9 @@ formats only the files that resolve one, so it claims no other.
 relmap embeds a run library per ecosystem: `core/tools.kdl` (file
 hygiene, prettier, taplo, rumdl, yamllint, shellcheck, hadolint,
 actionlint), `rust/tools.kdl`, `go/tools.kdl`, `node/tools.kdl` and
-`python/tools.kdl`, and the shared parsers of `core/parsers.kdl`.
+`python/tools.kdl`, the libraries of further ecosystems and tools
+(`zig`, `wasm`, `gleam`, `config`, `docs`, `git` and the others
+`reference/run_libraries.md` lists), and the shared parsers of
+`core/parsers.kdl`.
 `reference/run_libraries.md` lists every action they declare: its
 kind, what it selects, whether it is in effect by default, its labels.

@@ -1,0 +1,19 @@
+–– Pkl Error ––
+Expected value of type `Int`, but got type `String`.
+Value: "a"
+
+1 | x: Int = "a"
+       ^^^
+at bad#x (file://%CWD%/pkl/bad.pkl, line 1)
+
+1 | x: Int = "a"
+             ^^^
+at bad#x (file://%CWD%/pkl/bad.pkl, line 1)
+
+133 | renderer.renderDocument(value)
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+at pkl.base#Module.output.text (https://github.com/apple/pkl/blob/0.33.0/stdlib/base.pkl#L133)
+
+137 | if (renderer is BytesRenderer) renderer.renderDocument(value) else text.encodeToBytes("UTF-8")
+                                                                         ^^^^
+at pkl.base#Module.output.bytes (https://github.com/apple/pkl/blob/0.33.0/stdlib/base.pkl#L137)

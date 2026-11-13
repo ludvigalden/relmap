@@ -1,0 +1,12 @@
+// The gleam library configured from the map: the type check of the
+// JavaScript target, which needs no Erlang to compile the dependencies.
+repo sample {
+    configure gleam.gleam-check {
+        check "gleam" "check" "--target" "javascript" {
+            ok 0
+            findings 1
+            stream stderr
+            parse gleam.diagnostics
+        }
+    }
+}
