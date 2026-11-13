@@ -2,7 +2,9 @@
 // beside its build, each runnable through relmap at a pinned version:
 // `relmap run utilities.TOOL-run -- ARGS`. None checks anything, so no
 // action is in effect by default other than the runners, which run
-// only when named. What it declares is named utilities.NAME, here too.
+// only when named. fzf and gum exist to read the terminal, so their
+// runners are interactive. What it declares is named utilities.NAME,
+// here too.
 //
 // Verified on Linux x64 at the default versions below: each installed
 // from its recipe and run. The macOS and Linux arm64 recipes follow the
@@ -241,6 +243,9 @@ profile utilities layer=ecosystem {
 
     // Each tool with the arguments given after `--`, from the repository
     // root: `relmap run utilities.TOOL-run -- ARGS`.
+    // The full-screen ones are interactive: run from a terminal, they
+    // own it until they end, and they are refused under --json or
+    // where standard input or output is no terminal.
     action direnv-run kind=run tool=utilities.direnv {
         about "Runs the resolved direnv with the arguments given"
         on repo
@@ -260,6 +265,7 @@ profile utilities layer=ecosystem {
     action fzf-run kind=run tool=utilities.fzf {
         about "Runs the resolved fzf with the arguments given"
         on repo
+        interactive #true
         run "fzf" {
             ok 0
             parse core.exit
@@ -285,6 +291,7 @@ profile utilities layer=ecosystem {
     action gum-run kind=run tool=utilities.gum {
         about "Runs the resolved gum with the arguments given"
         on repo
+        interactive #true
         run "gum" {
             ok 0
             parse core.exit

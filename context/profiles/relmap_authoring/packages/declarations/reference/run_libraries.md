@@ -444,7 +444,8 @@ gum, hyperfine, jira, jq, mise, sp, watchexec, xurl and yq. Each has
 one action, `utilities.TOOL-run`, which runs it with the arguments
 given (`echo '{"a":1}' | relmap run utilities.jq-run -- .a`); the
 runners of geoipupdate, jira, sp and xurl need the network, and those
-tools an account.
+tools an account. fzf and gum read the terminal, so their runners are
+`interactive #true`.
 
 ## interactive
 
