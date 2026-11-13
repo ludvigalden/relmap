@@ -6992,7 +6992,8 @@ case run-hook-duty-off
     stdout hook pre-commit: ok
 
 # During a merge, a staged file still holding conflict markers is given
-# to no file-level action, with a note; the rest of the merge is checked.
+# to no file-level action, with a note, and refuses the commit; the rest
+# of the merge is checked.
 case run-hook-merge-conflict
     kind relmap
     fixture run/base
@@ -7011,11 +7012,35 @@ case run-hook-merge-conflict
     step git add src/a.txt
     run hook run pre-commit --checks
     exit 1
-    errors
+    errors RELMAP-HOOK005
     stderr note: src/a.txt holds conflict markers of the merge in progress; no file-level action is given it
     stderr demo.lint@.  check findings       1
     stderr src/c.txt
     stderr-lacks no action selects src/a.txt
+
+# When the conflicted file is all that is staged, nothing is left to
+# check, and the commit is still refused.
+case run-hook-merge-conflict-alone
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git checkout -q -b side
+    step stub write src/a.txt side
+    step git commit -q -am side
+    step git checkout -q main
+    step stub write src/a.txt main
+    step git commit -q -am main
+    try git merge -q side
+    step git add src/a.txt
+    run hook run pre-commit --checks
+    exit 1
+    errors RELMAP-HOOK005
+    stderr error[RELMAP-HOOK005]: src/a.txt is staged with the conflict markers of the merge in progress
+    stdout hook pre-commit: refused
+    stdout-lacks ok touched=0
 
 # The same during a rebase.
 case run-hook-rebase-conflict
@@ -7037,7 +7062,7 @@ case run-hook-rebase-conflict
     step git add src/b.txt
     run hook run pre-commit --checks
     exit 1
-    errors
+    errors RELMAP-HOOK005
     stderr note: src/a.txt holds conflict markers of the rebase in progress; no file-level action is given it
     stderr demo.lint@.  check findings       1
     stderr src/b.txt

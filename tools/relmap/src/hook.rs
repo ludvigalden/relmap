@@ -377,7 +377,7 @@ fn validate(run: &mut Run) -> Step {
 /// work tree holds it. Nothing is fixed, installed or generated. While
 /// git is in the middle of a merge, rebase, cherry-pick or revert, a
 /// staged file that still holds conflict markers is given to no
-/// file-level action.
+/// file-level action, and refuses the commit.
 fn checks(run: &mut Run) -> Step {
     if !run.checks {
         return Step::Next;
@@ -404,13 +404,22 @@ fn checks(run: &mut Run) -> Step {
                     "note: {} holds conflict markers of the {operation} in progress; no file-level action is given it",
                     path.path
                 );
+                run.refuse(
+                    &diagnostics::STAGED_CONFLICT_MARKERS,
+                    &format!(
+                        "{} is staged with the conflict markers of the {operation} in progress; resolve them and stage it again",
+                        path.path
+                    ),
+                    &path.path,
+                );
                 conflicted.insert(path.path.clone());
             }
         }
     }
     let paths: Vec<String> = staged.iter().map(|staged| staged.path.clone()).collect();
     match crate::run::staged(&run.root, &paths, &conflicted) {
-        Exit::Clean => Step::Next,
+        Exit::Clean if conflicted.is_empty() => Step::Next,
+        Exit::Clean => Step::Stop(Exit::Findings),
         exit => Step::Stop(exit),
     }
 }

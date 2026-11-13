@@ -27,7 +27,11 @@ post-rewrite and post-merge pass git's arguments through).
 A repository that keeps a map and no `changelog/` has only its map
 vetted; the duties that read the changelog have nothing to do there,
 and `relmap hook run pre-commit --checks` still runs the checks and
-tests related to the staged paths.
+tests related to the staged paths. While a merge, rebase, cherry-pick
+or revert is in progress, a staged file that still holds its conflict
+markers is given to no file-level action (a formatter would choke on
+it) and refuses the commit (`RELMAP-HOOK005`); the rest of what is
+staged is still checked.
 
 A hook writes only changelog records, per-version files and locks
 that already stand, and never commits. On success it prints what it

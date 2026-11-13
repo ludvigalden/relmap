@@ -200,6 +200,10 @@ codes! {
     /// A release record is staged while its line has uncovered commits.
     STAGED_RELEASE_UNCOVERED = "RELMAP-HOOK003", "staged-release-uncovered", Error,
         "staged release <path> of line <line> cannot be committed: commit <commit> of that line is uncovered";
+    /// A file is staged with the conflict markers of the merge, rebase,
+    /// cherry-pick or revert in progress.
+    STAGED_CONFLICT_MARKERS = "RELMAP-HOOK005", "staged-conflict-markers", Error,
+        "<path> is staged with the conflict markers of the <operation> in progress; resolve them and stage it again";
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
