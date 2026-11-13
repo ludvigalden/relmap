@@ -722,9 +722,13 @@ impl Cx<'_> {
                         .and_then(|range| self.req.commits.get(&range).cloned())
                         .unwrap_or_default()
                 };
-                // One invocation per commit, each its own group.
-                for commit in commits {
-                    out.groups.insert(commit.clone(), vec![commit]);
+                // One invocation per commit, each its own group, in the
+                // order of the history (oldest first): the group's key
+                // leads with the commit's position, never its hash, so
+                // tasks are planned and numbered the same on every run.
+                for (position, commit) in commits.into_iter().enumerate() {
+                    out.groups
+                        .insert(format!("{position:08}:{commit}"), vec![commit]);
                 }
             }
             On::Repo => {
