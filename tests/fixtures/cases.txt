@@ -4604,7 +4604,7 @@ case run-vocabulary-actions
     layer valid/run-vocabulary
     run list actions
     exit 0
-    stdout action go.gofmt kind format state disabled tool go.go on files forms [check fix] except [] timeout - configured []
+    stdout action go.gofmt kind format state disabled tool go.go on files forms [check fix] except [**/testdata/**] timeout - configured []
     stdout action node.biome-format kind format state on tool node.biome on files forms [check fix] except [] timeout - configured []
     stdout action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [pkg/rs/wire/src/generated/** tools/tern-gen/templates/**] timeout 5m configured [repo repo]
     stdout action tern.deps kind install state on tool tern.fetched on workspaces forms [check run] except [] timeout - configured []
@@ -4630,7 +4630,7 @@ case tern-list-actions
     fixture tern
     run list actions
     exit 0
-    stdout action go.gofmt kind format state on tool go.go on files forms [check fix] except [] timeout - configured []
+    stdout action go.gofmt kind format state on tool go.go on files forms [check fix] except [**/testdata/**] timeout - configured []
     stdout action node.biome-format kind format state on tool node.biome on files forms [check fix] except [] timeout - configured []
     stdout action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [] timeout - configured []
 
@@ -8433,6 +8433,254 @@ case libs-rust-lockfile-error
     run check --only rust.lockfile --json
     exit 3
     records expect/lockfile-error.jsonl
+
+
+# ---- go library ----
+
+# go.build: go list records: a compile error at its position, and the package importing it at its directory.
+case libs-go-build-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/build-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.build --json
+    exit 1
+    records expect/build-findings.jsonl
+
+# go.build: records without errors.
+case libs-go-build-clean
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/build-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.build good --json
+    exit 0
+    records expect/build-clean.jsonl
+
+# go.build: a go.mod asking for a newer Go than runs, with GOTOOLCHAIN=local, exits 1.
+case libs-go-build-error
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/build-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.build good --json
+    exit 3
+    records expect/build-error.jsonl
+
+# go.vet: vet's diagnostics on stderr, after the gate.
+case libs-go-vet-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/vet-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.vet lint --json
+    exit 1
+    records expect/vet-findings.jsonl
+
+# go.vet: no diagnostic.
+case libs-go-vet-clean
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/vet-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.vet good --json
+    exit 0
+    records expect/vet-clean.jsonl
+
+# go.vet: go vet failing before it vets anything exits 1 with no diagnostic (the gate replays a clean load).
+case libs-go-vet-error
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/vet-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.vet good --json
+    exit 3
+    records expect/vet-error.jsonl
+
+# go.golangci: the JSON report at absolute paths; issues without a severity are warnings.
+case libs-go-golangci-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/golangci-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.golangci lint --json
+    exit 1
+    records expect/golangci-findings.jsonl
+
+# go.golangci: an empty report.
+case libs-go-golangci-clean
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/golangci-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.golangci good --json
+    exit 0
+    records expect/golangci-clean.jsonl
+
+# go.golangci: a typecheck issue: kept, and the task is a tool error (the gate replays a clean load).
+case libs-go-golangci-incomplete
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/golangci-incomplete:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.golangci lint --json
+    exit 3
+    records expect/golangci-incomplete.jsonl
+
+# go.golangci: a configuration it cannot load exits 3.
+case libs-go-golangci-error
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/golangci-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.golangci good --json
+    exit 3
+    records expect/golangci-error.jsonl
+
+# go.gofmt: gofmt -l names the file that differs.
+case libs-go-gofmt-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/gofmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.gofmt lint --json
+    exit 1
+    records expect/gofmt-findings.jsonl
+
+# go.gofmt: nothing differs.
+case libs-go-gofmt-clean
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/gofmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.gofmt good --json
+    exit 0
+    records expect/gofmt-clean.jsonl
+
+# go.gofmt: exit 2: the file that does not parse at its position, and the files that differ still named.
+case libs-go-gofmt-syntax
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/gofmt-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.gofmt --json
+    exit 1
+    records expect/gofmt-syntax.jsonl
+
+# go.gofumpt-format: gofumpt -l names the file that differs.
+case libs-go-gofumpt-findings
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-gofumpt
+    env STUB_TOOLS %tree%/rec/gofumpt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.gofumpt-format lint --json
+    exit 1
+    records expect/gofumpt-findings.jsonl
+
+# go.gofumpt-format: nothing differs.
+case libs-go-gofumpt-clean
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-gofumpt
+    env STUB_TOOLS %tree%/rec/gofumpt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.gofumpt-format good --json
+    exit 0
+    records expect/gofumpt-clean.jsonl
+
+# go.gofumpt-format: exit 2: the file that does not parse, and the files that differ.
+case libs-go-gofumpt-syntax
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-gofumpt
+    env STUB_TOOLS %tree%/rec/gofumpt-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.gofumpt-format --json
+    exit 1
+    records expect/gofumpt-syntax.jsonl
+
+# go.mod-tidy: go mod tidy -diff names go.mod, its own finding kept, the gate's outside the request filtered.
+case libs-go-tidy-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/tidy-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.mod-tidy go.mod --json
+    exit 1
+    records expect/tidy-findings.jsonl
+
+# go.mod-tidy: no diff.
+case libs-go-tidy-clean
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/tidy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.mod-tidy go.mod --json
+    exit 0
+    records expect/tidy-clean.jsonl
+
+# go.mod-tidy: a go.mod that does not parse exits 1 with no diff.
+case libs-go-tidy-error
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/tidy-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.mod-tidy go.mod --json
+    exit 3
+    records expect/tidy-error.jsonl
+
+# go.test: go test -json: verdicts by package and test, a failure located in its output.
+case libs-go-test-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test lint good --json
+    exit 1
+    records expect/test-findings.jsonl
+
+# go.test: a pass and a skip.
+case libs-go-test-clean
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test good --json
+    exit 0
+    records expect/test-clean.jsonl
+
+# go.test: a test binary that does not build: its compiler line, and the package failure.
+case libs-go-test-build
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-build:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test --json
+    exit 1
+    records expect/test-build.jsonl
 
 
 # ==== end built-in run libraries ====

@@ -1,0 +1,3 @@
+# example.com/sample/lint
+# [example.com/sample/lint]
+lint/lint.go:10:2: fmt.Printf format %s has arg n of wrong type int

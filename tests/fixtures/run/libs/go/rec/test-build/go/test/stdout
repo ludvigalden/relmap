@@ -1,0 +1,19 @@
+{"ImportPath":"example.com/sample/broken","Action":"build-output","Output":"# example.com/sample/broken\n"}
+{"ImportPath":"example.com/sample/broken","Action":"build-output","Output":"broken/broken.go:5:9: cannot use \"not a number\" (untyped string constant) as int value in return statement\n"}
+{"ImportPath":"example.com/sample/broken","Action":"build-fail"}
+{"Time":"2026-11-13T08:52:44.0388096Z","Action":"start","Package":"example.com/sample/broken"}
+{"Time":"2026-11-13T08:52:44.038909813Z","Action":"output","Package":"example.com/sample/broken","Output":"FAIL\texample.com/sample/broken [build failed]\n"}
+{"Time":"2026-11-13T08:52:44.038916665Z","Action":"fail","Package":"example.com/sample/broken","Elapsed":0,"FailedBuild":"example.com/sample/broken"}
+{"Time":"2026-11-13T08:52:44.068957584Z","Action":"start","Package":"example.com/sample/good"}
+{"Time":"2026-11-13T08:52:44.06897923Z","Action":"run","Package":"example.com/sample/good","Test":"TestAdd"}
+{"Time":"2026-11-13T08:52:44.068982235Z","Action":"output","Package":"example.com/sample/good","Test":"TestAdd","Output":"=== RUN   TestAdd\n"}
+{"Time":"2026-11-13T08:52:44.068989218Z","Action":"output","Package":"example.com/sample/good","Test":"TestAdd","Output":"--- PASS: TestAdd (0.00s)\n"}
+{"Time":"2026-11-13T08:52:44.068992281Z","Action":"pass","Package":"example.com/sample/good","Test":"TestAdd","Elapsed":0}
+{"Time":"2026-11-13T08:52:44.068996943Z","Action":"run","Package":"example.com/sample/good","Test":"TestSkipped"}
+{"Time":"2026-11-13T08:52:44.068999221Z","Action":"output","Package":"example.com/sample/good","Test":"TestSkipped","Output":"=== RUN   TestSkipped\n"}
+{"Time":"2026-11-13T08:52:44.069001175Z","Action":"output","Package":"example.com/sample/good","Test":"TestSkipped","Output":"    good_test.go:12: not today\n"}
+{"Time":"2026-11-13T08:52:44.069004494Z","Action":"output","Package":"example.com/sample/good","Test":"TestSkipped","Output":"--- SKIP: TestSkipped (0.00s)\n"}
+{"Time":"2026-11-13T08:52:44.069007394Z","Action":"skip","Package":"example.com/sample/good","Test":"TestSkipped","Elapsed":0}
+{"Time":"2026-11-13T08:52:44.069009506Z","Action":"output","Package":"example.com/sample/good","Output":"PASS\n"}
+{"Time":"2026-11-13T08:52:44.069011713Z","Action":"output","Package":"example.com/sample/good","Output":"ok  \texample.com/sample/good\t(cached)\n"}
+{"Time":"2026-11-13T08:52:44.069016226Z","Action":"pass","Package":"example.com/sample/good","Elapsed":0}

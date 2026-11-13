@@ -1,0 +1,4 @@
+@ROOT@
+-l
+good/good.go
+good/good_test.go

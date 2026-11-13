@@ -1,0 +1,9 @@
+@ROOT@
+run
+--output.json.path=stdout
+--show-stats=false
+--path-mode=abs
+--allow-parallel-runners
+--max-issues-per-linter=0
+--max-same-issues=0
+./good

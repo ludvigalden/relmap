@@ -27,6 +27,14 @@ profile go layer=ecosystem {
         glob "*_test.go"
         overrides go-source
     }
+    // Go's own convention for generated sources: a line before the
+    // package clause that says so.
+    class go-generated {
+        tags go code generated
+        glob "*.go"
+        content #"(?m)^// Code generated .* DO NOT EDIT\.$"#
+        overrides go-source
+    }
 
     workspace go-workspace {
         tags go
@@ -47,7 +55,7 @@ profile go layer=ecosystem {
 
     part go-package {
         tags go
-        contains go-source go-test
+        contains go-source go-test go-generated
         within go-module
         identity {
             id template="{component.id}/{path}"

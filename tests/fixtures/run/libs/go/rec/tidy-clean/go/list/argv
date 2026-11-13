@@ -1,0 +1,10 @@
+@ROOT@
+list
+-e
+-export
+-test
+-json=Dir,ImportPath,Error,DepsErrors
+./broken
+./dep
+./good
+./lint

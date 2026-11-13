@@ -1,0 +1,24 @@
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint"
+}
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good.test"
+}
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good [example.com/sample/good.test]"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint.test"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint [example.com/sample/lint.test]"
+}

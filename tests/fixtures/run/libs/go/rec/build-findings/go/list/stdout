@@ -1,0 +1,44 @@
+{
+	"Dir": "@ROOT@/broken",
+	"ImportPath": "example.com/sample/broken",
+	"Error": {
+		"ImportStack": [],
+		"Pos": "",
+		"Err": "# example.com/sample/broken\nbroken/broken.go:5:9: cannot use \"not a number\" (untyped string constant) as int value in return statement\n"
+	}
+}
+{
+	"Dir": "@ROOT@/dep",
+	"ImportPath": "example.com/sample/dep",
+	"DepsErrors": [
+		{
+			"ImportStack": [],
+			"Pos": "",
+			"Err": "# example.com/sample/broken\nbroken/broken.go:5:9: cannot use \"not a number\" (untyped string constant) as int value in return statement\n"
+		}
+	]
+}
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint"
+}
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good.test"
+}
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good [example.com/sample/good.test]"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint.test"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint [example.com/sample/lint.test]"
+}

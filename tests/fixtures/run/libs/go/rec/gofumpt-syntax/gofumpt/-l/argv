@@ -1,0 +1,5 @@
+@ROOT@
+-l
+good/good.go
+good/bad_syntax.go
+lint/lint.go

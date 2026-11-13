@@ -1,0 +1,11 @@
+// A Go module of four packages: one clean, one with format, vet, lint
+// and test findings, one that does not compile and one that imports
+// it. The recorded tool outputs the cases replay are no part of it;
+// the gofumpt cases enable gofumpt in a layer of their own.
+repo sample {
+    import "$relmap/profiles/go/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}
