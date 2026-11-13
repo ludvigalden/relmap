@@ -142,15 +142,14 @@ fn versions(source: &read::VersionSource) -> VersionSource {
         method: match source.method {
             read::VersionMethod::Git => VersionMethod::Git,
             read::VersionMethod::Json => VersionMethod::Json,
-            read::VersionMethod::Npm => VersionMethod::Npm,
         },
         location: source.location.as_str().to_owned(),
         tag: source.tag.as_ref().map(|tag| tag.as_str().to_owned()),
         path: source.path.as_ref().map(|path| path.as_str().to_owned()),
-        registry: source
-            .registry
+        alias_path: source
+            .alias_path
             .as_ref()
-            .map(|registry| registry.as_str().to_owned()),
+            .map(|path| path.as_str().to_owned()),
         require_asset: source.require_asset,
         keys: source.keys,
         wheres: wheres(&source.r#where),

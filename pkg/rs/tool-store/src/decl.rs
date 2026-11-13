@@ -56,9 +56,6 @@ pub enum VersionMethod {
     Git,
     /// Values of a JSON document.
     Json,
-    /// An npm registry package: the keys of its `versions`, its
-    /// `dist-tags` as aliases.
-    Npm,
 }
 
 /// A condition on a JSON record: the values at `path`, as text.
@@ -79,8 +76,8 @@ pub struct ValueWhere {
 pub struct VersionSource {
     /// How.
     pub method: VersionMethod,
-    /// Template (`{repo}`): a repository URL (git), a document URL
-    /// (json), or a package name (npm).
+    /// Template (`{repo}`): a repository URL (git), or a document URL
+    /// (json).
     pub location: String,
     /// Reads a version out of a tag or a value: its `version` group,
     /// else the whole match; its `raw` group, else the whole text, is
@@ -94,8 +91,9 @@ pub struct VersionSource {
     /// json: the versions are the keys of the objects at `path` (absent,
     /// the document), and each key's value is its record.
     pub keys: bool,
-    /// npm: the registry; absent, the public one.
-    pub registry: Option<String>,
+    /// json: an object whose keys are aliases and whose values are the
+    /// versions they name (a registry's dist-tags).
+    pub alias_path: Option<String>,
     /// Accept a version only when the recipe's first download exists.
     pub require_asset: bool,
     /// json: conditions every record must hold.

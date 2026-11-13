@@ -3,7 +3,7 @@
 repo demo {
     tool fn {
         version "fn" "--version" match=#"fn (?<version>\S+)"#
-        versions npm "fn" registry="file://{repo}/registry"
+        versions METHOD "file://{repo}/registry/fn" keys=#true path="versions" alias-path="dist-tags"
         pin "PIN"
         provide recipe {
             fetch "file://{repo}/dist/{version}/fn" as="bin/fn" {

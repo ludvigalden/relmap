@@ -17,7 +17,7 @@ profile interactive layer=ecosystem {
     tool claude-code {
         about "Anthropic's agentic coding tool for the terminal; needs an account beyond --version"
         version "claude" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        versions npm "@anthropic-ai/claude-code"
+        versions json "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code" keys=#true path="versions" alias-path="dist-tags"
         default-version "2.1.311"
         env DISABLE_AUTOUPDATER "1"
         env DISABLE_TELEMETRY "1"

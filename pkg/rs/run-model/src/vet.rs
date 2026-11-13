@@ -371,10 +371,10 @@ impl Vet<'_> {
                 );
             }
             let method = versions.method.member();
-            if versions.registry.is_some() && versions.method != VersionMethod::Npm {
+            if versions.alias_path.is_some() && versions.method != VersionMethod::Json {
                 shape(
                     self,
-                    format!("gives versions {method} registry=, which only npm reads"),
+                    format!("gives versions {method} alias-path=, which only json reads"),
                 );
             }
             if versions.path.is_some() && versions.method != VersionMethod::Json {

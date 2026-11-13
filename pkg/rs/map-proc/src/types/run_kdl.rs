@@ -102,7 +102,6 @@ enum_type! {
     pub enum VersionMethod {
         "git" => Git,
         "json" => Json,
-        "npm" => Npm,
     }
 }
 
@@ -263,7 +262,7 @@ object_type! {
         "location" => location: Arg,
         "tag" => tag: ::core::option::Option<Regex>,
         "path" => path: ::core::option::Option<ValuePath>,
-        "registry" => registry: ::core::option::Option<Arg>,
+        "alias-path" => alias_path: ::core::option::Option<ValuePath>,
         "require-asset" => require_asset: bool,
         "keys" => keys: bool,
         "where" => r#where: ::std::vec::Vec<Where>,

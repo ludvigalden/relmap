@@ -10119,12 +10119,38 @@ case registry-versions-keys-not-json
     errors RELMAP-RUN021 RELMAP-RUN021
     stderr gives versions git keys=, which only json reads
 
-# G1/G6. `versions npm`: dist-tags are aliases (a pre-release one too),
-# and the registry's integrity checks the download (sha512, SRI form).
+# G1. alias-path= is read by json alone.
+case registry-versions-alias-path-not-json
+    kind relmap
+    fixture run/base
+    layer registry/versions-npm
+    step stub subst map/tools.kdl PIN latest
+    step stub subst map/tools.kdl METHOD git
+    run vet map
+    exit 1
+    stderr gives versions git alias-path=, which only json reads
+
+# `versions npm`, which named one registry in the engine, is gone: a
+# registry is a JSON document like any other.
+case registry-versions-npm-gone
+    kind relmap
+    fixture run/base
+    layer registry/versions-npm
+    step stub subst map/tools.kdl PIN latest
+    step stub subst map/tools.kdl METHOD npm
+    run vet map
+    exit 1
+    stderr versions.method expects a member of VersionMethod, found string "npm"
+
+# G1/G6. An npm registry package through `versions json`: its versions
+# are the keys of `versions`, its dist-tags (`alias-path`) are aliases (a
+# pre-release one too), and the registry's integrity checks the download
+# (sha512, SRI form).
 case registry-versions-npm
     kind relmap
     fixture run/base
     layer registry/versions-npm
+    step stub subst map/tools.kdl METHOD json
     step stub subst map/tools.kdl PIN next
     run tools install demo.fn
     exit 0
@@ -10136,6 +10162,7 @@ case registry-versions-npm-mismatch
     kind relmap
     fixture run/base
     layer registry/versions-npm
+    step stub subst map/tools.kdl METHOD json
     step stub subst map/tools.kdl PIN 1.2.0
     run tools install demo.fn
     exit 3

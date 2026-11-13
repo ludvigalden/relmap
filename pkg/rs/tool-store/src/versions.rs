@@ -3,8 +3,9 @@
 //! range) against the list.
 //!
 //! Listing runs a sub-process: `git ls-remote --tags --refs` for a git
-//! repository, the download command for a JSON document or an npm
-//! package. The document is read in-process.
+//! repository, the download command for a JSON document. The document
+//! is read in-process. No registry is known to the engine: a package
+//! registry's listing is a JSON document a library names.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -21,8 +22,6 @@ use crate::{Failure, proc, sys, values};
 /// The tag pattern a `versions` node that writes none uses.
 const DEFAULT_TAG: &str = r"^v?(?<version>\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$";
 
-/// The public npm registry.
-const NPM_REGISTRY: &str = "https://registry.npmjs.org";
 
 /// One listed version.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -486,6 +485,17 @@ impl Store {
             }
             VersionMethod::Json => {
                 let document = self.document(&decl.name, &location)?;
+                // Aliases a document lists by name (a registry's
+                // dist-tags): each key names the version its value holds.
+                if let Some(path) = &source.alias_path {
+                    for object in values::eval(&document, &values::segments(path)) {
+                        for (name, version) in object.as_object().into_iter().flatten() {
+                            if let Some(listed) = version.as_str().and_then(read) {
+                                aliases.push((name.clone(), listed.version));
+                            }
+                        }
+                    }
+                }
                 if source.keys {
                     let path = source.path.as_deref().unwrap_or("");
                     for object in values::eval(&document, &values::segments(path)) {
@@ -530,32 +540,6 @@ impl Store {
                                 }
                                 listing.versions.push(listed);
                             }
-                        }
-                    }
-                }
-            }
-            VersionMethod::Npm => {
-                let registry = source.registry.as_deref().unwrap_or(NPM_REGISTRY);
-                let registry = Template::parse(registry)
-                    .and_then(|template| {
-                        template.finish(&|name| (name == "repo").then(|| repo.clone()))
-                    })
-                    .map_err(|e| Fail::hard(Failure::Declaration, format!("versions: {e}")))?;
-                let url = format!(
-                    "{}/{}",
-                    registry.trim_end_matches('/'),
-                    location.replace('/', "%2F")
-                );
-                let document = self.document(&decl.name, &url)?;
-                if let Some(versions) = document.get("versions").and_then(Value::as_object) {
-                    for name in versions.keys() {
-                        listing.versions.extend(read(name));
-                    }
-                }
-                if let Some(tags) = document.get("dist-tags").and_then(Value::as_object) {
-                    for (name, version) in tags {
-                        if let Some(listed) = version.as_str().and_then(read) {
-                            aliases.push((name.clone(), listed.version));
                         }
                     }
                 }

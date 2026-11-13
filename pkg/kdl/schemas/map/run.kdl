@@ -73,7 +73,6 @@ schema relmap-map version="0" {
         enum VersionMethod {
             member git description="The tags of a git repository, by git ls-remote"
             member json description="Values of a JSON document"
-            member npm description="An npm registry package: its versions, its dist-tags as aliases"
         }
         // How a published checksum file is laid out.
         enum DigestFormat {
@@ -220,19 +219,21 @@ schema relmap-map version="0" {
             field default-version "optional<String>"
             field licence "optional<Licence>"
         }
-        // The versions of a tool: tags of a git repository, values of a
-        // JSON document, or an npm package. `tag` reads a version out of
+        // The versions of a tool: tags of a git repository, or values of
+        // a JSON document. `tag` reads a version out of
         // each tag or value (its group `version`, else the whole match;
         // its group `raw`, else the whole text, is the version as
         // published); `require-asset` accepts a version only when the
         // recipe's download exists; `keys` (json) reads the versions from
-        // the keys of the object at `path`, each key's value its record.
+        // the keys of the object at `path`, each key's value its record;
+        // `alias-path` (json) names an object whose keys are aliases and
+        // whose values are the versions they name.
         object VersionSource {
             field method VersionMethod
             field location Arg
             field tag "optional<Regex>"
             field path "optional<ValuePath>"
-            field registry "optional<Arg>"
+            field alias-path "optional<ValuePath>"
             field require-asset Bool {
                 fallback #false
             }
@@ -801,7 +802,7 @@ schema relmap-map version="0" {
         field location arg=1
         field tag property=tag
         field path property=path
-        field registry property=registry
+        field alias-path property=alias-path
         field require-asset property=require-asset
         field keys property=keys
         field where {

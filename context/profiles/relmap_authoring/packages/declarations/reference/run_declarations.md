@@ -103,7 +103,7 @@ tool cargo {
 | `env-drop NAME…`                                  | variables of the caller a task of the tool never sees                                                                                                            |
 | `pin "VERSION"`                                   | the version itself, `latest`, an alias (`lts`, a dist-tag) or a range (`^1.2`, `~1.2`, `>=20 <22`, `1.x`)                                                         |
 | `pin toml\|json\|yaml "FILE" "KEY" [match=REGEX] [range=#true]` | the version read from a file of the repository: a dotted TOML key, a JSON or YAML pointer; `match` takes its `version` group (else the whole match), `range=#true` reads it as a range (`20` is `20.x`) |
-| `versions git\|json\|npm "WHERE" [tag=REGEX] [path=] [keys=#true] [registry=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                       |
+| `versions git\|json "WHERE" [tag=REGEX] [path=] [keys=#true] [alias-path=] [require-asset=#true] { where …; alias NAME { where … } }` | where the tool's versions are listed (below)                                                                                                                       |
 | `default-version "VERSION"`                       | the version used when no pin source yields one, and offline where nothing is recorded                                                                            |
 | `licence "NAME" url="URL" accept=required`        | installing the tool from a recipe needs the map's `accept-licence NS.T` (`RELMAP-TOOL014`)                                                                        |
 | `pin line "FILE" REGEX [capture=GROUP]`           | the version captured from a line of a file; the group is `version` unless `capture` names another. Pins are tried in order; the first that yields a value stands |
@@ -192,9 +192,21 @@ listed:
   names the newest version whose record holds its conditions. With
   `keys=#true` the versions are the keys of the object at `path`
   (absent, the document itself) and each key's value is its record,
-  as in an index keyed by version (`{"0.15.2": {…}, "master": {…}}`);
-- `versions npm "PACKAGE" [registry="URL"]`: the versions of an npm
-  registry package, its dist-tags as aliases.
+  as in an index keyed by version (`{"0.15.2": {…}, "master": {…}}`).
+  `alias-path=` names an object whose keys are aliases and whose values
+  are the versions they name. An npm registry package is such a
+  document: `versions json "https://registry.npmjs.org/PACKAGE"
+  keys=#true path="versions" alias-path="dist-tags"` (a scoped name
+  written `@scope%2Fname`) lists its versions with its dist-tags as
+  aliases.
+
+The engine owns no registry and no ecosystem's listing format. The
+primitives it does own are standard protocols and formats, as SARIF
+and JUnit are for parsers: `git ls-remote` for `versions git` (git's
+own protocol, any host), JSON documents for `versions json` and
+`*-from format=json`, and minisign and OpenPGP signatures
+(`signature minisign|pgp`, checked by the `minisign` and `gpg`
+programs).
 
 `tag=REGEX` reads the version out of each tag or value (its `version`
 group, else the whole match; absent, an optional `v` and a version).
@@ -225,7 +237,7 @@ recipe-template npm-tarball {
 }
 tool upm {
     version "upm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-    versions npm "upm"
+    versions json "https://registry.npmjs.org/upm" keys=#true path="versions" alias-path="dist-tags"
     needs node.node
     provide host
     provide recipe from=node.npm-tarball {

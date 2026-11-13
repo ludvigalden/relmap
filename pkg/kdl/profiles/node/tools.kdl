@@ -44,7 +44,7 @@ profile node layer=ecosystem {
         about "pnpm, at the version the workspace's packageManager names"
         version "pnpm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"packageManager":\s*"pnpm@(?<version>\d+\.\d+\.\d+)"#
-        versions npm "pnpm"
+        versions json "https://registry.npmjs.org/pnpm" keys=#true path="versions" alias-path="dist-tags"
         default-version "10.28.0"
         needs node.node
         // pnpm must neither ask nor update itself, and its store is the
@@ -296,7 +296,7 @@ profile node layer=ecosystem {
         about "The npm package manager, at the version packageManager names"
         version "npm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"packageManager":\s*"npm@(?<version>\d+\.\d+\.\d+)"#
-        versions npm "npm"
+        versions json "https://registry.npmjs.org/npm" keys=#true path="versions" alias-path="dist-tags"
         default-version "10.9.4"
         needs node.node
         env npm_config_update_notifier "false"
@@ -316,7 +316,7 @@ profile node layer=ecosystem {
         about "The Yarn package manager, at the version packageManager names"
         version "yarn" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"packageManager":\s*"yarn@(?<version>\d+\.\d+\.\d+)"#
-        versions npm "@yarnpkg/cli-dist"
+        versions json "https://registry.npmjs.org/@yarnpkg%2Fcli-dist" keys=#true path="versions" alias-path="dist-tags"
         default-version "4.18.1"
         needs node.node
         // Yarn must neither report nor ask, and must not switch itself
@@ -342,7 +342,7 @@ profile node layer=ecosystem {
     tool upm {
         about "upm, a package manager front end run by node"
         version "upm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        versions npm "upm"
+        versions json "https://registry.npmjs.org/upm" keys=#true path="versions" alias-path="dist-tags"
         default-version "1.5.1"
         needs node.node
         provide host
@@ -359,7 +359,7 @@ profile node layer=ecosystem {
         about "nub, a native JavaScript package manager"
         version "nub" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"packageManager":\s*"nub@(?<version>\d+\.\d+\.\d+)"#
-        versions npm "@nubjs/nub"
+        versions json "https://registry.npmjs.org/@nubjs%2Fnub" keys=#true path="versions" alias-path="dist-tags"
         default-version "0.11.0"
         provide host
         provide recipe {

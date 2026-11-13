@@ -136,7 +136,7 @@ profile core layer=core {
         version "prettier" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"prettier":\s*"(?<version>\d+\.\d+\.\d+)""#
         pin "3.8.1"
-        versions npm "prettier"
+        versions json "https://registry.npmjs.org/prettier" keys=#true path="versions" alias-path="dist-tags"
         default-version "3.8.1"
         needs core.npm
         prune "node_modules"
