@@ -835,7 +835,11 @@ fn indexes(command: &Command) -> bool {
 
 pub fn run(cli: Cli) -> Exit {
     if (cli.jobs.is_some() || cli.trace) && !indexes(&cli.command) {
-        let flag = if cli.jobs.is_some() { "--jobs" } else { "--trace" };
+        let flag = if cli.jobs.is_some() {
+            "--jobs"
+        } else {
+            "--trace"
+        };
         eprintln!(
             "relmap: {flag} steers the changelog index, which this verb does not read; it applies to vet, list changelog, list releases, list refs, refs, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
         );

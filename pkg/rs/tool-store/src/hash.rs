@@ -132,8 +132,7 @@ pub fn unmatched_inputs(globs: &[String], listing: &[String]) -> Vec<String> {
     globs
         .iter()
         .filter(|glob| {
-            glob_regex(glob)
-                .is_ok_and(|pattern| !listing.iter().any(|path| pattern.is_match(path)))
+            glob_regex(glob).is_ok_and(|pattern| !listing.iter().any(|path| pattern.is_match(path)))
         })
         .cloned()
         .collect()

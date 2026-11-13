@@ -966,8 +966,10 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
         // As for a fixer: the files directly in each directory the index
         // has files in, and the directories made beside them, so that a
         // file it adds outside its outputs is seen and removed again.
-        let mut listed: BTreeSet<String> =
-            indexed.iter().map(|path| parent(path).to_string()).collect();
+        let mut listed: BTreeSet<String> = indexed
+            .iter()
+            .map(|path| parent(path).to_string())
+            .collect();
         listed.insert(".".to_string());
         let mut before_paths: BTreeSet<String> = indexed.iter().cloned().collect();
         before_paths.extend(tree::list(repo, &listed));

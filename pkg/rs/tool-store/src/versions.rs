@@ -22,7 +22,6 @@ use crate::{Failure, proc, sys, values};
 /// The tag pattern a `versions` node that writes none uses.
 const DEFAULT_TAG: &str = r"^v?(?<version>\d+(?:\.\d+)*(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$";
 
-
 /// One listed version.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
