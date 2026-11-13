@@ -1,0 +1,11 @@
+// A suite over a corpus no area walks: its inputs route a request for
+// the corpus to it.
+repo demo {
+    action suite kind=test tool=demo.stub {
+        on repo
+        inputs "corpus/**"
+        run "stub" "replay" "replay/suite" {
+            parse demo.tap
+        }
+    }
+}

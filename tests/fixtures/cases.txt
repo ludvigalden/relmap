@@ -7281,6 +7281,36 @@ case run-code-path-outside-areas
     errors RELMAP-REQ003
     stderr other/x.txt lies outside every declared area
 
+# A path outside every area that an action's inputs reach is routed to
+# that action, a file or a directory of it; any other is still refused.
+case run-code-path-routed-by-inputs
+    kind relmap
+    fixture run/base
+    layer run/inputs-outside
+    run test corpus/one/case.txt
+    exit 0
+    errors
+    stderr demo.suite@.  run   clean
+    stderr tests 1 passed
+
+case run-code-path-routed-by-inputs-dir
+    kind relmap
+    fixture run/base
+    layer run/inputs-outside
+    run test corpus
+    exit 0
+    errors
+    stderr demo.suite@.  run   clean
+
+case run-code-path-not-routed
+    kind relmap
+    fixture run/base
+    layer run/inputs-outside
+    run test other.txt
+    exit 2
+    errors RELMAP-REQ003
+    stderr other.txt lies outside every declared area
+
 # A kind the verb does not run, asked for by --kind or by naming one.
 case run-code-kind-not-run
     kind relmap

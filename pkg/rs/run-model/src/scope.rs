@@ -3,7 +3,7 @@
 //! One resolver serves hand-typed paths and a hook's staged paths. No
 //! path means the whole index from the current directory down.
 
-use crate::glob::{join, normalize, under};
+use crate::glob::{GlobSet, join, normalize, under};
 use crate::index::Index;
 
 /// The paths a request asks for, repository-relative. Empty: everything.
@@ -59,17 +59,38 @@ impl std::fmt::Display for ScopeError {
     }
 }
 
+/// Whether an `inputs` pattern reaches `path`: matches it, or, for a
+/// directory, matches something below it.
+fn routed(index: &dyn Index, inputs: &GlobSet, path: &str) -> bool {
+    if inputs.is_empty() {
+        return false;
+    }
+    if !index.is_dir(path) {
+        return inputs.matches(path);
+    }
+    let inside = format!("{path}/x");
+    inputs
+        .globs()
+        .iter()
+        .any(|glob| glob.matches(&inside) || (glob.prefix() != "." && under(glob.prefix(), path)))
+}
+
 /// Resolves request paths, given relative to `cwd` (itself
 /// repository-relative), into a scope.
 ///
 /// `staged` is the hook's mode: a path that no longer exists (a staged
 /// deletion) or lies outside every area is kept: it still selects its
 /// directory and unit, or is listed as selected by nothing.
+///
+/// `inputs` are the `inputs` patterns of the actions in effect: a path
+/// outside every area that one of them reaches (a fixture corpus no
+/// area walks) is routed to those actions, not refused.
 pub fn resolve(
     index: &dyn Index,
     cwd: &str,
     raw: &[String],
     staged: bool,
+    inputs: &GlobSet,
 ) -> Result<Scope, Vec<ScopeError>> {
     let mut paths = Vec::new();
     let mut errors = Vec::new();
@@ -96,7 +117,7 @@ pub fn resolve(
                 errors.push(ScopeError::Missing(path));
                 continue;
             }
-            if !index.in_area(&path) && !staged {
+            if !index.in_area(&path) && !staged && !routed(index, inputs, &path) {
                 errors.push(ScopeError::OutsideAreas(path));
                 continue;
             }

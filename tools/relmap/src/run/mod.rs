@@ -300,7 +300,15 @@ impl World {
     pub(crate) fn scope(&self, paths: &[String], staged: bool, json: bool) -> Result<Scope, Exit> {
         let index = self.index();
         let cwd = if staged { "." } else { self.cwd.as_str() };
-        scope::resolve(&index, cwd, paths, staged).map_err(|errors| {
+        let inputs: Vec<&str> = self
+            .decls
+            .actions
+            .values()
+            .filter(|resolved| resolved.enabled)
+            .flat_map(|resolved| resolved.action.inputs.iter().map(String::as_str))
+            .collect();
+        let inputs = run_model::glob::GlobSet::new(&inputs);
+        scope::resolve(&index, cwd, paths, staged, &inputs).map_err(|errors| {
             for error in &errors {
                 eprintln!(
                     "{}",
