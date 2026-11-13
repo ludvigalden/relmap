@@ -15,6 +15,7 @@ mod latest;
 mod links;
 mod locks;
 mod problem;
+mod range;
 mod reading;
 mod releases;
 mod remote;

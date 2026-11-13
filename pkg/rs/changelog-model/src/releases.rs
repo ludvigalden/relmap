@@ -11,6 +11,7 @@ use crate::config::Settled;
 use crate::facts::ChangeFacts;
 use crate::index::{Family, Identity, Index};
 use crate::problem::Problem;
+use crate::range;
 use crate::version::Version;
 
 /// One release record, as its document declares it and its path dates
@@ -125,8 +126,9 @@ impl Releases {
 /// The release index of `index`, and every problem its release records
 /// have, in path order: a record in a directory named by a bare
 /// version, a record whose line or version disagrees with its path, a
-/// record dated before a change it includes, and a record not greater
-/// than one dated earlier in its line and channel.
+/// record dated before a change it includes, a compat range relmap
+/// does not accept, and a record not greater than one dated earlier in
+/// its line and channel.
 pub fn releases(index: &Index) -> (Releases, Vec<Problem>) {
     releases_with(index, &ChangeFacts::of(index))
 }
@@ -190,6 +192,21 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
                         release.line, release.version
                     ),
                 ));
+            }
+            for compat in &record.compat {
+                if let Some(reason) = range::malformed(compat.range.as_str()) {
+                    problems.push(Problem::new(
+                        release.path.clone(),
+                        &diagnostics::MALFORMED_COMPAT_RANGE,
+                        format!(
+                            "release {} {} declares compat range \"{}\" for line {}, which is malformed: {reason}",
+                            release.line,
+                            release.version,
+                            compat.range.as_str(),
+                            compat.line.as_str()
+                        ),
+                    ));
+                }
             }
             for slug in &release.includes {
                 // A slug filed under two dates has no single date; the

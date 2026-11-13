@@ -242,6 +242,9 @@ codes! {
     /// dated earlier.
     PRERELEASE_BELOW_STABLE = "RELMAP-REL003", "prerelease-below-stable", Error,
         "release <line> <version> on channel <channel> is dated <date>, but is not greater than the line's stable <version>";
+    /// A release's compat range is not one relmap accepts.
+    MALFORMED_COMPAT_RANGE = "RELMAP-REL004", "malformed-compat-range", Error,
+        "release <line> <version> declares compat range \"<range>\" for line <line>, which is malformed: <reason>";
     /// Two rewrite records map one old commit to different
     /// replacements.
     CONFLICTING_REPLACEMENT = "RELMAP-RWR001", "conflicting-replacement", Error,

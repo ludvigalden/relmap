@@ -1,0 +1,6 @@
+// A caret range, which relmap does not accept.
+release es-runtime version="1.2.1" channel=stable {
+    summary "Runtime retry fix"
+    paragraph "Retries back off with jitter."
+    compat tern "^0.3.0"
+}

@@ -68,6 +68,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-REL001  | error   | a release is dated before a change it includes                                                                      |
 | RELMAP-REL002  | error   | a release is not greater than a release dated earlier in its line and channel                                       |
 | RELMAP-REL003  | error   | a prerelease is not greater than the line's stable releases dated earlier                                           |
+| RELMAP-REL004  | error   | a release's compat range is not in the accepted npm comparator form                                                 |
 | RELMAP-RWR001  | error   | two rewrite records map one old commit to different replacements                                                    |
 | RELMAP-RWR002  | error   | two fallbacks with different targets cover one declared change                                                      |
 | RELMAP-RWR003  | error   | a replace chain returns to a commit it passed, or is too long                                                       |

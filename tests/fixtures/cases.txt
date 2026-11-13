@@ -1856,6 +1856,60 @@ case compat-not-required-missing
     errors
     stdout ok: vet changelog documents=36
 
+# A compat range of two || alternatives, each a comparator set, is
+# accepted.
+case compat-range-alternatives
+    kind relmap
+    fixture tern
+    layer valid/compat-range-alternatives
+    run vet changelog
+    exit 0
+    errors
+    stdout ok: vet changelog documents=36
+
+# A caret range is not in the accepted grammar.
+case compat-range-caret
+    kind relmap
+    fixture tern
+    layer invalid/compat-range-caret
+    run vet changelog
+    exit 1
+    errors RELMAP-REL004
+    stderr error[RELMAP-REL004]: release es-runtime 1.2.1 declares compat range "^0.3.0" for line tern, which is malformed: "^0.3.0" starts with no operator relmap accepts (>=, < or =)
+    stderr --> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl
+
+# A trailing || leaves an empty alternative.
+case compat-range-empty-alternative
+    kind relmap
+    fixture tern
+    layer invalid/compat-range-empty-alternative
+    run vet changelog
+    exit 1
+    errors RELMAP-REL004
+    stderr error[RELMAP-REL004]: release es-runtime 1.2.1 declares compat range ">=0.3.0 <0.5.0 ||" for line tern, which is malformed: a || alternative is empty
+    stderr --> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl
+
+# A comparator against a partial version is malformed.
+case compat-range-partial-version
+    kind relmap
+    fixture tern
+    layer invalid/compat-range-partial-version
+    run vet changelog
+    exit 1
+    errors RELMAP-REL004
+    stderr error[RELMAP-REL004]: release es-runtime 1.2.1 declares compat range ">=0.3 <0.5.0" for line tern, which is malformed: ">=0.3" does not compare against a full MAJOR.MINOR.PATCH version after >=
+    stderr --> changelog/releases/2026/10/23/es-runtime-1.2.1.kdl
+
+# A malformed range fails every verb that reads the release records,
+# not only vet changelog.
+case compat-range-caret-pending
+    kind relmap
+    fixture tern
+    layer invalid/compat-range-caret
+    run pending
+    exit 1
+    errors RELMAP-REL004
+
 # A release on a channel the configuration lacks is reported as such,
 # once, and not again against its line.
 case invalid-link-release-channel-undeclared

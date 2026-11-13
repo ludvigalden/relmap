@@ -68,7 +68,14 @@ release demo version="0.1.0" channel=stable {
   reason;
 - `compat LINE "RANGE"` — the range of another line this release
   supports; required when the release's line declares
-  `compat with=LINE required=#true` (`RELMAP-LINK011` otherwise);
+  `compat with=LINE required=#true` (`RELMAP-LINK011` otherwise).
+  RANGE uses npm comparators: one or more sets joined by `||`, each a
+  space-separated list of comparators that must all hold, each `>=`,
+  `<` or `=` followed by a full `MAJOR.MINOR.PATCH` version with an
+  optional prerelease (`">=1.0.0 <2.0.0 || =3.0.0"`). Any other form,
+  such as `^1.0.0`, `~1.0.0`, `1.x` or a bare version, fails with
+  `RELMAP-REL004`, in `vet changelog` and in every verb that reads the
+  release records;
 - `section NAME { item "TEXT" covers=CHANGE }` — grouped items keyed by
   the configuration's categories; an item names the change it covers,
   which must be a declared change (`KDLITH-REF001` otherwise), or omits

@@ -1,0 +1,6 @@
+// A compat range of two alternatives, each a set of comparators.
+release es-runtime version="1.2.1" channel=stable {
+    summary "Runtime retry fix"
+    paragraph "Retries back off with jitter."
+    compat tern ">=0.3.0 <0.5.0 || =0.6.0"
+}
