@@ -269,7 +269,7 @@ impl GateState {
             reasons.sort();
             reasons.dedup();
             return Narrowing::Blocked {
-                evidence: format!("blocked-by {}", reasons.join(", ")),
+                evidence: reasons.join(", "),
                 blocked,
             };
         }

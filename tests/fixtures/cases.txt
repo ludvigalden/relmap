@@ -7896,7 +7896,8 @@ case run-world-gate-dependents
     step stub write crates/core/src/lib.txt BROKEN
     run check --only demo.dirs --only demo.pages
     exit 1
-    stderr check skipped        1     0               0.0  blocked-by: blocked-by typecheck of crates/core
+    stderr check skipped        1     0               0.0  blocked-by: typecheck of crates/core
+    stderr-lacks blocked-by: blocked-by
     stderr demo.dirs@docs             check clean
     stderr demo.pages@web             check clean
 
