@@ -4620,6 +4620,7 @@ case suggest-draft-without-map
     stdout }
     stdout-lacks node
     stdout-lacks taplo
+    stdout-lacks sample-fixtures
 
 # With a map, the lines it lacks: the profile whose classes claim a
 # file no class of the map does, the fixture area and the opt-in action;
@@ -4654,6 +4655,15 @@ case suggest-fixture-data-checked-outside-fixture-area
     run check --only core.trailing-whitespace
     exit 1
     stderr tests/fixtures/case/index.js
+
+# Fixture data is data: a file of it no class claims is no warning.
+case suggest-fixture-data-needs-no-class
+    kind relmap
+    fixture suggest
+    layer valid/suggest-fixture
+    run vet map
+    exit 0
+    stderr-lacks tests/fixtures/case/notes.txt
 
 # A fixer never keeps what it wrote into fixture data: the file is put
 # back, and the check after the fix still finds what is in it.
@@ -9200,18 +9210,6 @@ case libs-python-script-ruff
     run plan check --only python.ruff-check scripts/report
     exit 0
     stdout ruff check --output-format=json --no-cache --force-exclude --color=never scripts/report
-
-# A repository-level action attached to a unit needs the prerequisite
-# tasks of that unit's line only: the build of its own workspace.
-case run-needs-attached-unit-only
-    kind relmap
-    fixture run/base
-    layer run/needs-attach
-    run plan test
-    exit 0
-    stdout demo.build@a
-    stdout-lacks demo.build@b
-    stdout demo.harness@.
 
 # A repository-level action attached to a unit needs the prerequisite
 # tasks of that unit's line only: the build of its own workspace.

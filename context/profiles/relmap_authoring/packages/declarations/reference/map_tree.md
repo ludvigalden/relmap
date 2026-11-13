@@ -108,7 +108,8 @@ nothing, and every verb that reads files fails with `RELMAP-AREA001`;
   belongs to all three.
 - `area "PATTERN"… role=fixture` declares a tree that holds real
   markers but is data (example projects, a fixture corpus): its files
-  are classified like any other, and its markers make no unit. Every
+  are classified like any other, and its markers make no unit; a file
+  of it no class claims is no warning, as data needs no class. Every
   file of it carries the `fixture` tag in the run verbs, so an action
   can pass such data by (`not-tags fixture`); the core library's
   whitespace, final-newline and conflict-marker checks do. A fixer
@@ -138,7 +139,8 @@ line of its own, `role=fixture`, come the fixture areas the map
 declares and every outermost directory named as test inputs
 conventionally are (`fixtures`, `__fixtures__`, `testdata`,
 `test-data`, `test_data`, `__snapshots__`, or a name ending in
-`-fixtures` or `_fixtures`). Then the lines the map
+`-fixtures` or `_fixtures` that is no unit itself, as a harness crate
+named so is). Then the lines the map
 lacks:
 
 - `import` for the core run library, and for each ecosystem found
@@ -231,8 +233,9 @@ one and the last matching line deciding, so `-linguist-generated`
 or `linguist-generated=false` takes it back. The actions that pass
 over generated files (`not-tags generated`) pass over these.
 
-A file in an area that no class claims is listed by `relmap vet map`
-alone, as the warning `RELMAP-MAP005`, naming the path to declare a
+A file in an area that no class claims (outside fixture data) is
+listed by `relmap vet map` alone, as the warning `RELMAP-MAP005`,
+naming the path to declare a
 class for or exclude; `policy { unknown-unit error }` makes it an error,
 `unknown-unit ignore` silences it. Every other verb reads the file as a
 file of no class and goes on.

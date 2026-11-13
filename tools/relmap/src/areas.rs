@@ -218,18 +218,27 @@ fn area_patterns(
 
 /// The outermost directories named as test inputs are (`fixtures`,
 /// `testdata`, …) that hold a file of the tree and lie in no fixture
-/// area the map declares.
+/// area the map declares. A directory named for the fixtures of
+/// something that is a unit itself (a crate called `parser-fixtures`)
+/// is the harness that runs them, not data.
 fn fixture_dirs(survey: &Surveyed) -> Vec<String> {
+    let units: BTreeSet<&str> = survey
+        .classified
+        .components()
+        .map(|(path, _)| path)
+        .chain(survey.classified.workspaces().map(|(path, _)| path))
+        .collect();
     let mut found: Vec<String> = Vec::new();
     for path in survey.whole.files() {
         if survey.whole.fixture(path) {
             continue;
         }
         let segments: Vec<&str> = path.split('/').collect();
-        let Some(at) = segments[..segments.len() - 1]
-            .iter()
-            .position(|segment| fixture_name(segment))
-        else {
+        let Some(at) = (0..segments.len() - 1).find(|at| {
+            let name = segments[*at];
+            FIXTURE_DIRS.contains(&name)
+                || (fixture_name(name) && !units.contains(segments[..=*at].join("/").as_str()))
+        }) else {
             continue;
         };
         let dir = segments[..=at].join("/");

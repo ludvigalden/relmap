@@ -290,7 +290,8 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
                 .or_default()
                 .extend(placed.components.iter().cloned());
         }
-        if placed.class.is_none() {
+        // Fixture data is data: a file of it needs no class.
+        if placed.class.is_none() && !tree.fixture(path) {
             unknown(model.unknown_unit, path, &mut findings);
         }
         files.insert(path.to_owned(), placed);
