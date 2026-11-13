@@ -30,10 +30,11 @@
 #                      exists only where a case makes one
 #   config-home DIR    optional, relmap cases outside history: a
 #                      directory under tests/fixtures copied to the
-#                      case's config home. Every relmap case runs with a
-#                      scratch HOME and XDG_CONFIG_HOME and no system git
-#                      config, so the global excludes file comes from
-#                      DIR or nowhere, never from the developer
+#                      case's config home. Every relmap and program case
+#                      runs with a scratch HOME and XDG_CONFIG_HOME and
+#                      no system git config, so the global excludes file
+#                      comes from DIR or nowhere, never from the
+#                      developer
 #   in-history [HASH]  optional, relmap cases: the composed tree's
 #                      fixtures/history.tsv is materialised as a git
 #                      repository whose work tree is the composed tree,
@@ -126,9 +127,10 @@
 # In `run`, `step`, `try`, `env` and the texts of `stdout`, `stderr`,
 # their `-lacks` forms, `file-holds` and `file-lacks`, %tree% stands for
 # the composed tree and %case% for the case's own directory, which holds
-# the tree, the case's home and its temporary files. Every relmap case
-# finds the stub tool on its PATH as `stub` and relmap as `relmap` when
-# the harness is given --stub.
+# the tree, the case's home and its temporary files. Every relmap and
+# program case finds the stub tool on its PATH as `stub` and relmap as
+# `relmap` when the harness is given --stub, and runs with the case's
+# own home, as a git hook relmap installed does.
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and
@@ -6722,3 +6724,253 @@ case run-map-local-plan
     exit 0
     stdout "argv":["sh","-c","stub fmt-fix \"$@\"","sh","a.txt"]
     stdout "map_local":["map.local/local.kdl"]
+
+# The pre-commit duty (`hook run pre-commit --checks`). Each case builds
+# a git repository of its tree and commits it, then stages what it
+# tests. The staged paths are resolved as any request is and the checks
+# and tests they select run on the work tree, installing nothing.
+
+# Added, modified, deleted and renamed paths are all read. The modified
+# file's finding refuses the commit; the renamed data file runs the
+# suite and, with the data file renamed away, its directory's linter;
+# the deleted text file and a listing no action selects are listed once,
+# after both verbs, and fail nothing. The duty never fixes.
+case run-hook-staged-paths
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/new.txt GOOD
+    step stub write src/b.txt BAD
+    step git rm -q src/c.txt
+    step git mv data/one.dat data/two.dat
+    step stub write data/list.lst y
+    step git add -A
+    run hook run pre-commit --checks
+    exit 1
+    errors
+    stderr demo.lint@.    check findings       2
+    stderr demo.pkg@data  check clean          1
+    stderr src/b.txt
+    stderr demo.suite@.  run   clean          1     0       1/1
+    stderr note: no action selects data/list.lst, src/c.txt
+    stderr-lacks src/new.txt
+    stdout hook pre-commit: refused
+    file-holds src/b.txt BAD
+
+# A staged deletion selects the target directory that held it.
+case run-hook-deleted-file
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step stub write data/two.dat extra
+    step git add -A
+    step git commit -q -m base
+    step git rm -q data/two.dat
+    run hook run pre-commit --checks
+    exit 0
+    errors
+    stderr demo.pkg@data  check clean          1
+    stderr-lacks no action selects
+    stdout hook pre-commit: ok
+
+# A partially staged file is checked as it stands in the work tree: the
+# staged copy is unformatted, the work tree's is not.
+case run-hook-partially-staged
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/a.txt BAD
+    step git add src/a.txt
+    step stub write src/a.txt GOOD
+    run hook run pre-commit --checks
+    exit 0
+    errors
+    stderr demo.lint@.  check clean          1
+    stderr hook checks: no test action selects the staged paths
+    stdout hook pre-commit: ok
+
+# A staged path no action selects is listed and the commit goes ahead.
+case run-hook-unselected
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write data/list.lst y
+    step git add data/list.lst
+    run hook run pre-commit --checks
+    exit 0
+    errors
+    stderr hook checks: no check action selects the staged paths
+    stderr hook checks: no test action selects the staged paths
+    stderr note: no action selects data/list.lst
+    stdout hook pre-commit: ok
+
+# Without --checks the duty is off: an unformatted staged file passes.
+case run-hook-duty-off
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run hook run pre-commit
+    exit 0
+    stderr-lacks demo.lint
+    stdout hook pre-commit: ok
+
+# During a merge, a staged file still holding conflict markers is given
+# to no file-level action, with a note; the rest of the merge is checked.
+case run-hook-merge-conflict
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git checkout -q -b side
+    step stub write src/a.txt side
+    step stub write src/c.txt BAD
+    step git commit -q -am side
+    step git checkout -q main
+    step stub write src/a.txt main
+    step git commit -q -am main
+    try git merge -q side
+    step git add src/a.txt
+    run hook run pre-commit --checks
+    exit 1
+    errors
+    stderr note: src/a.txt holds conflict markers of the merge in progress; no file-level action is given it
+    stderr demo.lint@.  check findings       1
+    stderr src/c.txt
+    stderr-lacks no action selects src/a.txt
+
+# The same during a rebase.
+case run-hook-rebase-conflict
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git checkout -q -b side
+    step stub write src/a.txt side
+    step git commit -q -am side
+    step git checkout -q main
+    step stub write src/a.txt main
+    step git commit -q -am main
+    try git rebase -q side
+    step git add src/a.txt
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run hook run pre-commit --checks
+    exit 1
+    errors
+    stderr note: src/a.txt holds conflict markers of the rebase in progress; no file-level action is given it
+    stderr demo.lint@.  check findings       1
+    stderr src/b.txt
+
+# The duty installs nothing: the suite needs an install that has not
+# run, so it is skipped naming the install, and the commit is refused.
+case run-hook-never-installs
+    kind relmap
+    fixture run/base
+    layer run/hook
+    remove deps.lst
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write data/one.dat changed
+    step git add data/one.dat
+    run hook run pre-commit --checks
+    exit 3
+    errors RELMAP-EXE021 RELMAP-EXE021
+    stderr demo.deps@. is not satisfied; run install
+    no-file deps.lst
+
+# The duty generates nothing: a staged generator input is compared in a
+# scratch copy, its drift refuses the commit, and the committed outputs
+# are left as they are.
+case run-hook-never-generates
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write gen/in/one.txt changed
+    step git add gen/in/one.txt
+    run hook run pre-commit --checks
+    exit 1
+    errors
+    stderr demo.gen@.   run   findings
+    stderr gen/out/all.txt
+    file-holds gen/out/all.txt GOOD in
+    file-lacks gen/out/all.txt changed
+
+# A tool that would have to be built into the store is missing under
+# the duty (it runs with --no-install): the hook fails with exit 3.
+case run-hook-no-install
+    kind relmap
+    fixture run/base
+    layer run/hook-missing
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write src/a.txt GOOD
+    step git add src/a.txt
+    run hook run pre-commit --checks
+    exit 3
+    errors RELMAP-TOOL001
+    stderr demo.strict@.  check skipped
+    stderr recipe: not in the store (no-install)
+    stdout hook pre-commit: refused
+
+# `hook install --checks` writes a pre-commit script that asks for the
+# duty; without it the script does not.
+case run-hook-install-checks
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    run hook install --checks
+    exit 0
+    file-holds .git/hooks/pre-commit exec relmap hook run --checks pre-commit
+    file-lacks .git/hooks/post-merge --checks
+
+case run-hook-install-plain
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step relmap hook install --checks
+    run hook install
+    exit 0
+    file-holds .git/hooks/pre-commit exec relmap hook run pre-commit
+    file-lacks .git/hooks/pre-commit --checks
+
+# Through git: the installed duty refuses a commit of an unformatted file.
+case run-hook-through-git
+    kind program
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step relmap hook install --checks
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run git commit -q -m change
+    exit 1
+    stderr src/b.txt
+    stderr hook pre-commit: refused

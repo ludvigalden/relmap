@@ -325,7 +325,7 @@ fn run_case(
             if !case.path_without.is_empty() {
                 path = Some(path_without(&case.path_without).map_err(|message| vec![message])?);
             }
-            if case.kind == Kind::Relmap {
+            if matches!(case.kind, Kind::Relmap | Kind::Program) {
                 // relmap reads git's ignore rules, whose global excludes
                 // file the developer's own configuration names: a case's
                 // home and config home are its own, so no case reads the
@@ -380,7 +380,7 @@ fn run_case(
                 // case without one runs outside git wherever the scratch
                 // root lies.
                 command.env("GIT_CEILING_DIRECTORIES", &case_dir);
-                if case.kind == Kind::Relmap {
+                if matches!(case.kind, Kind::Relmap | Kind::Program) {
                     command.env("HOME", &home);
                     command.env("XDG_CONFIG_HOME", home.join(".config"));
                     command.env("TMPDIR", &tmp);
