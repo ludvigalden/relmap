@@ -6431,6 +6431,139 @@ case run-provision-frozen-mismatch
     stderr tool-lock-mismatch: recipe: the frozen lock has no entry for this tool
     no-file map.local/tools.lock.kdl
 
+# The store flags hold for every verb: under test, fix and run, with
+# nothing installed, `--no-install` finds the tool missing, `--offline`
+# refuses the installer and `--frozen` refuses a resolution the lock
+# does not record; with the tool installed and locked, all three run.
+case run-provision-test-no-install
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run test --no-install
+    exit 3
+    errors RELMAP-TOOL001
+    stderr tool-missing
+    no-file map.local/tools.lock.kdl
+
+case run-provision-test-offline
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run test --offline
+    exit 3
+    errors RELMAP-TOOL004
+    stderr tool-offline-refused
+    no-file map.local/tools.lock.kdl
+
+case run-provision-test-frozen
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run test --frozen
+    exit 3
+    errors RELMAP-TOOL005
+    stderr tool-lock-mismatch
+    no-file map.local/tools.lock.kdl
+
+case run-provision-test-warm
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    step relmap tools install
+    run test --offline --no-install --frozen
+    exit 0
+    stderr demo.suite@.  run   clean
+
+case run-provision-fix-no-install
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run fix --no-install
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL001
+    stderr tool-missing
+    no-file map.local/tools.lock.kdl
+
+case run-provision-fix-offline
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run fix --offline
+    exit 3
+    errors RELMAP-TOOL004 RELMAP-TOOL004
+    stderr tool-offline-refused
+    no-file map.local/tools.lock.kdl
+
+case run-provision-fix-frozen
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run fix --frozen
+    exit 3
+    errors RELMAP-TOOL005 RELMAP-TOOL005
+    stderr tool-lock-mismatch
+    no-file map.local/tools.lock.kdl
+
+case run-provision-fix-warm
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    step relmap tools install
+    run fix --offline --no-install --frozen
+    exit 0
+    stderr demo.fmt@.
+
+case run-provision-run-no-install
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run run demo.hello --no-install
+    exit 3
+    errors RELMAP-TOOL001
+    stderr tool-missing
+    no-file map.local/tools.lock.kdl
+
+case run-provision-run-offline
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run run demo.hello --offline
+    exit 3
+    errors RELMAP-TOOL004
+    stderr tool-offline-refused
+    no-file map.local/tools.lock.kdl
+
+case run-provision-run-frozen
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    run run demo.hello --frozen
+    exit 3
+    errors RELMAP-TOOL005
+    stderr tool-lock-mismatch
+    no-file map.local/tools.lock.kdl
+
+case run-provision-run-warm
+    kind relmap
+    fixture run/base
+    layer run/provision
+    step stub cp variants/verbs.kdl map/verbs.kdl
+    step relmap tools install
+    run run demo.hello --offline --no-install --frozen
+    exit 0
+    stderr demo.hello@.
+
 # Store. An entry whose executable is no longer what was installed is
 # rebuilt, once, and the run goes on.
 case run-provision-corrupt-entry-rebuilt
