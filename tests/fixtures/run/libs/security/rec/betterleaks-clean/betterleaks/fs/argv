@@ -1,7 +1,7 @@
 @ROOT@
 fs
-.
 --no-banner
 --redact
 --output
 -
+FILES...

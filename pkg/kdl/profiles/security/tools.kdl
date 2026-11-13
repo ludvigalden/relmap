@@ -358,15 +358,20 @@ profile security layer=ecosystem {
         message "description"
         severity default=error
     }
-    // The working tree, as betterleaks' own filesystem scan reads it,
+    // Every file asked for, as betterleaks' filesystem scan reads it,
     // redacted, with nothing sent to a provider. The nearest
-    // .betterleaks.toml is the configuration.
+    // .betterleaks.toml is the configuration. Each file named is a scan
+    // target of its own, which costs betterleaks some tens of
+    // milliseconds: batches let a whole tree's run in parallel.
     action betterleaks-check kind=lint tool=security.betterleaks default=off {
-        about "Finds secrets in the working tree with betterleaks"
-        on repo
+        about "Finds secrets in files with betterleaks"
+        on files {
+            glob "*"
+        }
+        batch 256
         config ".betterleaks.toml"
         args conf "--config" "{config}" when="config"
-        check "betterleaks" "fs" "." "--no-banner" "--redact" "--output" "-" "{conf}" {
+        check "betterleaks" "fs" "--no-banner" "--redact" "--output" "-" "{conf}" "{files}" {
             ok 0
             findings 1
             parse security.betterleaks

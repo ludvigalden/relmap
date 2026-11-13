@@ -15,7 +15,7 @@
    "resource": "fs.content"
   },
   "location": {
-   "path": "./secrets/app.env",
+   "path": "secrets/app.env",
    "start_line": 2,
    "end_line": 2,
    "start_column": 1,
