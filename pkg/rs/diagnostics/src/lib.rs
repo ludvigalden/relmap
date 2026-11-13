@@ -89,7 +89,7 @@ codes! {
         "selector <form> \"<pattern>\" matches no component";
     /// A file is matched by no class; the map's unknown-unit policy
     /// decides its level.
-    UNCLASSIFIED_PATH = "RELMAP-MAP005", "unclassified-path", Error,
+    UNCLASSIFIED_PATH = "RELMAP-MAP005", "unclassified-path", Warning,
         "<path> is matched by no class; declare one, or exclude the path";
     /// A file matches several classes equally, and no `overrides` orders
     /// them.

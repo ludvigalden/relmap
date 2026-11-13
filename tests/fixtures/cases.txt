@@ -4315,14 +4315,15 @@ case areas-class-by-content
     stdout file pkg/rs/alpha/src/lib.rs class rust-source
 
 # The control for the pruned directory: without the run library no
-# tool declares target, the walk enters it, and both files fail vet.
+# tool declares target, the walk enters it: the marker fails vet and the
+# unclaimed file is listed.
 case areas-unpruned-directory-is-read
     kind relmap
     fixture areas
     layer invalid/areas-unpruned
     run vet map
     exit 1
-    errors RELMAP-MAP005 RELMAP-MAP007
+    errors RELMAP-MAP007
     stderr marker pkg/rs/alpha/target/debug/Cargo.toml cannot be read for its key
     stderr pkg/rs/alpha/target/debug/blob.bin is matched by no class
 
@@ -4450,15 +4451,15 @@ case areas-nested-git-stops-the-walk
     stdout-lacks pkg/vendor/sub
 
 # The control: the same directory without a .git is walked like any
-# other, and its unclaimed files fail vet.
+# other, and vet lists its unclaimed files.
 case areas-nested-directory-without-git-is-walked
     kind relmap
     fixture areas
     layer valid/areas-nested-git
     run vet map
-    exit 1
-    errors RELMAP-MAP005 RELMAP-MAP005
-    stderr pkg/vendor/sub/data.bin is matched by no class
+    exit 0
+    errors
+    stderr warning[RELMAP-MAP005]: pkg/vendor/sub/data.bin is matched by no class
 
 # An area that names the nested work tree itself has it walked.
 case areas-nested-git-declared
@@ -4494,16 +4495,26 @@ case areas-symlink-not-listed
     stdout file docs/linked.md absent
     stdout file pkg/alias/alpha/src/lib.rs absent
 
-# A file in an area that no class claims fails `vet map` and nothing
-# else: every other verb goes on without it.
-case areas-unclassified-fails-vet
+# A file in an area that no class claims is listed by `vet map` as a
+# warning, and fails nothing: every other verb goes on without it.
+case areas-unclassified-warns-vet
     kind relmap
     fixture areas
     layer invalid/areas-unclassified
     run vet map
+    exit 0
+    errors
+    stderr warning[RELMAP-MAP005]: pkg/rs/alpha/NOTES.txt is matched by no class
+
+# `policy { unknown-unit error }` opts in to failing vet on one.
+case areas-unclassified-fails-vet-by-policy
+    kind relmap
+    fixture areas
+    layer invalid/areas-unclassified-strict
+    run vet map
     exit 1
     errors RELMAP-MAP005
-    stderr pkg/rs/alpha/NOTES.txt is matched by no class
+    stderr error[RELMAP-MAP005]: pkg/rs/alpha/NOTES.txt is matched by no class
 
 case areas-unclassified-is-not-fatal
     kind relmap
@@ -7386,6 +7397,21 @@ case run-hook-duty-default
     exit 1
     stderr demo.lint@.  check findings       1
     stdout hook pre-commit: refused
+
+# A staged file no class claims fails neither the hook's vet nor its
+# checks: vet lists it, and no action selects it.
+case run-hook-unclassified-passes
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write blob.bin data
+    step git add blob.bin
+    run hook run pre-commit
+    exit 0
+    stdout hook pre-commit: ok
 
 # With --no-checks the duty is off: an unformatted staged file passes.
 case run-hook-duty-off

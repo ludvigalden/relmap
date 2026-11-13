@@ -35,7 +35,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-MAP002  | error   | a unit override repeats the path or selector of an earlier one                                                      |
 | RELMAP-MAP003  | error   | a unit selector names parts to include, which no single component could contain                                     |
 | RELMAP-MAP004  | error   | a selector the map writes matches no component                                                                      |
-| RELMAP-MAP005  | error   | a file is matched by no class; `vet map` alone (the unknown-unit policy decides)                                    |
+| RELMAP-MAP005  | warning | a file is matched by no class; `vet map` alone (the unknown-unit policy decides)                                    |
 | RELMAP-MAP006  | error   | a file matches several classes equally and no `overrides` orders them                                               |
 | RELMAP-MAP007  | error   | a marker file that must hold a key cannot be parsed                                                                 |
 | RELMAP-MAP008  | error   | an `apply` names a profile the library does not hold                                                                |

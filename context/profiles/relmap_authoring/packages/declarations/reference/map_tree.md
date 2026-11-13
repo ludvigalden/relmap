@@ -167,8 +167,9 @@ declare what the repository checks, fixes, tests and runs;
 - `version-authority changelog|manifest` — whether release records set
   versions and manifests are checked against them (the default), or
   manifests set versions release records must agree with;
-- `unknown-unit error|warn|ignore` — the severity when a declaration
-  names a unit the map does not hold;
+- `unknown-unit error|warn|ignore` — the severity `vet map` gives a
+  file in an area that no class claims (default `warn`; `error` makes
+  `vet map`, and the pre-commit hook that runs it, fail on one);
 - `part-edges KIND...` — the part kinds whose edges cross component
   boundaries; by default edges are component-level only.
 
@@ -193,10 +194,11 @@ on those files:
 - `set KEY VALUE` — attributes, keyed and repeatable;
 - `overrides CLASS` — the class displaced on matched files.
 
-A file in an area that no class claims is reported by `relmap vet
-map` alone, as `RELMAP-MAP005`, naming the path to declare a class for
-or exclude; `policy { unknown-unit warn|ignore }` lowers or silences
-it. Every other verb reads the file as a file of no class and goes on.
+A file in an area that no class claims is listed by `relmap vet map`
+alone, as the warning `RELMAP-MAP005`, naming the path to declare a
+class for or exclude; `policy { unknown-unit error }` makes it an error,
+`unknown-unit ignore` silences it. Every other verb reads the file as a
+file of no class and goes on.
 
 ## Exclusions and untracked paths
 

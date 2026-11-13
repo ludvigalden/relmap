@@ -34,7 +34,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         includes: Vec::new(),
         prune: BTreeSet::new(),
         selectors: Vec::new(),
-        unknown_unit: Severity::Error,
+        unknown_unit: Severity::Warn,
     };
     let mut workspace_sites: BTreeMap<(String, String), Site> = BTreeMap::new();
     let mut unit_sites: BTreeMap<String, Site> = BTreeMap::new();
