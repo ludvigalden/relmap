@@ -1,0 +1,5 @@
+[package]
+name = "cli"
+
+[dependencies]
+app = { path = "../app" }
