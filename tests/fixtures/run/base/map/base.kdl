@@ -3,7 +3,7 @@
 // Each case lays its own map document, files and recorded outputs over
 // this one.
 repo demo {
-    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/core/parsers.kdl"
 
     area "."
 

@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=28
+    stdout ok: library check files=29
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=28
+    stdout ok: library check files=29
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -7846,5 +7846,403 @@ case run-formatter-required-config-unresolved
     run vet map
     exit 0
     errors
+
+#
+# Each action of the built-in libraries, run through the binary against
+# a small repository (tests/fixtures/run/libs/LIB) with the stub linked
+# in under the tool's own name, replaying an output recorded from the
+# real tool: rec/SCENARIO holds what the tool printed and exited with,
+# its argv and working directory (argv, for reference), and
+# rec/versions the version probes. Each case asserts every record the
+# run writes (expect/SCENARIO.jsonl): a clean output, one with findings
+# or test results, and the tool's own error where it has one.
+
+# ---- core library ----
+
+# core.trailing-whitespace: grep names each line that ends in blanks.
+case libs-core-tw-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/tw-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.trailing-whitespace --json
+    exit 1
+    records expect/tw-findings.jsonl
+
+# core.trailing-whitespace: grep matches nothing and exits 1, which is clean.
+case libs-core-tw-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/tw-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.trailing-whitespace docs/good.md --json
+    exit 0
+    records expect/tw-clean.jsonl
+
+# core.trailing-whitespace: grep cannot read a file and exits 2.
+case libs-core-tw-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/tw-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.trailing-whitespace docs/good.md --json
+    exit 3
+    records expect/tw-error.jsonl
+
+# core.conflict-markers: conflict markers are errors at their lines.
+case libs-core-cm-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/cm-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.conflict-markers --json
+    exit 1
+    records expect/cm-findings.jsonl
+
+# core.conflict-markers: no marker.
+case libs-core-cm-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/cm-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.conflict-markers docs/good.md --json
+    exit 0
+    records expect/cm-clean.jsonl
+
+# core.private-keys: a private key's armour line.
+case libs-core-pk-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/pk-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.private-keys --json
+    exit 1
+    records expect/pk-findings.jsonl
+
+# core.private-keys: no key.
+case libs-core-pk-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/pk-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
+    run check --only core.private-keys docs/good.md --json
+    exit 0
+    records expect/pk-clean.jsonl
+
+# core.final-newline: the shell names each file without a final line break.
+case libs-core-fn-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/fn-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sh
+    run check --only core.final-newline --json
+    exit 1
+    records expect/fn-findings.jsonl
+
+# core.final-newline: every file ends in a line break.
+case libs-core-fn-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/fn-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin sh
+    run check --only core.final-newline docs/good.md --json
+    exit 0
+    records expect/fn-clean.jsonl
+
+# core.large-files: find names each file over the limit, exiting 0.
+case libs-core-lf-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/lf-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin find
+    run check --only core.large-files --json
+    exit 1
+    records expect/lf-findings.jsonl
+
+# core.large-files: nothing over the limit.
+case libs-core-lf-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/lf-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin find
+    run check --only core.large-files docs/good.md --json
+    exit 0
+    records expect/lf-clean.jsonl
+
+# core.large-files: find cannot stat a file and exits 1.
+case libs-core-lf-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/lf-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin find
+    run check --only core.large-files docs/good.md --json
+    exit 3
+    records expect/lf-error.jsonl
+
+# core.prettier-format: --list-different names each file that differs.
+case libs-core-prettier-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/prettier-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run check --only core.prettier-format --json
+    exit 1
+    records expect/prettier-findings.jsonl
+
+# core.prettier-format: nothing differs.
+case libs-core-prettier-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/prettier-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run check --only core.prettier-format docs/good.md conf/good.json --json
+    exit 0
+    records expect/prettier-clean.jsonl
+
+# core.prettier-format: a file that does not parse is a finding at its position, exit 2.
+case libs-core-prettier-syntax
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/prettier-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run check --only core.prettier-format --json
+    exit 1
+    records expect/prettier-syntax.jsonl
+
+# core.prettier-format: a configuration that does not parse is a tool error, by an outcome rule.
+case libs-core-prettier-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/prettier-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run check --only core.prettier-format --json
+    exit 3
+    records expect/prettier-error.jsonl
+
+# core.taplo-format: each file that differs, logged on stderr.
+case libs-core-taplo-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/taplo-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin taplo
+    run check --only core.taplo-format --json
+    exit 1
+    records expect/taplo-findings.jsonl
+
+# core.taplo-format: nothing differs.
+case libs-core-taplo-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/taplo-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin taplo
+    run check --only core.taplo-format conf/good.toml --json
+    exit 0
+    records expect/taplo-clean.jsonl
+
+# core.taplo-format: a file that does not parse is a finding at each error's position.
+case libs-core-taplo-syntax
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/taplo-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin taplo
+    run check --only core.taplo-format --json
+    exit 1
+    records expect/taplo-syntax.jsonl
+
+# core.markdown-lint: the JSON report, with rule, severity and fixability.
+case libs-core-rumdl-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/rumdl-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin rumdl
+    run check --only core.markdown-lint --json
+    exit 1
+    records expect/rumdl-findings.jsonl
+
+# core.markdown-lint: an empty report.
+case libs-core-rumdl-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/rumdl-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin rumdl
+    run check --only core.markdown-lint docs/good.md --json
+    exit 0
+    records expect/rumdl-clean.jsonl
+
+# core.markdown-lint: a configuration that does not parse exits 2.
+case libs-core-rumdl-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/rumdl-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin rumdl
+    run check --only core.markdown-lint docs/good.md --json
+    exit 3
+    records expect/rumdl-error.jsonl
+
+# core.yaml-lint: the parsable report: errors and warnings.
+case libs-core-yamllint-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/yamllint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin yamllint
+    run check --only core.yaml-lint --json
+    exit 1
+    records expect/yamllint-findings.jsonl
+
+# core.yaml-lint: nothing reported.
+case libs-core-yamllint-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/yamllint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin yamllint
+    run check --only core.yaml-lint conf/good.yaml --json
+    exit 0
+    records expect/yamllint-clean.jsonl
+
+# core.yaml-lint: a syntax error is a finding of the rule syntax.
+case libs-core-yamllint-syntax
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/yamllint-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin yamllint
+    run check --only core.yaml-lint --json
+    exit 1
+    records expect/yamllint-syntax.jsonl
+
+# core.yaml-lint: an invalid configuration exits 255.
+case libs-core-yamllint-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/yamllint-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin yamllint
+    run check --only core.yaml-lint conf/good.yaml --json
+    exit 3
+    records expect/yamllint-error.jsonl
+
+# core.shell-lint: json1 comments; rule numbers become SC rules.
+case libs-core-shellcheck-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/shellcheck-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin shellcheck
+    run check --only core.shell-lint --json
+    exit 1
+    records expect/shellcheck-findings.jsonl
+
+# core.shell-lint: no comment.
+case libs-core-shellcheck-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/shellcheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin shellcheck
+    run check --only core.shell-lint scripts/good.sh --json
+    exit 0
+    records expect/shellcheck-clean.jsonl
+
+# core.shell-lint: a file that cannot be read exits 2.
+case libs-core-shellcheck-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/shellcheck-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin shellcheck
+    run check --only core.shell-lint scripts/good.sh --json
+    exit 3
+    records expect/shellcheck-error.jsonl
+
+# core.dockerfile-lint: the JSON array, levels mapped.
+case libs-core-hadolint-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/hadolint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin hadolint
+    run check --only core.dockerfile-lint Dockerfile --json
+    exit 1
+    records expect/hadolint-findings.jsonl
+
+# core.dockerfile-lint: an empty array.
+case libs-core-hadolint-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/hadolint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin hadolint
+    run check --only core.dockerfile-lint build/Dockerfile --json
+    exit 0
+    records expect/hadolint-clean.jsonl
+
+# core.dockerfile-lint: a file that cannot be read exits 1 with nothing parsed.
+case libs-core-hadolint-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/hadolint-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin hadolint
+    run check --only core.dockerfile-lint Dockerfile --json
+    exit 3
+    records expect/hadolint-error.jsonl
+
+# core.workflow-lint: the JSON array, every finding an error.
+case libs-core-actionlint-findings
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/actionlint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin actionlint
+    run check --only core.workflow-lint .github/workflows/ci.yml --json
+    exit 1
+    records expect/actionlint-findings.jsonl
+
+# core.workflow-lint: an empty array.
+case libs-core-actionlint-clean
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/actionlint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin actionlint
+    run check --only core.workflow-lint .github/workflows/good.yml --json
+    exit 0
+    records expect/actionlint-clean.jsonl
+
+# core.workflow-lint: a workflow that cannot be read exits 3.
+case libs-core-actionlint-error
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/actionlint-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin actionlint
+    run check --only core.workflow-lint .github/workflows/ci.yml --json
+    exit 3
+    records expect/actionlint-error.jsonl
+
 
 # ==== end built-in run libraries ====

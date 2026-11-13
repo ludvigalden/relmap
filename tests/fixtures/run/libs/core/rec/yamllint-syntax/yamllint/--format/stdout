@@ -1,0 +1,2 @@
+conf/broken.yaml:1:1: [warning] missing document start "---" (document-start)
+conf/broken.yaml:2:1: [error] syntax error: expected ',' or ']', but got '<stream end>' (syntax)

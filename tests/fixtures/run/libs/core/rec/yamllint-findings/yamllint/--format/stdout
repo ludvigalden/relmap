@@ -1,0 +1,4 @@
+conf/bad.yaml:1:1: [warning] missing document start "---" (document-start)
+conf/bad.yaml:1:7: [error] too many spaces after colon (colons)
+conf/bad.yaml:3:1: [error] wrong indentation: expected at least 1 (indentation)
+conf/bad.yaml:4:3: [error] too many spaces after hyphen (hyphens)

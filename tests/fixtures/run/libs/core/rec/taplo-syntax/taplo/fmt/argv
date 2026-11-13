@@ -1,0 +1,6 @@
+@ROOT@
+fmt
+--check
+--colors
+never
+conf/broken.toml

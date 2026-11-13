@@ -1,0 +1,24 @@
+@ROOT@
+-nHIE
+-e
+-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----
+.github/workflows/ci.yml
+.prettierrc
+.rumdl.toml
+Dockerfile
+bin/tool
+conf/bad.json
+conf/bad.toml
+conf/bad.yaml
+conf/good.json
+conf/good.toml
+conf/good.yaml
+conf/nonl.toml
+docs/bad.md
+docs/good.md
+docs/key.txt
+docs/merge.md
+map/repo.kdl
+scripts/bad.sh
+scripts/good.sh
+taplo.toml

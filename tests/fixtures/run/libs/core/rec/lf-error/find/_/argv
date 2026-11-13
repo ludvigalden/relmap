@@ -1,0 +1,8 @@
+@ROOT@
+docs/good.md
+docs/missing.md
+-prune
+-type
+f
+-size
++1024k

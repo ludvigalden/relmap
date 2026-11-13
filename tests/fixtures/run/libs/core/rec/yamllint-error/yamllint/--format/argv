@@ -1,0 +1,6 @@
+@ROOT@
+--format
+parsable
+-c
+.yamllint
+conf/good.yaml

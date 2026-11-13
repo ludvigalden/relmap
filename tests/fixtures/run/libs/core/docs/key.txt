@@ -1,0 +1,4 @@
+A key that should not be here:
+-----BEGIN OPENSSH PRIVATE KEY-----
+AAAA
+-----END OPENSSH PRIVATE KEY-----

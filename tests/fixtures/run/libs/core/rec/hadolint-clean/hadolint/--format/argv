@@ -1,0 +1,5 @@
+@ROOT@
+--format
+json
+--no-color
+build/Dockerfile

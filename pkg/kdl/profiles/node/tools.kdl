@@ -3,7 +3,7 @@
 // node.NAME, here too.
 profile node layer=ecosystem {
     import "profile.kdl" repeated=coalesce
-    import "../core/tools.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
 
     tool biome {
         about "Formats and lints JavaScript, TypeScript, and JSON"

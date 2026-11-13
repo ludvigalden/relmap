@@ -55,4 +55,28 @@ profile core layer=core {
         tags source
         glob "*.patch"
     }
+    // Shell scripts: by extension, or, for an executable without one,
+    // by the interpreter its first line names.
+    class shell-script {
+        tags code source
+        glob "*.sh" "*.bash"
+    }
+    class shell-executable {
+        tags code source
+        content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?(?:ba|da|k)?sh\b"#
+        overrides shell-script
+    }
+    // Container build files.
+    class dockerfile {
+        tags config
+        glob "Dockerfile" "Dockerfile.*" "*.Dockerfile" "Containerfile"
+    }
+    // GitHub Actions workflows: YAML a workflow linter reads.
+    class github-workflow {
+        tags config
+        glob "*.yml" "*.yaml" {
+            in-dir ".github/workflows"
+        }
+        overrides yaml-config
+    }
 }

@@ -1,0 +1,5 @@
+@ROOT@
+-nHIE
+[[:blank:]]+$
+docs/good.md
+docs/missing.md

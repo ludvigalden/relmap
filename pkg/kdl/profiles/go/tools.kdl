@@ -3,7 +3,7 @@
 // go.NAME, here too.
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
-    import "../core/tools.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
 
     tool go {
         about "The Go toolchain"

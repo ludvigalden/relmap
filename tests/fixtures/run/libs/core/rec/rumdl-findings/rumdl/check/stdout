@@ -1,0 +1,27 @@
+[
+  {
+    "file": "docs/bad.md",
+    "line": 6,
+    "column": 1,
+    "rule": "MD004",
+    "message": "List marker '+' does not match expected style '*'",
+    "severity": "warning",
+    "fixable": true,
+    "fix": {
+      "range": {
+        "start": 30,
+        "end": 31
+      },
+      "replacement": "*"
+    }
+  },
+  {
+    "file": "docs/merge.md",
+    "line": 3,
+    "column": 1,
+    "rule": "MD092",
+    "message": "Unresolved merge conflict; formatting skipped until conflict markers are removed",
+    "severity": "error",
+    "fixable": false
+  }
+]

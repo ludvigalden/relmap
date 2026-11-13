@@ -1,0 +1,19 @@
+// A repository of every file class the core library checks, with the
+// opt-in checks enabled. The recorded outputs the cases replay are no
+// part of it.
+repo sample {
+    import "$relmap/profiles/core/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    class tool-config {
+        tags config
+        glob ".prettierrc"
+    }
+    class text {
+        glob "*.txt"
+    }
+    enable core.prettier-format core.taplo-format core.markdown-lint
+    enable core.yaml-lint core.shell-lint core.dockerfile-lint core.workflow-lint
+}

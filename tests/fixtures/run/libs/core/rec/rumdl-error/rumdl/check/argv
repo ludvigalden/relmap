@@ -1,0 +1,8 @@
+@ROOT@
+check
+--no-cache
+--color
+never
+--output-format
+json
+docs/good.md

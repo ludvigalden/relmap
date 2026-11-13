@@ -1,0 +1,1 @@
+invalid config: rule "line-length": should be either "enable", "disable" or a mapping

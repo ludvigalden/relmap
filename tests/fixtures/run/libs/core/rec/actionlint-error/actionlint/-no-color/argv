@@ -1,0 +1,6 @@
+@ROOT@
+-no-color
+-format
+{{json .}}
+-shellcheck=
+.github/workflows/missing.yml

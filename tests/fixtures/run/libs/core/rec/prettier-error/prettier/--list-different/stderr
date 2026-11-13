@@ -1,0 +1,3 @@
+[error] Invalid configuration for file "@ROOT@/docs/good.md":
+[error] YAML Error in @ROOT@/.prettierrc:
+[error] Expected flow map to end with }

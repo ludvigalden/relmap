@@ -1,0 +1,5 @@
+@ROOT@
+-no-color
+-format
+{{json .}}
+.github/workflows/ci.yml
