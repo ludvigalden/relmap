@@ -1406,13 +1406,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             let action = cx.action(name);
             if let Some((form, mode)) = pick_form(Verb::Check, action) {
                 let mut unused = BTreeSet::new();
+                let mut skips = Vec::new();
                 added.extend(cx.drafts(
                     action,
                     (form, mode, Role::Gate),
                     &scope,
-                    &mut plan.skips,
+                    &mut skips,
                     &mut unused,
                 ));
+                keep_prominent(&mut plan.skips, skips);
             }
         }
 
@@ -1456,13 +1458,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             // An install action without a probe is assumed satisfied.
             let Some((form, mode)) = choice else { continue };
             let mut unused = BTreeSet::new();
+            let mut skips = Vec::new();
             added.extend(cx.drafts(
                 action,
                 (form, mode, Role::Prerequisite),
                 &Scope::whole(),
-                &mut plan.skips,
+                &mut skips,
                 &mut unused,
             ));
+            keep_prominent(&mut plan.skips, skips);
         }
         let grew = !added.is_empty();
         drafts.extend(added);
@@ -2050,6 +2054,14 @@ fn task_lookup(
         return Lookup::Unknown;
     }
     Lookup::Unknown
+}
+
+/// The skips of an action planned only as a gate or a prerequisite
+/// that a run must show: one it was not asked for that has nothing to
+/// do somewhere (a package another package manager locks, a unit with
+/// no configuration) is not needed there, and is not listed.
+fn keep_prominent(skips: &mut Vec<Skip>, drafted: Vec<Skip>) {
+    skips.extend(drafted.into_iter().filter(|skip| skip.reason.prominent()));
 }
 
 /// The kinds whose identity names a task's group: the kind the action

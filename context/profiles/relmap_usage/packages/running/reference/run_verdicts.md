@@ -71,6 +71,10 @@ not run, is listed with a reason: `no-targets`, `disabled`,
 `prerequisite-failed`, `needs-install`, `tool-missing`,
 `tool-unusable`, `tool-pin-mismatch` and `network-denied`. A prominent
 skip withholds the verdict (exit 3); the others are listed and do not.
+An action planned only because another one needs it, or as a gate, is
+listed only for a prominent skip: the install of a package manager that
+locks nothing here, or a type check of a unit without a configuration,
+is not needed there.
 
 ## Tests
 
