@@ -7892,6 +7892,19 @@ case libs-core-tw-error
     exit 3
     records expect/tw-error.jsonl
 
+# core.trailing-whitespace: the fix form strips the blanks; the check after it is clean.
+case libs-core-tw-fix
+    kind relmap
+    fixture run/libs/core
+    env STUB_TOOLS %tree%/rec/tw-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin grep sh
+    run fix --only core.trailing-whitespace docs/bad.md --json
+    exit 0
+    records expect/tw-fix.jsonl
+    file-holds docs/bad.md Some text.\n
+
 # core.conflict-markers: conflict markers are errors at their lines.
 case libs-core-cm-findings
     kind relmap
@@ -8580,6 +8593,19 @@ case libs-go-gofmt-syntax
     exit 1
     records expect/gofmt-syntax.jsonl
 
+# go.gofmt: gofmt -w rewrites the file; the check after it is clean.
+case libs-go-gofmt-fix
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/gofmt-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run fix --only go.gofmt lint --json
+    exit 0
+    records expect/gofmt-fix.jsonl
+    file-holds lint/lint.go func Spaced() int
+
 # go.gofumpt-format: gofumpt -l names the file that differs.
 case libs-go-gofumpt-findings
     kind relmap
@@ -8889,6 +8915,7 @@ case libs-node-install-run
     fixture run/libs/node
     env STUB_TOOLS %tree%/rec/install-run:%tree%/rec/versions
     env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
     step stub link %case%/bin node pnpm biome cmp
     run install --only node.install --json
     exit 0
@@ -8984,6 +9011,19 @@ case libs-python-rufffmt-error
     run check --only python.ruff-format src/sample/__init__.py --json
     exit 3
     records expect/rufffmt-error.jsonl
+
+# python.ruff-format: ruff format rewrites the file; the check after it is clean.
+case libs-python-rufffmt-fix
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/rufffmt-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin uv ruff sh
+    run fix --only python.ruff-format src/sample/lint.py --json
+    exit 0
+    records expect/rufffmt-fix.jsonl
+    file-holds src/sample/lint.py return x * 2
 
 # python.mypy: mypy's JSON lines in the synced environment.
 case libs-python-mypy-findings
@@ -9083,6 +9123,7 @@ case libs-python-install-run
     fixture run/libs/python
     env STUB_TOOLS %tree%/rec/install-run:%tree%/rec/versions
     env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
     step stub link %case%/bin uv ruff sh
     run install --only python.install --json
     exit 0

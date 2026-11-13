@@ -189,11 +189,17 @@ fn overlay(from: &Path, to: &Path) -> Result<(), String> {
 /// recording's absolute paths lay. A recording's `apply/` directory is
 /// copied over the working directory, as the tool's writes; once one was, a recording KEY.after
 /// is preferred to KEY, so the check a fixer is followed by can read
-/// the tree it left.
+/// the tree it left. The write is remembered in the file STUB_STATE
+/// names.
 fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     let roots =
         std::env::var("STUB_TOOLS").map_err(|_| format!("{name}: STUB_TOOLS is not set"))?;
-    let marker = std::env::temp_dir().join("stub-tools-applied");
+    // Where a write is remembered: STUB_STATE, as each task of a run
+    // may have a temporary directory of its own.
+    let marker = std::env::var_os("STUB_STATE").map_or_else(
+        || std::env::temp_dir().join("stub-tools-applied"),
+        Into::into,
+    );
     let applied = marker.exists();
     let word = |at: usize| {
         args.get(at)
