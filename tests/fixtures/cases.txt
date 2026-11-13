@@ -1498,6 +1498,24 @@ case tern-index-one-worker
     stderr-lacks trace:
     errors
 
+# The index options steer only the verbs that read the changelog: before
+# any other verb they are a usage error, and no verb's own help lists
+# them.
+case invalid-index-jobs-on-check
+    kind relmap
+    fixture tern
+    run --jobs 2 check
+    exit 2
+    stderr --jobs steers the changelog index, which this verb does not read
+
+case index-flags-not-in-verb-help
+    kind relmap
+    fixture tern
+    run store --help
+    exit 0
+    stdout-lacks --jobs
+    stdout-lacks --trace
+
 # A worker count of zero is a usage error.
 case invalid-index-zero-workers
     kind relmap

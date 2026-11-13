@@ -1,8 +1,8 @@
 # Verbs
 
-The verb set, with each verb's own flags (`--jobs` and `--trace` are
-accepted everywhere, and `--root` by every verb but `store`; none is
-repeated). Verbs marked _reads git_ fail closed without a usable
+The verb set, with each verb's own flags (`--root` is accepted by every
+verb but `store`; `--jobs` and `--trace` are written before a verb that
+reads the changelog, `reference/invocation.md`; none is repeated). Verbs marked _reads git_ fail closed without a usable
 repository; `reference/presented_version.md` covers the one
 degradation.
 

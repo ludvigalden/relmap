@@ -87,12 +87,14 @@ impl From<Exit> for std::process::ExitCode {
 )]
 pub struct Cli {
     /// Index the changelog with this many workers (default: the
-    /// available parallelism)
-    #[arg(long, global = true, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    /// available parallelism); written before a verb that reads the
+    /// changelog
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
     jobs: Option<u16>,
     /// Trace the changelog index to stderr: each phase, each document
-    /// with the worker that read it, and a summary
-    #[arg(long, global = true)]
+    /// with the worker that read it, and a summary; written before a
+    /// verb that reads the changelog
+    #[arg(long)]
     trace: bool,
     #[command(subcommand)]
     command: Command,
@@ -797,7 +799,40 @@ pub fn install_signals() {
     run_exec::signals::install();
 }
 
+/// Whether a command reads the changelog index, the one thing `--jobs`
+/// and `--trace` steer.
+fn indexes(command: &Command) -> bool {
+    match command {
+        Command::Vet(_)
+        | Command::Refs(_)
+        | Command::Affected(_)
+        | Command::Fingerprint(_)
+        | Command::Pending(_)
+        | Command::Versions(_)
+        | Command::Version(_)
+        | Command::Coverage(_)
+        | Command::Decide(_)
+        | Command::Explain(_)
+        | Command::Export(_) => true,
+        Command::List(list) => matches!(
+            list,
+            ListCommand::Changelog(_) | ListCommand::Releases(_) | ListCommand::Refs(_)
+        ),
+        Command::Map(args) => !matches!(args.command, Some(MapCommand::Suggest(_))),
+        Command::Hook(hook) => matches!(hook, HookCommand::Run(_)),
+        Command::Lock(args) => matches!(args.command, Some(LockCommand::Suggest(_))),
+        _ => false,
+    }
+}
+
 pub fn run(cli: Cli) -> Exit {
+    if (cli.jobs.is_some() || cli.trace) && !indexes(&cli.command) {
+        let flag = if cli.jobs.is_some() { "--jobs" } else { "--trace" };
+        eprintln!(
+            "relmap: {flag} steers the changelog index, which this verb does not read; it applies to vet, list changelog, list releases, list refs, refs, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
+        );
+        return Exit::Usage;
+    }
     let indexing = Indexing {
         jobs: cli.jobs.map_or_else(
             || std::thread::available_parallelism().map_or(1, usize::from),

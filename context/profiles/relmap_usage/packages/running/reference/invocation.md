@@ -23,7 +23,14 @@ document carries the same paths as `map_local`.
 
 ## Index options
 
-Two options are global and may sit anywhere before the subcommand:
+Two options steer the changelog index. They are written before the
+verb (`relmap --jobs 4 vet changelog`), are not listed in any verb's
+own help, and are accepted only before a verb that reads the
+changelog: `vet`, `list changelog`, `list releases`, `list refs`,
+`refs`, `affected`, `fingerprint`, `pending`, `versions`, `version`,
+`coverage`, `map` (not `map suggest`), `decide`, `explain`, `export`,
+`lock suggest` and `hook run`. Before any other verb (`check`,
+`tools`, `store`, …) either is a usage error (exit 2).
 
 | Option       | Does                                                                                                       |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
