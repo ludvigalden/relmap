@@ -668,7 +668,7 @@ fn write(
     } else {
         Vec::new()
     };
-    let mut files: BTreeSet<String> = WriteScope::new(cx.decls, task)
+    let mut files: BTreeSet<String> = WriteScope::new(cx.decls, cx.index, task)
         .watch(cx.index)
         .into_iter()
         .collect();
@@ -707,6 +707,7 @@ fn write(
     };
     let settled = fix::settle_write(
         cx.decls,
+        cx.index,
         &cx.request.scope,
         task,
         cx.request.widen,

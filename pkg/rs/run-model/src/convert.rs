@@ -80,6 +80,21 @@ fn file_patterns(patterns: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Output patterns: as [`file_pattern`], except that one starting with
+/// `./` is kept as written, to be read from the task's group directory.
+fn output_patterns(patterns: &[String]) -> Vec<String> {
+    patterns
+        .iter()
+        .map(|pattern| {
+            if pattern.starts_with("./") {
+                pattern.clone()
+            } else {
+                file_pattern(pattern)
+            }
+        })
+        .collect()
+}
+
 fn kind(kind: read::ActionKind) -> ActionKind {
     match kind {
         read::ActionKind::Format => ActionKind::Format,
@@ -422,7 +437,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             })
             .collect(),
         inputs: file_patterns(&declared.inputs),
-        outputs: file_patterns(&declared.outputs),
+        outputs: output_patterns(&declared.outputs),
         labels: declared
             .labels
             .iter()

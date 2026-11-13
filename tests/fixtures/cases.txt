@@ -12074,6 +12074,36 @@ case registry-sha512-list
     stdout tool demo.t5 ok version 1.0.0
     file-holds map.local/tools.lock.kdl digest="sha512:
 
+# Outputs relative to the task's group (`./PATTERN`): each directory's
+# generator writes the gen/ beside it, which is generated for every
+# other action; a write into another group's outputs is an escape.
+case registry-outputs-group-fix
+    kind relmap
+    fixture run/base
+    layer registry/outputs-group
+    run fix --only demo.gen
+    exit 0
+    file-holds a/gen/out.dat alpha
+    file-holds b/gen/out.dat beta
+
+case registry-outputs-group-check
+    kind relmap
+    fixture run/base
+    layer registry/outputs-group
+    run check --only demo.gen --json
+    exit 1
+    stdout "id":"demo.gen@a"
+    stdout a/gen/out.dat
+
+case registry-outputs-group-escape
+    kind relmap
+    fixture run/base
+    layer registry/outputs-group
+    run fix --only demo.stray
+    exit 3
+    errors RELMAP-EXE012 RELMAP-EXE012
+    file-holds a/gen/out.dat stale
+
 # ---- terraform library ----
 
 # terraform.terraform-fmt: the files that differ, exit 3.

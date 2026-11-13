@@ -841,6 +841,45 @@ impl Cx<'_> {
         out
     }
 
+    /// The outputs placed by its groups (`./PATTERN`, `{unit.path}`) a
+    /// generator owns across the whole repository: each pattern under
+    /// each group the action selects, where its configuration resolves.
+    fn owned_outputs(&self, action: &Action) -> Vec<String> {
+        let anchored: Vec<String> = action
+            .outputs
+            .iter()
+            .filter(|pattern| group_placed(pattern))
+            .cloned()
+            .collect();
+        if anchored.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (group, members) in self.select(action, &Scope::whole()).groups {
+            if action.config_required && self.index.nearest_config(&group, &action.config).is_none()
+            {
+                continue;
+            }
+            let mut parts: Vec<BTreeMap<String, String>> = Vec::new();
+            if action.vars.is_empty() || members.is_empty() {
+                parts.push(self.read_vars(action, &group, None));
+            } else {
+                for member in &members {
+                    parts.push(self.read_vars(action, &group, Some(member)));
+                }
+            }
+            for vars in parts {
+                let vars: Vec<(String, String)> = vars.into_iter().collect();
+                for pattern in anchor_outputs(expand_outputs(&anchored, &vars, &group), &group) {
+                    if !out.contains(&pattern) {
+                        out.push(pattern);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// The task skeletons of one action over a scope, one per group and
     /// variable partition, not yet batched or expanded.
     fn drafts(
@@ -983,7 +1022,8 @@ impl Cx<'_> {
                 _ => (group.clone(), cwd),
             };
             for (vars, members) in parts {
-                let outputs = expand_outputs(&action.outputs, &vars, &group);
+                let outputs =
+                    anchor_outputs(expand_outputs(&action.outputs, &vars, &group), &group);
                 let writer = form == FormName::Fix
                     || mode == Mode::Install
                     || (action.kind == ActionKind::Generate
@@ -1106,11 +1146,9 @@ fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
 
 /// Plans a verb over a scope.
 pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
-    let outputs: Vec<String> = decls
-        .actions
-        .values()
-        .filter(|resolved| resolved.enabled && resolved.action.kind == ActionKind::Generate)
-        .flat_map(|resolved| resolved.action.outputs.iter().cloned())
+    let outputs: Vec<String> = generated_outputs(decls, index)
+        .into_iter()
+        .map(|(_, pattern)| pattern)
         .collect();
     let cx = Cx {
         decls,
@@ -2139,6 +2177,66 @@ fn expand_argv(
     out
 }
 
+/// The output patterns of every generator in effect, by its action's
+/// name: a pattern relative to the repository as written, one placed by
+/// the task's group (`./PATTERN`, `{unit.path}`) under each group the
+/// generator selects.
+pub fn generated_outputs(decls: &Decls, index: &dyn Index) -> Vec<(String, String)> {
+    let generators: Vec<&Action> = decls
+        .actions
+        .values()
+        .filter(|resolved| resolved.enabled && resolved.action.kind == ActionKind::Generate)
+        .map(|resolved| &resolved.action)
+        .collect();
+    let mut out: Vec<(String, String)> = generators
+        .iter()
+        .flat_map(|action| {
+            action
+                .outputs
+                .iter()
+                .filter(|pattern| !group_placed(pattern))
+                .map(|pattern| (action.name.clone(), pattern.clone()))
+        })
+        .collect();
+    if generators
+        .iter()
+        .any(|action| action.outputs.iter().any(|pattern| group_placed(pattern)))
+    {
+        let plain: Vec<String> = out.iter().map(|(_, pattern)| pattern.clone()).collect();
+        let req = PlanRequest::new(Verb::Check, Scope::whole());
+        let cx = Cx {
+            decls,
+            index,
+            req: &req,
+            generated: GlobSet::new(&plain),
+        };
+        for action in generators {
+            for pattern in cx.owned_outputs(action) {
+                out.push((action.name.clone(), pattern));
+            }
+        }
+    }
+    out
+}
+
+/// Whether an output pattern is placed by the task's group: read from
+/// its directory (`./PATTERN`), or under its unit (`{unit.path}`).
+fn group_placed(pattern: &str) -> bool {
+    pattern.starts_with("./") || pattern.contains("{unit.path}")
+}
+
+/// Output patterns with the ones relative to the task's group
+/// (`./PATTERN`) made relative to the repository.
+fn anchor_outputs(outputs: Vec<String>, group: &str) -> Vec<String> {
+    outputs
+        .into_iter()
+        .map(|pattern| match pattern.strip_prefix("./") {
+            Some(rest) => join(group, rest),
+            None => pattern,
+        })
+        .collect()
+}
+
 /// An action's output patterns with the task's variables expanded; a
 /// variable of several values makes one pattern per value. `{unit.path}`
 /// is the path from the root of the unit or workspace the task runs for
@@ -2351,11 +2449,9 @@ pub fn unmet(require: &Require, values: &BTreeMap<String, String>) -> Option<Str
 /// or workspace for the others. Nothing is silently unchecked if this is
 /// reported.
 pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<String> {
-    let outputs: Vec<String> = decls
-        .actions
-        .values()
-        .filter(|resolved| resolved.enabled && resolved.action.kind == ActionKind::Generate)
-        .flat_map(|resolved| resolved.action.outputs.iter().cloned())
+    let outputs: Vec<String> = generated_outputs(decls, index)
+        .into_iter()
+        .map(|(_, pattern)| pattern)
         .collect();
     let req = PlanRequest::new(Verb::Check, Scope::whole());
     let cx = Cx {

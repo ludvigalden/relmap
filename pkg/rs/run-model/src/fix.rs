@@ -14,7 +14,7 @@ use crate::glob::{GlobSet, parent, under};
 use crate::index::Index;
 use crate::model::{ActionKind, Decls, On, Severity};
 use crate::outcome::{Kill, TaskResult};
-use crate::plan::Task;
+use crate::plan::{self, Task};
 use crate::record::Finding;
 use crate::scope::Scope;
 use crate::status::{Cause, TaskStatus};
@@ -45,17 +45,12 @@ pub struct WriteScope<'a> {
 }
 
 impl<'a> WriteScope<'a> {
-    pub fn new(decls: &Decls, task: &'a Task) -> WriteScope<'a> {
+    pub fn new(decls: &Decls, index: &dyn Index, task: &'a Task) -> WriteScope<'a> {
         let own: Vec<String> = task.outputs.clone();
-        let others: Vec<String> = decls
-            .actions
-            .values()
-            .filter(|resolved| {
-                resolved.enabled
-                    && resolved.action.kind == ActionKind::Generate
-                    && resolved.action.name != task.action
-            })
-            .flat_map(|resolved| resolved.action.outputs.iter().cloned())
+        let others: Vec<String> = plan::generated_outputs(decls, index)
+            .into_iter()
+            .filter(|(action, _)| *action != task.action)
+            .map(|(_, pattern)| pattern)
             .collect();
         WriteScope {
             task,
@@ -93,12 +88,16 @@ impl<'a> WriteScope<'a> {
     }
 
     /// The indexed files the task may write: what the executor hashes
-    /// before the task and may have to restore.
+    /// before the task and may have to restore. A generator is also
+    /// watched over the outputs other generators own, so that it is
+    /// caught writing them.
     pub fn watch(&self, index: &dyn Index) -> Vec<String> {
         index
             .files()
             .iter()
-            .filter(|file| self.may_write(&file.path))
+            .filter(|file| {
+                self.may_write(&file.path) || (self.generator && self.generated.matches(&file.path))
+            })
             .map(|file| file.path.clone())
             .collect()
     }
@@ -158,12 +157,13 @@ pub struct WriteOutcome {
 /// what changed, not by what it printed.
 pub fn settle_write(
     decls: &Decls,
+    index: &dyn Index,
     scope: &Scope,
     task: &Task,
     widen: bool,
     written: &Written<'_>,
 ) -> WriteOutcome {
-    let write_scope = WriteScope::new(decls, task);
+    let write_scope = WriteScope::new(decls, index, task);
     let mut changed = Vec::new();
     let mut restore = Vec::new();
     let mut escaped = Vec::new();

@@ -359,7 +359,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `needs NS.A…`                                      | actions planned before this one                                                                                                                                                                                                                                          |
 | `attach "UNIT"… [deps=#false]`                     | (on `repo`) the units the action speaks for                                                                                                                                                                                                                              |
 | `inputs "PATTERN"…`                                | paths that bring the action into scope; a requested path no area walks (a fixture corpus) is accepted when one of them reaches it                                                                                                                                        |
-| `outputs "PATTERN"…`                               | (generate) the committed files the action owns, from the root; `{var.NAME}` and `{unit.path}` (the unit or workspace the task runs for) expand in them                                                                                                                  |
+| `outputs "PATTERN"…`                               | (generate) the committed files the action owns, from the root; `{var.NAME}` and `{unit.path}` (the unit or workspace the task runs for) expand in them; `./PATTERN` is read from each task's group directory |
 | `label NAME…`                                      | the action runs only when a label is asked for, or when it is named                                                                                                                                                                                                      |
 | `args NAME "ARG"… when=COND` / `unless=COND`       | arguments expanded as `{NAME}` where the condition holds, as nothing where it does not                                                                                                                                                                                   |
 | `check`, `fix`, `run`                              | the forms (below)                                                                                                                                                                                                                                                        |
@@ -368,6 +368,13 @@ Selection terms of different names all apply; the values of one term
 are alternatives. A pattern without `/` names a file at any depth; one
 with `/` is read from the repository root, where `*` matches within a
 segment and `**` any number of segments.
+
+An output pattern that starts with `./` is read from the directory of
+each task's group instead (`outputs "./README.md"`, `outputs
+"./{var.out}/**"`): a generator on directories or units then owns what
+it writes beside each member and nothing elsewhere. Every other action
+sees those files as generated, and a generator caught writing another's
+outputs is an escape.
 
 The conditions of `when` and `unless` are `config` (a configuration
 file resolved), `fix` (the fix form is running), `narrowed` (the
