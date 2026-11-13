@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=75
+    stdout ok: library check files=77
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=75
+    stdout ok: library check files=77
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -12493,4 +12493,46 @@ case libs-sql-configure
     run list actions
     exit 0
     stdout action sql.sqruff-lint kind lint state on tool sql.sqruff on files forms [check fix] except [**/migrations/**] timeout 1m configured [repo]
+
+
+# ---- services library ----
+
+# services.caddy-fmt: the log line names the file and the first line that differs.
+case libs-services-caddy-findings
+    kind relmap
+    fixture run/libs/services
+    env STUB_TOOLS %tree%/rec/caddy-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin caddy
+    run check --only services.caddy-fmt web/Caddyfile --json
+    exit 1
+    records expect/caddy-findings.jsonl
+
+# services.caddy-fmt: formatted, exit 0.
+case libs-services-caddy-clean
+    kind relmap
+    fixture run/libs/services
+    env STUB_TOOLS %tree%/rec/caddy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin caddy
+    run check --only services.caddy-fmt web/api.caddyfile --json
+    exit 0
+    records expect/caddy-clean.jsonl
+
+# Every action of the library in effect: the map vets clean.
+case libs-services-vet
+    kind relmap
+    fixture run/libs/services
+    run vet map
+    exit 0
+    stdout ok: vet map documents=1
+
+# A repository's configure of a tool and of an action of the library.
+case libs-services-configure
+    kind relmap
+    fixture run/libs/services
+    layer run/libs/services-configure
+    run list actions
+    exit 0
+    stdout action services.caddy-fmt kind format state on tool services.caddy on files forms [check fix] except [vendor/**] timeout - configured [repo]
 

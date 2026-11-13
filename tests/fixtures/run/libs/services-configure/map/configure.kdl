@@ -1,0 +1,10 @@
+// The library's declarations overridden by the repository: a pinned
+// server, and Caddyfiles the formatter leaves alone.
+repo sample {
+    configure services.caddy {
+        pin "2.10.2"
+    }
+    configure services.caddy-fmt {
+        except "vendor/**"
+    }
+}

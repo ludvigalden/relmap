@@ -533,3 +533,17 @@ each is runnable as `relmap run sql.TOOL-run -- ARGS`.
 | `sql.sqlc-vet`           | lint     | `sqlc-project` units                          | on      | -      | queries compiled against the schema, and the configuration's vet rules                                        |
 | `sql.sqruff-lint`        | lint     | `sql-source` files, not generated             | on      | -      | sqruff 0.44.0; one task per `.sqruff`, which is required; parse errors reported; fix form                     |
 | `sql.atlas-migrate-lint` | lint     | `atlas-project` units                         | off     | -      | atlas 1.3.0; the newest migration on the first environment `atlas.hcl` declares; its dev database must be at hand |
+
+## services
+
+The services profile classifies `caddyfile` (`Caddyfile`,
+`Caddyfile.*`, `*.caddyfile`) and air's `.air.toml` (`air-config`). The
+library declares air, caddy, dekit, openfga, restate, restate-server,
+restatectl and traefik, each with its versions, a default version and
+release recipes with published digests (Caddy's are SHA-512); each is
+runnable as `relmap run services.TOOL-run -- ARGS`, which is how a
+server is started.
+
+| Action               | Kind   | Selects                               | Default | Labels | Notes                         |
+| -------------------- | ------ | ------------------------------------- | ------- | ------ | ----------------------------- |
+| `services.caddy-fmt` | format | `caddyfile` files, not generated, one per task | on      | -      | caddy 2.11.9; fix form |

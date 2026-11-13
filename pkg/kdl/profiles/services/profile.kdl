@@ -1,0 +1,21 @@
+// The services profile: the configuration of the servers a repository
+// runs in development, Caddy's own format among them.
+profile services layer=ecosystem {
+    about "Caddyfiles and the configuration of development servers"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag services description="Web servers, proxies and development servers"
+    }
+
+    class caddyfile {
+        tags services config
+        glob "Caddyfile" "Caddyfile.*" "*.caddyfile" "*.Caddyfile"
+    }
+    // Air's live-reload configuration.
+    class air-config {
+        tags services config
+        glob ".air.toml" "air.toml"
+        overrides toml-config
+    }
+}

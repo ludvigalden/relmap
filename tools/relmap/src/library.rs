@@ -69,6 +69,8 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/rust/tools.kdl",
     "profiles/security/profile.kdl",
     "profiles/security/tools.kdl",
+    "profiles/services/profile.kdl",
+    "profiles/services/tools.kdl",
     "profiles/sql/profile.kdl",
     "profiles/sql/tools.kdl",
     "profiles/swift/keys.asc",
