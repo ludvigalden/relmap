@@ -182,13 +182,12 @@ impl Index for MapIndex<'_> {
 
     fn read_var(&self, read: &VarRead, dir: &str) -> Option<String> {
         if read.format != "inherit" {
-            return self.read(
-                method(&read.format)?,
-                dir,
-                &read.file,
-                &read.key,
-                read.capture.as_deref(),
-            );
+            // A line expression without `capture` takes its `value`
+            // group where it has one, else the whole match.
+            let capture = read.capture.as_deref().or_else(|| {
+                (read.format == "line" && read.key.contains("(?<value>")).then_some("value")
+            });
+            return self.read(method(&read.format)?, dir, &read.file, &read.key, capture);
         }
         // The key as the workspace's manifest holds it: under the key
         // itself, or under `workspace`, where a manifest keeps what its

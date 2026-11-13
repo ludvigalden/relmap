@@ -59,6 +59,8 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/interactive/tools.kdl",
     "profiles/jvm/profile.kdl",
     "profiles/jvm/tools.kdl",
+    "profiles/kdl/profile.kdl",
+    "profiles/kdl/tools.kdl",
     "profiles/kubernetes/profile.kdl",
     "profiles/kubernetes/tools.kdl",
     "profiles/node/profile.kdl",

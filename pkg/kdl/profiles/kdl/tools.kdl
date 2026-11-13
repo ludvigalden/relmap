@@ -1,0 +1,97 @@
+// The kdl run library: kdlith, which vets KDL schemas and generates the
+// Rust reader crate of each, and the check that every generated crate
+// is what its schema makes of it. A map that imports this document has
+// its actions in effect; each is named kdl.NAME, here too.
+//
+// Verified against kdlith 0.3.1: diagnostics on stderr as a headline
+// and an arrow line, `gen schema --check` naming each owned file that
+// differs and exiting 1.
+profile kdl layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // kdlith publishes no release: a developer points KDLITH_BIN at a
+    // build, or the store builds it with the host's cargo at the git
+    // revision the repository's Cargo.toml pins its kdlith crates at,
+    // keyed by that manifest, so moving the pin builds it again.
+    tool kdlith {
+        about "The KDL schema tool: vets schemas and data, generates readers"
+        version "kdlith" "--version" match=#"^kdlith (?<version>\S+)"#
+        provide env "KDLITH_BIN"
+        provide host
+        provide recipe {
+            inputs "Cargo.toml"
+            run "sh" "-c" #"rev=$(sed -n 's/^kdlith-[a-z-]* = .*git = "\([^"]*\)".* rev = "\([0-9a-f]*\)".*/\1 \2/p' "$1/Cargo.toml" | head -n 1) && test -n "$rev" && set -- "$2" $rev && exec cargo install --quiet --locked --git "$2" --rev "$3" --root "$1" kdlith-bin"# "sh" "{repo}" "{prefix}" {
+                env CARGO_TARGET_DIR "{prefix}/build"
+            }
+            run "rm" "-rf" "{prefix}/build"
+            bin kdlith "bin/kdlith"
+        }
+    }
+
+    // kdlith's diagnostics: a headline, then the position on an arrow
+    // line below it, read from the repository root. A drift line is the
+    // drift parser's.
+    parser diagnostics format=lines {
+        skip #"^error\[KDLITH-GEN002\]"#
+        match #"^(?<severity>error|warning)\[(?<rule>[A-Z]+-[A-Z]+\d+)\]: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // `gen schema --check`: one line per owned file that differs, named
+    // from the crate's directory.
+    parser drift format=lines {
+        match #"^error\[(?<rule>KDLITH-GEN002)\]: (?<path>\S+) is (?<message>changed|missing|stale)$"#
+    }
+
+    // ---- generate --------------------------------------------------------------
+
+    // Each generated crate against its schema. The crate's manifest
+    // names the crate and the schema's definition; the schema is read
+    // from schemas/DEFINITION/DEFINITION.kdl and the kdlith crates are
+    // named as the workspace's root manifest declares them, unless a
+    // map says otherwise in the two argument groups:
+    //   configure kdl.kdlith-gen {
+    //       args schema "{repo}/pkg/kdl/schemas/{var.definition}/root.kdl"
+    //       args packaging "--kdlith-path" "/opt/kdlith/pkg/rs"
+    //   }
+    action kdlith-gen kind=generate tool=kdl.kdlith default=off {
+        about "Keeps each crate kdlith generated in step with its schema"
+        on dirs {
+            classes kdlith-manifest
+        }
+        cwd repo
+        member "{dir}"
+        var crate {
+            read line "kdlith-manifest" #"^#@ crate (?<value>\S+)$"#
+        }
+        var definition {
+            read line "kdlith-manifest" #"^#@ definition "(?<value>[^"]+)""#
+        }
+        args schema "{repo}/schemas/{var.definition}/{var.definition}.kdl"
+        args packaging "--kdlith-workspace"
+        outputs "./**"
+        check "kdlith" "gen" "schema" "--check" "--root" "{repo}" "--out" "{members}" "--crate" "{var.crate}" "{packaging}" "{schema}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse kdl.drift path="{group.root}/{path}" severity=error fixable=#true
+            parse kdl.diagnostics
+        }
+        run "kdlith" "gen" "schema" "--root" "{repo}" "--out" "{members}" "--crate" "{var.crate}" "{packaging}" "{schema}"
+    }
+
+    // kdlith with the arguments given after `--`, from the repository
+    // root: `relmap run kdl.kdlith-run -- vet schema schemas/x/x.kdl`.
+    action kdlith-run kind=run tool=kdl.kdlith {
+        about "Runs kdlith with the arguments given"
+        on repo
+        run "kdlith" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

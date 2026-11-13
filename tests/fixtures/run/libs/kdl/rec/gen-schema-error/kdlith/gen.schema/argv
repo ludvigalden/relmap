@@ -1,0 +1,12 @@
+@ROOT@
+gen
+schema
+--check
+--root
+@ROOT@
+--out
+gen/demo-kdl
+--crate
+demo-kdl
+--kdlith-workspace
+@ROOT@/schemas/demo/demo.kdl

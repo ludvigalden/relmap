@@ -365,7 +365,17 @@ pub fn interpret(
     result.failure = failure;
     result.captures = captures(form, &out, &err);
 
-    let vars = parser_vars(cx.decls, cx.index, task);
+    let mut vars = parser_vars(cx.decls, cx.index, task);
+    // `{group.root}` is the group's directory, absolute as tools print
+    // it; the finding's path is read back from the root.
+    if let Some(root) = cx.roots.first() {
+        let group = if task.group == "." {
+            root.clone()
+        } else {
+            format!("{}/{}", root.trim_end_matches('/'), task.group)
+        };
+        vars.insert("group.root".to_string(), group);
+    }
     let parse_cx = ParseCx {
         index: cx.index,
         roots: cx.roots,

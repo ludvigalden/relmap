@@ -1,0 +1,4 @@
+error[KDLITH-GEN002]: src/lib.rs is changed
+  help: Re-run generation without --check
+error[KDLITH-GEN002]: Cargo.toml is missing
+  help: Re-run generation without --check
