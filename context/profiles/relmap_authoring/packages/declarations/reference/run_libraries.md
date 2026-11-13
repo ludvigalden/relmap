@@ -606,7 +606,8 @@ read the repository alone; the rest talk to a cluster.
 The security profile classifies files SOPS encrypted
 (`sops-encrypted-yaml`, `sops-encrypted-json`: `*.enc.yaml`,
 `*.sops.yaml` and the like, tagged generated, so no formatter rewrites
-them) and the scanners' ignore lists (`scanner-ignore`). The library
+them) and the scanners' ignore lists (`scanner-ignore`: `.gitleaksignore`,
+`.betterleaksignore`, `.trivyignore`). The library
 declares archgate, betterleaks (gitleaks' successor; its 2.x command
 line, release candidates for now), cosign, gitleaks, infisical
 (released from the platform's repository until 0.41) and

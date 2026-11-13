@@ -4690,6 +4690,16 @@ case classes-media-and-tool-configuration
     stdout file tools/.shellcheckrc class rc-config
     stdout file conf/.taplo.toml class toml-config
 
+# The security profile classifies the secret scanners' ignore lists,
+# betterleaks' among them.
+case classes-scanner-ignore
+    kind relmap
+    fixture suggest
+    layer valid/suggest-security
+    run classify .betterleaksignore
+    exit 0
+    stdout file .betterleaksignore class scanner-ignore
+
 case classes-typeset-documents
     kind relmap
     fixture suggest

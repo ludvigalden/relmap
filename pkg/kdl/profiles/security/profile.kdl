@@ -22,6 +22,6 @@ profile security layer=ecosystem {
     }
     class scanner-ignore {
         tags security config
-        glob ".gitleaksignore" ".trivyignore"
+        glob ".gitleaksignore" ".betterleaksignore" ".trivyignore"
     }
 }

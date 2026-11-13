@@ -1,0 +1,6 @@
+// The draft's tree with the security profile imported, whose classes
+// claim the secret scanners' ignore lists.
+repo heron {
+    import "$relmap/profiles/security/profile.kdl"
+    area "."
+}
