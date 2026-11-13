@@ -479,3 +479,20 @@ tflint, terraform-docs, terragrunt and atmos.
 | `terraform.tflint-check`            | lint      | directories of `tf-source` files               | off     | -      | tflint 0.66.0 and its bundled rules; the nearest `.tflint.hcl`; fix form                                                     |
 | `terraform.terraform-validate`      | typecheck | `tf-stack` units                               | off     | -      | needs the network: initialised without a backend into the task's scratch directory, the lock read-only                      |
 | `terraform.terraform-docs-generate` | generate  | directories of `tf-source` files               | off     | -      | terraform-docs 0.25.1; the nearest `.terraform-docs.yml` required; writes `README.md`, which is why it is off unless enabled |
+
+## kubernetes
+
+The kubernetes profile marks a Helm chart by its `Chart.yaml`
+(`helm-chart`) and a kustomize directory by its `kustomization.yaml`,
+`kustomization.yml` or `Kustomization` (`kustomize-dir`); their YAML
+keeps the core classes. The library declares kubectl, helm, helmfile
+(which needs helm), kustomize, argo, argocd, flux, k3d, k9s, kompose,
+kubeseal, stern, tilt and timoni, each with its versions, a default
+version and release recipes with published digests; each is runnable
+as `relmap run kubernetes.TOOL-run -- ARGS`. Only the two checks below
+read the repository alone; the rest talk to a cluster.
+
+| Action                       | Kind | Selects              | Default | Labels | Notes                                                                        |
+| ---------------------------- | ---- | -------------------- | ------- | ------ | ---------------------------------------------------------------------------- |
+| `kubernetes.helm-lint`       | lint | `helm-chart` units    | on      | -      | helm 4.3.2, `--strict`; `[INFO]` advice is no finding                         |
+| `kubernetes.kustomize-build` | lint | `kustomize-dir` units | on      | -      | kustomize 5.8.3; what does not build is the finding; a remote base needs the network |

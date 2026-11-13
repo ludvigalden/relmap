@@ -1,0 +1,15 @@
+// The library's declarations overridden by the repository: a pin for a
+// tool, a path left out and a lint without --strict for an action.
+repo sample {
+    configure kubernetes.helm {
+        pin "4.2.0"
+    }
+    configure kubernetes.helm-lint {
+        except "charts/vendor/**"
+        check "helm" "lint" "." {
+            ok 0
+            findings 1
+            parse kubernetes.helm-lint
+        }
+    }
+}

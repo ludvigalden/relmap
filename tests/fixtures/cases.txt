@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=69
+    stdout ok: library check files=71
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=69
+    stdout ok: library check files=71
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -12203,3 +12203,67 @@ case libs-terraform-configure-tool
     run list tools
     exit 0
     stdout tool terraform.terraform provide [host recipe] prune [.terraform] configured [repo]
+
+# ---- kubernetes library ----
+
+# kubernetes.helm-lint: a template that does not render, at its position in the chart.
+case libs-kubernetes-helm-findings
+    kind relmap
+    fixture run/libs/kubernetes
+    env STUB_TOOLS %tree%/rec/helm-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin helm
+    run check --only kubernetes.helm-lint charts/bad --json
+    exit 1
+    records expect/helm-findings.jsonl
+
+# kubernetes.helm-lint: the chart lints; no [INFO] advice is a finding.
+case libs-kubernetes-helm-clean
+    kind relmap
+    fixture run/libs/kubernetes
+    env STUB_TOOLS %tree%/rec/helm-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin helm
+    run check --only kubernetes.helm-lint charts/good --json
+    exit 0
+    records expect/helm-clean.jsonl
+
+# kubernetes.kustomize-build: a resource that does not exist.
+case libs-kubernetes-kustomize-findings
+    kind relmap
+    fixture run/libs/kubernetes
+    env STUB_TOOLS %tree%/rec/kustomize-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin kustomize
+    run check --only kubernetes.kustomize-build deploy/broken --json
+    exit 1
+    records expect/kustomize-findings.jsonl
+
+# kubernetes.kustomize-build: the overlay builds.
+case libs-kubernetes-kustomize-clean
+    kind relmap
+    fixture run/libs/kubernetes
+    env STUB_TOOLS %tree%/rec/kustomize-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin kustomize
+    run check --only kubernetes.kustomize-build deploy/base --json
+    exit 0
+    records expect/kustomize-clean.jsonl
+
+# Every action of the library in effect: the map vets clean.
+case libs-kubernetes-vet
+    kind relmap
+    fixture run/libs/kubernetes
+    run vet map
+    exit 0
+    stdout ok: vet map documents=1
+
+# A repository's configure of a tool and of an action of the library.
+case libs-kubernetes-configure
+    kind relmap
+    fixture run/libs/kubernetes
+    layer run/libs/kubernetes-configure
+    run list actions
+    exit 0
+    stdout action kubernetes.helm-lint kind lint state on tool kubernetes.helm on units forms [check] except [charts/vendor/**] timeout - configured [repo]
+
