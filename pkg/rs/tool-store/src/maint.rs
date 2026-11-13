@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use crate::recipe::Meta;
@@ -68,8 +68,22 @@ pub struct GcReport {
     /// Leftovers of dead installers removed: staging directories and
     /// prefixes without a marker.
     pub leftovers: usize,
+    /// Tool caches (`cache … scope=checkout|user`) removed, by their
+    /// directory under the store's `cache/`, with their size.
+    pub caches: Vec<(String, u64)>,
+    /// Tool caches left alone because a task uses them.
+    pub busy_caches: Vec<String>,
     /// Bytes freed.
     pub bytes: u64,
+}
+
+/// One tool cache in the store.
+struct Cache {
+    dir: PathBuf,
+    /// Its place under `cache/`: TOOL/NAME/SCOPE.
+    name: String,
+    bytes: u64,
+    last_used: SystemTime,
 }
 
 impl Store {
@@ -131,6 +145,46 @@ impl Store {
                 )
             })
             .collect()
+    }
+
+    /// Every tool cache under `cache/TOOL/NAME/`, with its size and
+    /// when a task last used it (its lock file's time, else its own).
+    fn caches(&self) -> Vec<Cache> {
+        let mut out = Vec::new();
+        let base = self.root.join("cache");
+        let dirs = |dir: &Path| -> Vec<(PathBuf, String)> {
+            fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .map(|entry| {
+                    (
+                        entry.path(),
+                        entry.file_name().to_string_lossy().into_owned(),
+                    )
+                })
+                .collect()
+        };
+        for (tool_dir, tool) in dirs(&base) {
+            for (name_dir, name) in dirs(&tool_dir) {
+                for (dir, scope) in dirs(&name_dir) {
+                    let (_, bytes) = sys::tree_size(&dir);
+                    let last_used = fs::metadata(crate::store::cache_lock_path(&dir))
+                        .or_else(|_| fs::metadata(&dir))
+                        .and_then(|meta| meta.modified())
+                        .unwrap_or(SystemTime::UNIX_EPOCH);
+                    out.push(Cache {
+                        dir,
+                        name: format!("{tool}/{name}/{scope}"),
+                        bytes,
+                        last_used,
+                    });
+                }
+            }
+        }
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        out
     }
 
     fn markers(&self) -> Vec<PathBuf> {
@@ -201,6 +255,45 @@ impl Store {
                 total = total.saturating_sub(entry.bytes);
                 doomed.insert(entry.key.clone());
             }
+        }
+        // Tool caches: by age, then, while what is left still weighs
+        // more than the bound, the least recently used.
+        let caches = self.caches();
+        let mut left_bytes: u64 = entries
+            .iter()
+            .filter(|entry| !doomed.contains(&entry.key))
+            .map(|entry| entry.bytes)
+            .sum::<u64>()
+            + caches.iter().map(|cache| cache.bytes).sum::<u64>();
+        let mut doomed_caches: Vec<&Cache> = Vec::new();
+        let mut by_age: Vec<&Cache> = caches.iter().collect();
+        by_age.sort_by_key(|cache| cache.last_used);
+        for cache in by_age {
+            let over = options.max_bytes.is_some_and(|limit| left_bytes > limit);
+            if old(cache.last_used) || over {
+                left_bytes = left_bytes.saturating_sub(cache.bytes);
+                doomed_caches.push(cache);
+            }
+        }
+        for cache in doomed_caches {
+            let lock_path = crate::store::cache_lock_path(&cache.dir);
+            let lock = fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&lock_path)
+                .map_err(io)?;
+            if !sys::lock_exclusive(&lock, false).map_err(io)? {
+                report.busy_caches.push(cache.name.clone());
+                continue;
+            }
+            if !options.dry_run {
+                sys::remove_tree(&cache.dir).map_err(io)?;
+                let _ = fs::remove_file(&lock_path);
+                self.event("gc-cache", &cache.name, "");
+            }
+            report.bytes += cache.bytes;
+            report.caches.push((cache.name.clone(), cache.bytes));
         }
         let mut kept_digests = BTreeSet::new();
         for entry in entries {

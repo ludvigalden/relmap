@@ -91,6 +91,9 @@ pub struct TaskEnv {
     /// Variables of the caller the task does not inherit: what the
     /// tools and the tools they need drop.
     pub drop: Vec<String>,
+    /// The locks that keep the task's caches from being collected while
+    /// it runs: held (shared) as long as this lives.
+    pub held: Vec<Arc<File>>,
 }
 
 impl TaskEnv {
@@ -409,17 +412,45 @@ impl Store {
                 format!("no listed version satisfies the pin {}", pin.value),
             ));
         }
+        match self.with_asset(decl, &candidates, &pin.source)? {
+            Ok(listed) => Ok(resolved(listed.version.clone(), Some(listed.raw.clone()))),
+            Err(tried) => Err(Fail::hard(
+                Failure::NoVersion,
+                format!(
+                    "no version the pin {} allows has its download yet (tried {})",
+                    pin.value,
+                    tried.join(", ")
+                ),
+            )),
+        }
+    }
+
+    /// The first of the candidates (newest first) whose download exists,
+    /// where the tool's versions say `require-asset`; else the first.
+    /// `Err` holds the versions tried when none of the first twenty has
+    /// its download yet.
+    pub(crate) fn with_asset<'a>(
+        &self,
+        decl: &ToolDecl,
+        candidates: &[&'a versions::Listed],
+        source: &str,
+    ) -> Result<Result<&'a versions::Listed, Vec<String>>, Fail> {
         let require_asset = decl
             .versions
             .as_ref()
             .is_some_and(|source| source.require_asset);
+        let Some(first) = candidates.first() else {
+            return Ok(Err(Vec::new()));
+        };
         if !require_asset {
-            let first = candidates[0];
-            return Ok(resolved(first.version.clone(), Some(first.raw.clone())));
+            return Ok(Ok(first));
         }
         let mut tried = Vec::new();
         for listed in candidates.iter().take(20) {
-            let candidate = resolved(listed.version.clone(), Some(listed.raw.clone()));
+            let candidate = Pin {
+                raw: Some(listed.raw.clone()),
+                ..Pin::new(listed.version.clone(), source.to_owned())
+            };
             let recipe = decl.provides.iter().find_map(|provide| match provide {
                 Provide::Recipe(recipe)
                     if recipe.when.as_deref().is_none_or(|when| {
@@ -431,21 +462,14 @@ impl Store {
                 _ => None,
             });
             let Some(recipe) = recipe else {
-                return Ok(candidate);
+                return Ok(Ok(listed));
             };
             match self.first_download(decl, recipe, &candidate)? {
                 Some(url) if self.head(&url).is_none() => tried.push(listed.version.clone()),
-                _ => return Ok(candidate),
+                _ => return Ok(Ok(listed)),
             }
         }
-        Err(Fail::hard(
-            Failure::NoVersion,
-            format!(
-                "no version the pin {} allows has its download yet (tried {})",
-                pin.value,
-                tried.join(", ")
-            ),
-        ))
+        Ok(Err(tried))
     }
 
     /// The size the first recipe of a tool declares.
@@ -1016,6 +1040,10 @@ impl Store {
 
     /// The directory of a declared cache, created.
     ///
+    /// A store cache has a lock file beside it, `DIR.lock`: a task holds
+    /// it shared while it runs, `store gc` takes it exclusive to remove
+    /// the cache, and its modification time is when a task last used it.
+    ///
     /// `checkout`: under the store, keyed by the BLAKE3 of the canonical
     /// checkout path. `user`: under the store, shared. `run`: under
     /// `scratch`, which must then be given.
@@ -1087,6 +1115,11 @@ impl Store {
                         cause: e.message,
                         detail: String::new(),
                     })?;
+                if cache.scope != CacheScope::Run
+                    && let Some(lock) = cache_in_use(&dir)
+                {
+                    env.held.push(Arc::new(lock));
+                }
                 vars.insert(cache.env.clone(), dir.to_string_lossy().into_owned());
             }
         }
@@ -1242,4 +1275,27 @@ fn needs_raw(decl: &ToolDecl) -> bool {
                 }
             })
     })
+}
+
+/// Marks a store cache as used now and in use while the answered lock
+/// is held; `None` when the lock file cannot be had (the cache is then
+/// used unguarded, as before there were locks).
+fn cache_in_use(dir: &Path) -> Option<File> {
+    let path = cache_lock_path(dir);
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .ok()?;
+    sys::lock_shared(&lock).ok()?;
+    let _ = lock.set_modified(std::time::SystemTime::now());
+    Some(lock)
+}
+
+/// The lock file beside a cache directory.
+pub(crate) fn cache_lock_path(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or_default().to_os_string();
+    name.push(".lock");
+    dir.with_file_name(name)
 }

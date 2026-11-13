@@ -765,6 +765,8 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                         "busy": report.busy.iter().map(entry_json).collect::<Vec<_>>(),
                         "downloads": report.downloads,
                         "leftovers": report.leftovers,
+                        "caches": report.caches.iter().map(|(name, bytes)| json!({"cache": name, "bytes": bytes})).collect::<Vec<_>>(),
+                        "busy_caches": report.busy_caches,
                         "bytes": report.bytes,
                     })
                 );
@@ -780,13 +782,21 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 for entry in &report.busy {
                     println!("busy {}", entry_line(entry));
                 }
+                for (name, bytes) in &report.caches {
+                    println!("{verb} cache {name} bytes={bytes}");
+                }
+                for name in &report.busy_caches {
+                    println!("busy cache {name}");
+                }
                 println!(
-                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={}",
+                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={}",
                     report.removed.len(),
                     report.busy.len(),
                     report.downloads,
                     report.leftovers,
-                    report.bytes
+                    report.bytes,
+                    report.caches.len(),
+                    report.busy_caches.len()
                 );
             }
             Exit::Clean

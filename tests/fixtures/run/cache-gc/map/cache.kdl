@@ -1,0 +1,14 @@
+// A tool with a cache per checkout and one per user, and an action that
+// collects the store while it runs: its own caches are in use then.
+repo demo {
+    configure demo.stub {
+        cache checkout env=STUB_CO_CACHE scope=checkout
+        cache user env=STUB_USER_CACHE scope=user
+    }
+    action collect kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "echo data > \"$STUB_CO_CACHE/f\"; echo data > \"$STUB_USER_CACHE/f\"; relmap store gc --older-than 0 > gc.log" {
+            ok 0
+        }
+    }
+}

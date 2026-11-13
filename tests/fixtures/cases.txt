@@ -6542,6 +6542,41 @@ case run-store-gc-dry-run
     exit 0
     stdout store: entries=1
 
+# `relmap store gc` collects tool caches too, by age (and --max-size),
+# with the store's entries.
+case run-store-gc-caches
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    step relmap check
+    run store gc --older-than 0
+    exit 0
+    stdout removed cache demo.stub/checkout/co-
+    stdout removed cache demo.stub/user/shared
+    stdout caches=2 busy-caches=0
+
+# A cache a running task uses is never collected: the task holds it.
+case run-store-gc-cache-in-use
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    run check
+    exit 0
+    file-holds gc.log busy cache demo.stub/checkout/co-
+    file-holds gc.log busy cache demo.stub/user/shared
+    file-holds gc.log caches=0 busy-caches=2
+
+# --max-size collects the least recently used caches until the store
+# fits.
+case run-store-gc-caches-max-size
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    step relmap check
+    run store gc --max-size 1B
+    exit 0
+    stdout caches=2
+
 # A store that can be placed nowhere is said so.
 case run-store-unavailable
     kind relmap
@@ -9593,6 +9628,24 @@ case registry-versions-locked
     run tools outdated
     exit 1
     stdout tool demo.ft pin latest locked 1.2.0 wanted 1.3.0 latest 1.3.0 behind
+
+# G1. With `require-asset`, `tools outdated` counts a newer version only
+# once its download exists: a tag published ahead of its download does
+# not make the lock behind.
+case registry-versions-outdated-asset
+    kind relmap
+    fixture run/base
+    layer registry/versions
+    step stub write .ft-version latest
+    step git init -q upstream
+    step git -C upstream commit -q --allow-empty -m one
+    step git -C upstream tag v1.2.0
+    step relmap tools install demo.ft
+    step git -C upstream tag v2.2.0
+    run tools outdated
+    exit 0
+    stdout tool demo.ft pin latest locked 1.2.0 wanted 1.2.0 latest 1.2.0
+    stdout-lacks behind
 
 case registry-versions-refresh
     kind relmap

@@ -671,19 +671,38 @@ impl Store {
                 .locked(name)
                 .map(|entry| entry.listed.unwrap_or(entry.version))
                 .filter(|version| !version.is_empty());
+            // With `require-asset`, a version is newer only once its
+            // download exists: the first of the candidates that has it.
+            let newest = |candidates: Vec<&Listed>| -> Result<Option<String>, String> {
+                match self.with_asset(decl, &candidates, "outdated") {
+                    Ok(Ok(listed)) => Ok(Some(listed.version.clone())),
+                    Ok(Err(_)) => Ok(None),
+                    Err(fail) => Err(fail.cause),
+                }
+            };
             let wanted = match &pin {
-                Some(pin) => listing
-                    .matching(pin)
-                    .ok()
-                    .and_then(|found| found.first().map(|listed| listed.version.clone())),
-                None => None,
+                Some(pin) => newest(listing.matching(pin).unwrap_or_default()),
+                None => Ok(None),
+            };
+            let stable: Vec<&Listed> = listing
+                .versions
+                .iter()
+                .filter(|listed| !listed.pre)
+                .collect();
+            let latest = newest(stable);
+            let (wanted, latest) = match (wanted, latest) {
+                (Ok(wanted), Ok(latest)) => (wanted, latest),
+                (Err(why), _) | (_, Err(why)) => {
+                    out.push(Err((name.clone(), why)));
+                    continue;
+                }
             };
             out.push(Ok(Outdated {
                 tool: name.clone(),
                 pin,
                 locked,
                 wanted,
-                latest: listing.latest().map(|listed| listed.version.clone()),
+                latest,
             }));
         }
         out

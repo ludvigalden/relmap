@@ -24,6 +24,27 @@ pub(crate) fn lock_exclusive(file: &File, wait: bool) -> io::Result<bool> {
     }
 }
 
+/// Takes a shared advisory lock on `file`, waiting for an exclusive
+/// holder to let go.
+#[cfg(unix)]
+pub(crate) fn lock_shared(file: &File) -> io::Result<()> {
+    use rustix::fs::{FlockOperation, flock};
+    loop {
+        match flock(file, FlockOperation::LockShared) {
+            Ok(()) => return Ok(()),
+            Err(rustix::io::Errno::INTR) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+#[cfg(not(unix))]
+pub(crate) fn lock_shared(_file: &File) -> io::Result<()> {
+    Err(io::Error::other(
+        "the tool store supports Linux and macOS only",
+    ))
+}
+
 #[cfg(not(unix))]
 pub(crate) fn lock_exclusive(_file: &File, _wait: bool) -> io::Result<bool> {
     Err(io::Error::other(
