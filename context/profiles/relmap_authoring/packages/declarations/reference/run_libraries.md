@@ -191,7 +191,7 @@ need the host's Erlang (escript), which no library provides.
 | ------------------- | --------- | ----------------------- | ------- | ------ | ----------------------------- |
 | `gleam.gleam-format`| format    | `gleam-source`          | on      | -      | gleam 1.19.2; fix form        |
 | `gleam.gleam-check` | typecheck | `gleam-project` units   | on      | -      | network; gates the others     |
-| `gleam.gleam-test`  | test      | `gleam-project` units   | off     | `test` | network; the target's runtime |
+| `gleam.gleam-test`  | test      | `gleam-project` units   | off     | -      | network; the target's runtime |
 
 ## config
 
@@ -203,7 +203,7 @@ CUE (`cue-source`, `*.cue`) and Pkl (`pkl-source`, `*.pkl` and
 | `config.cue-vet`   | lint   | directories of `cue-source` files | on      | -      | cue 0.17.1; each package, unified         |
 | `config.cue-fmt`   | format | `cue-source`                      | on      | -      | fix form                                  |
 | `config.pkl-eval`  | lint   | `pkl-source`                      | off     | -      | pkl 0.33.0; the errors evaluation raises  |
-| `config.pkl-test`  | test   | `pkl-test`                        | off     | `test` | read as JUnit                             |
+| `config.pkl-test`  | test   | `pkl-test`                        | off     | -      | read as JUnit                             |
 
 ## docs
 
@@ -235,7 +235,7 @@ version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
 | `api.buf-generate`     | generate | `buf-module` units with a `buf.gen.yaml` | off | -    | network; the plugins' `out` directories are its outputs            |
 | `api.protoc-compile`   | lint     | `proto-source`, not generated    | off     | -      | protoc 36.2; compiles to a descriptor set it discards              |
 | `api.hurlfmt`          | format   | `hurl-file`                      | off     | -      | hurl 8.1.0; fix form                                               |
-| `api.hurl-test`        | test     | `hurl-file`                      | off     | `test` | network; read as JUnit                                             |
+| `api.hurl-test`        | test     | `hurl-file`                      | off     | -      | network; read as JUnit                                             |
 | `api.k6-load`          | test     | `k6-script`, one a task          | off     | `load` | k6 2.4.0; network; a crossed threshold is a finding                |
 | `api.openapi-breaking` | lint     | OpenAPI documents, one a task    | off     | -      | openapi-changes 0.4.1; breaking changes over the history           |
 
@@ -251,5 +251,95 @@ runnable; bazel's output base lives in the user's cache.
 | ----------------------- | ------- | ----------------------------- | ------- | ------ | ---------------------------------------------------- |
 | `build.buildifier-lint` | lint    | `bazel-build`, not generated  | on      | -      | buildifier 10.2.0; reformat and lint warnings; fix form |
 | `build.bazel-build`     | build   | `bazel-workspace` units       | off     | -      | bazel 9.3.2; network; one at a time per workspace    |
-| `build.bazel-test`      | test    | `bazel-workspace` units       | off     | `test` | network; the test logs' JUnit                        |
+| `build.bazel-test`      | test    | `bazel-workspace` units       | off     | -      | network; the test logs' JUnit                        |
 | `build.conan-install`   | install | `conan-package` units         | off     | -      | conan 2.34.0; network; `--build=missing`             |
+
+## php
+
+A static PHP CLI build (`php.php`, pinned by `.php-version`), Composer
+run by it through a launcher (`php.composer`), and Mago. The php
+profile maps a package by its `composer.json` (`composer-package`) with
+`php-source`. Mago runs only where a `mago.toml` is found.
+
+| Action                 | Kind      | Selects                       | Default | Labels | Notes                                                   |
+| ---------------------- | --------- | ----------------------------- | ------- | ------ | ------------------------------------------------------- |
+| `php.php-lint`         | lint      | `php-source`, not generated   | on      | -      | php 8.5.8; `php -l`                                     |
+| `php.mago-lint`        | lint      | `php-source`, per `mago.toml` | on      | -      | mago 1.59.0; read as SARIF; fix form                    |
+| `php.mago-format`      | format    | `php-source`, per `mago.toml` | on      | -      | fix form                                                |
+| `php.mago-analyze`     | typecheck | `composer-package` units      | off     | -      | read as SARIF; gates the others where enabled           |
+| `php.composer-install` | install   | `composer-package` units with a `composer.lock` | on | - | network; the dry run says whether anything is missing |
+
+## ruby
+
+A portable Ruby build with gem, bundle, irb and rake, pinned by
+`.ruby-version`; the profile maps a bundle by its `Gemfile`
+(`ruby-bundle`) with `ruby-source`.
+
+| Action                | Kind    | Selects                                  | Default | Labels | Notes                            |
+| --------------------- | ------- | ---------------------------------------- | ------- | ------ | -------------------------------- |
+| `ruby.ruby-syntax`    | lint    | `ruby-source`, one file a task           | off     | -      | ruby 4.0.9; `ruby -wc`           |
+| `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock` | on     | -      | network; probed with `bundle check` |
+
+## jvm
+
+`jvm.java` (Temurin through the foojay discovery API, pinned by
+`.java-version` or `.sdkmanrc`), `jvm.openjdk` (the same builds through
+Adoptium's API), `jvm.kotlin` and `jvm.gradle`, which run on
+`jvm.java`. The profile maps a Gradle build by its settings script
+(`gradle-project`, `gradle-project-groovy`).
+
+| Action            | Kind | Selects                 | Default | Labels | Notes                                       |
+| ----------------- | ---- | ----------------------- | ------- | ------ | ------------------------------------------- |
+| `jvm.gradle-test` | test | Gradle builds           | off     | -      | gradle 9.9.1; network; read as JUnit         |
+
+## dart
+
+The Dart SDK (versions listed from the release archive) and the Flutter
+SDK (stable releases, Linux x64 and macOS). The profile maps a package
+by its `pubspec.yaml` (`dart-package`); the Flutter actions run where a
+Flutter project's `.metadata` is.
+
+| Action                 | Kind    | Selects                               | Default | Labels | Notes                                                    |
+| ---------------------- | ------- | ------------------------------------- | ------- | ------ | -------------------------------------------------------- |
+| `dart.dart-format`     | format  | `dart-source`, `dart-test`             | on      | -      | Dart 3.14.0; fix form                                    |
+| `dart.dart-analyze`    | lint    | `dart-package` units                   | off     | -      | one JSON document; needs `dart.pub-get`                  |
+| `dart.dart-test`       | test    | `dart-package` units                   | off     | -      | JSON events; needs `dart.pub-get`                        |
+| `dart.flutter-analyze` | lint    | Flutter projects                       | off     | -      | `--no-pub`                                               |
+| `dart.flutter-test`    | test    | Flutter projects                       | off     | -      | `--machine` events                                       |
+| `dart.pub-get`         | install | `dart-package` units with a `pubspec.lock` | on  | -      | network; probed by the package configuration being newer |
+
+## dotnet
+
+The .NET SDK, pinned by `global.json`, its archive checked against the
+SHA-512 of the release metadata. A project is its project file
+(`dotnet-project-file`), handed to each command.
+
+| Action                  | Kind    | Selects               | Default | Labels | Notes                                 |
+| ----------------------- | ------- | --------------------- | ------- | ------ | ------------------------------------- |
+| `dotnet.dotnet-format`  | format  | project files, one a task | off | -      | .NET SDK 10.0.404; MSBuild diagnostics; fix form |
+| `dotnet.dotnet-test`    | test    | project files, one a task | off | -      | network                               |
+| `dotnet.dotnet-restore` | install | project files, one a task | on  | -      | network; `--locked-mode`              |
+
+## ocaml
+
+OCaml with dune, built by opam into the store (a C compiler and make
+on the host; minutes), pinned by `.ocaml-version`. The profile maps a
+project by its `dune-project` (`dune-project`). opam and dune are
+runnable as `ocaml.opam-run` and `ocaml.dune-run`.
+
+| Action            | Kind   | Selects              | Default | Labels | Notes                                   |
+| ----------------- | ------ | -------------------- | ------- | ------ | --------------------------------------- |
+| `ocaml.dune-test` | test   | `dune-project` units | on      | -      | OCaml 5.5.2; `--force`, so nothing replays |
+| `ocaml.dune-fmt`  | format | `dune-project` units | off     | -      | needs ocamlformat in the project; fix form |
+
+## swift
+
+The Swift toolchain, pinned by `.swift-version`: on Linux the host
+distribution's build, its signature checked with the keys embedded as
+`profiles/swift/keys.asc`; xcodes on macOS. The profile maps a package
+by its `Package.swift` (`swift-package`).
+
+| Action               | Kind   | Selects               | Default | Labels | Notes                          |
+| -------------------- | ------ | --------------------- | ------- | ------ | ------------------------------ |
+| `swift.swift-test`   | test   | `swift-package` units | on      | -      | the xUnit report, read as JUnit |
+| `swift.swift-format` | format | `swift-source`        | off     | -      | `swift format lint --strict`; fix form |

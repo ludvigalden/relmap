@@ -1,0 +1,11 @@
+// A .NET console project whose formatting dotnet format would change,
+// with every opt-in action of the dotnet library enabled. The recorded
+// tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/dotnet/tools.kdl"
+    area "."
+    enable dotnet.dotnet-format dotnet.dotnet-test
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

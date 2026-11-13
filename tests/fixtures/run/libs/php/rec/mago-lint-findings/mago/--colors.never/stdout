@@ -1,0 +1,159 @@
+{
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "message": {
+                "text": "Unexpected token `Semicolon`"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/bad.php"
+                },
+                "region": {
+                  "endColumn": 7,
+                  "endLine": 2,
+                  "startColumn": 6,
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Parse error encountered during parsing\n\n**Notes:**\n- This error indicates that the parser encountered a parse issue.\n\n**Help:** Check the syntax of your code.",
+            "text": "Parse error encountered during parsing"
+          },
+          "ruleId": "parse"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "message": {
+                "text": "Expected one of `Semicolon`, `CloseTag` before end of file"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/bad.php"
+                },
+                "region": {
+                  "endColumn": 7,
+                  "endLine": 2,
+                  "startColumn": 7,
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Parse error encountered during parsing\n\n**Notes:**\n- This error indicates that the parser encountered a parse issue.\n\n**Help:** Check the syntax of your code.",
+            "text": "Parse error encountered during parsing"
+          },
+          "ruleId": "parse"
+        },
+        {
+          "level": "note",
+          "locations": [
+            {
+              "message": {
+                "text": "This file contains no executable code or declarations"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/bad.php"
+                },
+                "region": {
+                  "endColumn": 6,
+                  "endLine": 1,
+                  "startColumn": 1,
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Redundant file with no executable code or declarations.\n**Help:** Remove the file to simplify the project.",
+            "text": "Redundant file with no executable code or declarations."
+          },
+          "ruleId": "no-redundant-file"
+        },
+        {
+          "level": "warning",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/t.php"
+                },
+                "region": {
+                  "endColumn": 6,
+                  "endLine": 1,
+                  "startColumn": 1,
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Missing `declare(strict_types=1);` statement at the beginning of the file.\n\n**Notes:**\n- The `strict_types` directive enforces strict type checking, which can prevent subtle bugs.\n\n**Help:** Add `declare(strict_types=1);` at the top of your file.",
+            "text": "Missing `declare(strict_types=1);` statement at the beginning of the file."
+          },
+          "ruleId": "strict-types"
+        },
+        {
+          "level": "note",
+          "locations": [
+            {
+              "message": {
+                "text": "Function `Foo` is declared here"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/t.php"
+                },
+                "region": {
+                  "endColumn": 14,
+                  "endLine": 3,
+                  "startColumn": 11,
+                  "startLine": 3
+                }
+              }
+            },
+            {
+              "message": {
+                "text": "Function `Foo` is defined here"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/t.php"
+                },
+                "region": {
+                  "endColumn": 33,
+                  "endLine": 3,
+                  "startColumn": 1,
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Function name `Foo` should be in snake case.\n\n**Notes:**\n- The function name `Foo` does not follow snake naming convention.\n\n**Help:** Consider renaming it to `foo` to adhere to the naming convention.",
+            "text": "Function name `Foo` should be in snake case."
+          },
+          "ruleId": "function-name"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/carthage-software/mago",
+          "name": "mago",
+          "version": "1.59.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

@@ -1,0 +1,94 @@
+{
+  "runs": [
+    {
+      "results": [
+        {
+          "level": "error",
+          "locations": [
+            {
+              "message": {
+                "text": "Unexpected token `Semicolon`"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/bad.php"
+                },
+                "region": {
+                  "endColumn": 7,
+                  "endLine": 2,
+                  "startColumn": 6,
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Parse error encountered during parsing\n\n**Notes:**\n- This error indicates that the parser encountered a parse issue.\n\n**Help:** Check the syntax of your code.",
+            "text": "Parse error encountered during parsing"
+          },
+          "ruleId": "parse"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "message": {
+                "text": "Expected one of `Semicolon`, `CloseTag` before end of file"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/bad.php"
+                },
+                "region": {
+                  "endColumn": 7,
+                  "endLine": 2,
+                  "startColumn": 7,
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Parse error encountered during parsing\n\n**Notes:**\n- This error indicates that the parser encountered a parse issue.\n\n**Help:** Check the syntax of your code.",
+            "text": "Parse error encountered during parsing"
+          },
+          "ruleId": "parse"
+        },
+        {
+          "level": "error",
+          "locations": [
+            {
+              "message": {
+                "text": "Variable `$b` used here but not defined"
+              },
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "%CWD%/src/t.php"
+                },
+                "region": {
+                  "endColumn": 30,
+                  "endLine": 3,
+                  "startColumn": 28,
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "message": {
+            "markdown": "Undefined variable: `$b`.\n**Help:** Ensure `$b` is assigned before use, or check for typos and variable scope.",
+            "text": "Undefined variable: `$b`."
+          },
+          "ruleId": "undefined-variable"
+        }
+      ],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/carthage-software/mago",
+          "name": "mago",
+          "version": "1.59.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

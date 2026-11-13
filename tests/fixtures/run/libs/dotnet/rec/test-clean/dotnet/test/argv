@@ -1,0 +1,4 @@
+@ROOT@
+test
+dt.csproj
+--nologo

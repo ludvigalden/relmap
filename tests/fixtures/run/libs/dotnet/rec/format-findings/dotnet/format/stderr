@@ -1,0 +1,4 @@
+%CWD%/app/Program.cs(1,1): error WHITESPACE: Fix whitespace formatting. Delete 2 characters. [%CWD%/app/app.csproj]
+%CWD%/app/Program.cs(1,21): error WHITESPACE: Fix whitespace formatting. Delete 2 characters. [%CWD%/app/app.csproj]
+%CWD%/app/Program.cs(1,38): error WHITESPACE: Fix whitespace formatting. Delete 2 characters. [%CWD%/app/app.csproj]
+%CWD%/app/Program.cs(1,41): error WHITESPACE: Fix whitespace formatting. Delete 1 characters. [%CWD%/app/app.csproj]

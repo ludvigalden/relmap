@@ -1,0 +1,5 @@
+@ROOT@
+format
+--output=none
+--set-exit-if-changed
+dp/lib/dp.dart

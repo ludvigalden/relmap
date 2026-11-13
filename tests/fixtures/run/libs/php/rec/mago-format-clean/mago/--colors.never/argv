@@ -1,0 +1,6 @@
+@ROOT@
+--colors
+never
+format
+--dry-run
+src/good.php

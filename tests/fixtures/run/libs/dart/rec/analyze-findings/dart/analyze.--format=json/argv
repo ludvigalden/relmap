@@ -1,0 +1,4 @@
+@ROOT@
+analyze
+--format=json
+.

@@ -1,0 +1,34 @@
+// The ruby profile: Ruby bundles, each marked by its Gemfile, and their
+// sources.
+profile ruby layer=ecosystem {
+    about "Ruby bundles and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag ruby description="Ruby bundles"
+    }
+
+    class ruby-source {
+        tags ruby code source
+        glob "*.rb" "*.rake" "Rakefile" "*.gemspec"
+    }
+    class ruby-manifest {
+        tags ruby manifest
+        glob "Gemfile"
+    }
+    class ruby-lock {
+        tags ruby generated
+        glob "Gemfile.lock"
+    }
+    class ruby-version {
+        tags ruby config
+        glob ".ruby-version"
+    }
+
+    component ruby-bundle {
+        tags ruby
+        marker "Gemfile"
+        contains ruby-source
+        manifests ruby-manifest ruby-lock
+    }
+}

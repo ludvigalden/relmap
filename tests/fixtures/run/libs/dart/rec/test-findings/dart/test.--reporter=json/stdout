@@ -1,0 +1,12 @@
+{"protocolVersion":"0.1.1","runnerVersion":"1.33.0","pid":13407,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"test/dp_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading test/dp_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":2}
+{"count":1,"time":13,"type":"allSuites"}
+{"testID":1,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":1410}
+{"group":{"id":2,"suiteID":0,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":null,"column":null,"url":null},"type":"group","time":1413}
+{"test":{"id":3,"name":"adds","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":5,"column":3,"url":"file://%CWD%/test/dp_test.dart"},"type":"testStart","time":1413}
+{"testID":3,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":1432}
+{"test":{"id":4,"name":"fails","suiteID":0,"groupIDs":[2],"metadata":{"skip":false,"skipReason":null},"line":6,"column":3,"url":"file://%CWD%/test/dp_test.dart"},"type":"testStart","time":1432}
+{"testID":4,"error":"Expected: <3>\n  Actual: <2>\n","stackTrace":"package:matcher         expect\ntest/dp_test.dart 6:23  main.<fn>\n","isFailure":true,"type":"error","time":1449}
+{"testID":4,"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":1450}
+{"success":false,"type":"done","time":1462}

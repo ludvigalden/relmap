@@ -90,7 +90,6 @@ profile gleam layer=ecosystem {
             kinds gleam-project
         }
         network #true
-        label test
         run "gleam" "test" {
             ok 0
             findings 1

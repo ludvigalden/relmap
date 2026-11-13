@@ -287,7 +287,6 @@ profile build layer=ecosystem {
         }
         network #true
         exclusive "bazel:{group.root}"
-        label test
         run "sh" "-c" #"bazel test --color=no --curses=no --test_output=errors //... >&2; s=$?; find -L bazel-testlogs -name test.xml -exec cat {{}} + 2>/dev/null; exit $s"# {
             ok 0
             findings 3 4

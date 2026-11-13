@@ -1,0 +1,7 @@
+@ROOT@
+format
+--output=none
+--set-exit-if-changed
+dp/lib/bad.dart
+dp/lib/dp.dart
+dp/test/dp_test.dart

@@ -1,0 +1,105 @@
+// The Ruby run library: a prebuilt Ruby (with gem, bundle, irb and
+// rake), its syntax check, and Bundler's install. A map that imports
+// this document has its actions in effect; each is named ruby.NAME, here
+// too.
+//
+// The recipe installs the portable builds published per Ruby version
+// for Linux (x64, arm64) and macOS on arm64; macOS x64 uses the host's
+// Ruby. Verified against ruby 4.0.9.
+profile ruby layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool ruby {
+        about "Ruby, with gem, bundle, irb and rake"
+        version "ruby" "--version" match=#"ruby (?<version>\d+\.\d+\.\d+)"#
+        // Each build is tagged VERSION-BUILD; the newest build of a
+        // version is the one used.
+        versions git "https://github.com/jdx/ruby" tag=#"^(?<version>\d+\.\d+\.\d+)-\d+$"# require-asset=#true
+        default-version "4.0.9"
+        pin line ".ruby-version" #"^\s*(?:ruby-)?(?<version>\d+\.\d+(?:\.\d+)?)\s*$"# range=#true
+        env-drop GEM_HOME GEM_PATH RUBYOPT RUBYLIB
+        cache gems env=BUNDLE_USER_CACHE scope=user
+        provide host
+        provide recipe when="os linux" {
+            fetch "https://github.com/jdx/ruby/releases/download/{version.raw}/ruby-{version}.{triple}.tar.gz" {
+                triple linux-x64="x86_64_linux" linux-arm64="arm64_linux"
+            }
+            size "92MB"
+            unpack tar strip=1
+            bin ruby "bin/ruby"
+            bin gem "bin/gem"
+            bin bundle "bin/bundle"
+            bin irb "bin/irb"
+            bin rake "bin/rake"
+        }
+        provide recipe when="os macos and arch arm64" {
+            fetch "https://github.com/jdx/ruby/releases/download/{version.raw}/ruby-{version}.macos.tar.gz"
+            size "36MB"
+            unpack tar strip=1
+            bin ruby "bin/ruby"
+            bin gem "bin/gem"
+            bin bundle "bin/bundle"
+            bin irb "bin/irb"
+            bin rake "bin/rake"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- lint -------------------------------------------------------------
+
+    // `ruby -wc`: `Syntax OK`, or `PATH:LINE: warning: MESSAGE` lines
+    // (which keep the exit at 0) and the syntax errors.
+    action ruby-syntax kind=lint tool=ruby.ruby default=off {
+        about "Checks the syntax of Ruby sources with ruby -wc"
+        on files {
+            classes ruby-source
+            not-tags generated
+        }
+        batch 1
+        check "ruby" "-wc" "{files}" {
+            ok 0
+            findings 1
+            stream both
+            parse ruby.syntax
+        }
+    }
+    // A syntax error is `RUBY: PATH:LINE: syntax errors found
+    // (SyntaxError)` followed by the source and carets.
+    parser syntax format=lines {
+        match #"^\S+: (?<path>[^:\s]+):(?<line>\d+): (?<message>syntax errors? found.*)$"#
+        match #"^(?<path>[^:\s][^:]*):(?<line>\d+): (?:(?<severity>warning): )?(?<message>.*)$"#
+        rule default="ruby-syntax"
+        severity default=error {
+            map warning warn
+        }
+    }
+
+    // ---- install ------------------------------------------------------------
+
+    action bundle-install kind=install tool=ruby.ruby {
+        about "Installs a bundle's gems from its lockfile"
+        on units {
+            kinds ruby-bundle
+        }
+        config "Gemfile.lock" required=#true
+        network #true
+        check "bundle" "check"
+        run "bundle" "install" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action ruby-run kind=run tool=ruby.ruby {
+        about "Runs ruby with the arguments given after --"
+        on repo
+        run "ruby"
+    }
+}

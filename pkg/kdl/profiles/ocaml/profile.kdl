@@ -1,0 +1,26 @@
+// The ocaml profile: dune projects, each marked by its dune-project, and
+// their sources.
+profile ocaml layer=ecosystem {
+    about "OCaml dune projects and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag ocaml description="OCaml projects"
+    }
+
+    class ocaml-source {
+        tags ocaml code source
+        glob "*.ml" "*.mli" "*.mll" "*.mly"
+    }
+    class dune-file {
+        tags ocaml config
+        glob "dune" "dune-project" "dune-workspace" "*.opam" ".ocamlformat" ".ocaml-version"
+    }
+
+    component dune-project {
+        tags ocaml
+        marker "dune-project"
+        contains ocaml-source dune-file
+        manifests dune-file
+    }
+}

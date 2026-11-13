@@ -1,0 +1,7 @@
+@ROOT@
+--colors
+never
+lint
+--reporting-format
+sarif
+src/good.php

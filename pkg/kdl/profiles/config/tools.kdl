@@ -124,7 +124,6 @@ profile config layer=ecosystem {
         on files {
             classes pkl-test
         }
-        label test
         run "sh" "-c" #"pkl test --junit-reports "$0" "$@" >&2; s=$?; cat "$0"/*.xml 2>/dev/null; exit $s"# "{scratch}/junit" "{files}" {
             ok 0
             findings 1 10

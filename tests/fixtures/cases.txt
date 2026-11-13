@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=47
+    stdout ok: library check files=62
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=47
+    stdout ok: library check files=62
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -10522,5 +10522,385 @@ case libs-build-configure
     run check --only build.buildifier-lint --json
     exit 0
     stdout "members":["ws/BUILD.bazel","ws/MODULE.bazel"]
+
+# ---- php library ----
+
+# php.php-lint: php -l's parse error (exit 255).
+
+case libs-php-lint-findings
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/lint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.php-lint --json
+    exit 1
+    records expect/lint-findings.jsonl
+
+case libs-php-lint-clean
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/lint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.php-lint src/good.php --json
+    exit 0
+    records expect/lint-clean.jsonl
+
+# php.mago-lint: SARIF, absolute file URIs made relative.
+
+case libs-php-magolint-findings
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/mago-lint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.mago-lint --json
+    exit 1
+    records expect/magolint-findings.jsonl
+
+case libs-php-magolint-clean
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/mago-lint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.mago-lint src/good.php --json
+    exit 0
+    records expect/magolint-clean.jsonl
+
+# php.mago-format: the dry run's diff headers, and a parse error.
+
+case libs-php-magofmt-findings
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/mago-format-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.mago-format --json
+    exit 1
+    records expect/magofmt-findings.jsonl
+
+case libs-php-magofmt-clean
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/mago-format-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.mago-format src/good.php --json
+    exit 0
+    records expect/magofmt-clean.jsonl
+
+# php.mago-analyze: SARIF; in effect only where enabled.
+
+case libs-php-analyze-findings
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-analyze
+    env STUB_TOOLS %tree%/rec/analyze-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.mago-analyze --json
+    exit 1
+    records expect/analyze-findings.jsonl
+
+case libs-php-analyze-clean
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-analyze
+    env STUB_TOOLS %tree%/rec/analyze-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.mago-analyze --json
+    exit 0
+    records expect/analyze-clean.jsonl
+
+case libs-php-vet
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-analyze
+    run vet map
+    exit 0
+
+case libs-php-configure
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-configure
+    env STUB_TOOLS %tree%/rec/lint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago
+    run check --only php.php-lint --json
+    exit 0
+    stdout "members":["src/good.php","src/t.php"]
+
+# ---- ruby library ----
+
+# ruby.ruby-syntax: a syntax error and a warning, one file a task.
+
+case libs-ruby-syntax-findings
+    kind relmap
+    fixture run/libs/ruby
+    env STUB_TOOLS %tree%/rec/syntax-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby
+    run check --only ruby.ruby-syntax lib/bad.rb --json
+    exit 1
+    records expect/syntax-findings.jsonl
+
+case libs-ruby-syntax-clean
+    kind relmap
+    fixture run/libs/ruby
+    env STUB_TOOLS %tree%/rec/syntax-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby
+    run check --only ruby.ruby-syntax lib/good.rb --json
+    exit 0
+    records expect/syntax-clean.jsonl
+
+case libs-ruby-vet
+    kind relmap
+    fixture run/libs/ruby
+    run vet map
+    exit 0
+
+case libs-ruby-configure
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-configure
+    env STUB_TOOLS %tree%/rec/syntax-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby
+    run check --only ruby.ruby-syntax --json
+    exit 0
+    stdout "members":["lib/good.rb"]
+
+# ---- dart library ----
+
+# dart.dart-format: `Changed PATH` per file.
+
+case libs-dart-format-findings
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/format-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    run check --only dart.dart-format --json
+    exit 1
+    records expect/format-findings.jsonl
+
+case libs-dart-format-clean
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/format-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    run check --only dart.dart-format dp/lib/dp.dart --json
+    exit 0
+    records expect/format-clean.jsonl
+
+# dart.dart-analyze: one JSON document; the package's dependencies are
+# a precondition its install probe holds.
+case libs-dart-analyze-findings
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/analyze-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    step stub write dp/.dart_tool/package_config.json {}
+    run check --only dart.dart-analyze --json
+    exit 1
+    records expect/analyze-findings.jsonl
+
+case libs-dart-analyze-clean
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/analyze-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    step stub write dp/.dart_tool/package_config.json {}
+    run check --only dart.dart-analyze --json
+    exit 0
+    records expect/analyze-clean.jsonl
+
+# dart.dart-analyze: without the package's dependencies it is skipped.
+case libs-dart-analyze-needs-install
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/analyze-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    run check --only dart.dart-analyze --json
+    exit 3
+    stdout needs-install
+
+# dart.dart-test: the JSON events; hidden tests (suite loading) left out.
+case libs-dart-test-findings
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    step stub write dp/.dart_tool/package_config.json {}
+    run test --only dart.dart-test --json
+    exit 1
+    records expect/test-findings.jsonl
+
+case libs-dart-test-clean
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    step stub write dp/.dart_tool/package_config.json {}
+    run test --only dart.dart-test --json
+    exit 0
+    records expect/test-clean.jsonl
+
+case libs-dart-vet
+    kind relmap
+    fixture run/libs/dart
+    run vet map
+    exit 0
+
+case libs-dart-configure
+    kind relmap
+    fixture run/libs/dart
+    layer run/libs/dart-configure
+    env STUB_TOOLS %tree%/rec/format-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    run check --only dart.dart-format --json
+    exit 0
+    stdout "members":["dp/lib/dp.dart","dp/test/dp_test.dart"]
+
+# ---- dotnet library ----
+
+# dotnet.dotnet-format: MSBuild diagnostics, absolute paths made relative.
+case libs-dotnet-format-findings
+    kind relmap
+    fixture run/libs/dotnet
+    env STUB_TOOLS %tree%/rec/format-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dotnet
+    run check --only dotnet.dotnet-format --json
+    exit 1
+    records expect/format-findings.jsonl
+
+case libs-dotnet-format-clean
+    kind relmap
+    fixture run/libs/dotnet
+    env STUB_TOOLS %tree%/rec/format-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dotnet
+    run check --only dotnet.dotnet-format --json
+    exit 0
+    records expect/format-clean.jsonl
+
+# dotnet.dotnet-test: the exit is the verdict, the output's tail its detail.
+case libs-dotnet-test-findings
+    kind relmap
+    fixture run/libs/dotnet
+    env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dotnet
+    run test --only dotnet.dotnet-test --json
+    exit 1
+    records expect/test-findings.jsonl
+
+case libs-dotnet-test-clean
+    kind relmap
+    fixture run/libs/dotnet
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dotnet
+    run test --only dotnet.dotnet-test --json
+    exit 0
+    records expect/test-clean.jsonl
+
+case libs-dotnet-vet
+    kind relmap
+    fixture run/libs/dotnet
+    run vet map
+    exit 0
+
+case libs-dotnet-configure
+    kind relmap
+    fixture run/libs/dotnet
+    layer run/libs/dotnet-configure
+    run list tools
+    exit 0
+    stdout tool dotnet.dotnet provide [host recipe] prune [bin obj] configured [repo]
+
+# ---- jvm library ----
+
+case libs-jvm-vet
+    kind relmap
+    fixture run/libs/jvm
+    run vet map
+    exit 0
+
+case libs-jvm-configure
+    kind relmap
+    fixture run/libs/jvm
+    layer run/libs/jvm-configure
+    run list tools
+    exit 0
+    stdout tool jvm.gradle provide [host recipe] prune [.gradle build] configured [repo]
+
+# ---- swift library ----
+
+case libs-swift-vet
+    kind relmap
+    fixture run/libs/swift
+    run vet map
+    exit 0
+
+case libs-swift-configure
+    kind relmap
+    fixture run/libs/swift
+    layer run/libs/swift-configure
+    run plan check --only swift.swift-format --json
+    exit 0
+    stdout swift.swift-format
+
+# ---- ocaml library ----
+
+# ocaml.dune-test: each test dune runs, and its exit when it fails.
+case libs-ocaml-dunetest-findings
+    kind relmap
+    fixture run/libs/ocaml
+    env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ocaml dune opam
+    run test --only ocaml.dune-test --json
+    exit 1
+    records expect/dunetest-findings.jsonl
+
+case libs-ocaml-dunetest-clean
+    kind relmap
+    fixture run/libs/ocaml
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ocaml dune opam
+    run test --only ocaml.dune-test --json
+    exit 0
+    records expect/dunetest-clean.jsonl
+
+case libs-ocaml-vet
+    kind relmap
+    fixture run/libs/ocaml
+    run vet map
+    exit 0
+
+case libs-ocaml-configure
+    kind relmap
+    fixture run/libs/ocaml
+    layer run/libs/ocaml-configure
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ocaml dune opam
+    run test --only ocaml.dune-test --json
+    exit 0
+    stdout "argv":["dune","test","--root",".","--display","short"]
 
 # ---- end registry libraries: reg-lang ----

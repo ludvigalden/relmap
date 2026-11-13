@@ -1,0 +1,111 @@
+// The .NET run library: the .NET SDK and its formatter, test runner and
+// restore. A map that imports this document has its actions in effect;
+// each is named dotnet.NAME, here too.
+//
+// A project is its project file (`*.csproj`, `*.fsproj`, `*.vbproj`),
+// handed to each command. The SDK archive is about 240 MB (700 MB
+// unpacked) and checked against the SHA-512 the release metadata
+// publishes. Telemetry and the first-run banner are off. The macOS and
+// arm64 recipes follow the same published names; only the Linux x64 one
+// was run here. Verified against the .NET SDK 10.0.404.
+profile dotnet layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool dotnet {
+        about "The .NET SDK"
+        version "dotnet" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/dotnet/sdk" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "10.0.404"
+        pin json "global.json" "/sdk/version"
+        env DOTNET_CLI_TELEMETRY_OPTOUT "1"
+        env DOTNET_NOLOGO "1"
+        env DOTNET_SKIP_FIRST_TIME_EXPERIENCE "1"
+        env DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE "1"
+        env-drop DOTNET_ROOT MSBuildSDKsPath
+        cache packages env=NUGET_PACKAGES scope=user
+        prune "bin" "obj"
+        provide host
+        provide recipe {
+            fetch "https://builds.dotnet.microsoft.com/dotnet/Sdk/{version}/dotnet-sdk-{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="osx"
+                arch x64="x64" arm64="arm64"
+                sha512-from "https://builds.dotnet.microsoft.com/dotnet/release-metadata/{version.major}.0/releases.json" format=json path="releases[*].sdks[version={version}].files[name=dotnet-sdk-{os}-{arch}.tar.gz].hash"
+            }
+            size "240MB"
+            unpack tar
+            bin dotnet "dotnet"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // MSBuild's diagnostics: `PATH(LINE,COLUMN): SEVERITY CODE: MESSAGE
+    // [PROJECT]`, the path absolute.
+    parser msbuild format=lines {
+        match #"^\s*(?<path>[^(\s][^(]*)\((?<line>\d+),(?<column>\d+)\): (?<severity>error|warning|info) (?<rule>[\w.-]+): (?<message>.*?)(?: \[[^\]]+\])?$"#
+        path strip-prefix="{repo}/"
+        severity {
+            map error error
+            map warning warn
+            map info info
+        }
+    }
+
+    // ---- format, test and restore -------------------------------------------
+
+    action dotnet-format kind=format tool=dotnet.dotnet default=off {
+        about "Checks a .NET project's formatting with dotnet format"
+        on files {
+            classes dotnet-project-file
+        }
+        batch 1
+        // 2: the project has changes to make, each an MSBuild diagnostic.
+        check "dotnet" "format" "{files}" "--verify-no-changes" {
+            ok 0
+            findings 2
+            stream stderr
+            parse dotnet.msbuild fixable=#true
+        }
+        fix "dotnet" "format" "{files}"
+    }
+    action dotnet-test kind=test tool=dotnet.dotnet default=off {
+        about "Runs a .NET test project"
+        on files {
+            classes dotnet-project-file
+        }
+        batch 1
+        network #true
+        run "dotnet" "test" "{files}" "--nologo" {
+            ok 0
+            findings 1
+            stream both
+            parse core.exit
+        }
+    }
+    action dotnet-restore kind=install tool=dotnet.dotnet {
+        about "Restores a .NET project's packages from its lock file"
+        on files {
+            classes dotnet-project-file
+        }
+        batch 1
+        network #true
+        run "dotnet" "restore" "{files}" "--locked-mode" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action dotnet-run kind=run tool=dotnet.dotnet {
+        about "Runs dotnet with the arguments given after --"
+        on repo
+        run "dotnet"
+    }
+}

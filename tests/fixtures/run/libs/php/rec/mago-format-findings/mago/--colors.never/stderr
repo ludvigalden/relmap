@@ -1,0 +1,2 @@
+ERROR Failed to parse file 'src/bad.php': Unexpected token `Semicolon`
+ INFO Found 1 file(s) that need formatting.

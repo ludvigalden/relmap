@@ -1,0 +1,7 @@
+// The swift library configured from the map: swift format leaves the
+// package manifest's directory alone.
+repo sample {
+    configure swift.swift-format {
+        except "Sources/**"
+    }
+}

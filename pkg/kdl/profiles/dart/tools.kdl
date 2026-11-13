@@ -1,0 +1,212 @@
+// The Dart run library: the Dart SDK (format, analyze, test, pub) and
+// the Flutter SDK. A map that imports this document has its actions in
+// effect; each is named dart.NAME, here too.
+//
+// Only the formatter is on by default; analysis and tests need the
+// package's dependencies (`relmap install` runs `dart pub get`). The
+// Flutter SDK is large (about 1.5 GB unpacked, with more downloaded on
+// first use) and published for Linux on x64 only. The macOS and arm64
+// recipes follow the same published names; only the Linux x64 ones were
+// run here. Verified against Dart 3.14.0.
+profile dart layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool dart {
+        about "The Dart SDK"
+        version "dart" "--version" match=#"Dart SDK version: (?<version>\d+\.\d+\.\d+)"#
+        versions json "https://storage.googleapis.com/storage/v1/b/dart-archive/o?delimiter=/&prefix=channels/stable/release/" path="prefixes[*]" tag=#"release/(?<version>\d+\.\d+\.\d+)/$"#
+        default-version "3.14.0"
+        env DART_SUPPRESS_ANALYTICS "true"
+        env-drop PUB_CACHE
+        cache pub env=PUB_CACHE scope=user
+        prune ".dart_tool"
+        provide host
+        provide recipe {
+            fetch "https://storage.googleapis.com/dart-archive/channels/stable/release/{version}/sdk/dartsdk-{os}-{arch}-release.zip" {
+                os linux="linux" macos="macos"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://storage.googleapis.com/dart-archive/channels/stable/release/{version}/sdk/dartsdk-{os}-{arch}-release.zip.sha256sum" format=single
+            }
+            size "230MB"
+            unpack unzip strip=1
+            bin dart "bin/dart"
+            bin dartaotruntime "bin/dartaotruntime"
+        }
+    }
+    tool flutter {
+        about "The Flutter SDK"
+        version "flutter" "--version" "--machine" match=#""frameworkVersion":\s*"(?<version>\d+\.\d+\.\d+)""#
+        versions json "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" path="releases[*].version" {
+            where "channel" equals="stable"
+        }
+        default-version "3.50.0"
+        env FLUTTER_SUPPRESS_ANALYTICS "true"
+        env CI "true"
+        prune ".dart_tool" "build"
+        provide host
+        provide recipe when="os linux and arch x64" {
+            fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_{version}-stable.tar.xz" {
+                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" format=json path="releases[version={version}].sha256"
+            }
+            size "1.4GB"
+            unpack tar strip=1
+            bin flutter "bin/flutter"
+            bin dart "bin/dart"
+        }
+        provide recipe when="os macos and arch x64" {
+            fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_{version}-stable.zip" {
+                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json" format=json path="releases[archive=stable/macos/flutter_macos_{version}-stable.zip].sha256"
+            }
+            unpack unzip strip=1
+            bin flutter "bin/flutter"
+            bin dart "bin/dart"
+        }
+        provide recipe when="os macos and arch arm64" {
+            fetch "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_{version}-stable.zip" {
+                sha256-from "https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json" format=json path="releases[archive=stable/macos/flutter_macos_arm64_{version}-stable.zip].sha256"
+            }
+            unpack unzip strip=1
+            bin flutter "bin/flutter"
+            bin dart "bin/dart"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `dart format --set-exit-if-changed`: `Changed PATH` per file.
+    parser changed format=lines {
+        match #"^Changed (?<path>\S.*)$"#
+    }
+    // `dart analyze --format=json`: one document of diagnostics.
+    parser analyze format=json {
+        records "diagnostics"
+        path "location.file" strip-prefix="{repo}/"
+        line "location.range.start.line"
+        column "location.range.start.column"
+        end-line "location.range.end.line"
+        end-column "location.range.end.column"
+        rule "code"
+        message "problemMessage"
+        detail "correctionMessage"
+        severity "severity" default=error {
+            map ERROR error
+            map WARNING warn
+            map INFO info
+        }
+    }
+    // `dart test --reporter=json` and `flutter test --machine`: one
+    // event a line; a test's result is its testDone event (the loading
+    // of each suite is a hidden test). A test is named by its id.
+    parser test-events format=json framing=lines {
+        where "type" equals="testDone"
+        where "hidden" equals="false"
+        test {
+            key "testID"
+            status "result"
+            map success passed
+            map failure failed
+            map error failed
+        }
+    }
+
+    // ---- format, analyze and test -------------------------------------------
+
+    action dart-format kind=format tool=dart.dart {
+        about "Formats Dart sources with dart format"
+        on files {
+            classes dart-source dart-test
+            not-tags generated
+        }
+        check "dart" "format" "--output=none" "--set-exit-if-changed" "{files}" {
+            ok 0
+            findings 1
+            parse dart.changed rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "dart" "format" "{files}"
+    }
+    action dart-analyze kind=lint tool=dart.dart default=off {
+        about "Analyzes a Dart package with dart analyze"
+        on units {
+            kinds dart-package
+        }
+        needs dart.pub-get
+        // 1, 2, 3: infos, warnings or errors were found.
+        check "dart" "analyze" "--format=json" "." {
+            ok 0
+            findings 1 2 3
+            parse dart.analyze
+        }
+    }
+    action dart-test kind=test tool=dart.dart default=off {
+        about "Runs a Dart package's tests"
+        on units {
+            kinds dart-package
+        }
+        needs dart.pub-get
+        run "dart" "test" "--reporter=json" {
+            ok 0
+            findings 1
+            parse dart.test-events
+        }
+    }
+    action flutter-analyze kind=lint tool=dart.flutter default=off {
+        about "Analyzes a Flutter app with flutter analyze"
+        on units {
+            kinds dart-package
+        }
+        // A Flutter project keeps the .metadata file flutter create wrote.
+        config ".metadata" required=#true
+        check "flutter" "analyze" "--no-pub" "--no-fatal-infos" {
+            ok 0
+            findings 1
+            parse core.exit
+        }
+    }
+    action flutter-test kind=test tool=dart.flutter default=off {
+        about "Runs a Flutter app's tests"
+        on units {
+            kinds dart-package
+        }
+        config ".metadata" required=#true
+        run "flutter" "test" "--machine" "--no-pub" {
+            ok 0
+            findings 1
+            parse dart.test-events
+        }
+    }
+
+    // ---- install ------------------------------------------------------------
+
+    action pub-get kind=install tool=dart.dart {
+        about "Resolves a Dart package's dependencies from its lockfile"
+        on units {
+            kinds dart-package
+        }
+        config "pubspec.lock" required=#true
+        network #true
+        check "sh" "-c" #"test -f .dart_tool/package_config.json && test ! pubspec.lock -nt .dart_tool/package_config.json"#
+        run "dart" "pub" "get" "--enforce-lockfile" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action dart-run kind=run tool=dart.dart {
+        about "Runs dart with the arguments given after --"
+        on repo
+        run "dart"
+    }
+    action flutter-run kind=run tool=dart.flutter {
+        about "Runs flutter with the arguments given after --"
+        on repo
+        run "flutter"
+    }
+}

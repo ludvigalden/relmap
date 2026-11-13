@@ -1,0 +1,4 @@
+@ROOT@
+format
+app/app.csproj
+--verify-no-changes

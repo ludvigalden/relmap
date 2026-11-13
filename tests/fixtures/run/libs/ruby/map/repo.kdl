@@ -1,0 +1,11 @@
+// A Ruby bundle with a source that does not parse and one that does,
+// with every opt-in action of the ruby library enabled. The recorded
+// tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/ruby/tools.kdl"
+    area "."
+    enable ruby.ruby-syntax
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

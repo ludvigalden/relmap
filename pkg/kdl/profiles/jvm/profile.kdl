@@ -1,0 +1,41 @@
+// The jvm profile: Gradle builds, each marked by its settings script,
+// and their Java and Kotlin sources.
+profile jvm layer=ecosystem {
+    about "Gradle builds and their Java and Kotlin sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag jvm description="JVM builds"
+    }
+
+    class java-source {
+        tags jvm code source
+        glob "*.java"
+    }
+    class kotlin-source {
+        tags jvm code source
+        glob "*.kt" "*.kts"
+    }
+    class gradle-build {
+        tags jvm manifest
+        glob "build.gradle" "build.gradle.kts" "settings.gradle" "settings.gradle.kts" "gradle.properties"
+        overrides kotlin-source
+    }
+    class java-version {
+        tags jvm config
+        glob ".java-version" ".sdkmanrc" ".kotlin-version"
+    }
+
+    component gradle-project {
+        tags jvm
+        marker "settings.gradle.kts"
+        contains java-source kotlin-source
+        manifests gradle-build
+    }
+    component gradle-project-groovy {
+        tags jvm
+        marker "settings.gradle"
+        contains java-source kotlin-source
+        manifests gradle-build
+    }
+}
