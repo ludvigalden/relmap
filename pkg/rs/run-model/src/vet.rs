@@ -66,6 +66,16 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
             .map(|declared| declared.site.clone());
         if let Some(site) = site {
             vet.action(action, &site);
+            if action.action.interactive == Some(true) && action.action.kind != ActionKind::Run {
+                vet.report(
+                    &diagnostics::INTERACTIVE_KIND,
+                    format!(
+                        "{} is interactive, which only an action of kind run can be: nothing but `relmap run` hands it the terminal",
+                        action.name
+                    ),
+                    &site,
+                );
+            }
         }
     }
     vet.configures();

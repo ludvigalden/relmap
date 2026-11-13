@@ -112,6 +112,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN018  | error   | a `provide` writes what its method does not read                                                                    |
 | RELMAP-RUN020  | error   | a recipe gives its template an `arg` it does not declare, or leaves out one without a default                       |
 | RELMAP-RUN021  | error   | a tool's `versions`, `default-version` or range pin cannot be resolved as written                                   |
+| RELMAP-RUN022  | error   | an action other than a run action is declared `interactive #true`                                                   |
 
 The run verbs and `relmap tools` add these, each the code of the
 cause or skip it names:
@@ -119,6 +120,7 @@ cause or skip it names:
 | Code           | Level   | Meaning                                                                                                             |
 | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------- |
 | RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                    |
+| RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)     |
 | RELMAP-TOOL014 | error   | installing a tool needs its licence accepted and the map has no `accept-licence` for it                             |
 | RELMAP-TOOL015 | error   | a fetched file's signature does not verify                                                                          |
 | RELMAP-TOOL016 | error   | the program that checks a declared signature (`minisign`, `gpg`) is not on PATH; nothing is installed               |

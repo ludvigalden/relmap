@@ -1,0 +1,17 @@
+// A full-screen tool's runner, interactive, beside a check of the same
+// tool.
+repo demo {
+    action session kind=run tool=demo.stub {
+        on repo
+        interactive #true
+        run "stub" "echo" "session" {
+            ok 0
+        }
+    }
+    action plain kind=lint tool=demo.stub {
+        on repo
+        check "stub" "echo" "plain" {
+            ok 0
+        }
+    }
+}

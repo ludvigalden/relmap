@@ -455,6 +455,8 @@ pub struct Action {
     pub run: Option<Form>,
     /// Every task of the action needs the network.
     pub network: bool,
+    /// A run action whose task owns the terminal.
+    pub interactive: bool,
     /// Where its tasks run.
     pub cwd: WorkDir,
 }
@@ -494,6 +496,7 @@ impl Action {
             fix: None,
             run: None,
             network: false,
+            interactive: false,
             cwd: WorkDir::Group,
         }
     }

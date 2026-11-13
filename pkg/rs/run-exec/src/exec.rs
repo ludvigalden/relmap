@@ -237,7 +237,29 @@ fn launch(
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
         })?;
-    let env = env::build(cx.options, &tools, &dirs.tmp, &declared);
+    let mut env = env::build(cx.options, &tools, &dirs.tmp, &declared);
+    // An interactive task is the caller's session: it keeps the
+    // terminal's description and the caller's temporary directory.
+    let interactive = cx.options.interactive
+        && task.kind == ActionKind::Run
+        && cx
+            .decls
+            .action(&task.action)
+            .is_some_and(|action| action.interactive);
+    if interactive {
+        for name in [
+            "TERM",
+            "COLORTERM",
+            "TERMINFO",
+            "COLUMNS",
+            "LINES",
+            "TMPDIR",
+        ] {
+            if let Some(value) = cx.options.env.get(name) {
+                env.insert(name.to_string(), value.clone());
+            }
+        }
+    }
     let cwd = at(root, &task.cwd);
     let path = env.get("PATH").map_or("", String::as_str);
     // A program that is an executable of the task's own tool is the
@@ -292,8 +314,12 @@ fn launch(
             Echo::Stdout
         }),
     };
-    let output = proc::run(spec, cx.limits, cancel)
-        .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
+    let output = if interactive {
+        proc::run_interactive(spec, cancel)
+    } else {
+        proc::run(spec, cx.limits, cancel)
+    }
+    .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
     if output.spilled {
         cx.note(format!(
             "{}: {} byte(s) of output went through a spill file",

@@ -18,9 +18,11 @@
 //! and reports. A second signal makes the engine kill at once. With no
 //! run active a signal ends the process, as it would have unhandled.
 //!
-//! This module holds the crate's only `unsafe`: the three calls that
-//! build a signal set, block it and wait for it have no safe spelling in
-//! the standard library or in `rustix`.
+//! This module holds the crate's only `unsafe`: the calls that build a
+//! signal set, block it and wait for it have no safe spelling in the
+//! standard library or in `rustix`. The same goes for blocking SIGTTOU,
+//! which a process must do to take its terminal back from a child it
+//! handed it to ([`hold_terminal_stops`]).
 
 use std::sync::Once;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
@@ -83,6 +85,19 @@ mod sys {
         }
     }
 
+    /// Blocks SIGTTOU in the calling thread.
+    pub(super) fn block_ttou() {
+        let mut set = std::mem::MaybeUninit::<libc::sigset_t>::uninit();
+        // SAFETY: `sigemptyset` initialises the set and `sigaddset` adds
+        // a valid signal number to it; the set outlives the call that
+        // blocks it, and the old mask is not asked for.
+        unsafe {
+            libc::sigemptyset(set.as_mut_ptr());
+            libc::sigaddset(set.as_mut_ptr(), libc::SIGTTOU);
+            libc::pthread_sigmask(libc::SIG_BLOCK, set.as_ptr(), std::ptr::null_mut());
+        }
+    }
+
     /// Waits for one of the signals; they must be blocked.
     pub(super) fn wait() -> i32 {
         let set = set();
@@ -97,6 +112,8 @@ mod sys {
 mod sys {
     pub(super) fn block() {}
 
+    pub(super) fn block_ttou() {}
+
     pub(super) fn clear_in_child(_command: &mut std::process::Command) {}
 
     pub(super) fn wait() -> i32 {
@@ -110,6 +127,12 @@ mod sys {
 /// never blocked any.
 pub fn clear_in_child(command: &mut std::process::Command) {
     sys::clear_in_child(command);
+}
+
+/// Lets the calling thread give its terminal to a child and take it
+/// back without being stopped (SIGTTOU blocked in this thread only).
+pub fn hold_terminal_stops() {
+    sys::block_ttou();
 }
 
 /// Starts receiving the signals. Idempotent.

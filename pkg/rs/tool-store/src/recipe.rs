@@ -386,12 +386,17 @@ impl Store {
     /// platform; conditions are joined by ` and `.
     pub(crate) fn holds(&self, when: &str, version: Option<&str>) -> Result<bool, String> {
         for condition in when.split(" and ") {
+            let condition = condition.trim();
+            let (negated, condition) = match condition.strip_prefix("not ") {
+                Some(rest) => (true, rest.trim()),
+                None => (false, condition),
+            };
             let (what, value) = condition
-                .trim()
                 .split_once(' ')
                 .ok_or_else(|| format!("`{condition}` is not a condition"))?;
             let value = value.trim();
             let held = match what {
+                "cpu" => self.cpu_features().contains(&value.to_ascii_lowercase()),
                 "os" => self.platform.os_name() == value,
                 "arch" => self.platform.arch_name() == value,
                 "libc" => self.platform.libc_name() == Some(value),
@@ -419,7 +424,7 @@ impl Store {
                 }
                 other => return Err(format!("`{other}` is not a condition")),
             };
-            if !held {
+            if held == negated {
                 return Ok(false);
             }
         }

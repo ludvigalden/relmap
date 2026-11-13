@@ -449,6 +449,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         fix: declared.fix.as_ref().map(form),
         run: declared.run.as_ref().map(form),
         network: declared.network.unwrap_or(false),
+        interactive: declared.interactive.unwrap_or(false),
         cwd: declared
             .cwd
             .as_ref()

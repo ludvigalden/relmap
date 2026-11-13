@@ -576,6 +576,7 @@ object_type! {
         "fix" => fix: ::core::option::Option<Invocation>,
         "run" => run: ::core::option::Option<Invocation>,
         "network" => network: ::core::option::Option<bool>,
+        "interactive" => interactive: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
     }
 }

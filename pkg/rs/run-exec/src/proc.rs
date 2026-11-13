@@ -244,6 +244,69 @@ fn end_group(child: &mut Child, group: Pid, grace: Duration) -> (Option<ExitStat
     (status, killed)
 }
 
+/// Runs one process to its end on the terminal: it inherits relmap's
+/// standard streams, nothing is captured, and its process group is the
+/// terminal's foreground group while it runs, so the terminal's own
+/// signals (^C, ^Z) reach it alone. SIGINT, SIGTERM and SIGHUP relmap
+/// receives are passed on to its group. The terminal's foreground group
+/// is put back when it ends.
+pub fn run_interactive(spec: Spec<'_>, cancel: &Cancel) -> io::Result<Output> {
+    let started = Instant::now();
+    let mut command = Command::new(spec.exe);
+    if let Some(name) = spec.argv.first() {
+        command.arg0(name);
+    }
+    command
+        .args(spec.argv.iter().skip(1))
+        .current_dir(spec.cwd)
+        .env_clear()
+        .envs(spec.env)
+        .stdin(Stdio::inherit())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .process_group(0);
+    signals::clear_in_child(&mut command);
+    signals::hold_terminal_stops();
+    let terminal = io::stdin();
+    let own = rustix::termios::tcgetpgrp(&terminal).ok();
+    let mut child = command.spawn()?;
+    let group = Pid::from_child(&child);
+    if own.is_some() {
+        let _ = rustix::termios::tcsetpgrp(&terminal, group);
+        // A read before the hand-over stopped it; it may go on now.
+        let _ = kill_process_group(group, Signal::CONT);
+    }
+    let mut passed = 0;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {}
+            Err(_) => break None,
+        }
+        let received = signals::received();
+        if received > passed {
+            passed = received;
+            let signal = match signals::last() {
+                libc::SIGINT => Signal::INT,
+                libc::SIGHUP => Signal::HUP,
+                _ => Signal::TERM,
+            };
+            let _ = kill_process_group(group, signal);
+        } else if cancel.is_set() {
+            let _ = kill_process_group(group, Signal::TERM);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    if let Some(own) = own {
+        let _ = rustix::termios::tcsetpgrp(&terminal, own);
+    }
+    Ok(Output {
+        exit: status.and_then(|status| status.code()),
+        seconds: started.elapsed().as_secs_f64(),
+        ..Output::default()
+    })
+}
+
 /// Runs one process to its end.
 pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output> {
     let started = Instant::now();

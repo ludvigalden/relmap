@@ -85,6 +85,9 @@ pub struct Options {
     pub env_mode: EnvMode,
     /// `--keep-scratch`: the scratch root stays, and its path is printed.
     pub keep_scratch: bool,
+    /// `relmap run NAME` of an interactive action, from a terminal: its
+    /// task runs on the terminal, uncaptured.
+    pub interactive: bool,
     /// `--json`: records on stdout, one JSON object per line.
     pub json: bool,
     /// `--base REF`: where the range of an action on commits starts.
@@ -128,6 +131,7 @@ impl Default for Options {
             frozen: false,
             env_mode: EnvMode::Inherit,
             keep_scratch: false,
+            interactive: false,
             json: false,
             base: None,
             allow_skip: Vec::new(),

@@ -1,0 +1,11 @@
+// Only a run action can be interactive: no other verb hands a task the
+// terminal.
+repo demo {
+    action watch kind=lint tool=demo.stub {
+        on repo
+        interactive #true
+        check "stub" "echo" "watch" {
+            ok 0
+        }
+    }
+}

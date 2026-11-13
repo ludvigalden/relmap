@@ -387,6 +387,9 @@ codes! {
     /// written.
     VERSIONS_SHAPE = "RELMAP-RUN021", "versions-shape", Error,
         "<tool> <reason>";
+    /// An action other than a run action is declared interactive.
+    INTERACTIVE_KIND = "RELMAP-RUN022", "interactive-kind", Error,
+        "<action> is interactive, which only an action of kind run can be";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";
@@ -487,6 +490,10 @@ codes! {
     /// A task needs the network and the run is offline.
     NETWORK_DENIED = "RELMAP-EXE023", "network-denied", Error,
         "<task>: <detail>";
+    /// An interactive action was asked for where it cannot have the
+    /// terminal.
+    NEEDS_TERMINAL = "RELMAP-EXE024", "needs-terminal", Error,
+        "<action> is interactive: <why>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";

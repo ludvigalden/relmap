@@ -1,7 +1,7 @@
 //! The store handle: resolving tools through their providers, the
 //! version probe, the local lock, and a task's PATH and caches.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -151,6 +151,8 @@ pub struct Store {
     pub(crate) listings: Mutex<HashMap<String, Listing>>,
     /// The host's distribution.
     pub(crate) distro: Option<Distro>,
+    /// The host CPU's feature flags, read once, when a condition asks.
+    cpu: OnceLock<BTreeSet<String>>,
     probes: Mutex<HashMap<String, Result<Facts, String>>>,
     lock: Mutex<LockState>,
 }
@@ -213,6 +215,7 @@ impl Store {
                     .get("RELMAP_OS_RELEASE")
                     .map_or("/etc/os-release", String::as_str),
             )),
+            cpu: OnceLock::new(),
             opts,
             memo: Mutex::new(HashMap::new()),
             listings: Mutex::new(HashMap::new()),
@@ -221,6 +224,55 @@ impl Store {
                 file,
                 dirty: BTreeMap::new(),
             }),
+        })
+    }
+
+    /// The host CPU's feature flags, lower case: the `flags` (x86) or
+    /// `Features` (arm) line of /proc/cpuinfo on Linux, where
+    /// RELMAP_CPUINFO may name another file of that form; on macOS what
+    /// `sysctl` reports in machdep.cpu.features and
+    /// machdep.cpu.leaf7_features, and each hw.optional key set to 1, by
+    /// its last part (`hw.optional.arm.FEAT_SHA3` is `feat_sha3`).
+    pub(crate) fn cpu_features(&self) -> &BTreeSet<String> {
+        self.cpu.get_or_init(|| {
+            let mut found = BTreeSet::new();
+            if self.platform.os_name() == "macos" && !self.opts.env.contains_key("RELMAP_CPUINFO") {
+                let sysctl = |args: &[&str]| {
+                    let mut command = Command::new("sysctl");
+                    command.args(args).stdin(Stdio::null());
+                    proc::run(command, Some(PROBE_TIMEOUT))
+                        .ok()
+                        .filter(|done| done.ok())
+                        .map(|done| String::from_utf8_lossy(&done.stdout).into_owned())
+                        .unwrap_or_default()
+                };
+                let text = sysctl(&["-n", "machdep.cpu.features", "machdep.cpu.leaf7_features"]);
+                found.extend(text.split_whitespace().map(str::to_ascii_lowercase));
+                for line in sysctl(&["hw.optional"]).lines() {
+                    if let Some((key, value)) = line.split_once(':')
+                        && value.trim() == "1"
+                        && let Some(name) = key.trim().rsplit('.').next()
+                    {
+                        found.insert(name.to_ascii_lowercase());
+                    }
+                }
+                return found;
+            }
+            let path = self
+                .opts
+                .env
+                .get("RELMAP_CPUINFO")
+                .map_or("/proc/cpuinfo", String::as_str);
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            for line in text.lines() {
+                if let Some((key, value)) = line.split_once(':')
+                    && matches!(key.trim(), "flags" | "Features")
+                {
+                    found.extend(value.split_whitespace().map(str::to_ascii_lowercase));
+                    break;
+                }
+            }
+            found
         })
     }
 

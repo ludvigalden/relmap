@@ -12,5 +12,5 @@ blake3 = { workspace = true }
 diagnostics = { path = "../diagnostics" }
 libc = { workspace = true }
 run-model = { path = "../run-model" }
-rustix = { workspace = true, features = ["fs", "process"] }
+rustix = { workspace = true, features = ["fs", "process", "termios"] }
 tool-store = { path = "../tool-store" }

@@ -11931,3 +11931,76 @@ case libs-interactive-nu-run
     run run interactive.nu-run -- --version
     exit 0
     stdout 0.117.0
+
+# `when="cpu FEATURE"` holds where the host CPU's flags name the
+# feature; `not` negates a condition. RELMAP_CPUINFO stands in for
+# /proc/cpuinfo.
+case registry-eco-cpu-feature
+    kind relmap
+    fixture run/base
+    layer registry/cpu
+    env RELMAP_CPUINFO %tree%/dist/cpuinfo-avx2.txt
+    run run demo.tc-run
+    exit 0
+    stdout tc 1.0.0 avx2
+
+case registry-eco-cpu-feature-missing
+    kind relmap
+    fixture run/base
+    layer registry/cpu
+    env RELMAP_CPUINFO %tree%/dist/cpuinfo-old.txt
+    run run demo.tc-run
+    exit 0
+    stdout tc 1.0.0 baseline
+
+# vet reads cpu and negated conditions as conditions.
+case registry-eco-cpu-condition-vet
+    kind relmap
+    fixture run/base
+    layer registry/cpu
+    run vet map
+    exit 0
+    errors
+
+# An interactive action asked for where there is no terminal is refused
+# before anything runs: the harness's standard input is no terminal.
+case run-interactive-needs-terminal
+    kind relmap
+    fixture run/base
+    layer registry/interactive
+    run run demo.session
+    exit 2
+    errors RELMAP-EXE024
+    stderr standard input and standard output must be a terminal
+    stdout-lacks session
+
+# Under --json the records own standard output, so an interactive action
+# is refused there too.
+case run-interactive-refused-json
+    kind relmap
+    fixture run/base
+    layer registry/interactive
+    run run demo.session --json
+    exit 2
+    errors RELMAP-EXE024
+    stderr does not run under --json
+
+# check, fix and test never select an interactive action: it is a run
+# action, run only by name.
+case run-interactive-not-selected
+    kind relmap
+    fixture run/base
+    layer registry/interactive
+    run check --json
+    exit 0
+    stdout demo.plain
+    stdout-lacks demo.session
+
+# Only an action of kind run can be interactive.
+case run-interactive-kind
+    kind relmap
+    fixture run/base
+    layer invalid/run-interactive-kind
+    run vet map
+    exit 1
+    errors RELMAP-RUN022

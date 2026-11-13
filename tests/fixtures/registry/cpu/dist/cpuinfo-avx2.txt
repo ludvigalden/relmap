@@ -1,0 +1,2 @@
+processor	: 0
+flags		: fpu sse sse2 avx avx2 bmi2

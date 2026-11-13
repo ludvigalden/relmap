@@ -417,11 +417,50 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    // A tool's name stands for its run action, interactive or not.
+    if let Some(name) = request
+        .action
+        .as_deref()
+        .map(|name| runner(&world.decls, name))
+        && world
+            .decls
+            .action(&name)
+            .is_some_and(|action| action.interactive)
+    {
+        if let Some(why) = no_terminal(flags.json) {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    diagnostics::Level::Error,
+                    &diagnostics::NEEDS_TERMINAL,
+                    &format!("{name} is interactive: {why}"),
+                    &name,
+                    None,
+                )
+            );
+            return Exit::Usage;
+        }
+        options.interactive = true;
+    }
     let scope = match world.scope(&request.paths, false, flags.json) {
         Ok(scope) => scope,
         Err(exit) => return exit,
     };
     execute(&world, &options, &request, scope, &BTreeSet::new())
+}
+
+/// Why an interactive action cannot have the terminal here, if it
+/// cannot: the records of `--json` would mix with what it draws, and it
+/// needs a terminal on standard input and standard output.
+fn no_terminal(json: bool) -> Option<&'static str> {
+    use std::io::IsTerminal;
+    if json {
+        Some("its output is the terminal's, so it does not run under --json")
+    } else if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        Some("standard input and standard output must be a terminal")
+    } else {
+        None
+    }
 }
 
 /// Plan `request` over `scope` and run the plan; `leave_out` names the
