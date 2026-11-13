@@ -1,0 +1,8 @@
+@ROOT@
+format
+--check
+--output-format=json
+--no-cache
+--force-exclude
+--color=never
+src/sample/lint.py

@@ -1,0 +1,4 @@
+// mypy in effect, and with it the type gate.
+repo sample {
+    enable python.mypy
+}

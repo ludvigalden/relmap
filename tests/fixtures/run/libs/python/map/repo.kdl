@@ -1,0 +1,11 @@
+// A uv project with a clean module, one with lint, format and type
+// findings, and a test suite with a failure. The recorded tool outputs
+// the cases replay are no part of it; the type checker's cases enable
+// it in a layer of their own.
+repo sample {
+    import "$relmap/profiles/python/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

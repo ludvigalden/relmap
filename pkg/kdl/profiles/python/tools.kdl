@@ -1,0 +1,195 @@
+// The Python run library: ruff, a type checker, pytest, and the uv
+// environment the project-bound tools run in. A map that imports this
+// document has its actions in effect; each is named python.NAME, here
+// too.
+//
+// ruff needs nothing of the project; mypy and pytest run in the
+// project's own environment, which uv keeps and only `relmap install`
+// syncs. Verified against ruff 0.16.9, uv 0.11.32, mypy 2.3.1 and
+// pytest 9.1.1.
+profile python layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool ruff {
+        about "The Python linter and formatter"
+        version "ruff" "--version" match=#"ruff (?<version>\d+\.\d+\.\d+)"#
+        pin line "pyproject.toml" #"^\s*"ruff==(?<version>\d+\.\d+\.\d+)""#
+        pin "0.16.9"
+        provide host
+        provide recipe {
+            fetch "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-{triple}.tar.gz" {
+                sha256-from "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-{triple}.tar.gz.sha256"
+            }
+            unpack tar strip=1 as="bin"
+            bin ruff "bin/ruff"
+        }
+    }
+    tool uv {
+        about "uv, the Python project and environment manager"
+        version "uv" "--version" match=#"uv (?<version>\d+\.\d+\.\d+)"#
+        env-drop VIRTUAL_ENV PYTHONPATH PYTHONHOME
+        env UV_NO_PROGRESS "1"
+        cache packages env=UV_CACHE_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz" {
+                sha256-from "https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz.sha256"
+            }
+            unpack tar strip=1 as="bin"
+            bin uv "bin/uv"
+        }
+    }
+
+    // A project that does not type-check is neither linted nor tested;
+    // the type checker is opt-in, so the gate holds only where it runs.
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `ruff check --output-format=json`: one array of diagnostics. ruff
+    // has no severity, only rule codes: pycodestyle errors, pyflakes and
+    // syntax errors are errors, the rest warnings.
+    parser ruff-check format=json {
+        path "filename"
+        line "location.row"
+        column "location.column"
+        end-line "end_location.row"
+        end-column "end_location.column"
+        rule "code" default="syntax-error"
+        message "message"
+        severity "code" default=error {
+            like #"^(E\d|F\d|invalid-syntax)"# error
+            like "." warn
+        }
+        // `ruff check --fix` applies safe fixes only.
+        fixable "fix.applicability" equals="safe"
+    }
+    // `ruff format --check --output-format=json`: the same array, one
+    // `unformatted` record per file, a syntax error as its own record.
+    parser ruff-format format=json {
+        path "filename"
+        line "location.row"
+        column "location.column"
+        rule "code" default="format" {
+            map unformatted format
+            map invalid-syntax invalid-syntax
+        }
+        message "message"
+        severity default=error
+        fixable "code" equals="unformatted"
+    }
+    // mypy's --output json: one record per line.
+    parser mypy format=json framing=lines {
+        path "file"
+        line "line"
+        column "column"
+        rule "code" default="mypy"
+        message "message"
+        detail "hint"
+        severity "severity" default=error {
+            map error error
+            map note info
+        }
+    }
+
+    // ---- install ----------------------------------------------------------
+
+    // The project's environment, from its lockfile. `uv sync --check`
+    // exits 0 when the environment already matches it.
+    action install kind=install tool=python.uv {
+        about "Syncs a uv project's environment with its lockfile"
+        on units {
+            kinds python-project
+        }
+        config "uv.lock" required=#true
+        check "uv" "sync" "--check" "--locked" "--quiet"
+        run "uv" "sync" "--locked" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- format and lint ----------------------------------------------------
+
+    // ruff finds each file's nearest configuration itself;
+    // --force-exclude keeps the configuration's excludes in force for
+    // files named on the command line, and --no-cache keeps the cache
+    // out of the tree.
+    action ruff-check kind=lint tool=python.ruff {
+        about "Lints Python sources with ruff"
+        on files {
+            classes python-source python-test
+            not-tags generated
+        }
+        check "ruff" "check" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
+            ok 0
+            findings 1
+            parse python.ruff-check
+        }
+        fix "ruff" "check" "--fix" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
+            // 1: findings remain that have no safe fix.
+            ok 0 1
+        }
+    }
+    action ruff-format kind=format tool=python.ruff {
+        about "Formats Python sources with ruff"
+        on files {
+            classes python-source python-test
+            not-tags generated
+        }
+        // 1: files would be reformatted; 2: a file does not parse, in the
+        // same array. Any other failure prints no array.
+        check "ruff" "format" "--check" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
+            ok 0
+            findings 1 2
+            parse python.ruff-format
+        }
+        fix "ruff" "format" "--no-cache" "--force-exclude" "--color=never" "{files}"
+    }
+
+    // ---- typecheck ------------------------------------------------------------
+
+    // mypy in the project's environment, so it sees the project's
+    // dependencies; off unless a repository enables it. --cache-dir
+    // /dev/null writes no cache to replay.
+    action mypy kind=typecheck tool=python.uv default=off {
+        about "Type-checks a Python project with mypy"
+        on units {
+            kinds python-project
+        }
+        needs python.install
+        // 1: errors; 2: a blocking error, such as a file that does not
+        // parse, still reported. A crash prints no record.
+        check "uv" "run" "--locked" "--no-sync" "mypy" "--output=json" "--cache-dir=/dev/null" "--no-color-output" "--no-error-summary" "." {
+            ok 0
+            findings 1 2
+            parse python.mypy
+        }
+    }
+
+    // ---- test -----------------------------------------------------------------
+
+    // pytest in the project's environment, its JUnit report read from
+    // the task's scratch directory once it ends; the report on stdout is
+    // what the parser reads. The compiled test modules pytest caches
+    // are keyed by a source's time and size, so an edit within the same
+    // second can replay a stale verdict: they live in the task's
+    // scratch directory, and no run reads another's.
+    action pytest kind=test tool=python.uv {
+        about "Runs a Python project's pytest suite"
+        on units {
+            kinds python-project
+        }
+        needs python.install
+        env PYTHONPYCACHEPREFIX "{scratch}/pycache"
+        run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+}

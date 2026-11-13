@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=29
+    stdout ok: library check files=31
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=29
+    stdout ok: library check files=31
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -8891,6 +8891,200 @@ case libs-node-install-run
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome cmp
     run install --only node.install --json
+    exit 0
+    records expect/install-run.jsonl
+
+
+# ---- python library ----
+
+# python.ruff-check: the JSON array: severity by rule code, fixable where the fix is safe.
+case libs-python-ruffcheck-findings
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/ruffcheck-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-check src/sample/lint.py --json
+    exit 1
+    records expect/ruffcheck-findings.jsonl
+
+# python.ruff-check: an empty array.
+case libs-python-ruffcheck-clean
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/ruffcheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-check src/sample/__init__.py --json
+    exit 0
+    records expect/ruffcheck-clean.jsonl
+
+# python.ruff-check: a file that does not parse: invalid-syntax records.
+case libs-python-ruffcheck-syntax
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/ruffcheck-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-check --json
+    exit 1
+    records expect/ruffcheck-syntax.jsonl
+
+# python.ruff-check: a configuration ruff rejects exits 2.
+case libs-python-ruffcheck-error
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/ruffcheck-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-check src/sample/__init__.py --json
+    exit 3
+    records expect/ruffcheck-error.jsonl
+
+# python.ruff-format: an unformatted record per file.
+case libs-python-rufffmt-findings
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/rufffmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-format src/sample/lint.py --json
+    exit 1
+    records expect/rufffmt-findings.jsonl
+
+# python.ruff-format: an empty array.
+case libs-python-rufffmt-clean
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/rufffmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-format src/sample/__init__.py --json
+    exit 0
+    records expect/rufffmt-clean.jsonl
+
+# python.ruff-format: exit 2 with the invalid-syntax record.
+case libs-python-rufffmt-syntax
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/rufffmt-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-format --json
+    exit 1
+    records expect/rufffmt-syntax.jsonl
+
+# python.ruff-format: a configuration ruff rejects exits 2 with no array.
+case libs-python-rufffmt-error
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/rufffmt-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.ruff-format src/sample/__init__.py --json
+    exit 3
+    records expect/rufffmt-error.jsonl
+
+# python.mypy: mypy's JSON lines in the synced environment.
+case libs-python-mypy-findings
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.mypy --json
+    exit 1
+    records expect/mypy-findings.jsonl
+
+# python.mypy: no record.
+case libs-python-mypy-clean
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.mypy --json
+    exit 0
+    records expect/mypy-clean.jsonl
+
+# python.mypy: exit 2 for a blocking error, still reported.
+case libs-python-mypy-syntax
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-syntax:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.mypy --json
+    exit 1
+    records expect/mypy-syntax.jsonl
+
+# python.mypy: uv cannot start the program and exits 2 (recorded with a name that is not installed).
+case libs-python-mypy-error
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run check --only python.mypy --json
+    exit 3
+    records expect/mypy-error.jsonl
+
+# python.pytest: the JUnit report read once the suite ends.
+case libs-python-pytest-findings
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/pytest-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest --json
+    exit 1
+    records expect/pytest-findings.jsonl
+
+# python.pytest: two passes.
+case libs-python-pytest-clean
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/pytest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest --json
+    exit 0
+    records expect/pytest-clean.jsonl
+
+# python.pytest: no test collected: exit 5.
+case libs-python-pytest-error
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/pytest-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest --json
+    exit 3
+    records expect/pytest-error.jsonl
+
+# python.pytest: uv sync --check says the environment is outdated: the suite is skipped.
+case libs-python-install-needed
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/install-needed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest --json
+    exit 3
+    records expect/install-needed.jsonl
+
+# python.install: relmap install syncs the environment.
+case libs-python-install-run
+    kind relmap
+    fixture run/libs/python
+    env STUB_TOOLS %tree%/rec/install-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run install --only python.install --json
     exit 0
     records expect/install-run.jsonl
 

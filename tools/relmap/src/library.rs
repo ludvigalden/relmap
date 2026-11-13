@@ -32,6 +32,8 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/go/tools.kdl",
     "profiles/node/profile.kdl",
     "profiles/node/tools.kdl",
+    "profiles/python/profile.kdl",
+    "profiles/python/tools.kdl",
     "profiles/rust/profile.kdl",
     "profiles/rust/tools.kdl",
     "profiles/terraform/profile.kdl",

@@ -1,0 +1,7 @@
+@ROOT@
+run
+--locked
+--no-sync
+mypyx
+--output=json
+.

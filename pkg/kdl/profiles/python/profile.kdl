@@ -1,0 +1,41 @@
+// The python profile: Python projects, each marked by its
+// pyproject.toml, and their sources. A project's public identity comes
+// from the [project] table.
+profile python layer=ecosystem {
+    about "Python projects and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag python description="Python projects"
+    }
+
+    class python-manifest {
+        tags python manifest
+        glob "pyproject.toml"
+        overrides toml-config
+    }
+    class python-lock {
+        tags python generated
+        glob "uv.lock"
+    }
+    class python-source {
+        tags python code source
+        glob "*.py" "*.pyi"
+    }
+    class python-test {
+        tags python test
+        glob "test_*.py" "*_test.py" "conftest.py"
+        overrides python-source
+    }
+
+    component python-project {
+        tags python
+        marker "pyproject.toml"
+        contains python-source python-test
+        manifests python-manifest python-lock
+        identity {
+            id toml "pyproject.toml" "project.name"
+            version toml "pyproject.toml" "project.version"
+        }
+    }
+}
