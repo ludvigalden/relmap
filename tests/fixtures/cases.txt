@@ -6974,3 +6974,178 @@ case run-hook-through-git
     exit 1
     stderr src/b.txt
     stderr hook pre-commit: refused
+
+# ==== run: parser formats and primitives ====
+
+# Each parser reads output recorded from a real tool; the records are
+# goldens. See run/parsers/map/parsers.kdl.
+
+# lines: `match` groups, severity `map`; yamllint's parsable output.
+case run-parse-yamllint
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.yamllint --json
+    exit 1
+    errors
+    records scenarios/records/parse-yamllint.jsonl
+
+# lines: severity by `like`, a rule given a `prefix`; shellcheck's gcc output.
+case run-parse-shellcheck-gcc
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.shellcheck-gcc --json
+    exit 1
+    errors
+    records scenarios/records/parse-shellcheck-gcc.jsonl
+
+# lines: a message line `amend`ed by the position after it, a trailer `skip`ped; rustc's human output on stderr (`stream stderr`).
+case run-parse-rustc
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.rustc --json
+    exit 1
+    errors
+    records scenarios/records/parse-rustc.jsonl
+
+# lines: a `header` filling the findings after it, a rule `default`; go vet on stderr (`parse … stream=stderr`).
+case run-parse-go-vet
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.go-vet --json
+    exit 1
+    errors
+    records scenarios/records/parse-go-vet.jsonl
+
+# lines: the compiler's own position spelling, `strip-prefix`; tsc.
+case run-parse-tsc
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.tsc --json
+    exit 1
+    errors
+    records scenarios/records/parse-tsc.jsonl
+
+# lines: `test` rules, the first that reads a line deciding it, and `total`; node's TAP.
+case run-parse-tap
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run test --only demo.tap --json
+    exit 1
+    errors
+    records scenarios/records/parse-tap.jsonl
+
+# json, one document: an array of records, `strip-prefix` with {repo}, severity `like` and `default`, fixable `equals`; ruff's JSON.
+case run-parse-ruff
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.ruff --json
+    exit 1
+    errors
+    records scenarios/records/parse-ruff.jsonl
+
+# json, one document: `records`, severity `map`, rule `prefix`, fixable `exists`; shellcheck's JSON.
+case run-parse-shellcheck-json
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.shellcheck-json --json
+    exit 1
+    errors
+    records scenarios/records/parse-shellcheck-json.jsonl
+
+# json lines: `where` equals and exists, `[key]` and `[*]`, `default`, fixable `contains`; cargo's diagnostics.
+case run-parse-clippy
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.clippy --json
+    exit 1
+    errors
+    records scenarios/records/parse-clippy.jsonl
+
+# json lines: `test { key status map }` and a `total` read from the records `where` keeps, with `differs`; libtest's JSON events.
+case run-parse-libtest
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run test --only demo.libtest --json
+    exit 0
+    errors
+    records scenarios/records/parse-libtest.jsonl
+
+# json lines: `test { key status map output dir locate }` over go test's events, and a second parser reading build failures by `match FIELD`, a field node without a path giving the rule.
+case run-parse-go-test
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run test --only demo.go-test --json
+    exit 1
+    errors
+    records scenarios/records/parse-go-test.jsonl
+
+# json stream: pretty-printed documents one after another, `match FIELD`, `[*]` and `[key=value]`; go list's errors.
+case run-parse-go-list
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.go-list --json
+    exit 1
+    errors
+    records scenarios/records/parse-go-list.jsonl
+
+# two parsers over one output: paths on stdout, positions on stderr; gofmt's list mode.
+case run-parse-gofmt
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.gofmt --json
+    exit 1
+    errors
+    records scenarios/records/parse-gofmt.jsonl
+
+# paths with the finding's severity given by `parse`; prettier's list mode.
+case run-parse-prettier
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.prettier --json
+    exit 1
+    errors
+    records scenarios/records/parse-prettier.jsonl
+
+# sarif, absolute file URIs made repository-relative; ruff's SARIF.
+case run-parse-sarif
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.sarif --json
+    exit 1
+    errors
+    records scenarios/records/parse-sarif.jsonl
+
+# junit; node's JUnit reporter.
+case run-parse-junit
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run test --only demo.junit --json
+    exit 1
+    errors
+    records scenarios/records/parse-junit.jsonl
+
+# exit: the failure is the finding, the output's tail its detail.
+case run-parse-exit
+    kind relmap
+    fixture run/base
+    layer run/parsers
+    run check --only demo.exit --json
+    exit 1
+    errors
+    records scenarios/records/parse-exit.jsonl

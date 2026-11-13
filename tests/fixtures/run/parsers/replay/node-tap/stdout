@@ -1,0 +1,50 @@
+TAP version 13
+# Subtest: adds
+ok 1 - adds
+  ---
+  duration_ms: 0.702493
+  type: 'test'
+  ...
+# Subtest: fails
+not ok 2 - fails
+  ---
+  duration_ms: 0.558205
+  type: 'test'
+  location: '%CWD%/test/a.test.mjs:4:1'
+  failureType: 'testCodeFailure'
+  error: '2 == 3'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 3
+  actual: 2
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (%CWD%/test/a.test.mjs:4:30)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: skipped
+ok 3 - skipped # SKIP
+  ---
+  duration_ms: 0.094671
+  type: 'test'
+  ...
+# Subtest: also passes
+ok 4 - also passes
+  ---
+  duration_ms: 0.08231
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 2
+# fail 1
+# cancelled 0
+# skipped 1
+# todo 0
+# duration_ms 85.730071

@@ -1,0 +1,3 @@
+src/a.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+src/a.ts(2,40): error TS2322: Type 'string' is not assignable to type 'number'.
+src/a.ts(3,16): error TS2304: Cannot find name 'missing'.

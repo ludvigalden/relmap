@@ -1,0 +1,313 @@
+// Every parser format and primitive, each read over output recorded
+// from a real tool (paths made neutral; the directory the recording was
+// made in replays as the case's own). One action per recording, run by
+// name with --only.
+repo demo {
+    // lines: `match` with groups, a `severity` rewrite by `map`.
+    parser yamllint format=lines {
+        match #"^(?<path>[^:]+):(?<line>\d+):(?<column>\d+): \[(?<severity>\w+)\] (?<message>.*) \((?<rule>[\w-]+)\)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // lines: a severity classified by `like`, a rule given a `prefix`.
+    parser shellcheck-gcc format=lines {
+        match #"^(?<path>[^:]+):(?<line>\d+):(?<column>\d+): (?<severity>\w+): (?<message>.*) \[SC(?<rule>\d+)\]$"#
+        severity {
+            like "^err" error
+            like "^warn" warn
+            like "." info
+        }
+        rule prefix="SC"
+    }
+    // lines: a message line, then `amend` adds the position the line
+    // after it gives; `skip` drops the trailer.
+    parser rustc-human format=lines {
+        skip #"^error: aborting due to"#
+        match #"^(?<severity>error|warning)\[(?<rule>E\d+)\]: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:]+):(?<line>\d+):(?<column>\d+)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // lines: a `header` names the package for the findings after it.
+    parser go-vet format=lines {
+        header #"^# (?<detail>\S+)$"#
+        match #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
+        rule default="vet"
+    }
+    // lines: the compiler's own spelling, with `strip-prefix`.
+    parser tsc format=lines {
+        match #"^(?<path>[^(]+)\((?<line>\d+),(?<column>\d+)\): (?<severity>error|warning) (?<rule>TS\d+): (?<message>.*)$"#
+        path strip-prefix="./"
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+    // lines: tests, a skip told apart from a pass, and the tool's total.
+    parser node-tap format=lines {
+        test #"^ok \d+ - (?<name>.+) # (?<status>SKIP)$"# {
+            map SKIP skipped
+        }
+        test #"^(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+        total #"^# tests (?<total>\d+)$"#
+    }
+    // json, one document: an array of records, a severity classified
+    // by `like` over the rule code, a path with its prefix stripped, a
+    // fixable flag by `equals`.
+    parser ruff format=json {
+        path "filename" strip-prefix="{repo}"
+        line "location.row"
+        column "location.column"
+        end-line "end_location.row"
+        end-column "end_location.column"
+        rule "code"
+        message "message"
+        severity "code" default=warn {
+            like "^F" error
+            like "^E" error
+        }
+        fixable "fix.applicability" equals="safe"
+    }
+    // json, one document: the records under a key, a severity `map`,
+    // a rule given a `prefix`, fixable by `exists`.
+    parser shellcheck-json format=json {
+        records "comments"
+        path "file"
+        line "line"
+        column "column"
+        end-line "endLine"
+        end-column "endColumn"
+        rule "code" prefix="SC"
+        message "message"
+        severity "level" {
+            map error error
+            map warning warn
+            map info info
+            map style hint
+        }
+        fixable "fix.replacements[*].replacement" exists=#true
+    }
+    // json, one document per line: `where` equals and exists, field paths
+    // with `[key]` and `[*]`, `default`, `contains`.
+    parser cargo format=json framing=lines {
+        where "reason" equals="compiler-message"
+        where "message.spans[is_primary].file_name" exists=#true
+        path "message.spans[is_primary].file_name"
+        line "message.spans[is_primary].line_start"
+        column "message.spans[is_primary].column_start"
+        severity "message.level" default=info {
+            map error error
+            map warning warn
+            map note info
+            map help hint
+        }
+        rule "message.code.code" default="rustc"
+        message "message.message"
+        fixable "message.children[*].spans[*].suggestion_applicability" contains="MachineApplicable"
+    }
+    // json, one document per line: test events keyed by name, and the
+    // tool's own total read from the records `where` keeps; `differs`.
+    parser libtest-json format=json framing=lines {
+        test {
+            key "name"
+            status "event"
+            map ok passed
+            map failed failed
+            map ignored skipped
+        }
+        total {
+            where "type" equals="suite"
+            where "event" differs="started"
+            passed "passed"
+            failed "failed"
+            skipped "ignored"
+        }
+    }
+    // json, one document per line: test events keyed by package and
+    // test, their output accumulated, a failure located from it in the
+    // package's directory.
+    parser go-test format=json framing=lines {
+        test {
+            key "Package" "Test"
+            status "Action"
+            map pass passed
+            map fail failed
+            map skip skipped
+            output "Output"
+            dir "Package" strip-prefix="example.com/sample"
+            locate #"^\s*(?<path>\S+\.go):(?<line>\d+):"#
+        }
+    }
+    // The same output's build failures: a position read by `match` from
+    // inside a text field.
+    parser go-build format=json framing=lines {
+        where "Action" equals="build-output"
+        match "Output" #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
+        rule default="build"
+    }
+    // json, documents one after another, pretty-printed: errors at
+    // `[*]` and `[key=value]`, positions from inside a text field.
+    parser go-list format=json framing=stream {
+        where "Error" exists=#true
+        match "Error.Err" #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
+        message "Error.Err"
+        rule default="load"
+    }
+    parser go-list-deps format=json framing=stream {
+        where "DepsErrors[Pos=]" exists=#true
+        match "DepsErrors[*].Err" #"^(?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.*)$"#
+        severity default=warn
+        rule default="dependency"
+    }
+    parser sarif format=sarif
+    parser junit format=junit
+    parser exit format=exit
+
+    action yamllint kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/yamllint" {
+            ok 0
+            findings 1
+            parse demo.yamllint
+        }
+    }
+    action shellcheck-gcc kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/shellcheck-gcc" {
+            ok 0
+            findings 1
+            parse demo.shellcheck-gcc
+        }
+    }
+    action rustc kind=typecheck tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/rustc-human" {
+            ok 0
+            findings 1
+            stream stderr
+            parse demo.rustc-human
+        }
+    }
+    action go-vet kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/go-vet" {
+            ok 0
+            findings 1
+            parse demo.go-vet stream=stderr
+        }
+    }
+    action tsc kind=typecheck tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/tsc" {
+            ok 0
+            findings 2
+            parse demo.tsc
+        }
+    }
+    action tap kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/node-tap" {
+            ok 0
+            findings 1
+            parse demo.node-tap
+        }
+    }
+    action ruff kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/ruff-check" {
+            ok 0
+            findings 1
+            parse demo.ruff
+        }
+    }
+    action shellcheck-json kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/shellcheck-json" {
+            ok 0
+            findings 1
+            parse demo.shellcheck-json
+        }
+    }
+    action clippy kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/cargo-json" {
+            ok 0
+            findings 101
+            parse demo.cargo
+        }
+    }
+    action libtest kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/libtest-json" {
+            ok 0
+            findings 101
+            parse demo.libtest-json
+        }
+    }
+    action go-test kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/go-test" {
+            ok 0
+            findings 1
+            parse demo.go-test
+            parse demo.go-build
+        }
+    }
+    action go-list kind=typecheck tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/go-list" {
+            ok 0
+            findings 1
+            parse demo.go-list
+            parse demo.go-list-deps
+        }
+    }
+    action gofmt kind=format tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/gofmt-list" {
+            ok 0
+            findings 2
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.positions stream=stderr rule="syntax"
+        }
+    }
+    action prettier kind=format tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/prettier-list" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=warn message="File is not formatted"
+        }
+    }
+    action sarif kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/ruff-sarif" {
+            ok 0
+            findings 1
+            parse demo.sarif
+        }
+    }
+    action junit kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/node-junit" {
+            ok 0
+            findings 1
+            parse demo.junit
+        }
+    }
+    action exit kind=lint tool=demo.stub {
+        on repo
+        check "stub" "replay" "replay/tsc" {
+            ok 0
+            findings 2
+            parse demo.exit
+        }
+    }
+}

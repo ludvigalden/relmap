@@ -5,8 +5,9 @@
 //!
 //! ```text
 //! stub --version                    prints "stub $STUB_VERSION" (default 1.2.3)
-//! stub replay DIR [ARG…]            prints DIR/stdout and DIR/stderr, sleeps DIR/delay
-//!                                   seconds, ends with signal DIR/signal or exit DIR/exit
+//! stub replay DIR [ARG…]            prints DIR/stdout and DIR/stderr (%CWD% read as the
+//!                                   current directory), sleeps DIR/delay seconds, ends
+//!                                   with signal DIR/signal or exit DIR/exit
 //! stub exit CODE [LINE…]            prints the lines, ends with CODE
 //! stub echo ARG…                    prints each argument on its own line
 //! stub cat FILE…                    prints the files
@@ -129,12 +130,23 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
         "replay" => {
             let dir = Path::new(arg(0)?);
             let part = |name: &str| fs::read(dir.join(name)).ok();
+            // A recording names the directory it was made in as %CWD%,
+            // so absolute paths replay as the case's own.
+            let here = std::env::current_dir()
+                .map(|dir| dir.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let placed = |bytes: Vec<u8>| -> Vec<u8> {
+                match String::from_utf8(bytes) {
+                    Ok(text) => text.replace("%CWD%", &here).into_bytes(),
+                    Err(error) => error.into_bytes(),
+                }
+            };
             if let Some(bytes) = part("stdout") {
-                let _ = std::io::stdout().write_all(&bytes);
+                let _ = std::io::stdout().write_all(&placed(bytes));
                 let _ = std::io::stdout().flush();
             }
             if let Some(bytes) = part("stderr") {
-                let _ = std::io::stderr().write_all(&bytes);
+                let _ = std::io::stderr().write_all(&placed(bytes));
             }
             let text = |name: &str| {
                 part(name).map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned())
