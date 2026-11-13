@@ -420,3 +420,53 @@ pub(crate) fn execute(
     let _ = out.flush();
     Exit::from_code(outcome.exit())
 }
+
+/// The pre-commit duty: the checks and the tests the staged `paths`
+/// select, run on the work tree with nothing installed. `conflicted`
+/// names the staged files that still hold conflict markers. A staged
+/// path no action selects is listed and fails nothing.
+pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
+    let options = Options {
+        no_install: true,
+        hook: true,
+        ..Options::default()
+    };
+    let world = match World::open(Some(root.to_path_buf()), false) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let scope = match world.scope(paths, true, false) {
+        Ok(scope) => scope,
+        Err(exit) => return exit,
+    };
+    let index = world.index();
+    let mut worst = Exit::Clean;
+    for verb in [Verb::Check, Verb::Test] {
+        let request = Request {
+            verb,
+            paths: paths.to_vec(),
+            action: None,
+            extra: Vec::new(),
+            widen: false,
+        };
+        let mut planned = plan_request(&world, &options, &request, scope.clone());
+        planned.leave_out = conflicted.clone();
+        let plan = run_model::plan::plan(&world.decls, &index, &planned);
+        if plan.tasks.is_empty() && plan.errors.is_empty() {
+            // Nothing the verb runs is related to what is staged.
+            eprintln!(
+                "hook checks: no {} action selects the staged paths",
+                verb.as_str()
+            );
+            for path in &plan.unselected {
+                eprintln!("note: no action selects {path}");
+            }
+            continue;
+        }
+        let exit = execute(&world, &options, &request, scope.clone(), conflicted);
+        if exit.code() > worst.code() {
+            worst = exit;
+        }
+    }
+    worst
+}

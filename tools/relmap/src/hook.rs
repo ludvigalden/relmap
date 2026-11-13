@@ -81,6 +81,10 @@ const PRE_COMMIT: &[Duty] = &[
         run: refuse,
     },
     Duty {
+        name: "checks",
+        run: checks,
+    },
+    Duty {
         name: "locks",
         run: locks,
     },
@@ -150,6 +154,9 @@ struct Run<'a> {
     indexing: &'a Indexing,
     /// The arguments git passed the hook.
     args: Vec<String>,
+    /// Whether pre-commit also runs the checks and tests related to
+    /// the staged paths.
+    checks: bool,
     /// The staged paths, read once for hygiene.
     staged: Option<Vec<Staged>>,
     loaded: Option<Loaded>,
@@ -175,6 +182,7 @@ pub(crate) fn run(
     which: Which,
     root: Option<PathBuf>,
     args: Vec<String>,
+    checks: bool,
     indexing: &Indexing,
 ) -> Exit {
     let root = root.unwrap_or_else(|| PathBuf::from("."));
@@ -194,6 +202,7 @@ pub(crate) fn run(
         root,
         indexing,
         args,
+        checks,
         staged: None,
         loaded: None,
         refusals: 0,
@@ -305,6 +314,70 @@ fn validate(run: &mut Run) -> Step {
         }
     }
     Step::Next
+}
+
+/// The opt-in duty: the checks and tests related to the staged paths,
+/// run on the work tree as it stands, a partially staged file as the
+/// work tree holds it. Nothing is fixed, installed or generated. While
+/// git is in the middle of a merge, rebase, cherry-pick or revert, a
+/// staged file that still holds conflict markers is given to no
+/// file-level action.
+fn checks(run: &mut Run) -> Step {
+    if !run.checks {
+        return Step::Next;
+    }
+    let staged: Vec<Staged> = match run.staged() {
+        Ok(staged) => staged.to_vec(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    if staged.is_empty() {
+        return Step::Next;
+    }
+    let operation = match changelog_model::repository(&run.root) {
+        Ok((git_dir, _)) => OPERATIONS
+            .iter()
+            .find(|(marker, _)| git_dir.join(marker).exists())
+            .map(|(_, name)| *name),
+        Err(error) => return Step::Stop(git_failed(run.which, &error)),
+    };
+    let mut conflicted: BTreeSet<String> = BTreeSet::new();
+    if let Some(operation) = operation {
+        for path in staged.iter().filter(|staged| !staged.deleted) {
+            if holds_conflict_markers(&run.root.join(&path.path)) {
+                eprintln!(
+                    "note: {} holds conflict markers of the {operation} in progress; no file-level action is given it",
+                    path.path
+                );
+                conflicted.insert(path.path.clone());
+            }
+        }
+    }
+    let paths: Vec<String> = staged.iter().map(|staged| staged.path.clone()).collect();
+    match crate::run::staged(&run.root, &paths, &conflicted) {
+        Exit::Clean => Step::Next,
+        exit => Step::Stop(exit),
+    }
+}
+
+/// What git leaves in its directory while an operation is in progress,
+/// with the operation's name.
+const OPERATIONS: &[(&str, &str)] = &[
+    ("MERGE_HEAD", "merge"),
+    ("rebase-merge", "rebase"),
+    ("rebase-apply", "rebase"),
+    ("CHERRY_PICK_HEAD", "cherry-pick"),
+    ("REVERT_HEAD", "revert"),
+];
+
+/// Whether the file at `path` holds the three marker lines git writes
+/// around a conflict.
+fn holds_conflict_markers(path: &Path) -> bool {
+    let Ok(text) = std::fs::read(path) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&text);
+    let starts = |marker: &str| text.lines().any(|line| line.starts_with(marker));
+    starts("<<<<<<< ") && starts(">>>>>>> ") && text.lines().any(|line| line == "=======")
 }
 
 /// Step 3: every ref a staged change or rewrite record writes resolves,
@@ -738,13 +811,18 @@ fn named_commits(index: &Index, rewrites: &Rewrites) -> BTreeSet<String> {
 /// `relmap hook run`, with git's arguments and stdin.
 const MARKER: &str = "# relmap hook: written by relmap hook install";
 
-fn script(which: Which) -> String {
+fn script(which: Which, checks: bool) -> String {
     let args = match which {
         Which::PreCommit => "",
         Which::PostRewrite | Which::PostMerge => " \"$@\"",
     };
+    let duty = if checks && which == Which::PreCommit {
+        "--checks "
+    } else {
+        ""
+    };
     format!(
-        "#!/bin/sh\n{MARKER}\nexec relmap hook run {}{args}\n",
+        "#!/bin/sh\n{MARKER}\nexec relmap hook run {duty}{}{args}\n",
         which.name()
     )
 }
@@ -752,12 +830,14 @@ fn script(which: Which) -> String {
 /// `relmap hook install`: the three scripts written into git's hooks
 /// directory, `core.hooksPath` respected; a hook relmap did not write
 /// refuses the whole install. With `print`, the scripts are written to
-/// stdout and nothing else is touched.
-pub(crate) fn install(root: Option<PathBuf>, print: bool) -> Exit {
+/// stdout and nothing else is touched. With `checks`, the pre-commit
+/// script also asks for the checks and tests related to the staged
+/// paths.
+pub(crate) fn install(root: Option<PathBuf>, print: bool, checks: bool) -> Exit {
     if print {
         for which in Which::ALL {
             println!("# {}", which.name());
-            print!("{}", script(which));
+            print!("{}", script(which, checks));
         }
         return Exit::Clean;
     }
@@ -812,7 +892,7 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool) -> Exit {
     }
     for which in Which::ALL {
         let path = dir.join(which.name());
-        if let Err(error) = write_executable(&path, &script(which)) {
+        if let Err(error) = write_executable(&path, &script(which, checks)) {
             eprintln!("relmap: cannot write {}: {error}", path.display());
             return Exit::Findings;
         }

@@ -306,6 +306,10 @@ struct HookRunArgs {
     /// current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
+    /// Also run the checks and tests related to the staged paths, on
+    /// the working tree, installing nothing (pre-commit)
+    #[arg(long)]
+    checks: bool,
     /// The hook git is running
     #[arg(value_name = "HOOK")]
     hook: hook::Which,
@@ -322,6 +326,10 @@ struct HookInstallArgs {
     /// Write the scripts to stdout instead; nothing is installed
     #[arg(long)]
     print: bool,
+    /// Have pre-commit also run the checks and tests related to the
+    /// staged paths
+    #[arg(long)]
+    checks: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -913,10 +921,10 @@ pub fn run(cli: Cli) -> Exit {
             indexing: &indexing,
         }),
         Command::Hook(HookCommand::Run(args)) => {
-            hook::run(args.hook, args.root, args.args, &indexing)
+            hook::run(args.hook, args.root, args.args, args.checks, &indexing)
         }
         Command::Hook(HookCommand::Install(args)) => {
-            hook::install(args.root, args.print)
+            hook::install(args.root, args.print, args.checks)
         }
         Command::Check(args) => run::run(
             &args.flags,
