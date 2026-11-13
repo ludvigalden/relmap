@@ -49,6 +49,7 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/map/rules.kdl",
     "schemas/map/run.kdl",
     "schemas/map/workspace.kdl",
+    "schemas/tools/root.kdl",
 ];
 
 /// The embedded library as a named source tree.

@@ -11,6 +11,7 @@ members = [
     "pkg/rs/run-exec",
     "pkg/rs/run-model",
     "pkg/rs/tool-store",
+    "pkg/rs/tools-proc",
     "tests/tools/relmap-fixtures",
     "tools/relmap",
 ]

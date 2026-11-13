@@ -1,0 +1,81 @@
+// The relmap tool lock schema. map.local/tools.lock.kdl records what
+// this host resolved for each tool the map pins: the version, where the
+// executable comes from, and the digest of every file fetched to build
+// it. relmap writes the document and reads it back; it is never
+// committed, and the map holds the pins.
+schema relmap-tools version="0" {
+    types {
+        string Text {
+            min-length 1
+        }
+        // Where a fetched file's digest came from.
+        enum Origin {
+            member pinned description="Written in the map"
+            member upstream description="Published by the upstream beside the file"
+            member tofu description="Trusted on first use"
+        }
+
+        object Lock {
+            field tools "list<LockedTool>"
+        }
+        // What was resolved for one tool on one platform.
+        object LockedTool {
+            field tool Text
+            field platform Text
+            // Empty for a tool with neither a probe nor a pin.
+            field version String
+            field pin "optional<String>"
+            // host:<path>, env:<VAR> or store:<key>.
+            field provenance Text
+            // The hash of the recipe a store entry was built by.
+            field recipe "optional<String>"
+            field fetches "list<LockedFetch>"
+        }
+        // One verified download.
+        object LockedFetch {
+            field url Text
+            // The address the bytes came from, where it is another.
+            field from "optional<String>"
+            // sha256:<hex> or blake3:<hex>.
+            field digest Text
+            field origin Origin
+            field bytes Integer
+        }
+    }
+
+    node lock role=record type=Lock {
+        field tools {
+            from {
+                children tool
+            }
+        }
+    }
+
+    node tool type=LockedTool parent=lock {
+        field tool arg=0
+        field platform property=platform
+        field version property=version
+        field pin property=pin
+        field provenance property=provenance
+        field recipe property=recipe
+        field fetches {
+            from {
+                children fetch
+            }
+        }
+    }
+
+    node fetch type=LockedFetch parent=tool {
+        field url arg=0
+        field from property=from
+        field digest property=digest
+        field origin property=origin
+        field bytes property=bytes
+    }
+
+    document {
+        first {
+            exactly-one lock
+        }
+    }
+}
