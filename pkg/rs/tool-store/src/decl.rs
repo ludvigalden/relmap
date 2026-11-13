@@ -88,8 +88,12 @@ pub struct VersionSource {
     /// version.
     pub tag: Option<String>,
     /// json: where the version values lie. The part through the last
-    /// `[*]` names the records, the rest the value inside each.
+    /// `[*]` names the records, the rest the value inside each. With
+    /// `keys`, the objects whose keys are the versions.
     pub path: Option<String>,
+    /// json: the versions are the keys of the objects at `path` (absent,
+    /// the document), and each key's value is its record.
+    pub keys: bool,
     /// npm: the registry; absent, the public one.
     pub registry: Option<String>,
     /// Accept a version only when the recipe's first download exists.

@@ -21,7 +21,7 @@ use tool_store::{Failure, Resolved, Store, Unresolved};
 
 use crate::env;
 use crate::options::Options;
-use crate::proc::{self, Cancel, Ended, Limits, Spec};
+use crate::proc::{self, Cancel, Echo, Ended, Limits, Spec};
 use crate::scratch::{Scratch, TaskDirs};
 use crate::tree::{self, Backup};
 
@@ -268,6 +268,14 @@ fn launch(
         timeout: Some(timeout),
         spill_dir: &dirs.out,
         spill_stem: stem,
+        // A run action is a tool the user runs by hand: its output is
+        // shown as it comes (stdout beside the records under --json on
+        // stderr) and it reads the caller's input.
+        echo: (task.kind == ActionKind::Run).then_some(if cx.options.json {
+            Echo::Stderr
+        } else {
+            Echo::Stdout
+        }),
     };
     let output = proc::run(spec, cx.limits, cancel)
         .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
@@ -393,6 +401,7 @@ fn adapters(
             timeout: Some(launched.timeout),
             spill_dir: &dirs.out,
             spill_stem: &stem,
+            echo: None,
         };
         match proc::run(spec, cx.limits, cancel) {
             Ok(output) if output.exit == Some(0) => {

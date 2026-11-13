@@ -150,6 +150,7 @@ fn versions(source: &read::VersionSource) -> VersionSource {
             .as_ref()
             .map(|registry| registry.as_str().to_owned()),
         require_asset: source.require_asset,
+        keys: source.keys,
         wheres: wheres(&source.r#where),
         aliases: source
             .aliases

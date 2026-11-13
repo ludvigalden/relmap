@@ -9422,6 +9422,47 @@ case registry-versions-json-list
     stdout 20.5.0 raw v20.5.0
     stdout-lacks 19.0.0
 
+# G1. `versions json … keys=#true`: an index keyed by version. Each key
+# is a version (a key that is none, such as `master`, is passed over),
+# its value the record `where` reads; the digest comes from the same
+# index by a JSON path naming the version.
+case registry-versions-json-keys
+    kind relmap
+    fixture run/base
+    layer registry/versions-json-keys
+    step stub subst map/tools.kdl PIN latest
+    step stub subst map/tools.kdl METHOD json
+    run tools install demo.fk
+    exit 0
+    stdout tool demo.fk ok version 0.15.2
+    file-holds map.local/tools.lock.kdl pin="latest"
+    file-holds map.local/tools.lock.kdl listed="0.15.2"
+
+case registry-versions-json-keys-list
+    kind relmap
+    fixture run/base
+    layer registry/versions-json-keys
+    step stub subst map/tools.kdl PIN latest
+    step stub subst map/tools.kdl METHOD json
+    run tools versions demo.fk
+    exit 0
+    stdout 0.15.2
+    stdout 0.14.1
+    stdout-lacks 0.13.0
+    stdout-lacks master
+
+# G1. keys= is read by json alone (as is where).
+case registry-versions-keys-not-json
+    kind relmap
+    fixture run/base
+    layer registry/versions-json-keys
+    step stub subst map/tools.kdl PIN latest
+    step stub subst map/tools.kdl METHOD git
+    run vet map
+    exit 1
+    errors RELMAP-RUN021 RELMAP-RUN021
+    stderr gives versions git keys=, which only json reads
+
 # G1/G6. `versions npm`: dist-tags are aliases (a pre-release one too),
 # and the registry's integrity checks the download (sha512, SRI form).
 case registry-versions-npm
@@ -9831,3 +9872,34 @@ case registry-cwd
     stdout "argv":["stub","echo","src/main.txt","src/more.txt"]
 
 # ---- end registry: tasks that need the network, commits, outputs, places ----
+
+# ==== registry libraries: reg-lang ====
+
+# `relmap run NS.T -- ARGS`, T a tool with exactly one `run` action:
+# that action runs, the arguments appended, its output shown as it
+# comes (beside the records, on stderr, under --json). A tool with two
+# is no name `run` takes.
+case registry-run-by-tool
+    kind relmap
+    fixture run/base
+    layer registry/run-by-tool
+    run run demo.stub -- one two
+    exit 0
+    stdout ran:
+    stdout one
+
+case registry-run-by-tool-json
+    kind relmap
+    fixture run/base
+    layer registry/run-by-tool
+    run run demo.stub --json -- one
+    exit 0
+    stderr ran:
+    stdout "argv":["stub","echo","ran:","one"]
+
+case registry-run-by-tool-ambiguous
+    kind relmap
+    fixture run/base
+    layer registry/run-by-tool
+    run run demo.other -- one
+    exit 2

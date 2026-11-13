@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read, Write};
+use std::os::fd::AsFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -47,6 +48,17 @@ pub struct Spec<'a> {
     /// Where a stream that outgrows memory goes, and its file-name stem.
     pub spill_dir: &'a Path,
     pub spill_stem: &'a str,
+    /// Where the output is also shown as it comes, and standard input
+    /// is the caller's: a tool the user runs by hand.
+    pub echo: Option<Echo>,
+}
+
+/// Where a shown process's standard output goes; its standard error
+/// goes to the caller's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Echo {
+    Stdout,
+    Stderr,
 }
 
 /// The engine's tunables for a process.
@@ -87,6 +99,9 @@ pub struct Output {
 
 /// A stream's bytes: in memory up to a limit, then in a file.
 struct Sink {
+    /// Shown as it comes: a copy of the caller's stdout or stderr,
+    /// written without the lock the caller's own printing holds.
+    echo: Option<File>,
     memory: Vec<u8>,
     file: Option<File>,
     path: PathBuf,
@@ -96,6 +111,9 @@ struct Sink {
 
 impl Sink {
     fn push(&mut self, bytes: &[u8]) {
+        if let Some(echo) = &mut self.echo {
+            let _ = echo.write_all(bytes);
+        }
         if self.failed {
             return;
         }
@@ -240,6 +258,8 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         .envs(spec.env)
         .stdin(if spec.stdin.is_some() {
             Stdio::piped()
+        } else if spec.echo.is_some() {
+            Stdio::inherit()
         } else {
             Stdio::null()
         })
@@ -250,8 +270,17 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
     let mut child = command.spawn()?;
     let group = Pid::from_child(&child);
 
-    let sink = |name: &str| {
+    let sink = |name: &str, echo: Option<Echo>| {
+        let echo = echo.and_then(|echo| {
+            match echo {
+                Echo::Stdout => io::stdout().as_fd().try_clone_to_owned(),
+                Echo::Stderr => io::stderr().as_fd().try_clone_to_owned(),
+            }
+            .ok()
+            .map(File::from)
+        });
         Arc::new(Mutex::new(Sink {
+            echo,
             memory: Vec::new(),
             file: None,
             path: spec.spill_dir.join(format!("{}.{name}", spec.spill_stem)),
@@ -259,7 +288,10 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
             failed: false,
         }))
     };
-    let (out_sink, err_sink) = (sink("stdout"), sink("stderr"));
+    let (out_sink, err_sink) = (
+        sink("stdout", spec.echo),
+        sink("stderr", spec.echo.map(|_| Echo::Stderr)),
+    );
     let mut readers = Vec::new();
     if let Some(pipe) = child.stdout.take() {
         readers.push(drain(pipe, Arc::clone(&out_sink)));

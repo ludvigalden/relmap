@@ -265,6 +265,7 @@ object_type! {
         "path" => path: ::core::option::Option<ValuePath>,
         "registry" => registry: ::core::option::Option<Arg>,
         "require-asset" => require_asset: bool,
+        "keys" => keys: bool,
         "where" => r#where: ::std::vec::Vec<Where>,
         "aliases" => aliases: ::std::vec::Vec<VersionAlias>,
     }

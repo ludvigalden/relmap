@@ -1,0 +1,20 @@
+// A tool made runnable by a `run` action of its own: `relmap run`
+// takes the tool's name for it, the user's arguments appended.
+repo demo {
+    action stub-run kind=run tool=demo.stub {
+        on repo
+        run "stub" "echo" "ran:"
+    }
+    tool other {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+    }
+    action other-a kind=run tool=demo.other {
+        on repo
+        run "stub" "echo" "a"
+    }
+    action other-b kind=run tool=demo.other {
+        on repo
+        run "stub" "echo" "b"
+    }
+}

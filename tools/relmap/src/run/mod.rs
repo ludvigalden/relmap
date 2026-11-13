@@ -389,9 +389,24 @@ pub(crate) fn plan_request(
     planned.byte_limit = byte_limit();
     planned.extra_args = request.extra.clone();
     if let Some(action) = &request.action {
-        planned.only = vec![action.clone()];
+        planned.only = vec![runner(&world.decls, action)];
     }
     planned
+}
+
+/// The action `run NAME` names: the action itself, or, where NAME is a
+/// tool no action is named after, the one `run` action of that tool.
+fn runner(decls: &Decls, name: &str) -> String {
+    if decls.action(name).is_some() || !decls.tools.contains_key(name) {
+        return name.to_owned();
+    }
+    let mut runs = decls.actions.values().filter(|resolved| {
+        resolved.action.kind == ActionKind::Run && resolved.action.tool.as_deref() == Some(name)
+    });
+    match (runs.next(), runs.next()) {
+        (Some(only), None) => only.action.name.clone(),
+        _ => name.to_owned(),
+    }
 }
 
 /// Run one verb: plan it over the request's paths and execute the plan.

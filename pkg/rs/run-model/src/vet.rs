@@ -373,6 +373,12 @@ impl Vet<'_> {
                     format!("gives versions {method} path=, which only json reads"),
                 );
             }
+            if versions.keys && versions.method != VersionMethod::Json {
+                shape(
+                    self,
+                    format!("gives versions {method} keys=, which only json reads"),
+                );
+            }
             if !versions.r#where.is_empty() && versions.method != VersionMethod::Json {
                 shape(
                     self,

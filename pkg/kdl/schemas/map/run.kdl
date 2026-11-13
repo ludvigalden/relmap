@@ -224,7 +224,8 @@ schema relmap-map version="0" {
         // each tag or value (its group `version`, else the whole match;
         // its group `raw`, else the whole text, is the version as
         // published); `require-asset` accepts a version only when the
-        // recipe's download exists.
+        // recipe's download exists; `keys` (json) reads the versions from
+        // the keys of the object at `path`, each key's value its record.
         object VersionSource {
             field method VersionMethod
             field location Arg
@@ -232,6 +233,9 @@ schema relmap-map version="0" {
             field path "optional<ValuePath>"
             field registry "optional<Arg>"
             field require-asset Bool {
+                fallback #false
+            }
+            field keys Bool {
                 fallback #false
             }
             field where "list<Where>"
@@ -793,6 +797,7 @@ schema relmap-map version="0" {
         field path property=path
         field registry property=registry
         field require-asset property=require-asset
+        field keys property=keys
         field where {
             from {
                 children where

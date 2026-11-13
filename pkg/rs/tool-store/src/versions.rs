@@ -484,28 +484,50 @@ impl Store {
             }
             VersionMethod::Json => {
                 let document = self.document(&decl.name, &location)?;
-                let path = source.path.as_deref().unwrap_or("[*]");
-                let (records, field) = values::split_records(path);
-                for record in values::eval(&document, &values::segments(&records)) {
-                    if !passes(record, &source.wheres) {
-                        continue;
-                    }
-                    let found: Vec<String> = if field.is_empty() {
-                        vec![values::text(record)]
-                    } else {
-                        values::eval(record, &values::segments(&field))
-                            .into_iter()
-                            .map(values::text)
-                            .collect()
-                    };
-                    for text in found {
-                        if let Some(listed) = read(&text) {
-                            for (name, wheres) in &source.aliases {
-                                if passes(record, wheres) {
-                                    aliases.push((name.clone(), listed.version.clone()));
-                                }
+                if source.keys {
+                    let path = source.path.as_deref().unwrap_or("");
+                    for object in values::eval(&document, &values::segments(path)) {
+                        let Some(fields) = object.as_object() else {
+                            continue;
+                        };
+                        for (key, record) in fields {
+                            if !passes(record, &source.wheres) {
+                                continue;
                             }
-                            listing.versions.push(listed);
+                            if let Some(listed) = read(key) {
+                                for (name, wheres) in &source.aliases {
+                                    if passes(record, wheres) {
+                                        aliases.push((name.clone(), listed.version.clone()));
+                                    }
+                                }
+                                listing.versions.push(listed);
+                            }
+                        }
+                    }
+                } else {
+                    let path = source.path.as_deref().unwrap_or("[*]");
+                    let (records, field) = values::split_records(path);
+                    for record in values::eval(&document, &values::segments(&records)) {
+                        if !passes(record, &source.wheres) {
+                            continue;
+                        }
+                        let found: Vec<String> = if field.is_empty() {
+                            vec![values::text(record)]
+                        } else {
+                            values::eval(record, &values::segments(&field))
+                                .into_iter()
+                                .map(values::text)
+                                .collect()
+                        };
+                        for text in found {
+                            if let Some(listed) = read(&text) {
+                                for (name, wheres) in &source.aliases {
+                                    if passes(record, wheres) {
+                                        aliases.push((name.clone(), listed.version.clone()));
+                                    }
+                                }
+                                listing.versions.push(listed);
+                            }
                         }
                     }
                 }
