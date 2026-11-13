@@ -11275,3 +11275,75 @@ case libs-core-extra-configure
     run check --only core.shell-format scripts/good.sh --json
     exit 0
     stdout "argv":["shfmt","--list","--indent","4","scripts/good.sh"]
+
+# ---- go: staticcheck and mockery ----
+
+# Every action of the go library, staticcheck enabled, vets clean.
+case libs-go-extra-vet
+    kind relmap
+    fixture run/libs/go-extra
+    run vet map
+    exit 0
+    errors
+
+# go.staticcheck-lint: a finding by absolute path, read relative to the
+# module; the typecheck gate runs first.
+case libs-go-extra-staticcheck-findings
+    kind relmap
+    fixture run/libs/go-extra
+    env STUB_TOOLS %tree%/rec/staticcheck-findings
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go staticcheck
+    run check --only go.staticcheck-lint --json
+    exit 1
+    records expect/staticcheck-findings.jsonl
+
+# go.staticcheck-lint: a clean package.
+case libs-go-extra-staticcheck-clean
+    kind relmap
+    fixture run/libs/go-extra
+    env STUB_TOOLS %tree%/rec/staticcheck-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go staticcheck
+    run check --only go.staticcheck-lint good --json
+    exit 0
+    records expect/staticcheck-clean.jsonl
+
+# go.mockery-generate: the committed mock differs from what mockery writes in a
+# scratch copy of the module: a fixable drift finding, the tree as it was.
+case libs-go-extra-mockery-drift
+    kind relmap
+    fixture run/libs/go-extra
+    env STUB_TOOLS %tree%/rec/mockery-drift
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin go mockery
+    run check --only go.mockery-generate --json
+    exit 1
+    records expect/mockery-drift.jsonl
+    file-holds mocked/mocks_test.go func(id string)
+
+# go.mockery-generate: the committed mock is what mockery writes.
+case libs-go-extra-mockery-clean
+    kind relmap
+    fixture run/libs/go-extra
+    layer run/libs/go-extra-fresh
+    env STUB_TOOLS %tree%/rec/mockery-drift
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin go mockery
+    run check --only go.mockery-generate --json
+    exit 0
+    records expect/mockery-clean.jsonl
+
+# A repository's configure replaces staticcheck's check form.
+case libs-go-extra-configure
+    kind relmap
+    fixture run/libs/go-extra
+    layer run/libs/go-extra-configure
+    env STUB_TOOLS %tree%/rec/staticcheck-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go staticcheck
+    run check --only go.staticcheck-lint good --json
+    exit 0
+    stdout "argv":["staticcheck","-f","json","-checks","inherit,-SA5009","./good"]

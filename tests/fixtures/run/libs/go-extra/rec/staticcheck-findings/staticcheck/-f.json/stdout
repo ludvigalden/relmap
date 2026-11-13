@@ -1,0 +1,1 @@
+{"code":"SA5009","severity":"error","location":{"file":"@ROOT@/lint/lint.go","line":7,"column":13},"end":{"file":"@ROOT@/lint/lint.go","line":7,"column":19},"message":"Printf format %s has arg #1 of wrong type int"}

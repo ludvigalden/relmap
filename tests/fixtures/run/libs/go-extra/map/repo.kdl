@@ -1,0 +1,11 @@
+// A Go module for the go library's staticcheck and mockery: one clean
+// package, one with a staticcheck finding, and one whose committed mock
+// is stale. The recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/go/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable go.staticcheck-lint
+}

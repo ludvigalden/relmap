@@ -17,6 +17,10 @@ profile go layer=ecosystem {
         // The toolchain go.mod names, else its language version.
         pin line "go.mod" #"^toolchain\s+go(?<version>\d+\.\d+(?:\.\d+)?)"#
         pin line "go.mod" #"^go\s+(?<version>\d+\.\d+(?:\.\d+)?)"#
+        // Release tags are go1.N, go1.N.P; go1.20 and earlier name a
+        // first release without its .0.
+        versions git "https://github.com/golang/go" tag=#"^go(?<version>\d+\.\d+(?:\.\d+)?)$"#
+        default-version "1.26.1"
         // The go that runs is the one relmap resolved: never one go
         // downloads and switches to on its own.
         env GOTOOLCHAIN "local"
@@ -40,6 +44,8 @@ profile go layer=ecosystem {
         about "A stricter gofmt"
         version "gofumpt" "--version" match=#"v(?<version>\d+\.\d+\.\d+)"#
         pin "0.9.1"
+        versions git "https://github.com/mvdan/gofumpt" require-asset=#true
+        default-version "0.9.1"
         provide host
         provide recipe {
             fetch "https://github.com/mvdan/gofumpt/releases/download/v{version}/gofumpt_v{version}_{os}_{arch}" as="bin/gofumpt" {
@@ -56,6 +62,8 @@ profile go layer=ecosystem {
         // built with, which bounds the modules it can load.
         version "golangci-lint" "version" match=#"version (?<version>\d+\.\d+\.\d+) built with go(?<go>\d+\.\d+(?:\.\d+)?)"#
         pin "2.5.0"
+        versions git "https://github.com/golangci/golangci-lint" require-asset=#true
+        default-version "2.5.0"
         // It runs go itself, which must be the resolved toolchain.
         needs go.go
         cache analysis env=GOLANGCI_LINT_CACHE scope=user
@@ -332,6 +340,126 @@ profile go layer=ecosystem {
             parse go.test
             parse go.test-build rule="test-build-failed" severity=error message="The test binary did not build"
             parse go.test-package rule="test-package-failed" severity=error message="Test package failed"
+        }
+    }
+
+    // ---- registry additions: mockery and staticcheck ----------------------
+
+    tool mockery {
+        about "Generates Go mocks from interfaces, as its configuration says"
+        version "mockery" "version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        pin "3.9.1"
+        versions git "https://github.com/vektra/mockery" require-asset=#true
+        default-version "3.9.1"
+        // It loads packages with go, which must be the resolved one.
+        needs go.go
+        provide host
+        provide recipe {
+            fetch "https://github.com/vektra/mockery/releases/download/v{version}/mockery_{version}_{os}_{arch}.tar.gz" {
+                os linux="Linux" macos="Darwin"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/vektra/mockery/releases/download/v{version}/checksum.txt" format=list name="{file}"
+            }
+            unpack tar as="bin"
+            bin mockery "bin/mockery"
+        }
+    }
+    // Releases are named by year (2026.2.2); the probe prints the
+    // release and, in parentheses, the module version.
+    tool staticcheck {
+        about "The staticcheck Go linter"
+        version "staticcheck" "-version" match=#"staticcheck (?<version>\d{4}\.\d+(?:\.\d+)?) \((?<module>[^)]+)\)"#
+        pin "2026.2.2"
+        versions git "https://github.com/dominikh/go-tools" tag=#"^(?<version>\d{4}\.\d+(?:\.\d+)?)$"# require-asset=#true
+        default-version "2026.2.2"
+        needs go.go
+        cache analysis env=STATICCHECK_CACHE scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/dominikh/go-tools/releases/download/{version}/staticcheck_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "{url}.sha256"
+            }
+            unpack tar strip=1 as="bin"
+            bin staticcheck "bin/staticcheck"
+        }
+    }
+
+    // `staticcheck -f json`: one record per line, by absolute path. A
+    // package that does not compile is one record with no file and the
+    // compiler's lines in its message.
+    parser staticcheck format=json framing=lines {
+        path "location.file"
+        line "location.line"
+        column "location.column"
+        end-line "end.line"
+        end-column "end.column"
+        rule "code"
+        message "message"
+        match "message" #"^(?:# \S+\n)?(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>[^\n]*)"#
+        severity "severity" default=warn {
+            map error error
+            map warning warn
+            map ignored info
+        }
+    }
+
+    // Verified against staticcheck 2026.2.2 (0.8.2): exit 1 when a
+    // package has a finding. Off unless a repository enables it.
+    action staticcheck-lint kind=lint tool=go.staticcheck default=off {
+        about "Lints Go packages with staticcheck"
+        on dirs {
+            classes go-source go-test go-generated
+        }
+        except "**/testdata/**" "**/_*/**"
+        group go-module
+        member "./{dir}"
+        config "staticcheck.conf"
+        check "staticcheck" "-f" "json" "{members}" {
+            ok 0
+            findings 1
+            parse go.staticcheck
+        }
+    }
+
+    // mockery writes the mocks its configuration names; relmap compares
+    // what it would write with what is committed. The file each mock is
+    // written to is the configuration's `filename`, mocks_test.go unless
+    // it says otherwise. Verified against mockery 3.9.1.
+    action mockery-generate kind=generate tool=go.mockery {
+        about "Generates the mocks a module's mockery configuration names"
+        on units {
+            kinds go-module
+        }
+        config ".mockery.yml" ".mockery.yaml" "mockery.yml" "mockery.yaml" required=#true
+        var filename {
+            read yaml ".mockery.yml" "/filename"
+            read yaml ".mockery.yaml" "/filename"
+            read yaml "mockery.yml" "/filename"
+            read yaml "mockery.yaml" "/filename"
+            default "mocks_test.go"
+        }
+        // Run in a scratch copy of the module's sources: nothing the
+        // generator writes reaches the tree unless it is fixing.
+        inputs "*.go" "go.mod" "go.sum" ".mockery.yml" ".mockery.yaml" "mockery.yml" "mockery.yaml"
+        outputs "**/{var.filename}"
+        run "mockery" "--config" "{config}" "--log-level" "warn" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- go itself ---------------------------------------------------------
+
+    // The resolved toolchain with the arguments given after `--`, from
+    // the repository root: `relmap run go.go-run -- run ./cmd/tool`.
+    action go-run kind=run tool=go.go {
+        about "Runs the resolved go with the arguments given"
+        on repo
+        run "go" {
+            ok 0
+            parse core.exit
         }
     }
 }

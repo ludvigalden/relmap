@@ -1,0 +1,5 @@
+template: matryer
+packages:
+  example.com/sample/mocked:
+    interfaces:
+      Store: {}

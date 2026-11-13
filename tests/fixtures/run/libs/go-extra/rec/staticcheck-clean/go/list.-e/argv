@@ -1,0 +1,7 @@
+%CWD%
+list
+-e
+-export
+-test
+-json=Dir,ImportPath,Error,DepsErrors
+./good

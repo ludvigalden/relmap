@@ -1,0 +1,20 @@
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good"
+}
+{
+	"Dir": "@ROOT@/lint",
+	"ImportPath": "example.com/sample/lint"
+}
+{
+	"Dir": "@ROOT@/mocked",
+	"ImportPath": "example.com/sample/mocked"
+}
+{
+	"Dir": "@ROOT@/mocked",
+	"ImportPath": "example.com/sample/mocked.test"
+}
+{
+	"Dir": "@ROOT@/mocked",
+	"ImportPath": "example.com/sample/mocked [example.com/sample/mocked.test]"
+}

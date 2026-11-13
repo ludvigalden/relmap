@@ -1,0 +1,6 @@
+%CWD%
+-f
+json
+./good
+./lint
+./mocked

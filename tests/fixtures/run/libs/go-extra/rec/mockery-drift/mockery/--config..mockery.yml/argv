@@ -1,0 +1,5 @@
+%CWD%
+--config
+.mockery.yml
+--log-level
+warn

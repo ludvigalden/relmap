@@ -99,9 +99,12 @@ The tool `go.go` is pinned by the `toolchain` line of `go.mod`, else
 its `go` line, and runs with `GOTOOLCHAIN=local`, so the go that runs
 is the one resolved; a missing toolchain is installed from the Go
 module proxy's toolchain archive. `go.golangci-lint` needs `go.go`
-first on its PATH. A package directory is a target: tools are handed
+first on its PATH, as do `go.mockery` and `go.staticcheck`. go, golangci-lint,
+gofumpt, mockery and staticcheck list their versions from their tags
+and install a default version where nothing pins one. A package directory is a target: tools are handed
 explicit `./DIR` patterns. The go profile classifies generated sources
-(`go-generated`) by their `// Code generated … DO NOT EDIT.` line. The
+(`go-generated`) by their `// Code generated … DO NOT EDIT.` line,
+generated test files such as mocks among them. The
 go gate is at `level=info`: a package the toolchain cannot load is
 withheld even when the reason is no error.
 
@@ -114,6 +117,9 @@ withheld even when the reason is no error.
 | `go.golangci`       | lint      | as build, at most 64 directories a task                                          | on      | -      | golangci-lint 2.5.0; skipped where built with an older Go than the module's; fix form |
 | `go.mod-tidy`       | lint      | `go-module-manifest`, `go-lock` files, one task per module                       | on      | -      | `go mod tidy -diff`; fix form                                                         |
 | `go.test`           | test      | directories of `go-test` files, one task per module                              | on      | -      | `go test -json -vet=off`                                                              |
+| `go.staticcheck-lint` | lint    | as build                                                                         | off     | -      | staticcheck 2026.2.2; `staticcheck.conf` read by the tool                             |
+| `go.mockery-generate` | generate | `go-module` units with a mockery configuration, which is required              | on      | -      | mockery 3.9.1; compared in a scratch copy; outputs are the configuration's `filename` (`mocks_test.go`) |
+| `go.go-run`         | run       | the repository                                                                   | on      | -      | `relmap run go.go-run -- ARGS`: the resolved go with the arguments given              |
 
 ## node
 
