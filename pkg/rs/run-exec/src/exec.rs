@@ -610,6 +610,38 @@ fn survey(
     all
 }
 
+/// The directories a task made directly in `listed` (a tool's own
+/// `prune` directories aside), with every file in them, however deep
+/// and up to a bound, added to `after_paths`: each is a write.
+fn made_dirs(
+    cx: &Cx<'_>,
+    task: &Task,
+    listed: &BTreeSet<String>,
+    subdirs_before: &BTreeSet<String>,
+    after_paths: &mut BTreeSet<String>,
+) -> BTreeSet<String> {
+    let pruned: BTreeSet<&str> = cx
+        .decls
+        .tools
+        .values()
+        .flat_map(|tool| tool.prune.iter().map(String::as_str))
+        .collect();
+    let made: BTreeSet<String> = tree::subdirs(&cx.repo, listed)
+        .difference(subdirs_before)
+        .filter(|dir| !pruned.contains(dir.rsplit('/').next().unwrap_or(dir)))
+        .cloned()
+        .collect();
+    let (inside_made, cut) = tree::walk_bounded(&cx.repo, &made, NEW_DIR_FILES);
+    after_paths.extend(inside_made);
+    if cut {
+        cx.note(format!(
+            "{}: the directories it made hold more than {NEW_DIR_FILES} files; the rest were not looked at",
+            task.id
+        ));
+    }
+    made
+}
+
 /// The fix guard: after a fixer changed members, its gates run again
 /// over them. A member that now fails is put back.
 fn guard(
@@ -745,25 +777,7 @@ fn write(
     // them is a write, however deep, up to a bound.
     // A directory a tool declares as its own output (`prune`) is build
     // output, not the tree.
-    let pruned: BTreeSet<&str> = cx
-        .decls
-        .tools
-        .values()
-        .flat_map(|tool| tool.prune.iter().map(String::as_str))
-        .collect();
-    let made: BTreeSet<String> = tree::subdirs(repo, &listed)
-        .difference(&subdirs_before)
-        .filter(|dir| !pruned.contains(dir.rsplit('/').next().unwrap_or(dir)))
-        .cloned()
-        .collect();
-    let (inside_made, cut) = tree::walk_bounded(repo, &made, NEW_DIR_FILES);
-    after_paths.extend(inside_made);
-    if cut {
-        cx.note(format!(
-            "{}: the directories it made hold more than {NEW_DIR_FILES} files; the rest were not looked at",
-            task.id
-        ));
-    }
+    let made = made_dirs(cx, task, &listed, &subdirs_before, &mut after_paths);
     // Files beside the repository it made or changed: writes outside it,
     // which cannot be put back.
     let beside_after = tree::beside(repo);
@@ -949,9 +963,18 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
             .iter()
             .map(|file| file.path.clone())
             .collect();
-        let kept: BTreeSet<&String> = committed_paths.iter().chain(&indexed).collect();
+        // As for a fixer: the files directly in each directory the index
+        // has files in, and the directories made beside them, so that a
+        // file it adds outside its outputs is seen and removed again.
+        let mut listed: BTreeSet<String> =
+            indexed.iter().map(|path| parent(path).to_string()).collect();
+        listed.insert(".".to_string());
+        let mut before_paths: BTreeSet<String> = indexed.iter().cloned().collect();
+        before_paths.extend(tree::list(repo, &listed));
+        let kept: BTreeSet<&String> = committed_paths.iter().chain(&before_paths).collect();
         let backup = Backup::take(repo, &dirs.work.join("before"), kept);
-        let before = tree::digests(repo, &indexed);
+        let before = tree::digests(repo, &before_paths);
+        let subdirs_before = tree::subdirs(repo, &listed);
         ran = run_form(
             cx,
             task,
@@ -973,7 +996,10 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
                 lost.push(path);
             }
         }
-        let after = tree::digests(repo, &indexed);
+        let mut after_paths = before_paths.clone();
+        after_paths.extend(tree::list(repo, &listed));
+        let made = made_dirs(cx, task, &listed, &subdirs_before, &mut after_paths);
+        let after = tree::digests(repo, &after_paths);
         escaped = tree::changed(&before, &after)
             .into_iter()
             .filter(|path| !globs.matches(path))
@@ -983,6 +1009,7 @@ fn drift(cx: &Cx<'_>, task: &Task, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
                 lost.push(path.clone());
             }
         }
+        tree::remove_empty(repo, &made);
         note = if lost.is_empty() {
             format!(
                 "compared in place, the action declares no inputs: {} output file(s) snapshotted and put back",

@@ -6127,6 +6127,23 @@ case run-drift-in-place-escape
     stderr generate-escape
     file-holds notes.md notes
 
+# Generators. In place, a file the generator adds outside its outputs,
+# beside the index's files or in a directory it makes, is an escape too;
+# both are removed and the tree is as it was.
+case run-drift-in-place-new-file
+    kind relmap
+    fixture run/base
+    layer run/drift-place-new
+    run check
+    exit 3
+    errors RELMAP-EXE012
+    stderr generate-escape
+    stderr stray.txt
+    no-file stray.txt
+    no-file made/deep/new.txt
+    no-file made
+    file-holds out/all.txt old
+
 # ---- end run: fix and generate ----
 
 # ---- run: concurrency, environment, scratch ----
