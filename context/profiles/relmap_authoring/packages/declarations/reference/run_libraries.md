@@ -13,6 +13,7 @@ stands in a repository.
 repo demo {
     import "$relmap/profiles/core/tools.kdl"
     import "$relmap/profiles/rust/tools.kdl"
+    area "pkg" "tools" "*.md"
     enable core.shell-lint core.prettier-format
     configure rust.cargo { pin "1.94.1" }
 }
@@ -22,11 +23,14 @@ Every library records, in a comment, the versions its flags, exit
 codes and output shapes were verified against; a tool is pinned where
 its output decides the verdict, and the pin is what a recipe installs
 into the tool store when the host has another version (see
-`relmap tools`). Each library gates its own actions: a member with an
-error of the library's `typecheck` kind is not formatted, linted or
-tested (`gate typecheck { blocks format lint test }`); core, whose
-checks read text, has no gate. Each orders its fixers
-`fix-order generate lint format`.
+`relmap tools`). A library with a `typecheck` action gates its own
+actions: a member with an error of that kind is not formatted, linted
+or tested (`gate typecheck { blocks format lint test }`; go's gate is
+at `level=info`). The libraries with fixers or generators order them
+`fix-order generate lint format`, core `fix-order lint format`; build,
+bun, docs, git, github, interactive, jvm, security and utilities
+declare neither a gate nor an order, and cloud, containers,
+kubernetes, services, sql and terraform an order alone.
 
 ## core
 
@@ -37,7 +41,9 @@ checks read text, has no gate. Each orders its fixers
 `core.exit`. A map that wants the parsers alone imports that document.
 
 `core/tools.kdl` adds checks for the file classes of every repository,
-and the tool `core.minisign` (minisign 0.12, from its release archives,
+the tool `core.python3` (the host's CPython, which the recipes of
+tools published on PyPI build a virtual environment with), and the
+tool `core.minisign` (minisign 0.12, from its release archives,
 their digests checked against the project's own signing key): a recipe
 whose download carries a `signature minisign` may `requires
 core.minisign` to have the store provide the checker.
@@ -225,7 +231,7 @@ runnable; the profile classifies `grain-source` (`*.gr`).
 
 | Action              | Kind   | Selects        | Default | Labels | Notes                                                                 |
 | ------------------- | ------ | -------------- | ------- | ------ | --------------------------------------------------------------------- |
-| `wasm.grain-format` | format | `grain-source` | off     | -      | grain format has no check mode: each file is compared with its output |
+| `wasm.grain-format` | format | `grain-source` | off     | -      | grain format has no check mode: each file is compared with its output; fix form |
 
 ## gleam
 
@@ -283,7 +289,7 @@ version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
 | `api.protoc-compile`   | lint     | `proto-source`, not generated    | off     | -      | protoc 36.2; compiles to a descriptor set it discards              |
 | `api.hurlfmt`          | format   | `hurl-file`                      | off     | -      | hurl 8.1.0; fix form                                               |
 | `api.hurl-test`        | test     | `hurl-file`                      | off     | -      | network; read as JUnit                                             |
-| `api.k6-load`          | run      | `k6-script`, one a task          | -       | -      | k6 2.4.0; network; by name only (a load run counts no test); a crossed threshold is a finding |
+| `api.k6-load`          | run      | `k6-script`, one a task          | on      | -      | k6 2.4.0; network; by name only (a load run counts no test); a crossed threshold is a finding |
 | `api.openapi-breaking` | lint     | OpenAPI documents, one a task    | off     | -      | openapi-changes 0.4.1; breaking changes over the history           |
 
 ## build
@@ -313,7 +319,7 @@ profile maps a package by its `composer.json` (`composer-package`) with
 | `php.php-lint`         | lint      | `php-source`, not generated   | on      | -      | php 8.5.8; `php -l`                                     |
 | `php.mago-lint`        | lint      | `php-source`, per `mago.toml` | on      | -      | mago 1.59.0; read as SARIF; fix form                    |
 | `php.mago-format`      | format    | `php-source`, per `mago.toml` | on      | -      | fix form                                                |
-| `php.mago-analyze`     | typecheck | `composer-package` units      | off     | -      | read as SARIF; gates the others where enabled           |
+| `php.mago-analyze`     | typecheck | `composer-package` units      | off     | -      | `mago.toml` required; read as SARIF; gates the others where enabled |
 | `php.composer-install` | install   | `composer-package` units with a `composer.lock` | on | - | network; the dry run says whether anything is missing |
 
 ## ruby
