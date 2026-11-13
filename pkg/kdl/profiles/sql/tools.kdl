@@ -144,7 +144,7 @@ profile sql layer=ecosystem {
 
     // The code each sqlc project generates, compared by `sqlc diff` and
     // written by `sqlc generate`; the output directories are the ones its
-    // configuration names.
+    // configuration names, beside it.
     action sqlc-generate kind=generate tool=sql.sqlc {
         about "Keeps sqlc's generated code in step with the queries and schema"
         on units {
@@ -156,7 +156,7 @@ profile sql layer=ecosystem {
             read yaml "sqlc.yml" "/sql/*/gen/*/out"
             read json "sqlc.json" "/sql/*/gen/*/out"
         }
-        outputs "**/{var.out}/**"
+        outputs "./{var.out}/**"
         // The diff, and a query that does not compile, on stderr.
         check "sqlc" "diff" {
             ok 0

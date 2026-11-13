@@ -312,16 +312,23 @@ profile terraform layer=ecosystem {
 
     // ---- generate -------------------------------------------------------------
 
-    // The documentation a module's README carries, as its nearest
-    // .terraform-docs.yml says. Off by default: the file it writes is
-    // README.md, a name every directory may hold.
-    action terraform-docs-generate kind=generate tool=terraform.terraform-docs default=off {
+    // The documentation each module's README carries, as the nearest
+    // .terraform-docs.yml says: in the module, at the root, or under a
+    // .config directory, where terraform-docs itself looks. The file it
+    // writes is the configuration's output.file, README.md unless it
+    // names another, beside each module, and only there.
+    action terraform-docs-generate kind=generate tool=terraform.terraform-docs {
         about "Keeps Terraform module documentation in step with terraform-docs"
         on dirs {
             classes tf-source
         }
-        config ".terraform-docs.yml" ".terraform-docs.yaml" required=#true
-        outputs "README.md"
+        config ".terraform-docs.yml" ".terraform-docs.yaml" ".config/.terraform-docs.yml" ".config/.terraform-docs.yaml" required=#true
+        var docs {
+            read yaml ".terraform-docs.yml" "/output/file"
+            read yaml ".terraform-docs.yaml" "/output/file"
+            default "README.md"
+        }
+        outputs "./{var.docs}"
         check "terraform-docs" "--config" "{config}" "--output-check" "." {
             ok 0
             findings 1

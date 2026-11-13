@@ -9,5 +9,5 @@ repo sample {
     exclude "recorded tool outputs" {
         path "rec" "expect"
     }
-    enable terraform.tflint-check terraform.terragrunt-hclfmt terraform.terraform-validate terraform.terraform-docs-generate
+    enable terraform.tflint-check terraform.terragrunt-hclfmt terraform.terraform-validate
 }

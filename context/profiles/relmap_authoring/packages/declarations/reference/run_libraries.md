@@ -478,7 +478,7 @@ tflint, terraform-docs, terragrunt and atmos.
 | `terraform.terragrunt-hclfmt`       | format    | `terragrunt-config` files, one per task        | off     | -      | terragrunt 1.2.2; fix form                                                                                                  |
 | `terraform.tflint-check`            | lint      | directories of `tf-source` files               | off     | -      | tflint 0.66.0 and its bundled rules; the nearest `.tflint.hcl`; fix form                                                     |
 | `terraform.terraform-validate`      | typecheck | `tf-stack` units                               | off     | -      | needs the network: initialised without a backend into the task's scratch directory, the lock read-only                      |
-| `terraform.terraform-docs-generate` | generate  | directories of `tf-source` files               | off     | -      | terraform-docs 0.25.1; the nearest `.terraform-docs.yml` required; writes `README.md`, which is why it is off unless enabled |
+| `terraform.terraform-docs-generate` | generate  | directories of `tf-source` files               | on      | -      | terraform-docs 0.25.1; only below a `.terraform-docs.yml` (or `.config/`), which is required; owns the file its `output.file` names, `README.md` by default, beside each module |
 
 ## kubernetes
 
@@ -529,7 +529,7 @@ each is runnable as `relmap run sql.TOOL-run -- ARGS`.
 
 | Action                   | Kind     | Selects                                       | Default | Labels | Notes                                                                                                         |
 | ------------------------ | -------- | --------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------- |
-| `sql.sqlc-generate`      | generate | `sqlc-project` units                          | on      | -      | sqlc 1.31.1; check `sqlc diff`, run `sqlc generate`; owns the output directories its configuration names      |
+| `sql.sqlc-generate`      | generate | `sqlc-project` units                          | on      | -      | sqlc 1.31.1; check `sqlc diff`, run `sqlc generate`; owns the output directories its configuration names, beside it |
 | `sql.sqlc-vet`           | lint     | `sqlc-project` units                          | on      | -      | queries compiled against the schema, and the configuration's vet rules                                        |
 | `sql.sqruff-lint`        | lint     | `sql-source` files, not generated             | on      | -      | sqruff 0.44.0; one task per `.sqruff`, which is required; parse errors reported; fix form                     |
 | `sql.atlas-migrate-lint` | lint     | `atlas-project` units                         | off     | -      | atlas 1.3.0; the newest migration on the first environment `atlas.hcl` declares; its dev database must be at hand |
