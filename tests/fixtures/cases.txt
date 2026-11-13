@@ -10122,6 +10122,27 @@ case libs-gleam-check-offline
     exit 3
     stdout network-denied
 
+# gleam.gleam-test: gleeunit's failures, at the assertion, and its count.
+case libs-gleam-test-findings
+    kind relmap
+    fixture run/libs/gleam
+    env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gleam
+    run test --only gleam.gleam-test --json
+    exit 1
+    records expect/test-findings.jsonl
+
+case libs-gleam-test-clean
+    kind relmap
+    fixture run/libs/gleam
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gleam
+    run test --only gleam.gleam-test --json
+    exit 0
+    records expect/test-clean.jsonl
+
 case libs-gleam-vet
     kind relmap
     fixture run/libs/gleam
@@ -10499,6 +10520,53 @@ case libs-api-openapi-clean
     exit 0
     records expect/openapi-clean.jsonl
 
+# api.buf-breaking: the annotations against the main branch.
+case libs-api-bufbreaking-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/buf-breaking-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-breaking --json
+    exit 1
+    records expect/bufbreaking-findings.jsonl
+
+case libs-api-bufbreaking-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/buf-breaking-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-breaking --json
+    exit 0
+    records expect/bufbreaking-clean.jsonl
+
+# api.buf-generate: what buf generate writes (the recording's files)
+# compared with the committed outputs buf.gen.yaml names under the
+# module; a stale one is drift.
+case libs-api-bufgen-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/bufgen-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    step stub write protos/gen/a_pb2.py stale
+    run check --only api.buf-generate --json
+    exit 1
+    records expect/bufgen-findings.jsonl
+
+case libs-api-bufgen-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/bufgen-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-generate --json
+    exit 0
+    records expect/bufgen-clean.jsonl
+
 case libs-api-vet
     kind relmap
     fixture run/libs/api
@@ -10561,6 +10629,49 @@ case libs-build-bazel-clean
     run run build.bazel-build --json
     exit 0
     records expect/bazel-clean.jsonl
+
+# build.bazel-test: the test logs' JUnit, a failing sh_test among them.
+case libs-build-bazeltest-findings
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/bazel-test-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel conan sh
+    run test --only build.bazel-test --json
+    exit 1
+    records expect/bazeltest-findings.jsonl
+
+case libs-build-bazeltest-clean
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/bazel-test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel conan sh
+    run test --only build.bazel-test --json
+    exit 0
+    records expect/bazeltest-clean.jsonl
+
+# build.conan-install: an install with no probe runs each time; a
+# reference no remote holds is a tool error.
+case libs-build-conan-install-run
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/conan-install-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel conan
+    run install --only build.conan-install --json
+    exit 0
+    records expect/conan-install-run.jsonl
+
+case libs-build-conan-install-error
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/conan-install-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel conan
+    run install --only build.conan-install --json
+    exit 3
+    records expect/conan-install-error.jsonl
 
 case libs-build-vet
     kind relmap
@@ -10671,6 +10782,30 @@ case libs-php-analyze-clean
     exit 0
     records expect/analyze-clean.jsonl
 
+# php.composer-install: the dry run lists what is missing, composer
+# installs it (from source, as the package's configuration prefers), and
+# the dry run then has nothing to do.
+case libs-php-composer-install-run
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/composer-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin php mago composer
+    run install --only php.composer-install --json
+    exit 0
+    records expect/composer-install-run.jsonl
+
+case libs-php-composer-installed
+    kind relmap
+    fixture run/libs/php
+    env STUB_TOOLS %tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php mago composer
+    run install --only php.composer-install --json
+    exit 0
+    records expect/composer-installed.jsonl
+
 case libs-php-vet
     kind relmap
     fixture run/libs/php
@@ -10712,6 +10847,30 @@ case libs-ruby-syntax-clean
     run check --only ruby.ruby-syntax lib/good.rb --json
     exit 0
     records expect/syntax-clean.jsonl
+
+# ruby.bundle-install: bundle check fails, bundle install runs, and the
+# check then holds.
+case libs-ruby-bundle-install-run
+    kind relmap
+    fixture run/libs/ruby
+    env STUB_TOOLS %tree%/rec/bundle-install-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin ruby bundle
+    run install --only ruby.bundle-install --json
+    exit 0
+    records expect/bundle-install-run.jsonl
+
+# ruby.bundle-install: the check holds; nothing is installed.
+case libs-ruby-bundle-installed
+    kind relmap
+    fixture run/libs/ruby
+    env STUB_TOOLS %tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run install --only ruby.bundle-install --json
+    exit 0
+    records expect/bundle-installed.jsonl
 
 case libs-ruby-vet
     kind relmap
@@ -10812,6 +10971,29 @@ case libs-dart-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# dart.pub-get: no package configuration yet, so pub get runs and writes
+# one; a pubspec its lockfile does not satisfy fails.
+case libs-dart-pubget-run
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/pubget-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin dart flutter
+    run install --only dart.pub-get --json
+    exit 0
+    records expect/pubget-run.jsonl
+
+case libs-dart-pubget-error
+    kind relmap
+    fixture run/libs/dart
+    env STUB_TOOLS %tree%/rec/pubget-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dart flutter
+    run install --only dart.pub-get --json
+    exit 3
+    records expect/pubget-error.jsonl
+
 case libs-dart-vet
     kind relmap
     fixture run/libs/dart
@@ -10873,6 +11055,28 @@ case libs-dotnet-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# dotnet.dotnet-restore: a restore in locked mode, and one the lock file
+# no longer matches.
+case libs-dotnet-restore-run
+    kind relmap
+    fixture run/libs/dotnet
+    env STUB_TOOLS %tree%/rec/restore-run:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dotnet
+    run install --only dotnet.dotnet-restore --json
+    exit 0
+    records expect/restore-run.jsonl
+
+case libs-dotnet-restore-error
+    kind relmap
+    fixture run/libs/dotnet
+    env STUB_TOOLS %tree%/rec/restore-error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin dotnet
+    run install --only dotnet.dotnet-restore --json
+    exit 3
+    records expect/restore-error.jsonl
+
 case libs-dotnet-vet
     kind relmap
     fixture run/libs/dotnet
@@ -10904,6 +11108,8 @@ case libs-jvm-configure
     stdout tool jvm.gradle provide [host recipe] prune [.gradle build] configured [repo]
 
 # ---- swift library ----
+# The Flutter and Swift SDKs are over a gigabyte each: their actions
+# are covered by vet and configure only, with no recorded run.
 
 case libs-swift-vet
     kind relmap

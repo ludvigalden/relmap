@@ -1,0 +1,3 @@
+The following gems are missing
+ * rake (13.2.1)
+Install missing gems with `bundle install`

@@ -1,0 +1,4 @@
+@ROOT@
+install
+.
+--build=missing

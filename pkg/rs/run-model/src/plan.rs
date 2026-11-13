@@ -983,7 +983,7 @@ impl Cx<'_> {
                 _ => (group.clone(), cwd),
             };
             for (vars, members) in parts {
-                let outputs = expand_outputs(&action.outputs, &vars);
+                let outputs = expand_outputs(&action.outputs, &vars, &group);
                 let writer = form == FormName::Fix
                     || mode == Mode::Install
                     || (action.kind == ActionKind::Generate
@@ -2140,11 +2140,20 @@ fn expand_argv(
 }
 
 /// An action's output patterns with the task's variables expanded; a
-/// variable of several values makes one pattern per value.
-fn expand_outputs(outputs: &[String], vars: &[(String, String)]) -> Vec<String> {
+/// variable of several values makes one pattern per value. `{unit.path}`
+/// is the path from the root of the unit or workspace the task runs for
+/// (its group), so a unit's generator owns what it writes beside it.
+fn expand_outputs(outputs: &[String], vars: &[(String, String)], group: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for pattern in outputs {
-        let mut expanded = vec![pattern.clone()];
+        let place = if group == "." || group.is_empty() {
+            pattern
+                .replace("{unit.path}/", "")
+                .replace("{unit.path}", ".")
+        } else {
+            pattern.replace("{unit.path}", group)
+        };
+        let mut expanded = vec![place];
         for (name, value) in vars {
             let placeholder = format!("{{var.{name}}}");
             expanded = expanded

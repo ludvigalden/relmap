@@ -1,0 +1,18 @@
+$TEST_TMPDIR defined, some defaults will be overridden
+Computing main repo mapping: 
+WARNING: For repository 'rules_shell', the root module requires module version rules_shell@0.4.1, but got rules_shell@0.6.1 in the resolved dependency graph. Please update the version in your MODULE.bazel or set --check_direct_dependencies=off
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 2 targets (0 packages loaded, 0 targets configured)
+Analyzing: 2 targets (0 packages loaded, 0 targets configured)
+
+INFO: Analyzed 2 targets (0 packages loaded, 0 targets configured).
+INFO: Found 2 test targets...
+INFO: Elapsed time: 0.712s, Critical Path: 0.08s
+INFO: 4 processes: 1 action cache hit, 3 internal, 2 linux-sandbox.
+INFO: Build completed successfully, 4 total actions
+//:passes                                                       (cached) PASSED in 0.0s
+//:fails                                                                 PASSED in 0.0s
+
+Executed 1 out of 2 tests: 2 tests pass.
+There were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.

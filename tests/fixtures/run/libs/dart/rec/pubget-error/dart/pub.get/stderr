@@ -1,0 +1,5 @@
+Because dp depends on test ^99.0.0 which doesn't match any versions, version solving failed.
+
+
+You can try the following suggestion to make the pubspec resolve:
+* Consider downgrading your constraint on test: dart pub add dev:test:^1.33.0

@@ -182,7 +182,9 @@ profile api layer=ecosystem {
             parse api.buf-annotations
         }
     }
-    // The outputs buf.gen.yaml names, regenerated and compared.
+    // The outputs buf.gen.yaml names, regenerated and compared. A
+    // `protoc_builtin` plugin runs the protoc on the PATH: a map that
+    // uses one adds `configure api.buf { needs api.protoc }`.
     action buf-generate kind=generate tool=api.buf default=off {
         about "Generates code from a buf module"
         on units {
@@ -193,7 +195,7 @@ profile api layer=ecosystem {
         var out {
             read yaml "buf.gen.yaml" "/plugins/*/out"
         }
-        outputs "{var.out}/**"
+        outputs "{unit.path}/{var.out}/**"
         run "buf" "generate" {
             ok 0
             parse core.exit

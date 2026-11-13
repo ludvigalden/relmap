@@ -1,0 +1,8 @@
+Composer plugins have been disabled for safety in this non-interactive session.
+Set COMPOSER_ALLOW_SUPERUSER=1 if you want to allow plugins to run as root/super user.
+Do not run Composer as root/super user! See https://getcomposer.org/home/user for details
+Composer could not detect the root package (demo/sample) version, defaulting to '1.0.0'. See https://getcomposer.org/home/user-version
+Installing dependencies from lock file (including require-dev)
+Verifying lock file contents can be installed on current platform.
+Package operations: 1 install, 0 updates, 0 removals
+  - Installing psr/log (3.0.2)
