@@ -1,0 +1,7 @@
+// The api library configured from the map: hurlfmt leaves one file
+// alone.
+repo sample {
+    configure api.hurlfmt {
+        except "hurl/ugly.hurl"
+    }
+}

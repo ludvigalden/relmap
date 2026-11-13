@@ -1,0 +1,314 @@
+// The API run library: buf for Protocol Buffers modules, protoc, Hurl
+// and k6 for tests run against an API, and the pb33f OpenAPI tools. A
+// map that imports this document has its actions in effect; each is
+// named api.NAME, here too.
+//
+// buf runs only where a module's buf.yaml is; generation needs the
+// plugins buf.gen.yaml names (remote ones over the network), and Hurl
+// and k6 talk to the services their scripts name, so those are opt-in.
+// The macOS and arm64 recipes follow the same published names; only the
+// Linux x64 ones were run here. Verified against buf 1.75.0, protoc
+// 36.2, hurl 8.1.0, k6 2.4.0, openapi-changes 0.4.1 and wiretap 0.7.8.
+profile api layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool buf {
+        about "buf, the Protocol Buffers toolchain"
+        version "buf" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/bufbuild/buf" require-asset=#true
+        default-version "1.75.0"
+        cache modules env=BUF_CACHE_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/bufbuild/buf/releases/download/v{version}/buf-{os}-{arch}" as="buf" {
+                os linux="Linux" macos="Darwin"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/bufbuild/buf/releases/download/v{version}/sha256.txt"
+            }
+            bin buf "buf"
+        }
+    }
+    tool protoc {
+        about "protoc, the Protocol Buffers compiler"
+        version "protoc" "--version" match=#"libprotoc (?<version>\d+\.\d+(?:\.\d+)?)"#
+        // Releases are MAJOR.MINOR; the repository also tags its
+        // language runtimes.
+        versions git "https://github.com/protocolbuffers/protobuf" tag=#"^v(?<version>\d+\.\d+)$"# require-asset=#true
+        default-version "36.2"
+        provide host
+        provide recipe {
+            fetch "https://github.com/protocolbuffers/protobuf/releases/download/v{version}/protoc-{version}-{os}-{arch}.zip" {
+                os linux="linux" macos="osx"
+                arch x64="x86_64" arm64="aarch_64"
+            }
+            unpack unzip
+            bin protoc "bin/protoc"
+        }
+    }
+    tool hurl {
+        about "Hurl, HTTP requests in plain text, run and tested"
+        version "hurl" "--version" match=#"hurl (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/Orange-OpenSource/hurl" require-asset=#true
+        default-version "8.1.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/Orange-OpenSource/hurl/releases/download/{version}/hurl-{version}-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/Orange-OpenSource/hurl/releases/download/{version}/hurl-{version}-{triple}.tar.gz.sha256"
+            }
+            unpack tar strip=1
+            bin hurl "bin/hurl"
+            bin hurlfmt "bin/hurlfmt"
+        }
+    }
+    tool k6 {
+        about "Grafana k6, a load testing tool"
+        version "k6" "version" match=#"k6 v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/grafana/k6" require-asset=#true
+        default-version "2.4.0"
+        env K6_NO_USAGE_REPORT "true"
+        provide host
+        provide recipe when="os linux" {
+            fetch "https://github.com/grafana/k6/releases/download/v{version}/k6-v{version}-linux-{arch}.tar.gz" {
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/grafana/k6/releases/download/v{version}/k6-v{version}-checksums.txt"
+            }
+            unpack tar strip=1
+            bin k6 "k6"
+        }
+        provide recipe when="os macos" {
+            fetch "https://github.com/grafana/k6/releases/download/v{version}/k6-v{version}-macos-{arch}.zip" {
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/grafana/k6/releases/download/v{version}/k6-v{version}-checksums.txt"
+            }
+            unpack unzip strip=1
+            bin k6 "k6"
+        }
+    }
+    tool openapi-changes {
+        about "openapi-changes, breaking changes between OpenAPI documents"
+        version "openapi-changes" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/pb33f/openapi-changes" require-asset=#true
+        default-version "0.4.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/pb33f/openapi-changes/releases/download/v{version}/openapi-changes_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://github.com/pb33f/openapi-changes/releases/download/v{version}/checksums.txt"
+            }
+            unpack tar
+            bin openapi-changes "openapi-changes"
+        }
+    }
+    tool wiretap {
+        about "wiretap, an OpenAPI validating proxy"
+        version "wiretap" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/pb33f/wiretap" require-asset=#true
+        default-version "0.7.8"
+        provide host
+        provide recipe {
+            fetch "https://github.com/pb33f/wiretap/releases/download/v{version}/wiretap_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://github.com/pb33f/wiretap/releases/download/v{version}/checksums.txt"
+            }
+            unpack tar
+            bin wiretap "wiretap"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `buf lint --error-format=json` and `buf breaking`: one annotation
+    // a line.
+    parser buf-annotations format=json framing=lines {
+        path "path"
+        line "start_line"
+        column "start_column"
+        end-line "end_line"
+        end-column "end_column"
+        rule "type"
+        message "message"
+        severity default=error
+    }
+    // `buf format --diff`: a unified diff, one `+++ PATH` header per file
+    // that differs.
+    parser buf-format format=lines {
+        match #"^\+\+\+ (?<path>\S+?)(?:\t.*)?$"#
+    }
+
+    // ---- lint, format and generate --------------------------------------
+
+    action buf-lint kind=lint tool=api.buf {
+        about "Lints a buf module"
+        on units {
+            kinds buf-module
+        }
+        // 100: annotations were printed.
+        check "buf" "lint" "--error-format=json" {
+            ok 0
+            findings 100
+            parse api.buf-annotations
+        }
+    }
+    action buf-format kind=format tool=api.buf {
+        about "Formats a buf module's Protocol Buffers sources"
+        on units {
+            kinds buf-module
+        }
+        check "buf" "format" "--diff" "--exit-code" {
+            ok 0
+            findings 100
+            parse api.buf-format rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "buf" "format" "--write"
+    }
+    // Breaking changes against the main branch of the repository itself.
+    action buf-breaking kind=lint tool=api.buf default=off {
+        about "Reports a buf module's breaking changes against main"
+        on units {
+            kinds buf-module
+        }
+        check "buf" "breaking" "--against" "{repo}/.git#branch=main,subdir={unit.path}" "--error-format=json" {
+            ok 0
+            findings 100
+            parse api.buf-annotations
+        }
+    }
+    // The outputs buf.gen.yaml names, regenerated and compared.
+    action buf-generate kind=generate tool=api.buf default=off {
+        about "Generates code from a buf module"
+        on units {
+            kinds buf-module
+        }
+        network #true
+        config "buf.gen.yaml" required=#true
+        var out {
+            read yaml "buf.gen.yaml" "/plugins/*/out"
+        }
+        outputs "{var.out}/**"
+        run "buf" "generate" {
+            ok 0
+            parse core.exit
+        }
+    }
+    // protoc compiles the files to a descriptor set it throws away: the
+    // compiler's errors are what is reported.
+    action protoc-compile kind=lint tool=api.protoc default=off {
+        about "Compiles Protocol Buffers sources with protoc"
+        on files {
+            classes proto-source
+            not-tags generated
+        }
+        check "protoc" "--proto_path=." "--descriptor_set_out={scratch}/descriptors.pb" "{files}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse core.positions rule="protoc"
+        }
+    }
+    action hurlfmt kind=format tool=api.hurl default=off {
+        about "Formats Hurl files with hurlfmt"
+        on files {
+            classes hurl-file
+        }
+        // 3: files would be reformatted; a file that does not parse is
+        // `error: …` then `--> PATH:LINE:COLUMN`.
+        check "hurlfmt" "--check" "--no-color" "{files}" {
+            ok 0
+            findings 3
+            stream both
+            parse api.hurlfmt-unformatted rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "hurlfmt" "--in-place" "{files}"
+    }
+    parser hurlfmt-unformatted format=lines {
+        match #"^would reformat: (?<path>\S+)$"#
+    }
+
+    // ---- test -------------------------------------------------------------
+
+    // Hurl runs every request of the files against the services they
+    // name, its JUnit report read once it ends.
+    action hurl-test kind=test tool=api.hurl default=off {
+        about "Runs Hurl files as tests"
+        on files {
+            classes hurl-file
+        }
+        network #true
+        label test
+        run "sh" "-c" #"hurl --test --no-color --report-junit "$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/hurl.xml" "{files}" {
+            ok 0
+            findings 1 3 4
+            parse core.junit
+        }
+    }
+    // A k6 script, one at a time; its thresholds decide the verdict.
+    action k6-load kind=test tool=api.k6 default=off {
+        about "Runs k6 load tests"
+        on files {
+            classes k6-script
+        }
+        batch 1
+        network #true
+        label load
+        run "k6" "run" "--quiet" "--no-color" "{files}" {
+            ok 0
+            findings 99
+            parse core.exit
+        }
+    }
+    // The changes to an OpenAPI document over the repository's history.
+    action openapi-breaking kind=lint tool=api.openapi-changes default=off {
+        about "Reports breaking changes to OpenAPI documents"
+        on files {
+            classes openapi-spec openapi-spec-json
+        }
+        batch 1
+        check "openapi-changes" "summary" "--no-color" "--no-logo" "." "{files}" {
+            ok 0
+            findings 1
+            parse core.exit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action buf-run kind=run tool=api.buf {
+        about "Runs buf with the arguments given after --"
+        on repo
+        run "buf"
+    }
+    action protoc-run kind=run tool=api.protoc {
+        about "Runs protoc with the arguments given after --"
+        on repo
+        run "protoc"
+    }
+    action hurl-run kind=run tool=api.hurl {
+        about "Runs hurl with the arguments given after --"
+        on repo
+        run "hurl"
+    }
+    action k6-run kind=run tool=api.k6 {
+        about "Runs k6 with the arguments given after --"
+        on repo
+        run "k6"
+    }
+    action openapi-changes-run kind=run tool=api.openapi-changes {
+        about "Runs openapi-changes with the arguments given after --"
+        on repo
+        run "openapi-changes"
+    }
+    action wiretap-run kind=run tool=api.wiretap {
+        about "Runs wiretap with the arguments given after --"
+        on repo
+        run "wiretap"
+    }
+}

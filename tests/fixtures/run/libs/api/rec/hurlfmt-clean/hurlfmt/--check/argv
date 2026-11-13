@@ -1,0 +1,4 @@
+@ROOT@
+--check
+--no-color
+hurl/t.hurl

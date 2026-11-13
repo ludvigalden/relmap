@@ -1,0 +1,27 @@
+
+
+  █ THRESHOLDS 
+
+    checks
+    ✗ 'rate==1' rate=0.00%
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1       1765.948279/s
+    checks_succeeded...: 0.00%   0 out of 1
+    checks_failed......: 100.00% 1 out of 1
+
+    ✗ is two
+      ↳  0% — ✓ 0 / ✗ 1
+
+    EXECUTION
+    iteration_duration...: avg=93.35µs min=93.35µs med=93.35µs max=93.35µs p(90)=93.35µs p(95)=93.35µs
+    iterations...........: 1   1765.948279/s
+
+    NETWORK
+    data_received........: 0 B 0 B/s
+    data_sent............: 0 B 0 B/s
+
+
+

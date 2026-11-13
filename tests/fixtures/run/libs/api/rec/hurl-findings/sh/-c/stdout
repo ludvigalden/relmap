@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite tests="2" errors="2" failures="0"><testcase id="hurl/t.hurl" name="hurl/t.hurl" time="0.000"><error>HTTP connection
+  --&gt; hurl/t.hurl:1:5
+   |
+ 1 | GET http://127.0.0.1:9/x
+   |     ^^^^^^^^^^^^^^^^^^^^ (7) Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server
+   |</error></testcase><testcase id="hurl/ugly.hurl" name="hurl/ugly.hurl" time="0.000"><error>HTTP connection
+  --&gt; hurl/ugly.hurl:1:7
+   |
+ 1 | GET   http://127.0.0.1:9/y
+   |       ^^^^^^^^^^^^^^^^^^^^ (7) Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server
+   |</error></testcase></testsuite></testsuites>

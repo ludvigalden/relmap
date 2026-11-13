@@ -1,0 +1,7 @@
+// The build library configured from the map: buildifier leaves one
+// package alone.
+repo sample {
+    configure build.buildifier-lint {
+        except "ws/pkg/**"
+    }
+}

@@ -602,7 +602,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=43
+    stdout ok: library check files=47
     errors
 
 # Classification controls.
@@ -3733,7 +3733,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=43
+    stdout ok: library check files=47
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -10286,5 +10286,241 @@ case libs-git-configure
     run list tools
     exit 0
     stdout tool git.commitlint provide [host recipe] prune [] configured [repo]
+
+# ---- api library ----
+
+# api.buf-lint: buf's JSON annotations, one a line, under the module.
+
+case libs-api-buflint-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/buf-lint-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-lint --json
+    exit 1
+    records expect/buflint-findings.jsonl
+
+case libs-api-buflint-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/buf-lint-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-lint --json
+    exit 0
+    records expect/buflint-clean.jsonl
+
+# api.buf-format: the diff's +++ header names each file.
+
+case libs-api-buffmt-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/buf-format-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-format --json
+    exit 1
+    records expect/buffmt-findings.jsonl
+
+case libs-api-buffmt-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/buf-format-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.buf-format --json
+    exit 0
+    records expect/buffmt-clean.jsonl
+
+# api.protoc-compile: protoc's positions.
+
+case libs-api-protoc-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/protoc-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.protoc-compile --json
+    exit 1
+    records expect/protoc-findings.jsonl
+
+case libs-api-protoc-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/protoc-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.protoc-compile protos/a.proto --json
+    exit 0
+    records expect/protoc-clean.jsonl
+
+# api.hurlfmt: the files hurlfmt would reformat (exit 3).
+
+case libs-api-hurlfmt-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/hurlfmt-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.hurlfmt --json
+    exit 1
+    records expect/hurlfmt-findings.jsonl
+
+case libs-api-hurlfmt-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/hurlfmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.hurlfmt hurl/t.hurl --json
+    exit 0
+    records expect/hurlfmt-clean.jsonl
+
+# api.hurl-test: Hurl's JUnit report (exit 3: a request failed).
+
+case libs-api-hurl-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/hurl-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes sh
+    run test --only api.hurl-test --json
+    exit 1
+    records expect/hurl-findings.jsonl
+
+case libs-api-hurl-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/hurl-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes sh
+    run test --only api.hurl-test --json
+    exit 0
+    records expect/hurl-clean.jsonl
+
+# api.k6-load: a crossed threshold exits 99.
+
+case libs-api-k6-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/k6-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run test --with load --only api.k6-load --json
+    exit 1
+    records expect/k6-findings.jsonl
+
+case libs-api-k6-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/k6-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run test --with load --only api.k6-load --json
+    exit 0
+    records expect/k6-clean.jsonl
+
+# api.openapi-breaking: breaking changes over the history exit 1.
+
+case libs-api-openapi-findings
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/openapi-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.openapi-breaking --json
+    exit 1
+    records expect/openapi-findings.jsonl
+
+case libs-api-openapi-clean
+    kind relmap
+    fixture run/libs/api
+    env STUB_TOOLS %tree%/rec/openapi-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.openapi-breaking --json
+    exit 0
+    records expect/openapi-clean.jsonl
+
+case libs-api-vet
+    kind relmap
+    fixture run/libs/api
+    run vet map
+    exit 0
+
+case libs-api-configure
+    kind relmap
+    fixture run/libs/api
+    layer run/libs/api-configure
+    env STUB_TOOLS %tree%/rec/hurlfmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
+    run check --only api.hurlfmt --json
+    exit 0
+    stdout "members":["hurl/t.hurl"]
+
+# ---- build library ----
+
+# build.buildifier-lint: a file to reformat and a lint warning.
+
+case libs-build-buildifier-findings
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/buildifier-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel
+    run check --only build.buildifier-lint --json
+    exit 1
+    records expect/buildifier-findings.jsonl
+
+case libs-build-buildifier-clean
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/buildifier-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel
+    run check --only build.buildifier-lint ws/BUILD.bazel ws/MODULE.bazel --json
+    exit 0
+    records expect/buildifier-clean.jsonl
+
+# build.bazel-build: a genrule that fails, and one that builds.
+
+case libs-build-bazel-findings
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/bazel-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel
+    run run build.bazel-build --json
+    exit 1
+    records expect/bazel-findings.jsonl
+
+case libs-build-bazel-clean
+    kind relmap
+    fixture run/libs/build
+    env STUB_TOOLS %tree%/rec/bazel-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel
+    run run build.bazel-build --json
+    exit 0
+    records expect/bazel-clean.jsonl
+
+case libs-build-vet
+    kind relmap
+    fixture run/libs/build
+    run vet map
+    exit 0
+
+case libs-build-configure
+    kind relmap
+    fixture run/libs/build
+    layer run/libs/build-configure
+    env STUB_TOOLS %tree%/rec/buildifier-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin buildifier bazel
+    run check --only build.buildifier-lint --json
+    exit 0
+    stdout "members":["ws/BUILD.bazel","ws/MODULE.bazel"]
 
 # ---- end registry libraries: reg-lang ----

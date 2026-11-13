@@ -1,0 +1,12 @@
+// A Bazel workspace with a BUILD file buildifier would reformat and
+// warn about, and one it accepts, with every opt-in action of the build
+// library enabled. The recorded tool outputs the cases replay are no
+// part of it.
+repo sample {
+    import "$relmap/profiles/build/tools.kdl"
+    area "."
+    enable build.bazel-build build.bazel-test build.conan-install
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

@@ -1,0 +1,8 @@
+Success hurl/t.hurl (1 request(s) in 14 ms)
+--------------------------------------------------------------------------------
+Executed files:    1
+Executed requests: 1 (71.4/s)
+Succeeded files:   1 (100.0%)
+Failed files:      0 (0.0%)
+Duration:          14 ms (0h:0m:0s:14ms)
+

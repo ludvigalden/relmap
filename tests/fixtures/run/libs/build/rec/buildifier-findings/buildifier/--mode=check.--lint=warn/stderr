@@ -1,0 +1,2 @@
+ws/pkg/BUILD:1: native-cc-library: Function "cc_library" is not global anymore and needs to be loaded from "@rules_cc//cc:cc_library.bzl". (https://github.com/bazel-contrib/buildtools/blob/main/WARNINGS.md#native-cc-library)
+ws/pkg/BUILD # reformat

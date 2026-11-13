@@ -30,6 +30,8 @@ profile wasm layer=ecosystem {
         version "grain" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/grain-lang/grain" tag=#"^grain-v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
         default-version "0.7.2"
+        // Compiled modules land in target/ beside the sources.
+        prune "target"
         provide host
         provide recipe when="arch x64" {
             fetch "https://github.com/grain-lang/grain/releases/download/grain-v{version}/grain-{os}-x64" as="grain" {

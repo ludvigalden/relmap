@@ -219,3 +219,37 @@ runnable; relmap calls no hook manager.
 | Action            | Kind | Selects               | Default | Labels | Notes                                                                                     |
 | ----------------- | ---- | --------------------- | ------- | ------ | ----------------------------------------------------------------------------------------- |
 | `git.commit-lint` | lint | each commit of the range, and the commit-msg hook's message | on | - | commitlint 0.12.0; `.commitlint.yaml` (or `.yml`, `commitlint.yaml`, `commitlint.yml`) required |
+
+## api
+
+The api profile maps a buf module by its `buf.yaml` (`buf-module`) and
+classifies `proto-source`, `buf-config`, OpenAPI documents by their
+version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
+`k6-script` (a script that imports k6). `api.wiretap` is runnable only.
+
+| Action                 | Kind     | Selects                          | Default | Labels | Notes                                                              |
+| ---------------------- | -------- | -------------------------------- | ------- | ------ | ------------------------------------------------------------------ |
+| `api.buf-lint`         | lint     | `buf-module` units               | on      | -      | buf 1.75.0; JSON annotations                                       |
+| `api.buf-format`       | format   | `buf-module` units               | on      | -      | the diff's files; fix form                                         |
+| `api.buf-breaking`     | lint     | `buf-module` units               | off     | -      | against the repository's `main` branch                             |
+| `api.buf-generate`     | generate | `buf-module` units with a `buf.gen.yaml` | off | -    | network; the plugins' `out` directories are its outputs            |
+| `api.protoc-compile`   | lint     | `proto-source`, not generated    | off     | -      | protoc 36.2; compiles to a descriptor set it discards              |
+| `api.hurlfmt`          | format   | `hurl-file`                      | off     | -      | hurl 8.1.0; fix form                                               |
+| `api.hurl-test`        | test     | `hurl-file`                      | off     | `test` | network; read as JUnit                                             |
+| `api.k6-load`          | test     | `k6-script`, one a task          | off     | `load` | k6 2.4.0; network; a crossed threshold is a finding                |
+| `api.openapi-breaking` | lint     | OpenAPI documents, one a task    | off     | -      | openapi-changes 0.4.1; breaking changes over the history           |
+
+## build
+
+Bazel (`bazel-build` files; a `bazel-workspace` unit per `MODULE.bazel`, `WORKSPACE` or `WORKSPACE.bazel`),
+CMake (`cmake-source`), Conan (`conan-manifest`; a `conan-package` per
+`conanfile.txt`), `justfile`, `taskfile` and `ninja-file`. cmake, ninja,
+conan, just, task, mage, moon, rattler-build, sccache and wizer are
+runnable; bazel's output base lives in the user's cache.
+
+| Action                  | Kind    | Selects                       | Default | Labels | Notes                                                |
+| ----------------------- | ------- | ----------------------------- | ------- | ------ | ---------------------------------------------------- |
+| `build.buildifier-lint` | lint    | `bazel-build`, not generated  | on      | -      | buildifier 10.2.0; reformat and lint warnings; fix form |
+| `build.bazel-build`     | build   | `bazel-workspace` units       | off     | -      | bazel 9.3.2; network; one at a time per workspace    |
+| `build.bazel-test`      | test    | `bazel-workspace` units       | off     | `test` | network; the test logs' JUnit                        |
+| `build.conan-install`   | install | `conan-package` units         | off     | -      | conan 2.34.0; network; `--build=missing`             |
