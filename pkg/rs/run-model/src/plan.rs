@@ -283,6 +283,8 @@ impl Task {
 pub enum PlanError {
     /// `--only`, or `run`, names no declared action.
     UnknownAction(String),
+    /// `--only`, or `run`, names a tool several `run` actions run.
+    AmbiguousTool { tool: String, actions: Vec<String> },
     /// `run` was given no action, or more than one.
     RunNeedsOneAction,
     /// The verb does not run the kind (`--kind`), or the kind of an
@@ -321,6 +323,11 @@ impl std::fmt::Display for PlanError {
     fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             PlanError::UnknownAction(name) => write!(out, "no action is named {name}"),
+            PlanError::AmbiguousTool { tool, actions } => write!(
+                out,
+                "{tool} is a tool that several actions run ({}); name one",
+                actions.join(", ")
+            ),
             PlanError::RunNeedsOneAction => write!(out, "run takes exactly one action"),
             PlanError::KindNotRun {
                 verb,
@@ -1135,7 +1142,25 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     }
     for name in &req.only {
         match decls.action(name) {
-            None => plan.errors.push(PlanError::UnknownAction(name.clone())),
+            None => {
+                let runs: Vec<String> = decls
+                    .actions
+                    .values()
+                    .filter(|resolved| {
+                        resolved.action.kind == ActionKind::Run
+                            && resolved.action.tool.as_deref() == Some(name.as_str())
+                    })
+                    .map(|resolved| resolved.action.name.clone())
+                    .collect();
+                plan.errors.push(if runs.len() > 1 {
+                    PlanError::AmbiguousTool {
+                        tool: name.clone(),
+                        actions: runs,
+                    }
+                } else {
+                    PlanError::UnknownAction(name.clone())
+                });
+            }
             Some(action) if !want.contains(&action.kind) => {
                 plan.errors.push(PlanError::KindNotRun {
                     verb: req.verb.as_str(),

@@ -9873,7 +9873,7 @@ case registry-cwd
 
 # ---- end registry: tasks that need the network, commits, outputs, places ----
 
-# ==== registry libraries: reg-lang ====
+# ==== run libraries: languages and build ====
 
 # `relmap run NS.T -- ARGS`, T a tool with exactly one `run` action:
 # that action runs, the arguments appended, its output shown as it
@@ -9903,6 +9903,62 @@ case registry-run-by-tool-ambiguous
     layer registry/run-by-tool
     run run demo.other -- one
     exit 2
+    errors RELMAP-REQ007
+    stderr demo.other is a tool that several actions run (demo.other-a, demo.other-b); name one
+
+# Two lookups in a row: the package for the version (the record a filter
+# selects), then that package's record, which names the file and its
+# digest.
+case registry-resolve-chained
+    kind relmap
+    fixture run/base
+    layer registry/shapes
+    run tools install demo.tf
+    exit 0
+    stdout tool demo.tf ok version 21.0.9
+    file-holds map.local/tools.lock.kdl value "id" "a1b2"
+
+case registry-resolve-chained-mismatch
+    kind relmap
+    fixture run/base
+    layer registry/shapes
+    step stub subst dist/tf-21.0.9.bin 21.0.9 21.0.8
+    run tools install demo.tf
+    exit 3
+    errors RELMAP-TOOL006
+
+# A SHA-512 read from a release index through filters on the version and
+# the platform's file name.
+case registry-sha512-json-filters
+    kind relmap
+    fixture run/base
+    layer registry/shapes
+    run tools install demo.td
+    exit 0
+    stdout tool demo.td ok version 10.0.404
+    file-holds map.local/tools.lock.kdl digest="sha512:
+
+case registry-sha512-json-filters-mismatch
+    kind relmap
+    fixture run/base
+    layer registry/shapes
+    step stub subst dist/td-linux-x64.bin 10.0.404 10.0.405
+    run tools install demo.td
+    exit 3
+    errors RELMAP-TOOL006
+
+# The digest of a version-keyed index, by a JSON path whose first key is
+# the version itself (dots and all): a changed download is refused.
+case registry-versions-json-keys-mismatch
+    kind relmap
+    fixture run/base
+    layer registry/versions-json-keys
+    step stub subst map/tools.kdl PIN 0.15.2
+    step stub subst map/tools.kdl METHOD json
+    step stub subst dist/0.15.2/fk 0.15.2 0.15.3
+    run tools install demo.fk
+    exit 3
+    errors RELMAP-TOOL006
 
 # ---- zig library ----
 
@@ -10903,4 +10959,4 @@ case libs-ocaml-configure
     exit 0
     stdout "argv":["dune","test","--root",".","--display","short"]
 
-# ---- end registry libraries: reg-lang ----
+# ---- end run libraries: languages and build ----

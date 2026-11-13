@@ -92,6 +92,7 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
 pub fn of_plan_error(error: &PlanError) -> &'static Code {
     match error {
         PlanError::UnknownAction(_) | PlanError::RunNeedsOneAction => &diagnostics::UNKNOWN_ACTION,
+        PlanError::AmbiguousTool { .. } => &diagnostics::AMBIGUOUS_TOOL,
         PlanError::KindNotRun { .. } => &diagnostics::KIND_NOT_RUN,
         PlanError::NoForm { .. } => &diagnostics::NO_FORM,
         PlanError::FormatterConflict { .. } => &diagnostics::FORMATTER_CONFLICT,

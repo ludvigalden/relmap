@@ -409,6 +409,9 @@ codes! {
     /// The action asked for declares no form the verb runs.
     NO_FORM = "RELMAP-REQ006", "no-form", Error,
         "<action> declares no form <verb> can run";
+    /// `run` names a tool that more than one `run` action runs.
+    AMBIGUOUS_TOOL = "RELMAP-REQ007", "ambiguous-tool", Error,
+        "<tool> is a tool that several actions run (<actions>); name one";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,

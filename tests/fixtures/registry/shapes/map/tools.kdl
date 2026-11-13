@@ -1,0 +1,34 @@
+// Recipe shapes some catalogue tools take: a download found by two
+// lookups in a row (a package, then its record), and a SHA-512 read from
+// a release index through filters on a version and a file name.
+repo demo {
+    tool tf {
+        version "tf" "--version" match=#"tf (?<version>\S+)"#
+        pin "21.0.9"
+        provide recipe {
+            resolve json "file://{repo}/pkgs/{version}.json" {
+                value id "result[lib_c_type=glibc].id"
+            }
+            resolve json "file://{repo}/ids/{resolved.id}.json" {
+                value file "result[0].file"
+                value sha256 "result[0].checksum"
+            }
+            fetch "file://{repo}/dist/{resolved.file}" as="bin/tf" {
+                sha256 "{resolved.sha256}"
+            }
+            bin tf "bin/tf"
+        }
+    }
+    tool td {
+        version "td" "--version" match=#"td (?<version>\S+)"#
+        pin "10.0.404"
+        provide recipe {
+            fetch "file://{repo}/dist/td-{os}-{arch}.bin" as="bin/td" {
+                os linux="linux" macos="osx"
+                arch x64="x64" arm64="arm64"
+                sha512-from "file://{repo}/meta/releases.json" format=json path="releases[*].sdks[version={version}].files[name=td-{os}-{arch}.bin].hash"
+            }
+            bin td "bin/td"
+        }
+    }
+}
