@@ -1,0 +1,9 @@
+@ROOT@
+build
+--message-format=json
+-p
+broken
+-p
+good
+-p
+lint

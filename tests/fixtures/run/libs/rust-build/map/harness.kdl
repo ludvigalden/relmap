@@ -1,0 +1,18 @@
+// A harness that runs the binary the workspace builds: it needs the
+// library's build and names the executable by what cargo calls it.
+repo sample {
+    parser tap format=lines {
+        test #"^(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+    }
+    action harness kind=test {
+        on repo
+        needs rust.build
+        run "sh" "-c" #"echo "ok 1 - runs $1""# "sh" "{capture.build.good}" {
+            ok 0
+            parse sample.tap
+        }
+    }
+}

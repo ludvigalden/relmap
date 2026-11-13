@@ -273,6 +273,32 @@ profile rust layer=ecosystem {
         }
     }
 
+    // ---- build ----------------------------------------------------------------
+
+    // The crates' binaries, built in cargo's default profile. A build
+    // runs only when it is named or another action needs it: such an
+    // action runs an executable it made by its name, as
+    // {capture.build.NAME}, as a fixture harness runs the binary it
+    // tests.
+    action build kind=build tool=rust.cargo {
+        about "Builds Rust crates and names the executables they make"
+        on units {
+            kinds rust-crate
+        }
+        group rust-workspace
+        member "-p" "{unit.id}"
+        exclusive "cargo-build-dir"
+        run "cargo" "build" "--message-format=json" "{members}" {
+            ok 0
+            findings 101
+            parse rust.diagnostics
+            capture key="target.name" value="executable" {
+                where "reason" equals="compiler-artifact"
+                where "executable" exists=#true
+            }
+        }
+    }
+
     // ---- cargo itself --------------------------------------------------------
 
     // The resolved toolchain's cargo with the arguments given after

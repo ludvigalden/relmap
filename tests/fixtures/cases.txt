@@ -9123,6 +9123,21 @@ case libs-rust-clippy-findings
     exit 1
     records expect/clippy-findings.jsonl
 
+# rust.build runs when an action needs it, and names each executable
+# cargo makes: the harness runs the one called good.
+case libs-rust-build-captured
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-build
+    env STUB_TOOLS %tree%/rec/build:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --only sample.harness --json
+    exit 0
+    stdout "id":"rust.build@."
+    stdout "argv":["sh","-c","echo \"ok 1 - runs $1\"","sh","%tree%/target/debug/good"]
+    stdout "tests":{"passed":1,"failed":0,"skipped":0}
+
 # rust.clippy: no diagnostic.
 case libs-rust-clippy-clean
     kind relmap

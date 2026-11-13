@@ -135,6 +135,7 @@ key `cargo-build-dir`).
 | `rust.doc`      | lint      | `rust-crate` units, one task per workspace             | on      | `doc`  | runs with `--with doc` or when named                            |
 | `rust.lockfile` | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -      | check `cargo metadata --locked`; run `cargo update --workspace` |
 | `rust.test`     | test      | `rust-crate` units, one task per workspace             | on      | -      | libtest's totals cross-checked                                  |
+| `rust.build`    | build     | `rust-crate` units, one task per workspace             | on      | -      | runs when named or needed; each executable as `{capture.build.NAME}` |
 | `rust.cargo-run` | run      | the repository                                         | on      | -      | `relmap run rust.cargo-run -- ARGS`                             |
 
 ## go
