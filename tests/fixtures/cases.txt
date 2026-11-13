@@ -5912,6 +5912,36 @@ case run-fix-escape
     no-file src/a.txt.orig
     stderr withheld (fix-escape); exit 3
 
+# E9. A file written into a directory the fixer made is seen however
+# deep: it is put back, the directory removed, and the run withheld.
+case run-fix-escape-new-dir
+    kind relmap
+    fixture run/base
+    layer run/fix-escape
+    remove map/fix.kdl
+    step stub cp variants/deep.kdl map/fix.kdl
+    run fix
+    exit 3
+    errors RELMAP-EXE011
+    stderr fix-escape
+    stderr src/deep/er/new.txt
+    no-file src/deep
+    stderr withheld (fix-escape); exit 3
+
+# E9. A write beside the repository, outside it, is reported; it cannot
+# be put back.
+case run-fix-escape-outside-repo
+    kind relmap
+    fixture run/base
+    layer run/fix-escape
+    remove map/fix.kdl
+    step stub cp variants/outside.kdl map/fix.kdl
+    run fix
+    exit 3
+    errors RELMAP-EXE011
+    stderr wrote outside the repository: ../escaped.txt
+    stderr withheld (fix-escape); exit 3
+
 # E9. A generated output is never a fixer's to write: files under a
 # generator's outputs carry the tag generated, the formatter does not
 # select them, and a fix form that writes one anyway is an error and the
@@ -7383,6 +7413,20 @@ case run-interrupt-term
     stderr partial (interrupted); exit 3
     no-file late.marker
     no-files-below %case%/tmp
+
+# An interrupted fixer's writes are half a fix: what it wrote before the
+# interrupt is put back, as a fix guard would, and said.
+case run-interrupt-fixer
+    kind relmap
+    fixture run/base
+    layer run/fix-interrupt
+    signal INT started.marker
+    settle 1
+    run fix
+    exit 3
+    errors RELMAP-EXE018
+    stderr put back 1 file(s) it had written: src/a.txt
+    file-holds src/a.txt BAD a
 
 # A task ended by a signal it was not sent by relmap is a tool error.
 case run-code-killed

@@ -812,6 +812,9 @@ pub struct Tool {
     pub needs: Vec<Ref>,
     /// The executables the tool's recipes name beside its own.
     pub bins: Vec<String>,
+    /// The names of the directories the tool makes for its own output
+    /// (`prune`), at any depth.
+    pub prune: Vec<String>,
 }
 
 /// An action after every layer was applied.

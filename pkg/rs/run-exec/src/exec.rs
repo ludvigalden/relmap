@@ -462,6 +462,9 @@ fn adapters(
     out
 }
 
+/// The most files looked at in the directories a write form made.
+const NEW_DIR_FILES: usize = 10_000;
+
 /// Which form of a task to run, how to read it, and where.
 struct How<'a> {
     form: FormName,
@@ -687,6 +690,8 @@ fn write(
     let before_paths = survey(repo, &files, &listed, &outputs);
     let before = tree::digests(repo, &before_paths);
     let backup = Backup::take(repo, &dirs.work.join("before"), before.keys());
+    let subdirs_before = tree::subdirs(repo, &listed);
+    let beside_before = tree::beside(repo);
 
     let launched = match launch(cx, task, &task.argv, dirs, cancel, repo, "write") {
         Ok(launched) => launched,
@@ -695,6 +700,37 @@ fn write(
 
     let mut after_paths = survey(repo, &files, &listed, &outputs);
     after_paths.extend(before_paths);
+    // Directories the task made beside what it was given: every file in
+    // them is a write, however deep, up to a bound.
+    // A directory a tool declares as its own output (`prune`) is build
+    // output, not the tree.
+    let pruned: BTreeSet<&str> = cx
+        .decls
+        .tools
+        .values()
+        .flat_map(|tool| tool.prune.iter().map(String::as_str))
+        .collect();
+    let made: BTreeSet<String> = tree::subdirs(repo, &listed)
+        .difference(&subdirs_before)
+        .filter(|dir| !pruned.contains(dir.rsplit('/').next().unwrap_or(dir)))
+        .cloned()
+        .collect();
+    let (inside_made, cut) = tree::walk_bounded(repo, &made, NEW_DIR_FILES);
+    after_paths.extend(inside_made);
+    if cut {
+        cx.note(format!(
+            "{}: the directories it made hold more than {NEW_DIR_FILES} files; the rest were not looked at",
+            task.id
+        ));
+    }
+    // Files beside the repository it made or changed: writes outside it,
+    // which cannot be put back.
+    let beside_after = tree::beside(repo);
+    let outside: Vec<String> = beside_after
+        .iter()
+        .filter(|(name, stamp)| beside_before.get(*name) != Some(*stamp))
+        .map(|(name, _)| format!("../{name}"))
+        .collect();
     let after = tree::digests(repo, &after_paths);
     let changed = tree::changed(&before, &after);
     let out = String::from_utf8_lossy(&launched.output.stdout);
@@ -729,11 +765,42 @@ fn write(
         result.detail = Some(format!("{detail}; put back"));
     }
     let mut kept = settled.changed;
+    if !outside.is_empty() {
+        let what = format!("wrote outside the repository: {}", some(&outside));
+        result = if result.status == TaskStatus::Error {
+            let detail = result.detail.take().unwrap_or_default();
+            result.detail = Some(format!("{detail}; {what}"));
+            result
+        } else {
+            TaskResult::new(std::mem::take(&mut result.excerpt)).fail(Cause::FixEscape, what)
+        };
+    }
     if launched.output.ended == Some(Ended::Interrupt) {
-        result = TaskResult::new(std::mem::take(&mut result.excerpt)).fail(
-            Cause::Interrupted,
-            "ended when the run was interrupted".to_string(),
-        );
+        // What it wrote before the interrupt is half a fix: put back, as
+        // a fix guard would.
+        let mut put_back = Vec::new();
+        let mut lost = Vec::new();
+        for path in &kept {
+            if backup.restore(path) {
+                put_back.push(path.clone());
+            } else {
+                lost.push(path.clone());
+            }
+        }
+        kept = lost.clone();
+        let mut detail = "ended when the run was interrupted".to_string();
+        if !put_back.is_empty() {
+            detail.push_str(&format!(
+                "; put back {} file(s) it had written: {}",
+                put_back.len(),
+                some(&put_back)
+            ));
+        }
+        if !lost.is_empty() {
+            detail.push_str(&format!("; could not put back {}", some(&lost)));
+        }
+        result =
+            TaskResult::new(std::mem::take(&mut result.excerpt)).fail(Cause::Interrupted, detail);
     } else if result.status == TaskStatus::Changed
         && !generator
         && let Some((reverted, why)) = guard(cx, task, guards, &kept, &backup, dirs, cancel)
@@ -748,6 +815,8 @@ fn write(
             ),
         );
     }
+    // A directory it made that the putting back emptied goes too.
+    tree::remove_empty(repo, &made);
     Ran {
         result,
         exit: launched.output.exit,

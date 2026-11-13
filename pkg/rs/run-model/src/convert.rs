@@ -695,5 +695,6 @@ fn tool(effective: &EffectiveTool) -> Tool {
         requires: requires(&effective.tool.requires),
         needs: effective.needs.clone(),
         bins,
+        prune: effective.tool.prune.clone(),
     }
 }

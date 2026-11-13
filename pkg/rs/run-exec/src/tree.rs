@@ -198,3 +198,103 @@ pub fn changed(before: &BTreeMap<String, Digest>, after: &BTreeMap<String, Diges
         .cloned()
         .collect()
 }
+
+/// The directories directly in each of the directories; links to
+/// directories are not followed.
+pub fn subdirs(root: &Path, dirs: &BTreeSet<String>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for dir in dirs {
+        for entry in fs::read_dir(at(root, dir)).into_iter().flatten().flatten() {
+            let is_dir = entry.file_type().is_ok_and(|kind| kind.is_dir());
+            if is_dir && let Some(name) = entry.file_name().to_str() {
+                out.insert(join(dir, name));
+            }
+        }
+    }
+    out
+}
+
+/// Every file under the directories, at most `limit` of them. Answers
+/// the files and whether the limit cut the walk short.
+pub fn walk_bounded(
+    root: &Path,
+    dirs: &BTreeSet<String>,
+    limit: usize,
+) -> (BTreeSet<String>, bool) {
+    let mut out = BTreeSet::new();
+    let mut pending: Vec<String> = dirs.iter().cloned().collect();
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(at(root, &dir)).into_iter().flatten().flatten() {
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            let path = join(&dir, &name);
+            match entry.file_type() {
+                Ok(kind) if kind.is_dir() => pending.push(path),
+                Ok(_) => {
+                    if out.len() >= limit {
+                        return (out, true);
+                    }
+                    out.insert(path);
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    (out, false)
+}
+
+/// Removes the directories that are empty, deepest first; a directory
+/// that still holds something stays.
+pub fn remove_empty(root: &Path, dirs: &BTreeSet<String>) {
+    let mut all: Vec<String> = Vec::new();
+    for dir in dirs {
+        let mut found = BTreeSet::new();
+        found.insert(dir.clone());
+        let mut pending = vec![dir.clone()];
+        while let Some(dir) = pending.pop() {
+            for entry in fs::read_dir(at(root, &dir)).into_iter().flatten().flatten() {
+                if entry.file_type().is_ok_and(|kind| kind.is_dir())
+                    && let Some(name) = entry.file_name().to_str()
+                {
+                    let path = join(&dir, name);
+                    found.insert(path.clone());
+                    pending.push(path);
+                }
+            }
+        }
+        all.extend(found);
+    }
+    all.sort_by_key(|dir| std::cmp::Reverse(dir.matches('/').count()));
+    for dir in all {
+        let _ = fs::remove_dir(at(root, &dir));
+    }
+}
+
+/// What a regular file looks like without reading it.
+pub type Stamp = (u64, i64, i64, u64);
+
+/// The regular files directly beside the repository (in its parent
+/// directory), by name, each with its size, modification time and
+/// inode: where a tool that writes outside the repository most often
+/// writes, through a `..` it was not meant to follow.
+pub fn beside(repo: &Path) -> BTreeMap<String, Stamp> {
+    use std::os::unix::fs::MetadataExt;
+    let mut out = BTreeMap::new();
+    let Some(parent) = repo.parent() else {
+        return out;
+    };
+    for entry in fs::read_dir(parent).into_iter().flatten().flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        if let Some(name) = entry.file_name().to_str() {
+            out.insert(
+                name.to_string(),
+                (meta.len(), meta.mtime(), meta.mtime_nsec(), meta.ino()),
+            );
+        }
+    }
+    out
+}

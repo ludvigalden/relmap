@@ -52,3 +52,17 @@ the finding that blocked it fails the run by itself at the threshold:
 the run is `complete` and exits 1. When it does not (a gate with
 `level=warn` and `--fail-on error`, or a blocking finding outside the
 request), the verdict is `withheld` with the cause `blocked-by`, exit 3.
+
+## Fixing
+
+A fixer may change what it was given and nothing else. Every file it
+could have touched is hashed before and after: its members, the files
+beside them, and every file in a directory it made there, however deep
+(up to 10,000; a directory a tool declares with `prune` is its build
+output and is not looked at). A write outside what it was given is put
+back (a file it made is removed, with the directories it made) and the
+task fails with `fix-escape`. A write it made beside the repository,
+outside it, is reported the same way and cannot be put back. A fixer
+the run's interrupt ended has what it wrote put back, as a fix guard
+would, and says so.
+
