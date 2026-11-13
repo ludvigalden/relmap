@@ -3,6 +3,6 @@
 repo demo {
     action big kind=lint tool=demo.stub {
         on repo
-        check "sh" "-c" "stub rm \"$TMPDIR/../out\"; stub big 24"
+        check "sh" "-c" "for d in \"$TMPDIR\"/../t*/out; do stub rm \"$d\"; done; stub big 24"
     }
 }
