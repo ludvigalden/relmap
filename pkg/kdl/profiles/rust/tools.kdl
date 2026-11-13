@@ -9,15 +9,26 @@ profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
 
-    // The toolchain installer, from the host: what the cargo recipe
-    // installs a toolchain with.
+    // The toolchain installer: what the cargo recipe installs a
+    // toolchain with, from the host or its release.
     tool rustup {
-        about "The Rust toolchain installer, from the host"
+        about "The Rust toolchain installer"
         version "rustup" "--version" match=#"rustup (?<version>\d+\.\d+\.\d+)"#
         // A probe in a directory with a toolchain file must not install
         // that toolchain into the user's rustup home.
         env RUSTUP_AUTO_INSTALL "0"
+        versions git "https://github.com/rust-lang/rustup" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
+        default-version "1.28.2"
         provide host
+        // rustup-init is rustup itself: called by the name rustup, it
+        // acts as rustup, with the homes the caller's environment names.
+        provide recipe {
+            fetch "https://static.rust-lang.org/rustup/archive/{version}/{triple}/rustup-init" as="bin/rustup" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+                sha256-from "{url}.sha256"
+            }
+            bin rustup "bin/rustup"
+        }
     }
 
     tool cargo {
@@ -32,6 +43,11 @@ profile rust layer=ecosystem {
         env-drop RUSTUP_TOOLCHAIN RUSTC RUSTC_WRAPPER RUSTDOC RUSTFLAGS CARGO_ENCODED_RUSTFLAGS RUSTDOCFLAGS CARGO_BUILD_TARGET
         pin toml "rust-toolchain.toml" "toolchain.channel"
         pin line "rust-toolchain" #"^\s*(?<version>[0-9A-Za-z.-]+)\s*$"#
+        // Stable releases are the bare version tags; a channel name
+        // (stable, beta, nightly, nightly-DATE) is handed to rustup as
+        // written.
+        versions git "https://github.com/rust-lang/rust" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
+        default-version "1.97.0"
         // The build directory cargo creates beside a workspace.
         prune "target"
         // One build directory per checkout, outside the tree: one shared
@@ -251,6 +267,19 @@ profile rust layer=ecosystem {
             findings 101
             stream both
             parse rust.libtest
+        }
+    }
+
+    // ---- cargo itself --------------------------------------------------------
+
+    // The resolved toolchain's cargo with the arguments given after
+    // `--`, from the repository root: `relmap run rust.cargo-run -- run`.
+    action cargo-run kind=run tool=rust.cargo {
+        about "Runs the resolved cargo with the arguments given"
+        on repo
+        run "cargo" {
+            ok 0
+            parse core.exit
         }
     }
 }

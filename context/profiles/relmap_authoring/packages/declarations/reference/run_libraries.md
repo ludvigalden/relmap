@@ -79,7 +79,12 @@ POSIX shell), `dockerfile` (`Dockerfile`, `Dockerfile.*`,
 The tool `rust.cargo` is pinned by `rust-toolchain.toml`
 (`toolchain.channel`) or a `rust-toolchain` file; a toolchain the host
 lacks is installed into the store with the host's rustup (`rust.rustup`),
-and no probe installs one by itself. Each checkout has its own target
+and no probe installs one by itself. Where the host has no rustup,
+`rust.rustup` is installed from its release (`rustup-init`, run by the
+name rustup). Stable releases are listed from the Rust tags, so a
+range or `latest` resolves to a release; a channel (`stable` is the
+newest release, `beta`, `nightly`, `nightly-DATE`) is handed to rustup
+as written. Each checkout has its own target
 directory outside the tree, and `target` is never walked. cargo's
 tasks share that directory, so they run one at a time (the exclusive
 key `cargo-build-dir`).
@@ -92,6 +97,7 @@ key `cargo-build-dir`).
 | `rust.doc`      | lint      | `rust-crate` units, one task per workspace             | on      | `doc`  | runs with `--with doc` or when named                            |
 | `rust.lockfile` | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -      | check `cargo metadata --locked`; run `cargo update --workspace` |
 | `rust.test`     | test      | `rust-crate` units, one task per workspace             | on      | -      | libtest's totals cross-checked                                  |
+| `rust.cargo-run` | run      | the repository                                         | on      | -      | `relmap run rust.cargo-run -- ARGS`                             |
 
 ## go
 

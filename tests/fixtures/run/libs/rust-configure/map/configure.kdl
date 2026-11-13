@@ -1,0 +1,8 @@
+// A repository's configure laid over a built-in tool: cargo pinned to a
+// version of the repository's choosing, which the host's does not meet.
+repo sample {
+    configure rust.cargo {
+        pin "1.96.0"
+        provide host
+    }
+}

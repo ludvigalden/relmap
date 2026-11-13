@@ -11373,3 +11373,38 @@ case libs-go-extra-run-echo-json
     stderr go version go1.26.1 linux/amd64
     stdout-lacks go version go1.26.1
     stdout "argv":["go","version"]
+
+# ---- rust: versions and a cargo runner ----
+
+# Every action of the rust library vets clean.
+case libs-rust-eco-vet
+    kind relmap
+    fixture run/libs/rust
+    run vet map
+    exit 0
+    errors
+
+# rust.cargo-run: the resolved cargo with the arguments given, its
+# output shown.
+case libs-rust-eco-cargo-run
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run run rust.cargo-run -- --version
+    exit 0
+    stdout cargo 1.97.0 (c980f4866 2026-06-30)
+
+# A repository's configure pins cargo and leaves only the host to
+# provide it: the host's 1.97.0 is not the pin, so the task is skipped.
+case libs-rust-eco-configure
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-configure
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt
+    run run rust.cargo-run --json -- --version
+    exit 3
+    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0"
