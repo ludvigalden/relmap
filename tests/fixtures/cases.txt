@@ -11188,7 +11188,7 @@ case libs-ocaml-configure
     stdout "argv":["dune","test","--root",".","--display","short"]
 
 # ---- end run libraries: languages and build ----
-# ==== registry libraries: reg-eco ====
+# ==== run libraries: ecosystems, utilities and interactive tools ====
 #
 # The libraries' registry tools, run through the binary against small
 # repositories (tests/fixtures/run/libs/LIB) with the stub linked in
