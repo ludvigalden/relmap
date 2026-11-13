@@ -5054,7 +5054,8 @@ case run-e1-unexpected-exit
     records scenarios/records/e1.jsonl
 
 # A task that fails as a tool shows what the tool said: under its error,
-# the first lines of its output and the last; the record carries both.
+# the first lines of its output and the last. The JSON record leaves them
+# out: they hold whatever paths the tool printed.
 case run-e1-tool-output
     kind relmap
     fixture run/base
@@ -5078,7 +5079,8 @@ case run-e1-tool-output-json
     run check --json
     exit 3
     errors RELMAP-EXE001
-    stdout "output":"noisy line 1
+    stdout "cause":"unexpected-exit"
+    stdout-lacks noisy line
 
 # E2. A findings exit with nothing parsed is a tool error, unless the
 # parser is the exit format: then the failure itself is the finding and

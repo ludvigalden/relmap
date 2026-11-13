@@ -241,7 +241,9 @@ pub struct TaskRecord {
     pub argv: Vec<String>,
     pub provenance: Provenance,
     /// The head and tail of what the tool printed, for a task that
-    /// ended as a tool error: the one place its own reason shows.
+    /// ended as a tool error: the one place its own reason shows. The
+    /// error report shows it; the JSON record does not carry it, as it
+    /// holds whatever paths the tool printed.
     pub output: Option<String>,
 }
 
@@ -327,9 +329,6 @@ impl TaskRecord {
             self.provenance.config.as_deref().unwrap_or("tool defaults"),
         );
         out.raw("provenance", &provenance.finish());
-        if let Some(output) = &self.output {
-            out.str("output", output);
-        }
         out.finish()
     }
 }
