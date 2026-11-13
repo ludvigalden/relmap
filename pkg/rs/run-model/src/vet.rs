@@ -1241,7 +1241,9 @@ impl Vet<'_> {
 
     /// Two format actions in effect that select one file conflict
     /// unless one subsumes the other or exactly one of them resolves a
-    /// configuration file for it.
+    /// configuration file for it. An action whose configuration is
+    /// required formats only the files that resolve one, so it claims no
+    /// other.
     fn formatters(&mut self, effective: &[EffectiveAction]) {
         let formatters: Vec<&EffectiveAction> = effective
             .iter()
@@ -1261,6 +1263,14 @@ impl Vet<'_> {
                 .iter()
                 .copied()
                 .filter(|action| selects(&action.action, file))
+                .filter(|action| {
+                    !action
+                        .action
+                        .config
+                        .as_ref()
+                        .is_some_and(|config| config.required)
+                        || self.configured(&action.action, &file.path, &mut resolved)
+                })
                 .collect();
             for (at, first) in owners.iter().enumerate() {
                 for second in &owners[at + 1..] {

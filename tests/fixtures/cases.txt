@@ -7833,3 +7833,18 @@ case run-world-gate-dependents
     stderr check skipped        1     0               0.0  blocked-by: blocked-by typecheck of crates/core
     stderr demo.dirs@docs             check clean
     stderr demo.pages@web             check clean
+
+# ==== built-in run libraries ====
+
+# A formatter whose configuration is required formats only the files
+# that resolve one: where none does, it claims no file, so beside
+# another formatter of the same files it is no conflict.
+case run-formatter-required-config-unresolved
+    kind relmap
+    fixture tern
+    layer valid/run-formatter-required-config
+    run vet map
+    exit 0
+    errors
+
+# ==== end built-in run libraries ====
