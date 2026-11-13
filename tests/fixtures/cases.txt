@@ -12026,3 +12026,16 @@ case run-stdin-null
     exit 0
     stdout end-of-input
     stdout-lacks piped-input
+
+# ==== infrastructure libraries ====
+
+# ---- run: scratch, configuration directories, group outputs, JSON entries ----
+
+# A task's TMPDIR is short whatever the task is named: tools put unix
+# sockets there (plugin handshakes), whose paths hold 104 to 108 bytes.
+case registry-tmpdir-short
+    kind relmap
+    fixture run/base
+    layer registry/tmpdir
+    run check
+    exit 0

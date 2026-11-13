@@ -1,0 +1,10 @@
+// A task whose name is long: its TMPDIR is still a short name directly
+// under the run's scratch root, where its {scratch} is two levels down.
+repo demo {
+    action a-task-whose-name-is-long-enough-to-push-a-socket-path-past-its-limit kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" #"test "${{TMPDIR%/*}}" = "${{0%/*/*}}" && test "${{TMPDIR##*/}}" -ge 0"# "{scratch}" {
+            ok 0
+        }
+    }
+}

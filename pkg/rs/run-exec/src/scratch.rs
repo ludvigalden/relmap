@@ -6,12 +6,16 @@
 //!     owner            who made it: pid, start, repository
 //!     lock             held (flock) for the life of the run
 //!     keep             present when the root is to stay
+//!     <N>/             the TMPDIR of task N
 //!     t<N>-<task>/     one directory per task
-//!         tmp/         the task's TMPDIR
 //!         scratch/     the task's {scratch}
 //!         out/         output spilled from memory
 //!         work/        copies the engine takes (backups, scratch trees)
 //! ```
+//!
+//! A task's TMPDIR is a short name directly under the root, not inside
+//! the directory its name labels: a tool makes unix sockets there, and a
+//! socket's path holds at most 104 bytes on macOS and 108 on Linux.
 //!
 //! A root whose lock nobody holds belongs to a dead run and is swept
 //! when the next run starts, unless it carries `keep`.
@@ -240,7 +244,7 @@ impl Scratch {
             .collect();
         let root = self.root.join(format!("t{number}-{safe}"));
         let dirs = TaskDirs {
-            tmp: root.join("tmp"),
+            tmp: self.root.join(number.to_string()),
             scratch: root.join("scratch"),
             out: root.join("out"),
             work: root.join("work"),
@@ -256,6 +260,7 @@ impl Scratch {
     /// Removes a task's directories, unless the root is kept.
     pub fn release(&self, dirs: &TaskDirs) {
         if !self.keep {
+            remove_tree(&dirs.tmp);
             remove_tree(&dirs.root);
         }
     }
