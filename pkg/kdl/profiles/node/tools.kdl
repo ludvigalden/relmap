@@ -18,6 +18,13 @@ profile node layer=ecosystem {
         pin line ".node-version" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"#
         // An exact engines.node; a range pins nothing.
         pin line "package.json" #"^\s*"node":\s*"v?(?<version>\d+\.\d+\.\d+)""#
+        // The release index: `lts` names the newest long-term release.
+        versions json "https://nodejs.org/dist/index.json" path="[*].version" tag=#"^v(?<version>.+)$"# {
+            alias lts {
+                where "lts" differs="false"
+            }
+        }
+        default-version "22.23.4"
         env-drop NODE_PATH
         prune "node_modules"
         provide host
@@ -37,6 +44,8 @@ profile node layer=ecosystem {
         about "pnpm, at the version the workspace's packageManager names"
         version "pnpm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"packageManager":\s*"pnpm@(?<version>\d+\.\d+\.\d+)"#
+        versions npm "pnpm"
+        default-version "10.28.0"
         needs node.node
         // pnpm must neither ask nor update itself, and its store is the
         // user's, shared between checkouts.
@@ -45,6 +54,15 @@ profile node layer=ecosystem {
         env COREPACK_ENABLE_STRICT "0"
         cache store env=npm_config_store_dir scope=user
         provide host
+        // From 11 on, an archive of the executable and its own files.
+        provide recipe when="version >= 11" {
+            fetch "https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+            }
+            unpack tar
+            bin pnpm "pnpm"
+        }
         provide recipe {
             fetch "https://github.com/pnpm/pnpm/releases/download/v{version}/pnpm-{os}-{arch}" as="bin/pnpm" {
                 os linux="linux" macos="macos"
@@ -58,6 +76,8 @@ profile node layer=ecosystem {
         version "biome" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
         pin line "package.json" #"^\s*"@biomejs/biome":\s*"(?<version>\d+\.\d+\.\d+)""#
         pin "2.2.4"
+        versions git "https://github.com/biomejs/biome" tag=#"^@biomejs/biome@(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$"# require-asset=#true
+        default-version "2.2.4"
         provide host
         provide recipe {
             fetch "https://github.com/biomejs/biome/releases/download/%40biomejs%2Fbiome%40{version}/biome-{os}-{arch}" as="bin/biome" {
@@ -140,6 +160,8 @@ profile node layer=ecosystem {
         on workspaces {
             kinds node-workspace
         }
+        // A workspace another package manager locks is not pnpm's.
+        config "pnpm-lock.yaml" required=#true
         check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
         run "pnpm" "install" "--frozen-lockfile" {
             ok 0
@@ -251,6 +273,235 @@ profile node layer=ecosystem {
             ok 0
             findings 1
             parse node.tap
+        }
+    }
+
+    // ---- registry additions: package managers, oxlint, runners -------------
+
+    // A package from the npm registry, its tarball checked against the
+    // integrity the registry publishes. `file` is the tarball's base
+    // name: the package's name without its scope.
+    recipe-template npm-tarball {
+        arg package
+        arg file
+        fetch "https://registry.npmjs.org/{arg.package}/-/{arg.file}-{version}.tgz" {
+            sha512-from "https://registry.npmjs.org/{arg.package}" format=json path="versions.{version}.dist.integrity" encoding=sri
+        }
+        unpack tar strip=1
+    }
+
+    // npm as its own release, run by the resolved node; the npm a node
+    // release bundles is node.node's `npm` executable.
+    tool npm {
+        about "The npm package manager, at the version packageManager names"
+        version "npm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"packageManager":\s*"npm@(?<version>\d+\.\d+\.\d+)"#
+        versions npm "npm"
+        default-version "10.9.4"
+        needs node.node
+        env npm_config_update_notifier "false"
+        env npm_config_fund "false"
+        cache packages env=npm_config_cache scope=user
+        provide host
+        provide recipe from=node.npm-tarball {
+            arg package "npm"
+            arg file "npm"
+            bin npm "bin/npm-cli.js" via=node.node
+            bin npx "bin/npx-cli.js" via=node.node
+        }
+    }
+    // Yarn: 1.x is the `yarn` package, 2 and later `@yarnpkg/cli-dist`;
+    // both are one script run by node.
+    tool yarn {
+        about "The Yarn package manager, at the version packageManager names"
+        version "yarn" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"packageManager":\s*"yarn@(?<version>\d+\.\d+\.\d+)"#
+        versions npm "@yarnpkg/cli-dist"
+        default-version "4.18.1"
+        needs node.node
+        // Yarn must neither report nor ask, and must not switch itself
+        // to the version a repository's yarnPath names.
+        env YARN_ENABLE_TELEMETRY "0"
+        env YARN_ENABLE_PROGRESS_BARS "0"
+        env YARN_ENABLE_INTERACTIVE "0"
+        env COREPACK_ENABLE_STRICT "0"
+        cache packages env=YARN_CACHE_FOLDER scope=user
+        prune ".yarn"
+        provide host
+        provide recipe when="version < 2" from=node.npm-tarball {
+            arg package "yarn"
+            arg file "yarn"
+            bin yarn "bin/yarn.js" via=node.node
+        }
+        provide recipe from=node.npm-tarball {
+            arg package "@yarnpkg/cli-dist"
+            arg file "cli-dist"
+            bin yarn "bin/yarn.js" via=node.node
+        }
+    }
+    tool upm {
+        about "upm, a package manager front end run by node"
+        version "upm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions npm "upm"
+        default-version "1.5.1"
+        needs node.node
+        provide host
+        provide recipe from=node.npm-tarball {
+            arg package "upm"
+            arg file "upm"
+            bin upm "dist/upm.mjs" via=node.node
+            bin upx "dist/upx.mjs" via=node.node
+        }
+    }
+    // nub is one native executable per platform, published as an npm
+    // package; it picks its verb by the name it is called by.
+    tool nub {
+        about "nub, a native JavaScript package manager"
+        version "nub" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"packageManager":\s*"nub@(?<version>\d+\.\d+\.\d+)"#
+        versions npm "@nubjs/nub"
+        default-version "0.11.0"
+        provide host
+        provide recipe {
+            fetch "https://registry.npmjs.org/@nubjs/nub-{os}-{arch}/-/nub-{os}-{arch}-{version}.tgz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha512-from "https://registry.npmjs.org/@nubjs/nub-{os}-{arch}" format=json path="versions.{version}.dist.integrity" encoding=sri
+            }
+            unpack tar strip=1
+            run "ln" "-sf" "nub" "{prefix}/bin/nubx"
+            bin nub "bin/nub"
+            bin nubx "bin/nubx"
+        }
+    }
+    // oxlint's releases were tagged apps_vX, then oxlint_vX.
+    tool oxlint {
+        about "The oxc JavaScript and TypeScript linter"
+        version "oxlint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin "1.93.0"
+        versions git "https://github.com/oxc-project/oxc" tag=#"^(?:apps|oxlint)_v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "1.93.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/oxc-project/oxc/releases/download/{version.raw}/oxlint-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+            }
+            unpack tar as="bin"
+            bin oxlint "bin/oxlint*" glob=#true
+        }
+    }
+
+    // oxlint --format=unix: PATH:LINE:COLUMN: MESSAGE [Severity/rule];
+    // a file that does not parse carries no rule.
+    parser oxlint format=lines {
+        match #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+): (?<message>.*) \[(?<severity>Error|Warning)(?:/(?<rule>[^\]]+))?\]$"#
+        severity {
+            map Error error
+            map Warning warn
+        }
+        rule default="syntax"
+    }
+    // Verified against oxlint 1.93.0: exit 1 when an error was found, 0
+    // with warnings alone (still reported). Off unless a repository
+    // enables it: it overlaps Biome's linter.
+    action oxlint-lint kind=lint tool=node.oxlint default=off {
+        about "Lints JavaScript and TypeScript with oxlint"
+        on files {
+            classes es-source
+            not-tags generated
+        }
+        group config
+        config ".oxlintrc.json" "oxlintrc.json"
+        args cfg "--config" "{config}" when=config
+        check "oxlint" "--format=unix" "{cfg}" "{files}" {
+            ok 0
+            findings 1
+            parse node.oxlint
+        }
+        fix "oxlint" "--fix" "{cfg}" "{files}" {
+            ok 0 1
+        }
+    }
+
+    // Dependencies of a package that npm or Yarn locks, from its
+    // lockfile; only `relmap install` runs these. npm ls exits 1 where an
+    // installed tree does not hold what the manifest asks for.
+    action npm-install kind=install tool=node.npm {
+        about "Installs an npm package's dependencies from its lockfile"
+        on units {
+            kinds node-package
+        }
+        group config
+        config "package-lock.json" required=#true
+        network #true
+        check "npm" "ls" "--depth=0" "--silent"
+        run "npm" "ci" "--no-audit" "--no-fund" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action yarn-install kind=install tool=node.yarn {
+        about "Installs a Yarn project's dependencies from its lockfile"
+        on units {
+            kinds node-package
+        }
+        group config
+        config "yarn.lock" required=#true
+        network #true
+        run "yarn" "install" "--immutable" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // Each tool with the arguments given after `--`, from the repository
+    // root: `relmap run node.node-run -- script.js`.
+    action node-run kind=run tool=node.node {
+        about "Runs the resolved node with the arguments given"
+        on repo
+        run "node" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action npm-run kind=run tool=node.npm {
+        about "Runs the resolved npm with the arguments given"
+        on repo
+        run "npm" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action pnpm-run kind=run tool=node.pnpm {
+        about "Runs the resolved pnpm with the arguments given"
+        on repo
+        run "pnpm" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action yarn-run kind=run tool=node.yarn {
+        about "Runs the resolved Yarn with the arguments given"
+        on repo
+        run "yarn" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action upm-run kind=run tool=node.upm {
+        about "Runs the resolved upm with the arguments given"
+        on repo
+        run "upm" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action nub-run kind=run tool=node.nub {
+        about "Runs the resolved nub with the arguments given"
+        on repo
+        run "nub" {
+            ok 0
+            parse core.exit
         }
     }
 }

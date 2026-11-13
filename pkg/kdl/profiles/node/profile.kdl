@@ -15,8 +15,14 @@ profile node layer=ecosystem {
     }
     class node-lock {
         tags node generated
-        glob "pnpm-lock.yaml" "package-lock.json"
+        glob "pnpm-lock.yaml" "yarn.lock"
         overrides yaml-config
+    }
+    // npm's lockfile is JSON: a lockfile first.
+    class npm-lock {
+        tags node generated
+        glob "package-lock.json"
+        overrides json-config
     }
     class es-source {
         tags node code source
@@ -27,7 +33,7 @@ profile node layer=ecosystem {
         tags node
         marker "pnpm-workspace.yaml"
         marker "package.json" json="/workspaces"
-        manifests package-manifest node-lock
+        manifests package-manifest node-lock npm-lock
     }
 
     component node-package {

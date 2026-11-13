@@ -130,8 +130,16 @@ withheld even when the reason is no error.
 ## node
 
 `node.node` is pinned by `.nvmrc`, `.node-version` or an exact
-`engines.node`, `node.pnpm` by `packageManager`, and `node.biome` by its
-`@biomejs/biome` dependency; each has a release recipe. Dependencies
+`engines.node` (its versions from the Node.js release index, `lts` the
+newest long-term release), `node.pnpm`, `node.npm`, `node.yarn` and
+`node.nub` by `packageManager`, and `node.biome` by its
+`@biomejs/biome` dependency; each has a release recipe. npm, Yarn (1.x
+from `yarn`, later from `@yarnpkg/cli-dist`) and upm install from the
+npm registry, checked against its integrity, and run with the resolved
+node; pnpm from 11 on comes as an archive. `node.install` (pnpm) runs
+only where `pnpm-lock.yaml` is, `node.npm-install` where
+`package-lock.json` is (the `npm-lock` class), `node.yarn-install`
+where `yarn.lock` is. Dependencies
 are a precondition: only `relmap install` runs `node.install`, and the
 actions that need it are skipped (`needs-install`) until its probe
 holds.
@@ -145,6 +153,10 @@ holds.
 | `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs `node.install`; fix form                                                                     |
 | `node.vitest`       | test      | `node-package` units with a `vitest.config.*`                         | on      | -      | read as JUnit; needs `node.install`                                                                                                                     |
 | `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                                                                              |
+| `node.oxlint-lint`  | lint      | `es-source` files, not generated                                      | off     | -      | oxlint 1.93.0; `.oxlintrc.json` where there is one; fix form                                            |
+| `node.npm-install`  | install   | `node-package` units, one task per `package-lock.json`, which is required | on  | -      | `npm ci`; probed with `npm ls`; needs the network                                                       |
+| `node.yarn-install` | install   | `node-package` units, one task per `yarn.lock`, which is required     | on      | -      | `yarn install --immutable`; needs the network                                                           |
+| `node.TOOL-run`     | run       | the repository                                                        | on      | -      | `node-run`, `npm-run`, `pnpm-run`, `yarn-run`, `upm-run`, `nub-run`: the tool with the arguments given |
 
 ## python
 

@@ -1,0 +1,5 @@
+src/broken.js:1:11: Unexpected token [Error]
+src/bad.js:2:7: Variable 'a' is declared but never used. Unused variables should start with a '_'. [Warning/eslint(no-unused-vars)]
+src/bad.js:1:1: `debugger` statement is not allowed [Warning/eslint(no-debugger)]
+
+3 problems

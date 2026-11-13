@@ -1,0 +1,11 @@
+// One npm package for the node library's oxlint, npm and runners: one
+// clean source, one with lint findings and one that does not parse. The
+// recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/node/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable node.oxlint-lint
+}

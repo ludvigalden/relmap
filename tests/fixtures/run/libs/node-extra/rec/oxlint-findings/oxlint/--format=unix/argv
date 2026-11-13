@@ -1,0 +1,5 @@
+%CWD%
+--format=unix
+src/bad.js
+src/broken.js
+src/good.js

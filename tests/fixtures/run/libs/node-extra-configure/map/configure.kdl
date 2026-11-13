@@ -1,0 +1,11 @@
+// A repository's configure laid over a built-in action: oxlint told to
+// treat warnings as failures.
+repo sample {
+    configure node.oxlint-lint {
+        check "oxlint" "--format=unix" "--deny-warnings" "{files}" {
+            ok 0
+            findings 1
+            parse node.oxlint
+        }
+    }
+}

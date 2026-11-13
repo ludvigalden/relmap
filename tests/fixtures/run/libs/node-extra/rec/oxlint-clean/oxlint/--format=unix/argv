@@ -1,0 +1,3 @@
+%CWD%
+--format=unix
+src/good.js
