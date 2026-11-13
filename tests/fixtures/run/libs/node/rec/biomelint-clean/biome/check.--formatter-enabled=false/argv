@@ -1,5 +1,6 @@
 @ROOT@
-lint
+check
+--formatter-enabled=false
 --reporter=github
 --colors=off
 --no-errors-on-unmatched

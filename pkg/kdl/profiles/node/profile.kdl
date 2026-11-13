@@ -26,7 +26,7 @@ profile node layer=ecosystem {
     }
     class es-source {
         tags node code source
-        glob "*.ts" "*.tsx" "*.mts" "*.js" "*.jsx" "*.mjs"
+        glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs"
     }
 
     workspace node-workspace {

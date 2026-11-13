@@ -26,7 +26,7 @@ into the tool store when the host has another version (see
 `relmap tools`). A library with a `typecheck` action gates its own
 actions: a member with an error of that kind is not formatted, linted
 or tested (`gate typecheck { blocks format lint test }`; go's gate is
-at `level=info`). The libraries with fixers or generators order them
+at `level=info`; node's leaves formatting out, which needs no types). The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
 bun, docs, git, github, interactive, jvm, security and utilities
 declare neither a gate nor an order, and cloud, containers,
@@ -82,7 +82,13 @@ The core profile classifies what these select: `shell-script`
 (`*.sh`, `*.bash`), `shell-executable` (a file whose first line runs a
 POSIX shell), `dockerfile` (`Dockerfile`, `Dockerfile.*`,
 `*.Dockerfile`, `Containerfile`) and `github-workflow` (YAML under
-`.github/workflows`).
+`.github/workflows`). It also classifies `stylesheet` (`*.css`,
+`*.scss`, `*.sass`, `*.less`), `xml-config`, `keep-file` (`.gitkeep`,
+`.keep`), and, under tags no hygiene check selects, `json-lines`
+(`*.jsonl`, `*.ndjson`, tagged `data`) and `source-map` (`*.map`,
+generated). The taplo formatter is handed the configuration it resolved
+(`--config`), so a map may name one kept elsewhere:
+`configure core.taplo-format { config ".config/taplo.toml" }`.
 
 ## rust
 
@@ -140,29 +146,35 @@ withheld even when the reason is no error.
 
 ## node
 
-`node.node` is pinned by `.nvmrc`, `.node-version` or an exact
+`node.node` is pinned by `.nvmrc`, `.node-version` (a major or minor
+version alone, `v24`, names its newest release) or an exact
 `engines.node` (its versions from the Node.js release index, `lts` the
 newest long-term release), `node.pnpm`, `node.npm`, `node.yarn` and
-`node.nub` by `packageManager`, and `node.biome` by its
-`@biomejs/biome` dependency; each has a release recipe. npm, Yarn (1.x
+`node.nub` by `packageManager`, and `node.biome` by the version of
+`@biomejs/biome` the lockfile resolved (`pnpm-lock.yaml`,
+`package-lock.json`), else an exact version in `package.json` or the
+pnpm catalog; each has a release recipe. npm, Yarn (1.x
 from `yarn`, later from `@yarnpkg/cli-dist`) and upm install from the
 npm registry, checked against its integrity, and run with the resolved
 node; pnpm from 11 on comes as an archive. `node.install` (pnpm) runs
 only where `pnpm-lock.yaml` is, `node.npm-install` where
 `package-lock.json` is (the `npm-lock` class), `node.yarn-install`
 where `yarn.lock` is. Dependencies
-are a precondition: only `relmap install` runs `node.install`, and the
-actions that need it are skipped (`needs-install`) until its probe
-holds.
+are a precondition: only `relmap install` runs `node.install`,
+`node.npm-install` and `node.yarn-install`; the actions that need
+dependencies name all three, whichever locks a package, and are
+skipped (`needs-install`) until its probe holds. A package that does
+not type-check is not linted or tested; its formatting needs no types
+and runs.
 
 | Action              | Kind      | Selects                                                               | Default | Labels | Notes                                                                                                                                                   |
 | ------------------- | --------- | --------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `node.install`      | install   | `node-workspace` workspaces                                           | on      | -      | `pnpm install --frozen-lockfile`; the probe holds when pnpm's copy of the lockfile is no older than the lockfile and pnpm's own dependency check passes |
-| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | needs `node.install`                                                                                                                                    |
-| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config` files, not generated   | on      | -      | Biome 2.2.4; `biome.json` or `biome.jsonc` required; fix form                                                                                           |
-| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | Biome's linter; fix form                                                                                                                                |
-| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs `node.install`; fix form                                                                     |
-| `node.vitest`       | test      | `node-package` units with a `vitest.config.*`                         | on      | -      | read as JUnit; needs `node.install`                                                                                                                     |
+| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | needs the install                                                                                                                                       |
+| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet` files, not generated | on | - | Biome 2.2.4 unless pinned; `biome.json` or `biome.jsonc` required; a configuration Biome refuses is a tool error; fix form                            |
+| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | `biome check` without the formatter: the linter and the assist actions the configuration turns on (organizeImports); fix form                           |
+| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs the install; fix form                                                                            |
+| `node.vitest`       | test      | `node-package` units, one task per `vitest.config.*`, which is required | on    | -      | read as JUnit; a package nested in a configured one is covered by that run; needs the install                                                           |
 | `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                                                                              |
 | `node.oxlint-lint`  | lint      | `es-source` files, not generated                                      | off     | -      | oxlint 1.93.0; `.oxlintrc.json` where there is one; fix form                                            |
 | `node.npm-install`  | install   | `node-package` units, one task per `package-lock.json`, which is required | on  | -      | `npm ci`; probed with `npm ls`; needs the network                                                       |

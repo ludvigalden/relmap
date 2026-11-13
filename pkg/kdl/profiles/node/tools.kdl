@@ -3,8 +3,9 @@
 // actions in effect; each is named node.NAME, here too.
 //
 // Project dependencies are a precondition, not something a check
-// creates: the actions that need them name node.install, and only
-// `relmap install` runs it. Verified against Node.js 22.23.4, pnpm
+// creates: the actions that need them name the install of each package
+// manager (node.install for pnpm, node.npm-install, node.yarn-install),
+// whichever locks the package, and only `relmap install` runs them. Verified against Node.js 22.23.4, pnpm
 // 10.28.0, TypeScript 6.0.2, Biome 2.2.4, ESLint 10.1.0 and Vitest
 // 3.2.4.
 profile node layer=ecosystem {
@@ -14,8 +15,10 @@ profile node layer=ecosystem {
     tool node {
         about "The Node.js runtime"
         version "node" "--version" match=#"v(?<version>\d+(?:\.\d+)*)"#
-        pin line ".nvmrc" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"#
-        pin line ".node-version" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"#
+        // A major or minor version alone (`v24`, `22.12`) names its
+        // newest release.
+        pin line ".nvmrc" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
+        pin line ".node-version" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
         // An exact engines.node; a range pins nothing.
         pin line "package.json" #"^\s*"node":\s*"v?(?<version>\d+\.\d+\.\d+)""#
         // The release index: `lts` names the newest long-term release.
@@ -74,7 +77,12 @@ profile node layer=ecosystem {
     tool biome {
         about "Formats and lints JavaScript, TypeScript, and JSON"
         version "biome" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        // The version the lockfile resolved, else an exact version the
+        // root manifest or the pnpm catalog names.
+        pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/@biomejs~1biome/version" match=#"^(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
+        pin json "package-lock.json" "/packages/node_modules~1@biomejs~1biome/version"
         pin line "package.json" #"^\s*"@biomejs/biome":\s*"(?<version>\d+\.\d+\.\d+)""#
+        pin yaml "pnpm-workspace.yaml" "/catalog/@biomejs~1biome" match=#"^(?<version>\d+\.\d+\.\d+)$"#
         pin "2.2.4"
         versions git "https://github.com/biomejs/biome" tag=#"^@biomejs/biome@(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$"# require-asset=#true
         default-version "2.2.4"
@@ -88,10 +96,11 @@ profile node layer=ecosystem {
         }
     }
 
-    // A package that does not type-check is neither formatted, linted
-    // nor tested.
+    // A package that does not type-check is neither linted nor tested.
+    // Its formatting needs no types: the formatters run whatever tsc
+    // says.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -172,11 +181,12 @@ profile node layer=ecosystem {
     // ---- format and lint -------------------------------------------------
 
     // Biome formats and lints where a repository configures it; its
-    // configuration is what makes it the owner of a package's sources.
+    // configuration is what makes it the owner of a package's sources,
+    // stylesheets included.
     action biome-format kind=format tool=node.biome {
-        about "Formats JavaScript, TypeScript, and JSON where Biome is configured"
+        about "Formats JavaScript, TypeScript, JSON and CSS where Biome is configured"
         on files {
-            classes es-source package-manifest json-config
+            classes es-source package-manifest json-config stylesheet
             not-tags generated
         }
         group config
@@ -184,24 +194,30 @@ profile node layer=ecosystem {
         check "biome" "format" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
+            // A configuration Biome refuses: nothing was checked.
+            outcome error match=#"configuration resulted in errors"# stream=stderr
             parse node.biome fixable=#true
         }
         fix "biome" "format" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}"
     }
+    // `biome check` without the formatter: the linter and the assist
+    // actions a configuration turns on (organizeImports), which `biome
+    // lint` leaves out.
     action biome-lint kind=lint tool=node.biome {
-        about "Lints JavaScript, TypeScript, and JSON where Biome is configured"
+        about "Lints JavaScript, TypeScript, JSON and CSS where Biome is configured"
         on files {
-            classes es-source package-manifest json-config
+            classes es-source package-manifest json-config stylesheet
             not-tags generated
         }
         group config
         config "biome.json" "biome.jsonc" required=#true
-        check "biome" "lint" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        check "biome" "check" "--formatter-enabled=false" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
+            outcome error match=#"configuration resulted in errors"# stream=stderr
             parse node.biome
         }
-        fix "biome" "lint" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        fix "biome" "check" "--formatter-enabled=false" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             // 1: findings remain that have no safe fix.
             ok 0 1
         }
@@ -216,7 +232,7 @@ profile node layer=ecosystem {
         }
         group node-package
         config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" "eslint.config.ts" "eslint.config.mts" required=#true
-        needs node.install
+        needs node.install node.npm-install node.yarn-install
         check "pnpm" "exec" "eslint" "--format" "stylish" "--no-color" "--no-warn-ignored" "{files}" {
             ok 0
             findings 1
@@ -238,7 +254,7 @@ profile node layer=ecosystem {
         }
         group config
         config "tsconfig.json" required=#true
-        needs node.install
+        needs node.install node.npm-install node.yarn-install
         check "pnpm" "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." {
             ok 0
             findings 1 2
@@ -248,14 +264,18 @@ profile node layer=ecosystem {
 
     // ---- test ---------------------------------------------------------
 
-    // Vitest, where a package configures it, read as JUnit XML.
+    // Vitest, where a package configures it, read as JUnit XML: one
+    // run per configuration, from its directory, so a package nested in
+    // another one's tree (an end-to-end harness beside its app) is
+    // covered by that configuration and not run on its own.
     action vitest kind=test tool=node.pnpm {
         about "Runs a package's Vitest suite"
         on units {
             kinds node-package
         }
+        group config
         config "vitest.config.ts" "vitest.config.mts" "vitest.config.js" "vitest.config.mjs" required=#true
-        needs node.install
+        needs node.install node.npm-install node.yarn-install
         run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" {
             ok 0
             findings 1
@@ -433,9 +453,10 @@ profile node layer=ecosystem {
         }
         group config
         config "package-lock.json" required=#true
-        network #true
+        // Only the install fetches: the probe reads what is installed.
         check "npm" "ls" "--depth=0" "--silent"
         run "npm" "ci" "--no-audit" "--no-fund" {
+            network #true
             ok 0
             parse core.exit
         }
@@ -447,8 +468,8 @@ profile node layer=ecosystem {
         }
         group config
         config "yarn.lock" required=#true
-        network #true
         run "yarn" "install" "--immutable" {
+            network #true
             ok 0
             parse core.exit
         }

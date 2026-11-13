@@ -12239,6 +12239,84 @@ case libs-node-extra-npm-installed
     exit 0
     records expect/npm-installed.jsonl
 
+# Records, keep files, feeds, source maps, CommonJS sources and
+# stylesheets each have a class; none is reported as unclassified.
+case libs-node-classify-common-files
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-files
+    run classify packages/good/data/events.ndjson packages/good/data/.gitkeep packages/good/data/feed.xml packages/good/data/bundle.js.map packages/good/legacy.cjs packages/lint/src/style.css
+    exit 0
+    stdout file packages/good/data/events.ndjson class json-lines
+    stdout file packages/good/data/.gitkeep class keep-file
+    stdout file packages/good/data/feed.xml class xml-config
+    stdout file packages/good/data/bundle.js.map class source-map
+    stdout file packages/good/legacy.cjs class es-source
+    stdout file packages/lint/src/style.css class stylesheet
+
+case libs-node-vet-common-files
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-files
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-MAP005
+
+# node.vitest runs once per configuration, from its directory: a
+# package nested in a configured one is covered by that run, not run on
+# its own without Vitest.
+case libs-node-vitest-nested-package
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-nested
+    run plan test
+    exit 0
+    stdout node.vitest@packages/good
+    stdout-lacks node.vitest@packages/good/e2e
+
+# The installs of the package managers that lock nothing here are not
+# needed by the checks that name them, and are not listed as skipped.
+case libs-node-install-prerequisites-quiet
+    kind relmap
+    fixture run/libs/node
+    run plan check --only node.tsc
+    exit 0
+    stdout node.install@.
+    stdout-lacks node.npm-install
+    stdout-lacks node.yarn-install
+
+# A .nvmrc naming a major version alone is a range: offline, with no
+# version recorded, it allows the default 22.23.4, which the host has.
+case libs-node-pin-nvmrc-major
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-pins-major
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node
+    run run --offline node.node-run -- --version
+    exit 0
+    stdout v22.23.4
+
+# Biome is pinned by the version the lockfile resolved, though the
+# manifest names a range.
+case libs-node-pin-biome-lockfile
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-pins-lock
+    run tools list
+    exit 0
+    stdout tool node.biome pin 2.5.15 from pnpm-lock.yaml version
+
+# Biome is pinned by the pnpm catalog the manifest refers to.
+case libs-node-pin-biome-catalog
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-pins-catalog
+    run tools list
+    exit 0
+    stdout tool node.biome pin 2.5.15 from pnpm-workspace.yaml version
+
 # node.npm-run: npm as the package manager resolves it, its output shown.
 case libs-node-extra-npm-run
     kind relmap

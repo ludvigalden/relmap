@@ -12,6 +12,7 @@ profile core layer=core {
         tag manifest description="A package or release manifest"
         tag docs description="Prose for readers"
         tag generated description="Produced by a tool, never edited by hand"
+        tag data description="Records and samples a program reads"
     }
 
     class json-config {
@@ -78,5 +79,32 @@ profile core layer=core {
             in-dir ".github/workflows"
         }
         overrides yaml-config
+    }
+
+    // ---- the files most repositories carry beside their sources ---------
+
+    // Stylesheets are sources a build bundles and a formatter formats.
+    class stylesheet {
+        tags code source
+        glob "*.css" "*.scss" "*.sass" "*.less"
+    }
+    class xml-config {
+        tags config
+        glob "*.xml"
+    }
+    // Records a program reads, one JSON document a line.
+    class json-lines {
+        tags data
+        glob "*.jsonl" "*.ndjson"
+    }
+    // A bundler's source maps: build output beside what it bundled.
+    class source-map {
+        tags generated
+        glob "*.map"
+    }
+    // An empty file that keeps a directory in git.
+    class keep-file {
+        tags config
+        glob ".gitkeep" ".keep"
     }
 }

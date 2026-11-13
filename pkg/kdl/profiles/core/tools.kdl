@@ -211,14 +211,16 @@ profile core layer=core {
         group config
         config "taplo.toml" ".taplo.toml" required=#true
         env RUST_LOG "warn"
-        check "taplo" "fmt" "--check" "--colors" "never" "{files}" {
+        // The configuration is named, so one found above the task's
+        // directory, or named by the map elsewhere, is the one read.
+        check "taplo" "fmt" "--check" "--colors" "never" "--config" "{config}" "{files}" {
             ok 0
             findings 1
             stream stderr
             parse core.taplo-check rule="format" severity=error message="File is not formatted" fixable=#true
             parse core.taplo-syntax rule="syntax" severity=error message="File does not parse"
         }
-        fix "taplo" "fmt" "--colors" "never" "{files}"
+        fix "taplo" "fmt" "--colors" "never" "--config" "{config}" "{files}"
     }
 
     // ---- rumdl: markdown ----------------------------------------------------
