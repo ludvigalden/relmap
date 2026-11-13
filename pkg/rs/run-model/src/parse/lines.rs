@@ -35,15 +35,24 @@ pub fn parse(
     'lines: for line in text.lines() {
         let line = strip_ansi(line.trim_end_matches('\r'));
         let line = line.as_ref();
-        // The first test rule that reads a verdict from the line decides
-        // it: a line is one test at most, and a test is no finding.
+        // The first test rule that reads a named verdict from the line
+        // decides it: a line is one test at most, and a test is no
+        // finding. A rule with a `count` group reads a tally instead:
+        // the line stands for that many tests of the status, unnamed,
+        // and every tally rule that matches the line is read.
+        let mut tallied = false;
         for (regex, maps) in &testers {
             let Some(found) = regex.captures(line) else {
                 continue;
             };
-            let (Some(name), Some(spelling)) = (found.name("name"), found.name("status")) else {
+            let Some(spelling) = found.name("status") else {
                 continue;
             };
+            let count = found.name("count");
+            let name = found.name("name");
+            if count.is_none() && name.is_none() {
+                continue;
+            }
             let status = maps
                 .iter()
                 .find(|(from, _)| from == spelling.as_str())
@@ -55,13 +64,47 @@ pub fn parse(
                     spelling.as_str()
                 )));
             };
+            if let Some(count) = count {
+                let Some(count) = count
+                    .as_str()
+                    .parse::<u64>()
+                    .ok()
+                    .filter(|count| *count <= 1_000_000)
+                else {
+                    return Err(ParseError::Unreadable(format!(
+                        "test count {:?} is no number up to a million",
+                        count.as_str()
+                    )));
+                };
+                let label = name.map_or_else(
+                    || format!("{} test", status.as_str()),
+                    |name| name.as_str().to_string(),
+                );
+                for number in 1..=count {
+                    parsed.tests.push(TestRecord {
+                        name: format!("{label} {number} of {count} (unnamed)"),
+                        status,
+                        path: None,
+                        line: None,
+                        detail: None,
+                    });
+                }
+                tallied = true;
+                continue;
+            }
+            if tallied {
+                continue;
+            }
             parsed.tests.push(TestRecord {
-                name: name.as_str().to_string(),
+                name: name.map_or_else(String::new, |name| name.as_str().to_string()),
                 status,
                 path: None,
                 line: None,
                 detail: None,
             });
+            continue 'lines;
+        }
+        if tallied {
             continue 'lines;
         }
         // The rules are tried in the order written; the first that

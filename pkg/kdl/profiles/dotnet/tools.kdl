@@ -57,6 +57,24 @@ profile dotnet layer=ecosystem {
         }
     }
 
+    // `dotnet test`'s console report: each failed test as `Failed NAME
+    // [DURATION]`, and one summary line per test project, `Passed!  -
+    // Failed: N, Passed: N, Skipped: N, Total: N, …`. Passing and skipped
+    // tests are not named at the default verbosity: the summary's tallies
+    // stand for them, and its total cross-checks what was read.
+    parser vstest format=lines {
+        test #"^\s+(?<status>Failed) (?<name>\S.*?) \[[^\]]*\]$"# {
+            map Failed failed
+        }
+        test #"^\w+!\s+- Failed:\s+\d+, (?<status>Passed):\s+(?<count>\d+),"# {
+            map Passed passed
+        }
+        test #"^\w+!\s+- Failed:\s+\d+, Passed:\s+\d+, (?<status>Skipped):\s+(?<count>\d+),"# {
+            map Skipped skipped
+        }
+        total #"^\w+!\s+- Failed:\s+\d+, Passed:\s+\d+, Skipped:\s+\d+, Total:\s+(?<total>\d+),"#
+    }
+
     // ---- format, test and restore -------------------------------------------
 
     action dotnet-format kind=format tool=dotnet.dotnet default=off {
@@ -85,7 +103,8 @@ profile dotnet layer=ecosystem {
             ok 0
             findings 1
             stream both
-            parse core.exit
+            parse dotnet.vstest
+            parse dotnet.msbuild
         }
     }
     action dotnet-restore kind=install tool=dotnet.dotnet {

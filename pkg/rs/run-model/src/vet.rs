@@ -1070,8 +1070,8 @@ impl Vet<'_> {
                         expression.as_str(),
                         &format!("a test of parser {name}"),
                         site,
-                        &["name", "status"],
-                        &[],
+                        &["status"],
+                        &["name", "count"],
                         None,
                     );
                 }
@@ -1185,6 +1185,7 @@ impl Vet<'_> {
         let name = effective.name.as_str();
         let action = &effective.action;
         self.forms(name, action, site);
+        self.verdicts(name, action, site);
         self.group(name, action, site);
         let tool = action.tool.as_ref().map(|tool| tool.written().to_owned());
         let probed = tool
@@ -1390,6 +1391,44 @@ impl Vet<'_> {
                 "declares member, and an action on the repository has none",
             );
         }
+    }
+
+    /// A test action must read test verdicts: a run counts what it
+    /// executed, and an exit code counts nothing.
+    fn verdicts(&mut self, name: &str, action: &Action, site: &Site) {
+        if action.kind != ActionKind::Test {
+            return;
+        }
+        let Some(run) = &action.run else {
+            return;
+        };
+        let mut named = Vec::new();
+        for parse in &run.parses {
+            let written = parse.parser.written();
+            let Some(parser) = self.declared.parser(written) else {
+                // An undeclared parser is reported where it is named.
+                return;
+            };
+            let parser = &parser.value;
+            if !parser.tests.is_empty()
+                || matches!(parser.format, ParserFormat::Junit | ParserFormat::Adapter)
+            {
+                return;
+            }
+            named.push(written.to_owned());
+        }
+        let parsers = if named.is_empty() {
+            "no parser".to_owned()
+        } else {
+            named.join(", ")
+        };
+        self.report(
+            &diagnostics::TEST_WITHOUT_VERDICTS,
+            format!(
+                "test action {name} reads its output only with {parsers}, which read no test verdict; give it a parser with test rules, a junit report or an adapter, or make it kind=run"
+            ),
+            site,
+        );
     }
 
     fn group(&mut self, name: &str, action: &Action, site: &Site) {

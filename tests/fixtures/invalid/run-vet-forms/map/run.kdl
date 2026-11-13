@@ -28,7 +28,7 @@ repo tern {
         check "linter"
     }
     // only a repository-level action is attached to units
-    action units-attached kind=test {
+    action units-attached kind=build {
         on units {
             kinds rust-crate
         }

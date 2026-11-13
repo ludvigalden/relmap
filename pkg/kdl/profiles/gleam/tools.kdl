@@ -56,17 +56,18 @@ profile gleam layer=ecosystem {
     }
 
     // gleeunit's report: a dot per passing test, then each failure as
-    // `assert PATH:LINE` with the test's name and `info: MESSAGE`, and a
-    // closing count. Passing tests are not named: the count stands for
-    // them.
+    // `assert PATH:LINE` with `test: NAME` and `info: MESSAGE`, and a
+    // closing count. Passing tests are not named: the closing tally
+    // stands for them, and `0 passed, no failures` ran nothing. The
+    // tally is the total the verdicts read are checked against.
     parser gleeunit format=lines {
-        test #"^(?<name>\d+ passed), (?<status>no failures)$"# {
-            map "no failures" passed
+        test #"^\s*(?<status>test): (?<name>\S+)$"# {
+            map test failed
         }
-        test #"^\d+ passed, (?<name>\d+) (?<status>failures?)$"# {
-            map failures failed
-            map failure failed
+        test #"^(?<count>\d+) (?<status>passed), (?:no failures|\d+ failures?)$"# {
+            map passed passed
         }
+        total #"^(?<passed>\d+) passed, (?:no failures|(?<failed>\d+) failures?)$"#
         match #"^(?<rule>assert|let assert|panic|todo) (?<path>[^\s:]+):(?<line>\d+)$"#
         amend #"^\s*info: (?<message>.*)$"#
         severity default=error

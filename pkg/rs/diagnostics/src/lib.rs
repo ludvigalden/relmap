@@ -390,6 +390,10 @@ codes! {
     /// An action other than a run action is declared interactive.
     INTERACTIVE_KIND = "RELMAP-RUN022", "interactive-kind", Error,
         "<action> is interactive, which only an action of kind run can be";
+    /// A test action's parsers cannot read a test verdict, so a run of
+    /// it could never say what it executed.
+    TEST_WITHOUT_VERDICTS = "RELMAP-RUN023", "test-without-verdicts", Error,
+        "test action <action> reads its output only with <parsers>, which read no test verdict";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";

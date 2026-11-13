@@ -1,0 +1,12 @@
+// A test action read only by its exit code could never say how many
+// tests it executed: a run of it would be green on nothing.
+repo demo {
+    action suite kind=test tool=demo.stub {
+        on repo
+        run "stub" "echo" "suite" {
+            ok 0
+            findings 1
+            parse core.exit
+        }
+    }
+}

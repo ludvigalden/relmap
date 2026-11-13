@@ -431,17 +431,28 @@ pub fn interpret(
         finding.detail = Some(parse::tail(&result.excerpt, 4000));
         findings.push(finding);
     }
-    if action.kind == crate::model::ActionKind::Test
-        && result.tests.is_empty()
-        && findings.is_empty()
-        && !exit_only
-    {
-        let what = if reads_tests {
-            "no test ran"
+    // A test action vouches for what it executed: tests skipped, or
+    // findings beside no executed test, are no verdict on the code.
+    let executed = result
+        .tests
+        .iter()
+        .filter(|test| test.status != crate::model::TestStatus::Skipped)
+        .count();
+    if action.kind == crate::model::ActionKind::Test && executed == 0 {
+        let skipped = result.tests.len();
+        let mut what = if !reads_tests {
+            "the parsers read no test verdict".to_string()
+        } else if skipped > 0 {
+            format!("no test ran: {skipped} test(s) skipped")
         } else {
-            "the parsers read no test verdict"
+            "no test ran".to_string()
         };
-        return settle_error(task, result.fail(Cause::Vacuous, what.to_string()));
+        if !findings.is_empty() {
+            what.push_str(&format!("; {} finding(s) kept", findings.len()));
+        }
+        result.all_findings = findings.clone();
+        result.findings = filter(cx.scope, task, findings).0;
+        return settle_error(task, result.fail(Cause::Vacuous, what));
     }
 
     let incomplete = findings

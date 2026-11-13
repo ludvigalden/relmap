@@ -251,15 +251,17 @@ profile api layer=ecosystem {
             parse core.junit
         }
     }
-    // A k6 script, one at a time; its thresholds decide the verdict.
-    action k6-load kind=test tool=api.k6 default=off {
+    // A k6 script, one at a time; its thresholds decide the verdict. A
+    // load run executes no test it could count (a script without
+    // thresholds passes having checked nothing), so it is a run action,
+    // asked for by name, and never a test verdict.
+    action k6-load kind=run tool=api.k6 {
         about "Runs k6 load tests"
         on files {
             classes k6-script
         }
         batch 1
         network #true
-        label load
         run "k6" "run" "--quiet" "--no-color" "{files}" {
             ok 0
             findings 99

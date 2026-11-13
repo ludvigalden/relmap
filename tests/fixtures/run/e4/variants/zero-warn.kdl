@@ -1,0 +1,12 @@
+// A suite that runs no test and warns: it executed none.
+repo demo {
+    action suite kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/zero-warn" "{files}" {
+            parse demo.tap
+            parse demo.gcc
+        }
+    }
+}

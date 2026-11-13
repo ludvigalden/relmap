@@ -270,7 +270,7 @@ matches decides the line.
 | `header REGEX`                       | its groups fill the findings of the lines that follow                                                                  |
 | `amend REGEX`                        | its groups are added to the finding before it                                                                          |
 | `skip REGEX`                         | the line is dropped                                                                                                    |
-| `test REGEX { map SPELLING STATUS }` | a test result: the groups `name` and `status`, the status mapped to `passed`, `failed` or `skipped`                    |
+| `test REGEX { map SPELLING STATUS }` | a test result: the groups `name` and `status`, the status mapped to `passed`, `failed` or `skipped`. With a `count` group instead of (or beside) `name`, the line is a tally: that many unnamed tests of the status; every tally rule that matches a line is read, and a line a named rule reads is one test |
 | `total REGEX`                        | the tool's own count, cross-checked against the results read: any of the groups `passed`, `failed`, `skipped`, `total` |
 
 The groups a finding reads are `path`, `line`, `column`, `end_line`,

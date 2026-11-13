@@ -234,7 +234,7 @@ need the host's Erlang (escript), which no library provides.
 | ------------------- | --------- | ----------------------- | ------- | ------ | ----------------------------- |
 | `gleam.gleam-format`| format    | `gleam-source`          | on      | -      | gleam 1.19.2; fix form        |
 | `gleam.gleam-check` | typecheck | `gleam-project` units   | on      | -      | network; gates the others     |
-| `gleam.gleam-test`  | test      | `gleam-project` units   | off     | -      | network; the target's runtime |
+| `gleam.gleam-test`  | test      | `gleam-project` units   | off     | -      | network; the target's runtime; failed tests by name, passed ones from the closing tally |
 
 ## config
 
@@ -268,7 +268,7 @@ runnable; relmap calls no hook manager.
 The api profile maps a buf module by its `buf.yaml` (`buf-module`) and
 classifies `proto-source`, `buf-config`, OpenAPI documents by their
 version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
-`k6-script` (a script that imports k6). `api.wiretap` is runnable only.
+`k6-script` (a script that imports k6). `api.wiretap` and `api.k6-load` are runnable only.
 
 | Action                 | Kind     | Selects                          | Default | Labels | Notes                                                              |
 | ---------------------- | -------- | -------------------------------- | ------- | ------ | ------------------------------------------------------------------ |
@@ -279,7 +279,7 @@ version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
 | `api.protoc-compile`   | lint     | `proto-source`, not generated    | off     | -      | protoc 36.2; compiles to a descriptor set it discards              |
 | `api.hurlfmt`          | format   | `hurl-file`                      | off     | -      | hurl 8.1.0; fix form                                               |
 | `api.hurl-test`        | test     | `hurl-file`                      | off     | -      | network; read as JUnit                                             |
-| `api.k6-load`          | test     | `k6-script`, one a task          | off     | `load` | k6 2.4.0; network; a crossed threshold is a finding                |
+| `api.k6-load`          | run      | `k6-script`, one a task          | -       | -      | k6 2.4.0; network; by name only (a load run counts no test); a crossed threshold is a finding |
 | `api.openapi-breaking` | lint     | OpenAPI documents, one a task    | off     | -      | openapi-changes 0.4.1; breaking changes over the history           |
 
 ## build
@@ -360,7 +360,7 @@ SHA-512 of the release metadata. A project is its project file
 | Action                  | Kind    | Selects               | Default | Labels | Notes                                 |
 | ----------------------- | ------- | --------------------- | ------- | ------ | ------------------------------------- |
 | `dotnet.dotnet-format`  | format  | project files, one a task | off | -      | .NET SDK 10.0.404; MSBuild diagnostics; fix form |
-| `dotnet.dotnet-test`    | test    | project files, one a task | off | -      | network                               |
+| `dotnet.dotnet-test`    | test    | project files, one a task | off | -      | network; failed tests by name, passed and skipped from the summary's tallies, checked against its total |
 | `dotnet.dotnet-restore` | install | project files, one a task | on  | -      | network; `--locked-mode`              |
 
 ## ocaml

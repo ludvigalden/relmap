@@ -5122,6 +5122,34 @@ case run-e4-zero-tests
     stderr vacuous
     stderr withheld (vacuous); exit 3
 
+# E4. A suite whose every test was skipped executed none: vacuous, not
+# green.
+case run-e4-all-skipped
+    kind relmap
+    fixture run/base
+    layer run/e4
+    step stub cp variants/skipped.kdl map/e4.kdl
+    run test --json
+    exit 3
+    errors RELMAP-EXE004
+    stderr no test ran: 2 test(s) skipped
+    stdout "tests":{"passed":0,"failed":0,"skipped":2}
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# E4. A suite that ran no test and printed a warning executed none,
+# whatever the threshold: the warning is listed, the verdict withheld.
+case run-e4-zero-tests-with-finding
+    kind relmap
+    fixture run/base
+    layer run/e4
+    step stub cp variants/zero-warn.kdl map/e4.kdl
+    run test --fail-on error --json
+    exit 3
+    errors RELMAP-EXE004
+    stderr no test ran; 1 finding(s) kept
+    stdout "severity":"warn","message":"unused value"
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
 # E4. A verb whose every action was skipped ran nothing: never green on
 # nothing.
 case run-e4-every-action-skipped
@@ -10143,6 +10171,19 @@ case libs-gleam-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# gleam.gleam-test: a suite with no test function ran nothing: vacuous.
+case libs-gleam-test-none
+    kind relmap
+    fixture run/libs/gleam
+    env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gleam
+    run test --only gleam.gleam-test --json
+    exit 3
+    errors RELMAP-EXE004
+    stdout "tests":{"passed":0,"failed":0,"skipped":0}
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
 case libs-gleam-vet
     kind relmap
     fixture run/libs/gleam
@@ -10476,7 +10517,8 @@ case libs-api-hurl-clean
     exit 0
     records expect/hurl-clean.jsonl
 
-# api.k6-load: a crossed threshold exits 99.
+# api.k6-load: a load run, asked for by name; a crossed threshold exits
+# 99.
 
 case libs-api-k6-findings
     kind relmap
@@ -10484,7 +10526,7 @@ case libs-api-k6-findings
     env STUB_TOOLS %tree%/rec/k6-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
-    run test --with load --only api.k6-load --json
+    run run api.k6-load --json
     exit 1
     records expect/k6-findings.jsonl
 
@@ -10494,7 +10536,7 @@ case libs-api-k6-clean
     env STUB_TOOLS %tree%/rec/k6-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin buf protoc hurl hurlfmt k6 openapi-changes
-    run test --with load --only api.k6-load --json
+    run run api.k6-load --json
     exit 0
     records expect/k6-clean.jsonl
 
@@ -12004,6 +12046,16 @@ case run-interactive-kind
     run vet map
     exit 1
     errors RELMAP-RUN022
+
+# A test action must read test verdicts: an exit code counts nothing.
+case run-test-exit-only
+    kind relmap
+    fixture run/base
+    layer invalid/run-test-exit-only
+    run vet map
+    exit 1
+    errors RELMAP-RUN023
+    stderr test action demo.suite reads its output only with core.exit
 
 # A run action reads relmap's standard input where it is piped.
 case run-stdin-piped

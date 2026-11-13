@@ -37,6 +37,8 @@ Read on demand:
   `reference/verbs.md`
 - the exit strata and the `RELMAP-*` error-code registry —
   `reference/exit_and_error_codes.md`
+- what the run verbs conclude: states, exit codes, tests, findings,
+  gates and skips — `reference/run_verdicts.md`
 - the export targets, their files, scoping and determinism —
   `reference/exports.md`
 - the version a build presents: clean, `+unknown`, `+dirty` —

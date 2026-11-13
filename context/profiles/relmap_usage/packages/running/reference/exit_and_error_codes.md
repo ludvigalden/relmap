@@ -8,6 +8,9 @@
 | 1    | findings | any error-level diagnostic (a schema violation, an uncovered commit under the error policy, a drifted version file, a lock that must be re-created), or a load failure: a declaration that cannot be read, a git command that failed                                                                                                                                        |
 | 2    | usage    | the command line was wrong: an unknown verb, subcommand or flag, a missing required argument (`relmap export` without `--out`, `relmap lock` with neither `--check` nor a subcommand, `relmap decide` without `--branch`), a target relmap does not export, or an argument naming no usable path (a `--root` that cannot be opened, a line the branch publishes nothing on) |
 
+The run verbs (`check`, `fix`, `test`, `run`) exit 0 or 1 only when
+their verdict is complete, and 3 otherwise; `reference/run_verdicts.md`.
+
 `--help` and `--version` exit 0.
 
 ## The error-code registry
@@ -113,6 +116,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN020  | error   | a recipe gives its template an `arg` it does not declare, or leaves out one without a default                       |
 | RELMAP-RUN021  | error   | a tool's `versions`, `default-version` or range pin cannot be resolved as written                                   |
 | RELMAP-RUN022  | error   | an action other than a run action is declared `interactive #true`                                                   |
+| RELMAP-RUN023  | error   | a test action's parsers read no test verdict (only `exit`, or none with test rules, junit or an adapter)            |
 
 The run verbs and `relmap tools` add these, each the code of the
 cause or skip it names:
