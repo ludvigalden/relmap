@@ -57,7 +57,8 @@ found at or above a file, which is also what makes them its owner.
 
 | Action                     | Kind   | Selects                                                                    | Default | Labels | Notes                                                                                              |
 | -------------------------- | ------ | -------------------------------------------------------------------------- | ------- | ------ | -------------------------------------------------------------------------------------------------- |
-| `core.trailing-whitespace` | lint   | files tagged source, config, docs, test or manifest, not generated         | on      | -      | grep; fix form                                                                                     |
+| `core.trailing-whitespace` | lint   | files tagged source, config, docs, test or manifest, not generated, but markdown | on | -  | grep; fix form                                                                                     |
+| `core.markdown-trailing-whitespace` | lint | `*.md`, `*.mdx`, `*.markdown`, not generated                     | on      | -      | grep; two trailing spaces are a line break and stay; one, three or more, or a line of blanks are findings; fix form |
 | `core.conflict-markers`    | lint   | files tagged source, config, docs, test or manifest                        | on      | -      | grep                                                                                               |
 | `core.private-keys`        | lint   | every file                                                                 | on      | -      | grep; PEM private key armour                                                                       |
 | `core.final-newline`       | lint   | as trailing-whitespace                                                     | on      | -      | sh; fix form                                                                                       |
@@ -71,6 +72,7 @@ found at or above a file, which is also what makes them its owner.
 | `core.workflow-lint`       | lint   | `github-workflow`                                                          | off     | -      | actionlint 1.7.7; every finding an error                                                           |
 | `core.dprint-format`       | format | every file, not generated                                                  | off     | -      | dprint 0.64.3; `dprint.json` (or `.dprint.json`, `.jsonc`) required; needs the network; fix form   |
 | `core.shell-format`        | format | `shell-script`, `shell-executable`, not generated                          | off     | -      | shfmt 3.14.1; reads `.editorconfig`; fix form                                                      |
+| `core.editorconfig-check`  | lint   | files tagged source, config, docs, test or manifest, not generated         | off     | -      | editorconfig-checker 4.0.2; `.editorconfig` required; its own exclusions still apply; fix form     |
 
 Every core tool with a recipe also says where its versions are listed
 and the version it installs when no pin applies, so a repository can
@@ -82,9 +84,18 @@ The core profile classifies what these select: `shell-script`
 (`*.sh`, `*.bash`), `shell-executable` (a file whose first line runs a
 POSIX shell), `dockerfile` (`Dockerfile`, `Dockerfile.*`,
 `*.Dockerfile`, `Containerfile`) and `github-workflow` (YAML under
-`.github/workflows`). It also classifies `stylesheet` (`*.css`,
-`*.scss`, `*.sass`, `*.less`), `xml-config`, `keep-file` (`.gitkeep`,
-`.keep`), and, under tags no hygiene check selects, `json-lines`
+`.github/workflows`). It also gives the files a repository's tree
+carries beside its sources a class, so none is left unclassified:
+`vcs-config` (`.gitignore`, `.gitattributes`, `.gitmodules`,
+`.mailmap`, `.git-blame-ignore-revs`), `editor-config`
+(`.editorconfig`), `ignore-list` (`.dockerignore`, `.prettierignore`
+and the other ignore lists tools read), `prettier-config`
+(`.prettierrc`), `tool-versions`, `stylesheet` (`*.css`, `*.scss`,
+`*.sass`, `*.less`), `graphql-source` (`*.graphql`, `*.gql`),
+`html-markup`, `site-metadata` (`*.webmanifest`, `robots.txt`,
+`humans.txt`, `security.txt`), `xml-config`, `keep-file` (`.gitkeep`,
+`.keep`), and, under tags no hygiene check selects, `media` (images,
+fonts, audio, video and PDF, tagged `asset`), `json-lines`
 (`*.jsonl`, `*.ndjson`, tagged `data`) and `source-map` (`*.map`,
 generated). The taplo formatter is handed the configuration it resolved
 (`--config`), so a map may name one kept elsewhere:
@@ -149,36 +160,51 @@ withheld even when the reason is no error.
 `node.node` is pinned by `.nvmrc`, `.node-version` (a major or minor
 version alone, `v24`, names its newest release) or an exact
 `engines.node` (its versions from the Node.js release index, `lts` the
-newest long-term release), `node.pnpm`, `node.npm`, `node.yarn` and
+newest long-term release; a version file naming a major or minor
+version, `24` or `v24`, is the newest release of it, and `lts/*` the
+newest long-term one), `node.pnpm`, `node.npm`, `node.yarn` and
 `node.nub` by `packageManager`, and `node.biome` by the version of
 `@biomejs/biome` the lockfile resolved (`pnpm-lock.yaml`,
-`package-lock.json`), else an exact version in `package.json` or the
-pnpm catalog; each has a release recipe. npm, Yarn (1.x
+`package-lock.json`), else the version in `package.json` or the pnpm
+catalog, else the schema version `biome.json` names
+(`https://biomejs.dev/schemas/2.5.15/schema.json`, or `latest`);
+`node.oxlint`, `node.knip` and `node.syncpack` by their dependency or
+catalog entry; each has a release recipe (knip and syncpack install
+with npm into the store). npm, Yarn (1.x
 from `yarn`, later from `@yarnpkg/cli-dist`) and upm install from the
 npm registry, checked against its integrity, and run with the resolved
 node; pnpm from 11 on comes as an archive. `node.install` (pnpm) runs
 only where `pnpm-lock.yaml` is, `node.npm-install` where
 `package-lock.json` is (the `npm-lock` class), `node.yarn-install`
-where `yarn.lock` is. Dependencies
+where `yarn.lock` is. A pnpm workspace that keeps its lockfile out of
+git is installed with `--no-frozen-lockfile`, as its own `pnpm install`
+resolves it. Dependencies
 are a precondition: only `relmap install` runs `node.install`,
 `node.npm-install` and `node.yarn-install`; the actions that need
 dependencies name all three, whichever locks a package, and are
 skipped (`needs-install`) until its probe holds. A package that does
 not type-check is not linted or tested; its formatting needs no types
-and runs.
+and runs. pnpm reads no `package.json` `workspaces`: a package inside a
+pnpm workspace that declares them for another tool is a member, not a
+workspace of its own. The node profile classifies `.nvmrc` and
+`.node-version` (`node-version-file`), `.npmrc`, `.yarnrc` and
+`.pnpmfile.cjs` (`npm-config`) and Biome's GritQL plugins (`*.grit`,
+`biome-plugin`).
 
 | Action              | Kind      | Selects                                                               | Default | Labels | Notes                                                                                                                                                   |
 | ------------------- | --------- | --------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `node.install`      | install   | `node-workspace` workspaces                                           | on      | -      | `pnpm install --frozen-lockfile`; the probe holds when pnpm's copy of the lockfile is no older than the lockfile and pnpm's own dependency check passes |
-| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | needs the install                                                                                                                                       |
-| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet` files, not generated | on | - | Biome 2.2.4 unless pinned; `biome.json` or `biome.jsonc` required; a configuration Biome refuses is a tool error; fix form                            |
-| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | `biome check` without the formatter: the linter and the assist actions the configuration turns on (organizeImports); fix form                           |
-| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs the install; fix form                                                                            |
-| `node.vitest`       | test      | `node-package` units, one task per `vitest.config.*`, which is required | on    | -      | read as JUnit; a package nested in a configured one is covered by that run; needs the install                                                           |
+| `node.install`      | install   | `node-workspace` workspaces with a `pnpm-lock.yaml` or `pnpm-workspace.yaml` | on | -   | `pnpm install --frozen-lockfile`, `--no-frozen-lockfile` where no lockfile is; the probe holds when pnpm's copy of the lockfile is no older than the lockfile and pnpm's own dependency check passes |
+| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | `pnpm run typecheck` where the `package.json` beside the `tsconfig.json` has that script, else `tsc --noEmit`; needs the install                     |
+| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet`, `graphql-source` files, not generated | on | - | Biome 2.2.4 unless pinned; `biome.json` or `biome.jsonc` required; a configuration Biome refuses is a tool error; fix form                                                 |
+| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | `biome check` without the formatter: the linter and the assist (imports out of order); fix form                                                       |
+| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs the install; fix form                                                                     |
+| `node.vitest`       | test      | `node-package` units, one task per `vitest.config.*`, which is required | on    | -      | from the configuration's directory; read as JUnit; a run of no test file is no test; skipped where no package depends on vitest; needs the install |
 | `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                                                                              |
 | `node.oxlint-lint`  | lint      | `es-source` files, not generated                                      | off     | -      | oxlint 1.93.0; `.oxlintrc.json` where there is one; fix form                                            |
 | `node.npm-install`  | install   | `node-package` units, one task per `package-lock.json`, which is required | on  | -      | `npm ci`; probed with `npm ls`; needs the network                                                       |
 | `node.yarn-install` | install   | `node-package` units, one task per `yarn.lock`, which is required     | on      | -      | `yarn install --immutable`; needs the network                                                           |
+| `node.knip-check`   | lint      | `package-manifest` files, one task per knip configuration, which is required | off | -    | knip 6.45.1; read as SARIF; the whole project however narrow the request; needs `node.install`; fix form |
+| `node.syncpack-lint` | lint     | `package-manifest` files, one task per syncpack configuration, which is required | on | -  | syncpack 15.3.3 unless pinned (13 read too); each instance out of line a finding, its notes warnings; fix form |
 | `node.TOOL-run`     | run       | the repository                                                        | on      | -      | `node-run`, `npm-run`, `pnpm-run`, `yarn-run`, `upm-run`, `nub-run`: the tool with the arguments given |
 
 ## python
@@ -186,7 +212,7 @@ and runs.
 The python profile maps a project by its `pyproject.toml`
 (`python-project`), with `python-source`, `python-test`
 (`test_*.py`, `*_test.py`, `conftest.py`), `python-manifest` and
-`python-lock` (`uv.lock`). `python.ruff` is pinned with a release
+`python-lock` (`uv.lock`), and `.python-version` (`python-version-file`). `python.ruff` is pinned with a release
 recipe; `python.uv` comes from the host or its release.
 `python.python` is CPython as python-build-standalone builds it (pinned
 by `.python-version`, a minor version meaning its newest release), and
@@ -200,7 +226,7 @@ pytest run in the project's own environment, which only
 | -------------------- | --------- | --------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------- |
 | `python.install`     | install   | `python-project` units with a `uv.lock`             | on      | -      | `uv sync --locked`; probed with `uv sync --check`                   |
 | `python.ruff-check`  | lint      | `python-source`, `python-test` files, not generated | on      | -      | ruff 0.16.9; severity by rule code; fix form                        |
-| `python.ruff-format` | format    | as ruff-check                                       | on      | -      | fix form                                                            |
+| `python.ruff-format` | format    | as ruff-check, and `markdown`                        | on      | -      | the Python blocks of markdown too, as `ruff format .` does; fix form |
 | `python.mypy`        | typecheck | `python-project` units                              | off     | -      | in the project's environment; needs `python.install`                |
 | `python.pytest`      | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install` |
 | `python.black-format` | format  | as ruff-check                                       | off     | -      | black 26.10.1; subsumes `python.ruff-format`; fix form              |

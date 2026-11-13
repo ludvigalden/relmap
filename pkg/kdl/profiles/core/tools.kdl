@@ -64,14 +64,37 @@ profile core layer=core {
             tags source config docs test manifest
             not-tags generated
         }
+        // Markdown spells a line break as two trailing spaces: the
+        // action below judges it.
+        except "*.md" "*.mdx" "*.markdown"
         check "grep" "-nHIE" "[[:blank:]]+$" "{files}" {
             ok 1
             findings 0
             parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace" fixable=#true
         }
         // sed -i is spelled differently by each sed; a temporary file
-        // and cat keep the file's own mode and links.
-        fix "sh" "-c" #"t=$(mktemp) || exit 2; for f; do sed -e 's/[[:blank:]]*$//' "$f" > "$t" && cat "$t" > "$f" || exit 2; done; rm -f "$t""# "sh" "{files}"
+        // and cat keep the file's own mode and links. A file with nothing
+        // to strip is not written, so its time stays as it was: tools
+        // that compare times (an install's freshness, a build's) see no
+        // change where there is none.
+        fix "sh" "-c" #"t=$(mktemp) || exit 2; for f; do grep -qIE '[[:blank:]]+$' "$f" || continue; sed -e 's/[[:blank:]]*$//' "$f" > "$t" && cat "$t" > "$f" || exit 2; done; rm -f "$t""# "sh" "{files}"
+    }
+    // Markdown: two spaces after the text are a line break, and stay; a
+    // single space, three or more blanks, or a line of blanks alone is
+    // trailing whitespace. The fix removes it and keeps a break as two
+    // spaces.
+    action markdown-trailing-whitespace kind=lint tool=core.grep {
+        about "Finds trailing whitespace in markdown that is no line break"
+        on files {
+            glob "*.md" "*.mdx" "*.markdown"
+            not-tags generated
+        }
+        check "grep" "-nHIE" "(^[[:blank:]]+|[^[:blank:]] |[[:blank:]]{{3,}})$" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace" fixable=#true
+        }
+        fix "sh" "-c" #"t=$(mktemp) || exit 2; for f; do grep -qIE '(^[[:blank:]]+|[^[:blank:]] |[[:blank:]]{{3,}})$' "$f" || continue; sed -E -e 's/^[[:blank:]]+$//' -e 's/([^[:blank:]])[[:blank:]]$/\1/' -e 's/[[:blank:]]{{3,}}$/  /' "$f" > "$t" && cat "$t" > "$f" || exit 2; done; rm -f "$t""# "sh" "{files}"
     }
     action conflict-markers kind=lint tool=core.grep {
         about "Finds merge conflict markers left in files"
@@ -599,5 +622,46 @@ profile core layer=core {
             parse core.positions stream=stderr rule="syntax" severity=error
         }
         fix "shfmt" "--write" "{files}"
+    }
+
+    // ---- editorconfig-checker: the rules .editorconfig sets ------------------
+
+    tool editorconfig-checker {
+        about "Checks files against the rules .editorconfig sets"
+        version "editorconfig-checker" "--version" match=#"^v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/editorconfig-checker/editorconfig-checker" require-asset=#true
+        default-version "4.0.2"
+        provide host
+        // From 4 on, one archive a platform; macOS's is universal.
+        provide recipe {
+            fetch linux="https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v{version}/editorconfig-checker-linux-{arch}.tar.gz" macos="https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v{version}/editorconfig-checker-darwin-all.tar.gz" {
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v{version}/checksums.txt"
+            }
+            unpack tar
+            bin editorconfig-checker "editorconfig-checker"
+        }
+    }
+    // Verified against editorconfig-checker 4.0.2: `-f gcc` prints
+    // PATH:LINE:0: error: MESSAGE for each line that breaks a rule and
+    // exits 1; the exclusions of its own configuration still apply to
+    // the files it is given. Off unless a repository enables it: it
+    // overlaps the hygiene checks above where .editorconfig asks for
+    // what they check.
+    action editorconfig-check kind=lint tool=core.editorconfig-checker default=off {
+        about "Checks files against the rules .editorconfig sets"
+        on files {
+            tags source config docs test manifest
+            not-tags generated
+        }
+        config ".editorconfig" required=#true
+        check "editorconfig-checker" "-no-color" "-f" "gcc" "{files}" {
+            ok 0
+            findings 1
+            parse core.positions rule="editorconfig"
+        }
+        fix "editorconfig-checker" "-fix" "-no-color" "{files}" {
+            ok 0 1
+        }
     }
 }

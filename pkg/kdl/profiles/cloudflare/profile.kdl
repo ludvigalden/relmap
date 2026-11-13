@@ -14,6 +14,12 @@ profile cloudflare layer=ecosystem {
         tags cloudflare config
         glob "wrangler.jsonc" "wrangler.toml"
     }
+    // The headers and redirects a static site's output directory
+    // carries for the platform to serve.
+    class static-routing {
+        tags cloudflare config
+        glob "_headers" "_redirects"
+    }
 
     component cf-worker {
         tags cloudflare

@@ -1,0 +1,9 @@
+// An action whose argument group tests a variable it does not declare.
+repo sample {
+    action conditioned kind=lint tool=node.node {
+        about "Tests a variable the action does not declare"
+        on repo
+        args flag "--flag" when="var nothing"
+        check "node" "{flag}"
+    }
+}

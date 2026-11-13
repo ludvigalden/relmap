@@ -124,7 +124,8 @@ infer terraform-bindings {
 The core profile's `license-text` class claims the license files a
 repository carries, at any depth: `LICENSE`, `LICENCE` and `COPYING`,
 each also with an extension or a dash suffix (`LICENSE.MIT`,
-`LICENSE-APACHE`, `COPYING.txt`). It overrides `markdown`, so
+`LICENSE-APACHE`, `COPYING.txt`), and the SIL font license a font
+ships beside it (`OFL.txt`, `OFL-1.1.txt`). It overrides `markdown`, so
 `LICENSE.md` is license text. A file that only starts with the word,
 such as `LICENSING.txt`, is not claimed.
 
@@ -185,7 +186,7 @@ repository's map documents lean on:
 | `services/profile.kdl`                                                 | `caddyfile` and `air-config`                                                                                                                                                                                                |
 | `security/profile.kdl`                                                 | files SOPS encrypted (`sops-encrypted-yaml`, `sops-encrypted-json`) and `scanner-ignore`                                                                                                                                    |
 | `sql/profile.kdl`                                                      | `sqlc-project`, `atlas-project`, `atlas-config`, `atlas-sum` and `sqruff-config`                                                                                                                                            |
-| `cloudflare/profile.kdl`                                               | `cf-worker` with environments and the assets ships edge                                                                                                                                                                  |
+| `cloudflare/profile.kdl`                                               | `cf-worker` with environments and the assets ships edge; `_headers` and `_redirects` as `static-routing`                                                                                                                                                                  |
 | `content-site/profile.kdl`                                             | `content-site`, a versioned site keyed by its domain                                                                                                                                                                        |
 | `api/profile.kdl`                                                       | `buf-module`, and `proto-source`, `buf-config`, OpenAPI documents, `hurl-file` and `k6-script`                                                                                                                              |
 | `build/profile.kdl`                                                     | `bazel-workspace`, `conan-package`, and Bazel, CMake, Conan, just, Task and Ninja files                                                                                                                                     |

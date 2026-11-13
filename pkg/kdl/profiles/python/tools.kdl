@@ -139,10 +139,14 @@ profile python layer=ecosystem {
             ok 0 1
         }
     }
+    // ruff formats the Python code blocks of markdown too, as
+    // `ruff format .` does (its default include holds *.md since 0.16);
+    // a markdown formatter with a configuration it resolves owns them
+    // instead.
     action ruff-format kind=format tool=python.ruff {
-        about "Formats Python sources with ruff"
+        about "Formats Python sources, and the Python blocks of markdown, with ruff"
         on files {
-            classes python-source python-test
+            classes python-source python-test markdown
             not-tags generated
         }
         // 1: files would be reformatted; 2: a file does not parse, in the

@@ -1,0 +1,2 @@
+apps/site/src/main.ts:1:0: error: line too long (104 instead of 100)
+docs/NOTES.md:3:0: error: Wrong line endings or no final newline

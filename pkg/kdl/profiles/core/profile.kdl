@@ -13,6 +13,7 @@ profile core layer=core {
         tag docs description="Prose for readers"
         tag generated description="Produced by a tool, never edited by hand"
         tag data description="Records and samples a program reads"
+        tag asset description="Media a build ships as it is: images, fonts, audio, video"
     }
 
     class json-config {
@@ -37,11 +38,11 @@ profile core layer=core {
         glob "*.md"
     }
     // License texts, either spelling, plain or with an extension or a
-    // suffix after a dash; a license written as markdown is license
-    // text first.
+    // suffix after a dash, and the font license a font ships beside it;
+    // a license written as markdown is license text first.
     class license-text {
         tags docs
-        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" "COPYING" "COPYING.*"
+        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" "COPYING" "COPYING.*" "OFL.txt" "OFL-*.txt"
         overrides markdown
     }
     class csv-data {
@@ -106,5 +107,52 @@ profile core layer=core {
     class keep-file {
         tags config
         glob ".gitkeep" ".keep"
+    }
+
+    // What git and editors read for the whole tree.
+    class vcs-config {
+        tags config
+        glob ".gitignore" ".gitattributes" ".gitmodules" ".mailmap" ".git-blame-ignore-revs"
+    }
+    class editor-config {
+        tags config
+        glob ".editorconfig"
+    }
+    // The lists of paths a tool leaves out, read beside its
+    // configuration.
+    class ignore-list {
+        tags config
+        glob ".dockerignore" ".prettierignore" ".eslintignore" ".stylelintignore" ".npmignore" ".vercelignore" ".gcloudignore" ".vscodeignore"
+    }
+    // Prettier's configuration without an extension, JSON or YAML.
+    class prettier-config {
+        tags config
+        glob ".prettierrc"
+    }
+    // The versions a version manager installs, one tool a line.
+    class tool-versions {
+        tags config
+        glob ".tool-versions"
+    }
+    // GraphQL documents are sources a code generator reads; HTML is
+    // markup a site serves.
+    class graphql-source {
+        tags code source
+        glob "*.graphql" "*.gql"
+    }
+    class html-markup {
+        tags code source
+        glob "*.html" "*.htm"
+    }
+    // What a site serves for browsers and crawlers to read: a web app
+    // manifest is JSON, but no tool's configuration.
+    class site-metadata {
+        tags config
+        glob "*.webmanifest" "robots.txt" "humans.txt" "security.txt"
+    }
+    // Media is shipped as it is: no text check reads it.
+    class media {
+        tags asset
+        glob "*.png" "*.jpg" "*.jpeg" "*.gif" "*.webp" "*.avif" "*.ico" "*.bmp" "*.tif" "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.wav" "*.ogg" "*.woff" "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
     }
 }

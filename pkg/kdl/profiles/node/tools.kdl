@@ -15,9 +15,10 @@ profile node layer=ecosystem {
     tool node {
         about "The Node.js runtime"
         version "node" "--version" match=#"v(?<version>\d+(?:\.\d+)*)"#
-        // A major or minor version alone (`v24`, `22.12`) names its
-        // newest release.
+        // A version file of a major or minor version (24, 24.11) is the
+        // newest release of it; `lts/*` is the newest long-term release.
         pin line ".nvmrc" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
+        pin line ".nvmrc" #"^\s*(?<version>lts)/\*\s*$"#
         pin line ".node-version" #"^\s*v?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
         // An exact engines.node; a range pins nothing.
         pin line "package.json" #"^\s*"node":\s*"v?(?<version>\d+\.\d+\.\d+)""#
@@ -77,12 +78,15 @@ profile node layer=ecosystem {
     tool biome {
         about "Formats and lints JavaScript, TypeScript, and JSON"
         version "biome" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
-        // The version the lockfile resolved, else an exact version the
-        // root manifest or the pnpm catalog names.
+        // The version the lockfile resolved, else the version the root
+        // manifest or the pnpm catalog names, else the schema version the
+        // configuration names (a version, or latest).
         pin yaml "pnpm-lock.yaml" "/importers/./devDependencies/@biomejs~1biome/version" match=#"^(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
         pin json "package-lock.json" "/packages/node_modules~1@biomejs~1biome/version"
-        pin line "package.json" #"^\s*"@biomejs/biome":\s*"(?<version>\d+\.\d+\.\d+)""#
+        pin line "package.json" #"^\s*"@biomejs/biome":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
         pin yaml "pnpm-workspace.yaml" "/catalog/@biomejs~1biome" match=#"^(?<version>\d+\.\d+\.\d+)$"#
+        pin line "biome.json" #""\$schema":\s*"https://biomejs\.dev/schemas/(?<version>\d+\.\d+\.\d+|latest)/schema\.json""#
+        pin line "biome.jsonc" #""\$schema":\s*"https://biomejs\.dev/schemas/(?<version>\d+\.\d+\.\d+|latest)/schema\.json""#
         pin "2.2.4"
         versions git "https://github.com/biomejs/biome" tag=#"^@biomejs/biome@(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$"# require-asset=#true
         default-version "2.2.4"
@@ -164,15 +168,23 @@ profile node layer=ecosystem {
     // committed lockfile that a formatter keeps never equals. Verified
     // against pnpm 10.18.1: an absent install, a changed manifest and a
     // newer lockfile each fail the probe.
+    //
+    // A workspace that keeps its lockfile out of git (its ignore rules
+    // leave it out) is resolved afresh, as its own install is: pnpm
+    // writes a lockfile beside it and installs from that, so the probe
+    // holds the same way. pnpm-workspace.yaml marks such a workspace
+    // as pnpm's.
     action install kind=install tool=node.pnpm {
         about "Installs a pnpm workspace's dependencies from its lockfile"
         on workspaces {
             kinds node-workspace
         }
         // A workspace another package manager locks is not pnpm's.
-        config "pnpm-lock.yaml" required=#true
+        config "pnpm-lock.yaml" "pnpm-workspace.yaml" required=#true
+        args locked "--frozen-lockfile" when="file pnpm-lock.yaml"
+        args unlocked "--no-frozen-lockfile" unless="file pnpm-lock.yaml"
         check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
-        run "pnpm" "install" "--frozen-lockfile" {
+        run "pnpm" "install" "{locked}" "{unlocked}" {
             ok 0
             parse core.exit
         }
@@ -184,9 +196,9 @@ profile node layer=ecosystem {
     // configuration is what makes it the owner of a package's sources,
     // stylesheets included.
     action biome-format kind=format tool=node.biome {
-        about "Formats JavaScript, TypeScript, JSON and CSS where Biome is configured"
+        about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
-            classes es-source package-manifest json-config stylesheet
+            classes es-source package-manifest json-config stylesheet graphql-source
             not-tags generated
         }
         group config
@@ -200,13 +212,14 @@ profile node layer=ecosystem {
         }
         fix "biome" "format" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}"
     }
-    // `biome check` without the formatter: the linter and the assist
-    // actions a configuration turns on (organizeImports), which `biome
-    // lint` leaves out.
+    // `biome check` without its formatter: the linter's diagnostics and
+    // the assist's (imports and keys out of order), which `biome lint`
+    // leaves out, so the two actions together report what `biome check`
+    // does. Verified against Biome 2.2.4, 2.5.15 and 2.6.7.
     action biome-lint kind=lint tool=node.biome {
-        about "Lints JavaScript, TypeScript, JSON and CSS where Biome is configured"
+        about "Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
-            classes es-source package-manifest json-config stylesheet
+            classes es-source package-manifest json-config stylesheet graphql-source
             not-tags generated
         }
         group config
@@ -246,16 +259,26 @@ profile node layer=ecosystem {
     // ---- typecheck -------------------------------------------------------
 
     // One invocation per tsconfig.json, with the TypeScript the
-    // package depends on. tsc exits 2 when it reports errors.
+    // package depends on. Where the package.json beside the tsconfig.json
+    // has a `typecheck` script, that script checks the project instead:
+    // it runs what must be in place first (declarations a generator
+    // writes and the repository does not commit) before its tsc, whose
+    // report is read the same way. tsc exits 2 when it reports errors;
+    // pnpm passes a script's exit on.
     action tsc kind=typecheck tool=node.pnpm {
-        about "Type-checks TypeScript projects"
+        about "Type-checks TypeScript projects, by a package's typecheck script where it has one"
         on units {
             kinds node-package
         }
         group config
         config "tsconfig.json" required=#true
         needs node.install node.npm-install node.yarn-install
-        check "pnpm" "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." {
+        var script {
+            read json "package.json" "/scripts/typecheck"
+        }
+        args tsc "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." unless="var script"
+        args script "run" "typecheck" when="var script"
+        check "pnpm" "{tsc}" "{script}" {
             ok 0
             findings 1 2
             parse node.tsc
@@ -265,20 +288,25 @@ profile node layer=ecosystem {
     // ---- test ---------------------------------------------------------
 
     // Vitest, where a package configures it, read as JUnit XML: one
-    // run per configuration, from its directory, so a package nested in
+    // run per configuration, from its directory, as vitest finds its
+    // configuration there and nowhere above, so a package nested in
     // another one's tree (an end-to-end harness beside its app) is
-    // covered by that configuration and not run on its own.
+    // covered by that configuration and not run on its own. A
+    // configuration that finds no test file runs no test, which the
+    // verdict says; one whose package does not depend on vitest cannot
+    // run, a skip that says so. Verified against Vitest 3.2.4.
     action vitest kind=test tool=node.pnpm {
         about "Runs a package's Vitest suite"
         on units {
             kinds node-package
         }
         group config
-        config "vitest.config.ts" "vitest.config.mts" "vitest.config.js" "vitest.config.mjs" required=#true
+        config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
         needs node.install node.npm-install node.yarn-install
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" {
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" {
             ok 0
             findings 1
+            outcome skip match=#"Command "vitest" not found"# stream=both reason="not-installed: no package here depends on vitest"
             parse core.junit
         }
     }
@@ -398,6 +426,8 @@ profile node layer=ecosystem {
     tool oxlint {
         about "The oxc JavaScript and TypeScript linter"
         version "oxlint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"oxlint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" #"^\s*['"]?oxlint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
         pin "1.93.0"
         versions git "https://github.com/oxc-project/oxc" tag=#"^(?:apps|oxlint)_v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "1.93.0"
@@ -473,6 +503,103 @@ profile node layer=ecosystem {
             ok 0
             parse core.exit
         }
+    }
+
+    // ---- workspace hygiene: knip and syncpack --------------------------------
+
+    // knip and syncpack are npm packages with dependencies of their own,
+    // installed into the store's directory with npm and run by the
+    // resolved node.
+    tool knip {
+        about "knip, which finds unused files, dependencies and exports"
+        version "knip" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"knip":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" #"^\s*['"]?knip['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/knip" keys=#true path="versions" alias-path="dist-tags"
+        default-version "6.45.1"
+        needs node.node
+        provide host
+        provide recipe {
+            requires node.npm
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "knip@{version}"
+            bin knip "node_modules/.bin/knip"
+        }
+    }
+    tool syncpack {
+        about "syncpack, which keeps a workspace's dependency versions and manifests consistent"
+        version "syncpack" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"syncpack":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" #"^\s*['"]?syncpack['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/syncpack" keys=#true path="versions" alias-path="dist-tags"
+        default-version "15.3.3"
+        needs node.node
+        provide host
+        provide recipe {
+            requires node.npm
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "syncpack@{version}"
+            bin syncpack "node_modules/.bin/syncpack"
+        }
+    }
+
+    // knip reads the project through its installed plugins and the
+    // configuration files they load, so it needs the dependencies, and
+    // it reports the whole project however narrow the request. One
+    // task per knip configuration, from its directory, its SARIF read.
+    // Verified against knip 6.45.1: exit 1 on issues, 2 where a
+    // configuration a plugin loads cannot be read (what it could read
+    // is still reported). Off unless a repository enables it.
+    action knip-check kind=lint tool=node.knip default=off {
+        about "Reports unused files, dependencies and exports of a project"
+        on files {
+            classes package-manifest
+        }
+        group config
+        config "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc" "knip.ts" "knip.js" "knip.config.ts" "knip.config.js" required=#true
+        needs node.install
+        timeout "10m"
+        check "knip" "--reporter" "sarif" "--no-progress" "--no-config-hints" {
+            ok 0
+            findings 1
+            parse core.sarif
+        }
+        fix "knip" "--fix" "--no-progress" "--no-config-hints" {
+            ok 0 1
+        }
+    }
+    // syncpack's lint report: an instance out of line is `✘`, one it
+    // only notes is `!`. 15 nests them under the dependency:
+    //    ✘ ^1.3.0 → 1.3.0 in a/package.json at .dependencies (SemverRangeMismatch)
+    // 13 prints one line each, and a manifest out of its order alone:
+    // ✘ left-pad ^1.3.0 → 1.3.0 a/package.json > dependencies [SemverRangeMismatch]
+    parser syncpack-errors format=lines {
+        match #"^\s+✘ (?<message>.+?) in (?<path>\S*package\.json) at (?<detail>\S+) \((?<rule>\w+)\)"#
+        match #"^✘ (?<message>.+?) (?<path>\S*package\.json) > (?<detail>\S+) \[(?<rule>\w+)\]$"#
+        match #"^✘ (?<path>\S*package\.json)$"#
+        message default="The manifest is not formatted as syncpack format writes it"
+        rule default="format"
+    }
+    parser syncpack-notes format=lines {
+        match #"^\s+! (?<message>.+?) in (?<path>\S*package\.json) at (?<detail>\S+) \((?<rule>\w+)\)"#
+    }
+    // syncpack reads the manifests alone, and exits 1 when anything is
+    // out of line. Verified against syncpack 15.3.3 and 13.0.4; `fix`
+    // was `fix-mismatches` before 14.
+    action syncpack-lint kind=lint tool=node.syncpack {
+        about "Checks that a workspace's manifests agree on dependency versions"
+        on files {
+            classes package-manifest
+        }
+        group config
+        config ".syncpackrc" ".syncpackrc.json" ".syncpackrc.yaml" ".syncpackrc.yml" ".syncpackrc.js" ".syncpackrc.cjs" ".syncpackrc.mjs" ".syncpackrc.ts" "syncpack.config.js" "syncpack.config.cjs" "syncpack.config.mjs" "syncpack.config.ts" required=#true
+        args fixverb "fix" when="version >=14"
+        args oldfix "fix-mismatches" unless="version >=14"
+        check "syncpack" "lint" {
+            ok 0
+            findings 1
+            parse node.syncpack-errors severity=error
+            parse node.syncpack-notes severity=warn
+        }
+        fix "syncpack" "{fixverb}" "{oldfix}"
     }
 
     // Each tool with the arguments given after `--`, from the repository

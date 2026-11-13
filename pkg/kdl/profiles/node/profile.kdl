@@ -28,6 +28,22 @@ profile node layer=ecosystem {
         tags node code source
         glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs"
     }
+    // The Node version a version manager installs, and the package
+    // managers' own settings.
+    class node-version-file {
+        tags node config
+        glob ".nvmrc" ".node-version"
+    }
+    class npm-config {
+        tags node config
+        glob ".npmrc" ".yarnrc" ".pnpmfile.cjs"
+        overrides es-source
+    }
+    // Biome's GritQL plugins: lint rules a biome.json names.
+    class biome-plugin {
+        tags node config
+        glob "*.grit"
+    }
 
     workspace node-workspace {
         tags node

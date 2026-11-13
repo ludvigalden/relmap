@@ -1,0 +1,7 @@
+{
+  "name": "@sample/site",
+  "private": true,
+  "scripts": {
+    "typecheck": "gen-env && tsc --noEmit"
+  }
+}

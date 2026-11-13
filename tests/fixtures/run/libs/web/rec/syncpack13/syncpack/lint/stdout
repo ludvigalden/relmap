@@ -1,0 +1,6 @@
+Formatting
+✘ apps/shop/package.json
+Versions
+= Default Version Group ========================================================
+✘ left-pad ^1.3.0 → 1.3.0 apps/site/package.json > dependencies [SemverRangeMismatch]
+     3 ✓ already valid
