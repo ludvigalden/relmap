@@ -52,6 +52,22 @@
 #                      identity as its message. The work tree fetches
 #                      the tags unless `unfetched` is given, so their
 #                      objects exist only on the remote
+#   step PROGRAM ARG...
+#                      optional, repeatable: a command run in the
+#                      composed tree before the case's own, in the order
+#                      written, with the case's environment. `relmap` is
+#                      the relmap binary, `stub` the stub tool; any other
+#                      program is looked up on the case's PATH. A step
+#                      that does not exit 0 fails the case
+#   try PROGRAM ARG... as step, whatever the command exits with
+#   env NAME VALUE     optional, repeatable: a variable set for the steps
+#                      and the case's command
+#   unset NAME...      optional: variables removed for the steps and the
+#                      case's command
+#   cwd DIR            optional: the directory of the composed tree the
+#                      case's command runs in
+#   signal NAME FILE   optional: the case's command is sent the signal
+#                      NAME once FILE exists in the composed tree
 #   run ARG...         whitespace-separated arguments (relmap, kdlith);
 #                      for a program case the first word is the program,
 #                      looked up on the case's PATH, and an unresolvable
@@ -82,6 +98,26 @@
 #                      directory as json-fixture reads, byte for byte;
 #                      a .json oracle is compared as json does first,
 #                      so a content difference names its JSON pointer
+#   records FILE       stdout is JSON lines equal, record by record, to
+#                      the lines of FILE, read from the committed
+#                      fixture directory. Both sides are levelled first:
+#                      `seconds` members are dropped, the composed tree
+#                      reads %tree%, the case's own directory %case%, and
+#                      the names of scratch directories and of tool
+#                      store entries lose what differs from run to run.
+#                      `relmap-fixtures --bless` writes FILE instead
+#   file-holds FILE TEXT
+#                      FILE of the composed tree holds TEXT after the run
+#   file-lacks FILE TEXT
+#                      FILE of the composed tree does not hold TEXT
+#   no-file PATH       nothing exists at PATH of the composed tree after
+#                      the run
+#
+# In `run`, `step`, `try` and `env`, %tree% stands for the composed tree
+# and %case% for the case's own directory, which holds the tree, the
+# case's home and its temporary files. Every relmap case finds the stub
+# tool on its PATH as `stub` and relmap as `relmap` when the harness is
+# given --stub.
 #
 # A case needs at least one expectation. A history case takes no run
 # line; it materialises fixtures/history.tsv as a git repository and

@@ -21,10 +21,14 @@ Options:
   --manifest FILE  the case manifest (default: <repo>/tests/fixtures/cases.txt)
   --relmap FILE    the relmap binary, required by relmap cases
   --kdlith FILE    the kdlith binary, required by kdlith cases
+  --stub FILE      the stub tool binary: every relmap case finds it on
+                   its PATH as `stub`, with relmap itself as `relmap`
   --git FILE       the git binary (default: git on PATH)
   --scratch DIR    where the per-run scratch root is created
                    (default: the system temporary directory)
   --keep           keep the scratch root and print its path
+  --bless          write what a run printed to the file a `records`
+                   expectation names, instead of comparing
   --list           print the selected case names and exit
   -h, --help       print this help
 
@@ -44,9 +48,11 @@ pub(crate) struct Options {
     pub(crate) manifest: Option<PathBuf>,
     pub(crate) relmap: Option<PathBuf>,
     pub(crate) kdlith: Option<PathBuf>,
+    pub(crate) stub: Option<PathBuf>,
     pub(crate) git: PathBuf,
     pub(crate) scratch: Option<PathBuf>,
     pub(crate) keep: bool,
+    pub(crate) bless: bool,
     pub(crate) list: bool,
     pub(crate) cases: Vec<String>,
 }
@@ -90,9 +96,11 @@ pub(crate) fn parse(argv: Vec<OsString>) -> Result<Parsed, String> {
             "--manifest" => options.manifest = Some(absolute(value("--manifest")?)?),
             "--relmap" => options.relmap = Some(absolute(value("--relmap")?)?),
             "--kdlith" => options.kdlith = Some(absolute(value("--kdlith")?)?),
+            "--stub" => options.stub = Some(absolute(value("--stub")?)?),
             "--git" => options.git = value("--git")?,
             "--scratch" => options.scratch = Some(absolute(value("--scratch")?)?),
             "--keep" => options.keep = true,
+            "--bless" => options.bless = true,
             "--list" => options.list = true,
             flag if flag.starts_with('-') => return Err(format!("unknown option {flag}")),
             _ => options.cases.push(text),

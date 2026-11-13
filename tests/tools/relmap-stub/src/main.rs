@@ -1,0 +1,353 @@
+//! A stand-in for a tool. It replays recorded output or does one small,
+//! deterministic thing to the files it is given, so that a fixture case
+//! can assert a run without any real tool installed. It is no tool
+//! relmap knows: only a fixture's own map declares it.
+//!
+//! ```text
+//! stub --version                    prints "stub $STUB_VERSION" (default 1.2.3)
+//! stub replay DIR [ARG…]            prints DIR/stdout and DIR/stderr, sleeps DIR/delay
+//!                                   seconds, ends with signal DIR/signal or exit DIR/exit
+//! stub exit CODE [LINE…]            prints the lines, ends with CODE
+//! stub echo ARG…                    prints each argument on its own line
+//! stub cat FILE…                    prints the files
+//! stub env [NAME…]                  prints the environment, sorted; or NAME=VALUE for each name set
+//! stub hold LOG NAME SECONDS        logs "start NAME" and "end NAME" around a sleep
+//! stub slow SECONDS [LINE…]         prints the lines, then sleeps
+//! stub stubborn SECONDS             ignores the request to end, then sleeps
+//! stub mark FILE [SECONDS]          creates FILE, then sleeps
+//! stub big MEBIBYTES                that much on stdout and a quarter of it on stderr
+//! stub fmt-check FILE…              names the files that hold BAD; exit 1 if any
+//! stub fmt-fix FILE…                rewrites BAD to GOOD in the files
+//! stub fmt-wide TARGET FILE…        fmt-fix, and also rewrites TARGET
+//! stub break FILE…                  rewrites BAD to BROKEN in the files
+//! stub compile UNIT…                a file holding BROKEN under a unit is an error; exit 1 if any
+//! stub compile-files FILE…          the same, per file
+//! stub gen OUT IN…                  empties OUT, writes OUT/all.txt (the inputs joined) and OUT/count.txt
+//! stub gen-stray OUT STRAY IN…      gen, and also writes STRAY
+//! stub adapter                      turns "PATH MESSAGE" lines on stdin into finding records
+//! stub write FILE [LINE…]           writes the lines to FILE, parents made
+//! stub append FILE [LINE…]          appends the lines to FILE
+//! stub rm PATH…                     removes files and directories
+//! stub mv FROM TO                   renames
+//! stub cp FROM TO                   copies a file, parents made
+//! stub chmod MODE FILE              sets the permission bits, in octal
+//! stub tgz ARCHIVE DIR              packs DIR into a gzip-compressed tar archive
+//! ```
+
+use std::fs;
+use std::io::{Read as _, Write as _};
+use std::path::Path;
+use std::process::{Command, ExitCode};
+use std::time::Duration;
+
+fn sleep(seconds: &str) {
+    let seconds: f64 = seconds.trim().parse().unwrap_or(0.0);
+    std::thread::sleep(Duration::from_secs_f64(seconds.max(0.0)));
+}
+
+fn holds(path: &Path, word: &str) -> bool {
+    fs::read_to_string(path).is_ok_and(|text| text.contains(word))
+}
+
+fn rewrite(path: &Path, from: &str, to: &str) {
+    if let Ok(text) = fs::read_to_string(path)
+        && text.contains(from)
+    {
+        let _ = fs::write(path, text.replace(from, to));
+    }
+}
+
+/// Every file under `dir` that holds `word`, sorted.
+fn holding(dir: &Path, word: &str, found: &mut Vec<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        if holds(dir, word) {
+            found.push(dir.to_string_lossy().into_owned());
+        }
+        return;
+    };
+    let mut paths: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+    paths.sort();
+    for path in paths {
+        if path.is_dir() {
+            holding(&path, word, found);
+        } else if holds(&path, word) {
+            found.push(path.to_string_lossy().into_owned());
+        }
+    }
+}
+
+fn write_lines(path: &str, lines: &[String], append: bool) -> std::io::Result<()> {
+    if let Some(parent) = Path::new(path).parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+    let mut text = String::new();
+    for line in lines {
+        text.push_str(line);
+        text.push('\n');
+    }
+    if append {
+        fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)?
+            .write_all(text.as_bytes())
+    } else {
+        fs::write(path, text)
+    }
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::from("\"");
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            ch if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn run(command: &str, args: &[String]) -> Result<u8, String> {
+    let io = |error: std::io::Error| error.to_string();
+    let arg = |at: usize| -> Result<&str, String> {
+        args.get(at)
+            .map(String::as_str)
+            .ok_or_else(|| format!("{command} takes more arguments"))
+    };
+    match command {
+        "--version" => {
+            let version = std::env::var("STUB_VERSION").unwrap_or_else(|_| "1.2.3".to_owned());
+            println!("stub {version}");
+        }
+        "replay" => {
+            let dir = Path::new(arg(0)?);
+            let part = |name: &str| fs::read(dir.join(name)).ok();
+            if let Some(bytes) = part("stdout") {
+                let _ = std::io::stdout().write_all(&bytes);
+                let _ = std::io::stdout().flush();
+            }
+            if let Some(bytes) = part("stderr") {
+                let _ = std::io::stderr().write_all(&bytes);
+            }
+            let text = |name: &str| {
+                part(name).map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned())
+            };
+            if let Some(delay) = text("delay") {
+                sleep(&delay);
+            }
+            if let Some(signal) = text("signal") {
+                let _ = Command::new("kill")
+                    .args(["-s", &signal, &std::process::id().to_string()])
+                    .status();
+                sleep("5");
+            }
+            if let Some(code) = text("exit") {
+                return code.parse().map_err(|_| format!("{code} is no exit code"));
+            }
+        }
+        "exit" => {
+            for line in &args[1.min(args.len())..] {
+                println!("{line}");
+            }
+            let code = arg(0)?;
+            return code.parse().map_err(|_| format!("{code} is no exit code"));
+        }
+        "echo" => {
+            for line in args {
+                println!("{line}");
+            }
+        }
+        "cat" => {
+            for path in args {
+                let bytes = fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+                let _ = std::io::stdout().write_all(&bytes);
+            }
+        }
+        "env" => {
+            if args.is_empty() {
+                let mut vars: Vec<(String, String)> = std::env::vars().collect();
+                vars.sort();
+                for (name, value) in vars {
+                    println!("{name}={value}");
+                }
+            } else {
+                for name in args {
+                    match std::env::var(name) {
+                        Ok(value) => println!("{name}={value}"),
+                        Err(_) => println!("{name} is not set"),
+                    }
+                }
+            }
+        }
+        "hold" => {
+            let (log, name) = (arg(0)?, arg(1)?);
+            write_lines(log, &[format!("start {name}")], true).map_err(io)?;
+            sleep(arg(2)?);
+            write_lines(log, &[format!("end {name}")], true).map_err(io)?;
+        }
+        "slow" => {
+            for line in &args[1.min(args.len())..] {
+                println!("{line}");
+            }
+            let _ = std::io::stdout().flush();
+            sleep(arg(0)?);
+        }
+        "stubborn" => {
+            // The shell ignores the three signals, and so does what it
+            // starts: only a kill ends them.
+            let script = "trap '' TERM INT HUP; echo started; sleep \"$1\" & wait; sleep \"$1\"";
+            let status = Command::new("sh")
+                .args(["-c", script, "stubborn", arg(0)?])
+                .status()
+                .map_err(io)?;
+            return Ok(status.code().unwrap_or(1) as u8);
+        }
+        "mark" => {
+            write_lines(arg(0)?, &[], false).map_err(io)?;
+            if let Some(seconds) = args.get(1) {
+                sleep(seconds);
+            }
+        }
+        "big" => {
+            let mebibytes: usize = arg(0)?.parse().map_err(|_| "big takes a size".to_owned())?;
+            // 64 bytes a line, 16384 lines a mebibyte.
+            let line = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde\n";
+            let block: Vec<u8> = line.iter().copied().cycle().take(64 * 1024).collect();
+            let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+            for _ in 0..mebibytes {
+                for chunk in 0..16 {
+                    let _ = out.write_all(&block);
+                    if chunk % 4 == 0 {
+                        let _ = err.write_all(&block);
+                    }
+                }
+            }
+        }
+        "fmt-check" => {
+            let mut code = 0;
+            for file in args {
+                if holds(Path::new(file), "BAD") {
+                    println!("{file}");
+                    code = 1;
+                }
+            }
+            return Ok(code);
+        }
+        "fmt-fix" | "break" | "fmt-wide" => {
+            let to = if command == "break" { "BROKEN" } else { "GOOD" };
+            let files = if command == "fmt-wide" {
+                fs::write(arg(0)?, "rewritten by the fixer\n").map_err(io)?;
+                &args[1..]
+            } else {
+                args
+            };
+            for file in files {
+                rewrite(Path::new(file), "BAD", to);
+            }
+        }
+        "compile" | "compile-files" => {
+            let mut code = 0;
+            for target in args {
+                let mut found = Vec::new();
+                holding(Path::new(target), "BROKEN", &mut found);
+                for file in found {
+                    println!("{file}:1:1: error: does not compile");
+                    code = 1;
+                }
+            }
+            return Ok(code);
+        }
+        "gen" | "gen-stray" => {
+            let out = Path::new(arg(0)?);
+            let inputs = if command == "gen-stray" {
+                fs::write(arg(1)?, "stray\n").map_err(io)?;
+                &args[2..]
+            } else {
+                &args[1..]
+            };
+            fs::create_dir_all(out).map_err(io)?;
+            for entry in fs::read_dir(out).map_err(io)?.flatten() {
+                if entry.path().extension().is_some_and(|ext| ext == "txt") {
+                    let _ = fs::remove_file(entry.path());
+                }
+            }
+            let mut all = Vec::new();
+            for input in inputs {
+                all.extend(fs::read(input).map_err(|error| format!("{input}: {error}"))?);
+            }
+            fs::write(out.join("all.txt"), all).map_err(io)?;
+            fs::write(out.join("count.txt"), format!("{}\n", inputs.len())).map_err(io)?;
+        }
+        "adapter" => {
+            let mut input = String::new();
+            std::io::stdin().read_to_string(&mut input).map_err(io)?;
+            for line in input.lines() {
+                let Some((path, message)) = line.trim().split_once(' ') else {
+                    continue;
+                };
+                println!(
+                    "{{\"type\":\"finding\",\"rule\":\"adapted\",\"severity\":\"warn\",\"path\":{},\"message\":{}}}",
+                    json_string(path),
+                    json_string(message.trim())
+                );
+            }
+        }
+        "write" => write_lines(arg(0)?, &args[1..], false).map_err(io)?,
+        "append" => write_lines(arg(0)?, &args[1..], true).map_err(io)?,
+        "rm" => {
+            for path in args {
+                let path = Path::new(path);
+                if path.is_dir() {
+                    fs::remove_dir_all(path).map_err(io)?;
+                } else {
+                    fs::remove_file(path).map_err(io)?;
+                }
+            }
+        }
+        "mv" => fs::rename(arg(0)?, arg(1)?).map_err(io)?,
+        "cp" => {
+            let to = Path::new(arg(1)?);
+            if let Some(parent) = to.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                fs::create_dir_all(parent).map_err(io)?;
+            }
+            fs::copy(arg(0)?, to).map_err(io)?;
+        }
+        "chmod" => {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = u32::from_str_radix(arg(0)?, 8).map_err(|_| "chmod takes an octal mode")?;
+            fs::set_permissions(arg(1)?, fs::Permissions::from_mode(mode)).map_err(io)?;
+        }
+        "tgz" => {
+            let status = Command::new("tar")
+                .args(["-czf", arg(0)?, "-C", arg(1)?, "."])
+                .status()
+                .map_err(io)?;
+            return Ok(status.code().unwrap_or(1) as u8);
+        }
+        other => return Err(format!("unknown command '{other}'")),
+    }
+    Ok(0)
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some((command, rest)) = args.split_first() else {
+        eprintln!("stub: no command");
+        return ExitCode::from(64);
+    };
+    match run(command, rest) {
+        Ok(code) => ExitCode::from(code),
+        Err(message) => {
+            eprintln!("stub: {message}");
+            ExitCode::from(64)
+        }
+    }
+}

@@ -46,6 +46,32 @@ pub(crate) enum Expect {
         file: String,
         oracle: String,
     },
+    /// Stdout is JSON lines equal, record by record, to the lines of
+    /// this file of the committed fixture, once what differs from run
+    /// to run is levelled.
+    Records(String),
+    /// A file of the composed tree holds this text after the run.
+    FileHolds {
+        file: String,
+        text: String,
+    },
+    /// A file of the composed tree does not hold this text after the
+    /// run.
+    FileLacks {
+        file: String,
+        text: String,
+    },
+    /// Nothing exists at this path of the composed tree after the run.
+    NoFile(String),
+}
+
+/// A command run in the composed tree before the case's own.
+#[derive(Debug)]
+pub(crate) struct Step {
+    /// The program and its arguments.
+    pub(crate) command: Vec<String>,
+    /// Whether the step must exit 0 for the case to go on.
+    pub(crate) must_pass: bool,
 }
 
 /// What a case's remote holds.
@@ -89,6 +115,17 @@ pub(crate) struct Case {
     /// the mapped commits and one annotated tag per row of the file, as
     /// the work tree's `origin`; unfetched tags exist only there.
     pub(crate) remote_tags: Option<RemoteTags>,
+    /// Commands run in the composed tree, in order, before the case's.
+    pub(crate) steps: Vec<Step>,
+    /// Variables set for the steps and the case's command.
+    pub(crate) env: Vec<(String, String)>,
+    /// Variables removed for the steps and the case's command.
+    pub(crate) unset: Vec<String>,
+    /// The directory of the composed tree the case's command runs in.
+    pub(crate) cwd: Option<String>,
+    /// A signal sent to the case's command once a file of the composed
+    /// tree exists, as `(signal, file)`.
+    pub(crate) signal: Option<(String, String)>,
     pub(crate) command: Vec<String>,
     pub(crate) expects: Vec<Expect>,
 }
@@ -107,6 +144,11 @@ struct Draft {
     config_home: Option<String>,
     in_history: Option<Option<String>>,
     remote_tags: Option<RemoteTags>,
+    steps: Vec<Step>,
+    env: Vec<(String, String)>,
+    unset: Vec<String>,
+    cwd: Option<String>,
+    signal: Option<(String, String)>,
     command: Vec<String>,
     expects: Vec<Expect>,
 }
@@ -159,6 +201,11 @@ impl Draft {
             config_home: self.config_home,
             in_history: self.in_history,
             remote_tags: self.remote_tags,
+            steps: self.steps,
+            env: self.env,
+            unset: self.unset,
+            cwd: self.cwd,
+            signal: self.signal,
             command: self.command,
             expects: self.expects,
         })
@@ -200,6 +247,11 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 config_home: None,
                 in_history: None,
                 remote_tags: None,
+                steps: Vec::new(),
+                env: Vec::new(),
+                unset: Vec::new(),
+                cwd: None,
+                signal: None,
                 command: Vec::new(),
                 expects: Vec::new(),
             });
@@ -302,6 +354,56 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 }
                 current.remote_tags = Some(RemoteTags { file, fetched });
             }
+            "step" | "try" => {
+                current.steps.push(Step {
+                    command: need("a program and its arguments")?
+                        .split_whitespace()
+                        .map(str::to_owned)
+                        .collect(),
+                    must_pass: key == "step",
+                });
+            }
+            "env" => {
+                let value = need("a name and a value")?;
+                let (name, value) = value.split_once(' ').unwrap_or((value.as_str(), ""));
+                current.env.push((name.to_owned(), value.trim().to_owned()));
+            }
+            "unset" => current.unset.extend(
+                need("variable names")?
+                    .split_whitespace()
+                    .map(str::to_owned),
+            ),
+            "cwd" => current.cwd = Some(safe_relative(line, &need("a directory")?)?),
+            "signal" => {
+                let value = need("a signal name and a file")?;
+                let mut words = value.split_whitespace();
+                let (Some(signal), Some(file), None) = (words.next(), words.next(), words.next())
+                else {
+                    return Err(format!(
+                        "line {line}: `signal` needs a signal name and a file"
+                    ));
+                };
+                current.signal = Some((signal.to_owned(), safe_relative(line, file)?));
+            }
+            "records" => current
+                .expects
+                .push(Expect::Records(safe_relative(line, &need("a file")?)?)),
+            "file-holds" | "file-lacks" => {
+                let value = need("a file and a text")?;
+                let (file, text) = value
+                    .split_once(' ')
+                    .ok_or_else(|| format!("line {line}: `{key}` needs a file and a text"))?;
+                let file = safe_relative(line, file)?;
+                let text = text.trim().to_owned();
+                current.expects.push(if key == "file-holds" {
+                    Expect::FileHolds { file, text }
+                } else {
+                    Expect::FileLacks { file, text }
+                });
+            }
+            "no-file" => current
+                .expects
+                .push(Expect::NoFile(safe_relative(line, &need("a path")?)?)),
             "run" => {
                 current.command = need("arguments")?
                     .split_whitespace()

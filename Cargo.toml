@@ -13,6 +13,7 @@ members = [
     "pkg/rs/tool-store",
     "pkg/rs/tools-proc",
     "tests/tools/relmap-fixtures",
+    "tests/tools/relmap-stub",
     "tools/relmap",
 ]
 exclude = ["tests/fixtures"]
