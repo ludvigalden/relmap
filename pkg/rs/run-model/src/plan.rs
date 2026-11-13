@@ -2025,7 +2025,9 @@ fn member_args(
     action: &Action,
     member: &str,
 ) -> Result<Vec<Arg>, ExpandError> {
-    let path = relative(member, &task.cwd);
+    // A name that starts with `-` would read as an option: it is
+    // handed over as `./NAME`, which every tool reads as the same file.
+    let path = dash_safe(relative(member, &task.cwd));
     let unit = index::unit_at(index, member);
     let lookup = |name: &str| -> Lookup {
         match name {
@@ -2036,7 +2038,7 @@ fn member_args(
                 path.clone()
             }),
             "unit.id" => Lookup::Value(unit.map_or(member.to_string(), |unit| unit.id.clone())),
-            "unit.root" | "workspace.root" => Lookup::Value(relative(member, &task.cwd)),
+            "unit.root" | "workspace.root" => Lookup::Value(path.clone()),
             "unit.path" | "workspace.path" => Lookup::Value(member.to_string()),
             "commit.sha" | "commit.message-file" if task.on == On::Commits => {
                 let one = Task {
@@ -2053,6 +2055,15 @@ fn member_args(
         .iter()
         .map(|template| expand::expand(template, &lookup))
         .collect()
+}
+
+/// A relative path as an argument: `./` before one that starts with `-`.
+fn dash_safe(path: String) -> String {
+    if path.starts_with('-') {
+        format!("./{path}")
+    } else {
+        path
+    }
 }
 
 fn holds(

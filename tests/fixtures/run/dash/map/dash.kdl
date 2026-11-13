@@ -1,0 +1,14 @@
+// A tracked file whose name starts with `-`, and a tool that reads
+// options from its arguments: the file is handed over as ./NAME.
+repo demo {
+    action marks kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "grep" "-nH" "BAD" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="bad" message="BAD"
+        }
+    }
+}

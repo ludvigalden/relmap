@@ -5164,6 +5164,17 @@ case run-store-probe-group
     stderr timed out
     no-file late.marker
 
+# A file whose name starts with `-` is handed to a tool as ./NAME, never
+# as an option, and its finding names it repository-relative.
+case run-dash-file-name
+    kind relmap
+    fixture run/base
+    layer run/dash
+    run check --json
+    exit 1
+    stdout "argv":["grep","-nH","BAD","./--version.txt","src/a.txt"]
+    stdout "path":"--version.txt","line":1
+
 # E4. A verb whose every action was skipped ran nothing: never green on
 # nothing.
 case run-e4-every-action-skipped

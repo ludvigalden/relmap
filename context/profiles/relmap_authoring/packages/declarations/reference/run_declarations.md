@@ -472,6 +472,11 @@ in its namespace. A placeholder that names nothing its place expands
 is `RELMAP-RUN003`; an `args` group may not take a name relmap expands
 itself.
 
+A member's path is relative to the task's working directory; one that
+would start with `-` is handed over as `./NAME`, so that no tool reads
+a file named `--version.txt` as an option. Parsers read `./` paths back
+as the same file.
+
 ## Gates and fix order
 
 ```kdl
