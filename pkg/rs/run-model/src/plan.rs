@@ -734,6 +734,13 @@ impl Cx<'_> {
             // directory to read at: use the nearest directory at or above
             // the member that holds the first file the variable reads.
             let mut dir = group.to_string();
+            // A unit or workspace member holds its own manifest: read it
+            // there, whatever group the member is invoked in.
+            if matches!(action.on, On::Units | On::Workspaces)
+                && let Some(member) = member
+            {
+                dir = member.to_string();
+            }
             let anchored = matches!(action.group, Some(Group::Kind(_)))
                 || !matches!(action.on, On::Files | On::Dirs);
             if !anchored
@@ -1849,7 +1856,13 @@ fn holds(
     Ok(match cond {
         Cond::Config => task.config.is_some(),
         Cond::Fix => task.form == FormName::Fix,
-        Cond::Narrowed => task.widened,
+        // A file task is narrowed when its group selects a file the
+        // request leaves out; any other task when it was widened.
+        Cond::Narrowed => {
+            task.widened
+                || (task.on == On::Files
+                    && task.extent.iter().any(|path| !req.scope.contains(path)))
+        }
         Cond::File(path) => index.exists(&join(&task.cwd, path)),
         Cond::Version(spec) => {
             let version = task
