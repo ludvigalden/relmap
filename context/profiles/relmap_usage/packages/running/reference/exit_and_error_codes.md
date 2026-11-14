@@ -227,10 +227,23 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-FILE007 | error   | a placeholder names nothing its file expands |
 | RELMAP-FILE008 | error   | a file's `when` is no condition |
 | RELMAP-FILE009 | error   | `for`, `adopt` or a command line names no file, tool or action the map imports |
+| RELMAP-FILE010 | error   | the tracked set (an area, a `track`) names a path in `map.local/` or the work root, which the generated `.gitignore` always ignores |
+| RELMAP-FILE011 | error   | git tracks a file the generated `.gitignore` would ignore (`vet map`, `files --check`) |
+| RELMAP-FILE012 | error   | a map `ignore` hides a whole area |
 | RELMAP-FILE013 | error   | two path alternatives of one file exist together |
 | RELMAP-FILE014 | error   | `map.local/` changes a committed file (a `configure`, or a `style`) |
 | RELMAP-FILE015 | error   | `{tool.NS.T.version}` names a tool without one exact committed pin |
+| RELMAP-FILE016 | error   | a condition of a git declaration (`track`, an ignore set) reads the classified tree (`units`, `workspaces`) |
+| RELMAP-FILE017 | error   | a class sets a git attribute `.gitattributes` cannot carry for it: it claims files by content, or the name is no class attribute |
 | RELMAP-FILE018 | error   | relmap would write a file git shows modified and unstaged (`--force` writes it) |
+| RELMAP-FILE019 | warning | a tracked file holds CRLF in the index under a normalising rule of the generated `.gitattributes` (`vet map`) |
+| RELMAP-FILE020 | error   | an owned file's path is not a regular file (a link, a device, a pipe) or lies below a link: relmap writes, replaces and removes only regular files in the repository |
+| RELMAP-COMMIT001 | error | a commit subject does not follow the declared style, is empty, or ends in whitespace |
+| RELMAP-COMMIT002 | error | a commit subject is longer than `max-subject` |
+| RELMAP-COMMIT003 | error | a commit message has a body and the policy says `body #false` |
+| RELMAP-COMMIT004 | error | a commit message ends in trailers and the policy says `trailers #false` |
+| RELMAP-COMMIT005 | error | the pre-commit hook: the commit would be authored as an identity the local `commits` block does not name |
+| RELMAP-COMMIT006 | error | a `commits` block in the wrong layer: an `author` in `map/`, the rules in `map.local/`, or two committed blocks |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and

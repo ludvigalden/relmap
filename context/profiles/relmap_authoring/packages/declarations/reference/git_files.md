@@ -1,0 +1,237 @@
+# The git files and the commit policy
+
+relmap writes the repository's `.gitignore` and `.gitattributes` as
+owned files (see `owned_files.md`): `core.gitignore` and
+`core.gitattributes`, declared by the core library and in effect by
+default. Both are taken over only as every owned file is: when absent,
+already current, or adopted (`relmap files adopt PATH`); a hand-written
+file is reported (`RELMAP-FILE004`) and left alone until the map adopts
+it or disables it (`disable core.gitignore`). `configure core.gitignore
+{ commit #false }` keeps the file out of git (it then ignores itself).
+Hand-written `.gitignore` files below the root are never touched.
+
+Both files are computed from declarations, the files git tracks, and
+files a condition names; never from a walk of the classified tree, so a
+file the output hides cannot change the output.
+
+## `.gitignore`
+
+### Declarations
+
+| Declaration | Where | Meaning |
+|---|---|---|
+| `gitignore { mode allowlist\|denylist }` | map | `allowlist` (default): `/*`, then the tracked set re-included; `denylist`: the ignore lines alone |
+| `area "PATTERN"…` | map | each area's literal prefix (the part before its first wildcard) joins the tracked set |
+| `track "PATTERN"… { when "COND"… }` | map, library, ignore set | committed paths no area maps (`LICENSE`, `.github/`), from the root; a trailing `/` names a directory |
+| `untracked "REASON" { under "PATH"… }` | map | each path is ignored, anchored at the root |
+| `ignore "PATTERN"…` | map | ignored inside the tracked set: gitignore syntax from the root; a bare name matches at any depth, one with a `/` is anchored |
+| `ignore-set NAME [default=off] { about; when; ignore …; track … }` | library, map | a named baseline of ignore lines and the paths it tracks; `disable NS.NAME` turns one off, `enable` one declared `default=off` |
+
+An ignore set is named in its document's namespace and shares the name
+space of actions, tools and owned files (`RELMAP-RUN006`).
+
+The **tracked set** is: every area's literal prefix; `track` (the map's,
+the libraries', and the ignore sets' in effect, each whose conditions
+hold); `map/`; `changelog/` where it exists; and the owned files in
+effect that are committed. Under `area "."`, or an area whose pattern is
+a top-level glob (`"*.md"`), every top-level entry `git ls-files`
+reports joins it too, and a top-level glob is re-included as written
+(`!/*.md`): ignore rules never apply to tracked files, so this cannot
+hide anything.
+
+`map.local/` and the work root (`work`, `.work` by default) are always
+ignored and cannot be tracked (`RELMAP-FILE010`). Owned files declared
+`commit #false` are ignored.
+
+Conditions (`when`) of `track` and of an ignore set read declarations
+and named files only: `file PATH`, `tool NS.T`, `style`, `json|toml|yaml
+FILE POINTER [equals=V]`, each optionally after `not`. `units` and
+`workspaces` read the classified tree and are refused
+(`RELMAP-FILE016`).
+
+### Output
+
+Groups in a fixed order, each after a `#` comment naming it, apart by a
+blank line; an empty group is left out:
+
+1. the allowlist head: `/*`, then `!/NAME` (a file) or `!/NAME/` (a
+   directory) per top-level entry of the tracked set;
+2. nested re-includes: below a directory only part of which is tracked,
+   `/DIR/*` and then each tracked entry in it, every ancestor
+   re-included (`area "tests/tools"` gives `!/tests/`, `/tests/*`,
+   `!/tests/tools/`);
+3. the ignore sets in effect, in library order (core, ecosystem,
+   structure, the map's), each its own group named `NS.NAME: about`;
+4. relmap's local state: `/map.local/` and the work root;
+5. the map's `ignore` and `untracked` lines;
+6. owned files git does not keep;
+7. **rescues**: a path of the tracked set the lines above would hide (an
+   area `tools/build` against an ignore set's `build/`; `track
+   ".env.example"` against `.env.*`) is re-included after them, each
+   ignored directory on the way re-included and hidden again but for
+   the way down, so nothing else in it shows; every file git tracks in
+   a directory `track` names (`track "testdata/keys/"` against
+   `id_rsa`); and every file git tracks in a `role=fixture` area that
+   any line would hide (a fixture holding `target/` or a `.log`) is
+   re-included with the directories that hide it. The map's own lines win over a tracked-set rescue: what it
+   ignores stays ignored. A fixture file is kept out only by a map line
+   anchored at the root (`/tests/fixtures/tmp/`), never by a bare name
+   meant for the repository's own files.
+
+Patterns relmap writes from paths are anchored (`/path`). Lines are
+sorted within a group (negations after the lines they undo),
+deduplicated, and a negation that does nothing is dropped: one below a
+directory the lines before it ignore (git cannot re-include it), or of
+a path nothing before it ignores.
+
+A file git tracks stays in the index whatever the rules say, so the
+output only decides what `git status` shows and what `git add` takes.
+An untracked fixture file that an ignore line hides is not rescued
+until it is tracked (`git add -f`), since only tracked files are read.
+
+### Checks
+
+- `vet map` and `relmap files --check` list every file git tracks that
+  the rendered `.gitignore`, with the hand-written ones below the root,
+  would ignore (`RELMAP-FILE011`, an error): track it, or stop
+  committing it (`git rm --cached`).
+- A map `ignore` that hides a whole area is `RELMAP-FILE012`.
+- Outside a git work tree (a tarball) the tracked-file check is skipped
+  with a note, and an `area "."` adds no top-level entries.
+- `track`, `ignore`, `ignore-set`, `gitignore` and `attributes` under
+  `map.local/` are `RELMAP-FILE014`: the committed files render the
+  same on every machine.
+
+## `.gitattributes`
+
+| Source | Lines |
+|---|---|
+| a library's `attributes "PATTERN" "ATTR"…` (the core library: `attributes "*" "text=auto" "eol={style.end-of-line}"`) | normalisation; `{style.NAME}` expands |
+| a class's git attributes (below) | one line per glob of the class: a bare glob as written, one holding a `/` anchored at the root, an `in-dir` glob as `/DIR/**/GLOB` |
+| `role=fixture` areas | `/AREA/** -text`, after the classes so no class line reaches fixture bytes (CRLF parser inputs) |
+| the outputs of the `generate` actions in effect | `/PATTERN linguist-generated` |
+| the map's `attributes "PATTERN" "ATTR"…` | as written, last, in order: any attribute, `-attr`, `!attr`; `lfs` stands for `filter=lfs diff=lfs merge=lfs -text` |
+
+Class attributes are set with `set NAME VALUE` on a `class`:
+
+| `set` | Written |
+|---|---|
+| `binary #true` | `binary` |
+| `diff #false` / `diff "DRIVER"` | `-diff` / `diff=DRIVER` |
+| `eol "lf"` | `eol=lf` |
+| `lfs #true` / `lfs #false` | `filter=lfs diff=lfs merge=lfs -text` / `!filter !diff !merge !text` |
+| `linguist-generated #true`, `linguist-documentation #true`, `linguist-vendored #true`, `export-ignore #true` | the attribute (`#false`: `-NAME`) |
+
+The ecosystem libraries set `linguist-generated` on their lockfile
+classes (`Cargo.lock`, `pnpm-lock.yaml`, `go.sum`, `uv.lock`, …), so a
+lockfile is marked generated wherever its library is imported.
+
+The classes read are the map's own and those of the core profile and of
+every profile the map imports or applies. A class that `overrides`
+another is written after it and unspecifies (`!attr`) the attributes of
+the classes it overrides that it does not set itself, so git's
+last-match rule gives each file the attributes of the class relmap
+chose; where a library line for every file (`*`) sets the attribute,
+its value is written instead (`text=auto`), so the file is normalised
+as any other. A class that claims files by `content` cannot carry git
+attributes, and one that sets a name not in the table above is refused
+(`RELMAP-FILE017`).
+
+`vet map` lists, as warnings, the tracked files whose content in the
+index has CRLF line endings under a normalising rule
+(`RELMAP-FILE019`): `git add --renormalize` would rewrite them. relmap's
+reader of `linguist-generated` reads the file written, so a generator's
+outputs carry the `generated` tag.
+
+## Adopting a hand-written file
+
+`relmap files adopt .gitignore` (or `.gitattributes`) prints the `adopt`
+line and the declarations the rendering lacks: a `.gitignore` line as
+`ignore`, a negation as `track`; a `.gitattributes` line as `attributes`
+(git-lfs's four attributes as `lfs`). The rendered lines the file lacks
+follow as comments, for the author to resolve by hand (a file without
+`/*` adds a reminder of `gitignore { mode denylist }`). `--write FILE`
+adds them to a map document; from then on `relmap files` writes the
+file from the declarations, in its own order.
+
+## The library's ignore sets
+
+| Set | Ignores |
+|---|---|
+| `core.secrets` | `.env`, `.env.local`, `.env.*.local`, `.dev.vars*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `deploy_key*`, `id_rsa`, `id_ed25519`, cloud credential files |
+| `core.os` | `.DS_Store`, `._*`, `Thumbs.db`, `Desktop.ini`, `$RECYCLE.BIN/`, `*~`, … |
+| `core.editor` (default off) | `.idea/`, `.vscode/`, swap files, … |
+| `core.local` | `*.local`, `*.local.*`, `.direnv/` |
+| `rust.artifacts` | `target/` |
+| `node.artifacts` | `node_modules/`, `dist/`, `*.tsbuildinfo`, the frameworks' build and cache directories, `coverage/`, package-manager logs |
+| `bun.artifacts`, `deno.artifacts` | `node_modules/` |
+| `python.artifacts` | `__pycache__/`, `*.py[cod]`, `.venv/`, `.pixi/`, the tools' caches, `*.egg-info/`, coverage data |
+| `go.artifacts` | `*.test`, `cover.out`, `coverage.out` |
+| `jvm.artifacts` | `.gradle/`, `build/`, `.kotlin/`, `*.class` |
+| `dart.artifacts` | `.dart_tool/`, `build/`, the plugin lists |
+| `dotnet.artifacts` | `bin/`, `obj/`, `*.user` |
+| `gleam.artifacts` | `build/` |
+| `ocaml.artifacts` | `_build/`, `_opam/` |
+| `php.artifacts` | `/vendor/` |
+| `ruby.artifacts` | `/vendor/bundle/`, `.bundle/` |
+| `swift.artifacts` | `.build/`, `DerivedData/`, `xcuserdata/` |
+| `terraform.artifacts` | `.terraform/`, `.terragrunt-cache/`, state files, crash logs, local overrides |
+| `zig.artifacts` | `.zig-cache/`, `zig-cache/`, `zig-out/` |
+| `cloudflare.artifacts` | `.wrangler/`, `.mf/` |
+| `cloud.artifacts` | `packer_cache/` |
+| `build.artifacts` | `/bazel-*`, `.task/`, `.moon/cache/`, `.moon/docker/` |
+
+A tool's `prune` names are not ignore lines: "not walked" is not "not
+committed" (`.yarn/releases` and `.moon/workspace.yml` are committed;
+fixture trees hold `target/`). Each set names what its ecosystem never
+commits. The ecosystem libraries also track their root manifests and
+lockfiles where the manifest exists (`track "Cargo.lock" { when "file
+Cargo.toml" }`).
+
+## The commit policy
+
+```kdl
+// map/
+commits {
+    style conventional
+    max-subject 72
+    body #false
+    trailers #false
+}
+// map.local/ only
+commits {
+    author "Name" {
+        email "name@example.org"
+    }
+}
+```
+
+- `style conventional`: the subject reads `TYPE(SCOPE)!: DESCRIPTION`,
+  the scope and the `!` optional, TYPE one of `build chore ci docs feat
+  fix perf refactor revert style test` (`RELMAP-COMMIT001`, which also
+  refuses an empty subject or one ending in whitespace).
+- `max-subject N`: the subject's length in characters
+  (`RELMAP-COMMIT002`).
+- `body #false`: nothing but the subject, and the trailers where they
+  are allowed (`RELMAP-COMMIT003`); `#true` (default) allows a body.
+- `trailers #false`: no final paragraph of `Key: value` lines
+  (`Co-authored-by: …`, `RELMAP-COMMIT004`); `#true` (default) allows
+  them.
+- Subjects git writes itself (`Merge …`, `Revert "…"`, `fixup! …`,
+  `squash! …`, `amend! …`) are not judged. Comment lines and everything
+  below the scissors line of `git commit --verbose` are not part of the
+  message.
+
+The policy is checked by `relmap check`, as its `commits` task, over
+the commits from the base (`--base`, else the merge base with the
+branch's upstream or `origin/HEAD`) to `HEAD`, merges aside; without a
+base the task is skipped (`no-base`). The `commit-msg` hook checks the
+message being committed and refuses one that breaks it. The git
+library's `git.commit-lint` stays for repositories with a commitlint
+configuration.
+
+`author` (repeatable, each with any number of `email`s) belongs in
+`map.local/`: the pre-commit hook compares `git var GIT_AUTHOR_IDENT`
+with each and refuses a commit authored as anyone else
+(`RELMAP-COMMIT005`). An `author` in `map/`, the rules in `map.local/`,
+or two committed `commits` blocks are `RELMAP-COMMIT006`.

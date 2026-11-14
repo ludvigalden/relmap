@@ -51,6 +51,11 @@ Read on demand:
 - work tests: the work root, binding by mirrored path, and how a test
   action places a work test (overlay, template, work copy) —
   `reference/work_tests.md`
+- the git files and the commit policy: the generated `.gitignore`
+  (tracked set, ignore sets, rescues), the generated `.gitattributes`
+  (normalisation, fixture data, class attributes, LFS), adoption of a
+  hand-written one, and the `commits` rules and local author —
+  `reference/git_files.md`
 - owned files: configuration files and `.editorconfig` relmap writes
   from declarations, their formats, layers, operations, placeholders,
   the `style`, adoption, and the files the libraries declare —

@@ -32,9 +32,13 @@ no area. The hook's exit is the worst of the two runs.
 | Hook           | Does                                                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
-| `commit-msg`   | runs the check actions declared `on commits` against the message file git names, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file) |
+| `commit-msg`   | checks the message file git names against the map's `commits` policy, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file) |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                      |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                     |
+
+Where `map.local/` declares `commits { author … }`, pre-commit compares
+`git var GIT_AUTHOR_IDENT` with each author and refuses a commit made as
+anyone else (`RELMAP-COMMIT005`).
 
 When a staged path is a map document, an owned file, or a file a `var`
 of an owned file reads, the pre-commit checks also check the owned

@@ -1,8 +1,9 @@
 # Owned files
 
 Everything relmap writes into the tree other than version files is an
-**owned file**: `.editorconfig`, a tool's configuration (`biome.json`,
-`rustfmt.toml`, `.prettierrc`), a `tsconfig.json` per package. One
+**owned file**: `.gitignore`, `.gitattributes`, `.editorconfig`, a
+tool's configuration (`biome.json`, `rustfmt.toml`, `.prettierrc`), a
+`tsconfig.json` per package. One
 declaration, one lifecycle (`relmap files`), one drift check (the
 `files` task of `relmap check`), one diagnostic family
 (`RELMAP-FILE0xx`).
@@ -76,6 +77,7 @@ configure node.biome-config {
 | `editorconfig` | `.editorconfig` sections | as `ini` | no |
 | `lines` | one entry per line | the bytes are equal | — |
 | `text` | a template | the bytes are equal | — |
+| `gitignore`, `gitattributes` | computed from declarations (`git_files.md`), then the file's `lines` | the bytes are equal | — |
 
 Structured files are compared by value: a formatter collapsing an array
 onto one line, reordering keys or rewriting an inline object is not
@@ -98,8 +100,8 @@ order written.
 | `delete "/POINTER"` | structured | removes the member (nothing to remove is no error) |
 | `append "/POINTER" VALUE… [{ item "FRAGMENT"… }]` | structured | adds each value the array does not hold; an `item` is one element written in the file's format (a JSON object, a TOML table's body as under `[[NAME]]`, or a value as written after `key =`) |
 | `remove "/POINTER" VALUE… [{ item "FRAGMENT"… }]` | structured | removes every equal element |
-| `lines "TEXT"…` | `lines` | adds each entry the file does not hold |
-| `drop-lines "TEXT"…` | `lines` | removes each equal entry |
+| `lines "TEXT"…` | `lines`, `gitignore`, `gitattributes` | adds each entry the file does not hold |
+| `drop-lines "TEXT"…` | `lines`, `gitignore`, `gitattributes` | removes each equal entry |
 
 An operation that does not fit the format, a pointer crossing a value
 that is not an object, or `append`/`remove` on something not an array is
@@ -168,6 +170,10 @@ alone until the map adopts it (`relmap files adopt PATH`), disables it,
 or a write is forced (`--force`). Once the map says `adopt NS.F`, relmap
 writes the file whenever it is not current. A write over a file git
 shows modified and unstaged is refused (`RELMAP-FILE018`) unless forced.
+relmap writes, replaces (a temporary file and a rename in the same
+directory) and removes only regular files in the repository: a path
+that is a link, a device or a pipe, or that lies below a link, is
+refused, even forced (`RELMAP-FILE020`).
 
 `relmap files adopt PATH` compares the file with what the declarations
 render without it and prints the `adopt` line and a `configure` block
@@ -195,12 +201,13 @@ unmodified. No other file is ever an orphan.
 
 ## The library's files
 
-All are `default=off` except `core.editorconfig`; paths in the order the
-tool reads them.
+All are `default=off` except `core.gitignore` and `core.gitattributes`
+(in effect by default, taken over only as above; see `git_files.md`)
+and `core.editorconfig`; paths in the order the tool reads them.
 
 | Library | Files |
 |---|---|
-| core | `editorconfig` (`.editorconfig`), `prettier-config` (`.prettierrc` `.prettierrc.json`), `prettier-ignore` (`.prettierignore`, lines), `yamllint-config` (`.yamllint` `.yamllint.yaml` `.yamllint.yml`), `rumdl-config` (`.rumdl.toml` `rumdl.toml`), `taplo-config` (`.taplo.toml` `taplo.toml`), `hadolint-config` (`.hadolint.yaml` `.hadolint.yml`), `shellcheck-config` (`.shellcheckrc`, lines), `dprint-config` (`dprint.json` `.dprint.json` `dprint.jsonc` `.dprint.jsonc`) |
+| core | `gitignore` (`.gitignore`), `gitattributes` (`.gitattributes`), `editorconfig` (`.editorconfig`), `prettier-config` (`.prettierrc` `.prettierrc.json`), `prettier-ignore` (`.prettierignore`, lines), `yamllint-config` (`.yamllint` `.yamllint.yaml` `.yamllint.yml`), `rumdl-config` (`.rumdl.toml` `rumdl.toml`), `taplo-config` (`.taplo.toml` `taplo.toml`), `hadolint-config` (`.hadolint.yaml` `.hadolint.yml`), `shellcheck-config` (`.shellcheckrc`, lines), `dprint-config` (`dprint.json` `.dprint.json` `dprint.jsonc` `.dprint.jsonc`) |
 | node | `biome-config` (`biome.json` `biome.jsonc` `.biome.json` `.biome.jsonc`), `oxlint-config` (`.oxlintrc.json` `.oxlintrc.jsonc`), `oxfmt-config` (`.oxfmtrc.json` `.oxfmtrc.jsonc`), `tsconfig-base` (`tsconfig.base.json`), `tsconfig` (`tsconfig.json` per `node-package`, extending `{to-root}/tsconfig.base.json`), `knip-config` (`knip.json` `knip.jsonc` `.knip.json` `.knip.jsonc`), `syncpack-config` (`.syncpackrc` `.syncpackrc.json`), `nvmrc` (`.nvmrc`: the root manifest's `engines.node`, else `lts/*`) |
 | rust | `rustfmt-config` (`rustfmt.toml` `.rustfmt.toml`; `style_edition` from the workspace's edition through a `var`), `clippy-config` (`clippy.toml` `.clippy.toml`) |
 | python | `ruff-config` (`.ruff.toml` `ruff.toml`; only where `pyproject.toml` holds no `[tool.ruff]`) |
