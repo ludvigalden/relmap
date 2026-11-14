@@ -1639,7 +1639,7 @@ impl Vet<'_> {
                     }
                 }
                 let plain_name = !file.name.contains('/')
-                    && !(file.name.starts_with('.') && file.name.len() < 3);
+                    && (!file.name.starts_with('.') || file.name.len() >= 3);
                 let inside =
                     !file.name.starts_with('/') && !file.name.split('/').any(|part| part == "..");
                 if (!copy && !plain_name) || (copy && !inside) {
