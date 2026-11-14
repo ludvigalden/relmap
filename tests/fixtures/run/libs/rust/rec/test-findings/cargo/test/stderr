@@ -3,8 +3,8 @@
     Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
      Running unittests src/lib.rs (@STORE@/v1/cache/rust.cargo/target/co-eea93029153840ca/debug/deps/good-c14bf229ca5c216a)
      Running unittests src/lib.rs (@STORE@/v1/cache/rust.cargo/target/co-eea93029153840ca/debug/deps/lint-8d15ecae86413a76)
-error: test failed, to rerun pass `-p lint --lib`
    Doc-tests good
    Doc-tests lint
+error: doctest failed, to rerun pass `-p lint --doc`
 error: 1 target failed:
-    `-p lint --lib`
+    `-p lint --doc`

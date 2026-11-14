@@ -7,15 +7,15 @@ pub fn double(x: u32) -> u32 {
 
 pub fn  spaced( ) -> u32 { 1 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn doubles() {
-        assert_eq!(super::double(2), 4);
-    }
-
-    #[test]
-    fn fails() {
-        assert_eq!(super::double(2), 5);
-    }
+/// Doubles twice.
+///
+/// ```
+/// assert_eq!(lint::quadruple(1), 4);
+/// ```
+///
+/// ```
+/// assert_eq!(lint::quadruple(1), 5);
+/// ```
+pub fn quadruple(x: u32) -> u32 {
+    double(double(x))
 }

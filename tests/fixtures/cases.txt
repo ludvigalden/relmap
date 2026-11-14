@@ -9480,6 +9480,23 @@ case libs-rust-test-findings
     exit 1
     records expect/test-findings.jsonl
 
+# rust.test: libtest's names as each kind of test prints them: a unit
+# test's path, a note after it (should panic, compile fail) that is no
+# part of it, and a doc-test's file, item and line with their spaces; the
+# failed doc-test is named whole and the totals agree.
+case libs-rust-test-names
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/test-names:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --only rust.test crates/good crates/lint --json
+    exit 1
+    stdout "message":"test failed: crates/lint/src/lib.rs - quadruple (line 16)"
+    stdout "tests":{"passed":3,"failed":1,"skipped":1}
+    stdout-lacks "message":"test failed: crates/lint/src/lib.rs"}
+    stdout-lacks should panic
+
 # rust.test: a pass and an ignored test, the totals agreeing.
 case libs-rust-test-clean
     kind relmap

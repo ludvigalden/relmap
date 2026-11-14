@@ -126,9 +126,12 @@ profile rust layer=ecosystem {
         }
     }
     // libtest's human report: a verdict line per test, and one summary
-    // line per test binary, whose counts are summed and cross-checked.
+    // line per test binary, whose counts are summed and cross-checked. A
+    // doc-test is named by its file, item and line, spaces and all
+    // (`src/lib.rs - add (line 5)`); a `- should panic` or `- compile
+    // fail` note after the name is no part of it.
     parser libtest format=lines {
-        test #"^test (?<name>\S+)\s+(?:- .*?\s+)?\.\.\. (?<status>ok|FAILED|ignored)"# {
+        test #"^test (?<name>\S+(?: - .+? \(line \d+\))?)(?:\s+- .*?)?\s+\.\.\. (?<status>ok|FAILED|ignored)"# {
             map ok passed
             map FAILED failed
             map ignored skipped
