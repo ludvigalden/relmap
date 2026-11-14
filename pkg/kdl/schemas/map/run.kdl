@@ -516,6 +516,9 @@ schema relmap-map version="0" {
             field exclusive "list<Arg>"
             field subsumes "list<ActionRef>"
             field needs "list<ActionRef>"
+            // Tools put on a task's PATH beside its own, where a condition
+            // holds for the task.
+            field tool-needs "list<ToolNeed>"
             field attach "list<Attach>"
             field inputs "list<String>"
             field outputs "list<String>"
@@ -573,6 +576,12 @@ schema relmap-map version="0" {
         }
         // The units a repository-level action speaks for; with deps,
         // also everything those units are built from.
+        // `needs-tool NS.T… [when=COND]`: tools a task uses where the
+        // condition holds (always without one).
+        object ToolNeed {
+            field tools "list<ToolRef>"
+            field when "optional<Condition>"
+        }
         object Attach {
             field units "list<String>"
             field deps Bool {
@@ -1380,6 +1389,11 @@ schema relmap-map version="0" {
                 }
             }
         }
+        field tool-needs {
+            from {
+                children needs-tool
+            }
+        }
         field secrets {
             from {
                 children secret
@@ -1536,6 +1550,15 @@ schema relmap-map version="0" {
     node env type=EnvValue {
         parents tool action configure run
         field value arg=1
+    }
+
+    node needs-tool type=ToolNeed parent=action {
+        field tools {
+            from {
+                args
+            }
+        }
+        field when property=when
     }
 
     node attach type=Attach {

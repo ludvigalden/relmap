@@ -1239,6 +1239,17 @@ impl Vet<'_> {
                 );
             }
         }
+        for need in &action.tool_needs {
+            if let Some(when) = &need.when {
+                self.condition(
+                    &format!("needs-tool of {name}"),
+                    when.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+        }
         self.concerns(name, action, probed, site);
         self.claims(name, action, site);
         // What an argument, an environment value and a key may name.
@@ -1309,7 +1320,16 @@ impl Vet<'_> {
             tools: tool
                 .as_deref()
                 .map(|tool| self.tool_names(tool))
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_iter()
+                .chain(
+                    action
+                        .tool_needs
+                        .iter()
+                        .flat_map(|need| &need.tools)
+                        .flat_map(|tool| self.tool_names(tool.written())),
+                )
+                .collect(),
             facts,
             captures: effective
                 .needs

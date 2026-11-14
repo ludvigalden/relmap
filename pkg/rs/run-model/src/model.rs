@@ -677,6 +677,9 @@ pub struct Action {
     pub exclusive: Vec<String>,
     pub subsumes: Vec<Ref>,
     pub needs: Vec<Ref>,
+    /// `needs-tool NS.T… [when=COND]`: tools put on a task's PATH beside
+    /// its own where the condition holds.
+    pub tool_needs: Vec<(Vec<Ref>, Option<Cond>)>,
     /// Preconditions on the tool's probed facts and the group's
     /// variables; unmet, the task is a `tool-unusable` skip.
     pub requires: Vec<Require>,
@@ -731,6 +734,7 @@ impl Action {
             exclusive: Vec::new(),
             subsumes: Vec::new(),
             needs: Vec::new(),
+            tool_needs: Vec::new(),
             requires: Vec::new(),
             attach: Vec::new(),
             inputs: Vec::new(),

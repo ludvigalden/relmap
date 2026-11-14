@@ -575,6 +575,7 @@ object_type! {
         "exclusive" => exclusive: ::std::vec::Vec<Arg>,
         "subsumes" => subsumes: ::std::vec::Vec<ActionRef>,
         "needs" => needs: ::std::vec::Vec<ActionRef>,
+        "tool-needs" => tool_needs: ::std::vec::Vec<ToolNeed>,
         "attach" => attach: ::std::vec::Vec<Attach>,
         "inputs" => inputs: ::std::vec::Vec<String>,
         "outputs" => outputs: ::std::vec::Vec<String>,
@@ -630,6 +631,14 @@ object_type! {
     exhaustive;
     pub struct EnvValue {
         "value" => value: String,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct ToolNeed {
+        "tools" => tools: ::std::vec::Vec<ToolRef>,
+        "when" => when: ::core::option::Option<Condition>,
     }
 }
 
@@ -881,6 +890,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ConfigFiles as ::kdlith_engine::Shaped>::SHAPE,
     <Var as ::kdlith_engine::Shaped>::SHAPE,
     <EnvValue as ::kdlith_engine::Shaped>::SHAPE,
+    <ToolNeed as ::kdlith_engine::Shaped>::SHAPE,
     <Attach as ::kdlith_engine::Shaped>::SHAPE,
     <ArgGroup as ::kdlith_engine::Shaped>::SHAPE,
     <Invocation as ::kdlith_engine::Shaped>::SHAPE,

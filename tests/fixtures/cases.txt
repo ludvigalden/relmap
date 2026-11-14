@@ -15898,3 +15898,33 @@ case libs-node-typed-ts5
     run plan check --only node.oxlint-lint --json
     exit 0
     records expect/ts5.jsonl
+
+# A configuration without typeAware or typeCheck: oxlint lints alone,
+# and oxlint-tsgolint is neither on its PATH nor resolved, though no
+# tsgolint is to be had here and nothing may be installed.
+case libs-node-typed-plain
+    kind relmap
+    fixture run/libs/node-typed
+    layer run/libs/node-typed-plain
+    env STUB_TOOLS %tree%/rec/plain:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint node pnpm
+    path-without tsgolint
+    run check --only node.oxlint-lint --no-install --json
+    exit 0
+    stderr-lacks tsgolint
+    records expect/plain.jsonl
+
+# The same without tsgolint where type-aware mode is on: the tool the
+# mode needs cannot be had, which withholds the verdict.
+case libs-node-typed-no-tsgolint
+    kind relmap
+    fixture run/libs/node-typed
+    env STUB_TOOLS %tree%/rec/findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint node pnpm
+    path-without tsgolint
+    run check --only node.oxlint-lint --no-install --json
+    exit 3
+    stdout node.oxlint-tsgolint
+    records expect/no-tsgolint.jsonl

@@ -1,0 +1,4 @@
+@ROOT@
+--format=unix
+src/a.ts
+src/ok.ts

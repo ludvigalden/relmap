@@ -596,8 +596,8 @@ profile node layer=ecosystem {
         }
     }
     // oxlint's releases were tagged apps_vX, then oxlint_vX. Its
-    // type-aware mode runs oxlint-tsgolint, which it finds on PATH or
-    // through OXLINT_TSGOLINT_PATH.
+    // type-aware mode runs oxlint-tsgolint, which it finds on PATH; the
+    // action puts it there only where that mode is on.
     tool oxlint {
         about "The oxc JavaScript and TypeScript linter"
         version "oxlint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
@@ -606,7 +606,6 @@ profile node layer=ecosystem {
         pin "1.93.0"
         versions git "https://github.com/oxc-project/oxc" tag=#"^(?:apps|oxlint)_v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "1.93.0"
-        needs node.oxlint-tsgolint
         provide host
         provide recipe {
             fetch "https://github.com/oxc-project/oxc/releases/download/{version.raw}/oxlint-{triple}.tar.gz" {
@@ -659,7 +658,8 @@ profile node layer=ecosystem {
     // file's nearest configuration applies, and one task runs per
     // configuration. Type-aware rules (options.typeAware) and the
     // TypeScript compiler's own checks (options.typeCheck) need
-    // oxlint-tsgolint and TypeScript 7 semantics; where typeCheck is on
+    // oxlint-tsgolint (put on PATH only then) and TypeScript 7
+    // semantics; where typeCheck is on
     // oxlint serves the type-checking of its files, and its compiler
     // diagnostics are that concern's. Off unless a repository enables
     // it.
@@ -682,7 +682,10 @@ profile node layer=ecosystem {
             run "oxlint" "--debug=files" "{files}"
             parse core.paths
         }
-        env OXLINT_TSGOLINT_PATH "{tool.oxlint-tsgolint}"
+        // oxlint-tsgolint on PATH only where type-aware rules or type
+        // checks are on: a plain lint neither needs nor fetches it.
+        needs-tool node.oxlint-tsgolint when="json {config} /options/typeAware equals=#true"
+        needs-tool node.oxlint-tsgolint when="json {config} /options/typeCheck equals=#true"
         // The TypeScript the workspace's catalog or the manifest names.
         var typescript {
             read yaml "pnpm-workspace.yaml" "/catalog/typescript"

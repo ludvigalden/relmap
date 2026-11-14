@@ -779,6 +779,19 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .map(|subsumed| subsumed.written().to_owned())
             .collect(),
         needs: effective.needs.clone(),
+        tool_needs: declared
+            .tool_needs
+            .iter()
+            .map(|need| {
+                (
+                    need.tools
+                        .iter()
+                        .map(|tool| tool.written().to_owned())
+                        .collect(),
+                    need.when.as_ref().and_then(|when| condition(when.as_str())),
+                )
+            })
+            .collect(),
         requires: requires(&declared.requires),
         attach: declared
             .attach

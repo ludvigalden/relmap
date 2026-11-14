@@ -98,6 +98,9 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("env")
         .under(&["tool", "action", "configure", "run"])
         .ty("EnvValue"),
+    NodeShape::new("needs-tool")
+        .under(&["action"])
+        .ty("ToolNeed"),
     NodeShape::new("attach")
         .under(&["action", "configure"])
         .ty("Attach"),

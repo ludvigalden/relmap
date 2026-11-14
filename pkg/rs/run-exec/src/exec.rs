@@ -95,6 +95,8 @@ pub(crate) fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
 /// of the adapters that read its output.
 pub(crate) fn tool_names(decls: &Decls, task: &Task) -> Vec<Ref> {
     let mut names: Vec<Ref> = task.tool.iter().cloned().collect();
+    // The tools `needs-tool` puts on the task's PATH where it holds.
+    names.extend(task.tools.iter().cloned());
     for late in task.lates() {
         match late {
             Late::Tool(name) | Late::Bin { tool: name, .. } => names.push(name),

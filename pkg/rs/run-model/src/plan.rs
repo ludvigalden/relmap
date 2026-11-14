@@ -244,6 +244,9 @@ pub struct Task {
     /// The positions of the action's requirements whose `when` does not
     /// hold for the task.
     pub requires_off: Vec<usize>,
+    /// The tools the action's `needs-tool` puts on the task's PATH, those
+    /// whose condition holds.
+    pub tools: Vec<Ref>,
     pub vars: BTreeMap<String, String>,
     /// The action's outputs with the task's variables expanded, one
     /// pattern per value of a variable that holds several.
@@ -542,6 +545,7 @@ impl Cx<'_> {
             claims: BTreeMap::new(),
             withheld: Vec::new(),
             requires_off: Vec::new(),
+            tools: Vec::new(),
             outputs: Vec::new(),
             vars,
             argv: Vec::new(),
@@ -1271,6 +1275,7 @@ impl Cx<'_> {
                     claims: claims.clone(),
                     withheld: Vec::new(),
                     requires_off: Vec::new(),
+                    tools: Vec::new(),
                     vars: vars.into_iter().collect(),
                     outputs,
                     argv: Vec::new(),
@@ -2567,6 +2572,7 @@ fn task_lookup(
             tools.push(own);
             tools.extend(own.needs.iter().filter_map(|need| decls.tools.get(need)));
         }
+        tools.extend(task.tools.iter().filter_map(|need| decls.tools.get(need)));
         for tool in tools {
             if local_name(&tool.name) == wanted {
                 return match req.tools.get(&tool.name) {
@@ -3025,6 +3031,19 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     let Some(action) = decls.action(&task.action) else {
         return;
     };
+    let probe = task.clone();
+    // The tools the task uses where their condition holds.
+    task.tools = action
+        .tool_needs
+        .iter()
+        .filter(|(_, when)| {
+            when.as_ref()
+                .is_none_or(|when| holds(World { decls, index, req }, &probe, when).unwrap_or(true))
+        })
+        .flat_map(|(tools, _)| tools.iter().cloned())
+        .collect();
+    task.tools.sort();
+    task.tools.dedup();
     let view = task.clone();
     let mut errors = Vec::new();
     let mut argv = match action.form(view.form) {
