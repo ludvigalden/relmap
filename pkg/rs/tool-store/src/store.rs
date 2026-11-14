@@ -1112,6 +1112,10 @@ impl Store {
         };
         fs::create_dir_all(&dir)
             .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
+        if cache.scope == CacheScope::Checkout {
+            record_checkout(&checkout_marker_path(&dir), &self.repo)
+                .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
+        }
         Ok(dir)
     }
 
@@ -1335,6 +1339,39 @@ fn cache_in_use(dir: &Path) -> Option<File> {
 }
 
 /// The lock file beside a cache directory.
+/// The file beside a checkout-scoped cache that records the checkout it
+/// belongs to: `co-KEY.checkout`, holding the checkout's path.
+pub(crate) fn checkout_marker_path(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or_default().to_os_string();
+    name.push(".checkout");
+    dir.with_file_name(name)
+}
+
+/// Writes `checkout`'s path to `marker`, unless it holds it already.
+pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
+    let text = format!("{}\n", checkout.display());
+    if fs::read_to_string(marker).is_ok_and(|held| held == text) {
+        return Ok(());
+    }
+    let mut temporary = marker.as_os_str().to_owned();
+    temporary.push(format!(".{}", std::process::id()));
+    fs::write(&temporary, &text)?;
+    fs::rename(&temporary, marker)
+}
+
+/// The checkout a marker records, when that checkout is gone: its path
+/// no longer exists, or no longer holds a map (`map/`), so it is no
+/// longer the repository the cache was made for. `None` while it is
+/// there, and for a marker that cannot be read.
+pub fn gone_checkout(marker: &Path) -> Option<String> {
+    let text = fs::read_to_string(marker).ok()?;
+    let path = text.trim_end_matches('\n');
+    if path.is_empty() {
+        return None;
+    }
+    (!Path::new(path).join("map").is_dir()).then(|| path.to_owned())
+}
+
 pub(crate) fn cache_lock_path(dir: &Path) -> PathBuf {
     let mut name = dir.file_name().unwrap_or_default().to_os_string();
     name.push(".lock");

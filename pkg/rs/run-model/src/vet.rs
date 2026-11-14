@@ -1564,9 +1564,25 @@ impl Vet<'_> {
                     if place.mapping.is_some() {
                         wrong.push("mapping");
                     }
-                    if !place.files.is_empty() {
-                        wrong.push("file");
-                    }
+                }
+            }
+            if let Some(qualify) = &place.qualify {
+                let names = Names {
+                    plain: plain(&["work.stem", "work.name", "work.parent", "unit.path"]),
+                    vars: name_names.vars.clone(),
+                    ..Names::default()
+                };
+                self.placeholders(
+                    qualify.path.as_str(),
+                    &format!("the qualify of {which} of {name}"),
+                    &names,
+                    site,
+                );
+                if qualify.separator.is_empty() {
+                    shape(
+                        self,
+                        format!("the qualify of {which} has an empty separator"),
+                    );
                 }
             }
             for node in wrong {
@@ -1588,21 +1604,39 @@ impl Vet<'_> {
                     );
                 }
             }
+            // A copy renders its files per work test, from its unit's
+            // root, with the item's values; a template renders them into
+            // the scratch by plain name.
+            let copy = place.method == PlaceMethod::Copy;
             for file in &place.files {
-                for placeholder in run_model_work::template_names(&file.lines.join("\n")) {
-                    if !run_model_work::TEMPLATE_PLACEHOLDERS.contains(&placeholder.as_str()) {
+                let allowed = if copy {
+                    run_model_work::ITEM_PLACEHOLDERS
+                } else {
+                    run_model_work::TEMPLATE_PLACEHOLDERS
+                };
+                let text = format!("{}\n{}", file.name, file.lines.join("\n"));
+                for placeholder in run_model_work::template_names(&text) {
+                    let var = copy
+                        && placeholder
+                            .strip_prefix("var.")
+                            .is_some_and(|var| name_names.vars.contains(var));
+                    if !allowed.contains(&placeholder.as_str()) && !var {
                         self.report(
                             &diagnostics::UNKNOWN_PLACEHOLDER,
                             format!(
                                 "file {} of {which} of {name} uses {{%{placeholder}%}}, which names nothing a template expands; it expands {}",
                                 file.name,
-                                run_model_work::TEMPLATE_PLACEHOLDERS.join(", ")
+                                allowed.join(", ")
                             ),
                             site,
                         );
                     }
                 }
-                if file.name.contains('/') || file.name.starts_with('.') && file.name.len() < 3 {
+                let plain_name = !file.name.contains('/')
+                    && !(file.name.starts_with('.') && file.name.len() < 3);
+                let inside =
+                    !file.name.starts_with('/') && !file.name.split('/').any(|part| part == "..");
+                if (!copy && !plain_name) || (copy && !inside) {
                     shape(
                         self,
                         format!("file {} of {which} is no plain file name", file.name),

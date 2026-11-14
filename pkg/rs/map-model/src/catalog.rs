@@ -245,6 +245,11 @@ impl Catalog {
             .collect()
     }
 
+    /// Every kind's name.
+    pub fn kind_names(&self) -> impl Iterator<Item = &str> {
+        self.kinds.keys().map(String::as_str)
+    }
+
     /// The files whose presence marks a directory as a unit or
     /// workspace of the kind `name`.
     pub fn kind_markers(&self, name: &str) -> BTreeSet<String> {

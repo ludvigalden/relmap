@@ -43,9 +43,12 @@ the patterns are `tests` and `*/tests`.
 - Work files are classified with the map's classes at the paths they
   mirror. A work file is a **work test** of an action when its class
   carries the `test` tag or the action's `work` block names its class
-  in `test-names`, and that block's expression finds a test name in
-  it; every other work file is a **companion** (data, a helper),
-  placed with the work tests of its group. A work test's unit,
+  in `test-names`; every other work file is a **companion** (data, a
+  helper), placed with the work tests of its group. A work test in
+  which no `test-names` expression of an action that would run it finds
+  a name runs nothing: it is placed as a companion, gets a `vacuous`
+  row of its own (`no test names found`, with no task) and withholds
+  the verdict. A work test's unit,
   workspace and group are those of the directory it mirrors.
 
 ## The `work` block of a test action
@@ -94,6 +97,8 @@ kind), matches the pattern (`path "src/**"`). Any other condition is
   the engine writes the mapping (the placed path of each work test and
   companion beside it to its work file, canonical absolute paths) as a
   JSON object under KEY into the task's scratch, `{work.overlay}`. The
+  key is the library's to declare (it is what the tool reads); a rule
+  without one is `RELMAP-WORK007`, and the engine supplies none. The
   placed path is the mirrored directory and the expanded `name`. The
   tree is untouched; a placed path that exists is refused
   (`RELMAP-WORK004`): the overlay would silently shadow it.
@@ -105,17 +110,25 @@ kind), matches the pattern (`path "src/**"`). Any other condition is
   from each work file's directory to the directory it mirrors, both
   absolute), `work.dir`, `group.root`, `repo`, `unit.path`,
   `unit.root`. The work tests run where they lie.
-- **`place copy [{ name "TEMPLATE"; edit … }]`**: a **work copy** of
-  the group under `$XDG_CACHE_HOME/relmap/work/CHECKOUT/GROUP/`
-  (`~/.cache` when the variable is not set; both keys the BLAKE3 of the
-  checkout's canonical path and of the group's directory): the group
-  directory's files on disk, and in each directory above it its files
-  and hidden directories (a tool's configuration such as `.cargo/`),
-  minus `.git` and the work root; a directory a tool `prune`s is
-  linked, not copied. Each work test is placed at its mirrored path
+- **`place copy [{ name "TEMPLATE"; file "PATH" "LINE"…; edit …; qualify … }]`**:
+  a **work copy** of the group under
+  `$XDG_CACHE_HOME/relmap/work/CHECKOUT/GROUP/` (`~/.cache` when the
+  variable is not set; both keys the BLAKE3 of the checkout's
+  canonical path and of the group's directory; made readable by its
+  owner alone, 0700): the group directory's files on disk, and of each
+  directory above it only what the task reads there, from declarations:
+  the marker files of the kinds of the units and workspaces rooted
+  there and of the action's own kinds, the action's `config` names, and
+  the files its variables read. `.git`, the work root, another
+  repository's work tree and every file the `core.secrets` ignore set
+  matches (anywhere: a `.env`, a `*.pem`) are left out; a directory a
+  tool `prune`s is linked, not copied. Each work test is placed at its mirrored path
   (with `name`, in its mirrored directory), each companion at the path
   it mirrors; a placed path the repository holds is refused
-  (`RELMAP-WORK004`). Then each `edit` of the rule applies, per work
+  (`RELMAP-WORK004`). Each `file "PATH" "LINE"…` of the rule is
+  rendered per work test at PATH from its unit's root, its lines
+  joined, `{%NAME%}` placeholders taking the item values listed below,
+  and placed with it. Then each `edit` of the rule applies, per work
   test:
   - `edit append-line "FILE" "TEXT" { else "FILE"… }`: the line
     appended to the first of the files the copy holds;
@@ -135,6 +148,18 @@ kind), matches the pattern (`path "src/**"`). Any other condition is
   `src/foo/probe.rs`, `.` at the root), `{unit.path}`,
   `{unit.root}`, `{repo}` (the copy's root), `{group.root}` and
   `{var.NAME}`.
+
+  `qualify "PATH" separator="SEP" [strip="DIR"]` (any placement) says
+  how the tool names the work test's tests: `PATH SEP NAME`, PATH
+  expanded with `{work.stem}`, `{work.name}`, `{work.parent}`,
+  `{unit.path}` and `{var.NAME}`, its `/` turned into SEP, a first
+  directory DIR and every `.` dropped (`qualify
+  "{work.parent}/zz_work_{work.stem}" separator="::" strip="src"` names
+  `src/math/twice.rs`'s test `doubles` `math::zz_work_twice::doubles`).
+  `{work.test-names}` and `{work.test-filter}` then give the full
+  names, and a test record is the work test's only when its name is one
+  of them (or a subtest of one, `NAME/case`): a committed test of the
+  same short name, run or not, is never credited to it.
 
   The copy keeps a manifest of each file's digest, size and
   modification time as written, of what is linked, and of what relmap
@@ -189,6 +214,6 @@ placement that fails is `work-placement-failed` (`RELMAP-WORK006`).
 | Language | Placement |
 | -------- | --------- |
 | Go (`go.test`) | `overlay` into the mirrored package directory as `zz_work_NAME`, beside the package's own files: unexported names, internal imports and the package's `testdata` are the work test's own. `go test -json -overlay={work.overlay} -run {work.test-filter} ./DIR`; vet runs as go test runs it and reports the work file; an overlay maps Go files only, so data a work test keeps beside it (its own `testdata/`) is read through `RELMAP_WORK_DIR`, the work test's directory, set for its task (each directory of work tests runs as a task of its own); no `-count=1`, so an unchanged work test replays from go's test cache |
-| Rust (`rust.test`) | `copy` of the workspace: an integration test (`tests/**`) at `tests/zz_work_STEM.rs`; an in-crate module (`src/**`) at its mirrored path, compiled through `#[cfg(test)] #[path = "PLACED"] mod zz_work_STEM;` appended to the file of the module whose directory it mirrors (`src/foo.rs`, else `src/foo/mod.rs`, for `src/foo/probe.rs`; the crate root, `[lib] path` of the crate's `Cargo.toml`, else `src/lib.rs`, else `src/main.rs`, for `src/probe.rs`), so `use super::*` reaches that module's private items; `cargo test --no-fail-fast -p ID -- NAME…` with the work-scoped target directory |
+| Rust (`rust.test`) | `copy` of the workspace: an integration test (`tests/**`) at `tests/zz_work_STEM.rs`, compiled as module `zz_work_STEM` of the test target `zz_work_STEM` whose root `tests/zz_work_STEM/main.rs` the rule renders (declared a `[[test]]` of the crate); an in-crate module (`src/**`) at its mirrored path, compiled through `#[cfg(test)] #[path = "PLACED"] mod zz_work_STEM;` appended to the file of the module whose directory it mirrors (`src/foo.rs`, else `src/foo/mod.rs`, for `src/foo/probe.rs`; the crate root, `[lib] path` of the crate's `Cargo.toml`, else `src/lib.rs`, else `src/main.rs`, for `src/probe.rs`), so `use super::*` reaches that module's private items; `cargo test --no-fail-fast -p ID -- --exact PATH::NAME…` with the work-scoped target directory, each name the full path of a test in the work test's module (`zz_work_STEM::NAME`, `foo::zz_work_STEM::NAME`), so no committed test runs and none is credited to it |
 | TypeScript (`node.vitest`) | `template`: `vitest.work.config.mjs` with no bare import, importing the group's Vitest configuration by its absolute path, `root` the group's directory, `include` the work specs, and a `resolveId` plugin resolving an import relative to a work spec beside it, else in the directory it mirrors; `vitest run … --config` it |
 | Python (`python.pytest`) | `copy` of the project, the work test at its mirrored path, so the `conftest.py` files above it and imports relative to its package behave as for a committed test; pytest is given the work tests alone, with `-p no:cacheprovider` and `--junitxml` |

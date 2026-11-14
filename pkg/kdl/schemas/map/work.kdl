@@ -52,8 +52,22 @@ schema relmap-map version="0" {
             field mapping "optional<Mapping>"
             // The placed file's name in its mirrored directory.
             field name "optional<Arg>"
+            // `template`: files rendered into the task's scratch; `copy`:
+            // files rendered into the work copy for each work test, from
+            // its unit's root.
             field files "list<TemplateFile>"
             field edits "list<Edit>"
+            // The path the work test's tests are named under by its tool.
+            field qualify "optional<Qualify>"
+        }
+        // `qualify "PATH" separator="SEP" [strip="DIR"]`: the work test's
+        // tests are named PATH SEP NAME by its tool. PATH takes the
+        // item placeholders; its `/` become SEP, a first directory
+        // `strip` names is dropped and so is a `.`.
+        object Qualify {
+            field path Arg
+            field separator String
+            field strip "optional<String>"
         }
         object Mapping {
             field format MappingFormat
@@ -213,8 +227,16 @@ schema relmap-map version="0" {
                 children edit
             }
         }
+        field qualify child=qualify
         children mapping max-occurs=1
         children name max-occurs=1
+        children qualify max-occurs=1
+    }
+
+    node qualify type=Qualify parent=place {
+        field path arg=0
+        field separator property=separator
+        field strip property=strip
     }
 
     node mapping type=Mapping parent=place {

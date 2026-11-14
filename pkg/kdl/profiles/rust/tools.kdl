@@ -284,13 +284,17 @@ profile rust layer=ecosystem {
         // ---- work tests ----
         // A work test runs in a work copy of the workspace, kept outside
         // the repository with a target directory of its own: one under
-        // tests/ as an integration test of its crate, one under src/ as
-        // a module of the crate, compiled from the copy through a #[path]
-        // line appended to the crate root. An integration test is also
-        // declared as a [[test]] target of its crate, which a crate with
-        // autotests = false needs and any other takes in place of the
-        // target it would discover there. Only the work tests' own
-        // functions run (libtest filters by name).
+        // tests/ as a module of an integration test target of its own,
+        // one under src/ as a module of the crate, compiled from the copy
+        // through a #[path] line appended to the module whose directory
+        // it mirrors. The integration target is declared as a [[test]] of
+        // its crate, which a crate with autotests = false needs and which
+        // takes the place of the target cargo would discover for the
+        // placed file. Either way the work test's tests are named under
+        // its own module (zz_work_STEM::NAME, or math::zz_work_STEM::NAME
+        // below src/math), libtest runs exactly those names (--exact),
+        // and only their results are the work test's: a committed test
+        // of the same name is neither run nor credited.
         work {
             var crate-root {
                 read toml "Cargo.toml" "lib.path"
@@ -300,14 +304,16 @@ profile rust layer=ecosystem {
             place copy {
                 when "path tests/**"
                 name "zz_work_{work.stem}.rs"
+                file "tests/zz_work_{%work.stem%}/main.rs" "#[path = \"{%work.placed%}\"]" "mod zz_work_{%work.stem%};"
                 edit toml "Cargo.toml" {
                     append "/test" {
                         item #"""
                             name = "zz_work_{work.stem}"
-                            path = "{work.placed}"
+                            path = "tests/zz_work_{work.stem}/main.rs"
                             """#
                     }
                 }
+                qualify "zz_work_{work.stem}" separator="::"
             }
             // An in-crate work test is a child of the module whose
             // directory it mirrors (src/foo/probe.rs of src/foo.rs or
@@ -318,8 +324,9 @@ profile rust layer=ecosystem {
                 edit append-line "{work.parent}.rs" "#[cfg(test)] #[path = \"{work.placed}\"] mod zz_work_{work.stem};" {
                     else "{work.parent}/mod.rs" "{var.crate-root}" "src/main.rs"
                 }
+                qualify "{work.parent}/zz_work_{work.stem}" separator="::" strip="src"
             }
-            args work-filter "--" "{work.test-names}"
+            args work-filter "--" "--exact" "{work.test-names}"
         }
     }
 

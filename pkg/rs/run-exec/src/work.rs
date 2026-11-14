@@ -111,7 +111,14 @@ fn overlay(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &
             Value::String(source.to_string_lossy().into_owned()),
         );
     }
-    let key = work.mapping.clone().unwrap_or_else(|| "Replace".to_owned());
+    // The key the tool reads the mapping under is the library's to say;
+    // vet reports a rule that names none.
+    let Some(key) = work.mapping.clone() else {
+        return refused(
+            Cause::WorkPlacement,
+            "the overlay rule declares no mapping key (mapping json { object KEY })".to_owned(),
+        );
+    };
     let mut document = Map::new();
     document.insert(key, Value::Object(mapping));
     let dir = dirs.scratch.join("work");
@@ -315,6 +322,18 @@ fn copy_home(cx: &Cx<'_>, group: &str) -> Option<PathBuf> {
     )
 }
 
+/// Makes `dir` and every missing directory on the way readable by its
+/// owner alone (0700), and `dir` itself so whatever made it: a work copy
+/// holds the repository's sources.
+fn private_dir(dir: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
+    fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+}
+
 /// Holds the lock of a work copy until dropped.
 struct Locked(#[allow(dead_code)] fs::File);
 
@@ -322,7 +341,7 @@ struct Locked(#[allow(dead_code)] fs::File);
 /// when the run is cancelled while it waits.
 fn lock(home: &Path, cx: &Cx<'_>, task: &Task, cancel: &Cancel) -> io::Result<Option<Locked>> {
     use rustix::fs::{FlockOperation, flock};
-    fs::create_dir_all(home)?;
+    private_dir(home)?;
     let file = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -352,21 +371,97 @@ fn lock(home: &Path, cx: &Cx<'_>, task: &Task, cancel: &Cancel) -> io::Result<Op
 }
 
 /// What the copy holds of the repository: the group's directory whole,
-/// and in each directory above it the files and hidden directories (a
-/// tool's configuration, such as `.cargo/`), the work root and `.git`
-/// left out; a directory a tool prunes is linked, not copied.
+/// and in each directory above it only the files its kinds and the
+/// action read there: the markers of the kinds of the units and
+/// workspaces rooted there and of the action's own kinds, the action's
+/// `config` names and the files its variables read. The work root,
+/// `.git`, another repository's work tree and every file the
+/// `core.secrets` set matches are left out; a directory a tool prunes is
+/// linked, not copied.
 struct Source {
     files: BTreeSet<String>,
     links: BTreeMap<String, PathBuf>,
 }
 
-fn survey(repo: &Path, group: &str, work_root: Option<&str>, prune: &BTreeSet<String>) -> Source {
+/// What a work copy takes of the repository besides the group's
+/// directory: the names read in the directories above it, and the
+/// patterns no copied file may match.
+struct Reads {
+    /// File names (or paths below a directory, `.cargo/config.toml`),
+    /// read at each directory above the group.
+    above: BTreeSet<String>,
+    /// The `core.secrets` lines.
+    secrets: file_model::git::Ignores,
+}
+
+/// The names a task reads in the directories above its group: kind
+/// markers, `config` names and the files its variables read, all from
+/// declarations.
+fn reads(cx: &Cx<'_>, task: &Task) -> Reads {
+    let mut above = BTreeSet::new();
+    let action = cx.decls.action(&task.action);
+    let mut kinds: Vec<String> = Vec::new();
+    if let Some(action) = action {
+        kinds.extend(action.select.kinds.iter().cloned());
+        if let Some(run_model::model::Group::Kind(kind)) = &action.group {
+            kinds.push(kind.clone());
+        }
+        above.extend(action.config.iter().cloned());
+        let spec_vars = action.work.iter().flat_map(|spec| spec.vars.iter());
+        for var in action.vars.iter().chain(spec_vars) {
+            for read in &var.reads {
+                if !read.file.is_empty() {
+                    above.insert(read.file.clone());
+                }
+            }
+        }
+    }
+    let mut dir = task.group.clone();
+    while dir != "." {
+        dir = parent(&dir).to_owned();
+        for unit in cx.index.units().iter().filter(|unit| unit.root == dir) {
+            kinds.extend(unit.kinds.iter().cloned());
+        }
+        for workspace in cx
+            .index
+            .workspaces()
+            .iter()
+            .filter(|workspace| workspace.root == dir)
+        {
+            kinds.extend(workspace.kinds.iter().cloned());
+        }
+    }
+    for kind in kinds {
+        if let Some(markers) = cx.decls.kind_markers.get(&kind) {
+            above.extend(markers.iter().cloned());
+        }
+    }
+    Reads {
+        above: above
+            .into_iter()
+            .map(|name| name.trim_start_matches("./").to_owned())
+            .filter(|name| !name.is_empty() && !name.split('/').any(|part| part == ".."))
+            .collect(),
+        secrets: file_model::git::Ignores::root(&cx.decls.secret_files),
+    }
+}
+
+fn survey(
+    repo: &Path,
+    group: &str,
+    work_root: Option<&str>,
+    prune: &BTreeSet<String>,
+    reads: &Reads,
+) -> Source {
     let mut source = Source {
         files: BTreeSet::new(),
         links: BTreeMap::new(),
     };
-    let skip =
-        |path: &str, name: &str| name == ".git" || work_root.is_some_and(|root| path == root);
+    let skip = |path: &str, name: &str, dir: bool| {
+        name == ".git"
+            || work_root.is_some_and(|root| path == root)
+            || reads.secrets.ignored(path, dir)
+    };
     // The group's directory, walked whole.
     let mut pending = vec![group.to_owned()];
     while let Some(dir) = pending.pop() {
@@ -378,12 +473,12 @@ fn survey(repo: &Path, group: &str, work_root: Option<&str>, prune: &BTreeSet<St
                 continue;
             };
             let path = join(&dir, &name);
-            if skip(&path, &name) {
-                continue;
-            }
             let Ok(kind) = entry.file_type() else {
                 continue;
             };
+            if skip(&path, &name, kind.is_dir()) {
+                continue;
+            }
             if kind.is_dir() {
                 if prune.contains(&name) {
                     source.links.insert(path, at(repo, &join(&dir, &name)));
@@ -396,33 +491,18 @@ fn survey(repo: &Path, group: &str, work_root: Option<&str>, prune: &BTreeSet<St
             }
         }
     }
-    // Each directory above it.
+    // Each directory above it: only what is read there.
     let mut dir = group.to_owned();
     while dir != "." {
         dir = parent(&dir).to_owned();
-        let Ok(entries) = fs::read_dir(at(repo, &dir)) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            let path = join(&dir, &name);
-            if skip(&path, &name) || path == group || run_model::glob::under(group, &path) {
+        for name in &reads.above {
+            let path = join(&dir, name);
+            if run_model::glob::under(&path, group) || skip(&path, name, false) {
                 continue;
             }
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
-                if prune.contains(&name) {
-                    source.links.insert(path, at(repo, &join(&dir, &name)));
-                } else if name.starts_with('.') {
-                    let mut all = BTreeSet::new();
-                    crate::tree::walk(repo, &path, &mut all);
-                    source.files.extend(all);
-                }
-            } else if kind.is_file() || kind.is_symlink() {
+            if fs::symlink_metadata(at(repo, &path))
+                .is_ok_and(|meta| meta.is_file() || meta.file_type().is_symlink())
+            {
                 source.files.insert(path);
             }
         }
@@ -526,6 +606,25 @@ fn desired(
     }
     let root = tree.to_string_lossy().into_owned();
     let repo_text = repo.to_string_lossy().into_owned();
+    // The files a rule renders for each work test: from its unit's root,
+    // placed with it.
+    for item in work.tests() {
+        let value = |name: &str| work::item_value(item, task, name, &root, &repo_text);
+        for (name, text) in &item.files {
+            let path = join(&item.base, &work::render(name, &value));
+            if source.files.contains(&path) || source.links.contains_key(&path) {
+                return Err(Refusal(
+                    Cause::WorkPlacedExists,
+                    format!(
+                        "{path} exists in the repository: rendering it for {} would replace it",
+                        item.source
+                    ),
+                ));
+            }
+            contents.insert(path.clone(), work::render(text, &value).into_bytes());
+            placed.insert(path);
+        }
+    }
     let mut edited_files = BTreeSet::new();
     for item in work.tests() {
         for edit in &item.edits {
@@ -782,6 +881,14 @@ fn copy(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Can
         }
         Err(error) => return failed("the work copy cannot be locked at", error),
     };
+    // The checkout the copies under its key belong to, for `store gc`
+    // to remove them once it is gone.
+    if let Some(checkout) = home.parent()
+        && let Err(error) =
+            tool_store::record_checkout(&checkout.join(tool_store::WORK_CHECKOUT_MARKER), &cx.repo)
+    {
+        return failed("the work copy's checkout cannot be recorded at", error);
+    }
     let tree = home.join(TREE);
     if let Err(error) = fs::create_dir_all(&tree) {
         return failed("the work copy cannot be made at", error);
@@ -795,7 +902,7 @@ fn copy(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Can
         .flat_map(|tool| tool.prune.iter().cloned())
         .collect();
     let work_root = cx.decls.work_root.as_ref().map(|root| root.root.as_str());
-    let source = survey(repo, &task.group, work_root, &prune);
+    let source = survey(repo, &task.group, work_root, &prune, &reads(cx, task));
     let (contents, placed, edited_files) = match desired(cx, task, work, &tree, &source) {
         Ok(found) => found,
         Err(refusal) => return refusal.ran(),

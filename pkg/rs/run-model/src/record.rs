@@ -382,14 +382,18 @@ impl TaskRecord {
 }
 
 impl crate::work::WorkRow {
-    /// The `work` record of one work test, of the task `task`.
-    pub fn to_json(&self, task: &str) -> String {
+    /// The `work` record of one work test, of the task `task` (`null`
+    /// for one no task placed).
+    pub fn to_json(&self, task: Option<&str>) -> String {
         let mut out = Object::new("work");
         out.str("path", &self.path);
         out.str("mirror", &self.mirror);
-        out.str("placed", &self.placed);
-        out.str("method", self.method.as_str());
-        out.str("task", task);
+        out.opt_str(
+            "placed",
+            (!self.placed.is_empty()).then_some(self.placed.as_str()),
+        );
+        out.opt_str("method", self.method.map(|method| method.as_str()));
+        out.opt_str("task", task);
         out.str("status", self.status.as_str());
         out.raw("tests", &self.tests.to_json());
         out.opt_str("detail", self.detail.as_deref());

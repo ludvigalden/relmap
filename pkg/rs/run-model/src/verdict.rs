@@ -23,6 +23,8 @@ pub struct RunInput<'a> {
     pub skips: &'a [Skip],
     /// Request paths no action selected.
     pub unselected: &'a [String],
+    /// Work tests no task ran, each vacuous (no test name found in it).
+    pub vacuous_work: usize,
     /// The request came from the hook: paths nothing selects are listed
     /// and do not fail it.
     pub hook: bool,
@@ -123,6 +125,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .then_some(Cause::Skip(SkipReason::BlockedBy));
     let unselected =
         (!input.unselected.is_empty() && !input.hook).then_some(Cause::Skip(SkipReason::NoTargets));
+    let vacuous_work = (input.vacuous_work > 0).then_some(Cause::Vacuous);
     let attempted = input
         .tasks
         .iter()
@@ -145,6 +148,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
             .map(|skip| Cause::Skip(skip.reason.clone()));
         let cause = withholding_task
             .or(withholding_skip)
+            .or(vacuous_work.clone())
             .or(first_task)
             .or(unselected)
             .or(first_skip)
@@ -154,6 +158,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         (RunState::Partial, Some(cause))
     } else if let Some(cause) = withholding_task
         .or(withholding_skip)
+        .or(vacuous_work)
         .or(withheld_member)
         .or(unselected)
     {

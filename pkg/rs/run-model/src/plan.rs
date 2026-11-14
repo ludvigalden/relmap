@@ -467,6 +467,9 @@ pub struct Plan {
     /// Configurations relmap cannot read: their action claims every file
     /// it selects.
     pub unreadable: Vec<choice::Unreadable>,
+    /// The rows of work tests no task runs: those in which no test name
+    /// was found, each vacuous. They withhold the verdict.
+    pub work_rows: Vec<crate::work::WorkRow>,
 }
 
 /// One decision of claims or tool choice about one file.

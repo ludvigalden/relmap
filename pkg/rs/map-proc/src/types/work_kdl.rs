@@ -67,6 +67,16 @@ object_type! {
         "name" => name: ::core::option::Option<Arg>,
         "files" => files: ::std::vec::Vec<TemplateFile>,
         "edits" => edits: ::std::vec::Vec<Edit>,
+        "qualify" => qualify: ::core::option::Option<Qualify>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Qualify {
+        "path" => path: Arg,
+        "separator" => separator: String,
+        "strip" => strip: ::core::option::Option<String>,
     }
 }
 
@@ -157,6 +167,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <WorkSpec as ::kdlith_engine::Shaped>::SHAPE,
     <TestNames as ::kdlith_engine::Shaped>::SHAPE,
     <Place as ::kdlith_engine::Shaped>::SHAPE,
+    <Qualify as ::kdlith_engine::Shaped>::SHAPE,
     <Mapping as ::kdlith_engine::Shaped>::SHAPE,
     <TemplateFile as ::kdlith_engine::Shaped>::SHAPE,
     <Edit as ::kdlith_engine::Shaped>::SHAPE,

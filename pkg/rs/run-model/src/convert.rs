@@ -117,6 +117,18 @@ pub fn decls(declared: &Declarations) -> Decls {
     out.work_root = declared
         .work_root()
         .map(|work| crate::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests));
+    out.secret_files = declared
+        .ignore_set(crate::work::SECRET_SET)
+        .map(|set| {
+            set.value
+                .ignores
+                .iter()
+                .flat_map(|ignore| ignore.patterns.iter())
+                .map(|pattern| pattern.trim().to_owned())
+                .filter(|pattern| !pattern.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
     out
 }
 
@@ -937,6 +949,11 @@ pub fn work_spec(work: &read::WorkSpec) -> crate::work::WorkSpec {
                 when: place.when.clone(),
                 mapping: place.mapping.as_ref().map(|mapping| mapping.object.clone()),
                 name: place.name.as_ref().map(|name| name.as_str().to_owned()),
+                qualify: place.qualify.as_ref().map(|qualify| crate::work::Qualify {
+                    path: qualify.path.as_str().to_owned(),
+                    separator: qualify.separator.clone(),
+                    strip: qualify.strip.clone(),
+                }),
                 files: place
                     .files
                     .iter()

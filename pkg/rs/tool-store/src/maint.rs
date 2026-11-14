@@ -1,6 +1,6 @@
 //! Store maintenance: listing entries, collecting old ones, verifying.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -52,6 +52,9 @@ pub struct GcOptions {
     pub max_bytes: Option<u64>,
     /// Entry keys never removed: those a local lock records.
     pub keep: BTreeSet<String>,
+    /// The directory work copies are kept in (`$XDG_CACHE_HOME/relmap/
+    /// work`): those of a checkout that is gone are removed.
+    pub work_copies: Option<PathBuf>,
     /// Report without removing.
     pub dry_run: bool,
 }
@@ -73,6 +76,15 @@ pub struct GcReport {
     pub caches: Vec<(String, u64)>,
     /// Tool caches left alone because a task uses them.
     pub busy_caches: Vec<String>,
+    /// The checkout each removed checkout-scoped cache recorded, where
+    /// it was removed because that checkout is gone, by cache.
+    pub gone: BTreeMap<String, String>,
+    /// Work copies removed because their checkout is gone: each one's
+    /// directory, the checkout, and its size.
+    pub work: Vec<(String, String, u64)>,
+    /// Work copies of a gone checkout left alone because a run holds
+    /// them.
+    pub busy_work: Vec<String>,
     /// Bytes freed.
     pub bytes: u64,
 }
@@ -84,6 +96,9 @@ struct Cache {
     name: String,
     bytes: u64,
     last_used: SystemTime,
+    /// A checkout-scoped cache whose recorded checkout is gone: that
+    /// checkout's path.
+    gone: Option<String>,
 }
 
 impl Store {
@@ -174,11 +189,18 @@ impl Store {
                         .or_else(|_| fs::metadata(&dir))
                         .and_then(|meta| meta.modified())
                         .unwrap_or(SystemTime::UNIX_EPOCH);
+                    let gone = scope
+                        .starts_with("co-")
+                        .then(|| {
+                            crate::store::gone_checkout(&crate::store::checkout_marker_path(&dir))
+                        })
+                        .flatten();
                     out.push(Cache {
                         dir,
                         name: format!("{tool}/{name}/{scope}"),
                         bytes,
                         last_used,
+                        gone,
                     });
                 }
             }
@@ -270,7 +292,8 @@ impl Store {
         by_age.sort_by_key(|cache| cache.last_used);
         for cache in by_age {
             let over = options.max_bytes.is_some_and(|limit| left_bytes > limit);
-            if old(cache.last_used) || over {
+            // A cache of a checkout that is gone goes whatever its age.
+            if cache.gone.is_some() || old(cache.last_used) || over {
                 left_bytes = left_bytes.saturating_sub(cache.bytes);
                 doomed_caches.push(cache);
             }
@@ -290,10 +313,17 @@ impl Store {
             if !options.dry_run {
                 sys::remove_tree(&cache.dir).map_err(io)?;
                 let _ = fs::remove_file(&lock_path);
+                let _ = fs::remove_file(crate::store::checkout_marker_path(&cache.dir));
                 self.event("gc-cache", &cache.name, "");
             }
             report.bytes += cache.bytes;
             report.caches.push((cache.name.clone(), cache.bytes));
+            if let Some(gone) = &cache.gone {
+                report.gone.insert(cache.name.clone(), gone.clone());
+            }
+        }
+        if let Some(work) = &options.work_copies {
+            collect_work_copies(work, options.dry_run, &mut report).map_err(io)?;
         }
         let mut kept_digests = BTreeSet::new();
         for entry in entries {
@@ -360,4 +390,57 @@ impl Store {
         }
         Ok(report)
     }
+}
+
+/// The marker a checkout's work copies directory holds: the checkout's
+/// path.
+pub const WORK_CHECKOUT_MARKER: &str = "checkout";
+
+/// Removes the work copies under `work` (one directory per checkout,
+/// one below it per group) whose recorded checkout is gone, skipping
+/// each one a run holds the lock of.
+fn collect_work_copies(work: &Path, dry_run: bool, report: &mut GcReport) -> std::io::Result<()> {
+    let Ok(checkouts) = fs::read_dir(work) else {
+        return Ok(());
+    };
+    for checkout in checkouts.flatten() {
+        let dir = checkout.path();
+        if !checkout.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let marker = dir.join(WORK_CHECKOUT_MARKER);
+        let Some(gone) = crate::store::gone_checkout(&marker) else {
+            continue;
+        };
+        let mut left = false;
+        for group in fs::read_dir(&dir)?.flatten() {
+            let path = group.path();
+            if !group.file_type().is_ok_and(|kind| kind.is_dir()) {
+                continue;
+            }
+            let lock = fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(path.join("lock"))?;
+            if !sys::lock_exclusive(&lock, false)? {
+                report.busy_work.push(path.display().to_string());
+                left = true;
+                continue;
+            }
+            let (_, bytes) = sys::tree_size(&path);
+            if !dry_run {
+                sys::remove_tree(&path)?;
+            }
+            report.bytes += bytes;
+            report
+                .work
+                .push((path.display().to_string(), gone.clone(), bytes));
+        }
+        if !left && !dry_run {
+            let _ = fs::remove_file(&marker);
+            let _ = fs::remove_dir(&dir);
+        }
+    }
+    Ok(())
 }

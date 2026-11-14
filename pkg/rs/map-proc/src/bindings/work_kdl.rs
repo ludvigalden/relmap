@@ -19,6 +19,7 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("env").under(&["work"]).ty("EnvValue"),
     NodeShape::new("args").under(&["work"]).ty("ArgGroup"),
     NodeShape::new("place").under(&["work"]).ty("Place"),
+    NodeShape::new("qualify").under(&["place"]).ty("Qualify"),
     NodeShape::new("mapping").under(&["place"]).ty("Mapping"),
     NodeShape::new("file").under(&["place"]).ty("TemplateFile"),
     NodeShape::new("edit").under(&["place"]).ty("Edit"),

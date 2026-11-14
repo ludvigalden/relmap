@@ -25,6 +25,12 @@ copy)
             fi
         done
     } >"$SEEN/copy-$(basename "$PWD").txt"
+    # With $COPY_ALL, the whole work copy from its root two levels up,
+    # hidden files and directories included.
+    if [ -n "$COPY_ALL" ]; then
+        (cd ../.. && find . -type f -o -type l | LC_ALL=C sort) >"$SEEN/copy-all-$(basename "$PWD").txt"
+        stat -c %a ../../.. >"$SEEN/copy-mode-$(basename "$PWD").txt"
+    fi
     ;;
 slow)
     stub mark "$MARK" 3

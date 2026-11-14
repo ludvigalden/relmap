@@ -3,7 +3,8 @@ test
 -p
 good
 --
-inner_adds
-math_doubles
-probe_adds
-probe_wrong
+--exact
+zz_work_inner::inner_adds
+math::zz_work_twice::math_doubles
+zz_work_probe::probe_adds
+zz_work_probe::probe_wrong

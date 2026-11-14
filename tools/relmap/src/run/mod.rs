@@ -290,6 +290,12 @@ impl World {
             Exit::Usage
         })?;
         let mut decls = run_model::convert::decls(&mapped.declared);
+        for kind in mapped.catalog.kind_names() {
+            decls.kind_markers.insert(
+                kind.to_owned(),
+                mapped.catalog.kind_markers(kind).into_iter().collect(),
+            );
+        }
         decls.map_local = mapped.local.clone();
         decls.map_local.sort();
         // Diagnostics show a declaration's place from the root.

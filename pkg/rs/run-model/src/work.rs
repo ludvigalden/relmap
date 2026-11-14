@@ -29,6 +29,9 @@ pub const DEFAULT_TESTS: [&str; 2] = ["tests", "*/tests"];
 /// The tag every test class carries.
 pub const TEST_TAG: &str = "test";
 
+/// The ignore set whose files a work copy never holds.
+pub const SECRET_SET: &str = "core.secrets";
+
 /// Where work tests live: an ignored directory, and the patterns its
 /// binding roots match, relative to it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -158,6 +161,59 @@ pub struct Place {
     pub files: Vec<(String, String)>,
     /// `copy`: what is changed in the copy for each work test.
     pub edits: Vec<Edit>,
+    /// The path the work test's tests are named under by its tool.
+    pub qualify: Option<Qualify>,
+}
+
+/// `qualify "PATH" separator="SEP" [strip="DIR"]`: the tool names a
+/// work test's test `NAME` as PATH SEP NAME, PATH expanded with the
+/// item's values, its `/` turned into SEP, a first directory `strip`
+/// and every `.` dropped. A work test so qualified is filtered by those
+/// full names, and only a result of one of them is its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Qualify {
+    pub path: String,
+    pub separator: String,
+    pub strip: Option<String>,
+}
+
+impl Qualify {
+    /// The prefix of the item's full test names, separator included
+    /// (empty for a path that is empty once stripped).
+    fn prefix(&self, item: &WorkItem) -> String {
+        let values = |name: &str| -> crate::expand::Lookup {
+            let value = match name {
+                "work.stem" => Some(item.stem().to_owned()),
+                "work.name" => Some(item.name().to_owned()),
+                "work.parent" => Some(item.parent()),
+                "unit.path" => Some(item.base.clone()),
+                _ => name
+                    .strip_prefix("var.")
+                    .and_then(|var| item.vars.get(var).cloned()),
+            };
+            match value {
+                Some(value) => crate::expand::Lookup::Value(value),
+                None => crate::expand::Lookup::Unknown,
+            }
+        };
+        let path = crate::expand::expand(&self.path, &values)
+            .map(|arg| arg.to_string())
+            .unwrap_or_default();
+        let mut parts: Vec<&str> = path
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect();
+        if let Some(strip) = &self.strip
+            && parts.first() == Some(&strip.as_str())
+        {
+            parts.remove(0);
+        }
+        let mut prefix = parts.join(&self.separator);
+        if !prefix.is_empty() {
+            prefix.push_str(&self.separator);
+        }
+        prefix
+    }
 }
 
 impl Place {
@@ -314,6 +370,41 @@ pub struct WorkItem {
     pub vars: BTreeMap<String, String>,
     /// The edits of its place rule (work tests only).
     pub edits: Vec<Edit>,
+    /// The prefix its tool names its tests under (`qualify`), when its
+    /// place rule declares one: its full test names are this and a
+    /// name.
+    pub qualified: Option<String>,
+    /// The files its place rule renders into a work copy for it.
+    pub files: Vec<(String, String)>,
+}
+
+impl WorkItem {
+    /// The names its tool runs its tests as: qualified where its rule
+    /// says how.
+    pub fn full_names(&self) -> Vec<String> {
+        match &self.qualified {
+            Some(prefix) => self
+                .names
+                .iter()
+                .map(|name| format!("{prefix}{name}"))
+                .collect(),
+            None => self.names.clone(),
+        }
+    }
+
+    /// Whether a test record is one of its tests: under a qualified
+    /// rule, exactly one of its full names (or a subtest of one,
+    /// `NAME/case`); else the name itself or one qualified by a module,
+    /// class or suite.
+    pub fn owns(&self, record: &str) -> bool {
+        match &self.qualified {
+            Some(_) => self
+                .full_names()
+                .iter()
+                .any(|name| record == name || record.starts_with(&format!("{name}/"))),
+            None => names_one(record, &self.names),
+        }
+    }
 }
 
 impl WorkItem {
@@ -365,12 +456,14 @@ impl WorkTask {
         self.items.iter().filter(|item| item.test)
     }
 
-    /// Every test name the work tests declare, once each, in order.
+    /// Every test name the work tests declare, once each, in order:
+    /// each the full name its tool runs it as, where the work test's
+    /// rule qualifies it.
     pub fn test_names(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for name in self.tests().flat_map(|item| &item.names) {
-            if !out.contains(name) {
-                out.push(name.clone());
+        for name in self.tests().flat_map(WorkItem::full_names) {
+            if !out.contains(&name) {
+                out.push(name);
             }
         }
         out
@@ -602,7 +695,9 @@ pub struct WorkRow {
     pub path: String,
     pub mirror: String,
     pub placed: String,
-    pub method: PlaceMethod,
+    /// `None` for a work test no task placed (one whose test names
+    /// nothing found).
+    pub method: Option<PlaceMethod>,
     pub status: WorkStatus,
     pub tests: TestCounts,
     /// One line of evidence.
@@ -635,8 +730,7 @@ fn owner<'a>(work: &'a WorkTask, record: &TestRecord) -> Option<&'a WorkItem> {
     {
         return Some(item);
     }
-    work.tests()
-        .find(|item| names_one(&record.name, &item.names))
+    work.tests().find(|item| item.owns(&record.name))
 }
 
 /// The rows of a work task's tests, and the result rewritten: a placed
@@ -674,7 +768,7 @@ pub fn settle(task: &Task, mut result: TaskResult, output: &str) -> (TaskResult,
     {
         if finding.path.is_none()
             && let Some(name) = finding.message.strip_prefix("test failed: ")
-            && let Some(item) = work.tests().find(|item| names_one(name, &item.names))
+            && let Some(item) = work.tests().find(|item| item.owns(name))
         {
             finding.path = Some(item.source.clone());
             finding.origin = None;
@@ -685,7 +779,7 @@ pub fn settle(task: &Task, mut result: TaskResult, output: &str) -> (TaskResult,
             path: item.source.clone(),
             mirror: item.mirror.clone(),
             placed: item.placed.clone(),
-            method: work.method,
+            method: Some(work.method),
             status,
             tests,
             detail,
@@ -1134,7 +1228,14 @@ pub(crate) fn drafts(
                 base,
                 vars,
                 edits: rule.edits.clone(),
+                qualified: None,
+                files: if rule.method == PlaceMethod::Copy {
+                    rule.files.clone()
+                } else {
+                    Vec::new()
+                },
             };
+            item.qualified = rule.qualify.as_ref().map(|qualify| qualify.prefix(&item));
             item.placed = match rule.method {
                 PlaceMethod::Template => file.path.clone(),
                 _ => join(parent(&file.mirror), &placed_name(rule, &item)),
@@ -1177,6 +1278,46 @@ pub(crate) fn drafts(
             unselected.push(file.path.clone());
         }
     }
+    // A work test (a file of a test class, or of a class a work block
+    // names) in which no action that would run it finds a test name
+    // runs nothing: it is vacuous, on a row of its own, and withholds
+    // the verdict. It is still placed beside the work tests of its
+    // group, as companions are.
+    for file in request.index.selected(&request.paths) {
+        if WorkIndex::is_test(file, specs.iter().copied()) {
+            continue;
+        }
+        let class = file.class.as_deref();
+        let runners: Vec<&str> = actions
+            .iter()
+            .filter(|action| {
+                action.work.as_ref().is_some_and(|spec| {
+                    (file.test_class() || spec.names_class(class))
+                        && spec
+                            .test_names
+                            .iter()
+                            .any(|names| names.class.is_none() || names.class.as_deref() == class)
+                })
+            })
+            .filter(|action| member_of(cx, action, file).is_some())
+            .map(|action| action.name.as_str())
+            .collect();
+        if runners.is_empty() {
+            continue;
+        }
+        plan.work_rows.push(WorkRow {
+            path: file.path.clone(),
+            mirror: file.mirror.clone(),
+            placed: String::new(),
+            method: None,
+            status: WorkStatus::Vacuous,
+            tests: TestCounts::default(),
+            detail: Some(format!(
+                "no test names found: the test-names of {} find none in it",
+                runners.join(", ")
+            )),
+        });
+    }
     // Companions: beside a work test of an overlay, under the group of a
     // copy or a template.
     for draft in drafts.values_mut() {
@@ -1212,6 +1353,8 @@ pub(crate) fn drafts(
                 base: draft.group.clone(),
                 vars: BTreeMap::new(),
                 edits: Vec::new(),
+                qualified: None,
+                files: Vec::new(),
             };
             item.placed = match (draft.method, &rule) {
                 (PlaceMethod::Template, _) => file.path.clone(),

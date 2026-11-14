@@ -15220,7 +15220,7 @@ case files-check-after-write
     stdout ok: files checked=9 differing=0
 
 # Structured files are compared by value: another layout, another key
-# order, an inline table and 90.0 for 90 are not drift.
+# order and an inline table are not drift.
 case files-same-values
     kind relmap
     fixture files/base
@@ -15230,7 +15230,7 @@ case files-same-values
     exit 0
     errors
     stdout ok: files checked=9 differing=0
-    file-holds app.json {"name":"demo","width":90.0,
+    file-holds app.json {"name":"demo","width":90,
 
 # A file that exists and differs is not taken over: it is reported and
 # left alone, until adopted, disabled or forced.
@@ -15723,7 +15723,7 @@ case gitfiles-adopt-gitignore
     run files adopt .gitignore
     exit 0
     stdout adopt core.gitignore
-    stdout track "apps"
+    stdout track "/apps"
     stdout ignore "*.bak"
     stdout-lacks ignore "target/"
     stdout // rendered, not in the file: !/tests/fixtures/rs/target/
@@ -15743,21 +15743,24 @@ case gitfiles-adopt-gitattributes
     stdout attributes "assets/plain.bin" "!filter" "!diff" "!merge"
     stdout-lacks attributes "*"
 
-# Adopted with --write, the hand file is written from the declarations
-# and git still agrees.
+# Adoption with --write is refused when the declarations would not
+# decide every path of the tree as the hand file does: here the file
+# ignores what the map tracks. The paths are listed, and the map is
+# left as it was.
 case gitfiles-adopt-write
-    kind program
+    kind relmap
     fixture gitfiles/base
     overlay hand
     rename gitignore .gitignore
     step git init -q -b main
     step git add -f --pathspec-from-file=tracked.txt
     step git commit -q -m base
-    step relmap files adopt .gitignore --write map/adopted.kdl
-    step relmap files
-    run sh check.sh
-    exit 0
-    stdout git agrees with the generated .gitignore
+    run files adopt .gitignore --write map/adopted.kdl
+    exit 1
+    stderr .gitignore cannot be adopted with --write: rendered from the declarations it would decide 41 path(s) otherwise than it does, so map/adopted.kdl is left as it was:
+    stderr   map/repo.kdl: ignored by the file, kept by the rendering
+    stderr   src/debug.log: kept by the file, ignored by the rendering
+    no-file map/adopted.kdl
     file-holds .gitignore *.bak
     file-holds .gitignore !/apps
 
@@ -15797,7 +15800,7 @@ case gitfiles-no-git
     fixture gitfiles/base
     run files --check
     exit 1
-    errors RELMAP-FILE002 RELMAP-FILE002
+    errors RELMAP-FILE002
     stderr note: this is no git work tree
 
 case gitfiles-vet-errors
@@ -16542,3 +16545,387 @@ case libs-node-typed-no-tsgolint
     exit 3
     stdout node.oxlint-tsgolint
     records expect/no-tsgolint.jsonl
+
+# ==== owned files: reading, taking over, diff ====
+
+# --diff alone prints the difference and writes nothing: a missing file
+# stays missing, a stale one keeps its content, and the run fails as
+# --check does.
+case files-diff-writes-nothing
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files --diff
+    exit 1
+    stdout --- a/app.json
+    stdout +  "width": 120,
+    stdout failed: files checked=9
+    stdout-lacks wrote
+    stdout-lacks edited
+    no-file setup.ini
+    no-file .editorconfig
+    file-holds app.json "width": 100,
+
+# An owned file that is not UTF-8 is not missing: relmap cannot read it,
+# so it never writes it, adopted or not, and says so as a take-over.
+case files-not-text-kept
+    kind relmap
+    fixture files/base
+    layer files/not-text
+    run files
+    exit 1
+    errors RELMAP-FILE004
+    stderr app.json holds content the map does not declare and relmap cannot read (it is not UTF-8 text): disable demo.app, or pass --force to replace it
+    stdout-lacks wrote app.json
+    file-holds app.json hand
+    file-lacks app.json width
+
+case files-not-text-check
+    kind relmap
+    fixture files/base
+    layer files/not-text
+    run files --check
+    exit 1
+    stderr app.json holds content the map does not declare and relmap cannot read (it is not UTF-8 text)
+    stderr-lacks app.json is missing
+
+# --force replaces it.
+case files-not-text-forced
+    kind relmap
+    fixture files/base
+    layer files/not-text
+    run files --force
+    exit 0
+    errors
+    file-holds app.json "width": 120
+    file-lacks app.json hand
+
+# An owned file declared not committed is still taken over as a
+# committed one where git tracks it: a run verb never writes it, and the
+# files task reports it.
+case files-uncommitted-tracked-kept
+    kind relmap
+    fixture files/base
+    step relmap files
+    step git init -q
+    step stub write .stamp hand
+    step git add -A
+    step git add -f .stamp
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    run check
+    exit 1
+    stderr RELMAP-FILE004  .stamp holds content the map does not declare
+    stderr-lacks note: wrote .stamp
+    file-holds .stamp hand
+
+# ==== git files: without git, anchoring, adoption ====
+
+# Without git's list of tracked files a .gitignore whose tracked set
+# reads it (area ".") is not rendered: --check notes it and finds
+# nothing of it, and relmap files leaves it alone, so a tarball never
+# gets a .gitignore other than the checkout's.
+case gitfiles-no-git-root-area-check
+    kind relmap
+    fixture gitfiles/base
+    overlay root-area
+    run files --check
+    exit 1
+    errors RELMAP-FILE002
+    stderr note: this is no git work tree: .gitignore is neither checked nor written, because its rendering reads the files git tracks (a root area takes the top-level entries git tracks
+    stderr .gitattributes is missing
+    stderr-lacks .gitignore is missing
+
+case gitfiles-no-git-root-area-write
+    kind relmap
+    fixture gitfiles/base
+    overlay root-area
+    step stub write .gitignore by-hand
+    run files
+    exit 0
+    errors
+    stdout wrote .gitattributes
+    stdout-lacks .gitignore
+    file-holds .gitignore by-hand
+
+case gitfiles-no-git-root-area-absent
+    kind relmap
+    fixture gitfiles/base
+    overlay root-area
+    run files
+    exit 0
+    stdout wrote .gitattributes
+    no-file .gitignore
+
+# Every document of a YAML stream is compared: a second document after
+# the one the map declares is drift.
+case files-yaml-second-document
+    kind relmap
+    fixture files/base
+    step relmap files
+    step stub append .lint.yaml --- [1]
+    run files --check .lint.yaml
+    exit 1
+    errors RELMAP-FILE004
+
+# An integer and a float are different values: 90.0 for 90 is drift.
+case files-float-not-integer
+    kind relmap
+    fixture files/base
+    step relmap files
+    step stub subst app.json 90, 90.0,
+    run files --check app.json
+    exit 1
+    errors RELMAP-FILE004
+
+# Only git's own merge messages are passed over: a subject someone wrote
+# that starts with "Merge" is judged as any other.
+
+case commits-merge-written
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-written
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr the subject does not read TYPE(SCOPE): DESCRIPTION
+
+case commits-merge-pr
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-pr
+    exit 0
+    errors
+
+case commits-merge-remote
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-remote
+    exit 0
+    errors
+
+case commits-merge-tag
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-tag
+    exit 0
+    errors
+
+# A bare name in a hand-written .gitignore matches at any depth, and so
+# does the track it is adopted as: written from the declarations, the
+# file keeps an example key below src/ as the hand file did, and git
+# agrees with every expectation.
+case gitfiles-adopt-write-bare-name
+    kind program
+    fixture gitfiles/base
+    overlay hand-bare
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files adopt .gitignore --write map/adopted.kdl
+    step relmap files
+    run sh check.sh
+    exit 0
+    stdout git agrees with the generated .gitignore
+    stdout-lacks FAIL
+    file-holds map/adopted.kdl track "*.example.pem"
+    file-holds .gitignore \n!*.example.pem\n
+
+# ==== tool choice: configuration formats ====
+
+# A configuration is read by its extension in the standard formats
+# only: a JSON5 file is not read as JSONC, so its claims are unknown and
+# the action claims every file it selects.
+case choice-json5-not-read
+    kind relmap
+    fixture run/choice
+    layer run/choice-json5
+    run vet map
+    exit 0
+    errors
+    stderr info[RELMAP-RUN041]: demo.fc reads fc.json5, which relmap cannot read (fc.json5 is JSON5, which relmap does not read (it reads JSON, JSONC, TOML and YAML))
+
+# oxlint reads .oxlintrc.json, .oxlintrc.jsonc and oxlint.config.ts or
+# .mts, never oxlintrc.json without its dot: such a file configures
+# nothing, so its typeCheck does not make oxlint type-check.
+case libs-node-oxlint-undotted-config-ignored
+    kind relmap
+    fixture run/libs/node-typed
+    rename .oxlintrc.json oxlintrc.json
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run plan check --only node.oxlint-lint
+    exit 0
+    stdout node.oxlint-lint@.  check requested
+    stdout-lacks --type-check
+    stdout-lacks oxlintrc.json
+
+# ==== work tests: vacuous work tests, the work copy, exact filters ====
+
+# A work test in which no test name is found runs nothing: it does not
+# vanish but has a vacuous row of its own, with the reason, and
+# withholds the verdict, in the records and in the text.
+case work-no-test-names-json
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step stub write .work/tests/pkg/a/empty.t nothing
+    run test --work --only demo.ov --max-tools 1 --json
+    exit 3
+    stdout {"type":"work","path":".work/tests/pkg/a/empty.t","mirror":"pkg/a/empty.t","placed":null,"method":null,"task":null,"status":"vacuous","tests":{"passed":0,"failed":0,"skipped":0},"detail":"no test names found: the test-names of demo.ov find none in it"}
+    stdout "state":"withheld","cause":"vacuous","exit":3
+    errors RELMAP-EXE004
+
+case work-no-test-names-text
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step stub write .work/tests/pkg/a/empty.t nothing
+    run test --work --only demo.ov --max-tools 1
+    exit 3
+    stderr   work .work/tests/pkg/a/empty.t vacuous: no test names found: the test-names of demo.ov find none in it
+    stderr withheld (vacuous)
+    errors RELMAP-EXE004
+
+# A work copy holds the group's directory and, of each directory above
+# it, only what its kinds and the action read there: a root .env,
+# a hidden .secrets/ and a stray file never reach it, and no file the
+# core.secrets set matches is copied from the group either. The copy is
+# its owner's alone (0700).
+case work-copy-reads-only-declared
+    kind relmap
+    fixture run/base
+    layer run/work-secrets
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env COPY_ALL 1
+    step stub write seen/keep
+    step stub write .env TOKEN=root-secret
+    step stub write .secrets/token root-secret
+    step stub write notes.txt notes
+    step stub write pkg/a/.env TOKEN=group-secret
+    step stub write pkg/a/deploy.pem not-a-key
+    run test --work --only demo.cp pkg/a
+    exit 0
+    file-holds seen/copy-all-a.txt ./pkg/a/lib.src\n
+    file-holds seen/copy-all-a.txt ./pkg/a/zz_x.t\n
+    file-lacks seen/copy-all-a.txt .env
+    file-lacks seen/copy-all-a.txt .secrets
+    file-lacks seen/copy-all-a.txt token
+    file-lacks seen/copy-all-a.txt notes.txt
+    file-lacks seen/copy-all-a.txt deploy.pem
+    file-lacks seen/copy-all-a.txt runner.sh
+    file-holds seen/copy-mode-a.txt 700
+
+# ==== store: caches of checkouts that are gone ====
+
+# A checkout-scoped cache records its checkout. Once the checkout is
+# gone (its map with it), `relmap store gc` removes the cache whatever
+# its age; a cache shared by the user stays until it is old.
+case store-gc-checkout-gone
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    step relmap check
+    step mv map map.away
+    run store gc
+    exit 0
+    stdout removed cache demo.stub/checkout/co-
+    stdout checkout-gone=
+    stdout-lacks removed cache demo.stub/user/shared
+    stdout caches=1 busy-caches=0
+
+# The cache of a checkout that is still there is kept until it is old.
+case store-gc-checkout-live
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    step relmap check
+    run store gc
+    exit 0
+    stdout-lacks removed cache
+    stdout caches=0 busy-caches=0
+
+# A cache of a gone checkout that a running task holds is skipped.
+case store-gc-checkout-gone-held
+    kind relmap
+    fixture run/base
+    layer run/cache-gone
+    run check
+    exit 0
+    file-holds gc.log busy cache demo.stub/checkout/co-
+    file-holds gc.log caches=0 busy-caches=1
+
+# The work copies of a checkout that is gone are removed too; those of a
+# live checkout are kept.
+case store-gc-work-copies-checkout-gone
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step relmap test --work --only demo.cp
+    step mv map map.away
+    run store gc
+    exit 0
+    stdout removed work-copy
+    stdout checkout-gone=
+    stdout work-copies=2 busy-work-copies=0
+
+case store-gc-work-copies-checkout-live
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step relmap test --work --only demo.cp
+    run store gc
+    exit 0
+    stdout-lacks removed work-copy
+    stdout work-copies=0 busy-work-copies=0
+
+# rust.test runs exactly the work tests' own tests, by the full path of
+# each in its module (zz_work_STEM::NAME, an integration work test a
+# module of a test target of its own), and credits a work test only with
+# results under its module: an #[ignore]d work test named as the
+# committed tests::it_works runs nothing and is vacuous, though the
+# committed test exists and would pass.
+case work-libs-rust-exact
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-rust-exact:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work/variants/ignored.rs .work/tests/crates/good/src/ignored.rs
+    run test --work --only rust.test --json
+    exit 3
+    records expect/work-rust-exact.jsonl
+    stdout "argv":["cargo","test","--no-fail-fast","-p","good","--","--exact","zz_work_ignored::it_works",
+    stdout {"type":"work","path":".work/tests/crates/good/src/ignored.rs","mirror":"crates/good/src/ignored.rs","placed":"crates/good/src/ignored.rs","method":"copy","task":"rust.test@.","status":"vacuous","tests":{"passed":0,"failed":0,"skipped":1}

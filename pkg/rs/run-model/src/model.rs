@@ -1110,6 +1110,13 @@ pub struct Decls {
     pub secrets: crate::secret::Secrets,
     /// Where work tests live; absent when nothing declares a work root.
     pub work_root: Option<crate::work::WorkRoot>,
+    /// The marker files each kind of unit or workspace is found by, by
+    /// kind: what a work copy takes of the directories above its group.
+    pub kind_markers: BTreeMap<String, Vec<String>>,
+    /// The ignore lines of the core library's `core.secrets` set, where
+    /// it is declared: no file they match is ever copied into a work
+    /// copy.
+    pub secret_files: Vec<String>,
 }
 
 impl Decls {

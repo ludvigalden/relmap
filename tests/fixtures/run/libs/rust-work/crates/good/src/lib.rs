@@ -15,6 +15,9 @@ mod tests {
     #[test]
     #[ignore]
     fn slow() {}
+
+    #[test]
+    fn it_works() {}
 }
 
 pub mod math;

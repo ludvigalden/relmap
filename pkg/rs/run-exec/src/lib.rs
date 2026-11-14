@@ -81,6 +81,8 @@ pub struct Outcome {
     pub notes: Vec<String>,
     /// Rendered warnings: a secret source's release that failed.
     pub warnings: Vec<String>,
+    /// The rows of work tests no task ran (no test name found in them).
+    pub work: Vec<run_model::work::WorkRow>,
 }
 
 impl Outcome {
@@ -134,8 +136,11 @@ fn emit_plain(
         for task in &outcome.tasks {
             let _ = writeln!(stdout, "{}", task.to_json());
             for row in &task.work {
-                let _ = writeln!(stdout, "{}", row.to_json(&task.id));
+                let _ = writeln!(stdout, "{}", row.to_json(Some(&task.id)));
             }
+        }
+        for row in &outcome.work {
+            let _ = writeln!(stdout, "{}", row.to_json(None));
         }
         for finding in &outcome.findings {
             let _ = writeln!(stdout, "{}", finding.to_json());
@@ -150,16 +155,43 @@ fn emit_plain(
             render::tasks(&outcome.tasks, &outcome.summary.skipped)
         );
     }
+    for row in &outcome.work {
+        let _ = writeln!(
+            stderr,
+            "  work {} {}: {}",
+            row.path,
+            row.status.as_str(),
+            row.detail.as_deref().unwrap_or_default()
+        );
+    }
     if !outcome.findings.is_empty() {
         let _ = write!(stderr, "\n{}", render::findings(&outcome.findings));
     }
-    let problems = render::problems(
+    let mut problems = render::problems(
         session.decls,
         &outcome.tasks,
         &outcome.summary,
         unselected,
         options.hook,
     );
+    for row in &outcome.work {
+        let line = diagnostics::render(
+            diagnostics::Level::Error,
+            &diagnostics::VACUOUS,
+            &format!(
+                "{}: {}",
+                row.path,
+                row.detail.as_deref().unwrap_or("vacuous")
+            ),
+            &row.path,
+            None,
+        );
+        problems = if problems.is_empty() {
+            format!("{line}\n")
+        } else {
+            format!("{line}\n{problems}")
+        };
+    }
     if !problems.is_empty() {
         let _ = write!(stderr, "\n{problems}");
     }
@@ -207,6 +239,7 @@ fn refuse(
         scratch: None,
         notes: Vec::new(),
         warnings: Vec::new(),
+        work: Vec::new(),
     };
     // The reasons are already said: the human view does not repeat
     // them, and the record carries the cause.
@@ -468,6 +501,7 @@ pub fn run(
         findings,
         skips: &skips,
         unselected: &unselected,
+        vacuous_work: plan.work_rows.len(),
         hook: options.hook,
         interrupted: signals::interrupted(),
         fail_on: options.fail_on.or(decls.fail_on),
@@ -507,6 +541,7 @@ pub fn run(
         scratch: kept,
         notes,
         warnings,
+        work: plan.work_rows.clone(),
     };
     emit(session, &outcome, &unselected, &redactor, stdout, stderr);
     outcome
