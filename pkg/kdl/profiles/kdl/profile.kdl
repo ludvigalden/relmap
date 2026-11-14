@@ -1,15 +1,11 @@
 // The kdl profile: the crates kdlith generates from a KDL schema, which
 // say so in the first line of every file and list what they own in a
-// kdlith-manifest beside their Cargo.toml.
+// kdlith-manifest beside their Cargo.toml, which the core profile claims.
 profile kdl layer=ecosystem {
     about "Readers kdlith generates from KDL schemas"
     import "../core/profile.kdl" repeated=coalesce
     import "../rust/profile.kdl" repeated=coalesce
 
-    class kdlith-manifest {
-        tags generated
-        glob "kdlith-manifest"
-    }
     class kdlith-generated-rust {
         tags rust generated
         glob "*.rs"
