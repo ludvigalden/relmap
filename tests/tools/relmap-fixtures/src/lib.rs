@@ -629,7 +629,7 @@ fn check_run(
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }
-            Expect::FileHolds { file, text } => match std::fs::read_to_string(placed(file)) {
+            Expect::FileHolds { file, text } => match read_lossy(&placed(file)) {
                 Ok(held) if held.contains(spelled(text).as_str()) => {}
                 Ok(held) => problems.push(format!(
                     "{file} lacks {text:?}; it holds {:?}",
@@ -637,7 +637,7 @@ fn check_run(
                 )),
                 Err(error) => problems.push(format!("cannot read {file}: {error}")),
             },
-            Expect::FileLacks { file, text } => match std::fs::read_to_string(placed(file)) {
+            Expect::FileLacks { file, text } => match read_lossy(&placed(file)) {
                 Ok(held) if held.contains(spelled(text).as_str()) => {
                     problems.push(format!("{file} holds {text:?}"));
                 }
@@ -760,4 +760,10 @@ fn declares_node(path: &PathBuf, node: &str) -> Result<bool, String> {
                 .strip_prefix(node)
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '{']))
     }))
+}
+
+/// A file's text, bytes that are not UTF-8 read as U+FFFD: a case can
+/// look for text in a file that is not all text.
+fn read_lossy(path: &Path) -> std::io::Result<String> {
+    std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
 }

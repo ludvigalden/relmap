@@ -69,6 +69,16 @@ impl Ignores {
         }
     }
 
+    /// Lines read after the root's lines so far, as if appended to its
+    /// `.gitignore`: git's last matching line still decides, since a
+    /// later root level is asked before an earlier one. Nothing is
+    /// recompiled but the new lines.
+    pub fn append<S: AsRef<str>>(&mut self, lines: &[S]) {
+        if !lines.is_empty() {
+            self.push(Level::new(".", lines));
+        }
+    }
+
     /// Adds a deeper `.gitignore`'s rules.
     pub fn push(&mut self, level: Level) {
         self.levels.push(level);
@@ -91,9 +101,20 @@ impl Ignores {
         self.ignored_at(path, dir).is_some()
     }
 
+    /// [`Self::ignored_at`] with `extra` read after every root level, as
+    /// if its lines were appended to the root's `.gitignore`. For rules
+    /// that hold root levels only.
+    pub fn ignored_at_with(&self, extra: &Level, path: &str, dir: bool) -> Option<(String, bool)> {
+        self.walk(path, dir, Some(extra))
+    }
+
     /// The first path on the way to `path` (one of its directories, or
     /// itself) that git ignores, with whether it is a directory.
     pub fn ignored_at(&self, path: &str, dir: bool) -> Option<(String, bool)> {
+        self.walk(path, dir, None)
+    }
+
+    fn walk(&self, path: &str, dir: bool, extra: Option<&Level>) -> Option<(String, bool)> {
         let parts: Vec<&str> = path
             .trim_matches('/')
             .split('/')
@@ -106,7 +127,10 @@ impl Ignores {
             }
             here.push_str(part);
             let is_dir = at + 1 < parts.len() || dir;
-            if self.decided(&here, is_dir) == Some(true) {
+            let decided = extra
+                .and_then(|extra| extra.decided(&here, is_dir))
+                .or_else(|| self.decided(&here, is_dir));
+            if decided == Some(true) {
                 return Some((here, is_dir));
             }
         }

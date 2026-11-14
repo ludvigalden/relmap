@@ -670,7 +670,7 @@ profile node layer=ecosystem {
             not-tags generated
         }
         group config
-        config ".oxlintrc.json" ".oxlintrc.jsonc" "oxlintrc.json" "oxlint.config.ts" "oxlint.config.mts"
+        config ".oxlintrc.json" ".oxlintrc.jsonc" "oxlint.config.ts" "oxlint.config.mts"
         concern lint
         concern typecheck {
             when "json {config} /options/typeCheck equals=#true"

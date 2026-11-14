@@ -545,7 +545,8 @@ struct FilesArgs {
     /// missing or not what the map declares
     #[arg(long)]
     check: bool,
-    /// Print what writing would change, as a unified diff
+    /// Print what writing would change, as a unified diff, and write
+    /// nothing; fail as --check does when a file differs
     #[arg(long)]
     diff: bool,
     /// Write a file that differs although the map has not adopted it,

@@ -14,8 +14,17 @@ pub const CONVENTIONAL_TYPES: &[&str] = &[
     "build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test",
 ];
 
-/// The subjects git writes itself, which no policy judges.
-const GIT_SUBJECTS: &[&str] = &["Merge ", "Revert \"", "fixup! ", "squash! ", "amend! "];
+/// The subjects git writes itself, which no policy judges, other than
+/// its merge messages.
+const GIT_SUBJECTS: &[&str] = &["Revert \"", "fixup! ", "squash! ", "amend! "];
+
+/// The merge messages git (and a forge merging a pull request) writes:
+/// `Merge branch 'topic'`, `Merge branches 'a' and 'b'`, `Merge
+/// remote-tracking branch 'origin/x'`, `Merge pull request #12 from …`,
+/// `Merge commit '…'`, `Merge tag 'v1'`. Any other subject starting
+/// with `Merge ` is a message someone wrote, and the policy judges it.
+const GIT_MERGE: &str =
+    r"^Merge (?:(?:remote-tracking )?branch(?:es)? '|commit '|tags? '|pull request #\d+ )";
 
 /// The line `git commit --verbose` cuts the message at.
 const SCISSORS: &str = "------------------------ >8 ------------------------";
@@ -123,9 +132,11 @@ pub fn check(policy: &Policy, commit: &str, message: &str) -> Vec<Problem> {
     let mut found = Vec::new();
     let lines: Vec<&str> = message.lines().collect();
     let subject = lines.first().copied().unwrap_or_default();
-    if GIT_SUBJECTS
-        .iter()
-        .any(|prefix| subject.starts_with(prefix))
+    let merge = Regex::new(GIT_MERGE).expect("constant pattern");
+    if merge.is_match(subject)
+        || GIT_SUBJECTS
+            .iter()
+            .any(|prefix| subject.starts_with(prefix))
     {
         return found;
     }

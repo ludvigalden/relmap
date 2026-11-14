@@ -40,8 +40,15 @@ pub(crate) enum Status {
     Stale,
     /// It exists and does not read in its format.
     Unreadable(String),
+    /// Something exists at its path that is not readable as text (not
+    /// UTF-8, a pipe, unreadable): never written without --force.
+    NotText(String),
     /// Several of its path alternatives exist.
     Alternatives(Vec<String>),
+    /// A `.gitignore` whose rendering reads the files git tracks, where
+    /// git's list is not at hand: neither written nor checked. It says
+    /// why.
+    NeedsGit(String),
     /// It could not be rendered.
     Broken,
 }
@@ -52,14 +59,26 @@ pub(crate) struct Item {
     pub(crate) instance: Instance,
     pub(crate) rendered: Result<Rendered, owned::RenderError>,
     pub(crate) existing: Option<String>,
+    /// Something exists at its path, text or not.
+    pub(crate) present: bool,
+    /// git tracks its path.
+    pub(crate) tracked: bool,
     pub(crate) status: Status,
 }
 
 impl Item {
-    /// Whether relmap may write the file over what it holds: it is not
-    /// committed, the map adopts it, or the write is forced.
+    /// Whether relmap may write the file over what it holds: the map
+    /// adopts it, it is not committed and git does not track it either,
+    /// or the write is forced. A path git tracks is taken over as a
+    /// committed file is, whatever the declaration says.
     fn writable(&self, force: bool) -> bool {
-        force || self.file.adopted || !self.file.commit
+        force || self.file.adopted || (!self.file.commit && !self.tracked)
+    }
+
+    /// Whether a run verb writes it before it plans: it is declared not
+    /// committed and git does not track it.
+    fn implicit(&self) -> bool {
+        !self.file.commit && !self.tracked
     }
 }
 
@@ -233,55 +252,78 @@ fn git_inputs(
     }
 }
 
+/// The files git tracks under each root, asked once per process: every
+/// survey, vet and check of the run reads the same answer. `None`
+/// outside a git work tree.
+fn git_facts(root: &Path) -> std::sync::Arc<Option<Vec<String>>> {
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex, OnceLock};
+    type Known = Mutex<BTreeMap<PathBuf, Arc<Option<Vec<String>>>>>;
+    static KNOWN: OnceLock<Known> = OnceLock::new();
+    let known = KNOWN.get_or_init(|| Mutex::new(BTreeMap::new()));
+    let mut known = known
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(facts) = known.get(root) {
+        return Arc::clone(facts);
+    }
+    let facts = Arc::new(ask_git(root));
+    known.insert(root.to_path_buf(), Arc::clone(&facts));
+    facts
+}
+
+fn ask_git(root: &Path) -> Option<Vec<String>> {
+    // Run from the root, git names the files from it.
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z", "--cached", "--", "."])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    let mut tracked: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect();
+    tracked.sort();
+    tracked.dedup();
+    Some(tracked)
+}
+
 /// The files git tracks under `root`, from it; `None` outside a git
 /// work tree.
 fn git_tracked(root: &Path) -> Option<Vec<String>> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["ls-files", "-z", "--cached", "--full-name", "--", "."])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let prefix = git_prefix(root);
-    Some(
-        String::from_utf8_lossy(&output.stdout)
-            .split('\0')
-            .filter(|line| !line.is_empty())
-            .filter_map(|line| match &prefix {
-                Some(prefix) => line.strip_prefix(prefix.as_str()).map(str::to_owned),
-                None => Some(line.to_owned()),
-            })
-            .collect(),
-    )
-}
-
-/// The path of `root` inside its work tree, with a trailing `/`; `None`
-/// at the top of the work tree.
-fn git_prefix(root: &Path) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(["rev-parse", "--show-prefix"])
-        .stdin(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .output()
-        .ok()?;
-    let prefix = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-    (!prefix.is_empty()).then_some(prefix)
+    git_facts(root).as_ref().clone()
 }
 
 /// The tracked files whose content in the index has CRLF line endings
-/// (`git ls-files --eol`: `i/crlf` or `i/mixed`).
+/// (`git ls-files --eol`: `i/crlf` or `i/mixed`). Asking git reads every
+/// blob, so git is asked only of the files whose copy in the work tree
+/// holds a CRLF: a file checked out from CRLF content holds it too, and
+/// one rewritten with LF is staged as LF anyway.
 fn git_crlf(root: &Path) -> Vec<String> {
+    let candidates: Vec<String> = git_tracked(root)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| {
+            std::fs::symlink_metadata(root.join(path)).is_ok_and(|meta| meta.is_file())
+                && std::fs::read(root.join(path)).is_ok_and(|bytes| {
+                    // Most files hold no CR at all: found by memchr first.
+                    bytes.contains(&b'\r') && bytes.windows(2).any(|pair| pair == b"\r\n")
+                })
+        })
+        .collect();
+    if candidates.is_empty() {
+        return Vec::new();
+    }
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
-        .args(["ls-files", "-z", "--eol", "--", "."])
+        .args(["ls-files", "-z", "--eol", "--"])
+        .args(&candidates)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .output();
@@ -320,13 +362,31 @@ fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Sur
         for instance in instances {
             let generated = generators::generate(context, &file, &instance);
             let rendered = owned::render(context, &file, &instance, generated);
-            let existing = file_model::read_regular(&root.join(&instance.path));
+            let (existing, not_text) = match file_model::on_disk(&root.join(&instance.path)) {
+                file_model::OnDisk::Absent => (None, None),
+                file_model::OnDisk::Text(text) => (Some(text), None),
+                file_model::OnDisk::Unreadable(why) => (None, Some(why)),
+            };
+            let present = existing.is_some() || not_text.is_some();
+            let tracked = context
+                .git
+                .tracked
+                .as_ref()
+                .is_some_and(|tracked| tracked.binary_search(&instance.path).is_ok());
+            let needs_git = (file.format == Format::Gitignore)
+                .then(|| context.gitignore_needs_git())
+                .flatten();
             let status = if instance.present.len() > 1 {
                 Status::Alternatives(instance.present.clone())
+            } else if let Some(why) = needs_git {
+                Status::NeedsGit(why)
             } else {
                 match (&rendered, &existing) {
                     (Err(_), _) => Status::Broken,
-                    (Ok(_), None) => Status::Missing,
+                    (Ok(_), None) => match not_text {
+                        Some(why) => Status::NotText(why),
+                        None => Status::Missing,
+                    },
                     (Ok(rendered), Some(text)) => {
                         if file_model::current(file.format, text, &rendered.body, &rendered.text) {
                             Status::Current
@@ -345,6 +405,8 @@ fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Sur
                 instance,
                 rendered,
                 existing,
+                present,
+                tracked,
                 status,
             });
         }
@@ -381,7 +443,7 @@ fn orphans_of(
         .collect();
     let markers = markers_of(context, &each.kinds);
     let mut found = Vec::new();
-    for tracked in git_lines(root, &["ls-files", "-z"]) {
+    for tracked in git_tracked(root).unwrap_or_default() {
         for alternative in &file.paths {
             let Some(dir) = tracked
                 .strip_suffix(alternative.as_str())
@@ -427,7 +489,7 @@ pub(crate) fn problems(survey: &Survey) -> Vec<Problem> {
     for item in &survey.items {
         let path = item.instance.path.clone();
         match &item.status {
-            Status::Current => {}
+            Status::Current | Status::NeedsGit(_) => {}
             Status::Missing => found.push(Problem {
                 code: &diagnostics::FILE_MISSING,
                 message: format!("{path} is missing"),
@@ -447,6 +509,14 @@ pub(crate) fn problems(survey: &Survey) -> Vec<Problem> {
                 at: path,
             }),
             Status::Stale => {}
+            Status::NotText(why) => found.push(Problem {
+                code: &diagnostics::FILE_TAKE_OVER,
+                message: format!(
+                    "{path} holds content the map does not declare and relmap cannot read ({why}): disable {}, or pass --force to replace it",
+                    item.file.name
+                ),
+                at: path,
+            }),
             Status::Unreadable(why) => found.push(Problem {
                 code: &diagnostics::FILE_UNREADABLE,
                 message: format!("{path} does not read as {}: {why}", item.file.format.as_str()),
@@ -547,14 +617,18 @@ pub(crate) fn write(
     for item in survey.items.iter().filter(|item| wanted(item)) {
         let path = &item.instance.path;
         let allowed = match &item.status {
-            Status::Current | Status::Broken | Status::Alternatives(_) => false,
+            Status::Current | Status::Broken | Status::Alternatives(_) | Status::NeedsGit(_) => {
+                false
+            }
             Status::Missing => true,
             Status::Stale | Status::Unreadable(_) => item.writable(force),
+            // What relmap cannot read it never replaces unasked.
+            Status::NotText(_) => force,
         };
         if !allowed {
             continue;
         }
-        if item.existing.is_some() && !force && unstaged(&survey.root, path) {
+        if item.present && !force && unstaged(&survey.root, path) {
             problems.push(Problem {
                 code: &diagnostics::FILE_UNSTAGED,
                 message: format!(
@@ -787,7 +861,9 @@ pub(crate) fn run(args: Args) -> Exit {
         .into_iter()
         .filter(|problem| requested(&paths, &problem.at) || is_site(&problem.at))
         .collect();
-    if args.check {
+    // `--diff` is a check that also prints the difference: it never
+    // writes.
+    if args.check || args.diff {
         if let Some(note) = &survey.git_note {
             eprintln!("{note}");
         }
@@ -804,6 +880,9 @@ pub(crate) fn run(args: Args) -> Exit {
             found.len()
         );
         return if failing { Exit::Findings } else { Exit::Clean };
+    }
+    if let Some(note) = &survey.git_note {
+        eprintln!("{note}");
     }
     let (wrote, refused) = write(&survey, args.force, &selected);
     let written: BTreeSet<String> = wrote
@@ -891,7 +970,7 @@ pub(crate) fn run(args: Args) -> Exit {
 /// saying so; the paths written.
 pub(crate) fn prepare(mapped: &Mapped, root: &Path) -> Vec<String> {
     let survey = survey(mapped, root);
-    let (wrote, _) = write(&survey, false, &|item| !item.file.commit);
+    let (wrote, _) = write(&survey, false, &Item::implicit);
     wrote
         .into_iter()
         .map(|wrote| match wrote {
@@ -1077,7 +1156,10 @@ pub(crate) fn adoption(item: &Item) -> Result<Vec<String>, String> {
         });
     };
     let Some(existing) = &item.existing else {
-        return Err("it does not exist".to_owned());
+        return Err(match &item.status {
+            Status::NotText(why) => format!("it cannot be read as text: {why}"),
+            _ => "it does not exist".to_owned(),
+        });
     };
     let format = item.file.format;
     let mut lines = Vec::new();
@@ -1238,10 +1320,9 @@ fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<Stri
         }
         match format {
             Format::Gitignore => match line.strip_prefix('!') {
-                Some(negated) => {
-                    let path = negated.trim_start_matches('/');
-                    out.push(format!("track {}", kdl_quote(path)));
-                }
+                // As written: a leading `/` anchors it at the root, a
+                // bare name matches at any depth, as in the file.
+                Some(negated) => out.push(format!("track {}", kdl_quote(negated))),
                 None => out.push(format!("ignore {}", kdl_quote(line))),
             },
             _ => {
@@ -1352,6 +1433,8 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
         file: item.file.clone(),
         instance: item.instance.clone(),
         existing: item.existing.clone(),
+        present: item.present,
+        tracked: item.tracked,
         status: item.status.clone(),
     };
     let item = &lenient;
@@ -1382,13 +1465,58 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
             } else {
                 root.join(document)
             };
+            // What the document held, put back when the block does not
+            // reproduce the file: a refused adoption writes nothing.
+            let before = std::fs::read(&document).ok();
+            let restore = || match &before {
+                Some(bytes) => std::fs::write(&document, bytes),
+                None => std::fs::remove_file(&document),
+            };
             match append_block(&document, &block, &mapped) {
                 Ok(()) => {
                     let shown = crate::paths::shown(&root, &document);
-                    println!("wrote {shown}");
+                    let again = match vet::classified(Some(root.clone())) {
+                        Ok(again) => again,
+                        Err(exit) => {
+                            let _ = restore();
+                            eprintln!(
+                                "relmap: {shown} is left as it was: the map does not read with the block"
+                            );
+                            return exit;
+                        }
+                    };
+                    let after = self::survey(&again, &root);
+                    let again_item = after
+                        .items
+                        .iter()
+                        .find(|other| other.instance.path == item.instance.path);
                     // A git file is rendered from declarations in its own
-                    // order: adopted, relmap writes it from them.
+                    // order: adopted, it must decide every path as the
+                    // file does, or the adoption is refused.
                     if matches!(item.file.format, Format::Gitignore | Format::Gitattributes) {
+                        let held = item.existing.clone().unwrap_or_default();
+                        let differs = match again_item.map(|other| &other.rendered) {
+                            Some(Ok(rendered)) => {
+                                semantic_differences(&root, item.file.format, &held, &rendered.text)
+                            }
+                            _ => vec!["(the adopted declarations do not render)".to_owned()],
+                        };
+                        if !differs.is_empty() {
+                            let _ = restore();
+                            eprintln!(
+                                "relmap: {} cannot be adopted with --write: rendered from the declarations it would decide {} path(s) otherwise than it does, so {shown} is left as it was:",
+                                item.instance.path,
+                                differs.len()
+                            );
+                            for line in differs.iter().take(50) {
+                                eprintln!("  {line}");
+                            }
+                            if differs.len() > 50 {
+                                eprintln!("  … and {} more", differs.len() - 50);
+                            }
+                            return Exit::Findings;
+                        }
+                        println!("wrote {shown}");
                         eprintln!(
                             "note: {} is adopted; relmap files writes it from the declarations",
                             item.instance.path
@@ -1398,18 +1526,12 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                     // The block was computed over every layer read now;
                     // it reproduces the file only where it applies after
                     // them.
-                    let Ok(again) = vet::classified(Some(root.clone())) else {
-                        return Exit::Findings;
-                    };
-                    let after = self::survey(&again, &root);
-                    let current = after
-                        .items
-                        .iter()
-                        .find(|other| other.instance.path == item.instance.path)
-                        .is_some_and(|other| other.status == Status::Current);
+                    let current = again_item.is_some_and(|other| other.status == Status::Current);
                     if current {
+                        println!("wrote {shown}");
                         Exit::Clean
                     } else {
+                        let _ = restore();
                         let later: Vec<String> = item
                             .file
                             .layers
@@ -1418,7 +1540,7 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                             .map(|layer| site(&root, &layer.site))
                             .collect();
                         eprintln!(
-                            "relmap: {shown} is read before another configure of {} ({}), so its operations apply first and {} does not render as it is; move the block to the last of those documents",
+                            "relmap: {shown} is read before another configure of {} ({}), so its operations apply first and {} does not render as it is; {shown} is left as it was: write the block to the last of those documents",
                             item.file.name,
                             later.join(", "),
                             item.instance.path
@@ -1431,6 +1553,118 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                     Exit::Findings
                 }
             }
+        }
+    }
+}
+
+/// Every path of the tree (the files git tracks and the others on disk,
+/// and their directories) that the git file's text `held` and the
+/// rendering `rendered` decide differently, each with both decisions:
+/// whether it is ignored, for a `.gitignore`; each attribute either
+/// names, for a `.gitattributes`.
+fn semantic_differences(root: &Path, format: Format, held: &str, rendered: &str) -> Vec<String> {
+    let mut files: BTreeSet<String> = git_lines(root, &["ls-files", "-z", "--cached", "--others"])
+        .into_iter()
+        .collect();
+    if files.is_empty() {
+        walk_files(root, ".", &mut files);
+    }
+    let mut out = Vec::new();
+    if format == Format::Gitignore {
+        let held: Vec<&str> = held.lines().collect();
+        let rendered: Vec<&str> = rendered.lines().collect();
+        let (held, rendered) = (
+            file_model::git::Ignores::root(&held),
+            file_model::git::Ignores::root(&rendered),
+        );
+        let mut paths: BTreeSet<(String, bool)> = BTreeSet::new();
+        for file in &files {
+            let mut dir = file.as_str();
+            while let Some((up, _)) = dir.rsplit_once('/') {
+                paths.insert((up.to_owned(), true));
+                dir = up;
+            }
+            paths.insert((file.clone(), false));
+        }
+        let said = |ignored: bool| if ignored { "ignored" } else { "kept" };
+        for (path, dir) in paths {
+            let (was, now) = (held.ignored(&path, dir), rendered.ignored(&path, dir));
+            if was != now {
+                out.push(format!(
+                    "{path}{}: {} by the file, {} by the rendering",
+                    if dir { "/" } else { "" },
+                    said(was),
+                    said(now)
+                ));
+            }
+        }
+        return out;
+    }
+    let names = |text: &str| -> BTreeSet<String> {
+        text.lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .flat_map(|line| line.split_whitespace().skip(1))
+            .flat_map(|word| file_model::git::states(&[word]))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    let mut attributes = names(held);
+    attributes.extend(names(rendered));
+    let (held, rendered) = (
+        file_model::git::Attributes::new(held),
+        file_model::git::Attributes::new(rendered),
+    );
+    let shown = |state: Option<file_model::git::State>| match state {
+        None => "unspecified".to_owned(),
+        Some(file_model::git::State::Set) => "set".to_owned(),
+        Some(file_model::git::State::Unset) => "unset".to_owned(),
+        Some(file_model::git::State::Value(value)) => format!("={value}"),
+        Some(file_model::git::State::Unspecified) => "unspecified".to_owned(),
+    };
+    for file in &files {
+        for name in &attributes {
+            let (was, now) = (held.of(file, name), rendered.of(file, name));
+            if was != now {
+                out.push(format!(
+                    "{file}: {name} {} by the file, {} by the rendering",
+                    shown(was),
+                    shown(now)
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Every file below `dir` of the tree at `root`, from the root, `.git`
+/// left out and links not followed.
+fn walk_files(root: &Path, dir: &str, out: &mut BTreeSet<String>) {
+    let Ok(entries) = std::fs::read_dir(if dir == "." {
+        root.to_path_buf()
+    } else {
+        root.join(dir)
+    }) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if name == ".git" {
+            continue;
+        }
+        let path = if dir == "." {
+            name
+        } else {
+            format!("{dir}/{name}")
+        };
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => walk_files(root, &path, out),
+            Ok(_) => {
+                out.insert(path);
+            }
+            Err(_) => {}
         }
     }
 }
@@ -1521,6 +1755,8 @@ pub(crate) fn suggest(root: &Path) -> Vec<String> {
             let item = Item {
                 rendered: owned::render_with(&context, &file, instance, generated, true),
                 existing: file_model::read_regular(&root.join(&instance.path)),
+                present: true,
+                tracked: false,
                 file: file.clone(),
                 instance: instance.clone(),
                 status: Status::Stale,
@@ -1697,6 +1933,10 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
         Status::Stale if item.writable(false) => "not current; relmap files writes it".to_owned(),
         Status::Stale => "differs and is not adopted (RELMAP-FILE004)".to_owned(),
         Status::Unreadable(why) => format!("does not read: {why}"),
+        Status::NotText(why) => format!("cannot be read as text: {why}"),
+        Status::NeedsGit(why) => {
+            format!("not rendered: this is no git work tree, and {why}")
+        }
         Status::Alternatives(present) => {
             format!("several alternatives exist: {}", present.join(" "))
         }
@@ -1849,6 +2089,13 @@ fn git_problems(context: &Context<'_>, survey: &Survey) -> (Vec<Problem>, Option
         let Ok(rendered) = &item.rendered else {
             continue;
         };
+        if let Status::NeedsGit(why) = &item.status {
+            note = Some(format!(
+                "note: this is no git work tree: {} is neither checked nor written, because its rendering reads the files git tracks ({why})",
+                item.instance.path
+            ));
+            continue;
+        }
         if context.git.tracked.is_none() {
             note = Some(format!(
                 "note: this is no git work tree: the tracked files the generated {} would ignore are not checked",

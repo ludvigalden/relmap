@@ -121,17 +121,31 @@ pub struct Entry {
     pub path: String,
     /// It names a directory.
     pub dir: bool,
+    /// A `track` pattern that is a bare name (no `/` but a trailing
+    /// one): as in gitignore syntax, it matches at any depth, so where a
+    /// line re-includes it, the line is the bare name too.
+    pub any_depth: bool,
 }
 
 impl Entry {
     fn line(&self, negated: bool) -> String {
         format!(
-            "{}/{}{}",
+            "{}{}{}{}",
             if negated { "!" } else { "" },
+            if self.any_depth { "" } else { "/" },
             self.path,
             if self.dir { "/" } else { "" }
         )
     }
+}
+
+/// Whether a `track` or `ignore` pattern is a bare name, which gitignore
+/// syntax matches at any depth: no `/` but a trailing one, and not
+/// written from the root (`./NAME`).
+pub fn bare_name(pattern: &str) -> bool {
+    let pattern = pattern.trim();
+    let pattern = pattern.strip_prefix('!').unwrap_or(pattern);
+    !pattern.starts_with("./") && !pattern.trim_end_matches('/').contains('/')
 }
 
 /// The tracked set and where each part of it comes from.
@@ -289,7 +303,11 @@ impl Context<'_> {
                 return;
             }
             let dir = dir.or_else(|| self.directory(&path)).unwrap_or(false);
-            set.entries.insert(Entry { path, dir });
+            set.entries.insert(Entry {
+                path,
+                dir,
+                any_depth: false,
+            });
         };
         for area in &self.git.areas {
             for pattern in &area.patterns {
@@ -329,6 +347,7 @@ impl Context<'_> {
             }
         }
         for pattern in self.track_patterns() {
+            let any_depth = bare_name(&pattern);
             let (path, dir) = clean(&pattern);
             let dir = if dir {
                 Some(true)
@@ -340,7 +359,16 @@ impl Context<'_> {
             if dir == Some(true) || self.directory(&path) == Some(true) {
                 set.track_dirs.insert(path.clone());
             }
-            add(&mut set, path, dir);
+            if any_depth && !path.is_empty() {
+                let dir = dir.or_else(|| self.directory(&path)).unwrap_or(false);
+                set.entries.insert(Entry {
+                    path,
+                    dir,
+                    any_depth: true,
+                });
+            } else {
+                add(&mut set, path, dir);
+            }
         }
         add(&mut set, "map".to_owned(), Some(true));
         if self.directory("changelog") == Some(true) {
@@ -356,6 +384,30 @@ impl Context<'_> {
             }
         }
         set
+    }
+
+    /// Why the `.gitignore` cannot be rendered here: its rendering reads
+    /// the files git tracks (a root area takes git's top-level entries;
+    /// fixture areas and tracked directories keep what git tracks in
+    /// them) and git's list is not at hand. `None` when it can be.
+    /// Without the list a rendering would differ from the one a checkout
+    /// gives, so relmap renders none: it fails closed.
+    pub fn gitignore_needs_git(&self) -> Option<String> {
+        if self.git.tracked.is_some() {
+            return None;
+        }
+        let set = self.tracked_set();
+        let mut why = Vec::new();
+        if set.root_area {
+            why.push("a root area takes the top-level entries git tracks");
+        }
+        if self.git.areas.iter().any(|area| area.fixture) {
+            why.push("a fixture area keeps the files git tracks in it");
+        }
+        if !set.track_dirs.is_empty() {
+            why.push("a tracked directory keeps the files git tracks in it");
+        }
+        (!why.is_empty()).then(|| why.join("; "))
     }
 
     /// The paths relmap keeps for itself and never commits: `map.local/`
@@ -474,15 +526,15 @@ fn sorted(lines: impl IntoIterator<Item = String>) -> Vec<String> {
     lines
 }
 
-/// The lines that re-include `entry` under `before`, appended to it as
-/// they are found: each ignored directory on the way is re-included,
-/// and, unless `whole`, hidden again but for the way down, so its other
-/// contents stay as they were.
-fn rescue(before: &mut Vec<String>, entry: &Entry, whole: bool) -> Vec<String> {
+/// The lines that re-include `entry` under the rules `before`, appended
+/// to them as they are found: each ignored directory on the way is
+/// re-included, and, unless `whole`, hidden again but for the way down,
+/// so its other contents stay as they were. Only the lines added are
+/// compiled.
+fn rescue(before: &mut Ignores, entry: &Entry, whole: bool) -> Vec<String> {
     let mut added = Vec::new();
     for _ in 0..64 {
-        let rules = Ignores::root(before);
-        let Some((at, dir)) = rules.ignored_at(&entry.path, entry.dir) else {
+        let Some((at, dir)) = before.ignored_at(&entry.path, entry.dir) else {
             break;
         };
         let mut lines = Vec::new();
@@ -494,17 +546,14 @@ fn rescue(before: &mut Vec<String>, entry: &Entry, whole: bool) -> Vec<String> {
                 lines.push(format!("/{at}/*"));
             }
         }
-        let after = {
-            let mut after = before.clone();
-            after.extend(lines.iter().cloned());
-            Ignores::root(&after).ignored_at(&entry.path, entry.dir)
-        };
+        let extra = rules::Level::new(".", &lines);
+        let after = before.ignored_at_with(&extra, &entry.path, entry.dir);
         if after == Some((at.clone(), dir)) {
             // A line git does not let re-include it (a negation below
             // an ignored directory of another file): nothing more helps.
             break;
         }
-        before.extend(lines.iter().cloned());
+        before.push(extra);
         added.extend(lines);
     }
     added
@@ -514,15 +563,22 @@ fn rescue(before: &mut Vec<String>, entry: &Entry, whole: bool) -> Vec<String> {
 /// directory the lines before it ignore (git cannot re-include it), or
 /// of a literal path nothing before it ignores.
 fn without_dead_negations(groups: &mut [Group]) {
-    let mut before: Vec<String> = Vec::new();
+    // The lines kept so far, compiled as they are needed: only those
+    // added since the last negation checked are.
+    let mut before = Ignores::default();
+    let mut pending: Vec<String> = Vec::new();
     for group in groups.iter_mut() {
         let mut kept = Vec::new();
         for line in group.lines.drain(..) {
             if let Some(negated) = line.strip_prefix('!') {
                 let anchored = negated.starts_with('/');
                 let (path, dir) = clean(negated);
+                if anchored {
+                    before.append(&pending);
+                    pending.clear();
+                }
                 if anchored && !rules::has_wildcard(&path) && !path.is_empty() {
-                    let rules = Ignores::root(&before);
+                    let rules = &before;
                     let dead = match rules.ignored_at(&path, dir) {
                         None => true,
                         Some((at, _)) => at != path,
@@ -539,7 +595,7 @@ fn without_dead_negations(groups: &mut [Group]) {
                         .collect();
                     if literal.len() > 1 || (literal.len() == 1 && path.contains('/')) {
                         let dir_path = literal.join("/");
-                        let rules = Ignores::root(&before);
+                        let rules = &before;
                         if let Some((at, _)) = rules.ignored_at(&dir_path, true)
                             && at != dir_path
                         {
@@ -548,7 +604,7 @@ fn without_dead_negations(groups: &mut [Group]) {
                     }
                 }
             }
-            before.push(line.clone());
+            pending.push(line.clone());
             kept.push(line);
         }
         group.lines = kept;
@@ -670,11 +726,13 @@ pub fn gitignore(context: &Context<'_>, file: &EffectiveFile) -> Vec<String> {
         lines.extend(set.uncommitted.iter().map(|path| format!("/{path}")));
         Ignores::root(&lines)
     };
-    let mut before: Vec<String> = groups
-        .iter()
-        .take(groups.len() - 2)
-        .flat_map(|group| group.lines.iter().cloned())
-        .collect();
+    let mut before = Ignores::root(
+        &groups
+            .iter()
+            .take(groups.len() - 2)
+            .flat_map(|group| group.lines.iter().cloned())
+            .collect::<Vec<String>>(),
+    );
     let local = context.local_state();
     let mut rescues = Vec::new();
     for entry in &set.entries {
@@ -687,25 +745,32 @@ pub fn gitignore(context: &Context<'_>, file: &EffectiveFile) -> Vec<String> {
     }
     // Fixture files are judged by every line, the map's included, and
     // the rescues so far.
-    let mut before: Vec<String> = groups
-        .iter()
-        .flat_map(|group| group.lines.iter().cloned())
-        .chain(rescues.iter().cloned())
-        .collect();
+    let mut before = Ignores::root(
+        &groups
+            .iter()
+            .flat_map(|group| group.lines.iter().cloned())
+            .chain(rescues.iter().cloned())
+            .collect::<Vec<String>>(),
+    );
     if let Some(tracked) = &context.git.tracked {
-        let fixtures: Vec<String> = context
+        // Each fixture area's literal prefix, and the glob of what lies
+        // below it where the pattern has wildcards: compiled once.
+        let fixtures: Vec<(String, Option<Glob>)> = context
             .git
             .areas
             .iter()
             .filter(|area| area.fixture)
             .flat_map(|area| area.patterns.iter())
-            .map(|pattern| clean(pattern).0)
+            .map(|pattern| {
+                let pattern = clean(pattern).0;
+                let prefix = Glob::new(&pattern).prefix().to_owned();
+                let below = (prefix != pattern).then(|| Glob::new(&format!("{pattern}/**")));
+                (prefix, below)
+            })
             .collect();
         for path in tracked {
-            let in_fixture = fixtures.iter().any(|pattern| {
-                let prefix = Glob::new(pattern).prefix().to_owned();
-                under(path, &prefix)
-                    && (prefix == *pattern || Glob::new(&format!("{pattern}/**")).matches(path))
+            let in_fixture = fixtures.iter().any(|(prefix, below)| {
+                under(path, prefix) && below.as_ref().is_none_or(|glob| glob.matches(path))
             });
             let in_track = set.track_dirs.iter().any(|dir| under(path, dir));
             let kept = (in_fixture && !fixture_rules.ignored(path, false))
@@ -716,6 +781,7 @@ pub fn gitignore(context: &Context<'_>, file: &EffectiveFile) -> Vec<String> {
             let entry = Entry {
                 path: path.clone(),
                 dir: false,
+                any_depth: false,
             };
             rescues.extend(rescue(&mut before, &entry, true));
         }

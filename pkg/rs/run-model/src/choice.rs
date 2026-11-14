@@ -691,10 +691,12 @@ pub fn verb(concern: &str) -> String {
 
 // ---- reading ------------------------------------------------------------------
 
-/// A configuration's text as a value, by its name: JSON (comments and
-/// trailing commas allowed), TOML, YAML; a name without a known
-/// extension is tried as JSON, then YAML. A module a runtime would
-/// evaluate cannot be read.
+/// A configuration's text as a value, by its extension, which names one
+/// of the standard formats: JSON and JSONC (comments and trailing commas
+/// allowed), TOML, YAML. A name without an extension is tried as JSON,
+/// then YAML. Nothing here knows a tool: a JSON5 file is refused, as
+/// JSONC is not JSON5, and a module a runtime would evaluate cannot be
+/// read.
 fn parse(path: &str, text: &str) -> Result<Value, String> {
     let name = path.rsplit('/').next().unwrap_or(path);
     let extension = name
@@ -702,7 +704,10 @@ fn parse(path: &str, text: &str) -> Result<Value, String> {
         .map(|(stem, ext)| if stem.is_empty() { "" } else { ext })
         .unwrap_or("");
     match extension {
-        "json" | "jsonc" | "json5" => jsonc(text),
+        "json" | "jsonc" => jsonc(text),
+        "json5" => Err(format!(
+            "{name} is JSON5, which relmap does not read (it reads JSON, JSONC, TOML and YAML)"
+        )),
         "toml" => map_model::document(map_proc::types::ExtractMethod::Toml, text),
         "yaml" | "yml" => map_model::document(map_proc::types::ExtractMethod::Yaml, text),
         "js" | "cjs" | "mjs" | "ts" | "cts" | "mts" => Err(format!(

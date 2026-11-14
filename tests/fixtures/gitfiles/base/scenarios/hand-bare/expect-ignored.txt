@@ -1,0 +1,13 @@
+src/debug.log
+docs/draft.md
+certs/real.pem
+target/debug/demo
+node_modules/pad/index.js
+scratch/notes.txt
+reports/today.txt
+.work/tests/probe.rs
+map.local/tools.lock.kdl
+misc/settings.local
+.DS_Store
+tools/dist/app.tsbuildinfo
+src/keys/real.pem

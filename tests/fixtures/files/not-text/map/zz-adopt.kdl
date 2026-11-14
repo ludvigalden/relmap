@@ -1,0 +1,33 @@
+// What `relmap files adopt` wrote for the hand-written files, and a
+// change made since: relmap edits them in place.
+repo demo {
+    adopt demo.app
+    configure demo.app {
+        merge #"""
+            {
+              "width": 100,
+              "mine": [
+                {
+                  "x": 1
+                }
+              ]
+            }
+            """#
+        append "/list" "c"
+        set "/extra/off" #null
+    }
+    adopt demo.settings
+    configure demo.settings {
+        merge #"""
+            [table]
+            keep = false
+            """#
+    }
+    // The change.
+    configure demo.app {
+        set "/width" 120
+    }
+    configure demo.settings {
+        set "/table/added" "yes"
+    }
+}

@@ -11,6 +11,21 @@ use crate::value::{Value, float_text};
 /// Reads the first document of a YAML stream. Anchors and aliases are
 /// refused: an owned file is written without them.
 pub fn read(text: &str) -> Result<Value, String> {
+    Ok(documents(text, true)?
+        .into_iter()
+        .next()
+        .unwrap_or(Value::Null))
+}
+
+/// Reads every document of a YAML stream, in order: what a file holds
+/// is compared document by document, so a second document is never
+/// overlooked.
+pub fn read_all(text: &str) -> Result<Vec<Value>, String> {
+    documents(text, false)
+}
+
+/// The documents of a stream: the first only when `first`.
+fn documents(text: &str, first: bool) -> Result<Vec<Value>, String> {
     enum Open {
         Map(Vec<(String, Value)>, Option<String>),
         Seq(Vec<Value>),
@@ -48,6 +63,7 @@ pub fn read(text: &str) -> Result<Value, String> {
     };
     let mut stack: Vec<Open> = Vec::new();
     let mut root = None;
+    let mut out = Vec::new();
     for next in Parser::new_from_str_with_options(text, options) {
         let (event, span) = next.map_err(|error| error.to_string())?;
         match event {
@@ -79,11 +95,19 @@ pub fn read(text: &str) -> Result<Value, String> {
                 };
                 attach(&mut stack, &mut root, value)?;
             }
-            Event::DocumentEnd if root.is_some() => break,
+            Event::DocumentEnd => {
+                out.push(root.take().unwrap_or(Value::Null));
+                if first {
+                    break;
+                }
+            }
             _ => {}
         }
     }
-    Ok(root.unwrap_or(Value::Null))
+    if let Some(value) = root {
+        out.push(value);
+    }
+    Ok(out)
 }
 
 /// A plain scalar as the core schema reads it.

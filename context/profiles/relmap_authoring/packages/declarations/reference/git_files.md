@@ -22,7 +22,7 @@ file the output hides cannot change the output.
 |---|---|---|
 | `gitignore { mode allowlist\|denylist }` | map | `allowlist` (default): `/*`, then the tracked set re-included; `denylist`: the ignore lines alone |
 | `area "PATTERN"…` | map | each area's literal prefix (the part before its first wildcard) joins the tracked set |
-| `track "PATTERN"… { when "COND"… }` | map, library, ignore set | committed paths no area maps (`LICENSE`, `.github/`), from the root; a trailing `/` names a directory |
+| `track "PATTERN"… { when "COND"… }` | map, library, ignore set | committed paths no area maps (`LICENSE`, `.github/`), from the root; a trailing `/` names a directory; as in gitignore syntax a bare name (no `/` but a trailing one, `Cargo.lock`, `*.example.pem`) matches at any depth, and the line that re-includes it after an ignore line is the bare name too; a leading `/` or a `/` inside anchors it |
 | `untracked "REASON" { under "PATH"… }` | map | each path is ignored, anchored at the root |
 | `ignore "PATTERN"…` | map | ignored inside the tracked set: gitignore syntax from the root; a bare name matches at any depth, one with a `/` is anchored |
 | `ignore-set NAME [default=off] { about; when; ignore …; track … }` | library, map | a named baseline of ignore lines and the paths it tracks; `disable NS.NAME` turns one off, `enable` one declared `default=off` |
@@ -78,7 +78,8 @@ blank line; an empty group is left out:
    anchored at the root (`/tests/fixtures/tmp/`), never by a bare name
    meant for the repository's own files.
 
-Patterns relmap writes from paths are anchored (`/path`). Lines are
+Patterns relmap writes from paths are anchored (`/path`); a bare-name
+`track` or `ignore` stays bare, so it matches at any depth as written. Lines are
 sorted within a group (negations after the lines they undo),
 deduplicated, and a negation that does nothing is dropped: one below a
 directory the lines before it ignore (git cannot re-include it), or of
@@ -97,7 +98,13 @@ until it is tracked (`git add -f`), since only tracked files are read.
   committing it (`git rm --cached`).
 - A map `ignore` that hides a whole area is `RELMAP-FILE012`.
 - Outside a git work tree (a tarball) the tracked-file check is skipped
-  with a note, and an `area "."` adds no top-level entries.
+  with a note. A `.gitignore` whose rendering reads the files git
+  tracks (an `area "."` or top-level glob takes git's top-level
+  entries; a `role=fixture` area or a tracked directory keeps what git
+  tracks in it) is then neither rendered nor checked: `files --check`
+  says so in a note and finds nothing of it, and `relmap files` leaves
+  the file as it is. Without git's list the rendering would differ from
+  the checkout's, so relmap fails closed.
 - `track`, `ignore`, `ignore-set`, `gitignore` and `attributes` under
   `map.local/` are `RELMAP-FILE014`: the committed files render the
   same on every machine.
@@ -150,9 +157,17 @@ line and the declarations the rendering lacks: a `.gitignore` line as
 `ignore`, a negation as `track`; a `.gitattributes` line as `attributes`
 (git-lfs's four attributes as `lfs`). The rendered lines the file lacks
 follow as comments, for the author to resolve by hand (a file without
-`/*` adds a reminder of `gitignore { mode denylist }`). `--write FILE`
-adds them to a map document; from then on `relmap files` writes the
-file from the declarations, in its own order.
+`/*` adds a reminder of `gitignore { mode denylist }`). A negation keeps
+its anchoring: `!/apps` becomes `track "/apps"`, `!*.example.pem` the
+bare `track "*.example.pem"`, which matches at any depth as the line
+did. `--write FILE` adds them to a map document and renders the file
+from the declarations: when that rendering would decide any path of the
+tree (the files git tracks and the others on disk, and their
+directories) otherwise than the file does (ignored or kept; for a
+`.gitattributes`, each attribute either names), the document is put
+back as it was and the adoption fails, listing each such path with both
+decisions. Otherwise, from then on `relmap files` writes the file from
+the declarations, in its own order.
 
 ## The library's ignore sets
 
@@ -218,8 +233,11 @@ commits {
 - `trailers #false`: no final paragraph of `Key: value` lines
   (`Co-authored-by: …`, `RELMAP-COMMIT004`); `#true` (default) allows
   them.
-- Subjects git writes itself (`Merge …`, `Revert "…"`, `fixup! …`,
-  `squash! …`, `amend! …`) are not judged. Comment lines and everything
+- Subjects git writes itself (its merge messages `Merge branch '…'`,
+  `Merge branches '…'`, `Merge remote-tracking branch '…'`, `Merge
+  commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
+  `Revert "…"`, `fixup! …`, `squash! …`, `amend! …`) are not judged.
+  Any other subject starting with `Merge` is someone's message and is. Comment lines and everything
   below the scissors line of `git commit --verbose` are not part of the
   message.
 

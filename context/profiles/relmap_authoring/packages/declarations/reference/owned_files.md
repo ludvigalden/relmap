@@ -72,7 +72,7 @@ configure node.biome-config {
 |---|---|---|---|
 | `json`, `jsonc` | JSON, members in order | the values are equal | yes: members replaced, added after their neighbour, removed with their comments |
 | `toml` | TOML, keys in order | the values are equal | yes: values replaced with their comments, keys added to their table |
-| `yaml` | YAML block style after `---` | the values are equal | no: rendered whole |
+| `yaml` | YAML block style after `---` | the stream holds one document and its values are equal | no: rendered whole |
 | `ini` | `key = value`, sections | the values, as text, are equal | no |
 | `editorconfig` | `.editorconfig` sections | as `ini` | no |
 | `lines` | one entry per line | the bytes are equal | — |
@@ -81,7 +81,8 @@ configure node.biome-config {
 
 Structured files are compared by value: a formatter collapsing an array
 onto one line, reordering keys or rewriting an inline object is not
-drift. A file rendered whole is then formatted by the format action
+drift. An integer and a float are different values (`90` is not `90.0`),
+and every document of a YAML stream counts: a second document is drift. A file rendered whole is then formatted by the format action
 that formats it today (its fix form, over that file alone), so it takes
 the repository's layout.
 
@@ -163,13 +164,19 @@ differs, globbed by the class's globs.
 
 ## Taking over and adopting
 
-relmap writes a file only when it is absent, already current, not
-committed, or adopted. A file in effect that exists and differs is
-`RELMAP-FILE004 PATH holds content the map does not declare` and is left
-alone until the map adopts it (`relmap files adopt PATH`), disables it,
-or a write is forced (`--force`). Once the map says `adopt NS.F`, relmap
-writes the file whenever it is not current. A write over a file git
-shows modified and unstaged is refused (`RELMAP-FILE018`) unless forced.
+relmap writes a file only when it is absent (no such path), already
+current, not committed, or adopted. A file in effect that exists and
+differs is `RELMAP-FILE004 PATH holds content the map does not declare`
+and is left alone until the map adopts it (`relmap files adopt PATH`),
+disables it, or a write is forced (`--force`). Once the map says `adopt
+NS.F`, relmap writes the file whenever it is not current. Something at
+the path that relmap cannot read as text (not UTF-8, unreadable, a pipe)
+is never missing: it is `RELMAP-FILE004` too, and only `--force`
+replaces it, adopted or not. A file declared `commit #false` that git
+tracks is taken over as a committed one: the run verbs never write it
+before they plan, and it is written only when absent, current, adopted
+or forced. A write over any existing file git shows modified and
+unstaged is refused (`RELMAP-FILE018`) unless forced.
 relmap writes, replaces (a temporary file and a rename in the same
 directory) and removes only regular files in the repository: a path
 that is a link, a device or a pipe, or that lies below a link, is
@@ -181,7 +188,8 @@ that reproduces it: a merge patch in the file's format, `delete` for
 members the file lacks, `append` for array elements it adds, `set … #null`
 for null members. `--write FILE` adds them to a map document, and checks
 that the file is then current (a block read before another `configure`
-of the same file applies first; move it after). For `lines` files it
+of the same file applies first; move it after); when it is not, the
+document is put back as it was and the adoption fails. For `lines` files it
 prints the `lines` the rendering lacks, or the file's text as `content`
 where `lines` cannot reproduce its bytes, and lists rendered lines the
 file lacks as comments to resolve by hand. Comments of a JSON(C) or

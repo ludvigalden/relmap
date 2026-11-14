@@ -1,0 +1,6 @@
+# settings, by hand
+edition = "2024"   # the edition
+indent = 8
+
+[table]
+keep = false

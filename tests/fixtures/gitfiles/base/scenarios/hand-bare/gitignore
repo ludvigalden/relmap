@@ -1,0 +1,112 @@
+# written by hand from an earlier rendering
+# Everything at the top is ignored but what the map tracks
+/*
+!/.gitattributes
+!/.github/
+!/.gitignore
+!/Cargo.lock
+!/Cargo.toml
+!/LICENSE
+!/assets/
+!/attrs.sh
+!/certs/
+!/check.sh
+!/docs/
+!/expect-ignored.txt
+!/expect-kept.txt
+!/map/
+!/src/
+!/tests/
+!/tools/
+!/tracked.txt
+
+# Tracked paths below directories tracked only in part
+/certs/*
+!/certs/test.pem
+/docs/*
+!/docs/guide/
+/tests/*
+!/tests/fixtures/
+/tools/*
+!/tools/dist/
+
+# core.local: what belongs to one machine
+*.local
+*.local.*
+.direnv/
+
+# core.os: what operating systems leave beside files
+$RECYCLE.BIN/
+*~
+.DS_Store
+.Spotlight-V100
+.Trashes
+._*
+.directory
+.fseventsd
+Desktop.ini
+Thumbs.db
+ehthumbs.db
+
+# core.secrets: credentials and the files that hold them
+*.key
+*.p12
+*.pem
+*.pfx
+.dev.vars
+.dev.vars.*
+.env
+.env.*.local
+.env.local
+aws-*.json
+azure-*.json
+deploy_key*
+gcp-*.json
+id_ed25519
+id_rsa
+service-account*.json
+
+# node.artifacts: installed packages and what the toolchain builds and caches
+*.tsbuildinfo
+.angular/
+.docusaurus/
+.eslintcache
+.next/
+.nuxt/
+.output/
+.parcel-cache/
+.pnpm-store/
+.react-router/
+.rollup.cache/
+.svelte-kit/
+.turbo/
+.vite/
+coverage/
+dist/
+node_modules/
+npm-debug.log*
+playwright-report/
+test-results/
+yarn-debug.log*
+yarn-error.log*
+
+# rust.artifacts: what cargo builds
+target/
+
+# relmap's local state, never committed
+/map.local/
+
+# The map's ignore and untracked paths
+*.log
+/reports
+/scratch/
+
+# Tracked paths the lines above would hide
+!/certs/test.pem
+!/tools/dist/
+!/tests/fixtures/js/node_modules/
+!/tests/fixtures/rs/build.log
+!/tests/fixtures/rs/target/
+
+# example keys the docs show are committed wherever they lie
+!*.example.pem

@@ -19,14 +19,48 @@ pub mod yaml;
 
 pub use value::Value;
 
-/// The text of the file at `path` when it is a regular file (a link to
-/// one is read through); `None` for anything else, so a pipe or a
-/// device is never opened.
-pub fn read_regular(path: &std::path::Path) -> Option<String> {
-    if !std::fs::metadata(path).ok()?.is_file() {
-        return None;
+/// What lies at a path a file is read from and written to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OnDisk {
+    /// Nothing: no such path.
+    Absent,
+    /// A regular file (a link to one is read through) holding text.
+    Text(String),
+    /// Something that exists and is not readable as text: a file that
+    /// is not UTF-8 or cannot be opened, a pipe, a device, a directory,
+    /// a link that leads nowhere. It says why.
+    Unreadable(String),
+}
+
+/// What lies at `path`. A pipe or a device is never opened.
+pub fn on_disk(path: &std::path::Path) -> OnDisk {
+    match std::fs::symlink_metadata(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return OnDisk::Absent,
+        Err(error) => return OnDisk::Unreadable(error.to_string()),
+        Ok(_) => {}
     }
-    std::fs::read_to_string(path).ok()
+    match std::fs::metadata(path) {
+        Err(error) => OnDisk::Unreadable(format!("it is a link that cannot be followed: {error}")),
+        Ok(meta) if !meta.is_file() => OnDisk::Unreadable("it is not a regular file".to_owned()),
+        Ok(_) => match std::fs::read(path) {
+            Err(error) => OnDisk::Unreadable(error.to_string()),
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => OnDisk::Text(text),
+                Err(_) => OnDisk::Unreadable("it is not UTF-8 text".to_owned()),
+            },
+        },
+    }
+}
+
+/// The text of the file at `path` when it is a regular file holding
+/// text (a link to one is read through); `None` for anything else, so a
+/// pipe or a device is never opened. A caller that writes the path asks
+/// [`on_disk`] instead: `None` here does not mean the path is free.
+pub fn read_regular(path: &std::path::Path) -> Option<String> {
+    match on_disk(path) {
+        OnDisk::Text(text) => Some(text),
+        OnDisk::Absent | OnDisk::Unreadable(_) => None,
+    }
 }
 
 /// How a file is read, written and compared.
@@ -444,6 +478,12 @@ pub fn render(format: Format, body: &Body, header: Option<&str>) -> Result<Strin
 /// written). A structured file that does not read is not current.
 pub fn current(format: Format, existing: &str, body: &Body, rendered: &str) -> bool {
     match body {
+        // Every document of a YAML stream counts: the file is current
+        // when it holds the one document the map declares.
+        Body::Value(value) if format == Format::Yaml => match yaml::read_all(existing) {
+            Ok(held) => held.len() == 1 && held[0].same(value),
+            Err(_) => false,
+        },
         Body::Value(value) => match format.read(existing) {
             Ok(held) if format.textual_values() => {
                 ini::normalize(&held).same(&ini::normalize(value))

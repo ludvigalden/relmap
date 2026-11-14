@@ -1,8 +1,9 @@
 //! The value model every structured format reads into and writes from:
 //! JSON's values, objects keeping their members' order, plus TOML's
 //! date-times kept as written. Two values are compared by value, never
-//! by layout: members in any order, an integer equal to the float of
-//! the same number.
+//! by layout: members in any order. An integer and a float are never
+//! the same value, whatever number they spell: tools tell `4` from
+//! `4.0`.
 
 /// One value of a structured file.
 #[derive(Clone, Debug, PartialEq)]
@@ -67,17 +68,14 @@ impl Value {
     }
 
     /// Whether two values are the same by value: objects by their
-    /// members whatever their order, arrays element by element, numbers
-    /// by the number they spell.
+    /// members whatever their order, arrays element by element, an
+    /// integer never the same as a float.
     pub fn same(&self, other: &Value) -> bool {
         match (self, other) {
             (Value::Null, Value::Null) => true,
             (Value::Bool(a), Value::Bool(b)) => a == b,
             (Value::Integer(a), Value::Integer(b)) => a == b,
             (Value::Float(a), Value::Float(b)) => a == b || (a.is_nan() && b.is_nan()),
-            (Value::Integer(a), Value::Float(b)) | (Value::Float(b), Value::Integer(a)) => {
-                (*a as f64) == *b && b.fract() == 0.0
-            }
             (Value::String(a), Value::String(b)) => a == b,
             (Value::Datetime(a), Value::Datetime(b)) => a == b,
             (Value::Array(a), Value::Array(b)) => {
