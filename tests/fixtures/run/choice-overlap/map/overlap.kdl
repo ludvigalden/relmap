@@ -1,0 +1,5 @@
+// Both formatters run where both claim, a deliberate overlap.
+repo demo {
+    choose format demo.fa demo.fb
+    choose types demo.tc
+}

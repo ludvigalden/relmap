@@ -1,0 +1,5 @@
+// tsc type-checks the package; oxlint keeps its lint, its compiler
+// diagnostics withheld.
+repo sample {
+    choose typecheck node.tsc
+}

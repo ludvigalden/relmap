@@ -1,0 +1,12 @@
+// prettier configured in docs/ only, below a root .prettierignore that
+// leaves out generated files and every markdown file but the guide, and
+// a .prettierignore beside the configuration. The recorded outputs the
+// cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/core/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable core.prettier-format
+}

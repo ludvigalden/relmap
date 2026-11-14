@@ -1,0 +1,12 @@
+@ROOT@
+check
+--formatter-enabled=false
+--linter-enabled=false
+--reporter=github
+--colors=off
+--no-errors-on-unmatched
+packages/good/package.json
+packages/good/src/index.test.ts
+packages/good/src/index.ts
+packages/good/tsconfig.json
+packages/good/vitest.config.ts

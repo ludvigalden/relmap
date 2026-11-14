@@ -1,0 +1,53 @@
+// Claims and concerns that cannot read, and choices that name what
+// is not there.
+repo demo {
+    choose format demo.fa
+    choose types demo.tc
+    choose format demo.missing
+    choose format none demo.fb
+    choose styles demo.fa
+    choose lint demo.hygiene
+    action bad kind=format tool=demo.stub {
+        on files {
+            classes listing
+        }
+        concern format {
+            when "claim nothing"
+        }
+        claim ignore-file
+        claim includes "/include" {
+            at repo
+        }
+        claim switch "/x" {
+            equals #true
+            matches "y"
+            then drop
+        }
+        claim probe "x"
+        args leak "{claim.excludes}"
+        check "stub" "fmt-check" "{leak}" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths
+        }
+    }
+    action unitfmt kind=format tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        concern format
+        check "stub" "exit" "0" {
+            ok 0
+        }
+    }
+    action filecover kind=lint tool=demo.stub {
+        on files {
+            classes listing
+        }
+        concern lint
+        covers text
+        check "stub" "exit" "0" {
+            ok 0
+        }
+    }
+}

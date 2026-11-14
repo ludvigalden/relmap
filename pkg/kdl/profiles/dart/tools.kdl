@@ -119,6 +119,7 @@ profile dart layer=ecosystem {
 
     action dart-format kind=format tool=dart.dart {
         about "Formats Dart sources with dart format"
+        concern format
         on files {
             classes dart-source dart-test
             not-tags generated

@@ -1,12 +1,18 @@
-// Two formatters select the Rust sources, and exactly one of them
-// resolves a configuration file at or above them: that one owns them.
+// Two formatters serve formatting for the Rust sources, and the
+// repository prefers the one whose configuration resolves: it formats
+// them, the other is superseded.
 repo tern {
     action other-fmt kind=format {
         on files {
             classes rust-source
         }
+        concern format
         config ".otherfmt.toml"
         check "otherfmt" "--check" "{files}"
         fix "otherfmt" "{files}"
+    }
+    // The configuration that resolves is the repository's preference.
+    prefer format tern.other-fmt {
+        signal config
     }
 }

@@ -1,0 +1,21 @@
+// A requirement that applies only where the configuration is strict:
+// the strict directory's group needs a version two the manifest does
+// not give it.
+repo demo {
+    choose format demo.fa
+    choose types demo.tc
+    action strict kind=lint tool=demo.stub {
+        on files {
+            classes listing
+        }
+        group config
+        config "strict.json" required=#true
+        var level {
+            read json "strict.json" "/level"
+        }
+        require "{var.level}" at-least="2" when="json {config} /strict equals=#true" why="strict mode needs level 2"
+        check "stub" "exit" "0" {
+            ok 0
+        }
+    }
+}

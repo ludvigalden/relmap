@@ -1,0 +1,10 @@
+// Nobody formats the data files; fa the text files; ln type-checks.
+repo demo {
+    choose format none {
+        classes data
+    }
+    choose format demo.fa {
+        classes text
+    }
+    choose types demo.ln
+}

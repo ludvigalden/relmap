@@ -1,0 +1,4 @@
+src/a.ts:7:14: Type 'string' is not assignable to type 'number'. [Error/typescript(TS2322)]
+src/a.ts:5:3: Promises must be awaited, add void operator to ignore. [Warning/typescript(no-floating-promises)]
+
+2 problems

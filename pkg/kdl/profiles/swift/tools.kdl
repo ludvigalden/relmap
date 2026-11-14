@@ -72,6 +72,7 @@ profile swift layer=ecosystem {
 
     action swift-format kind=format tool=swift.swift default=off {
         about "Checks Swift sources with swift format"
+        concern format
         on files {
             classes swift-source
             not-tags generated

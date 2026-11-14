@@ -1,0 +1,5 @@
+{
+  // everything but generated directories
+  "include": ["**", "!**/gen",],
+  "data": true
+}

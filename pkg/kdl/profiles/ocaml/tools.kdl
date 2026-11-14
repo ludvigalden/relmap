@@ -93,6 +93,8 @@ profile ocaml layer=ecosystem {
     }
     action dune-fmt kind=format tool=ocaml.ocaml default=off {
         about "Checks a dune project's formatting (needs ocamlformat)"
+        concern format
+        covers ocaml-source dune-file
         on units {
             kinds dune-project
         }

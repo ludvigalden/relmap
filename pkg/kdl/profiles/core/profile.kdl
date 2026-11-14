@@ -31,6 +31,13 @@ profile core layer=core {
         tags config
         glob "*.yaml" "*.yml"
     }
+    // yamllint's configuration under the name without an extension it
+    // reads first: YAML that yamllint checks, which no formatter would
+    // know by its name.
+    class yamllint-config {
+        tags config
+        glob ".yamllint"
+    }
     // KDL documents, relmap's own map and changelog among them.
     class kdl-config {
         tags config
@@ -179,4 +186,14 @@ profile core layer=core {
         tags asset
         glob "*.png" "*.jpg" "*.jpeg" "*.gif" "*.webp" "*.avif" "*.ico" "*.bmp" "*.tif" "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.wav" "*.ogg" "*.woff" "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
     }
+
+    // ---- credentials ------------------------------------------------------
+
+    // Variables that hold credentials by the shape of their names: a
+    // task whose action does not declare one never sees it, under the
+    // default --env inherit as under --env clean, unless --env-allow
+    // passes it. Every run library reaches this document.
+    withhold "*_TOKEN" "*_TOKENS" "*_SECRET" "*_SECRET_KEY" "*_SECRETS" "*_API_KEY" "*_APIKEY"
+    withhold "*_ACCESS_KEY" "*_ACCESS_KEY_ID" "*_PRIVATE_KEY" "*_PASSWORD" "*_PASSWD" "*_PASSPHRASE"
+    withhold "*_CREDENTIALS" "*_LICENSE_KEY" "*_CLIENT_SECRET" "*_PAT"
 }

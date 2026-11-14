@@ -1,0 +1,2 @@
+exclude = ["b.dat"]
+kinds = ["txt", "dat"]

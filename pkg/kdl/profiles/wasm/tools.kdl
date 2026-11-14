@@ -52,6 +52,7 @@ profile wasm layer=ecosystem {
     // own, and only those that differ are named.
     action grain-format kind=format tool=wasm.grain default=off {
         about "Formats Grain sources with grain format"
+        concern format
         on files {
             classes grain-source
             not-tags generated

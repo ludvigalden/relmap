@@ -1,0 +1,19 @@
+// Conditions joined by `and`, some after `not`: each part is checked
+// as if written alone.
+repo tern {
+    tool unprobed {
+        provide host
+    }
+    action joined kind=lint tool=tern.unprobed {
+        on files {
+            classes rust-source
+        }
+        // fine: two conditions the action can decide
+        args both "--both" when="narrowed and not file Cargo.toml"
+        // the second part needs the config node the action lacks
+        args half "--half" when="narrowed and not config"
+        // a negated condition the action cannot decide
+        args nothing "--nothing" unless="not var edition"
+        check "unprobed" "{both}" "{half}" "{nothing}" "{files}"
+    }
+}

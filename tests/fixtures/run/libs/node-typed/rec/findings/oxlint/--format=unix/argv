@@ -1,0 +1,6 @@
+@ROOT@
+--format=unix
+--type-aware
+--type-check
+src/a.ts
+src/ok.ts

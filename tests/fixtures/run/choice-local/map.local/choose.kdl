@@ -1,0 +1,6 @@
+// A local choice outweighs the map's: fb formats the text files here.
+repo demo {
+    choose format demo.fb {
+        classes text
+    }
+}

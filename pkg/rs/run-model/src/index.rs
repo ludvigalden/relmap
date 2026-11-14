@@ -80,6 +80,11 @@ pub trait Index {
     /// Reads one source of a variable at a directory; `None` when the
     /// source yields nothing there.
     fn read_var(&self, read: &VarRead, dir: &str) -> Option<String>;
+    /// The text of a file of the repository (a tool's configuration, an
+    /// ignore file); `None` when there is none or it does not read.
+    fn read(&self, _path: &str) -> Option<String> {
+        None
+    }
 
     /// The indexed file at a path.
     fn file(&self, path: &str) -> Option<&FileEntry> {
@@ -200,6 +205,7 @@ pub struct MemIndex {
     areas: Vec<String>,
     inputs: BTreeMap<String, Vec<String>>,
     vars: BTreeMap<(String, String, String), String>,
+    texts: BTreeMap<String, String>,
 }
 
 impl MemIndex {
@@ -274,6 +280,15 @@ impl MemIndex {
             (dir.to_string(), file.to_string(), key.to_string()),
             value.to_string(),
         );
+        self
+    }
+
+    /// The text of a file, which then exists if it was not indexed.
+    pub fn set_text(&mut self, path: &str, text: &str) -> &mut MemIndex {
+        if !self.files.iter().any(|file| file.path == path) {
+            self.extra_files.insert(path.to_string());
+        }
+        self.texts.insert(path.to_string(), text.to_string());
         self
     }
 
@@ -379,5 +394,9 @@ impl Index for MemIndex {
         self.vars
             .get(&(dir, file.to_string(), read.key.clone()))
             .cloned()
+    }
+
+    fn read(&self, path: &str) -> Option<String> {
+        self.texts.get(path).cloned()
     }
 }

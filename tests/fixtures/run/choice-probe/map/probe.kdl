@@ -1,0 +1,24 @@
+// A formatter whose probe lists what the tool would touch: the listing
+// names a file its claims leave out and leaves out one they keep.
+repo demo {
+    choose format demo.fa
+    choose types demo.tc
+    action fp kind=format tool=demo.stub {
+        on files {
+            classes listing
+        }
+        group config
+        config "fp.json" required=#true
+        concern format
+        claim excludes "/exclude"
+        claim probe {
+            run "stub" "cat" "probe.out"
+            parse core.paths
+        }
+        check "stub" "fmt-check" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths
+        }
+    }
+}

@@ -93,6 +93,7 @@ profile zig layer=ecosystem {
 
     action zig-fmt kind=format tool=zig.zig {
         about "Formats Zig sources and manifests with zig fmt"
+        concern format
         on files {
             classes zig-source zig-manifest
             not-tags generated

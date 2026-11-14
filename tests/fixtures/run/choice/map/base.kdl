@@ -1,0 +1,32 @@
+// What every tool-choice case shares: the stub tool that stands in for
+// a real one, three classes, and the shared parsers.
+repo demo {
+    import "$relmap/profiles/core/parsers.kdl"
+
+    area "."
+    exclude "recorded outputs and expectations" {
+        path "replay" "expect" "probe.out"
+    }
+
+    class text {
+        glob "*.txt"
+    }
+    class data {
+        glob "*.dat"
+    }
+    class listing {
+        glob "*.lst"
+    }
+    class ignore-file {
+        glob ".faignore"
+    }
+    class module {
+        glob "*.ts"
+    }
+
+    tool stub {
+        about "The stand-in the cases run instead of a real tool"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "typed",
+  "private": true,
+  "devDependencies": {
+    "oxlint": "1.93.0",
+    "typescript": "7.0.2"
+  }
+}

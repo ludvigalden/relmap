@@ -1,0 +1,2 @@
+::warning title=lint/style/useConst,file=packages/lint/src/index.ts,line=2,endLine=2,col=5,endColumn=8::This let declares a variable that is only assigned once.
+::warning title=lint/correctness/noUnusedVariables,file=packages/lint/src/index.ts,line=2,endLine=2,col=9,endColumn=15::This variable unused is unused.

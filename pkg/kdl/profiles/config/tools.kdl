@@ -94,6 +94,7 @@ profile config layer=ecosystem {
     }
     action cue-fmt kind=format tool=config.cue {
         about "Formats CUE sources with cue fmt"
+        concern format
         on files {
             classes cue-source
             not-tags generated

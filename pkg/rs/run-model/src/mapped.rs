@@ -180,6 +180,10 @@ impl Index for MapIndex<'_> {
             .collect()
     }
 
+    fn read(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(self.on_disk(path)).ok()
+    }
+
     fn read_var(&self, read: &VarRead, dir: &str) -> Option<String> {
         if read.format != "inherit" {
             // A line expression without `capture` takes its `value`

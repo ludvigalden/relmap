@@ -1,0 +1,11 @@
+// The repository's preferences: a formatter whose configuration
+// resolves, fb before fa where both do; the linter's type checks where
+// its configuration file is.
+repo demo {
+    prefer format demo.fb demo.fa {
+        signal config
+    }
+    prefer types demo.ln {
+        signal file "ln.json"
+    }
+}

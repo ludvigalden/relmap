@@ -1,0 +1,7 @@
+{"type":"task","id":"core.prettier-format@docs","action":"core.prettier-format","tool":"core.prettier","kind":"format","form":"check","mode":"normal","role":"requested","phase":0,"cwd":"docs","members":["docs/conf.yaml","docs/data.json","docs/guide.md","docs/ok.yaml"],"widened":false,"config":"docs/.prettierrc","vars":{},"argv":["prettier","--list-different","--no-color","--ignore-path=../.prettierignore","--ignore-path=.prettierignore","conf.yaml","data.json","guide.md","ok.yaml"],"env":[],"timeout":null,"slots":1,"exclusive":[],"needs":[],"gated_by":[],"speculative":false,"writer":false,"errors":[],"notes":[],"secrets":[]}
+{"type":"claim","action":"core.prettier-format","path":"docs/gen/g.json","claim":"ignore-file .prettierignore","source":".prettierignore"}
+{"type":"claim","action":"core.prettier-format","path":"docs/notes.md","claim":"ignore-file .prettierignore","source":".prettierignore"}
+{"type":"claim","action":"core.prettier-format","path":"docs/old/o.md","claim":"ignore-file .prettierignore","source":".prettierignore"}
+{"type":"claim","action":"core.prettier-format","path":"docs/old/o.yaml","claim":"ignore-file .prettierignore","source":"docs/.prettierignore"}
+{"type":"claim","action":"core.prettier-format","path":"notes/n.md","claim":"ignore-file .prettierignore","source":".prettierignore"}
+{"type":"plan","verb":"check","tasks":1,"skipped":0,"unselected":[],"files":14,"unchecked":0,"errors":[],"cause":null,"exit":0,"map_local":[]}

@@ -1,0 +1,26 @@
+// Signals of every strength: fa has a file and a script, fb a
+// dependency, so fb wins; for data files fa also has a value of a JSON
+// file, still weaker than a dependency, and for types ln a value and tc
+// nothing.
+repo demo {
+    signal-source dependency json "deps.json" "/tools"
+    signal-source script json "deps.json" "/scripts"
+    prefer format demo.fa {
+        signal file "fa.json"
+        signal script "\\bfa\\b"
+    }
+    prefer format demo.fa {
+        classes data
+        signal json "deps.json" "/settings/data" {
+            equals "fa"
+        }
+    }
+    prefer format demo.fb {
+        signal dependency "fb"
+    }
+    prefer types demo.ln {
+        signal json "{config}" "/types" {
+            equals #true
+        }
+    }
+}
