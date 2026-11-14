@@ -128,7 +128,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN016  | error   | a `require` states no `at-least`, `at-most` or `equals`                                                                                                                                                                            |
 | RELMAP-RUN017  | error   | a `configure`'s `needs` names no action, or no tool, the map imports                                                                                                                                                               |
 | RELMAP-RUN018  | error   | a `provide` writes what its method does not read                                                                                                                                                                                   |
-| RELMAP-RUN019  | error   | `needs` and gates order the tasks of a plan in a circle (the plan cannot run, exit 3)                                                                                                                                              |
+| RELMAP-RUN019  | error   | `needs` and gates order the tasks of a plan in a circle (the plan cannot run, exit 2)                                                                                                                                              |
 | RELMAP-RUN020  | error   | a recipe gives its template an `arg` it does not declare, or leaves out one without a default                                                                                                                                      |
 | RELMAP-RUN021  | error   | a tool's `versions`, `default-version` or range pin cannot be resolved as written                                                                                                                                                  |
 | RELMAP-RUN022  | error   | an action other than a run action is declared `interactive #true`                                                                                                                                                                  |
@@ -155,7 +155,7 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ003 | error | a requested path lies in no declared area, and no action's `inputs` reach it                                                                               |
 | RELMAP-REQ004 | error | `--only`, `relmap run` or `relmap plan run` names no declared action                                                                                       |
 | RELMAP-REQ005 | error | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only` |
-| RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 3)                                                                          |
+| RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 2)                                                                          |
 | RELMAP-REQ007 | error | `relmap run` names a tool that more than one `run` action runs; the message names them                                                                     |
 
 A task's cause, and a skip that withholds the verdict, are reported
