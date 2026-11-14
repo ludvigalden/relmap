@@ -175,6 +175,13 @@ pub fn name_matches(pattern: &str, name: &str) -> bool {
 }
 
 /// The names a task of `action` receives: its own secrets, by name.
+/// Whether a declared secret name is a pattern over names (`*` matching
+/// any run of characters): a task receives every variable of the caller
+/// it matches, each optional, from the environment alone.
+pub fn is_pattern(name: &str) -> bool {
+    name.contains('*')
+}
+
 pub fn declared_names(action: &Action) -> BTreeSet<String> {
     action
         .secrets
@@ -195,17 +202,23 @@ pub struct Withholding {
 impl Withholding {
     pub fn of(decls: &Decls) -> Withholding {
         let mut names = BTreeSet::new();
+        let mut patterns = decls.secrets.withhold.clone();
         for resolved in decls.actions.values() {
-            names.extend(declared_names(&resolved.action));
+            for name in declared_names(&resolved.action) {
+                // A pattern an action declares (`CARGO_REGISTRIES_*_TOKEN`)
+                // withholds every name it matches from other tasks.
+                if is_pattern(&name) {
+                    patterns.push(name);
+                } else {
+                    names.insert(name);
+                }
+            }
         }
         for tool in decls.tools.values() {
             names.extend(tool.secret_names.iter().cloned());
         }
         names.extend(decls.secrets.bindings.keys().cloned());
-        Withholding {
-            names,
-            patterns: decls.secrets.withhold.clone(),
-        }
+        Withholding { names, patterns }
     }
 
     /// Whether `name` is withheld from a task that does not declare it.

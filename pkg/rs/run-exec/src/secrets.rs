@@ -584,11 +584,30 @@ impl<'a> Vault<'a> {
     /// task asked for it yet. A required one that no source yields and
     /// no login of the tool stands in for is the skip's evidence.
     pub(crate) fn give(&self, action: &Action) -> Result<Given, Refused> {
-        let declared = secret::declared_names(action);
+        let mut declared = secret::declared_names(action);
         let mut env = Vec::new();
         let mut missing = Vec::new();
         let mut files: Option<TaskFiles> = None;
+        // A pattern stands for every variable of the caller it matches,
+        // each optional: a registry's token named after the registry.
+        let mut uses: Vec<secret::SecretUse> = Vec::new();
         for use_ in &action.secrets {
+            if !secret::is_pattern(&use_.name) {
+                uses.push(use_.clone());
+                continue;
+            }
+            for name in self.options.env.keys() {
+                if secret::name_matches(&use_.name, name) {
+                    declared.insert(name.clone());
+                    uses.push(secret::SecretUse {
+                        name: name.clone(),
+                        optional: true,
+                        file: use_.file,
+                    });
+                }
+            }
+        }
+        for use_ in &uses {
             match self.resolve(&use_.name) {
                 Resolution::Value { value } => {
                     if use_.file {

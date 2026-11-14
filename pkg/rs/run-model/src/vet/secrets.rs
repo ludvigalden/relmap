@@ -323,8 +323,17 @@ impl Vet<'_> {
         let name = effective.name.as_str();
         let action = &effective.action;
         let mut names: BTreeSet<&str> = BTreeSet::new();
-        for secret in &action.secrets {
-            let secret = secret.name.as_str();
+        for use_ in &action.secrets {
+            let secret = use_.name.as_str();
+            if crate::secret::is_pattern(secret) && !use_.optional {
+                self.report(
+                    &diagnostics::SECRET_DECLARATION,
+                    format!(
+                        "action {name} declares the pattern {secret} as a required secret; a pattern passes whichever variables of the caller match it, so it is optional: write optional #true"
+                    ),
+                    site,
+                );
+            }
             if !names.insert(secret) {
                 self.report(
                     &diagnostics::SECRET_DECLARATION,

@@ -32,6 +32,10 @@ enum_type! {
 }
 
 string_type! {
+    pub struct SecretName;
+}
+
+string_type! {
     pub struct JsonPointer;
 }
 
@@ -50,7 +54,7 @@ string_type! {
 object_type! {
     exhaustive;
     pub struct SecretUse {
-        "name" => name: EnvName,
+        "name" => name: SecretName,
         "optional" => optional: bool,
         "as" => r#as: SecretDelivery,
     }
@@ -173,6 +177,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <SecretDelivery as ::kdlith_engine::Shaped>::SHAPE,
     <SourceFormat as ::kdlith_engine::Shaped>::SHAPE,
     <ReleaseInput as ::kdlith_engine::Shaped>::SHAPE,
+    <SecretName as ::kdlith_engine::Shaped>::SHAPE,
     <JsonPointer as ::kdlith_engine::Shaped>::SHAPE,
     <LoginPath as ::kdlith_engine::Shaped>::SHAPE,
     <SourceName as ::kdlith_engine::Shaped>::SHAPE,

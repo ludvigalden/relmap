@@ -16929,3 +16929,45 @@ case work-libs-rust-exact
     records expect/work-rust-exact.jsonl
     stdout "argv":["cargo","test","--no-fail-fast","-p","good","--","--exact","zz_work_ignored::it_works",
     stdout {"type":"work","path":".work/tests/crates/good/src/ignored.rs","mirror":"crates/good/src/ignored.rs","placed":"crates/good/src/ignored.rs","method":"copy","task":"rust.test@.","status":"vacuous","tests":{"passed":0,"failed":0,"skipped":1}
+
+# ==== credentials: a secret named by a pattern ====
+
+# `secret "PATTERN"` gives a task every variable of the caller the
+# pattern matches (a registry's token named after the registry), each
+# redacted; a task that declares none of them has them withheld, though
+# no core pattern matches them.
+case secrets-pattern-passes-matches
+    kind relmap
+    fixture run/base
+    layer run/secret-pattern
+    env DEMO_REG_ALPHA_TOKEN alpha-t0ken-value-1
+    env DEMO_REG_BETA_TOKEN beta-t0ken-value-22
+    env DEMO_PLAIN plain-value
+    run run demo.fetch
+    exit 0
+    stdout DEMO_REG_ALPHA_TOKEN=***
+    stdout DEMO_REG_BETA_TOKEN=***
+    stdout DEMO_PLAIN=plain-value
+    stdout-lacks t0ken-value
+
+case secrets-pattern-withheld-elsewhere
+    kind relmap
+    fixture run/base
+    layer run/secret-pattern
+    env DEMO_REG_ALPHA_TOKEN alpha-t0ken-value-1
+    env DEMO_PLAIN plain-value
+    run run demo.other
+    exit 0
+    stdout DEMO_REG_ALPHA_TOKEN is not set
+    stdout DEMO_PLAIN=plain-value
+    stderr DEMO_REG_ALPHA_TOKEN
+
+# A pattern is optional by nature: declaring it required is an error.
+case secrets-pattern-required-refused
+    kind relmap
+    fixture run/base
+    layer run/secret-pattern-required
+    run vet map
+    exit 1
+    errors RELMAP-RUN031
+    stderr declares the pattern DEMO_REG_*_TOKEN as a required secret
