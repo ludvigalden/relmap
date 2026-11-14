@@ -15824,6 +15824,22 @@ case gitfiles-fifo-refused
     errors RELMAP-FILE020
     stderr .gitattributes cannot be written: it is not a regular file
 
+# An ignore set declared default=off is written once enabled; a
+# disabled one is left out.
+case gitfiles-sets-switched
+    kind relmap
+    fixture gitfiles/base
+    overlay sets
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files
+    exit 0
+    file-holds .gitignore # core.editor: editors' own state
+    file-holds .gitignore \n.idea/\n.vscode/\n
+    file-lacks .gitignore core.secrets
+    file-lacks .gitignore *.pem
+
 # ---- the commit policy ----
 
 case commits-good

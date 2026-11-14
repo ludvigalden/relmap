@@ -67,6 +67,8 @@ service-account*.json
 
 # node.artifacts: installed packages and what the toolchain builds and caches
 *.tsbuildinfo
+.angular/
+.docusaurus/
 .eslintcache
 .next/
 .nuxt/
@@ -74,6 +76,7 @@ service-account*.json
 .parcel-cache/
 .pnpm-store/
 .react-router/
+.rollup.cache/
 .svelte-kit/
 .turbo/
 .vite/
@@ -81,6 +84,8 @@ coverage/
 dist/
 node_modules/
 npm-debug.log*
+playwright-report/
+test-results/
 yarn-debug.log*
 yarn-error.log*
 
