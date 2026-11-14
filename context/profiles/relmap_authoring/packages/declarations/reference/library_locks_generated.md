@@ -72,6 +72,9 @@ Two outputs are written by relmap and committed like any other file:
   changelog configuration, regenerated whenever a release or change
   lands.
 
+Owned files (configuration files and `.editorconfig`) are written by
+`relmap files` from declarations; see `owned_files.md`.
+
 Neither is edited by hand: a drift between a generated file and its
 sources is a finding from the verb that checks it, never a merge
 conflict to resolve.

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use run_model::model::{ActionKind, Ref, Severity};
 use run_model::plan::{PlanRequest, Verb};
+use run_model::record::{Finding, TaskRecord};
 use run_model::scope::Scope;
 
 /// What a child process inherits (`--env`).
@@ -119,6 +120,10 @@ pub struct Options {
     /// Where the run's scratch root is made; absent: `TMPDIR`, else
     /// `/tmp`. A place inside the repository is refused.
     pub scratch_base: Option<PathBuf>,
+    /// Tasks the caller ran before the plan (the check of owned files),
+    /// each with its findings: reported first and counted in the
+    /// verdict like any other.
+    pub prelude: Vec<(TaskRecord, Vec<Finding>)>,
 }
 
 impl Default for Options {
@@ -142,6 +147,7 @@ impl Default for Options {
             base: None,
             allow_skip: Vec::new(),
             hook: false,
+            prelude: Vec::new(),
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
                     Some((key.into_string().ok()?, value.into_string().ok()?))

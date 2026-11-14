@@ -1,0 +1,15 @@
+// The core style: the formatting defaults the formatters agree on,
+// which owned files read as {style.NAME}. Every library that declares
+// owned files imports it; a map's `style` replaces it field by field,
+// and `for CLASS` per class.
+profile core layer=core {
+    style {
+        indent-style space
+        indent-width 2
+        line-width 80
+        end-of-line lf
+        final-newline #true
+        trim-whitespace #true
+        quote double
+    }
+}

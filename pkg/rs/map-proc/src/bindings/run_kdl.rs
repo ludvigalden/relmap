@@ -92,7 +92,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["action", "configure"])
         .ty("ConfigFiles"),
     NodeShape::new("var")
-        .under(&["action", "configure"])
+        .under(&["action", "configure", "file"])
         .ty("Var"),
     NodeShape::new("read").under(&["var"]).ty("Extractor"),
     NodeShape::new("env")

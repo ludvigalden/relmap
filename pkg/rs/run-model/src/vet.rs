@@ -1920,6 +1920,8 @@ impl Vet<'_> {
                 ("action", fields(ACTION_FIELDS), "an action does not have")
             } else if declared.declared_tool(target).is_some() {
                 ("tool", fields(TOOL_FIELDS), "a tool does not have")
+            } else if declared.declared_file(target).is_some() {
+                ("file", fields(FILE_FIELDS), "an owned file does not have")
             } else if !target.contains('.') && libraries.contains(target) {
                 (
                     "action",
@@ -1929,7 +1931,9 @@ impl Vet<'_> {
             } else {
                 self.report(
                     &diagnostics::UNKNOWN_CONFIGURE_TARGET,
-                    format!("configure {target} names no action, tool or library the map imports"),
+                    format!(
+                        "configure {target} names no action, tool, owned file or library the map imports"
+                    ),
                     site,
                 );
                 continue;
@@ -2180,6 +2184,21 @@ const TOOL_FIELDS: &[&str] = &[
     "login",
 ];
 
+/// The fields a `configure` of an owned file may write.
+const FILE_FIELDS: &[&str] = &[
+    "var",
+    "commit",
+    "header",
+    "content",
+    "merge",
+    "set",
+    "delete",
+    "append",
+    "remove",
+    "lines",
+    "drop-lines",
+];
+
 /// The fields a `configure` of a whole library may write.
 const LIBRARY_FIELDS: &[&str] = &["except", "env", "needs", "timeout"];
 
@@ -2225,7 +2244,23 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         versions => "versions", default_version => "default-version",
         secrets => "secret", secret_names => "secret-name", logins => "login",
         versions => "versions", default_version => "default-version", work => "work",
+        commit => "commit", header => "header",
     );
+    for edit in &configure.edits {
+        let node = match edit {
+            map_proc::types::FileEdit::Content(_) => "content",
+            map_proc::types::FileEdit::Merge(_) => "merge",
+            map_proc::types::FileEdit::Set(_) => "set",
+            map_proc::types::FileEdit::Delete(_) => "delete",
+            map_proc::types::FileEdit::Append(_) => "append",
+            map_proc::types::FileEdit::Remove(_) => "remove",
+            map_proc::types::FileEdit::Lines(_) => "lines",
+            map_proc::types::FileEdit::DropLines(_) => "drop-lines",
+        };
+        if !fields.contains(&node) {
+            fields.push(node);
+        }
+    }
     fields
 }
 

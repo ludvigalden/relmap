@@ -1,0 +1,6 @@
+---
+rules:
+  width: 90
+  names:
+    - one
+    - two

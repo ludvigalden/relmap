@@ -36,6 +36,11 @@ no area. The hook's exit is the worst of the two runs.
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                      |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                     |
 
+When a staged path is a map document, an owned file, or a file a `var`
+of an owned file reads, the pre-commit checks also check the owned
+files in effect (the `files` task of `relmap check`); a file that is
+missing, not current or not adopted refuses the commit.
+
 A repository that keeps a map and no `changelog/` has only its map
 vetted; the duties that read the changelog have nothing to do there,
 and `relmap hook run pre-commit` still runs the checks and

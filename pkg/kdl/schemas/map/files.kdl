@@ -1,0 +1,410 @@
+// Owned files: what relmap writes into the tree besides release records.
+// A file is declared once, by a library or a map, in its own format; the
+// layers above it change its values through `configure` with fragments
+// and pointer operations, and `style` holds the formatting values its
+// content reads. What a file is named, the switches that put it in effect
+// and its uniqueness are those of an action: `enable`, `disable` and
+// `configure` name it as `NS.NAME`.
+schema relmap-map version="0" {
+    types {
+        // How a file is read, written and compared.
+        enum FileFormat {
+            member json description="JSON; current when the parsed values are equal"
+            member jsonc description="JSON with comments and trailing commas; compared by value"
+            member toml description="TOML; compared by value"
+            member yaml description="YAML in block style; compared by value"
+            member ini description="Sections of key = value lines; compared by value"
+            member editorconfig description="An .editorconfig: a section per glob, written from the style and the classes; compared by value"
+            member lines description="One entry per line, # comments; compared by bytes"
+            member text description="A template; compared by bytes"
+            member gitignore description="A .gitignore rendered from declarations; compared by bytes"
+            member gitattributes description="A .gitattributes rendered from declarations; compared by bytes"
+        }
+        // What one file is written per.
+        enum FileEachLevel {
+            member units
+            member workspaces
+        }
+        enum IndentStyle {
+            member space
+            member tab
+        }
+        enum EndOfLine {
+            member lf
+            member crlf
+            member cr
+        }
+        enum QuoteStyle {
+            member double
+            member single
+        }
+        // A JSON pointer: empty, or `/`-separated members with `~0` and
+        // `~1` escaping `~` and `/`.
+        string Pointer {
+            pattern #"^(/([^/~]|~[01])*)*$"#
+        }
+
+        object File {
+            field namespace Name
+            field name Name
+            field format FileFormat
+            // off: declared, and in effect only where a map enables it.
+            field default Switch {
+                fallback on
+            }
+            field about "optional<Text>"
+            // Alternatives, in the order the tool reads them: the first
+            // that exists is the file; with none, the first is written.
+            field paths "list<String>"
+            field each "optional<FileEach>"
+            // The tool or action the file configures, NS.NAME.
+            field for "optional<QualifiedSpelling>"
+            field commit "optional<Bool>"
+            field header "optional<Text>"
+            // Every condition must hold for the file to be in effect.
+            field when "list<Text>"
+            field vars "map<Name, Var>"
+            // content, merge, set, delete, append, remove, lines and
+            // drop-lines, in the order written.
+            field edits "list<FileEdit>"
+        }
+        // One file per unit or workspace of the kinds named; its paths
+        // are then relative to that root.
+        object FileEach {
+            field level FileEachLevel
+            field kinds "list<KindRef>"
+        }
+        union FileEdit {
+            variant content FileContent
+            variant merge FileMerge
+            variant set FileSet
+            variant delete FileDelete
+            variant append FileAppend
+            variant remove FileAppend
+            variant lines FileLines
+            variant drop-lines FileLines
+        }
+        // The base, in the file's own format; a later layer's content
+        // replaces the whole base.
+        object FileContent {
+            field text String
+        }
+        // A merge patch (RFC 7386) in the file's own format.
+        object FileMerge {
+            field fragment String
+        }
+        object FileSet {
+            field pointer Pointer
+            field value ValueExpr
+        }
+        object FileDelete {
+            field pointer Pointer
+        }
+        // Array elements added (skipping values present) or removed
+        // (every equal one).
+        object FileAppend {
+            field pointer Pointer
+            field values "list<ValueExpr>"
+        }
+        object FileLines {
+            field lines "list<String>"
+        }
+        // Files a map has taken over: relmap writes them from then on.
+        object Adopt {
+            field files "list<QualifiedSpelling>"
+        }
+        // The formatting values file contents read as {style.NAME}; a
+        // `for CLASS` block sets a class's own values.
+        object Style {
+            field indent-style "optional<IndentStyle>"
+            field indent-width "optional<Integer>"
+            field line-width "optional<Integer>"
+            field end-of-line "optional<EndOfLine>"
+            field final-newline "optional<Bool>"
+            field trim-whitespace "optional<Bool>"
+            field quote "optional<QuoteStyle>"
+            field classes "list<StyleClass>"
+            constraints {
+                bound indent-width min=1 max=16
+                bound line-width min=1 max=1000
+            }
+        }
+        object StyleClass {
+            field class ClassRef
+            field indent-style "optional<IndentStyle>"
+            field indent-width "optional<Integer>"
+            field line-width "optional<Integer>"
+            field end-of-line "optional<EndOfLine>"
+            field final-newline "optional<Bool>"
+            field trim-whitespace "optional<Bool>"
+            field quote "optional<QuoteStyle>"
+            constraints {
+                bound indent-width min=1 max=16
+                bound line-width min=1 max=1000
+            }
+        }
+    }
+
+    node file role=declaration type=File {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field format property=format
+        field default property=default
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field paths {
+            from {
+                child path {
+                    args
+                }
+            }
+        }
+        field each child=each
+        field for {
+            from {
+                child for {
+                    argument 0
+                }
+            }
+        }
+        field commit {
+            from {
+                child commit {
+                    argument 0
+                }
+            }
+        }
+        field header {
+            from {
+                child header {
+                    argument 0
+                }
+            }
+        }
+        field when {
+            from {
+                children when {
+                    argument 0
+                }
+            }
+        }
+        field vars {
+            from {
+                entries var key="arg(0)" value=Var
+            }
+            duplicate-keys reject
+        }
+        field edits {
+            from {
+                children content
+                children merge
+                children set
+                children delete
+                children append
+                children remove
+                children lines
+                children drop-lines
+            }
+        }
+        children about max-occurs=1
+        children path min-occurs=1 max-occurs=1
+        children each max-occurs=1
+        children for max-occurs=1
+        children commit max-occurs=1
+        children header max-occurs=1
+        identity {
+            domain actions
+            compose qualified-name namespace name
+        }
+    }
+
+    node each type=FileEach parent=file {
+        field level arg=0
+        field kinds {
+            from {
+                children kinds {
+                    args
+                }
+            }
+        }
+        children kinds min-occurs=1
+    }
+
+    node content type=FileContent {
+        parents file configure
+        field text arg=0
+    }
+    node merge type=FileMerge {
+        parents file configure
+        field fragment arg=0
+    }
+    node set type=FileSet {
+        parents file configure
+        field pointer arg=0
+        field value arg=1
+    }
+    node delete type=FileDelete {
+        parents file configure
+        field pointer arg=0
+    }
+    node append remove type=FileAppend {
+        parents file configure
+        field pointer arg=0
+        field values {
+            from {
+                args
+            }
+        }
+    }
+    node lines drop-lines type=FileLines {
+        parents file configure
+        field lines {
+            from {
+                args
+            }
+        }
+    }
+
+    node adopt role=record type=Adopt parent=repo {
+        field files {
+            from {
+                args
+            }
+        }
+    }
+
+    node style role=record type=Style {
+        parents repo profile
+        field indent-style {
+            from {
+                child indent-style {
+                    argument 0
+                }
+            }
+        }
+        field indent-width {
+            from {
+                child indent-width {
+                    argument 0
+                }
+            }
+        }
+        field line-width {
+            from {
+                child line-width {
+                    argument 0
+                }
+            }
+        }
+        field end-of-line {
+            from {
+                child end-of-line {
+                    argument 0
+                }
+            }
+        }
+        field final-newline {
+            from {
+                child final-newline {
+                    argument 0
+                }
+            }
+        }
+        field trim-whitespace {
+            from {
+                child trim-whitespace {
+                    argument 0
+                }
+            }
+        }
+        field quote {
+            from {
+                child quote {
+                    argument 0
+                }
+            }
+        }
+        field classes {
+            from {
+                children for
+            }
+        }
+        children indent-style max-occurs=1
+        children indent-width max-occurs=1
+        children line-width max-occurs=1
+        children end-of-line max-occurs=1
+        children final-newline max-occurs=1
+        children trim-whitespace max-occurs=1
+        children quote max-occurs=1
+    }
+
+    node for type=StyleClass parent=style {
+        field class arg=0
+        field indent-style {
+            from {
+                child indent-style {
+                    argument 0
+                }
+            }
+        }
+        field indent-width {
+            from {
+                child indent-width {
+                    argument 0
+                }
+            }
+        }
+        field line-width {
+            from {
+                child line-width {
+                    argument 0
+                }
+            }
+        }
+        field end-of-line {
+            from {
+                child end-of-line {
+                    argument 0
+                }
+            }
+        }
+        field final-newline {
+            from {
+                child final-newline {
+                    argument 0
+                }
+            }
+        }
+        field trim-whitespace {
+            from {
+                child trim-whitespace {
+                    argument 0
+                }
+            }
+        }
+        field quote {
+            from {
+                child quote {
+                    argument 0
+                }
+            }
+        }
+        children indent-style max-occurs=1
+        children indent-width max-occurs=1
+        children line-width max-occurs=1
+        children end-of-line max-occurs=1
+        children final-newline max-occurs=1
+        children trim-whitespace max-occurs=1
+        children quote max-occurs=1
+    }
+}

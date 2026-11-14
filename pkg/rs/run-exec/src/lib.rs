@@ -427,6 +427,12 @@ pub fn run(
         }
     }
 
+    // What the caller checked before the plan comes first.
+    for (record, found) in options.prelude.iter().rev() {
+        tasks.insert(0, record.clone());
+        findings.extend(found.iter().cloned());
+    }
+
     // A prominent skip the caller allows is only listed: it keeps its
     // name and no longer withholds the verdict. A skip that leaves what
     // was asked unverifiable (no tool, no install, a failed

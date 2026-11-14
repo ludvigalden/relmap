@@ -1,0 +1,106 @@
+// The Node library's owned files: the configuration of Biome, oxlint,
+// oxfmt, TypeScript, knip and syncpack, and .nvmrc. Each holds the
+// tool's defaults and the style; every one is off until a repository
+// enables or adopts it. Paths are listed in the order the tool reads
+// them. What it declares is named node.NAME.
+profile node layer=ecosystem {
+    import "../core/style.kdl" repeated=coalesce
+
+    file biome-config format=jsonc default=off {
+        about "Biome's settings: the repository's git ignores, and the style"
+        path "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc"
+        for node.biome
+        content #"""
+            {
+              "$schema": "https://biomejs.dev/schemas/{tool.node.biome.version}/schema.json",
+              "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+              "formatter": {
+                "indentStyle": "{style.indent-style}",
+                "indentWidth": "{style.indent-width}",
+                "lineWidth": "{style.line-width}"
+              }
+            }
+            """#
+    }
+
+    file oxlint-config format=jsonc default=off {
+        about "oxlint's rules: its defaults"
+        path ".oxlintrc.json" ".oxlintrc.jsonc"
+        for node.oxlint
+        content #"""
+            {
+              "categories": { "correctness": "warn" },
+              "rules": {}
+            }
+            """#
+    }
+
+    file oxfmt-config format=jsonc default=off {
+        about "oxfmt's options: the style"
+        path ".oxfmtrc.json" ".oxfmtrc.jsonc"
+        content #"""
+            {
+              "printWidth": "{style.line-width}",
+              "tabWidth": "{style.indent-width}",
+              "endOfLine": "{style.end-of-line}"
+            }
+            """#
+    }
+
+    // The options every package's tsconfig.json extends.
+    file tsconfig-base format=jsonc default=off {
+        about "The TypeScript options every package shares"
+        path "tsconfig.base.json"
+        for node.tsc
+        content #"""
+            {
+              "compilerOptions": {}
+            }
+            """#
+    }
+    file tsconfig format=jsonc default=off {
+        about "Each package's TypeScript project, extending the shared options"
+        path "tsconfig.json"
+        each units {
+            kinds node-package
+        }
+        for node.tsc
+        content #"""
+            {
+              "extends": "{to-root}/tsconfig.base.json"
+            }
+            """#
+    }
+
+    file knip-config format=jsonc default=off {
+        about "knip's settings: its defaults"
+        path "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc"
+        for node.knip
+        content #"""
+            {
+              "$schema": "https://unpkg.com/knip@5/schema.json"
+            }
+            """#
+    }
+
+    file syncpack-config format=json default=off {
+        about "syncpack's settings: its defaults"
+        path ".syncpackrc" ".syncpackrc.json"
+        for node.syncpack
+        content "{}"
+    }
+
+    // The Node.js version a version manager switches to: the exact
+    // engines.node of the root manifest, else the newest long-term
+    // release.
+    file nvmrc format=text default=off {
+        about "The Node.js version nvm and fnm select"
+        path ".nvmrc"
+        for node.node
+        var version {
+            read json "package.json" "/engines/node"
+            default "lts/*"
+        }
+        content "{%var.version%}\n"
+    }
+}

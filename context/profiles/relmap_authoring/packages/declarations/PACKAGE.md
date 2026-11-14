@@ -51,6 +51,10 @@ Read on demand:
 - work tests: the work root, binding by mirrored path, and how a test
   action places a work test (overlay, template, work copy) —
   `reference/work_tests.md`
+- owned files: configuration files and `.editorconfig` relmap writes
+  from declarations, their formats, layers, operations, placeholders,
+  the `style`, adoption, and the files the libraries declare —
+  `reference/owned_files.md`
 - workspace and unit overrides, including public identifiers inference
   cannot derive — `reference/workspaces_units.md`
 - release lines, version files, channels and tag templates —

@@ -28,6 +28,7 @@ pub mod index;
 pub mod mapped;
 pub mod model;
 pub mod outcome;
+pub mod owned;
 pub mod parse;
 pub mod plan;
 pub mod record;

@@ -15,6 +15,7 @@ schema relmap-map version="0" {
     import "run.kdl"
     import "secrets.kdl"
     import "work.kdl"
+    import "files.kdl"
 
     types {
         string Name {
@@ -172,6 +173,10 @@ schema relmap-map version="0" {
         children secret-source
         children withhold
         children work max-occurs=1
+        // owned files (files.kdl)
+        children file
+        children adopt
+        children style
     }
 
     node profile role=container type=Profile {
@@ -202,6 +207,9 @@ schema relmap-map version="0" {
         children secret-source
         children withhold
         children work max-occurs=1
+        // owned files (files.kdl)
+        children file
+        children style
     }
 
     node import role=source-import type=Import {

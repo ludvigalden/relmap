@@ -740,6 +740,7 @@ impl DocumentSet {
             findings.extend(crate::run::work_findings(
                 &declared, &model, &catalog, &self.root,
             ));
+            findings.extend(crate::files::vet_findings(&declared, &index, &self.root));
         }
         findings.sort();
         self.render_all(&findings);

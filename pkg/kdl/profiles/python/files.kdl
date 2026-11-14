@@ -1,0 +1,28 @@
+// The Python library's owned files: Ruff's configuration, where
+// pyproject.toml does not hold it. It holds Ruff's defaults (four
+// spaces, 88 columns) as the style of Python sources, and is off until
+// a repository enables or adopts it. What it declares is named
+// python.NAME.
+profile python layer=ecosystem {
+    import "../core/style.kdl" repeated=coalesce
+    import "profile.kdl" repeated=coalesce
+
+    // Ruff's and Black's defaults, as the style of Python sources.
+    style {
+        for python-source {
+            indent-width 4
+            line-width 88
+        }
+    }
+
+    file ruff-config format=toml default=off {
+        about "Ruff's settings: the style of Python sources"
+        path ".ruff.toml" "ruff.toml"
+        for python.ruff
+        when "not toml pyproject.toml /tool/ruff"
+        content #"""
+            line-length = "{style.python-source.line-width}"
+            indent-width = "{style.python-source.indent-width}"
+            """#
+    }
+}

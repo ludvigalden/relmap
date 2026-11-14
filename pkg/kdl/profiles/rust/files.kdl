@@ -1,0 +1,39 @@
+// The Rust library's owned files: rustfmt's and Clippy's configuration.
+// rustfmt's holds its defaults (four spaces, a hundred columns, the
+// style of the workspace's edition); Clippy's holds nothing until a
+// repository adds to it. Both are off until a repository enables or
+// adopts them. What it declares is named rust.NAME.
+profile rust layer=ecosystem {
+    import "../core/style.kdl" repeated=coalesce
+    import "profile.kdl" repeated=coalesce
+
+    // rustfmt's defaults, as the style of Rust sources.
+    style {
+        for rust-source {
+            indent-width 4
+            line-width 100
+        }
+    }
+
+    file rustfmt-config format=toml default=off {
+        about "rustfmt's settings: the style edition of the workspace's edition, and the style"
+        path "rustfmt.toml" ".rustfmt.toml"
+        for rust.rustfmt
+        var edition {
+            read toml "Cargo.toml" "workspace.package.edition"
+            read toml "Cargo.toml" "package.edition"
+            default "2015"
+        }
+        content #"""
+            style_edition = "{var.edition}"
+            max_width = "{style.rust-source.line-width}"
+            tab_spaces = "{style.rust-source.indent-width}"
+            """#
+    }
+
+    file clippy-config format=toml default=off {
+        about "Clippy's settings"
+        path "clippy.toml" ".clippy.toml"
+        for rust.clippy
+    }
+}

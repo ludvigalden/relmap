@@ -134,6 +134,9 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
         lines.push(format!("enable {}", drafted.enables.join(" ")));
     }
     if has_map {
+        // Configuration files a library declares that the map does not
+        // own yet, where adopting them reproduces what they hold.
+        lines.extend(crate::files::suggest(&base));
         for text in &lines {
             println!("{text}");
         }

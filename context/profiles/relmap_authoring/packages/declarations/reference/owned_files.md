@@ -1,0 +1,210 @@
+# Owned files
+
+Everything relmap writes into the tree other than version files is an
+**owned file**: `.editorconfig`, a tool's configuration (`biome.json`,
+`rustfmt.toml`, `.prettierrc`), a `tsconfig.json` per package. One
+declaration, one lifecycle (`relmap files`), one drift check (the
+`files` task of `relmap check`), one diagnostic family
+(`RELMAP-FILE0xx`).
+
+## Declaring a file
+
+```kdl
+// library
+file biome-config format=jsonc default=off {
+    about "Biome's settings"
+    path "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc"
+    for node.biome
+    content #"""
+        {
+          "$schema": "https://biomejs.dev/schemas/{tool.node.biome.version}/schema.json",
+          "formatter": { "indentWidth": "{style.indent-width}", "lineWidth": "{style.line-width}" }
+        }
+        """#
+}
+
+// repository map
+enable node.biome-config
+configure node.biome-config {
+    merge #"{ "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } } }"#
+    append "/files/includes" "!**/routeTree.gen.ts"
+}
+```
+
+- A file is named in its document's namespace (`node.biome-config`).
+  Its name shares one space with actions (a file and an action of one
+  namespace cannot share a name) and with tools (`RELMAP-RUN006`).
+  `enable`, `disable` and `configure` name a file as they name an
+  action; a file declared `default=off` is in effect only where the map
+  enables it.
+- `path "P"…`: alternatives, in the order the tool reads them, relative
+  to the repository root (or to the unit's root, below). The first that
+  exists is the file; with none, the first is written. Two that exist
+  together are `RELMAP-FILE013`: the tool reads one of them only.
+- `each units|workspaces { kinds K… }`: one file per unit or workspace of
+  the kinds; its paths are relative to that root, and `{unit.root}`,
+  `{unit.id}`, `{unit.name}`, `{unit.kind}`, `{workspace.root}`,
+  `{workspace.kind}` and `{to-root}` (the relative path from the unit to
+  the repository root) expand in its content. Its `when` conditions are
+  tested at each root.
+- `for NS.T` or `for NS.A`: the tool or action the file configures. The
+  file is in effect only while that tool or action is, unless the map
+  enables the file itself; `relmap files explain` shows the link, and
+  the action finds the file through its own `config` names.
+- `commit #true` (default) or `#false`. An uncommitted file is written
+  by every run verb, when missing or stale, before it plans, saying so.
+- `header "TEXT"`: comment lines at the top of a file rendered whole, in
+  formats that have comments. The built-in libraries write none.
+- `when "COND"` (repeatable; all must hold): `units KIND`, `workspaces
+  KIND` (one exists), `file PATH`, `var NAME` (a `var` of the file
+  yields a value), `tool NS.T` (an action in effect runs it), `style`
+  (the map declares a `style`), `json|toml|yaml FILE POINTER
+  [equals=VALUE]` (a missing file or member is false); each optionally
+  after `not`. Conditions read declarations and named files, never the
+  classified tree. A condition that does not read is `RELMAP-FILE008`.
+- `var NAME { read …; default … }`: a value read as an action's `var` is,
+  at the file's root.
+
+## Formats
+
+| `format=` | Written as | Current when | Changed in place |
+|---|---|---|---|
+| `json`, `jsonc` | JSON, members in order | the values are equal | yes: members replaced, added after their neighbour, removed with their comments |
+| `toml` | TOML, keys in order | the values are equal | yes: values replaced with their comments, keys added to their table |
+| `yaml` | YAML block style after `---` | the values are equal | no: rendered whole |
+| `ini` | `key = value`, sections | the values, as text, are equal | no |
+| `editorconfig` | `.editorconfig` sections | as `ini` | no |
+| `lines` | one entry per line | the bytes are equal | — |
+| `text` | a template | the bytes are equal | — |
+
+Structured files are compared by value: a formatter collapsing an array
+onto one line, reordering keys or rewriting an inline object is not
+drift. A file rendered whole is then formatted by the format action
+that formats it today (its fix form, over that file alone), so it takes
+the repository's layout.
+
+## Layers and operations
+
+A file's operations come from its declaration, then from every
+`configure` that names it, lowest layer first: library (core <
+ecosystem < structure) < `map/` < `map.local/`. Operations apply in the
+order written.
+
+| Operation | Formats | Effect |
+|---|---|---|
+| `content "TEXT"` | all | the base, in the file's format; replaces whatever came before |
+| `merge "FRAGMENT"` | structured | an RFC 7386 merge patch in the file's format: objects merge, `null` deletes, any other value replaces |
+| `set "/POINTER" VALUE` | structured | sets the value, making the objects on the way |
+| `delete "/POINTER"` | structured | removes the member (nothing to remove is no error) |
+| `append "/POINTER" VALUE…` | structured | adds each value the array does not hold |
+| `remove "/POINTER" VALUE…` | structured | removes every equal element |
+| `lines "TEXT"…` | `lines` | adds each entry the file does not hold |
+| `drop-lines "TEXT"…` | `lines` | removes each equal entry |
+
+An operation that does not fit the format, a pointer crossing a value
+that is not an object, or `append`/`remove` on something not an array is
+`RELMAP-FILE003`; a `content` or `merge` that does not read in the
+file's format is `RELMAP-FILE006`. `configure` of a file may also set
+`commit`, `header` and `var`.
+
+**`map.local/` may change only files declared `commit #false`**
+(`RELMAP-FILE014`, also for a `style` there): a committed file renders
+the same on every machine.
+
+## Placeholders
+
+In structured formats placeholders expand only inside string values, so
+JSON and TOML braces need no escaping. A string that is exactly one
+style placeholder expanding to a number or a boolean becomes that type
+(`"{style.line-width}"` → `100`); every other placeholder expands to text
+(an edition read by a `var` stays `"2024"`). In `text` and `lines`
+files placeholders are written `{%NAME%}`, so code braces stay literal.
+
+- `{style.NAME}`, `{style.CLASS.NAME}` — see Style below;
+- `{var.NAME}` — the file's `var`;
+- `{tool.NS.T.version}` — the tool's exact committed pin: a `pin
+  "X.Y.Z"`, or a pin source in a committed file that yields one
+  `MAJOR.MINOR.PATCH` version. A range, `latest`, a partial version, a
+  pin under `map.local/`, or a version only the local tool lock knows is
+  `RELMAP-FILE015`;
+- `{unit.*}`, `{workspace.*}`, `{to-root}` in `each` files; `{repo.name}`.
+
+A placeholder that names nothing is `RELMAP-FILE007`.
+
+## Style
+
+```kdl
+style {
+    indent-style space
+    indent-width 2
+    line-width 80
+    end-of-line lf
+    final-newline #true
+    trim-whitespace #true
+    quote double
+    for rust-source {
+        indent-width 4
+        line-width 100
+    }
+}
+```
+
+The core library's `style` holds the defaults the formatters agree on;
+ecosystem libraries add their formatters' defaults per class (Rust
+sources 4/100, Python sources 4/88). A map's `style` replaces values
+field by field and per class. `{style.NAME}` is the default value,
+`{style.CLASS.NAME}` a class's value (the default where the class sets
+none). `core.editorconfig` (format `editorconfig`) is in effect only
+when the map declares a `style`: it writes `root = true`, a `[*]`
+section from the default style, and one section per class whose style
+differs, globbed by the class's globs.
+
+## Taking over and adopting
+
+relmap writes a file only when it is absent, already current, not
+committed, or adopted. A file in effect that exists and differs is
+`RELMAP-FILE004 PATH holds content the map does not declare` and is left
+alone until the map adopts it (`relmap files adopt PATH`), disables it,
+or a write is forced (`--force`). Once the map says `adopt NS.F`, relmap
+writes the file whenever it is not current. A write over a file git
+shows modified and unstaged is refused (`RELMAP-FILE018`) unless forced.
+
+`relmap files adopt PATH` compares the file with what the declarations
+render without it and prints the `adopt` line and a `configure` block
+that reproduces it: a merge patch in the file's format, `delete` for
+members the file lacks, `append` for array elements it adds, `set … #null`
+for null members. `--write FILE` adds them to a map document, and checks
+that the file is then current (a block read before another `configure`
+of the same file applies first; move it after). For `lines` files it
+prints the `lines` the rendering lacks, or the file's text as `content`
+where `lines` cannot reproduce its bytes, and lists rendered lines the
+file lacks as comments to resolve by hand. Comments of a JSON(C) or
+TOML file survive later changes, because those files are edited in
+place.
+
+`relmap map suggest` proposes `enable` and `adopt` (and the configure
+block) for every library file not in effect whose path exists and whose
+adoption reproduces it.
+
+## Orphans
+
+An `each` file that git tracks below a directory that is no longer a
+unit of its kinds (no marker of the kinds is left there) is
+`RELMAP-FILE005`; `relmap files --prune` removes it when git tracks it
+unmodified. No other file is ever an orphan.
+
+## The library's files
+
+All are `default=off` except `core.editorconfig`; paths in the order the
+tool reads them.
+
+| Library | Files |
+|---|---|
+| core | `editorconfig` (`.editorconfig`), `prettier-config` (`.prettierrc` `.prettierrc.json`), `prettier-ignore` (`.prettierignore`, lines), `yamllint-config` (`.yamllint` `.yamllint.yaml` `.yamllint.yml`), `rumdl-config` (`.rumdl.toml` `rumdl.toml`), `taplo-config` (`.taplo.toml` `taplo.toml`), `hadolint-config` (`.hadolint.yaml` `.hadolint.yml`), `shellcheck-config` (`.shellcheckrc`, lines), `dprint-config` (`dprint.json` `.dprint.json` `dprint.jsonc` `.dprint.jsonc`) |
+| node | `biome-config` (`biome.json` `biome.jsonc` `.biome.json` `.biome.jsonc`), `oxlint-config` (`.oxlintrc.json` `.oxlintrc.jsonc`), `oxfmt-config` (`.oxfmtrc.json` `.oxfmtrc.jsonc`), `tsconfig-base` (`tsconfig.base.json`), `tsconfig` (`tsconfig.json` per `node-package`, extending `{to-root}/tsconfig.base.json`), `knip-config` (`knip.json` `knip.jsonc` `.knip.json` `.knip.jsonc`), `syncpack-config` (`.syncpackrc` `.syncpackrc.json`), `nvmrc` (`.nvmrc`: the root manifest's `engines.node`, else `lts/*`) |
+| rust | `rustfmt-config` (`rustfmt.toml` `.rustfmt.toml`; `style_edition` from the workspace's edition through a `var`), `clippy-config` (`clippy.toml` `.clippy.toml`) |
+| python | `ruff-config` (`.ruff.toml` `ruff.toml`; only where `pyproject.toml` holds no `[tool.ruff]`) |
+| go | `golangci-config` (`.golangci.yml` `.golangci.yaml`, version 2 format) |
+
+The style the core library declares lives in `core/style.kdl`, which
+every library declaring files imports.

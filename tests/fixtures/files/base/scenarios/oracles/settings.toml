@@ -1,0 +1,5 @@
+edition = "2024"
+indent = 8
+
+[table]
+keep = true

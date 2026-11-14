@@ -114,8 +114,8 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN003  | error   | a placeholder names nothing its place expands                                                                       |
 | RELMAP-RUN004  | error   | a `when` or `unless` tests a condition the action cannot decide                                                     |
 | RELMAP-RUN005  | error   | two format actions in effect select one file and not exactly one resolves a config                                  |
-| RELMAP-RUN006  | error   | a tool and an action of one namespace share a name                                                                  |
-| RELMAP-RUN007  | error   | a `configure` names no action, tool or library the map imports                                                      |
+| RELMAP-RUN006  | error   | a tool and an action, or a tool and an owned file, of one namespace share a name                                    |
+| RELMAP-RUN007  | error   | a `configure` names no action, tool, owned file or library the map imports                                          |
 | RELMAP-RUN008  | error   | a `configure` writes a field its target does not have                                                               |
 | RELMAP-RUN009  | error   | an action's forms do not fit its kind                                                                               |
 | RELMAP-RUN010  | error   | a library's `configure` writes no layer, or a map document's writes one                                             |
@@ -212,6 +212,19 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TOOL015 | error   | a fetched file's signature does not verify                                                                        |
 | RELMAP-TOOL016 | error   | the program that checks a declared signature (`minisign`, `gpg`) is not to be had; nothing is installed           |
 | RELMAP-TOOL017 | error   | no version a tool lists satisfies its pin (or has its download, with `require-asset`), or the versions do not list |
+| RELMAP-FILE001 | error   | an owned file in effect is not what the map declares (values for structured formats, bytes for others) |
+| RELMAP-FILE002 | error   | an owned file in effect is missing |
+| RELMAP-FILE003 | error   | a file operation does not apply: a pointer crosses a value that is not an object, an array operation meets another kind, or the operation does not fit the format |
+| RELMAP-FILE004 | error   | a file in effect exists and differs, and the map has not adopted it: adopt it, disable it, or pass --force |
+| RELMAP-FILE005 | warning | a file written per unit or workspace lies where that unit no longer exists (`relmap files --prune` removes it) |
+| RELMAP-FILE006 | error   | a file's content, a merge fragment, or the file on disk does not read in its format |
+| RELMAP-FILE007 | error   | a placeholder names nothing its file expands |
+| RELMAP-FILE008 | error   | a file's `when` is no condition |
+| RELMAP-FILE009 | error   | `for`, `adopt` or a command line names no file, tool or action the map imports |
+| RELMAP-FILE013 | error   | two path alternatives of one file exist together |
+| RELMAP-FILE014 | error   | `map.local/` changes a committed file (a `configure`, or a `style`) |
+| RELMAP-FILE015 | error   | `{tool.NS.T.version}` names a tool without one exact committed pin |
+| RELMAP-FILE018 | error   | relmap would write a file git shows modified and unstaged (`--force` writes it) |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and

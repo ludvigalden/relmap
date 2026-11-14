@@ -9,6 +9,8 @@ profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
     import "../core/work.kdl" repeated=coalesce
+    // owned files (files.kdl)
+    import "files.kdl" repeated=coalesce
 
     // The toolchain installer: what the cargo recipe installs a
     // toolchain with, from the host or its release.

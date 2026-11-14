@@ -1,0 +1,1520 @@
+//! `relmap files`: the owned files the map declares, written, checked,
+//! adopted and explained. The `files` task of `relmap check`, the
+//! writes `relmap fix` makes before its fixers, and the pre-commit
+//! check use the same survey.
+//!
+//! relmap writes a file only when it is absent, already current, not
+//! committed, or adopted; a file in effect for the first time that
+//! exists and differs is left alone and reported (`RELMAP-FILE004`)
+//! until the map adopts it, disables it, or a write is forced.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use diagnostics::{Code, Level};
+use file_model::{Body, Format, Value};
+use run_model::Declarations;
+use run_model::mapped::MapIndex;
+use run_model::owned::{self, Context, EffectiveFile, Instance, Owner, Rendered};
+
+use crate::Exit;
+use crate::vet::{self, Mapped};
+
+/// What `relmap files` is asked to do.
+pub(crate) struct Args {
+    pub(crate) root: Option<PathBuf>,
+    pub(crate) paths: Vec<String>,
+    pub(crate) check: bool,
+    pub(crate) diff: bool,
+    pub(crate) force: bool,
+    pub(crate) prune: bool,
+}
+
+/// How one owned file stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    Current,
+    Missing,
+    /// It exists and holds other values.
+    Stale,
+    /// It exists and does not read in its format.
+    Unreadable(String),
+    /// Several of its path alternatives exist.
+    Alternatives(Vec<String>),
+    /// It could not be rendered.
+    Broken,
+}
+
+/// One owned file in effect at one place, rendered and compared.
+pub(crate) struct Item {
+    pub(crate) file: EffectiveFile,
+    pub(crate) instance: Instance,
+    pub(crate) rendered: Result<Rendered, owned::RenderError>,
+    pub(crate) existing: Option<String>,
+    pub(crate) status: Status,
+}
+
+impl Item {
+    /// Whether relmap may write the file over what it holds: it is not
+    /// committed, the map adopts it, or the write is forced.
+    fn writable(&self, force: bool) -> bool {
+        force || self.file.adopted || !self.file.commit
+    }
+}
+
+/// An `each` file whose unit is gone.
+pub(crate) struct Orphan {
+    pub(crate) path: String,
+    pub(crate) file: String,
+    pub(crate) root: String,
+}
+
+/// One finding of the survey.
+pub(crate) struct Problem {
+    pub(crate) code: &'static Code,
+    pub(crate) message: String,
+    /// A path from the root, or a declaration's site.
+    pub(crate) at: String,
+}
+
+impl Problem {
+    pub(crate) fn render(&self) -> String {
+        diagnostics::render(self.code.level(), self.code, &self.message, &self.at, None)
+    }
+}
+
+/// Every owned file in effect, rendered and compared with the tree.
+pub(crate) struct Survey {
+    pub(crate) root: PathBuf,
+    pub(crate) items: Vec<Item>,
+    pub(crate) orphans: Vec<Orphan>,
+    /// The files out of effect, each with why.
+    pub(crate) idle: Vec<(String, String)>,
+}
+
+/// The map's owned files against the tree at `root`.
+pub(crate) fn survey(mapped: &Mapped, root: &Path) -> Survey {
+    let index = MapIndex::new(&mapped.index, root);
+    let context = context(mapped, &index, root);
+    survey_in(&context, &mapped.declared, root)
+}
+
+/// The context owned files are decided and rendered in.
+fn context<'a>(mapped: &'a Mapped, index: &'a MapIndex<'a>, root: &'a Path) -> Context<'a> {
+    let mut context = Context::new(&mapped.declared, index, root);
+    for (_, file) in mapped.declared.files() {
+        for kind in file.value.each.iter().flat_map(|each| &each.kinds) {
+            let kind = kind.written().to_owned();
+            let markers = mapped.catalog.kind_markers(&kind);
+            context.kind_markers.insert(kind, markers);
+        }
+    }
+    let classes: Vec<String> = context.style.classes.keys().cloned().collect();
+    for class in classes {
+        context
+            .class_globs
+            .insert(class.clone(), mapped.catalog.class_globs(&class));
+    }
+    context
+}
+
+fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Survey {
+    let mut items = Vec::new();
+    let mut idle = Vec::new();
+    let mut orphans = Vec::new();
+    for (name, _) in declared.files() {
+        let Some(file) = declared.file(name) else {
+            continue;
+        };
+        if let Some(why) = context.out_of_effect(&file) {
+            idle.push((name.to_owned(), why));
+            continue;
+        }
+        let instances = context.instances(&file);
+        if file.each.is_some() {
+            orphans.extend(orphans_of(context, &file, &instances, root));
+        }
+        for instance in instances {
+            let generated = generators::generate(context, &file, &instance);
+            let rendered = owned::render(context, &file, &instance, generated);
+            let existing = std::fs::read_to_string(root.join(&instance.path)).ok();
+            let status = if instance.present.len() > 1 {
+                Status::Alternatives(instance.present.clone())
+            } else {
+                match (&rendered, &existing) {
+                    (Err(_), _) => Status::Broken,
+                    (Ok(_), None) => Status::Missing,
+                    (Ok(rendered), Some(text)) => {
+                        if file_model::current(file.format, text, &rendered.body, &rendered.text) {
+                            Status::Current
+                        } else if file.format.structured()
+                            && let Err(why) = file.format.read(text)
+                        {
+                            Status::Unreadable(why)
+                        } else {
+                            Status::Stale
+                        }
+                    }
+                }
+            };
+            items.push(Item {
+                file: file.clone(),
+                instance,
+                rendered,
+                existing,
+                status,
+            });
+        }
+    }
+    Survey {
+        root: root.to_path_buf(),
+        items,
+        orphans,
+        idle,
+    }
+}
+
+/// The tracked files at an `each` file's path below a directory that
+/// is no longer a unit or workspace of its kinds: no instance is
+/// there, and none of the kinds' markers is.
+fn orphans_of(
+    context: &Context<'_>,
+    file: &EffectiveFile,
+    instances: &[Instance],
+    root: &Path,
+) -> Vec<Orphan> {
+    let Some(each) = &file.each else {
+        return Vec::new();
+    };
+    let roots: BTreeSet<&str> = instances
+        .iter()
+        .map(|instance| instance.root.as_str())
+        .collect();
+    let markers = markers_of(context, &each.kinds);
+    let mut found = Vec::new();
+    for tracked in git_lines(root, &["ls-files", "-z"]) {
+        for alternative in &file.paths {
+            let Some(dir) = tracked
+                .strip_suffix(alternative.as_str())
+                .and_then(|rest| rest.strip_suffix('/'))
+            else {
+                continue;
+            };
+            if roots.contains(dir) || dir.is_empty() {
+                continue;
+            }
+            // A directory that still holds a marker of the kinds is a
+            // unit the map does not take, not a unit that is gone.
+            if markers
+                .iter()
+                .any(|marker| root.join(dir).join(marker).exists())
+            {
+                continue;
+            }
+            found.push(Orphan {
+                path: tracked.clone(),
+                file: file.name.clone(),
+                root: dir.to_owned(),
+            });
+        }
+    }
+    found
+}
+
+/// The marker files the units and workspaces of `kinds` are found by.
+fn markers_of(context: &Context<'_>, kinds: &[String]) -> BTreeSet<String> {
+    kinds
+        .iter()
+        .filter_map(|kind| context.kind_markers.get(kind))
+        .flatten()
+        .cloned()
+        .collect()
+}
+
+/// The findings of a survey: what `relmap files --check` and the
+/// `files` task report.
+pub(crate) fn problems(survey: &Survey) -> Vec<Problem> {
+    let mut found = Vec::new();
+    for item in &survey.items {
+        let path = item.instance.path.clone();
+        match &item.status {
+            Status::Current => {}
+            Status::Missing => found.push(Problem {
+                code: &diagnostics::FILE_MISSING,
+                message: format!("{path} is missing"),
+                at: path,
+            }),
+            Status::Stale if item.writable(false) => found.push(Problem {
+                code: &diagnostics::FILE_STALE,
+                message: format!("{path} is not what the map declares"),
+                at: path,
+            }),
+            Status::Stale | Status::Unreadable(_) if !item.writable(false) => found.push(Problem {
+                code: &diagnostics::FILE_TAKE_OVER,
+                message: format!(
+                    "{path} holds content the map does not declare: adopt it (relmap files adopt {path}), disable {}, or pass --force",
+                    item.file.name
+                ),
+                at: path,
+            }),
+            Status::Stale => {}
+            Status::Unreadable(why) => found.push(Problem {
+                code: &diagnostics::FILE_UNREADABLE,
+                message: format!("{path} does not read as {}: {why}", item.file.format.as_str()),
+                at: path,
+            }),
+            Status::Alternatives(present) => found.push(Problem {
+                code: &diagnostics::FILE_ALTERNATIVES,
+                message: format!(
+                    "{} both exist; the tool reads only one of them, so remove the other",
+                    present.join(" and ")
+                ),
+                at: path,
+            }),
+            Status::Broken => {
+                if let Err(error) = &item.rendered {
+                    let code = if error.version {
+                        &diagnostics::FILE_TOOL_VERSION
+                    } else if error.placeholder {
+                        &diagnostics::FILE_PLACEHOLDER
+                    } else if error.message.contains("does not read") {
+                        &diagnostics::FILE_UNREADABLE
+                    } else {
+                        &diagnostics::FILE_OPERATION
+                    };
+                    found.push(Problem {
+                        code,
+                        message: error.message.clone(),
+                        at: site(&survey.root, &error.site),
+                    });
+                }
+            }
+        }
+    }
+    for orphan in &survey.orphans {
+        found.push(Problem {
+            code: &diagnostics::FILE_ORPHAN,
+            message: format!(
+                "{} is {} of {}, which is no longer a unit of its kinds; relmap files --prune removes it",
+                orphan.path, orphan.file, orphan.root
+            ),
+            at: orphan.path.clone(),
+        });
+    }
+    found
+}
+
+fn site(root: &Path, site: &map_model::Site) -> String {
+    let prefix = format!("{}/", root.display());
+    let path = site.path().strip_prefix(&prefix).unwrap_or(site.path());
+    match site.position() {
+        Some((line, column)) => format!("{path}:{line}:{column}"),
+        None => path.to_owned(),
+    }
+}
+
+// ---- writing --------------------------------------------------------------
+
+/// What a write did to one file.
+pub(crate) enum Wrote {
+    /// Written whole: a formatter should lay it out.
+    Rendered(String),
+    /// Changed in place.
+    Edited(String),
+}
+
+/// The text `item` is written with: the existing file edited in place
+/// where its format allows, else the rendering.
+fn new_text(item: &Item) -> Result<(String, bool), String> {
+    let Ok(rendered) = &item.rendered else {
+        return Err("it does not render".to_owned());
+    };
+    if let Some(existing) = &item.existing
+        && item.file.format.edits_in_place()
+        && let Some(edited) = file_model::edit_in_place(item.file.format, existing, &rendered.body)
+        && let Ok(edited) = edited
+    {
+        return Ok((edited, true));
+    }
+    Ok((rendered.text.clone(), false))
+}
+
+/// Writes every item `wanted` selects that relmap may write; the
+/// problems that stopped a write, and what was written.
+pub(crate) fn write(
+    survey: &Survey,
+    force: bool,
+    wanted: &dyn Fn(&Item) -> bool,
+) -> (Vec<Wrote>, Vec<Problem>) {
+    let mut wrote = Vec::new();
+    let mut problems = Vec::new();
+    for item in survey.items.iter().filter(|item| wanted(item)) {
+        let path = &item.instance.path;
+        let allowed = match &item.status {
+            Status::Current | Status::Broken | Status::Alternatives(_) => false,
+            Status::Missing => true,
+            Status::Stale | Status::Unreadable(_) => item.writable(force),
+        };
+        if !allowed {
+            continue;
+        }
+        if item.existing.is_some() && !force && unstaged(&survey.root, path) {
+            problems.push(Problem {
+                code: &diagnostics::FILE_UNSTAGED,
+                message: format!(
+                    "{path} has changes git has not staged; relmap writes it only with --force"
+                ),
+                at: path.clone(),
+            });
+            continue;
+        }
+        let (text, edited) = match new_text(item) {
+            Ok(found) => found,
+            Err(_) => continue,
+        };
+        match replace(&survey.root.join(path), text.as_bytes()) {
+            Ok(()) => wrote.push(if edited {
+                Wrote::Edited(path.clone())
+            } else {
+                Wrote::Rendered(path.clone())
+            }),
+            Err(error) => problems.push(Problem {
+                code: &diagnostics::FILE_STALE,
+                message: format!("{path} cannot be written: {error}"),
+                at: path.clone(),
+            }),
+        }
+    }
+    (wrote, problems)
+}
+
+/// Writes `bytes` to `path` through a temporary sibling and a rename.
+fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".relmap-tmp");
+    let temporary = PathBuf::from(temporary);
+    std::fs::write(&temporary, bytes)?;
+    std::fs::rename(&temporary, path)
+}
+
+/// git's lines of output, split on NUL, empty without git.
+fn git_lines(root: &Path, args: &[&str]) -> Vec<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    match output {
+        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
+            .split('\0')
+            .filter(|line| !line.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether git shows `path` modified in the work tree and not staged.
+fn unstaged(root: &Path, path: &str) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["diff", "--quiet", "--", path])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .is_ok_and(|status| status.code() == Some(1))
+}
+
+/// Whether git tracks `path` and it is unchanged from the index.
+fn tracked_clean(root: &Path, path: &str) -> bool {
+    !git_lines(root, &["ls-files", "-z", "--", path]).is_empty()
+        && !unstaged(root, path)
+        && Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(["diff", "--cached", "--quiet", "--", path])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+}
+
+/// Whether `path` lies under one of `paths` (every path when none).
+fn requested(paths: &[String], path: &str) -> bool {
+    paths.is_empty()
+        || paths.iter().any(|wanted| {
+            let wanted = wanted.trim_start_matches("./").trim_end_matches('/');
+            wanted == "."
+                || wanted.is_empty()
+                || path == wanted
+                || path.starts_with(&format!("{wanted}/"))
+        })
+}
+
+/// Whether a problem's place is a declaration's site rather than a
+/// file's path.
+fn is_site(at: &str) -> bool {
+    at.contains(':') || at.starts_with('$')
+}
+
+/// The paths a request typed in the current directory names, from the
+/// root.
+fn from_root(root: &Path, paths: &[String]) -> Vec<String> {
+    let here = std::env::current_dir()
+        .and_then(|dir| dir.canonicalize())
+        .unwrap_or_else(|_| root.to_path_buf());
+    paths
+        .iter()
+        .map(|path| {
+            let absolute = here.join(path);
+            let absolute = absolute.canonicalize().unwrap_or(absolute);
+            crate::paths::shown(root, &absolute)
+        })
+        .collect()
+}
+
+fn open(root: Option<PathBuf>) -> Result<(PathBuf, Mapped), Exit> {
+    let root = root.unwrap_or_else(|| {
+        let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        here.ancestors()
+            .find(|dir| dir.join("map").is_dir())
+            .map(Path::to_path_buf)
+            .unwrap_or(here)
+    });
+    let root = root.canonicalize().map_err(|error| {
+        eprintln!("relmap: cannot open root {}: {error}", root.display());
+        Exit::Usage
+    })?;
+    let mapped = vet::classified(Some(root.clone()))?;
+    Ok((root, mapped))
+}
+
+/// `relmap files [PATH…] [--check] [--diff] [--force] [--prune]`.
+pub(crate) fn run(args: Args) -> Exit {
+    let (root, mapped) = match open(args.root) {
+        Ok(opened) => opened,
+        Err(exit) => return exit,
+    };
+    let paths = from_root(&root, &args.paths);
+    let survey = survey(&mapped, &root);
+    let selected = |item: &Item| {
+        requested(&paths, &item.instance.path) || paths.iter().any(|path| path == &item.file.name)
+    };
+    if args.diff {
+        for item in survey.items.iter().filter(|item| selected(item)) {
+            if matches!(item.status, Status::Current) {
+                continue;
+            }
+            if let Ok((text, _)) = new_text(item) {
+                let old = item.existing.clone().unwrap_or_default();
+                print!(
+                    "{}",
+                    file_model::diff::unified(&item.instance.path, &old, &text)
+                );
+            }
+        }
+    }
+    // A problem of a declaration (its site, `PATH:LINE:COLUMN`) is
+    // reported whatever paths are named.
+    let mut found: Vec<Problem> = problems(&survey)
+        .into_iter()
+        .filter(|problem| requested(&paths, &problem.at) || is_site(&problem.at))
+        .collect();
+    if args.check {
+        for problem in &found {
+            eprintln!("{}", problem.render());
+        }
+        let failing = found
+            .iter()
+            .any(|problem| problem.code.level() == Level::Error);
+        let count = survey.items.iter().filter(|item| selected(item)).count();
+        println!(
+            "{}: files checked={count} differing={}",
+            if failing { "failed" } else { "ok" },
+            found.len()
+        );
+        return if failing { Exit::Findings } else { Exit::Clean };
+    }
+    let (wrote, refused) = write(&survey, args.force, &selected);
+    let written: BTreeSet<String> = wrote
+        .iter()
+        .map(|wrote| match wrote {
+            Wrote::Rendered(path) | Wrote::Edited(path) => path.clone(),
+        })
+        .collect();
+    found.retain(|problem| {
+        !(written.contains(&problem.at)
+            && (problem.code == &diagnostics::FILE_MISSING
+                || problem.code == &diagnostics::FILE_STALE
+                || problem.code == &diagnostics::FILE_TAKE_OVER
+                || problem.code == &diagnostics::FILE_UNREADABLE))
+    });
+    found.extend(refused);
+    for wrote in &wrote {
+        match wrote {
+            Wrote::Rendered(path) => println!("wrote {path}"),
+            Wrote::Edited(path) => println!("edited {path}"),
+        }
+    }
+    if args.prune {
+        for orphan in &survey.orphans {
+            if !requested(&paths, &orphan.path) {
+                continue;
+            }
+            if tracked_clean(&root, &orphan.path) {
+                match std::fs::remove_file(root.join(&orphan.path)) {
+                    Ok(()) => {
+                        println!("removed {}", orphan.path);
+                        found.retain(|problem| problem.at != orphan.path);
+                    }
+                    Err(error) => eprintln!("relmap: cannot remove {}: {error}", orphan.path),
+                }
+            } else {
+                eprintln!(
+                    "relmap: {} is kept: git does not track it unmodified",
+                    orphan.path
+                );
+            }
+        }
+    }
+    // What was written whole is laid out by the formatter that formats
+    // it today.
+    let rendered: Vec<String> = wrote
+        .iter()
+        .filter_map(|wrote| match wrote {
+            Wrote::Rendered(path) => Some(path.clone()),
+            Wrote::Edited(_) => None,
+        })
+        .collect();
+    if !rendered.is_empty() {
+        crate::run::format_written(&root, &rendered);
+    }
+    for problem in &found {
+        eprintln!("{}", problem.render());
+    }
+    let failing = found
+        .iter()
+        .any(|problem| problem.code.level() == Level::Error);
+    println!(
+        "{}: files written={} current={}",
+        if failing { "failed" } else { "ok" },
+        wrote.len(),
+        survey
+            .items
+            .iter()
+            .filter(|item| selected(item) && item.status == Status::Current)
+            .count()
+    );
+    if failing { Exit::Findings } else { Exit::Clean }
+}
+
+// ---- run verbs ------------------------------------------------------------
+
+/// The uncommitted owned files a run verb writes before it plans,
+/// saying so; the paths written.
+pub(crate) fn prepare(mapped: &Mapped, root: &Path) -> Vec<String> {
+    let survey = survey(mapped, root);
+    let (wrote, _) = write(&survey, false, &|item| !item.file.commit);
+    wrote
+        .into_iter()
+        .map(|wrote| match wrote {
+            Wrote::Rendered(path) | Wrote::Edited(path) => {
+                eprintln!("note: wrote {path}, which the map declares and git does not keep");
+                path
+            }
+        })
+        .collect()
+}
+
+/// What `relmap fix` does before its fixers: every owned file it may
+/// write is written; the paths written.
+pub(crate) fn fix(mapped: &Mapped, root: &Path, paths: &[String]) -> Vec<String> {
+    let survey = survey(mapped, root);
+    let (wrote, refused) = write(&survey, false, &|item| {
+        requested(paths, &item.instance.path)
+    });
+    for problem in refused {
+        eprintln!("{}", problem.render());
+    }
+    wrote
+        .into_iter()
+        .map(|wrote| match wrote {
+            Wrote::Rendered(path) | Wrote::Edited(path) => {
+                eprintln!("files: wrote {path}");
+                path
+            }
+        })
+        .collect()
+}
+
+/// The `files` task of `relmap check`: its findings, those under
+/// `paths` (every one when none is named).
+pub(crate) fn task_findings(
+    mapped: &Mapped,
+    root: &Path,
+    paths: &[String],
+) -> (usize, Vec<Problem>) {
+    let survey = survey(mapped, root);
+    let checked = survey
+        .items
+        .iter()
+        .filter(|item| requested(paths, &item.instance.path))
+        .count();
+    let found = problems(&survey)
+        .into_iter()
+        .filter(|problem| requested(paths, &problem.at) || is_site(&problem.at))
+        .collect();
+    (checked, found)
+}
+
+/// The paths the pre-commit check of owned files watches: every owned
+/// file's paths, and the files their variables read.
+pub(crate) fn watched(mapped: &Mapped, root: &Path) -> BTreeSet<String> {
+    let survey = survey(mapped, root);
+    let mut paths = BTreeSet::new();
+    for item in &survey.items {
+        paths.insert(item.instance.path.clone());
+        for alternative in &item.file.paths {
+            paths.insert(owned::joined(&item.instance.root, alternative));
+        }
+        for var in &item.file.vars {
+            for read in &var.reads {
+                if !read.file.is_empty() {
+                    paths.insert(owned::joined(&item.instance.root, &read.file));
+                }
+            }
+        }
+    }
+    paths
+}
+
+/// A finding as a run's record shows it.
+pub(crate) fn as_finding(problem: &Problem) -> run_model::record::Finding {
+    let mut finding = run_model::record::Finding::new("files", None);
+    finding.rule = Some(problem.code.code().to_owned());
+    finding.severity = match problem.code.level() {
+        Level::Error => run_model::model::Severity::Error,
+        Level::Warning => run_model::model::Severity::Warn,
+        _ => run_model::model::Severity::Info,
+    };
+    finding.message = problem.message.clone();
+    finding.path = (!is_site(&problem.at)).then(|| problem.at.clone());
+    finding.fixable = matches!(problem.code.code(), "RELMAP-FILE001" | "RELMAP-FILE002");
+    finding
+}
+
+// ---- adopt ----------------------------------------------------------------
+
+/// The item at `path`, or the first item of the file `path` names.
+fn find<'a>(survey: &'a Survey, path: &str) -> Option<&'a Item> {
+    survey.items.iter().find(|item| {
+        item.instance.path == path
+            || item.instance.present.iter().any(|present| present == path)
+            || item.file.name == path
+    })
+}
+
+/// A KDL string literal holding `text`: a raw multi-line string when
+/// it spans lines, else a quoted one.
+fn kdl_string(text: &str, indent: &str) -> String {
+    if !text.contains('\n') {
+        return kdl_quote(text);
+    }
+    let mut hashes = "#".to_owned();
+    while text.contains(&format!("\"\"\"{hashes}")) {
+        hashes.push('#');
+    }
+    let mut out = format!("{hashes}\"\"\"\n");
+    // The line break before the closing quotes is not part of the
+    // string: a text that ends with one gets an empty line more.
+    for line in text.split('\n') {
+        if line.is_empty() {
+            out.push('\n');
+        } else {
+            out.push_str(&format!("{indent}    {line}\n"));
+        }
+    }
+    out.push_str(&format!("{indent}    \"\"\"{hashes}"));
+    out
+}
+
+fn kdl_quote(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A scalar as a KDL value; `None` for a collection.
+fn kdl_value(value: &Value) -> Option<String> {
+    Some(match value {
+        Value::Null => "#null".to_owned(),
+        Value::Bool(true) => "#true".to_owned(),
+        Value::Bool(false) => "#false".to_owned(),
+        Value::Integer(number) => number.to_string(),
+        Value::Float(number) => file_model::value::float_text(*number),
+        Value::String(text) | Value::Datetime(text) => kdl_quote(text),
+        Value::Array(_) | Value::Object(_) => return None,
+    })
+}
+
+/// A value written as a fragment of `format`.
+fn fragment(format: Format, value: &Value) -> Result<String, String> {
+    file_model::render(format, &Body::Value(value.clone()), None)
+}
+
+/// The members of a patch that delete, as pointers, taken out of it.
+fn take_deletes(patch: &mut Value, path: &mut Vec<String>, deletes: &mut Vec<String>) {
+    if let Value::Object(members) = patch {
+        members.retain_mut(|(key, value)| {
+            path.push(key.clone());
+            let keep = if matches!(value, Value::Null) {
+                deletes.push(file_model::value::pointer_of(path));
+                false
+            } else {
+                take_deletes(value, path, deletes);
+                true
+            };
+            path.pop();
+            keep
+        });
+    }
+}
+
+/// The operations that reproduce a file over its rendering, as the
+/// lines of a configure block; `None` and why where they cannot.
+pub(crate) fn adoption(item: &Item) -> Result<Vec<String>, String> {
+    let Ok(rendered) = &item.rendered else {
+        return Err(match &item.rendered {
+            Err(error) => format!("its declarations do not render: {}", error.message),
+            Ok(_) => "its declarations do not render".to_owned(),
+        });
+    };
+    let Some(existing) = &item.existing else {
+        return Err("it does not exist".to_owned());
+    };
+    let format = item.file.format;
+    let mut lines = Vec::new();
+    match &rendered.body {
+        Body::Value(base) => {
+            let held = format
+                .read(existing)
+                .map_err(|why| format!("it does not read as {}: {why}", format.as_str()))?;
+            let (base, held) = if format.textual_values() {
+                (
+                    file_model::ini::normalize(base),
+                    file_model::ini::normalize(&held),
+                )
+            } else {
+                (base.clone(), held)
+            };
+            let mut difference = file_model::ops::difference(&base, &held);
+            // Appends of collections are said by the patch instead.
+            let (scalar, nested): (Vec<_>, Vec<_>) = difference
+                .appends
+                .drain(..)
+                .partition(|(_, values)| values.iter().all(|value| kdl_value(value).is_some()));
+            for (pointer, _) in nested {
+                let whole = held.pointer(&pointer).cloned().unwrap_or(Value::Null);
+                let mut patch = difference.patch.take().unwrap_or_else(Value::object);
+                let segments = file_model::value::segments(&pointer).unwrap_or_default();
+                let mut wrapped = whole;
+                for segment in segments.iter().rev() {
+                    wrapped = Value::Object(vec![(segment.clone(), wrapped)]);
+                }
+                file_model::ops::merge(&mut patch, &wrapped);
+                difference.patch = Some(patch);
+            }
+            difference.appends = scalar;
+            let mut deletes = Vec::new();
+            if let Some(patch) = &mut difference.patch {
+                take_deletes(patch, &mut Vec::new(), &mut deletes);
+                if matches!(patch, Value::Object(members) if members.is_empty()) {
+                    difference.patch = None;
+                }
+            }
+            if let Some(patch) = &difference.patch {
+                let text = fragment(format, patch)?;
+                lines.push(format!("merge {}", kdl_string(&text, "    ")));
+            }
+            for pointer in &deletes {
+                lines.push(format!("delete {}", kdl_quote(pointer)));
+            }
+            for (pointer, values) in &difference.appends {
+                let values: Vec<String> = values.iter().filter_map(kdl_value).collect();
+                lines.push(format!(
+                    "append {} {}",
+                    kdl_quote(pointer),
+                    values.join(" ")
+                ));
+            }
+            for (pointer, value) in &difference.sets {
+                lines.push(format!(
+                    "set {} {}",
+                    kdl_quote(pointer),
+                    kdl_value(value).unwrap_or_else(|| "#null".to_owned())
+                ));
+            }
+            // Proof: the operations laid over the rendering give the
+            // file's values.
+            let mut check = base.clone();
+            if let Some(patch) = &difference.patch {
+                file_model::ops::merge(&mut check, patch);
+            }
+            for pointer in &deletes {
+                file_model::ops::delete(&mut check, pointer)?;
+            }
+            for (pointer, values) in &difference.appends {
+                file_model::ops::append(&mut check, pointer, values)?;
+            }
+            for (pointer, value) in &difference.sets {
+                file_model::ops::set(&mut check, pointer, value.clone())?;
+            }
+            if !check.same(&held) {
+                return Err("the operations found do not reproduce its values".to_owned());
+            }
+        }
+        Body::Lines(rendered_lines) => {
+            let held: Vec<&str> = existing.lines().collect();
+            let missing: Vec<String> = held
+                .iter()
+                .filter(|line| !rendered_lines.iter().any(|have| have == *line))
+                .map(|line| (*line).to_owned())
+                .collect();
+            let extra: Vec<&String> = rendered_lines
+                .iter()
+                .filter(|line| !line.is_empty() && !held.contains(&line.as_str()))
+                .collect();
+            // `lines` adds what is missing, once and at the end: where
+            // that does not give the file's bytes (repeated or blank
+            // lines, another order), the file's text is the content.
+            let mut built = file_model::Body::Lines(rendered_lines.clone());
+            let mut adds = Vec::new();
+            if !missing.is_empty() {
+                adds.push(file_model::Edit::Lines(missing.clone()));
+            }
+            let mut exact = true;
+            for edit in &adds {
+                exact &= file_model::apply(format, &mut built, edit).is_ok();
+            }
+            let text =
+                file_model::render(format, &built, item.file.header.as_deref()).unwrap_or_default();
+            if exact && text == *existing {
+                if !missing.is_empty() {
+                    let quoted: Vec<String> = missing.iter().map(|line| kdl_quote(line)).collect();
+                    lines.push(format!("lines {}", quoted.join(" ")));
+                }
+            } else {
+                lines.push(format!("content {}", kdl_string(existing, "    ")));
+            }
+            for line in extra {
+                lines.push(format!("// rendered, not in the file: {line}"));
+            }
+        }
+        Body::Text(text) => {
+            if text != existing {
+                lines.push(format!("content {}", kdl_string(existing, "    ")));
+            }
+        }
+    }
+    Ok(lines)
+}
+
+/// The `adopt` line and the configure block that adopt `item`.
+fn adoption_block(item: &Item, lines: &[String]) -> String {
+    let name = &item.file.name;
+    let mut out = format!("adopt {name}\n");
+    if !lines.is_empty() {
+        out.push_str(&format!("configure {name} {{\n"));
+        for line in lines {
+            out.push_str(&format!("    {line}\n"));
+        }
+        out.push_str("}\n");
+    }
+    out
+}
+
+/// `relmap files adopt PATH [--write FILE]`.
+pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -> Exit {
+    let (root, mapped) = match open(root) {
+        Ok(opened) => opened,
+        Err(exit) => return exit,
+    };
+    let wanted = from_root(&root, &[path.to_owned()])
+        .pop()
+        .unwrap_or_default();
+    let survey = survey(&mapped, &root);
+    let Some(item) = find(&survey, &wanted).or_else(|| find(&survey, path)) else {
+        let idle = survey.idle.iter().find(|(name, _)| {
+            mapped
+                .declared
+                .file(name)
+                .is_some_and(|file| file.paths.iter().any(|alternative| alternative == &wanted))
+        });
+        let message = match idle {
+            Some((name, why)) => {
+                format!("{wanted} is {name}, which is not in effect: {why}; enable it first")
+            }
+            None => format!("{wanted} is no owned file the map declares"),
+        };
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::FILE_UNKNOWN_NAME,
+                &message,
+                &wanted,
+                None
+            )
+        );
+        return Exit::Usage;
+    };
+    // Compared with a rendering whose placeholders that cannot expand
+    // stay as written: the operations found may replace them.
+    let index = MapIndex::new(&mapped.index, &root);
+    let context = context(&mapped, &index, &root);
+    let generated = generators::generate(&context, &item.file, &item.instance);
+    let lenient = Item {
+        rendered: owned::render_with(&context, &item.file, &item.instance, generated, true),
+        file: item.file.clone(),
+        instance: item.instance.clone(),
+        existing: item.existing.clone(),
+        status: item.status.clone(),
+    };
+    let item = &lenient;
+    let lines = match adoption(item) {
+        Ok(lines) => lines,
+        Err(why) => {
+            eprintln!("relmap: {} cannot be adopted: {why}", item.instance.path);
+            return Exit::Findings;
+        }
+    };
+    let block = adoption_block(item, &lines);
+    if item.file.format.line_based()
+        || matches!(item.rendered.as_ref().map(|r| &r.body), Ok(Body::Lines(_)))
+    {
+        eprintln!(
+            "note: lines the rendering holds and {} lacks are listed as comments; resolve them by hand",
+            item.instance.path
+        );
+    }
+    match write {
+        None => {
+            print!("{block}");
+            Exit::Clean
+        }
+        Some(document) => {
+            let document = if document.is_absolute() {
+                document
+            } else {
+                root.join(document)
+            };
+            match append_block(&document, &block, &mapped) {
+                Ok(()) => {
+                    let shown = crate::paths::shown(&root, &document);
+                    println!("wrote {shown}");
+                    // The block was computed over every layer read now;
+                    // it reproduces the file only where it applies after
+                    // them.
+                    let Ok(again) = vet::classified(Some(root.clone())) else {
+                        return Exit::Findings;
+                    };
+                    let after = self::survey(&again, &root);
+                    let current = after
+                        .items
+                        .iter()
+                        .find(|other| other.instance.path == item.instance.path)
+                        .is_some_and(|other| other.status == Status::Current);
+                    if current {
+                        Exit::Clean
+                    } else {
+                        let later: Vec<String> = item
+                            .file
+                            .layers
+                            .iter()
+                            .filter(|layer| layer.layer.is_some())
+                            .map(|layer| site(&root, &layer.site))
+                            .collect();
+                        eprintln!(
+                            "relmap: {shown} is read before another configure of {} ({}), so its operations apply first and {} does not render as it is; move the block to the last of those documents",
+                            item.file.name,
+                            later.join(", "),
+                            item.instance.path
+                        );
+                        Exit::Findings
+                    }
+                }
+                Err(error) => {
+                    eprintln!("relmap: cannot write {}: {error}", document.display());
+                    Exit::Findings
+                }
+            }
+        }
+    }
+}
+
+/// Adds `block` inside the `repo` node of the map document at `path`,
+/// creating the document when it does not exist.
+fn append_block(path: &Path, block: &str, mapped: &Mapped) -> std::io::Result<()> {
+    let indented: String = block
+        .lines()
+        .map(|line| {
+            if line.is_empty() {
+                "\n".to_owned()
+            } else {
+                format!("    {line}\n")
+            }
+        })
+        .collect();
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let Some(close) = text.rfind('}') else {
+                return Err(std::io::Error::other(
+                    "the document holds no repo node to add to",
+                ));
+            };
+            let mut out = text[..close].trim_end().to_owned();
+            out.push_str("\n\n");
+            out.push_str(&indented);
+            out.push_str(&text[close..]);
+            out
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let index = MapIndex::new(&mapped.index, Path::new("."));
+            let name = Context::new(
+                &mapped.declared,
+                &index,
+                path.parent()
+                    .and_then(Path::parent)
+                    .unwrap_or(Path::new(".")),
+            )
+            .repo;
+            format!("repo {name} {{\n{indented}}}\n")
+        }
+        Err(error) => return Err(error),
+    };
+    replace(path, text.as_bytes())
+}
+
+/// What `relmap map suggest` adds for owned files: for each file the
+/// map does not have in effect whose path exists, `enable` and `adopt`
+/// with the configure block adoption needs, where adoption reproduces
+/// the file.
+pub(crate) fn suggest(root: &Path) -> Vec<String> {
+    let Ok(mapped) = vet::classified(Some(root.to_path_buf())) else {
+        return Vec::new();
+    };
+    let index = MapIndex::new(&mapped.index, root);
+    let context = context(&mapped, &index, root);
+    let mut out = Vec::new();
+    for (name, _) in mapped.declared.files() {
+        let Some(mut file) = mapped.declared.file(name) else {
+            continue;
+        };
+        if file.state != run_model::State::OptIn || file.adopted {
+            continue;
+        }
+        // As if the map enabled it.
+        file.state = run_model::State::On;
+        let instances = context.instances(&file);
+        let existing: Vec<&Instance> = instances
+            .iter()
+            .filter(|instance| !instance.present.is_empty())
+            .collect();
+        if existing.is_empty() || instances.iter().any(|instance| instance.present.len() > 1) {
+            continue;
+        }
+        if file.each.is_some() && existing.len() != instances.len() {
+            continue;
+        }
+        let mut blocks = Vec::new();
+        let mut reproduced = true;
+        for instance in existing {
+            let generated = generators::generate(&context, &file, instance);
+            let item = Item {
+                rendered: owned::render_with(&context, &file, instance, generated, true),
+                existing: std::fs::read_to_string(root.join(&instance.path)).ok(),
+                file: file.clone(),
+                instance: instance.clone(),
+                status: Status::Stale,
+            };
+            match adoption(&item) {
+                Ok(lines) => blocks.push(lines),
+                Err(_) => reproduced = false,
+            }
+        }
+        // A file written per unit is adopted once for all of them: only
+        // where every unit's file needs the same operations.
+        if !reproduced || blocks.windows(2).any(|pair| pair[0] != pair[1]) {
+            continue;
+        }
+        out.push(format!("enable {name}"));
+        out.push(format!("adopt {name}"));
+        if let Some(lines) = blocks.first()
+            && !lines.is_empty()
+        {
+            out.push(format!("configure {name} {{"));
+            for line in lines {
+                for part in line.lines() {
+                    out.push(format!("    {part}"));
+                }
+            }
+            out.push("}".to_owned());
+        }
+    }
+    out
+}
+
+// ---- explain --------------------------------------------------------------
+
+/// `relmap files explain PATH`: each layer's contribution, the
+/// placeholders' values, the action configured, and how the file
+/// stands.
+pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
+    let (root, mapped) = match open(root) {
+        Ok(opened) => opened,
+        Err(exit) => return exit,
+    };
+    let wanted = from_root(&root, &[path.to_owned()])
+        .pop()
+        .unwrap_or_default();
+    let index = MapIndex::new(&mapped.index, &root);
+    let context = context(&mapped, &index, &root);
+    let survey = survey_in(&context, &mapped.declared, &root);
+    let item = find(&survey, &wanted).or_else(|| find(&survey, path));
+    let Some(item) = item else {
+        for (name, why) in &survey.idle {
+            let Some(file) = mapped.declared.file(name) else {
+                continue;
+            };
+            if file.paths.iter().any(|alternative| alternative == &wanted) || name == path {
+                println!("{wanted}: {name}, not in effect: {why}");
+                return Exit::Clean;
+            }
+        }
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::FILE_UNKNOWN_NAME,
+                &format!("{wanted} is no owned file the map declares"),
+                &wanted,
+                None
+            )
+        );
+        return Exit::Usage;
+    };
+    let file = &item.file;
+    println!("{}: {}", item.instance.path, file.name);
+    println!("  format {}", file.format.as_str());
+    println!("  declared at {}", site(&root, &file.site));
+    if let Some(about) = &file.about {
+        println!("  about {about}");
+    }
+    println!(
+        "  paths {}",
+        file.paths
+            .iter()
+            .map(|alternative| owned::joined(&item.instance.root, alternative))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
+    match &item.instance.owner {
+        Owner::Repo => {}
+        Owner::Unit(unit) => println!("  for unit {} ({})", unit.root, unit.kinds.join(" ")),
+        Owner::Workspace(workspace) => println!(
+            "  for workspace {} ({})",
+            workspace.root,
+            workspace.kinds.join(" ")
+        ),
+    }
+    if let Some(target) = &file.configures {
+        let state = if context.actions.contains(target) || context.tools.contains(target) {
+            "in effect"
+        } else {
+            "not in effect; the map enables the file itself"
+        };
+        println!("  configures {target} ({state})");
+        if let Some(action) = mapped.declared.action(target)
+            && let Some(config) = &action.action.config
+        {
+            println!(
+                "  {target} finds its config among {}",
+                config.names.join(" ")
+            );
+        }
+        for (name, _) in mapped.declared.actions() {
+            if mapped.declared.state(name) == Some(run_model::State::On)
+                && let Some(action) = mapped.declared.action(name)
+                && action
+                    .action
+                    .tool
+                    .as_ref()
+                    .is_some_and(|tool| tool.written() == target)
+                && let Some(config) = &action.action.config
+                && config
+                    .names
+                    .iter()
+                    .any(|config| file.paths.contains(config))
+            {
+                println!("  {name} reads it as its config");
+            }
+        }
+    }
+    println!("  commit {}", if file.commit { "#true" } else { "#false" });
+    println!(
+        "  adopted {}",
+        if file.adopted { "#true" } else { "#false" }
+    );
+    for when in &file.when {
+        let holds = context.holds(file, when, &item.instance.root);
+        println!(
+            "  when {when:?}: {}",
+            match holds {
+                Ok(true) => "holds".to_owned(),
+                Ok(false) => "does not hold".to_owned(),
+                Err(why) => why,
+            }
+        );
+    }
+    println!("  layers:");
+    for layer in &file.layers {
+        let label = match layer.layer {
+            None => "declaration".to_owned(),
+            Some(layer) => format!("configure ({})", layer.as_str()),
+        };
+        println!("    {label} at {}", site(&root, &layer.site));
+        for edit in &layer.edits {
+            println!("      {}", describe(edit));
+        }
+    }
+    let names = placeholder_names(item);
+    if !names.is_empty() {
+        println!("  placeholders:");
+        let resolver = owned::Placeholders {
+            context: &context,
+            file,
+            instance: &item.instance,
+        };
+        for name in names {
+            use file_model::placeholder::Resolve;
+            match resolver.resolve(&name) {
+                Ok(value) => println!("    {{{name}}} = {value}"),
+                Err(why) => println!("    {{{name}}}: {why}"),
+            }
+        }
+    }
+    let state = match &item.status {
+        Status::Current => "current".to_owned(),
+        Status::Missing => "missing".to_owned(),
+        Status::Stale if item.writable(false) => "not current; relmap files writes it".to_owned(),
+        Status::Stale => "differs and is not adopted (RELMAP-FILE004)".to_owned(),
+        Status::Unreadable(why) => format!("does not read: {why}"),
+        Status::Alternatives(present) => {
+            format!("several alternatives exist: {}", present.join(" "))
+        }
+        Status::Broken => match &item.rendered {
+            Err(error) => format!("does not render: {}", error.message),
+            Ok(_) => "does not render".to_owned(),
+        },
+    };
+    println!("  status {state}");
+    Exit::Clean
+}
+
+fn describe(edit: &file_model::Edit) -> String {
+    use file_model::Edit;
+    let short = |text: &str| {
+        let line = text.trim().lines().next().unwrap_or_default().to_owned();
+        if text.trim().lines().count() > 1 {
+            format!("{line} …")
+        } else {
+            line
+        }
+    };
+    match edit {
+        Edit::Content(text) => format!("content {}", short(text)),
+        Edit::Merge(text) => format!("merge {}", short(text)),
+        Edit::Set(pointer, value) => format!(
+            "set {pointer} {}",
+            kdl_value(value).unwrap_or_else(|| value.kind().to_owned())
+        ),
+        Edit::Delete(pointer) => format!("delete {pointer}"),
+        Edit::Append(pointer, values) => format!(
+            "append {pointer} {}",
+            values
+                .iter()
+                .filter_map(kdl_value)
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        Edit::Remove(pointer, values) => format!(
+            "remove {pointer} {}",
+            values
+                .iter()
+                .filter_map(kdl_value)
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        Edit::Lines(lines) => format!("lines {}", lines.join(" ")),
+        Edit::DropLines(lines) => format!("drop-lines {}", lines.join(" ")),
+    }
+}
+
+/// The placeholder names a file's operations write, before expansion.
+fn placeholder_names(item: &Item) -> Vec<String> {
+    let Ok(body) = file_model::build(item.file.format, &item.file.edits()) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = match &body {
+        Body::Value(value) => file_model::placeholder::names_in_value(value),
+        Body::Lines(lines) => lines
+            .iter()
+            .flat_map(|line| {
+                file_model::placeholder::find_template(line)
+                    .into_iter()
+                    .map(|(_, _, name)| name.to_owned())
+            })
+            .collect(),
+        Body::Text(text) => file_model::placeholder::find_template(text)
+            .into_iter()
+            .map(|(_, _, name)| name.to_owned())
+            .collect(),
+    };
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Vet's findings for owned files.
+pub(crate) fn vet_findings(
+    mapped_declared: &Declarations,
+    index: &map_model::Index,
+    root: &Path,
+) -> Vec<map_model::Finding> {
+    let index = MapIndex::new(index, root);
+    let context = Context::new(mapped_declared, &index, root);
+    owned::vet(mapped_declared, &context)
+}
+
+// ---- generators -----------------------------------------------------------
+
+/// Formats whose content is computed rather than written: the git files
+/// (`gitignore`, `gitattributes`) plug in here. A generator returns the
+/// body the file's own operations (`lines`, `drop-lines`, `content`)
+/// are then laid over; a format without one starts empty, like a
+/// `lines` file.
+pub(crate) mod generators {
+    use file_model::{Body, Format};
+    use run_model::owned::{Context, EffectiveFile, Instance};
+
+    /// One computed format.
+    pub(crate) trait Generator {
+        fn format(&self) -> Format;
+        /// The body of `file` at `instance`, from declarations and the
+        /// files they name; never from a walk of the classified tree.
+        fn generate(
+            &self,
+            context: &Context<'_>,
+            file: &EffectiveFile,
+            instance: &Instance,
+        ) -> Body;
+    }
+
+    /// Every generator relmap has.
+    pub(crate) const GENERATORS: &[&dyn Generator] = &[&Editorconfig];
+
+    /// `.editorconfig`: `root = true`, the default style for every
+    /// file, then one section per class whose style differs from the
+    /// default, its globs from the class.
+    struct Editorconfig;
+
+    /// The style names an `.editorconfig` holds, by its own keys.
+    const KEYS: &[(&str, &str)] = &[
+        ("indent-style", "indent_style"),
+        ("indent-width", "indent_size"),
+        ("end-of-line", "end_of_line"),
+        ("final-newline", "insert_final_newline"),
+        ("trim-whitespace", "trim_trailing_whitespace"),
+        ("line-width", "max_line_length"),
+    ];
+
+    /// A section name for a class's globs: one glob as it is, several
+    /// as `{A,B}`.
+    fn section(globs: &[String]) -> String {
+        match globs {
+            [one] => one.clone(),
+            many => format!("{{{}}}", many.join(",")),
+        }
+    }
+
+    impl Generator for Editorconfig {
+        fn format(&self) -> Format {
+            Format::Editorconfig
+        }
+
+        fn generate(
+            &self,
+            context: &Context<'_>,
+            _file: &EffectiveFile,
+            _instance: &Instance,
+        ) -> Body {
+            use file_model::Value;
+            let mut root = Value::object();
+            root.insert("root", Value::String("true".to_owned()));
+            let mut all = Value::object();
+            for (name, key) in KEYS {
+                if let Some(value) = context.style.get(name) {
+                    all.insert(key, Value::String(value.to_owned()));
+                }
+            }
+            root.insert("*", all);
+            for (class, differs) in context.style.differing() {
+                let globs = context.class_globs.get(class).cloned().unwrap_or_default();
+                if globs.is_empty() {
+                    continue;
+                }
+                let mut values = Value::object();
+                for (name, key) in KEYS {
+                    if let Some(value) = differs.get(name) {
+                        values.insert(key, Value::String((*value).to_owned()));
+                    }
+                }
+                if matches!(&values, Value::Object(members) if !members.is_empty()) {
+                    root.insert(&section(&globs), values);
+                }
+            }
+            Body::Value(root)
+        }
+    }
+
+    /// The generated body of `file`, when its format has a generator.
+    pub(crate) fn generate(
+        context: &Context<'_>,
+        file: &EffectiveFile,
+        instance: &Instance,
+    ) -> Option<Body> {
+        GENERATORS
+            .iter()
+            .find(|generator| generator.format() == file.format)
+            .map(|generator| generator.generate(context, file, instance))
+    }
+}

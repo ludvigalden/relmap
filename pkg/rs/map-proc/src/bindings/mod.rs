@@ -5,6 +5,7 @@
 
 mod artifacts_kdl;
 mod edges_kdl;
+mod files_kdl;
 mod inputs_kdl;
 mod lines_kdl;
 mod parsers_kdl;
@@ -32,4 +33,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     run_kdl::NODES,
     secrets_kdl::NODES,
     work_kdl::NODES,
+    files_kdl::NODES,
 ];

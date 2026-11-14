@@ -410,7 +410,7 @@ pub fn work_dir(text: &str) -> WorkDir {
     }
 }
 
-fn var(name: &str, declared: &read::Var) -> Var {
+pub(crate) fn var(name: &str, declared: &read::Var) -> Var {
     let mut reads: Vec<VarRead> = Vec::new();
     for reader in &declared.readers {
         let Some(method) = reader.method else {

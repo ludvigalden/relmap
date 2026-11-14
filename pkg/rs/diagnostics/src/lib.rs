@@ -350,7 +350,7 @@ codes! {
         "<name> names both a tool and an action; a configure could not tell them apart, so rename one";
     /// A configure names no library, action or tool in effect.
     UNKNOWN_CONFIGURE_TARGET = "RELMAP-RUN007", "unknown-configure-target", Error,
-        "configure <target> names no action, tool or library the map imports";
+        "configure <target> names no action, tool, owned file or library the map imports";
     /// A configure writes a field its target does not have.
     CONFIGURE_FIELD = "RELMAP-RUN008", "configure-field", Error,
         "configure <target> writes <field>, which <reason>";
@@ -619,6 +619,55 @@ codes! {
     /// written.
     WORK_DECLARATION = "RELMAP-WORK007", "work-declaration", Error,
         "<what>: <reason>";
+
+    // ---- owned files ------------------------------------------------------
+    /// An owned file in effect holds other values (or bytes) than the
+    /// map renders.
+    FILE_STALE = "RELMAP-FILE001", "owned-file-stale", Error,
+        "<path> is not what the map declares";
+    /// An owned file in effect does not exist.
+    FILE_MISSING = "RELMAP-FILE002", "owned-file-missing", Error,
+        "<path> is missing";
+    /// An operation does not apply: a pointer crosses a value that is
+    /// not an object, an array operation meets another kind of value,
+    /// or the operation does not fit the file's format.
+    FILE_OPERATION = "RELMAP-FILE003", "file-operation", Error,
+        "<operation> of <file>: <reason>";
+    /// A file in effect for the first time exists and differs: relmap
+    /// leaves it alone until the map adopts it, disables it, or the
+    /// write is forced.
+    FILE_TAKE_OVER = "RELMAP-FILE004", "file-take-over", Error,
+        "<path> holds content the map does not declare: adopt it (relmap files adopt <path>), disable <file>, or pass --force";
+    /// A file written per unit or workspace whose unit no longer exists.
+    FILE_ORPHAN = "RELMAP-FILE005", "file-orphan", Warning,
+        "<path> is <file> of <root>, which is no longer a unit of its kinds; relmap files --prune removes it";
+    /// A file's content, a merge fragment, or the file on disk does not
+    /// read in its format.
+    FILE_UNREADABLE = "RELMAP-FILE006", "file-unreadable", Error,
+        "<what> does not read as <format>: <reason>";
+    /// A placeholder names nothing its file expands.
+    FILE_PLACEHOLDER = "RELMAP-FILE007", "file-placeholder", Error,
+        "<file> uses {<placeholder>}, which names nothing: <reason>";
+    /// A file's `when` is no condition.
+    FILE_CONDITION = "RELMAP-FILE008", "file-condition", Error,
+        "<file> tests \"<condition>\": <reason>";
+    /// `for`, `adopt` or a command line names no file, tool or action
+    /// the map imports.
+    FILE_UNKNOWN_NAME = "RELMAP-FILE009", "file-unknown-name", Error,
+        "<name> names no <what> the map imports";
+    /// Two path alternatives of one file exist together.
+    FILE_ALTERNATIVES = "RELMAP-FILE013", "file-alternatives", Error,
+        "<path> and <path> both exist; the tool reads only one of them, so remove the other";
+    /// `map.local/` changes a committed file.
+    FILE_LOCAL_COMMITTED = "RELMAP-FILE014", "file-local-committed", Error,
+        "configure <file> in map.local/ changes a committed file, which must render the same on every machine";
+    /// `{tool.NS.T.version}` names a tool without one exact committed
+    /// pin.
+    FILE_TOOL_VERSION = "RELMAP-FILE015", "file-tool-version", Error,
+        "<file> uses {tool.<tool>.version}: <reason>";
+    /// relmap would write a file git shows modified and unstaged.
+    FILE_UNSTAGED = "RELMAP-FILE018", "file-unstaged", Error,
+        "<path> has changes git has not staged; relmap writes it only with --force";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

@@ -6,6 +6,7 @@
 
 mod artifacts_kdl;
 mod edges_kdl;
+mod files_kdl;
 mod inputs_kdl;
 mod lines_kdl;
 mod parsers_kdl;
@@ -20,10 +21,10 @@ mod workspace_kdl;
 use kdlith_engine::item_type;
 
 use crate::types::{
-    AcceptLicence, Action, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge, Enable,
-    Exclude, Facet, FailOn, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line, Parser,
-    Policy, RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, Suppress, Tag, Target,
-    Tool, Unit, Untracked, Withhold, WorkRoot, Workspace,
+    AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge,
+    Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line,
+    Parser, Policy, RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, Style, Suppress,
+    Tag, Target, Tool, Unit, Untracked, Withhold, WorkRoot, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -68,6 +69,9 @@ item_type! {
         SecretBinding => SecretBinding,
         Withhold => Withhold,
         WorkRoot => WorkRoot,
+        File => File,
+        Adopt => Adopt,
+        Style => Style,
     }
 }
 
@@ -107,6 +111,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     run_kdl::HANDLERS,
     secrets_kdl::HANDLERS,
     work_kdl::HANDLERS,
+    files_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

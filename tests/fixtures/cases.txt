@@ -608,7 +608,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=88
+    stdout ok: library check files=95
     errors
 
 # Classification controls.
@@ -3770,7 +3770,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=88
+    stdout ok: library check files=95
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -5024,8 +5024,8 @@ case invalid-run-configure
     run vet map
     exit 1
     errors RELMAP-RUN007 RELMAP-RUN007 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN010 RELMAP-RUN017 RELMAP-RUN017 RELMAP-RUN017
-    stderr configure rust.nothing names no action, tool or library the map imports
-    stderr configure python names no action, tool or library the map imports
+    stderr configure rust.nothing names no action, tool, owned file or library the map imports
+    stderr configure python names no action, tool, owned file or library the map imports
     stderr configure rust.rustfmt writes pin, which an action does not have
     stderr configure rust.cargo writes check, which a tool does not have
     stderr configure go writes check, which cannot be set for every action of a library at once
@@ -15104,3 +15104,385 @@ case work-libs-pytest
     exit 1
     records expect/work-pytest.jsonl
     no-file tests/test_probe.py
+# ==== files: owned files ====
+
+# files/base: owned files of every format (JSONC, TOML, YAML, INI,
+# lines, text, an .editorconfig from the style, and a JSON file per
+# package), laid over by the map's own configures, with a stub formatter
+# that indents what is written whole by four spaces where it had two.
+
+case files-vet
+    kind relmap
+    fixture files/base
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=1
+
+# Nothing written yet: every file in effect is missing, and --check
+# writes nothing.
+case files-check-missing
+    kind relmap
+    fixture files/base
+    run files --check
+    exit 1
+    errors RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002
+    stderr app.json is missing
+    stderr pkgs/two/pkg.json is missing
+    stdout failed: files checked=9 differing=9
+    no-file app.json
+
+# Every format rendered: placeholders expanded (style, a var read from a
+# manifest, the tool's exact pin, the repository's name, a unit's name
+# and the path back to the root), the map's merge and append laid over
+# the library's content, the header in a format with comments, and the
+# formatter run over what was written whole.
+case files-write
+    kind relmap
+    fixture files/base
+    run files
+    exit 0
+    stdout wrote app.json
+    stdout ok: files written=9 current=0
+    stderr files: formatting what was written whole
+    written app.json scenarios/oracles/app.json
+    written settings.toml scenarios/oracles/settings.toml
+    written .lint.yaml scenarios/oracles/lint.yaml
+    written setup.ini scenarios/oracles/setup.ini
+    written .demoignore scenarios/oracles/demoignore
+    written .stamp scenarios/oracles/stamp
+    written pkgs/one/pkg.json scenarios/oracles/pkg-one.json
+    written .editorconfig scenarios/oracles/editorconfig
+    file-holds pkgs/two/pkg.json "name": "two"
+
+# Once written, every file is current.
+case files-check-after-write
+    kind relmap
+    fixture files/base
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    stdout ok: files checked=9 differing=0
+
+# Structured files are compared by value: another layout, another key
+# order, an inline table and 90.0 for 90 are not drift.
+case files-same-values
+    kind relmap
+    fixture files/base
+    layer files/same-values
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    stdout ok: files checked=9 differing=0
+    file-holds app.json {"name":"demo","width":90.0,
+
+# A file that exists and differs is not taken over: it is reported and
+# left alone, until adopted, disabled or forced.
+case files-take-over-refused
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files
+    exit 1
+    errors RELMAP-FILE004 RELMAP-FILE004
+    stderr app.json holds content the map does not declare: adopt it (relmap files adopt app.json), disable demo.app, or pass --force
+    stdout failed: files written=7 current=0
+    file-holds app.json // kept by hand
+    file-holds settings.toml keep = false
+
+case files-take-over-forced
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files --force
+    exit 0
+    errors
+    stdout edited app.json
+    stdout edited settings.toml
+    file-lacks app.json "mine"
+    file-holds settings.toml # settings, by hand
+
+# Adoption prints what makes the map render the file as it is: a merge
+# patch in the file's format, the array elements it adds, and a set for
+# a null member a patch cannot carry.
+case files-adopt-print
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files adopt app.json
+    exit 0
+    stdout adopt demo.app
+    stdout configure demo.app {
+    stdout "width": 100,
+    stdout append "/list" "c"
+    stdout set "/extra/off" #null
+
+case files-adopt-toml-print
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files adopt settings.toml
+    exit 0
+    stdout adopt demo.settings
+    stdout keep = false
+
+# Written to a map document, the adoption makes the file current, its
+# comments untouched.
+case files-adopt-write
+    kind relmap
+    fixture files/base
+    layer files/stale
+    step relmap files adopt app.json --write map/zz-adopt.kdl
+    step relmap files adopt settings.toml --write map/zz-adopt.kdl
+    run files --check
+    exit 1
+    errors RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002
+    stderr-lacks app.json
+    stderr-lacks settings.toml
+    file-holds map/zz-adopt.kdl adopt demo.app
+    file-holds app.json // kept by hand
+
+# An adopted file is edited in place when the map changes it: the value
+# replaced where it is, comments and layout kept; a TOML key added to its
+# table.
+case files-adopted-edited-in-place
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files app.json settings.toml
+    exit 0
+    stdout edited app.json
+    stdout edited settings.toml
+    file-holds app.json   // kept by hand\n  "$schema"
+    file-holds app.json "width": 120,
+    file-holds app.json "list": ["a", "b", "c"],
+    file-holds settings.toml # settings, by hand\nedition = "2024"   # the edition
+    file-holds settings.toml added = "yes"
+
+case files-diff
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files --diff --check app.json
+    exit 1
+    errors RELMAP-FILE001
+    stdout --- a/app.json
+    stdout -  "width": 100,
+    stdout +  "width": 120,
+
+# Two alternatives that both exist: the tool would read one of them.
+case files-alternatives
+    kind relmap
+    fixture files/base
+    layer files/alternatives
+    run files --check app.json
+    exit 1
+    errors RELMAP-FILE013
+    stderr app.json and app.jsonc both exist; the tool reads only one of them, so remove the other
+
+case files-explain
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files explain app.json
+    exit 0
+    stdout app.json: demo.app
+    stdout   format jsonc
+    stdout   configures demo.fmt (in effect)
+    stdout   adopted #true
+    stdout     configure (repo) at map/zz-adopt.kdl
+    stdout       set /width 120
+    stdout     {tool.demo.stub.version} = 1.2.3
+    stdout   status not current; relmap files writes it
+
+case files-explain-not-in-effect
+    kind relmap
+    fixture files/base
+    layer files/suggest
+    run files explain extra.json
+    exit 0
+    stdout extra.json: demo.extra, not in effect: declared default=off and not enabled
+
+# Every rule vet holds owned files to.
+case files-vet-errors
+    kind relmap
+    fixture files/base
+    layer files/vet-errors
+    run vet map
+    exit 1
+    errors RELMAP-FILE003 RELMAP-FILE003 RELMAP-FILE006 RELMAP-FILE007 RELMAP-FILE007 RELMAP-FILE008 RELMAP-FILE009 RELMAP-FILE009 RELMAP-RUN006 RELMAP-RUN008
+    stderr set of demo.crossing: /a/b crosses a string at /a, which is not an object
+    stderr lines of demo.wrong-op: lines does not apply to a toml file
+    stderr demo.unknown-placeholder uses {style.colour}, which names nothing
+    stderr demo.unknown-placeholder uses {unit.name}, which names nothing: it expands only in a file written per unit or workspace (each)
+    stderr demo.bad-condition tests "sometimes"
+    stderr adopt demo.no-such-file names no owned file the map imports
+    stderr demo.stub names both a tool and an owned file
+    stderr configure demo.app writes timeout, which an owned file does not have
+
+# A tool pinned to a range has no version a committed file can name.
+case files-tool-version-range
+    kind relmap
+    fixture files/base
+    layer files/version-range
+    run files --check ranged.json
+    exit 1
+    errors RELMAP-FILE015
+    stderr demo.ranged is pinned to 1.2, which is not one exact version
+
+case files-tool-version-range-vet
+    kind relmap
+    fixture files/base
+    layer files/version-range
+    run vet map
+    exit 1
+    errors RELMAP-FILE015
+
+# map.local/ changes what git does not keep, and nothing else: its
+# configure of a committed file is reported and left out; the run verbs
+# write the uncommitted file before they plan, saying so.
+case files-local-committed
+    kind relmap
+    fixture files/base
+    layer files/local
+    run vet map
+    exit 1
+    errors RELMAP-FILE014
+    stderr configure demo.settings in map.local/ changes a committed file
+
+case files-local-uncommitted-written-by-check
+    kind relmap
+    fixture files/base
+    layer files/local
+    step relmap files
+    run check
+    exit 0
+    stderr-lacks wrote .stamp
+    file-holds .stamp local 1.2.3
+    file-holds settings.toml indent = 8
+
+case files-uncommitted-written-before-plan
+    kind relmap
+    fixture files/base
+    step relmap files
+    step stub rm .stamp
+    run check
+    exit 0
+    stderr note: wrote .stamp, which the map declares and git does not keep
+    file-holds .stamp 1.2.3
+
+# The files task of check: an owned file that is not current is a
+# finding of its own task, and fails the run.
+case files-check-task
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --json
+    exit 1
+    stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
+
+case files-check-task-clean
+    kind relmap
+    fixture files/base
+    step relmap files
+    run check
+    exit 0
+    stderr files       check clean          0     0
+    stderr 9 owned file(s)
+
+# check --only or --kind runs no files task.
+case files-check-task-only
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only demo.fmt
+    exit 0
+    stderr-lacks files       check
+
+# fix writes what it may before the fixers run; the re-check is clean.
+case files-fix-writes-first
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run fix
+    exit 0
+    stderr files: wrote app.json
+    file-holds app.json "width": 120,
+
+# A write over a file git shows modified and unstaged is refused.
+case files-unstaged-refused
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    step stub subst app.json hand HAND
+    run files app.json
+    exit 1
+    errors RELMAP-FILE001 RELMAP-FILE018
+    stderr app.json has changes git has not staged; relmap writes it only with --force
+    file-lacks app.json "width": 120
+
+# A file written per package whose package is gone is reported, and
+# pruned where git tracks it unmodified.
+case files-orphan-reported
+    kind relmap
+    fixture files/base
+    layer files/orphan
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    run files --check pkgs
+    exit 1
+    stderr warning[RELMAP-FILE005]: pkgs/gone/pkg.json is demo.pkg-config of pkgs/gone, which is no longer a unit of its kinds
+
+case files-orphan-pruned
+    kind relmap
+    fixture files/base
+    layer files/orphan
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    run files --prune
+    exit 0
+    stdout removed pkgs/gone/pkg.json
+    no-file pkgs/gone/pkg.json
+
+# The pre-commit checks check owned files when a map document is staged.
+case files-hook-staged-map
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    step stub append map/zz-adopt.kdl //touched
+    step git add map/zz-adopt.kdl
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-FILE001 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE001
+
+# map suggest proposes enable and adopt for a library file the map does
+# not have in effect whose path exists, with the block that reproduces it.
+case files-map-suggest
+    kind relmap
+    fixture files/base
+    layer files/suggest
+    run map suggest
+    exit 0
+    stdout enable demo.extra
+    stdout adopt demo.extra
+    stdout configure demo.extra {
+    stdout "keep": false,
+
+# ==== end files: owned files ====

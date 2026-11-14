@@ -5,8 +5,8 @@
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
 use super::{
-    ClassRef, Extractor, JsonPath, KindRef, Login, Name, Parser, SecretUse, TagRef, Text, Where,
-    WorkSpec,
+    ClassRef, Extractor, FileEdit, JsonPath, KindRef, Login, Name, Parser, SecretUse, TagRef, Text,
+    Where, WorkSpec,
 };
 
 enum_type! {
@@ -773,6 +773,9 @@ object_type! {
         "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
         "work" => work: ::core::option::Option<WorkSpec>,
+        "commit" => commit: ::core::option::Option<bool>,
+        "header" => header: ::core::option::Option<Text>,
+        "edits" => edits: ::std::vec::Vec<FileEdit>,
     }
 }
 

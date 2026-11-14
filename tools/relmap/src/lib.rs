@@ -12,6 +12,7 @@ mod coverage;
 mod decide;
 mod explain;
 mod export;
+mod files;
 mod fingerprint;
 mod force;
 mod hook;
@@ -168,6 +169,11 @@ enum Command {
     /// and the commit graph: write what changed, delete what no release
     /// derives; reads git. `map suggest` drafts the map's area lines
     Map(MapArgs),
+    /// Write the owned files the map declares (configuration files,
+    /// .editorconfig, ...) that are missing, not committed, or adopted
+    /// and not current; a file that exists, differs and is not adopted
+    /// is left alone and reported
+    Files(FilesArgs),
     /// Decide, for each line and each channel the branch may publish on,
     /// whether CD releases its latest version, does nothing, or is
     /// blocked; reads git and the remote's tags, and never fetches,
@@ -522,6 +528,72 @@ struct MapArgs {
     check: bool,
     #[command(subcommand)]
     command: Option<MapCommand>,
+}
+
+#[derive(Debug, clap::Args)]
+#[command(args_conflicts_with_subcommands = true)]
+struct FilesArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write nothing; fail naming every owned file in effect that is
+    /// missing or not what the map declares
+    #[arg(long)]
+    check: bool,
+    /// Print what writing would change, as a unified diff
+    #[arg(long)]
+    diff: bool,
+    /// Write a file that differs although the map has not adopted it,
+    /// and one git shows modified and unstaged
+    #[arg(long)]
+    force: bool,
+    /// Remove each file written per unit whose unit no longer exists,
+    /// where git tracks it unmodified
+    #[arg(long)]
+    prune: bool,
+    /// The owned files to write, by path from the current directory or
+    /// by NS.NAME (default: every one)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+    #[command(subcommand)]
+    command: Option<FilesCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+enum FilesCommand {
+    /// Print the configure block and the adopt line that make the map
+    /// render an existing file as it is; for line-based files, the lines
+    /// the rendering lacks and the rendered lines the file lacks
+    Adopt(FilesAdoptArgs),
+    /// Show where an owned file comes from: each layer's operations, the
+    /// placeholders' values, the action it configures, and how it stands
+    Explain(FilesExplainArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct FilesAdoptArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Add the block to this map document instead of printing it
+    #[arg(long, value_name = "FILE")]
+    write: Option<PathBuf>,
+    /// The file to adopt, by path or by NS.NAME
+    #[arg(value_name = "PATH")]
+    path: String,
+}
+
+#[derive(Debug, clap::Args)]
+struct FilesExplainArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The file to explain, by path or by NS.NAME
+    #[arg(value_name = "PATH")]
+    path: String,
 }
 
 #[derive(Debug, Subcommand)]
@@ -952,6 +1024,22 @@ pub fn run(cli: Cli) -> Exit {
             root: args.root,
             check: args.check,
             indexing: &indexing,
+        }),
+        Command::Files(FilesArgs {
+            command: Some(FilesCommand::Adopt(args)),
+            ..
+        }) => files::adopt(args.root, &args.path, args.write),
+        Command::Files(FilesArgs {
+            command: Some(FilesCommand::Explain(args)),
+            ..
+        }) => files::explain(args.root, &args.path),
+        Command::Files(args) => files::run(files::Args {
+            root: args.root,
+            paths: args.paths,
+            check: args.check,
+            diff: args.diff,
+            force: args.force,
+            prune: args.prune,
         }),
         Command::Decide(args) => decide::run(decide::Args {
             root: args.root,

@@ -695,6 +695,12 @@ schema relmap-map version="0" {
             field secret-names "optional<list<EnvName>>"
             field logins "optional<list<Login>>"
             field work "optional<WorkSpec>"
+            // An owned file's fields (files.kdl): whether it is
+            // committed, its header, and its operations in the order
+            // written.
+            field commit "optional<Bool>"
+            field header "optional<Text>"
+            field edits "list<FileEdit>"
             constraints {
                 bound batch min=1 max=1000000
                 bound slots min=1 max=1024
@@ -1461,7 +1467,7 @@ schema relmap-map version="0" {
     }
 
     node var type=Var {
-        parents action configure
+        parents action configure file
         field readers {
             from {
                 children read
@@ -1843,6 +1849,35 @@ schema relmap-map version="0" {
                 children login
             }
         }
+        // An owned file's fields (files.kdl).
+        field commit {
+            from {
+                child commit {
+                    argument 0
+                }
+            }
+        }
+        field header {
+            from {
+                child header {
+                    argument 0
+                }
+            }
+        }
+        field edits {
+            from {
+                children content
+                children merge
+                children set
+                children delete
+                children append
+                children remove
+                children lines
+                children drop-lines
+            }
+        }
+        children commit max-occurs=1
+        children header max-occurs=1
         children network max-occurs=1
         children cwd max-occurs=1
         children versions max-occurs=1

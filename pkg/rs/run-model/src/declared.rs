@@ -6,8 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_model::Site;
 use map_proc::types::{
-    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate,
-    SecretBinding, SecretSource, Switch, Tool, Withhold, WorkRoot,
+    Action, Configure, ConfigureLayer, File, FixOrder, Gate, Level, Parser, RecipeTemplate,
+    SecretBinding, SecretSource, Style, Switch, Tool, Withhold, WorkRoot,
 };
 use map_proc::{Item, Reading, TypedItem};
 
@@ -114,6 +114,12 @@ pub struct Declarations {
     libraries: BTreeSet<String>,
     /// Each `work` root declaration, with the layer it is written in.
     work: Vec<(Layer, Declared<WorkRoot>)>,
+    /// Owned files, by `NS.NAME`.
+    files: BTreeMap<String, Declared<File>>,
+    /// The files the map has adopted, each where it says so.
+    adopted: Vec<Declared<String>>,
+    /// Every `style`, with the layer it is written in.
+    styles: Vec<(Layer, Declared<Style>)>,
 }
 
 impl Declarations {
@@ -256,6 +262,25 @@ impl Declarations {
                         },
                     ));
                 }
+                Item::File(file) => {
+                    namespace(file.namespace.as_str());
+                    let name = format!("{}.{}", file.namespace, file.name);
+                    let value = file.clone();
+                    declared.files.insert(name, Declared { value, site });
+                }
+                Item::Adopt(adopt) => {
+                    for file in &adopt.files {
+                        declared.adopted.push(Declared {
+                            value: file.as_str().to_owned(),
+                            site: site.clone(),
+                        });
+                    }
+                }
+                Item::Style(style) => {
+                    let layer = style_layer(&site, own);
+                    let value = style.clone();
+                    declared.styles.push((layer, Declared { value, site }));
+                }
                 _ => {}
             }
         }
@@ -264,7 +289,52 @@ impl Declarations {
         declared.configures.sort_by_key(|(layer, configure)| {
             (*layer, configure.value.target.as_str().contains('.'))
         });
+        declared.styles.sort_by_key(|(layer, _)| *layer);
         declared
+    }
+
+    /// Every owned file, by `NS.NAME`, as declared.
+    pub fn files(&self) -> impl Iterator<Item = (&str, &Declared<File>)> {
+        self.files.iter().map(|(name, file)| (name.as_str(), file))
+    }
+
+    /// The owned file named `NS.NAME`, as declared.
+    pub fn declared_file(&self, name: &str) -> Option<&Declared<File>> {
+        self.files.get(name)
+    }
+
+    /// Every `adopt` entry, where it is written.
+    pub fn adopted(&self) -> impl Iterator<Item = &Declared<String>> {
+        self.adopted.iter()
+    }
+
+    /// Every `style`, lowest layer first.
+    pub fn styles(&self) -> impl Iterator<Item = (Layer, &Declared<Style>)> {
+        self.styles.iter().map(|(layer, style)| (*layer, style))
+    }
+
+    /// Whether the map enables `NS.NAME` itself.
+    pub fn enables(&self, name: &str) -> bool {
+        self.enabled.contains(name)
+    }
+
+    /// Whether the map disables `NS.NAME`.
+    pub fn disables(&self, name: &str) -> bool {
+        self.disabled.contains(name)
+    }
+
+    /// Whether the owned file `NS.NAME` applies: `disable` wins over
+    /// `enable`, and a file declared `default=off` applies only where
+    /// the map enables it.
+    pub fn file_state(&self, name: &str) -> Option<State> {
+        let file = self.files.get(name)?;
+        Some(if self.disabled.contains(name) {
+            State::Disabled
+        } else if file.value.default == Switch::Off && !self.enabled.contains(name) {
+            State::OptIn
+        } else {
+            State::On
+        })
     }
 
     /// Every tool, by `NS.NAME`, as declared.
@@ -493,6 +563,21 @@ pub fn local_name(name: &str) -> &str {
 pub(crate) fn is_library(path: &str) -> bool {
     path.starts_with('$')
         || !(path.starts_with("map/") || path.contains("/map/") || map_model::is_local(path))
+}
+
+/// The layer a `style` belongs to: `local` under `map.local/`, `repo`
+/// in the map, and a library's by its namespace: `core` for the core
+/// library, `ecosystem` for any other.
+fn style_layer(site: &Site, own: bool) -> Layer {
+    if map_model::is_local(site.path()) {
+        Layer::Local
+    } else if own {
+        Layer::Repo
+    } else if site.path().contains("profiles/core/") {
+        Layer::Core
+    } else {
+        Layer::Ecosystem
+    }
 }
 
 /// The layer a `configure` belongs to: `local` under `map.local/`,

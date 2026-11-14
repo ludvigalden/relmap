@@ -305,6 +305,30 @@ impl World {
         })
     }
 
+    /// A path typed in the current directory, from the root.
+    pub(crate) fn rooted(&self, path: &str) -> String {
+        let joined = if self.cwd == "." {
+            path.to_owned()
+        } else {
+            format!("{}/{path}", self.cwd)
+        };
+        let mut parts: Vec<&str> = Vec::new();
+        for part in joined.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                part => parts.push(part),
+            }
+        }
+        if parts.is_empty() {
+            ".".to_owned()
+        } else {
+            parts.join("/")
+        }
+    }
+
     /// The map's index as the engine reads it.
     pub(crate) fn index(&self) -> MapIndex<'_> {
         MapIndex::new(&self.mapped.index, &self.root)
@@ -489,7 +513,106 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
     {
         options.notes.push(note);
     }
+    // Owned files: those git does not keep are written before any verb
+    // plans; fix writes the others it may before its fixers run, and
+    // check and fix report the `files` task.
+    crate::files::prepare(&world.mapped, &world.root);
+    let from_root: Vec<String> = request
+        .paths
+        .iter()
+        .map(|path| world.rooted(path))
+        .collect();
+    if request.verb == Verb::Fix && options.only.is_empty() && options.kinds.is_empty() {
+        crate::files::fix(&world.mapped, &world.root, &from_root);
+    }
+    if matches!(request.verb, Verb::Check | Verb::Fix)
+        && options.only.is_empty()
+        && options.kinds.is_empty()
+    {
+        // Without an owned file in effect there is nothing to check,
+        // and no task.
+        let (record, findings) = files_task(&world, &from_root);
+        if record.detail.is_some() || !findings.is_empty() {
+            options.prelude.push((record, findings));
+        }
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
+}
+
+/// The `files` task: the owned files in effect under the request's
+/// paths, checked against what the map declares.
+fn files_task(
+    world: &World,
+    paths: &[String],
+) -> (
+    run_model::record::TaskRecord,
+    Vec<run_model::record::Finding>,
+) {
+    let started = std::time::Instant::now();
+    let (checked, problems) = crate::files::task_findings(&world.mapped, &world.root, paths);
+    let findings: Vec<run_model::record::Finding> =
+        problems.iter().map(crate::files::as_finding).collect();
+    let record = run_model::record::TaskRecord {
+        id: "files".to_owned(),
+        action: "files".to_owned(),
+        form: "check".to_owned(),
+        status: if findings.is_empty() {
+            run_model::status::TaskStatus::Clean
+        } else {
+            run_model::status::TaskStatus::Findings
+        },
+        cause: None,
+        detail: (checked > 0).then(|| format!("{checked} owned file(s)")),
+        exit: None,
+        members: Vec::new(),
+        widened: false,
+        blocked: Vec::new(),
+        findings: findings.len() as u64,
+        tests: TestCounts::default(),
+        changed: Vec::new(),
+        seconds: started.elapsed().as_secs_f64(),
+        argv: Vec::new(),
+        provenance: run_model::record::Provenance::default(),
+        output: None,
+        failed: !findings.is_empty(),
+        partial: false,
+        work: Vec::new(),
+    };
+    (record, findings)
+}
+
+/// Lays out what `relmap files` wrote whole: the format actions that
+/// select those paths today run their fix form over them.
+pub(crate) fn format_written(root: &Path, paths: &[String]) {
+    // A path no format action selects is not formatted, and fails
+    // nothing.
+    let options = Options {
+        kinds: vec![ActionKind::Format],
+        hook: true,
+        ..Options::default()
+    };
+    let Ok(world) = World::open(Some(root.to_path_buf()), false) else {
+        return;
+    };
+    let Ok(scope) = world.scope(paths, true, false) else {
+        return;
+    };
+    let request = Request {
+        verb: Verb::Fix,
+        paths: paths.to_vec(),
+        action: None,
+        extra: Vec::new(),
+        widen: false,
+        work: false,
+    };
+    let index = world.index();
+    let planned = plan_request(&world, &options, &request, scope.clone());
+    let plan = run_model::plan::plan(&world.decls, &index, &planned);
+    if plan.tasks.is_empty() {
+        return;
+    }
+    eprintln!("files: formatting what was written whole");
+    let _ = execute(&world, &options, &request, scope, &BTreeSet::new());
 }
 
 /// Why an interactive action cannot have the terminal here, if it
@@ -567,6 +690,26 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
     };
     let index = world.index();
     let mut worst = Exit::Clean;
+    // Owned files are checked when what is staged could change them: a
+    // map document, an owned file, or a file one of their variables
+    // reads.
+    let watched = crate::files::watched(&world.mapped, root);
+    if paths.iter().any(|path| {
+        path.starts_with("map/") || path.starts_with("map.local/") || watched.contains(path)
+    }) {
+        let (_, problems) = crate::files::task_findings(&world.mapped, root, &[]);
+        for problem in &problems {
+            eprintln!("{}", problem.render());
+        }
+        if problems
+            .iter()
+            .any(|problem| problem.code.level() == Level::Error)
+        {
+            worst = Exit::Findings;
+        } else {
+            eprintln!("hook checks: owned files are current");
+        }
+    }
     // The staged paths neither verb selects, listed once at the end; a
     // path one verb selects is not "selected by nothing" for the other.
     let mut nowhere: Option<BTreeSet<String>> = None;

@@ -147,6 +147,25 @@ impl Catalog {
         })
     }
 
+    /// The class's globs as patterns from the root: a glob read from a
+    /// directory (`in-dir`) as `DIR/**/GLOB`. Empty for a class the map
+    /// and its libraries do not declare.
+    pub fn class_globs(&self, name: &str) -> Vec<String> {
+        let Some(class) = self.classes.get(name) else {
+            return Vec::new();
+        };
+        class
+            .globs
+            .iter()
+            .flat_map(|(patterns, dir)| {
+                patterns.iter().map(move |pattern| match dir {
+                    Some(dir) => format!("{}/**/{pattern}", dir.trim_end_matches('/')),
+                    None => pattern.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// The library profile that declares the kind, if one does.
     pub fn kind_profile(&self, name: &str) -> Option<&str> {
         self.kinds.get(name)?.profile.as_deref()
@@ -191,6 +210,20 @@ impl Catalog {
             .values()
             .flat_map(|kind| kind.markers.iter().map(|marker| marker.file.clone()))
             .collect()
+    }
+
+    /// The files whose presence marks a directory as a unit or
+    /// workspace of the kind `name`.
+    pub fn kind_markers(&self, name: &str) -> BTreeSet<String> {
+        self.kinds
+            .get(name)
+            .map(|kind| {
+                kind.markers
+                    .iter()
+                    .map(|marker| marker.file.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// The tags of the class `name`, each with the tags it descends

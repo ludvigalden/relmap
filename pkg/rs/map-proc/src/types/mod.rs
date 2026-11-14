@@ -5,6 +5,7 @@
 
 mod artifacts_kdl;
 mod edges_kdl;
+mod files_kdl;
 mod inputs_kdl;
 mod lines_kdl;
 mod parsers_kdl;
@@ -18,6 +19,7 @@ mod workspace_kdl;
 
 pub use artifacts_kdl::*;
 pub use edges_kdl::*;
+pub use files_kdl::*;
 pub use inputs_kdl::*;
 pub use lines_kdl::*;
 pub use parsers_kdl::*;
@@ -43,4 +45,5 @@ pub(crate) const TYPES: &[&[::kdlith_engine::TypeShape]] = &[
     run_kdl::TYPES,
     secrets_kdl::TYPES,
     work_kdl::TYPES,
+    files_kdl::TYPES,
 ];

@@ -1,0 +1,43 @@
+// Declarations relmap refuses, one per rule.
+repo demo {
+    // FILE003: the pointer crosses a string.
+    file crossing format=json default=off {
+        path "crossing.json"
+        content #"{ "a": "text" }"#
+        set "/a/b" 1
+    }
+    // FILE006: the content is not JSON.
+    file unreadable format=json default=off {
+        path "unreadable.json"
+        content "{ not json"
+    }
+    // FILE007: no such style value, and a unit outside `each`.
+    file unknown-placeholder format=json default=off {
+        path "unknown.json"
+        content #"{ "a": "{style.colour}", "b": "{unit.name}" }"#
+    }
+    // FILE008: no such condition.
+    file bad-condition format=lines default=off {
+        path "bad-condition"
+        when "sometimes"
+    }
+    // FILE009: for names nothing; adopt names nothing.
+    file for-nothing format=lines {
+        path "for-nothing"
+        for demo.nothing
+    }
+    adopt demo.no-such-file
+    // FILE003: lines does not apply to a TOML file.
+    file wrong-op format=toml default=off {
+        path "wrong-op.toml"
+        lines "x"
+    }
+    // RUN006: a file named like a tool.
+    file stub format=lines default=off {
+        path "stub-named"
+    }
+    // RUN008: a file has no timeout.
+    configure demo.app {
+        timeout "10s"
+    }
+}

@@ -21,9 +21,11 @@ both parts, in the declaring document too: `tool=rust.cargo`,
 
 - An import's `as=` changes no name: the built-in rust library's
   actions are `rust.NAME` however it is imported.
-- A tool and an action of one namespace never share a name
-  (`RELMAP-RUN006`), so `configure NS.NAME` always means one
-  declaration. Tools, parsers and actions are otherwise separate: a
+- A tool, an action and an owned file (`file`, see `owned_files.md`)
+  of one namespace never share a name (`RELMAP-RUN006`; an action and a
+  file sharing one is a duplicate declaration), so `configure NS.NAME`
+  always means one declaration, and `enable`/`disable` name an action
+  or a file alike. Tools, parsers and actions are otherwise separate: a
   parser may share a name with either.
 - A repository is not named like a library it imports
   (`RELMAP-RUN014`).
