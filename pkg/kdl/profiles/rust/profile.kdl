@@ -16,6 +16,8 @@ profile rust layer=ecosystem {
     class rust-lock {
         tags rust generated
         glob "Cargo.lock"
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
     }
     class rust-source {
         tags rust code source
@@ -55,5 +57,25 @@ profile rust layer=ecosystem {
             id template="{component.id}::{module-path}"
         }
         infer imports lang=rust kind=build
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "what cargo builds"
+        ignore "target/"
+    }
+    track "Cargo.toml" {
+        when "file Cargo.toml"
+    }
+    track "Cargo.lock" {
+        when "file Cargo.toml"
+    }
+    track "rust-toolchain.toml" {
+        when "file rust-toolchain.toml"
+    }
+    track "rust-toolchain" {
+        when "file rust-toolchain"
     }
 }

@@ -24,5 +24,15 @@ profile dotnet layer=ecosystem {
         tags dotnet generated
         glob "packages.lock.json"
         overrides json-config
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "build output"
+        ignore "bin/" "obj/" "*.user"
     }
 }

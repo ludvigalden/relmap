@@ -21,6 +21,8 @@ profile python layer=ecosystem {
     class python-lock {
         tags python generated
         glob "uv.lock" "poetry.lock" "pixi.lock"
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
     }
     class python-source {
         tags python code source
@@ -48,5 +50,30 @@ profile python layer=ecosystem {
             id toml "pyproject.toml" "project.name"
             version toml "pyproject.toml" "project.version"
         }
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "bytecode, environments and the tools' caches"
+        ignore "__pycache__/" "*.py[cod]" ".venv/" ".pixi/" ".pytest_cache/" ".mypy_cache/"
+        ignore ".ruff_cache/" ".tox/" ".nox/" "*.egg-info/" ".eggs/" ".coverage"
+        ignore ".coverage.*" "htmlcov/"
+    }
+    track "pyproject.toml" {
+        when "file pyproject.toml"
+    }
+    track "uv.lock" {
+        when "file uv.lock"
+    }
+    track "poetry.lock" {
+        when "file poetry.lock"
+    }
+    track "pixi.lock" {
+        when "file pixi.lock"
+    }
+    track ".python-version" {
+        when "file .python-version"
     }
 }

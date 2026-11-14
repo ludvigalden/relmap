@@ -32,6 +32,8 @@ profile terraform layer=ecosystem {
     class tf-lock {
         tags terraform generated
         glob ".terraform.lock.hcl"
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
     }
 
     component tf-stack {
@@ -46,5 +48,14 @@ profile terraform layer=ecosystem {
         binding d1 kind=data
         binding kv kind=data
         binding queue kind=runtime
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "providers, caches, state and local overrides"
+        ignore ".terraform/" ".terragrunt-cache/" "*.tfstate" "*.tfstate.*" "crash.log" "crash.*.log"
+        ignore "override.tf" "override.tf.json" "*_override.tf" "*_override.tf.json" ".terraformrc" "terraform.rc"
     }
 }

@@ -20,6 +20,8 @@ profile php layer=ecosystem {
     class composer-lock {
         tags php generated
         glob "composer.lock"
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
     }
 
     component composer-package {
@@ -30,5 +32,19 @@ profile php layer=ecosystem {
         identity {
             id json "composer.json" "/name"
         }
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "installed packages"
+        ignore "/vendor/"
+    }
+    track "composer.json" {
+        when "file composer.json"
+    }
+    track "composer.lock" {
+        when "file composer.json"
     }
 }

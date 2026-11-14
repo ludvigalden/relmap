@@ -26,6 +26,8 @@ profile dart layer=ecosystem {
         tags dart generated
         glob "pubspec.lock"
         overrides yaml-config
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
     }
 
     component dart-package {
@@ -36,5 +38,19 @@ profile dart layer=ecosystem {
         identity {
             id yaml "pubspec.yaml" "/name"
         }
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "the tool's state and build output"
+        ignore ".dart_tool/" "build/" ".flutter-plugins" ".flutter-plugins-dependencies"
+    }
+    track "pubspec.yaml" {
+        when "file pubspec.yaml"
+    }
+    track "pubspec.lock" {
+        when "file pubspec.yaml"
     }
 }

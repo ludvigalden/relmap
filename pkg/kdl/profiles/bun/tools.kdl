@@ -8,6 +8,21 @@ profile bun layer=ecosystem {
     import "../node/profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
 
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    ignore-set artifacts {
+        about "installed packages"
+        ignore "node_modules/"
+    }
+    track "bun.lock" {
+        when "file bun.lock"
+    }
+    track "bun.lockb" {
+        when "file bun.lockb"
+    }
+    track "bunfig.toml" {
+        when "file bunfig.toml"
+    }
+
     tool bun {
         about "The Bun JavaScript runtime and package manager"
         version "bun" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
