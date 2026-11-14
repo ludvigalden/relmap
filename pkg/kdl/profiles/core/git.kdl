@@ -44,6 +44,20 @@ profile core layer=core {
         ignore ".idea/" ".vscode/" "*.swp" "*.swo" ".*.sw[a-p]" "*.sublime-workspace"
         ignore ".history/" ".fleet/" ".zed/"
     }
+    // What builds and scratch work leave in a tree whatever the
+    // ecosystem: output and temporary directories, compiled objects and
+    // libraries, local databases, minified bundles, backups. Off: a
+    // repository may commit a `build/` script directory, an SQLite
+    // fixture or a vendored minified file; `enable core.build-output`.
+    ignore-set build-output default=off {
+        about "what builds and scratch work leave behind in any ecosystem"
+        ignore "build/" "out/" "tmp/" ".tmp/" ".temp/" ".temporary/" ".cache/"
+        ignore ".build/" ".deno/" ".fusebox/" ".miniflare/" "pagefind-search/" ".coverage"
+        ignore "*.o" "*.a" "*.so" "*.dylib" "*.dll" "*.exe" "*.wasm"
+        ignore "*.db" "*.sqlite" "*.sqlite3"
+        ignore "*.min.js" "*.min.js.map" "*.min.css" "*.min.css.map"
+        ignore "*.tmp" "*.bak" "*.bak[0-9]"
+    }
     // What belongs to one machine: files named local, and a directory
     // environment's state.
     ignore-set local {

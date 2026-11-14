@@ -15858,6 +15858,37 @@ case gitfiles-sets-switched
     file-lacks .gitignore core.secrets
     file-lacks .gitignore *.pem
 
+# The generic build output set is off until a map enables it; on, it
+# hides what builds leave inside the tracked set, and no tracked file.
+case gitfiles-build-output-off
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files
+    exit 0
+    file-lacks .gitignore core.build-output
+    file-lacks .gitignore *.sqlite
+
+case gitfiles-build-output-on
+    kind program
+    fixture gitfiles/base
+    overlay build-output
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh probe.sh
+    exit 0
+    stdout ignored src/build/main.o
+    stdout ignored src/app.min.js
+    stdout ignored src/local.sqlite
+    stdout ignored src/notes.bak1
+    stdout kept src/build.rs
+    stdout no tracked file ignored
+    stdout-lacks FAIL
+
 # ---- the commit policy ----
 
 case commits-good

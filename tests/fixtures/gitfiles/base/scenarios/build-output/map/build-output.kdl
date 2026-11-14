@@ -1,0 +1,4 @@
+// The generic build output set, off by default, turned on.
+repo demo {
+    enable core.build-output
+}

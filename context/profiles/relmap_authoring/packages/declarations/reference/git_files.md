@@ -162,6 +162,7 @@ file from the declarations, in its own order.
 | `core.os` | `.DS_Store`, `._*`, `Thumbs.db`, `Desktop.ini`, `$RECYCLE.BIN/`, `*~`, … |
 | `core.editor` (default off) | `.idea/`, `.vscode/`, swap files, … |
 | `core.local` | `*.local`, `*.local.*`, `.direnv/` |
+| `core.build-output` (default off) | what builds and scratch work leave in any ecosystem: `build/`, `out/`, `tmp/`, `.tmp/`, `.temp/`, `.cache/`, compiled objects and libraries (`*.o`, `*.so`, `*.dll`, `*.exe`, `*.wasm`, …), local databases (`*.db`, `*.sqlite`), minified bundles, `*.tmp`, `*.bak` |
 | `rust.artifacts` | `target/` |
 | `node.artifacts` | `node_modules/`, `dist/`, `*.tsbuildinfo`, the frameworks' build and cache directories, `coverage/`, package-manager logs |
 | `bun.artifacts`, `deno.artifacts` | `node_modules/` |
