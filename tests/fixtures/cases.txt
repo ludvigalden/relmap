@@ -4164,6 +4164,51 @@ case license-lookalike-is-unclassified
     errors RELMAP-MAP005
     stderr LICENSING.txt is matched by no class
 
+# ==== core classes: the configuration files the libraries write ====
+
+# yamllint reads .yamllint, a name without an extension, which the core
+# library's yamllint-config file writes first: a class of its own claims
+# it, so a repository holding it vets clean, and yamllint checks it
+# while the formatters, which know no parser by that name, leave it.
+case yamllint-config-is-claimed
+    kind relmap
+    fixture tern
+    layer valid/yamllint-config
+    run vet map
+    exit 0
+    errors
+    stderr-lacks RELMAP-MAP005
+
+case yamllint-config-classifies
+    kind relmap
+    fixture tern
+    layer valid/yamllint-config
+    run classify .yamllint
+    exit 0
+    stdout file .yamllint class yamllint-config
+
+# yamllint checks its own configuration under its configuration; the
+# formatters that take YAML leave it.
+case yamllint-config-is-linted
+    kind relmap
+    fixture run/libs/core
+    layer valid/yamllint-config
+    run plan check --only core.yaml-lint .yamllint
+    exit 0
+    stdout yamllint --format parsable -c .yamllint .yamllint
+    stdout plan: tasks=1 skipped=0 files=1 unchecked=0
+
+case yamllint-config-is-not-formatted
+    kind relmap
+    fixture run/libs/core
+    layer valid/yamllint-config
+    run plan check --only core.prettier-format .yamllint
+    exit 0
+    stdout no action selects .yamllint
+    stdout plan: tasks=0 skipped=1 files=1 unchecked=0
+
+# ==== end core classes ====
+
 # A changelog that holds only its configuration has released nothing:
 # its absent releases directory reads as no releases, so every verb
 # that walks the releases answers by content, not by a read error.

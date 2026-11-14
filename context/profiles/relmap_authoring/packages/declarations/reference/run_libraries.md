@@ -92,7 +92,7 @@ found at or above a file, which is also what makes them its owner.
 | `core.prettier-format`     | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, `stylesheet`, `graphql-source`, `html-markup`, not generated | off     | -      | prettier 3.8.1; one task per configuration, which is required: `.prettierrc*`, `prettier.config.*` (`.ts`, `.mts`, `.cts` too), or a `package.json` with a `prettier` key; claims what `.prettierignore` and `.gitignore` at the root and beside the configuration leave, and passes them with `--ignore-path`; probe `--file-info`; fix form |
 | `core.taplo-format`        | format | `*.toml`, not generated                                                    | off     | -      | taplo 0.10.0; `taplo.toml` or `.taplo.toml` required; fix form                                     |
 | `core.markdown-lint`       | lint   | `markdown`, not generated                                                  | off     | -      | rumdl 0.3.4; `.rumdl.toml` or `rumdl.toml` required; fix form                                      |
-| `core.yaml-lint`           | lint   | `yaml-config`, not generated                                               | off     | -      | yamllint 1.38.0; its default rules with 120-column lines where the repository has no configuration |
+| `core.yaml-lint`           | lint   | `yaml-config`, `yamllint-config` (`.yamllint`), not generated              | off     | -      | yamllint 1.38.0; its default rules with 120-column lines where the repository has no configuration |
 | `core.shell-lint`          | lint   | `shell-script`, `shell-executable`, not generated                          | off     | -      | shellcheck 0.11.0                                                                                  |
 | `core.dockerfile-lint`     | lint   | `dockerfile`                                                               | off     | -      | hadolint 2.14.0                                                                                    |
 | `core.workflow-lint`       | lint   | `github-workflow`                                                          | off     | -      | actionlint 1.7.7; every finding an error                                                           |
@@ -118,7 +118,9 @@ carries beside its sources a class, so none is left unclassified:
 and the other ignore lists tools read), `prettier-config`
 (`.prettierrc`), `tool-versions`, `stylesheet` (`*.css`, `*.scss`,
 `*.sass`, `*.less`), `graphql-source` (`*.graphql`, `*.gql`),
-`html-markup`, `site-metadata` (`*.webmanifest`, `robots.txt`,
+`yamllint-config` (`.yamllint`, which `core.yaml-lint` checks and no
+formatter takes, knowing no parser by that name), `html-markup`,
+`site-metadata` (`*.webmanifest`, `robots.txt`,
 `humans.txt`, `security.txt`), `xml-config`, `keep-file` (`.gitkeep`,
 `.keep`), and, under tags no hygiene check selects, `media` (images,
 fonts, audio, video and PDF, tagged `asset`), `json-lines`

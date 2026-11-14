@@ -31,6 +31,13 @@ profile core layer=core {
         tags config
         glob "*.yaml" "*.yml"
     }
+    // yamllint's configuration under the name without an extension it
+    // reads first: YAML that yamllint checks, which no formatter would
+    // know by its name.
+    class yamllint-config {
+        tags config
+        glob ".yamllint"
+    }
     // KDL documents, relmap's own map and changelog among them.
     class kdl-config {
         tags config

@@ -369,7 +369,7 @@ profile core layer=core {
     action yaml-lint kind=lint tool=core.yamllint default=off {
         about "Lints YAML files"
         on files {
-            classes yaml-config
+            classes yaml-config yamllint-config
             not-tags generated
         }
         group config
