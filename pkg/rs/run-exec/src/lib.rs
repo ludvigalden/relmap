@@ -34,6 +34,7 @@ pub mod scratch;
 mod secrets;
 pub mod signals;
 pub mod tree;
+mod work;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -132,6 +133,9 @@ fn emit_plain(
     if options.json {
         for task in &outcome.tasks {
             let _ = writeln!(stdout, "{}", task.to_json());
+            for row in &task.work {
+                let _ = writeln!(stdout, "{}", row.to_json(&task.id));
+            }
         }
         for finding in &outcome.findings {
             let _ = writeln!(stdout, "{}", finding.to_json());
@@ -323,7 +327,8 @@ pub fn run(
         .chain(recheck.iter().flat_map(|(recheck, _)| &recheck.tasks))
         .collect();
     let tools = engine::provision(decls, store, &planned, options.max_tools);
-    let notes = scratch.notes.clone();
+    let mut notes = options.notes.clone();
+    notes.extend(scratch.notes.iter().cloned());
     if let Err(error) = store.write_lock() {
         let _ = writeln!(
             stderr,

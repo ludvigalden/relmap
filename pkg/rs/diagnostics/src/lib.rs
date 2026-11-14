@@ -207,6 +207,10 @@ codes! {
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
+    // ---- work tests (RELMAP-WORK0xx, RELMAP-HOOK006) ----
+    /// A path under the work root is staged.
+    STAGED_WORK_PATH = "RELMAP-HOOK006", "staged-work-path", Error,
+        "<path> lies under the work root <root>, whose files are never committed; unstage it (git restore --staged <path>)";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
@@ -592,6 +596,29 @@ codes! {
     /// cannot be listed.
     TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
         "<task>: <detail>";
+    /// The work root is not ignored by git.
+    WORK_ROOT_NOT_IGNORED = "RELMAP-WORK001", "work-root-not-ignored", Error,
+        "the work root <root> is not ignored by git; ignore it (the generated .gitignore does) so no work file is committed";
+    /// git tracks a file under the work root.
+    WORK_ROOT_TRACKED = "RELMAP-WORK002", "work-root-tracked", Error,
+        "<path> lies under the work root <root> and git tracks it; work files are never committed: git rm --cached <path>";
+    /// A work file mirrors a directory the repository does not have.
+    WORK_MIRROR_MISSING = "RELMAP-WORK003", "work-mirror-missing", Error,
+        "<path> mirrors <mirror>, whose directory <dir> does not exist in the repository";
+    /// A placement would shadow a file that exists.
+    WORK_PLACED_EXISTS = "RELMAP-WORK004", "work-placed-exists", Error,
+        "<task>: <detail>";
+    /// A work test does not compile.
+    WORK_NOT_COMPILED = "RELMAP-WORK005", "work-not-compiled", Error,
+        "<task>: <detail>";
+    /// A work test could not be placed: the work copy, a rendered file
+    /// or an edit failed.
+    WORK_PLACEMENT_FAILED = "RELMAP-WORK006", "work-placement-failed", Error,
+        "<task>: <detail>";
+    /// A work block or a work root declaration cannot be carried out as
+    /// written.
+    WORK_DECLARATION = "RELMAP-WORK007", "work-declaration", Error,
+        "<what>: <reason>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

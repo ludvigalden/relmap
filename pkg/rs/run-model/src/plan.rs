@@ -114,6 +114,9 @@ pub struct PlanRequest {
     /// The commit-msg hook: the one message every action on commits
     /// checks, in place of a range.
     pub message: Option<String>,
+    /// `test --work`: the work tests to place and run, in place of the
+    /// scope's own targets.
+    pub work: Option<crate::work::WorkRequest>,
 }
 
 /// The commit a message being committed stands for: none yet.
@@ -157,6 +160,7 @@ impl PlanRequest {
             commits: BTreeMap::new(),
             commit_files: BTreeMap::new(),
             message: None,
+            work: None,
         }
     }
 }
@@ -260,6 +264,8 @@ pub struct Task {
     pub errors: Vec<ExpandError>,
     /// One-line remarks for the report.
     pub notes: Vec<String>,
+    /// The work tests the task places, under `test --work`.
+    pub work: Option<Box<crate::work::WorkTask>>,
 }
 
 impl Task {
@@ -392,10 +398,10 @@ pub struct Plan {
     pub unselected: Vec<String>,
 }
 
-struct Cx<'a> {
-    decls: &'a Decls,
-    index: &'a dyn Index,
-    req: &'a PlanRequest,
+pub(crate) struct Cx<'a> {
+    pub(crate) decls: &'a Decls,
+    pub(crate) index: &'a dyn Index,
+    pub(crate) req: &'a PlanRequest,
     generated: GlobSet,
 }
 
@@ -410,11 +416,60 @@ struct Selection {
 }
 
 impl Cx<'_> {
-    fn action(&self, name: &str) -> &Action {
+    pub(crate) fn action(&self, name: &str) -> &Action {
         &self.decls.actions[name].action
     }
 
-    fn tags_of(&self, path: &str, tags: &[String]) -> Vec<String> {
+    /// A requested task of the action at a group, with nothing expanded.
+    pub(crate) fn skeleton(
+        &self,
+        action: &Action,
+        group: &str,
+        cwd: &str,
+        members: Vec<String>,
+        config: Option<String>,
+        vars: BTreeMap<String, String>,
+    ) -> Task {
+        Task {
+            id: String::new(),
+            action: action.name.clone(),
+            tool: action.tool.clone(),
+            kind: action.kind,
+            on: action.on,
+            form: FormName::Run,
+            mode: Mode::Normal,
+            role: Role::Requested,
+            group: group.to_string(),
+            part: None,
+            cwd: cwd.to_string(),
+            members,
+            extent: Vec::new(),
+            cover: Vec::new(),
+            widened: false,
+            restore_outside_request: false,
+            config,
+            outputs: Vec::new(),
+            vars,
+            argv: Vec::new(),
+            probe_argv: None,
+            env: Vec::new(),
+            timeout_secs: action.timeout_secs,
+            slots: action.slots.unwrap_or(1),
+            exclusive: Vec::new(),
+            writer: false,
+            needs: Vec::new(),
+            gated_by: Vec::new(),
+            gate_keys: gate_keys(self.decls, action),
+            speculative: false,
+            phase: 0,
+            scratch: false,
+            errors: Vec::new(),
+            notes: Vec::new(),
+            work: None,
+        }
+    }
+
+    pub(crate) fn tags_of(&self, path: &str, tags: &[String]) -> Vec<String> {
         let mut tags = tags.to_vec();
         if self.generated.matches(path) && !tags.iter().any(|tag| tag == "generated") {
             tags.push("generated".to_string());
@@ -447,7 +502,7 @@ impl Cx<'_> {
     }
 
     /// The group a file, directory or unit root belongs to.
-    fn group_of(&self, action: &Action, path: &str, dir: &str) -> Option<String> {
+    pub(crate) fn group_of(&self, action: &Action, path: &str, dir: &str) -> Option<String> {
         match &action.group {
             None => Some(match action.on {
                 On::Files | On::Repo | On::Commits => ".".to_string(),
@@ -809,7 +864,7 @@ impl Cx<'_> {
     }
 
     /// The values of an action's variables read at a directory.
-    fn read_vars(
+    pub(crate) fn read_vars(
         &self,
         action: &Action,
         group: &str,
@@ -1084,6 +1139,7 @@ impl Cx<'_> {
                     scratch: false,
                     errors: Vec::new(),
                     notes: notes.clone(),
+                    work: None,
                 });
             }
         }
@@ -1245,7 +1301,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     // ---- requested tasks ---------------------------------------------
     let mut drafts: Vec<Task> = Vec::new();
     let mut always: Vec<(&Action, FormName, Mode)> = Vec::new();
-    for (name, resolved) in &decls.actions {
+    let work_drafts = req
+        .work
+        .as_ref()
+        .map(|work| crate::work::drafts(&cx, work, &want, &mut plan));
+    let by_scope = work_drafts.is_none();
+    if let Some(work) = work_drafts {
+        drafts = work;
+    }
+    for (name, resolved) in decls.actions.iter().filter(|_| by_scope) {
         let action = &resolved.action;
         let named = req.only.contains(name);
         if (!req.only.is_empty() && !named) || !want.contains(&action.kind) {
@@ -1338,13 +1402,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             ));
         }
     }
-    plan.unselected = req
-        .scope
-        .paths
-        .iter()
-        .filter(|path| !hits.contains(*path))
-        .cloned()
-        .collect();
+    if req.work.is_none() {
+        plan.unselected = req
+            .scope
+            .paths
+            .iter()
+            .filter(|path| !hits.contains(*path))
+            .cloned()
+            .collect();
+    }
 
     // ---- gates and prerequisites, to a fixed point ---------------------
     let mut unmet: Vec<(String, String)> = Vec::new();
@@ -1961,6 +2027,25 @@ fn task_lookup(
             };
         }
         "scratch" => return Lookup::Late(Late::Scratch),
+        "work.test-filter" | "work.test-names" | "work.files" | "work.overlay" | "work.dir"
+            if task.work.is_some() =>
+        {
+            let work = task.work.as_deref().expect("checked");
+            return match name {
+                "work.test-filter" => value(work.test_filter()),
+                "work.test-names" => value(work.test_names().join(" ")),
+                "work.files" => value(
+                    work.tests()
+                        .map(|item| {
+                            crate::work::absolute(&absolute(&req.repo_root, "."), &item.placed)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                "work.overlay" => Lookup::Late(Late::InScratch("work/overlay.json".to_string())),
+                _ => Lookup::Late(Late::InScratch("work".to_string())),
+            };
+        }
         "base" => {
             return match &req.base {
                 Some(base) => value(base.clone()),
@@ -2180,6 +2265,7 @@ fn holds(
         }
         Cond::File(path) => index.exists(&join(&task.cwd, path)),
         Cond::Var(name) => task.vars.contains_key(name),
+        Cond::Work => task.work.is_some(),
         Cond::Version(spec) => {
             let version = task
                 .tool
@@ -2212,6 +2298,24 @@ fn expand_argv(
     let lookup = |name: &str| task_lookup(decls, index, req, task, name);
     for template in argv {
         let sole = expand::sole_placeholder(template);
+        // A work task's names and files: one argument each.
+        if let (Some(name), Some(work)) = (sole.as_deref(), task.work.as_deref()) {
+            let values: Option<Vec<String>> = match name {
+                "work.test-names" => Some(work.test_names()),
+                "work.files" => Some(
+                    work.tests()
+                        .map(|item| {
+                            crate::work::absolute(&absolute(&req.repo_root, "."), &item.placed)
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            };
+            if let Some(values) = values {
+                out.extend(values.iter().map(|value| Arg::lit(value)));
+                continue;
+            }
+        }
         let list = matches!(
             (sole.as_deref(), task.on),
             (Some("members"), _) | (Some("files"), On::Files) | (Some("dirs"), On::Dirs)
@@ -2228,9 +2332,32 @@ fn expand_argv(
             }
             continue;
         }
+        // A group of the work block expands for a work task alone.
+        let work_group = || {
+            action.work.as_ref().and_then(|work| {
+                work.args
+                    .iter()
+                    .find(|group| Some(&group.name) == sole.as_ref())
+            })
+        };
+        if !nested
+            && sole.is_some()
+            && task.work.is_none()
+            && action
+                .args
+                .iter()
+                .all(|group| Some(&group.name) != sole.as_ref())
+            && work_group().is_some()
+        {
+            continue;
+        }
         if !nested
             && let Some(name) = &sole
-            && let Some(group) = action.args.iter().find(|group| &group.name == name)
+            && let Some(group) = action
+                .args
+                .iter()
+                .find(|group| &group.name == name)
+                .or_else(work_group)
         {
             let when = group
                 .when
@@ -2424,7 +2551,11 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     };
     let lookup = |name: &str| task_lookup(decls, index, req, &view, name);
     let mut env: Vec<(String, Arg)> = Vec::new();
-    for (name, value) in decls.env.iter().chain(&action.env) {
+    let work_env: &[(String, String)] = match (&view.work, &action.work) {
+        (Some(_), Some(spec)) => &spec.env,
+        _ => &[],
+    };
+    for (name, value) in decls.env.iter().chain(&action.env).chain(work_env) {
         match expand::expand(value, &lookup) {
             Ok(arg) => {
                 env.retain(|(existing, _)| existing != name);
@@ -2444,7 +2575,10 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
         .iter()
         .chain(probe_argv.iter().flatten())
         .chain(env.iter().map(|(_, value)| value))
-        .any(|arg| arg.lates().any(|late| *late == Late::Scratch));
+        .any(|arg| {
+            arg.lates()
+                .any(|late| matches!(late, Late::Scratch | Late::InScratch(_)))
+        });
     task.argv = argv;
     task.probe_argv = probe_argv;
     task.env = env;

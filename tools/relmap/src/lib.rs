@@ -185,8 +185,9 @@ enum Command {
     /// paths can fix, then check again; the second check is the verdict
     Fix(FixArgs),
     /// Run the tests of the named paths, the suites attached to what
-    /// they are built from included
-    Test(RunArgs),
+    /// they are built from included; with --work, the work tests under
+    /// them and nothing else
+    Test(TestArgs),
     /// Run one declared action by name, whatever its kind
     Run(RunActionArgs),
     /// Install the project's dependencies: each install action runs
@@ -243,6 +244,21 @@ struct RunArgs {
     flags: run::RunFlags,
     /// The files and directories to work on, from the current
     /// directory (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct TestArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Run the work tests under the paths (in the work root, or the
+    /// repository paths they mirror), placed where their tools run
+    /// them, and nothing else
+    #[arg(long)]
+    work: bool,
+    /// The files and directories to test, from the current directory
+    /// (default: everything under it)
     #[arg(value_name = "PATH")]
     paths: Vec<String>,
 }
@@ -987,6 +1003,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: false,
+                work: false,
             },
         ),
         Command::Fix(args) => run::run(
@@ -997,6 +1014,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: args.widen,
+                work: false,
             },
         ),
         Command::Test(args) => run::run(
@@ -1007,6 +1025,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: false,
+                work: args.work,
             },
         ),
         Command::Install(args) => run::run(
@@ -1017,6 +1036,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: false,
+                work: false,
             },
         ),
         Command::Run(args) => run::run(
@@ -1027,6 +1047,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: Some(args.action),
                 extra: args.args,
                 widen: false,
+                work: false,
             },
         ),
         Command::Plan(args) => {
@@ -1055,6 +1076,7 @@ pub fn run(cli: Cli) -> Exit {
                     action,
                     extra: Vec::new(),
                     widen: args.widen,
+                    work: false,
                 },
                 args.batch,
             )

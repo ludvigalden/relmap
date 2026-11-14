@@ -251,6 +251,8 @@ pub enum Cond {
     Version(String),
     /// The task's variable of this name yielded a value.
     Var(String),
+    /// The task runs work tests (`relmap test --work`).
+    Work,
 }
 
 /// `args NAME "ARG"… [when=…] [unless=…]`: a named argument group, used in
@@ -463,6 +465,8 @@ pub struct Action {
     pub cwd: WorkDir,
     /// The secrets its tasks receive.
     pub secrets: Vec<crate::secret::SecretUse>,
+    /// How the action places work tests; absent, it runs none.
+    pub work: Option<crate::work::WorkSpec>,
 }
 
 impl Action {
@@ -503,6 +507,7 @@ impl Action {
             interactive: false,
             cwd: WorkDir::Group,
             secrets: Vec::new(),
+            work: None,
         }
     }
 
@@ -853,6 +858,8 @@ pub struct Decls {
     pub map_local: Vec<String>,
     /// Secret sources, bindings and withheld names.
     pub secrets: crate::secret::Secrets,
+    /// Where work tests live; absent when nothing declares a work root.
+    pub work_root: Option<crate::work::WorkRoot>,
 }
 
 impl Decls {

@@ -77,6 +77,11 @@ const PRE_COMMIT: &[Duty] = &[
         changelog: false,
     },
     Duty {
+        name: "work-paths",
+        run: work_paths,
+        changelog: false,
+    },
+    Duty {
         name: "staged-refs",
         run: staged_refs,
         changelog: true,
@@ -368,6 +373,37 @@ fn validate(run: &mut Run) -> Step {
         if exit != Exit::Clean {
             return Step::Stop(exit);
         }
+    }
+    Step::Next
+}
+
+/// A staged path under the work root is refused, whatever else is
+/// staged: work files are never committed, and the hook never runs
+/// them.
+fn work_paths(run: &mut Run) -> Step {
+    let staged: Vec<String> = match run.staged() {
+        Ok(staged) => staged
+            .iter()
+            .filter(|staged| !staged.deleted)
+            .map(|staged| staged.path.clone())
+            .collect(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    if staged.is_empty() {
+        return Step::Next;
+    }
+    let Some(work) = vet::work_root(&run.root) else {
+        return Step::Next;
+    };
+    for path in staged.iter().filter(|path| work.holds(path)) {
+        run.refuse(
+            &diagnostics::STAGED_WORK_PATH,
+            &format!(
+                "{path} lies under the work root {}, whose files are never committed; unstage it (git restore --staged {path})",
+                work.root
+            ),
+            path,
+        );
     }
     Step::Next
 }

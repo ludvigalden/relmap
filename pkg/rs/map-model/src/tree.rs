@@ -45,11 +45,22 @@ impl Tree {
     /// as in git. In each directory above an area, a file named as one
     /// of `anchors` is recorded and nothing else is looked at.
     pub fn walk(root: &Path, model: &Model, anchors: &BTreeSet<String>) -> io::Result<Self> {
+        Self::walk_excluding(root, model, anchors, &[])
+    }
+
+    /// [`Self::walk`], the root-relative directories `skipped` never
+    /// entered: the work root, whose files are walked on their own.
+    pub fn walk_excluding(
+        root: &Path,
+        model: &Model,
+        anchors: &BTreeSet<String>,
+        skipped: &[String],
+    ) -> io::Result<Self> {
         let areas: Vec<(String, bool)> = model
             .areas()
             .map(|(pattern, fixture)| (pattern.to_owned(), fixture))
             .collect();
-        Self::walk_areas(root, model, &areas, anchors)
+        Self::walk_areas(root, model, &areas, anchors, skipped)
     }
 
     /// Walk the whole repository at `root` as if it were one area,
@@ -63,7 +74,7 @@ impl Tree {
                 .filter(|(_, fixture)| *fixture)
                 .map(|(pattern, fixture)| (pattern.to_owned(), fixture)),
         );
-        Self::walk_areas(root, model, &areas, &BTreeSet::new())
+        Self::walk_areas(root, model, &areas, &BTreeSet::new(), &[])
     }
 
     fn walk_areas(
@@ -71,6 +82,7 @@ impl Tree {
         model: &Model,
         areas: &[(String, bool)],
         anchors: &BTreeSet<String>,
+        skipped: &[String],
     ) -> io::Result<Self> {
         let patterns: Vec<Pattern> = areas
             .iter()
@@ -100,6 +112,7 @@ impl Tree {
             model,
             ignored: Ignored::load(root)?,
             anchors,
+            skipped,
         };
         let mut whole = false;
         for pattern in patterns.iter().filter(|p| p.segments.is_empty()) {
@@ -115,6 +128,20 @@ impl Tree {
             .collect();
         walker.walk(".", whole, &pending, &mut Vec::new(), &mut tree)?;
         Ok(tree)
+    }
+
+    /// A tree of exactly `files`, root-relative, as one area rooted at
+    /// `root`: nothing is walked, and no ignore rule is read. Work files
+    /// are classified this way, under the binding root they mirror the
+    /// repository from.
+    pub fn listed(root: &Path, files: impl IntoIterator<Item = String>) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            files: files.into_iter().collect(),
+            roots: BTreeMap::from([(".".to_owned(), false)]),
+            anchors: BTreeSet::new(),
+            matched: Vec::new(),
+        }
     }
 
     /// Every file of the areas, by root-relative path.
@@ -213,6 +240,8 @@ struct Walker<'a> {
     model: &'a Model,
     ignored: Ignored,
     anchors: &'a BTreeSet<String>,
+    /// Directories never entered, root-relative.
+    skipped: &'a [String],
 }
 
 impl Walker<'_> {
@@ -299,6 +328,7 @@ impl Walker<'_> {
             let included = self.model.included(&path);
             if is_dir {
                 if self.model.excluded_dir(&path).is_some()
+                    || self.skipped.contains(&path)
                     || self.model.pruned(&name)
                     || (!included && self.ignored.ignores(levels, &path, true))
                 {

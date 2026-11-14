@@ -13,3 +13,4 @@ map-model = { path = "../map-model" }
 map-proc = { path = "../map-proc" }
 regex = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }

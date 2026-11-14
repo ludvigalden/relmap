@@ -86,6 +86,9 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
         Cause::OutputTruncated => &diagnostics::OUTPUT_TRUNCATED,
         Cause::SecretInArgv => &diagnostics::SECRET_IN_ARGV,
         Cause::NoTasks => &diagnostics::NO_TASKS,
+        Cause::WorkPlacedExists => &diagnostics::WORK_PLACED_EXISTS,
+        Cause::WorkCompile => &diagnostics::WORK_NOT_COMPILED,
+        Cause::WorkPlacement => &diagnostics::WORK_PLACEMENT_FAILED,
         // The request's own errors are said where they are found.
         Cause::Usage | Cause::MapInvalid => return None,
         Cause::Skip(SkipReason::NoTargets) => &diagnostics::NO_TARGETS,

@@ -53,7 +53,7 @@ pub(crate) struct Cx<'a> {
 }
 
 impl Cx<'_> {
-    fn note(&self, text: String) {
+    pub(crate) fn note(&self, text: String) {
         self.notes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -130,8 +130,8 @@ pub(crate) struct Finished {
 }
 
 /// What running one form of a task came to.
-struct Ran {
-    result: TaskResult,
+pub(crate) struct Ran {
+    pub(crate) result: TaskResult,
     exit: Option<i32>,
     argv: Vec<String>,
     changed: Vec<String>,
@@ -139,7 +139,7 @@ struct Ran {
 }
 
 impl Ran {
-    fn refused(result: TaskResult) -> Ran {
+    pub(crate) fn refused(result: TaskResult) -> Ran {
         Ran {
             result,
             exit: None,
@@ -210,6 +210,7 @@ fn launch(
                 .and_then(tool)
                 .and_then(|resolved| resolved.facts.get(fact).cloned()),
             Late::Scratch => Some(dirs.scratch.to_string_lossy().into_owned()),
+            Late::InScratch(path) => Some(dirs.scratch.join(path).to_string_lossy().into_owned()),
         }
     };
     let missing = |late: Late| match late {
@@ -260,9 +261,12 @@ fn launch(
 
     let names = tool_names(cx.decls, task);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    // A work task run in its work copy keys the checkout's caches by
+    // `work`: what it builds never replaces what the checkout built.
+    let key = (task.work.is_some() && root != cx.repo.as_path()).then_some("work");
     let tools = cx
         .store
-        .task_env(&names, Some(&dirs.root))
+        .task_env_keyed(&names, Some(&dirs.root), key)
         .map_err(|unresolved| {
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
@@ -516,17 +520,17 @@ fn adapters(
 const NEW_DIR_FILES: usize = 10_000;
 
 /// Which form of a task to run, how to read it, and where.
-struct How<'a> {
-    form: FormName,
-    reading: Reading,
+pub(crate) struct How<'a> {
+    pub(crate) form: FormName,
+    pub(crate) reading: Reading,
     /// What stands for the repository root, and every spelling of it.
-    place: (&'a Path, &'a [String]),
+    pub(crate) place: (&'a Path, &'a [String]),
     /// Names the files output spills to.
-    stem: &'a str,
+    pub(crate) stem: &'a str,
 }
 
 /// Runs one form of a task and interprets its output.
-fn run_form(
+pub(crate) fn run_form(
     cx: &Cx<'_>,
     task: &Task,
     argv: &[Arg],
@@ -1173,7 +1177,14 @@ pub(crate) fn execute(
 ) -> Finished {
     let started = Instant::now();
     let mut record = TaskRecord::planned(task);
-    let done = |mut record: TaskRecord, ran: Ran| {
+    let mut rows: Vec<run_model::work::WorkRow> = Vec::new();
+    let done = |mut record: TaskRecord, ran: Ran, rows: Vec<run_model::work::WorkRow>| {
+        // A work task that never ran still has a row per work test.
+        record.work = if rows.is_empty() && task.work.is_some() {
+            run_model::work::settle(task, ran.result.clone(), "").1
+        } else {
+            rows
+        };
         record.settle(&ran.result);
         record.exit = ran.exit;
         if !ran.argv.is_empty() {
@@ -1192,6 +1203,7 @@ pub(crate) fn execute(
             return done(
                 record,
                 Ran::refused(TaskResult::skipped(reason.clone(), evidence)),
+                Vec::new(),
             );
         }
     }
@@ -1204,17 +1216,18 @@ pub(crate) fn execute(
             return done(
                 record,
                 Ran::refused(TaskResult::skipped(SkipReason::ToolUnusable, &why)),
+                Vec::new(),
             );
         }
     }
     if let Some(result) = TaskResult::unresolved(task) {
-        return done(record, Ran::refused(result));
+        return done(record, Ran::refused(result), Vec::new());
     }
     let dirs = match cx.scratch.task_dirs(&task.id) {
         Ok(dirs) => dirs,
         Err(error) => {
             let result = TaskResult::spawn_failed(&format!("no scratch directory: {error}"));
-            return done(record, Ran::refused(result));
+            return done(record, Ran::refused(result), Vec::new());
         }
     };
     let place = (cx.repo.as_path(), cx.roots.as_slice());
@@ -1234,6 +1247,11 @@ pub(crate) fn execute(
         ),
         Mode::Install => install(cx, task, &dirs, cancel),
         Mode::Drift => drift(cx, task, &dirs, cancel),
+        Mode::Normal if task.work.is_some() => {
+            let (ran, placed) = crate::work::run(cx, task, &dirs, cancel);
+            rows = placed;
+            ran
+        }
         Mode::Normal if task.writer => write(cx, task, guards, &dirs, cancel),
         Mode::Normal => run_form(
             cx,
@@ -1250,5 +1268,5 @@ pub(crate) fn execute(
         ),
     };
     cx.scratch.release(&dirs);
-    done(record, ran)
+    done(record, ran, rows)
 }

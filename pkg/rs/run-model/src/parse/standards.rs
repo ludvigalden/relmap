@@ -98,7 +98,11 @@ pub fn junit(
     for case in cases {
         let class = case.attribute("classname").unwrap_or("");
         let name = case.attribute("name").unwrap_or("");
-        let name = format!("{class}.{name}").trim_matches('.').to_string();
+        let name = match (class.is_empty(), name.is_empty()) {
+            (true, _) => name.to_string(),
+            (false, true) => class.to_string(),
+            (false, false) => format!("{class}.{name}"),
+        };
         let failed = case.child("failure").or_else(|| case.child("error"));
         let mut record = TestRecord {
             name,

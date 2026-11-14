@@ -7,8 +7,10 @@ mod commits;
 mod plan;
 mod store;
 mod tools;
+mod work;
 
 pub(crate) use tools::input_findings;
+pub(crate) use work::findings as work_findings;
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -405,6 +407,8 @@ pub(crate) struct Request {
     pub(crate) extra: Vec<String>,
     /// `fix --widen`.
     pub(crate) widen: bool,
+    /// `test --work`: the work tests under the paths, and nothing else.
+    pub(crate) work: bool,
 }
 
 /// The plan request a verb's flags ask for.
@@ -440,6 +444,9 @@ fn runner(decls: &Decls, name: &str) -> String {
 
 /// Run one verb: plan it over the request's paths and execute the plan.
 pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
+    if request.work {
+        return work::run(flags, request);
+    }
     let mut options = flags.options();
     options.widen = request.widen;
     let world = match World::open(flags.root.clone(), flags.json) {
@@ -475,6 +482,13 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         Ok(scope) => scope,
         Err(exit) => return exit,
     };
+    // Work tests run only when asked for; a plain test says how many it
+    // left out.
+    if request.verb == Verb::Test
+        && let Some(note) = work::left_out(&world)
+    {
+        options.notes.push(note);
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
 
@@ -563,6 +577,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             action: None,
             extra: Vec::new(),
             widen: false,
+            work: false,
         };
         let mut planned = plan_request(&world, &options, &request, scope.clone());
         planned.leave_out = conflicted.clone();
@@ -634,6 +649,7 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         action: None,
         extra: Vec::new(),
         widen: false,
+        work: false,
     };
     let mut planned = plan_request(&world, &options, &request, Scope::whole());
     planned.only = names;

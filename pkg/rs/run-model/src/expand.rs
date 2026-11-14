@@ -24,6 +24,9 @@ pub enum Late {
     Fact { tool: Option<Ref>, name: String },
     /// `{scratch}`: a per-task directory outside the repository.
     Scratch,
+    /// A path inside the task's scratch directory (`{work.overlay}`,
+    /// `{work.dir}`).
+    InScratch(String),
 }
 
 impl fmt::Display for Late {
@@ -34,6 +37,7 @@ impl fmt::Display for Late {
             Late::Bin { name, .. } => write!(out, "{{tool.{name}}}"),
             Late::Fact { name, .. } => write!(out, "{{fact.{name}}}"),
             Late::Scratch => write!(out, "{{scratch}}"),
+            Late::InScratch(path) => write!(out, "{{scratch}}/{path}"),
         }
     }
 }

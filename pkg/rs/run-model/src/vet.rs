@@ -17,6 +17,7 @@ use map_proc::types::{
 use regex::Regex;
 
 use crate::declared::{Declarations, EffectiveAction, State, is_library, local_name, namespace_of};
+use crate::work as run_model_work;
 
 mod secrets;
 
@@ -1211,7 +1212,11 @@ impl Vet<'_> {
             .as_deref()
             .and_then(|tool| self.declared.tool(tool))
             .is_some_and(|tool| tool.tool.version.is_some());
-        for group in &action.args {
+        for group in action
+            .args
+            .iter()
+            .chain(action.work.iter().flat_map(|work| &work.args))
+        {
             self.condition(name, group, action, probed, site);
         }
         // What an argument, an environment value and a key may name.
@@ -1261,6 +1266,11 @@ impl Vet<'_> {
             .and_then(|tool| self.declared.tool(tool))
             .map(|tool| facts_of(&tool.tool))
             .unwrap_or_default();
+        // A test action with a work block expands the work placeholders
+        // in its arguments and environment.
+        if action.work.is_some() {
+            common.extend(plain(run_model_work::ARG_PLACEHOLDERS));
+        }
         let value_names = Names {
             plain: common.clone(),
             vars: action
@@ -1286,8 +1296,12 @@ impl Vet<'_> {
             action
                 .args
                 .iter()
+                .chain(action.work.iter().flat_map(|work| &work.args))
                 .map(|group| group.name.as_str().to_owned()),
         );
+        if let Some(work) = &action.work {
+            self.work(name, action, work, &args_names, &value_names, site);
+        }
         let mut member_names = value_names.clone();
         member_names.plain.extend(plain(member));
         for arg in &action.member {
@@ -1356,6 +1370,288 @@ impl Vet<'_> {
         for (form, invocation) in forms {
             if let Some(invocation) = invocation {
                 self.invocation(name, form, invocation, &form_names, site);
+            }
+        }
+    }
+
+    /// A work block: test names that compile, place rules each of one
+    /// method's shape, and placeholders their places expand.
+    fn work(
+        &mut self,
+        name: &str,
+        action: &Action,
+        work: &map_proc::types::WorkSpec,
+        args_names: &Names,
+        value_names: &Names,
+        site: &Site,
+    ) {
+        use map_proc::types::{EditMethod, EditOp, PlaceMethod};
+        let shape = |vet: &mut Self, reason: String| {
+            vet.report(
+                &diagnostics::WORK_DECLARATION,
+                format!("the work block of {name}: {reason}"),
+                site,
+            );
+        };
+        if action.kind != ActionKind::Test {
+            shape(
+                self,
+                "only a test action runs work tests; make it kind=test or drop the block"
+                    .to_owned(),
+            );
+        }
+        if work.test_names.is_empty() {
+            shape(
+                self,
+                "it declares no test-names, so no work file is ever a work test of it".to_owned(),
+            );
+        }
+        for names in &work.test_names {
+            self.regex(
+                &format!("(?m){}", names.pattern.as_str()),
+                &format!("test-names of the work block of {name}"),
+                site,
+                &[],
+                &[],
+                None,
+            );
+        }
+        if work.places.is_empty() {
+            shape(
+                self,
+                "it declares no place rule, so no work test of it is ever placed".to_owned(),
+            );
+        }
+        for group in &work.args {
+            for arg in &group.args {
+                self.placeholders(
+                    arg.as_str(),
+                    &format!("args {} of the work block of {name}", group.name),
+                    args_names,
+                    site,
+                );
+            }
+        }
+        for (key, value) in &work.env {
+            self.placeholders(
+                &value.value,
+                &format!("env {key} of the work block of {name}"),
+                value_names,
+                site,
+            );
+        }
+        let vars: BTreeSet<String> = action
+            .vars
+            .keys()
+            .chain(work.vars.keys())
+            .map(|var| var.as_str().to_owned())
+            .collect();
+        let item_names = Names {
+            plain: plain(run_model_work::ITEM_PLACEHOLDERS),
+            vars: vars.clone(),
+            ..Names::default()
+        };
+        let name_names = Names {
+            plain: plain(&["work.stem", "work.name"]),
+            vars,
+            ..Names::default()
+        };
+        for (number, place) in work.places.iter().enumerate() {
+            let method = match place.method {
+                PlaceMethod::Overlay => "overlay",
+                PlaceMethod::Template => "template",
+                PlaceMethod::Copy => "copy",
+            };
+            let which = format!("place {method} (rule {})", number + 1);
+            for condition in &place.when {
+                let ok = condition
+                    .split_once(' ')
+                    .is_some_and(|(head, rest)| head == "path" && !rest.trim().is_empty());
+                if !ok {
+                    self.report(
+                        &diagnostics::UNKNOWN_CONDITION,
+                        format!(
+                            "{which} of the work block of {name} tests \"{condition}\", which is no condition; write path GLOB"
+                        ),
+                        site,
+                    );
+                }
+            }
+            let mut wrong: Vec<&str> = Vec::new();
+            match place.method {
+                PlaceMethod::Overlay => {
+                    if place.mapping.is_none() {
+                        shape(self, format!("{which} needs mapping json {{ object KEY }}"));
+                    }
+                    if place.name.is_none() {
+                        shape(
+                            self,
+                            format!(
+                                "{which} needs a name: an overlay places a file beside the ones it must not shadow"
+                            ),
+                        );
+                    }
+                    if !place.files.is_empty() {
+                        wrong.push("file");
+                    }
+                    if !place.edits.is_empty() {
+                        wrong.push("edit");
+                    }
+                }
+                PlaceMethod::Template => {
+                    if place.files.is_empty() {
+                        shape(self, format!("{which} renders no file"));
+                    }
+                    if place.mapping.is_some() {
+                        wrong.push("mapping");
+                    }
+                    if place.name.is_some() {
+                        wrong.push("name");
+                    }
+                    if !place.edits.is_empty() {
+                        wrong.push("edit");
+                    }
+                }
+                PlaceMethod::Copy => {
+                    if place.mapping.is_some() {
+                        wrong.push("mapping");
+                    }
+                    if !place.files.is_empty() {
+                        wrong.push("file");
+                    }
+                }
+            }
+            for node in wrong {
+                shape(self, format!("{which} cannot hold {node}"));
+            }
+            if let Some(placed) = &place.name {
+                self.placeholders(
+                    placed.as_str(),
+                    &format!("the name of {which} of {name}"),
+                    &name_names,
+                    site,
+                );
+                if placed.as_str().contains('/') {
+                    shape(
+                        self,
+                        format!(
+                            "the name of {which} holds a /: a work file is placed in the directory it mirrors"
+                        ),
+                    );
+                }
+            }
+            for file in &place.files {
+                for placeholder in run_model_work::template_names(&file.lines.join("\n")) {
+                    if !run_model_work::TEMPLATE_PLACEHOLDERS.contains(&placeholder.as_str()) {
+                        self.report(
+                            &diagnostics::UNKNOWN_PLACEHOLDER,
+                            format!(
+                                "file {} of {which} of {name} uses {{%{placeholder}%}}, which names nothing a template expands; it expands {}",
+                                file.name,
+                                run_model_work::TEMPLATE_PLACEHOLDERS.join(", ")
+                            ),
+                            site,
+                        );
+                    }
+                }
+                if file.name.contains('/') || file.name.starts_with('.') && file.name.len() < 3 {
+                    shape(
+                        self,
+                        format!("file {} of {which} is no plain file name", file.name),
+                    );
+                }
+            }
+            for edit in &place.edits {
+                let what = format!("edit of {which} of {name}");
+                for file in std::iter::once(&edit.file).chain(&edit.fallbacks) {
+                    self.placeholders(file.as_str(), &what, &item_names, site);
+                }
+                match edit.method {
+                    EditMethod::AppendLine => {
+                        match &edit.text {
+                            Some(text) => self.placeholders(text, &what, &item_names, site),
+                            None => shape(self, format!("{what}: append-line needs the line")),
+                        }
+                        if !edit.ops.is_empty() {
+                            shape(self, format!("{what}: append-line takes no operation"));
+                        }
+                    }
+                    EditMethod::Json | EditMethod::Toml => {
+                        let format = if edit.method == EditMethod::Json {
+                            crate::docedit::DocFormat::Json
+                        } else {
+                            crate::docedit::DocFormat::Toml
+                        };
+                        if edit.text.is_some() {
+                            shape(
+                                self,
+                                format!(
+                                    "{what}: a {} edit takes operations, not a line",
+                                    format.as_str()
+                                ),
+                            );
+                        }
+                        if edit.ops.is_empty() {
+                            shape(
+                                self,
+                                format!("{what}: a {} edit names no operation", format.as_str()),
+                            );
+                        }
+                        // Every string an operation writes takes the item's
+                        // placeholders.
+                        let mut strings: Vec<String> = Vec::new();
+                        for op in &edit.ops {
+                            match op {
+                                EditOp::Merge(merge) => {
+                                    if let Ok(value) = crate::docedit::read(format, &merge.fragment)
+                                    {
+                                        json_strings(&value, &mut strings);
+                                    }
+                                }
+                                EditOp::Set(set) => scalar_string(&set.value, &mut strings),
+                                EditOp::Append(append) => append
+                                    .values
+                                    .iter()
+                                    .for_each(|value| scalar_string(value, &mut strings)),
+                                EditOp::Remove(remove) => remove
+                                    .values
+                                    .iter()
+                                    .for_each(|value| scalar_string(value, &mut strings)),
+                                EditOp::Delete(_) => {}
+                            }
+                        }
+                        for text in &strings {
+                            self.placeholders(text, &what, &item_names, site);
+                        }
+                        for op in &edit.ops {
+                            let pointer = match op {
+                                EditOp::Merge(merge) => {
+                                    if let Err(error) =
+                                        crate::docedit::read(format, &merge.fragment)
+                                    {
+                                        shape(
+                                            self,
+                                            format!(
+                                                "{what}: the merge fragment does not read as {}: {error}",
+                                                format.as_str()
+                                            ),
+                                        );
+                                    }
+                                    None
+                                }
+                                EditOp::Set(set) => Some(&set.pointer),
+                                EditOp::Delete(delete) => Some(&delete.pointer),
+                                EditOp::Append(append) => Some(&append.pointer),
+                                EditOp::Remove(remove) => Some(&remove.pointer),
+                            };
+                            if let Some(pointer) = pointer
+                                && let Err(error) = crate::docedit::tokens(pointer)
+                            {
+                                shape(self, format!("{what}: {error}"));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1501,6 +1797,7 @@ impl Vet<'_> {
                     .is_none()
                     .then_some("needs the fix form the action lacks"),
                 ("narrowed", "") => None,
+                ("work", "") => None,
                 ("file", path) if !path.is_empty() => None,
                 ("var", name) if !name.is_empty() && !name.contains(' ') => (!declared
                     .vars
@@ -1511,7 +1808,7 @@ impl Vet<'_> {
                     (!probed).then_some("needs a tool with a version probe")
                 }
                 _ => Some(
-                    "is no condition; write config, fix, narrowed, file PATH, var NAME or version >=N",
+                    "is no condition; write config, fix, narrowed, work, file PATH, var NAME or version >=N",
                 ),
             };
             if let Some(problem) = problem {
@@ -1863,6 +2160,7 @@ const ACTION_FIELDS: &[&str] = &[
     "network",
     "cwd",
     "secret",
+    "work",
 ];
 
 /// The fields a `configure` of a tool may write.
@@ -1886,6 +2184,27 @@ const TOOL_FIELDS: &[&str] = &[
 const LIBRARY_FIELDS: &[&str] = &["except", "env", "needs", "timeout"];
 
 /// The nodes a `configure` writes, as a map spells them.
+/// Every string of a document value.
+fn json_strings(value: &serde_json::Value, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::String(text) => out.push(text.clone()),
+        serde_json::Value::Array(items) => items.iter().for_each(|item| json_strings(item, out)),
+        serde_json::Value::Object(members) => {
+            members
+                .values()
+                .for_each(|member| json_strings(member, out));
+        }
+        _ => {}
+    }
+}
+
+/// A scalar a declaration writes, when it is a string.
+fn scalar_string(value: &map_proc::Value, out: &mut Vec<String>) {
+    if let map_proc::Value::String(text) = value {
+        out.push(text.clone());
+    }
+}
+
 fn written(configure: &Configure) -> Vec<&'static str> {
     let mut fields = Vec::new();
     macro_rules! written {
@@ -1905,6 +2224,7 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         caches => "cache", providers => "provide", network => "network", cwd => "cwd",
         versions => "versions", default_version => "default-version",
         secrets => "secret", secret_names => "secret-name", logins => "login",
+        versions => "versions", default_version => "default-version", work => "work",
     );
     fields
 }

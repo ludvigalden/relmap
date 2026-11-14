@@ -1057,6 +1057,20 @@ impl Store {
         cache: &CacheDecl,
         scratch: Option<&Path>,
     ) -> Result<PathBuf, StoreError> {
+        self.cache_dir_keyed(tool, cache, scratch, None)
+    }
+
+    /// [`Self::cache_dir`], a checkout's cache keyed further by `key`: a
+    /// task that runs in a work copy of the checkout uses the checkout's
+    /// caches under the key `work`, so it never disturbs what the
+    /// checkout's own tasks built.
+    pub fn cache_dir_keyed(
+        &self,
+        tool: &str,
+        cache: &CacheDecl,
+        scratch: Option<&Path>,
+        key: Option<&str>,
+    ) -> Result<PathBuf, StoreError> {
         let base = self
             .root
             .join("cache")
@@ -1065,8 +1079,11 @@ impl Store {
         let dir = match cache.scope {
             CacheScope::User => base.join("shared"),
             CacheScope::Checkout => {
-                let key = hash::blake3_text(&self.repo.to_string_lossy());
-                base.join(format!("co-{}", &key[..16]))
+                let checkout = hash::blake3_text(&self.repo.to_string_lossy());
+                match key {
+                    Some(key) => base.join(format!("co-{}-{}", &checkout[..16], safe(key))),
+                    None => base.join(format!("co-{}", &checkout[..16])),
+                }
             }
             CacheScope::Run => match scratch {
                 Some(scratch) => scratch
@@ -1094,6 +1111,17 @@ impl Store {
     /// variables (declared `env` and cache locations; a tool's own win
     /// over those of the tools it needs).
     pub fn task_env(&self, tools: &[&str], scratch: Option<&Path>) -> Result<TaskEnv, Unresolved> {
+        self.task_env_keyed(tools, scratch, None)
+    }
+
+    /// [`Self::task_env`] with the checkout's caches keyed by `key` (see
+    /// [`Self::cache_dir_keyed`]).
+    pub fn task_env_keyed(
+        &self,
+        tools: &[&str],
+        scratch: Option<&Path>,
+        key: Option<&str>,
+    ) -> Result<TaskEnv, Unresolved> {
         let mut order: Vec<Arc<Resolved>> = Vec::new();
         for tool in tools {
             self.closure(tool, &mut order)?;
@@ -1112,7 +1140,7 @@ impl Store {
             }
             for cache in &decl.caches {
                 let dir = self
-                    .cache_dir(&resolved.tool, cache, scratch)
+                    .cache_dir_keyed(&resolved.tool, cache, scratch, key)
                     .map_err(|e| Unresolved {
                         tool: resolved.tool.clone(),
                         kind: Failure::Declaration,

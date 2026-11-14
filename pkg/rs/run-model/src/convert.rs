@@ -62,6 +62,9 @@ pub fn decls(declared: &Declarations) -> Decls {
     }
     out.fail_on = declared.fail_on().last().map(|level| severity(level.value));
     out.secrets = secrets(declared);
+    out.work_root = declared
+        .work_root()
+        .map(|work| crate::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests));
     out
 }
 
@@ -270,6 +273,7 @@ fn condition(condition: &str) -> Option<Cond> {
         ("config", "") => Some(Cond::Config),
         ("fix", "") => Some(Cond::Fix),
         ("narrowed", "") => Some(Cond::Narrowed),
+        ("work", "") => Some(Cond::Work),
         ("file", path) if !path.is_empty() => Some(Cond::File(path.to_owned())),
         ("var", name) if !name.is_empty() && !name.contains(' ') => {
             Some(Cond::Var(name.to_owned()))
@@ -607,6 +611,133 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
                 file: secret.r#as == read::SecretDelivery::File,
             })
             .collect(),
+        work: declared.work.as_ref().map(work_spec),
+    }
+}
+
+/// An argument group as the engine reads it.
+fn args_group(group: &read::ArgGroup) -> ArgsGroup {
+    ArgsGroup {
+        name: group.name.as_str().to_owned(),
+        argv: group
+            .args
+            .iter()
+            .map(|arg| arg.as_str().to_owned())
+            .collect(),
+        when: group
+            .when
+            .as_ref()
+            .and_then(|when| condition(when.as_str())),
+        unless: group
+            .unless
+            .as_ref()
+            .and_then(|unless| condition(unless.as_str())),
+    }
+}
+
+/// A scalar as written, as a document value.
+fn document_value(value: &map_proc::Value) -> serde_json::Value {
+    match value {
+        map_proc::Value::Bool(flag) => serde_json::Value::Bool(*flag),
+        map_proc::Value::Number(text) => crate::docedit::number(text),
+        map_proc::Value::String(text) => serde_json::Value::String(text.clone()),
+        _ => serde_json::Value::Null,
+    }
+}
+
+/// The operations of an edit; a merge fragment that does not read in
+/// the file's format is a merge of nothing (vet reports it).
+fn edit_ops(method: read::EditMethod, ops: &[read::EditOp]) -> Vec<crate::docedit::Op> {
+    use crate::docedit::{DocFormat, Op};
+    let format = match method {
+        read::EditMethod::Toml => DocFormat::Toml,
+        _ => DocFormat::Json,
+    };
+    ops.iter()
+        .map(|op| match op {
+            read::EditOp::Merge(merge) => Op::Merge(
+                crate::docedit::read(format, &merge.fragment)
+                    .unwrap_or(serde_json::Value::Object(serde_json::Map::new())),
+            ),
+            read::EditOp::Set(set) => Op::Set(set.pointer.clone(), document_value(&set.value)),
+            read::EditOp::Delete(delete) => Op::Delete(delete.pointer.clone()),
+            read::EditOp::Append(append) => Op::Append(
+                append.pointer.clone(),
+                append.values.iter().map(document_value).collect(),
+            ),
+            read::EditOp::Remove(remove) => Op::Remove(
+                remove.pointer.clone(),
+                remove.values.iter().map(document_value).collect(),
+            ),
+        })
+        .collect()
+}
+
+/// A test action's `work` block.
+pub fn work_spec(work: &read::WorkSpec) -> crate::work::WorkSpec {
+    use crate::work::{Edit, EditMethod, Place, PlaceMethod, TestNames, WorkSpec};
+    WorkSpec {
+        test_names: work
+            .test_names
+            .iter()
+            .map(|names| TestNames {
+                pattern: names.pattern.as_str().to_owned(),
+                class: names.class.as_ref().map(|class| class.written().to_owned()),
+            })
+            .collect(),
+        places: work
+            .places
+            .iter()
+            .map(|place| Place {
+                method: match place.method {
+                    read::PlaceMethod::Overlay => PlaceMethod::Overlay,
+                    read::PlaceMethod::Template => PlaceMethod::Template,
+                    read::PlaceMethod::Copy => PlaceMethod::Copy,
+                },
+                when: place.when.clone(),
+                mapping: place.mapping.as_ref().map(|mapping| mapping.object.clone()),
+                name: place.name.as_ref().map(|name| name.as_str().to_owned()),
+                files: place
+                    .files
+                    .iter()
+                    .map(|file| {
+                        let mut text = file.lines.join("\n");
+                        text.push('\n');
+                        (file.name.clone(), text)
+                    })
+                    .collect(),
+                edits: place
+                    .edits
+                    .iter()
+                    .map(|edit| Edit {
+                        method: match edit.method {
+                            read::EditMethod::AppendLine => EditMethod::AppendLine,
+                            read::EditMethod::Json => EditMethod::Json,
+                            read::EditMethod::Toml => EditMethod::Toml,
+                        },
+                        file: edit.file.as_str().to_owned(),
+                        fallbacks: edit
+                            .fallbacks
+                            .iter()
+                            .map(|file| file.as_str().to_owned())
+                            .collect(),
+                        text: edit.text.clone(),
+                        ops: edit_ops(edit.method, &edit.ops),
+                    })
+                    .collect(),
+            })
+            .collect(),
+        vars: work
+            .vars
+            .iter()
+            .map(|(name, declared)| var(name.as_str(), declared))
+            .collect(),
+        env: work
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str().to_owned(), value.value.clone()))
+            .collect(),
+        args: work.args.iter().map(args_group).collect(),
     }
 }
 

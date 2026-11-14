@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_model::Site;
 use map_proc::types::{
     Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate,
-    SecretBinding, SecretSource, Switch, Tool, Withhold,
+    SecretBinding, SecretSource, Switch, Tool, Withhold, WorkRoot,
 };
 use map_proc::{Item, Reading, TypedItem};
 
@@ -112,6 +112,8 @@ pub struct Declarations {
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
     libraries: BTreeSet<String>,
+    /// Each `work` root declaration, with the layer it is written in.
+    work: Vec<(Layer, Declared<WorkRoot>)>,
 }
 
 impl Declarations {
@@ -238,6 +240,22 @@ impl Declarations {
                     let value = withhold.clone();
                     declared.withholds.push(Declared { value, site });
                 }
+                Item::WorkRoot(work) => {
+                    let layer = if map_model::is_local(site.path()) {
+                        Layer::Local
+                    } else if own {
+                        Layer::Repo
+                    } else {
+                        Layer::Core
+                    };
+                    declared.work.push((
+                        layer,
+                        Declared {
+                            value: work.clone(),
+                            site,
+                        },
+                    ));
+                }
                 _ => {}
             }
         }
@@ -354,6 +372,21 @@ impl Declarations {
     /// Every `withhold`, of the libraries and of the map.
     pub fn withholds(&self) -> impl Iterator<Item = &Declared<Withhold>> {
         self.withholds.iter()
+    }
+
+    /// Every `work` root declaration with its layer (a library's is
+    /// `core`), in the order read.
+    pub fn work_roots(&self) -> impl Iterator<Item = (Layer, &Declared<WorkRoot>)> {
+        self.work.iter().map(|(layer, work)| (*layer, work))
+    }
+
+    /// The `work` root in effect: the one of the highest layer, a
+    /// map's over a library's and a local document's over the map's.
+    pub fn work_root(&self) -> Option<&Declared<WorkRoot>> {
+        self.work
+            .iter()
+            .max_by_key(|(layer, _)| *layer)
+            .map(|(_, work)| work)
     }
 
     /// The namespaces the map's own documents declare in: the
@@ -526,7 +559,7 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
         member, vars, exclusive, attach, inputs, outputs, labels, args, requires
     );
     replace_optional!(
-        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd
+        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd, work
     );
 }
 

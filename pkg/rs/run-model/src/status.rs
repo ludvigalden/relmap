@@ -162,6 +162,12 @@ pub enum Cause {
     /// The request itself is malformed (exit 2): an unknown action, a
     /// kind the verb does not run, a path that cannot be honoured.
     Usage,
+    /// A work test would be placed over a file that exists.
+    WorkPlacedExists,
+    /// A work test does not compile.
+    WorkCompile,
+    /// A work test could not be placed.
+    WorkPlacement,
     /// A skip, with its reason.
     Skip(SkipReason),
 }
@@ -192,6 +198,9 @@ impl Cause {
             Cause::NoTasks => "no-tasks",
             Cause::MapInvalid => "map-invalid",
             Cause::Usage => "usage",
+            Cause::WorkPlacedExists => "work-placed-exists",
+            Cause::WorkCompile => "work-not-compiled",
+            Cause::WorkPlacement => "work-placement-failed",
             Cause::Skip(reason) => reason.as_str(),
         }
     }

@@ -19,6 +19,7 @@
 pub mod codes;
 pub mod convert;
 mod declared;
+pub mod docedit;
 pub mod expand;
 pub mod fix;
 pub mod gate;
@@ -36,6 +37,7 @@ pub mod secret;
 pub mod status;
 pub mod verdict;
 mod vet;
+pub mod work;
 
 pub use declared::{
     Declarations, Declared, EffectiveAction, EffectiveTool, Layer, State, local_name, namespace_of,

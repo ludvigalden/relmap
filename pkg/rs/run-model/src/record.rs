@@ -282,6 +282,9 @@ pub struct TaskRecord {
     /// run's interrupt): its findings and tests are what it had said by
     /// then. Written only when set.
     pub partial: bool,
+    /// The rows of the work tests the task placed, each written as a
+    /// `work` record after the task's own.
+    pub work: Vec<crate::work::WorkRow>,
 }
 
 impl TaskRecord {
@@ -316,6 +319,7 @@ impl TaskRecord {
             output: None,
             failed: false,
             partial: false,
+            work: Vec::new(),
         }
     }
 
@@ -373,6 +377,22 @@ impl TaskRecord {
             self.provenance.config.as_deref().unwrap_or("tool defaults"),
         );
         out.raw("provenance", &provenance.finish());
+        out.finish()
+    }
+}
+
+impl crate::work::WorkRow {
+    /// The `work` record of one work test, of the task `task`.
+    pub fn to_json(&self, task: &str) -> String {
+        let mut out = Object::new("work");
+        out.str("path", &self.path);
+        out.str("mirror", &self.mirror);
+        out.str("placed", &self.placed);
+        out.str("method", self.method.as_str());
+        out.str("task", task);
+        out.str("status", self.status.as_str());
+        out.raw("tests", &self.tests.to_json());
+        out.opt_str("detail", self.detail.as_deref());
         out.finish()
     }
 }

@@ -88,6 +88,8 @@ pub struct Options {
     /// `relmap run NAME` of an interactive action, from a terminal: its
     /// task runs on the terminal, uncaptured.
     pub interactive: bool,
+    /// Remarks the caller adds to the report's notes.
+    pub notes: Vec<String>,
     /// `--json`: records on stdout, one JSON object per line.
     pub json: bool,
     /// `--base REF`: where the range of an action on commits starts.
@@ -135,6 +137,7 @@ impl Default for Options {
             env_mode: EnvMode::Inherit,
             keep_scratch: false,
             interactive: false,
+            notes: Vec::new(),
             json: false,
             base: None,
             allow_skip: Vec::new(),
