@@ -13,6 +13,7 @@ mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
 mod secrets_kdl;
+mod work_kdl;
 mod workspace_kdl;
 
 pub use artifacts_kdl::*;
@@ -25,6 +26,7 @@ pub use root_kdl::*;
 pub use rules_kdl::*;
 pub use run_kdl::*;
 pub use secrets_kdl::*;
+pub use work_kdl::*;
 pub use workspace_kdl::*;
 
 /// Every type's shape, by contributing document.
@@ -40,4 +42,5 @@ pub(crate) const TYPES: &[&[::kdlith_engine::TypeShape]] = &[
     parsers_kdl::TYPES,
     run_kdl::TYPES,
     secrets_kdl::TYPES,
+    work_kdl::TYPES,
 ];

@@ -41,6 +41,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/core/parsers.kdl",
     "profiles/core/profile.kdl",
     "profiles/core/tools.kdl",
+    "profiles/core/work.kdl",
     "profiles/dart/profile.kdl",
     "profiles/dart/tools.kdl",
     "profiles/deno/profile.kdl",
@@ -106,6 +107,7 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/map/rules.kdl",
     "schemas/map/run.kdl",
     "schemas/map/secrets.kdl",
+    "schemas/map/work.kdl",
     "schemas/map/workspace.kdl",
     "schemas/tools/root.kdl",
 ];

@@ -149,7 +149,7 @@ schema relmap-map version="0" {
         // file present in the group's root, a variable of the action
         // that yielded a value, or the tool's probed version compared.
         string Condition {
-            pattern #"^(config|fix|narrowed|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*)$"#
+            pattern #"^(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*)$"#
         }
         // What `provide … when=` tests, conditions joined by ` and `:
         // the version being provided compared, the platform's operating
@@ -520,6 +520,8 @@ schema relmap-map version="0" {
             field cwd "optional<WorkDir>"
             // The secrets its tasks receive.
             field secrets "list<SecretUse>"
+            // How a work test is placed for this test action.
+            field work "optional<WorkSpec>"
             constraints {
                 requires fix check
                 bound batch min=1 max=1000000
@@ -692,6 +694,7 @@ schema relmap-map version="0" {
             // Added to the tool's.
             field secret-names "optional<list<EnvName>>"
             field logins "optional<list<Login>>"
+            field work "optional<WorkSpec>"
             constraints {
                 bound batch min=1 max=1000000
                 bound slots min=1 max=1024
@@ -1353,6 +1356,8 @@ schema relmap-map version="0" {
         children network max-occurs=1
         children interactive max-occurs=1
         children cwd max-occurs=1
+        field work child=work
+        children work max-occurs=1
         identity {
             domain actions
             compose qualified-name namespace name
@@ -1853,6 +1858,8 @@ schema relmap-map version="0" {
         children fix max-occurs=1
         children run max-occurs=1
         children version max-occurs=1
+        field work child=work
+        children work max-occurs=1
     }
 
     // Always NAMESPACE.NAME, in the declaring document too: one spelling

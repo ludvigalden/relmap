@@ -6,6 +6,7 @@ use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_t
 
 use super::{
     ClassRef, Extractor, JsonPath, KindRef, Login, Name, Parser, SecretUse, TagRef, Text, Where,
+    WorkSpec,
 };
 
 enum_type! {
@@ -582,6 +583,7 @@ object_type! {
         "interactive" => interactive: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "secrets" => secrets: ::std::vec::Vec<SecretUse>,
+        "work" => work: ::core::option::Option<WorkSpec>,
     }
 }
 
@@ -770,6 +772,7 @@ object_type! {
         "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
         "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
+        "work" => work: ::core::option::Option<WorkSpec>,
     }
 }
 
