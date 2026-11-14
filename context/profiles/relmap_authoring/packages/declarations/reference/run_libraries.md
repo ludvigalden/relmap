@@ -32,6 +32,18 @@ bun, docs, git, github, interactive, jvm, security and utilities
 declare neither a gate nor an order, and cloud, containers,
 kubernetes, services, sql and terraform an order alone.
 
+A tool that reads credentials names them (`secret-name`) and the login
+it keeps (`login`, with the command that makes it); its `NS.TOOL-run`
+action receives each of them as an optional secret, so that what the
+caller holds still reaches the tool when it is named, while every
+other task is kept from it. The actions that change something remote
+(`cloudflare.wrangler-deploy`, `terraform.terraform-plan` and
+`-apply`, `node.npm-publish`, `rust.cargo-publish`,
+`python.uv-publish`) are `kind=run` and carry a label; the libraries
+ship the secret sources `security.op`, `security.sops`,
+`security.vault`, `cloud.gcloud-token` and `cloudflare.cf-profile`
+(`reference/credentials.md`).
+
 ## core
 
 `core/parsers.kdl` holds the parsers every library reads output with:
@@ -137,6 +149,7 @@ key `cargo-build-dir`).
 | `rust.lockfile` | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -      | check `cargo metadata --locked`; run `cargo update --workspace` |
 | `rust.test`     | test      | `rust-crate` units, one task per workspace             | on      | -      | libtest's totals cross-checked                                  |
 | `rust.build`    | build     | `rust-crate` units, one task per workspace             | on      | -      | runs when named or needed; each executable as `{capture.build.NAME}` |
+| `rust.cargo-publish` | run  | `rust-crate` units, from each unit's root              | on      | `publish` | `cargo publish`; needs the network and `CARGO_REGISTRY_TOKEN`, unless `~/.cargo/credentials.toml` holds a login |
 | `rust.cargo-run` | run      | the repository                                         | on      | -      | `relmap run rust.cargo-run -- ARGS`                             |
 
 ## go
@@ -217,7 +230,8 @@ workspace of its own. The node profile classifies `.nvmrc` and
 | `node.yarn-install` | install   | `node-package` units, one task per `yarn.lock`, which is required     | on      | -      | `yarn install --immutable`; needs the network                                                           |
 | `node.knip-check`   | lint      | `package-manifest` files, one task per knip configuration, which is required | off | -    | knip 6.45.1; read as SARIF; the whole project however narrow the request; needs `node.install`; fix form |
 | `node.syncpack-lint` | lint     | `package-manifest` files, one task per syncpack configuration, which is required | on | -  | syncpack 15.3.3 unless pinned (13 read too); each instance out of line a finding, its notes warnings; fix form |
-| `node.TOOL-run`     | run       | the repository                                                        | on      | -      | `node-run`, `npm-run`, `pnpm-run`, `yarn-run`, `upm-run`, `nub-run`: the tool with the arguments given |
+| `node.npm-publish`  | run       | `node-package` units, from each unit's root                          | on      | `publish` | `npm publish`; needs the network and `NPM_TOKEN` (`NODE_AUTH_TOKEN` too where set), unless `~/.npmrc` holds a login |
+| `node.TOOL-run`     | run       | the repository                                                        | on      | -      | `node-run`, `npm-run`, `pnpm-run`, `yarn-run`, `upm-run`, `nub-run`: the tool with the arguments given; npm, pnpm and yarn receive the registry tokens the caller holds |
 
 ## python
 
@@ -247,6 +261,7 @@ pytest run in the project's own environment, which only
 | `python.ty-check`    | typecheck | `python-project` units                              | off     | -      | ty 0.0.103                                                          |
 | `python.poetry-install` | install | `python-project` units with a `poetry.lock`        | on      | -      | `poetry sync`; probed with `poetry check --lock`; needs the network |
 | `python.pixi-install` | install  | `pixi.toml`, `pixi.lock`, one task per `pixi.lock`  | on      | -      | `pixi install --locked`; needs the network                          |
+| `python.uv-publish`  | run       | `python-project` units, from each unit's root       | on      | `publish` | `uv build`, then `uv publish` with the arguments given; needs the network and `UV_PUBLISH_TOKEN` (or `UV_PUBLISH_PASSWORD`) |
 | `python.TOOL-run`    | run       | the repository                                      | on      | -      | `python-run`, `uv-run`, `pixi-run`, `poetry-run`, `rye-run`         |
 
 ## kdl
@@ -515,9 +530,20 @@ nothing a generator writes there is an escape. The profile classifies
 `wrangler.jsonc` and `wrangler.toml` (`wrangler-config`), and
 `_headers` and `_redirects` (`static-routing`).
 
-| Action                     | Kind | Selects        | Default | Labels | Notes                                                    |
-| -------------------------- | ---- | -------------- | ------- | ------ | -------------------------------------------------------- |
-| `cloudflare.wrangler-run`  | run  | the repository | on      | -      | wrangler 4.151.1; `relmap run cloudflare.wrangler-run -- dev --cwd DIR` |
+The library also declares cf, the Cloudflare command line (an npm
+package installed as wrangler is). Both read `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` (wrangler `CLOUDFLARE_API_KEY` and
+`CLOUDFLARE_EMAIL` too), else a login of their own: `wrangler login`,
+`cf auth login`. `cloudflare.cf-profile` is a secret source that mints
+an account token through the cf login for one run (`arg account`, `arg
+policies` the token's policies as JSON; vars `profile`, `lifetime` in
+minutes, 15) and revokes it when the run ends.
+
+| Action                       | Kind | Selects        | Default | Labels   | Notes                                                    |
+| ---------------------------- | ---- | -------------- | ------- | -------- | -------------------------------------------------------- |
+| `cloudflare.wrangler-run`    | run  | the repository | on      | -        | wrangler 4.151.1; `relmap run cloudflare.wrangler-run -- dev --cwd DIR`; receives the Cloudflare credentials the caller holds |
+| `cloudflare.wrangler-deploy` | run  | the repository | on      | `remote` | `wrangler deploy` with the arguments given; needs the network and `CLOUDFLARE_API_TOKEN`, unless wrangler is logged in |
+| `cloudflare.cf-run`          | run  | the repository | on      | -        | cf 1.0.0-beta.32; `relmap run cloudflare.cf-run -- ARGS`  |
 
 ## deno
 
@@ -582,6 +608,11 @@ tflint, terraform-docs, terragrunt and atmos.
 | `terraform.tflint-check`            | lint      | directories of `tf-source` files               | off     | -      | tflint 0.66.0 and its bundled rules; the nearest `.tflint.hcl`; fix form                                                     |
 | `terraform.terraform-validate`      | typecheck | `tf-stack` units                               | off     | -      | needs the network: initialised without a backend into the task's scratch directory, the lock read-only                      |
 | `terraform.terraform-docs-generate` | generate  | directories of `tf-source` files               | on      | -      | terraform-docs 0.25.1; only below a `.terraform-docs.yml` (or `.config/`), which is required; owns the file its `output.file` names, `README.md` by default, beside each module |
+| `terraform.terraform-plan`          | run       | `tf-stack` units, from each stack              | on      | `remote` | `terraform init`, then `terraform plan` with the arguments given; needs the network and the credentials the providers and the backend read, which a map declares (`configure terraform.terraform-plan { secret NAME }`) |
+| `terraform.terraform-apply`         | run       | as terraform-plan                              | on      | `remote` | interactive: `terraform apply` asks before it changes anything; its credentials declared as the plan's |
+
+`TF_TOKEN_*` (a registry's or Terraform Cloud's token) is withheld by
+pattern; `terraform login` keeps one in `~/.terraform.d`.
 
 ## kubernetes
 
@@ -611,9 +642,16 @@ them) and the scanners' ignore lists (`scanner-ignore`: `.gitleaksignore`,
 declares archgate, betterleaks (gitleaks' successor; its 2.x command
 line, release candidates for now), cosign, gitleaks, infisical
 (released from the platform's repository until 0.41) and
-infisical-cli, mkcert, sops, trivy and trufflehog, each with its versions, a default version and
-release recipes (mkcert publishes no digest: the first download is
-recorded); each is runnable as `relmap run security.TOOL-run -- ARGS`.
+infisical-cli, mkcert, op (the 1Password command line), sops, trivy,
+trufflehog and vault (HashiCorp Vault's command line), each with its
+versions, a default version and release recipes (mkcert and op publish
+no digest: the first download is recorded); each is runnable as
+`relmap run security.TOOL-run -- ARGS`. Three secret sources read a
+store: `security.op` (`op read --no-newline` of `arg ref`, an
+`op://` reference), `security.sops` (`sops --decrypt --output-type
+dotenv` of `arg file`: every name the file holds, from one
+decryption) and `security.vault` (`vault kv get` of `arg key`, vars
+`mount`, `secret`, and `field`, `value`).
 
 | Action                      | Kind | Selects                                                   | Default | Labels | Notes                                                                                    |
 | --------------------------- | ---- | --------------------------------------------------------- | ------- | ------ | ---------------------------------------------------------------------------------------- |
@@ -666,7 +704,11 @@ host's Python 3.10 or later, `cloud.python3`), flyctl, gcloud (the
 current release of its channel; it runs on the host's Python), octopus
 and packer, each with its versions and a default version; each is
 runnable as `relmap run cloud.TOOL-run -- ARGS`, the CLIs needing
-credentials for anything past their version.
+credentials for anything past their version: each receives the ones
+the caller holds, and its login (`aws configure` or `aws sso login`,
+`az login`, `fly auth login`, `gcloud auth login`) stands in for them.
+`cloud.gcloud-token` is a secret source of an access token of the
+gcloud login (`gcloud auth print-access-token`).
 
 | Action                  | Kind      | Selects                                     | Default | Labels | Notes                                                                 |
 | ----------------------- | --------- | ------------------------------------------- | ------- | ------ | --------------------------------------------------------------------- |

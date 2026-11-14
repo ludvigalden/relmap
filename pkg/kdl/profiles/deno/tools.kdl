@@ -21,6 +21,8 @@ profile deno layer=ecosystem {
         env DENO_NO_PROMPT "1"
         env NO_COLOR "1"
         cache modules env=DENO_DIR scope=user
+        // Credentials: the tokens of private module hosts.
+        secret-name DENO_AUTH_TOKENS
         provide host
         provide recipe when="version >= 2.0.1" {
             fetch "https://github.com/denoland/deno/releases/download/v{version}/deno-{triple}.zip" {
@@ -150,6 +152,9 @@ profile deno layer=ecosystem {
     action deno-run kind=run tool=deno.deno {
         about "Runs the resolved deno with the arguments given"
         on repo
+        secret DENO_AUTH_TOKENS {
+            optional #true
+        }
         run "deno" {
             ok 0
             parse core.exit

@@ -26,6 +26,15 @@ profile cloud layer=ecosystem {
         versions git "https://github.com/aws/aws-cli" tag=#"^(?<version>2\.\d+\.\d+)$"# require-asset=#true
         default-version "2.40.2"
         env AWS_PAGER ""
+        // Credentials: access keys, or the profiles and single sign-on
+        // cache under ~/.aws.
+        secret-name AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+        login "~/.aws/credentials" {
+            hint "aws configure"
+        }
+        login "~/.aws/sso/cache" {
+            hint "aws sso login"
+        }
         provide host
         // The installer the archive carries lays the CLI out under the
         // prefix, its launcher a link to where it was laid out; the
@@ -57,6 +66,12 @@ profile cloud layer=ecosystem {
         env AZURE_CORE_COLLECT_TELEMETRY "false"
         env AZURE_CORE_NO_COLOR "true"
         env AZURE_CORE_ONLY_SHOW_ERRORS "true"
+        // Credentials: the login az keeps under ~/.azure; the DevOps
+        // extension reads a token.
+        secret-name AZURE_DEVOPS_EXT_PAT
+        login "~/.azure/msal_token_cache.json" {
+            hint "az login"
+        }
         provide host
         // Linux has no release archive: the CLI is a Python package,
         // installed into a virtual environment of its own whose scripts
@@ -77,6 +92,11 @@ profile cloud layer=ecosystem {
         versions git "https://github.com/superfly/flyctl" tag=#"^v(?<version>\d{1,3}\.\d+\.\d+)$"# require-asset=#true
         default-version "0.5.10"
         env FLY_NO_UPDATE_CHECK "1"
+        // Credentials: an API token, or the login under ~/.fly.
+        secret-name FLY_API_TOKEN FLY_ACCESS_TOKEN
+        login "~/.fly/config.yml" {
+            hint "fly auth login"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/superfly/flyctl/releases/download/v{version}/flyctl_{version}_{os}_{arch}.tar.gz" {
@@ -100,6 +120,12 @@ profile cloud layer=ecosystem {
         env CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK "true"
         env CLOUDSDK_CORE_DISABLE_USAGE_REPORTING "true"
         needs cloud.python3
+        // Credentials: the login gcloud keeps in its configuration
+        // directory, or an access token.
+        secret-name CLOUDSDK_AUTH_ACCESS_TOKEN
+        login "~/.config/gcloud/credentials.db" {
+            hint "gcloud auth login"
+        }
         provide host
         provide recipe {
             fetch "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-{version}-{os}-{arch}.tar.gz" {
@@ -116,6 +142,8 @@ profile cloud layer=ecosystem {
         version "octopus" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/OctopusDeploy/cli" require-asset=#true
         default-version "2.31.1"
+        // Credentials: an API key or access token beside OCTOPUS_URL.
+        secret-name OCTOPUS_API_KEY OCTOPUS_ACCESS_TOKEN
         provide host
         provide recipe {
             fetch "https://github.com/OctopusDeploy/cli/releases/download/v{version}/octopus_{version}_{os}_{arch}.tar.gz" {
@@ -208,31 +236,70 @@ profile cloud layer=ecosystem {
         }
     }
 
+
+    // ---- credentials ----------------------------------------------------------
+
+    // A short-lived OAuth access token of the account gcloud is logged
+    // in as, for what reads one from the environment (the Google
+    // providers of Terraform read GOOGLE_OAUTH_ACCESS_TOKEN):
+    // secret GOOGLE_OAUTH_ACCESS_TOKEN { from cloud.gcloud-token }.
+    secret-source gcloud-token tool=cloud.gcloud {
+        about "An access token of the gcloud login"
+        network #true
+        run "gcloud" "auth" "print-access-token"
+    }
     // ---- run ----------------------------------------------------------------
 
     action awscli-run kind=run tool=cloud.awscli {
         about "Runs aws with the arguments given after --"
         on repo
+        secret AWS_ACCESS_KEY_ID {
+            optional #true
+        }
+        secret AWS_SECRET_ACCESS_KEY {
+            optional #true
+        }
+        secret AWS_SESSION_TOKEN {
+            optional #true
+        }
         run "aws"
     }
     action azure-cli-run kind=run tool=cloud.azure-cli {
         about "Runs az with the arguments given after --"
         on repo
+        secret AZURE_DEVOPS_EXT_PAT {
+            optional #true
+        }
         run "az"
     }
     action flyctl-run kind=run tool=cloud.flyctl {
         about "Runs flyctl with the arguments given after --"
         on repo
+        secret FLY_API_TOKEN {
+            optional #true
+        }
+        secret FLY_ACCESS_TOKEN {
+            optional #true
+        }
         run "flyctl"
     }
     action gcloud-run kind=run tool=cloud.gcloud {
         about "Runs gcloud with the arguments given after --"
         on repo
+        secret CLOUDSDK_AUTH_ACCESS_TOKEN {
+            optional #true
+        }
         run "gcloud"
     }
     action octopus-run kind=run tool=cloud.octopus {
         about "Runs octopus with the arguments given after --"
         on repo
+        secret OCTOPUS_API_KEY {
+            optional #true
+        }
+        secret OCTOPUS_ACCESS_TOKEN {
+            optional #true
+        }
         run "octopus"
     }
     action packer-run kind=run tool=cloud.packer {

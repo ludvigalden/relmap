@@ -35,6 +35,8 @@ profile python layer=ecosystem {
         env-drop VIRTUAL_ENV PYTHONPATH PYTHONHOME
         env UV_NO_PROGRESS "1"
         cache packages env=UV_CACHE_DIR scope=user
+        // Credentials: the token or password uv publish uploads with.
+        secret-name UV_PUBLISH_TOKEN UV_PUBLISH_PASSWORD
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz" {
@@ -305,6 +307,9 @@ profile python layer=ecosystem {
         env POETRY_VIRTUALENVS_IN_PROJECT "true"
         cache packages env=POETRY_CACHE_DIR scope=user
         prune ".venv"
+        // Credentials: the index token or password poetry publish uploads
+        // with.
+        secret-name POETRY_PYPI_TOKEN_PYPI POETRY_HTTP_BASIC_PYPI_PASSWORD
         provide host
         provide recipe relocatable=#false {
             requires python.python
@@ -428,9 +433,35 @@ profile python layer=ecosystem {
             parse core.exit
         }
     }
+    // Each project built and published to its index, by name only:
+    // `relmap run python.uv-publish`, arguments after `--` given to uv
+    // publish (`-- --index testpypi`).
+    action uv-publish kind=run tool=python.uv {
+        about "Builds each project and publishes it with uv publish"
+        on units {
+            kinds python-project
+        }
+        cwd unit
+        label publish
+        network #true
+        secret UV_PUBLISH_TOKEN
+        secret UV_PUBLISH_PASSWORD {
+            optional #true
+        }
+        run "sh" "-c" "uv build && exec uv publish \"$@\"" "sh" {
+            ok 0
+            parse core.exit
+        }
+    }
     action uv-run kind=run tool=python.uv {
         about "Runs the resolved uv with the arguments given"
         on repo
+        secret UV_PUBLISH_TOKEN {
+            optional #true
+        }
+        secret UV_PUBLISH_PASSWORD {
+            optional #true
+        }
         run "uv" {
             ok 0
             parse core.exit
@@ -447,6 +478,12 @@ profile python layer=ecosystem {
     action poetry-run kind=run tool=python.poetry {
         about "Runs the resolved Poetry with the arguments given"
         on repo
+        secret POETRY_PYPI_TOKEN_PYPI {
+            optional #true
+        }
+        secret POETRY_HTTP_BASIC_PYPI_PASSWORD {
+            optional #true
+        }
         run "poetry" {
             ok 0
             parse core.exit

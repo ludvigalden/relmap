@@ -106,6 +106,12 @@ profile kubernetes layer=ecosystem {
         version "argocd" "version" "--client" "--short" match=#"argocd: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/argoproj/argo-cd" require-asset=#true
         default-version "3.6.1"
+        // Credentials: a token, or the login under the configuration
+        // directory.
+        secret-name ARGOCD_AUTH_TOKEN
+        login "~/.config/argocd/config" {
+            hint "argocd login"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/argoproj/argo-cd/releases/download/v{version}/argocd-{os}-{arch}" as="bin/argocd" {
@@ -122,6 +128,8 @@ profile kubernetes layer=ecosystem {
         version "flux" "version" "--client" match=#"flux: v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/fluxcd/flux2" require-asset=#true
         default-version "2.10.0"
+        // Credentials: bootstrap reads the forge's token.
+        secret-name GITHUB_TOKEN GITLAB_TOKEN
         provide host
         provide recipe {
             fetch "https://github.com/fluxcd/flux2/releases/download/v{version}/flux_{version}_{os}_{arch}.tar.gz" {
@@ -345,11 +353,20 @@ profile kubernetes layer=ecosystem {
     action argocd-run kind=run tool=kubernetes.argocd {
         about "Runs argocd with the arguments given after --"
         on repo
+        secret ARGOCD_AUTH_TOKEN {
+            optional #true
+        }
         run "argocd"
     }
     action flux-run kind=run tool=kubernetes.flux {
         about "Runs flux with the arguments given after --"
         on repo
+        secret GITHUB_TOKEN {
+            optional #true
+        }
+        secret GITLAB_TOKEN {
+            optional #true
+        }
         run "flux"
     }
     action k3d-run kind=run tool=kubernetes.k3d {

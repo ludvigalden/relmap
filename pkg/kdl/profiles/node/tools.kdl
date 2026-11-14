@@ -57,6 +57,12 @@ profile node layer=ecosystem {
         env npm_config_update_notifier "false"
         env COREPACK_ENABLE_STRICT "0"
         cache store env=npm_config_store_dir scope=user
+        // Credentials: a registry token, which an .npmrc names as
+        // ${NPM_TOKEN}, or the login in ~/.npmrc.
+        secret-name NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.npmrc" {
+            hint "pnpm login"
+        }
         provide host
         // From 11 on, an archive of the executable and its own files.
         provide recipe when="version >= 11" {
@@ -350,6 +356,12 @@ profile node layer=ecosystem {
         env npm_config_update_notifier "false"
         env npm_config_fund "false"
         cache packages env=npm_config_cache scope=user
+        // Credentials: a registry token, which an .npmrc names as
+        // ${NPM_TOKEN}, or the login in ~/.npmrc.
+        secret-name NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.npmrc" {
+            hint "npm login"
+        }
         provide host
         provide recipe from=node.npm-tarball {
             arg package "npm"
@@ -375,6 +387,11 @@ profile node layer=ecosystem {
         env COREPACK_ENABLE_STRICT "0"
         cache packages env=YARN_CACHE_FOLDER scope=user
         prune ".yarn"
+        // Credentials: a registry token, or the login in ~/.yarnrc.yml.
+        secret-name YARN_NPM_AUTH_TOKEN NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.yarnrc.yml" {
+            hint "yarn npm login"
+        }
         provide host
         provide recipe when="version < 2" from=node.npm-tarball {
             arg package "yarn"
@@ -612,9 +629,36 @@ profile node layer=ecosystem {
             parse core.exit
         }
     }
+    // Each package published to its registry, by name only: `relmap run
+    // node.npm-publish`, arguments after `--` added (`-- --dry-run`). The
+    // registry's token is what the package's .npmrc names as
+    // ${NPM_TOKEN}; the login in ~/.npmrc serves without it.
+    action npm-publish kind=run tool=node.npm {
+        about "Publishes each package with npm publish"
+        on units {
+            kinds node-package
+        }
+        cwd unit
+        label publish
+        network #true
+        secret NPM_TOKEN
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
+        run "npm" "publish" {
+            ok 0
+            parse core.exit
+        }
+    }
     action npm-run kind=run tool=node.npm {
         about "Runs the resolved npm with the arguments given"
         on repo
+        secret NPM_TOKEN {
+            optional #true
+        }
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
         run "npm" {
             ok 0
             parse core.exit
@@ -623,6 +667,12 @@ profile node layer=ecosystem {
     action pnpm-run kind=run tool=node.pnpm {
         about "Runs the resolved pnpm with the arguments given"
         on repo
+        secret NPM_TOKEN {
+            optional #true
+        }
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
         run "pnpm" {
             ok 0
             parse core.exit
@@ -631,6 +681,15 @@ profile node layer=ecosystem {
     action yarn-run kind=run tool=node.yarn {
         about "Runs the resolved Yarn with the arguments given"
         on repo
+        secret YARN_NPM_AUTH_TOKEN {
+            optional #true
+        }
+        secret NPM_TOKEN {
+            optional #true
+        }
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
         run "yarn" {
             ok 0
             parse core.exit

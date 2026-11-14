@@ -19,6 +19,12 @@ profile api layer=ecosystem {
         versions git "https://github.com/bufbuild/buf" require-asset=#true
         default-version "1.75.0"
         cache modules env=BUF_CACHE_DIR scope=user
+        // Credentials: a registry token, or the login buf writes to
+        // ~/.netrc.
+        secret-name BUF_TOKEN
+        login "~/.netrc" {
+            hint "buf registry login"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/bufbuild/buf/releases/download/v{version}/buf-{os}-{arch}" as="buf" {
@@ -68,6 +74,8 @@ profile api layer=ecosystem {
         versions git "https://github.com/grafana/k6" require-asset=#true
         default-version "2.4.0"
         env K6_NO_USAGE_REPORT "true"
+        // Credentials: a Grafana Cloud k6 token.
+        secret-name K6_CLOUD_TOKEN
         provide host
         provide recipe when="os linux" {
             fetch "https://github.com/grafana/k6/releases/download/v{version}/k6-v{version}-linux-{arch}.tar.gz" {
@@ -287,6 +295,9 @@ profile api layer=ecosystem {
     action buf-run kind=run tool=api.buf {
         about "Runs buf with the arguments given after --"
         on repo
+        secret BUF_TOKEN {
+            optional #true
+        }
         run "buf"
     }
     action protoc-run kind=run tool=api.protoc {
@@ -302,6 +313,9 @@ profile api layer=ecosystem {
     action k6-run kind=run tool=api.k6 {
         about "Runs k6 with the arguments given after --"
         on repo
+        secret K6_CLOUD_TOKEN {
+            optional #true
+        }
         run "k6"
     }
     action openapi-changes-run kind=run tool=api.openapi-changes {

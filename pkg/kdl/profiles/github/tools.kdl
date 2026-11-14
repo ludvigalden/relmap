@@ -15,6 +15,8 @@ profile github layer=ecosystem {
         version "act" "--version" match=#"act version (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/nektos/act" require-asset=#true
         default-version "0.2.97"
+        // Credentials: the token a workflow's GITHUB_TOKEN stands for.
+        secret-name GITHUB_TOKEN
         provide host
         provide recipe {
             fetch "https://github.com/nektos/act/releases/download/v{version}/act_{os}_{arch}.tar.gz" {
@@ -37,6 +39,12 @@ profile github layer=ecosystem {
         env GH_PROMPT_DISABLED "1"
         env GH_TELEMETRY "0"
         env NO_COLOR "1"
+        // Credentials: a token, or the login gh keeps in its configuration
+        // directory.
+        secret-name GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+        login "~/.config/gh/hosts.yml" {
+            hint "gh auth login"
+        }
         provide host
         provide recipe {
             fetch linux="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_linux_{arch}.tar.gz" macos="https://github.com/cli/cli/releases/download/v{version}/gh_{version}_macOS_{arch}.zip" {
@@ -76,6 +84,9 @@ profile github layer=ecosystem {
     action act-run kind=run tool=github.act {
         about "Runs the resolved act with the arguments given"
         on repo
+        secret GITHUB_TOKEN {
+            optional #true
+        }
         run "act" {
             ok 0
             parse core.exit
@@ -84,6 +95,18 @@ profile github layer=ecosystem {
     action gh-run kind=run tool=github.gh {
         about "Runs the resolved gh with the arguments given"
         on repo
+        secret GH_TOKEN {
+            optional #true
+        }
+        secret GITHUB_TOKEN {
+            optional #true
+        }
+        secret GH_ENTERPRISE_TOKEN {
+            optional #true
+        }
+        secret GITHUB_ENTERPRISE_TOKEN {
+            optional #true
+        }
         network #true
         run "gh" {
             ok 0

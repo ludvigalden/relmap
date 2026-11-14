@@ -56,6 +56,12 @@ profile rust layer=ecosystem {
         // A host toolchain without the rustfmt or clippy component is not
         // this tool: its rustup shims answer with an error, and the
         // recipe installs a toolchain that has them.
+        // Credentials: a registry token, or the login in
+        // ~/.cargo/credentials.toml.
+        secret-name CARGO_REGISTRY_TOKEN
+        login "~/.cargo/credentials.toml" {
+            hint "cargo login"
+        }
         provide host "cargo" "rustfmt" "cargo-clippy"
         provide recipe {
             requires rust.rustup
@@ -301,11 +307,32 @@ profile rust layer=ecosystem {
 
     // ---- cargo itself --------------------------------------------------------
 
+    // Each crate published to its registry, by name only: `relmap run
+    // rust.cargo-publish`, arguments after `--` added (`-- --dry-run`).
+    // The login in ~/.cargo/credentials.toml serves without the token.
+    action cargo-publish kind=run tool=rust.cargo {
+        about "Publishes each crate with cargo publish"
+        on units {
+            kinds rust-crate
+        }
+        cwd unit
+        label publish
+        network #true
+        secret CARGO_REGISTRY_TOKEN
+        run "cargo" "publish" {
+            ok 0
+            parse core.exit
+        }
+    }
+
     // The resolved toolchain's cargo with the arguments given after
     // `--`, from the repository root: `relmap run rust.cargo-run -- run`.
     action cargo-run kind=run tool=rust.cargo {
         about "Runs the resolved cargo with the arguments given"
         on repo
+        secret CARGO_REGISTRY_TOKEN {
+            optional #true
+        }
         run "cargo" {
             ok 0
             parse core.exit

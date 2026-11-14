@@ -97,6 +97,8 @@ profile build layer=ecosystem {
         versions git "https://github.com/conan-io/conan" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "2.34.0"
         cache home env=CONAN_HOME scope=user
+        // Credentials: the user and password of a remote.
+        secret-name CONAN_LOGIN_USERNAME CONAN_PASSWORD
         provide host
         provide recipe {
             fetch "https://github.com/conan-io/conan/releases/download/{version}/conan-{version}-{os}-{arch}.tgz" {
@@ -164,6 +166,8 @@ profile build layer=ecosystem {
         versions git "https://github.com/moonrepo/moon" tag=#"^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
         default-version "2.6.5"
         prune ".moon"
+        // Credentials: the key of a remote cache.
+        secret-name MOONBASE_SECRET_KEY
         provide host
         provide recipe when="version >= 2.0.0" {
             fetch "https://github.com/moonrepo/moon/releases/download/v{version}/moon_cli-{triple}.tar.xz" {
@@ -334,6 +338,12 @@ profile build layer=ecosystem {
     action conan-run kind=run tool=build.conan {
         about "Runs conan with the arguments given after --"
         on repo
+        secret CONAN_LOGIN_USERNAME {
+            optional #true
+        }
+        secret CONAN_PASSWORD {
+            optional #true
+        }
         run "conan"
     }
     action just-run kind=run tool=build.just {
@@ -354,6 +364,9 @@ profile build layer=ecosystem {
     action moon-run kind=run tool=build.moon {
         about "Runs moon with the arguments given after --"
         on repo
+        secret MOONBASE_SECRET_KEY {
+            optional #true
+        }
         run "moon"
     }
     action rattler-build-run kind=run tool=build.rattler-build {

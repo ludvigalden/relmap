@@ -14,6 +14,10 @@
 profile utilities layer=ecosystem {
     import "../core/parsers.kdl" repeated=coalesce
 
+    // Credential variables by the shape of their names, withheld from
+    // every task that does not declare them.
+    withhold "DOTENV_PRIVATE_KEY_*"
+
     tool direnv {
         about "Loads and unloads environment variables by directory"
         version "direnv" "version" match=#"^(?<version>\d+\.\d+\.\d+)"#
@@ -36,6 +40,9 @@ profile utilities layer=ecosystem {
         versions git "https://github.com/dotenvx/dotenvx" require-asset=#true
         default-version "2.38.2"
         env DOTENVX_NO_UPDATE_CHECK "1"
+        // Credentials: the key that decrypts an encrypted .env; one per
+        // environment as DOTENV_PRIVATE_KEY_NAME, withheld by pattern.
+        secret-name DOTENV_PRIVATE_KEY
         provide host
         provide recipe {
             fetch "https://github.com/dotenvx/dotenvx/releases/download/v{version}/dotenvx-{version}-{os}-{arch}.tar.gz" {
@@ -68,6 +75,8 @@ profile utilities layer=ecosystem {
         version "geoipupdate" "--version" match=#"geoipupdate (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/maxmind/geoipupdate" require-asset=#true
         default-version "8.0.0"
+        // Credentials: the account and licence key of the databases.
+        secret-name GEOIPUPDATE_ACCOUNT_ID GEOIPUPDATE_LICENSE_KEY
         provide host
         provide recipe {
             fetch "https://github.com/maxmind/geoipupdate/releases/download/v{version}/geoipupdate_{version}_{os}_{arch}.tar.gz" {
@@ -132,6 +141,12 @@ profile utilities layer=ecosystem {
         version "jira" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/ankitpokhrel/jira-cli" require-asset=#true
         default-version "1.7.0"
+        // Credentials: an API token beside the configuration jira init
+        // writes.
+        secret-name JIRA_API_TOKEN
+        login "~/.config/.jira/.config.yml" {
+            hint "jira init"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/ankitpokhrel/jira-cli/releases/download/v{version}/jira_{version}_{os}_{arch}.tar.gz" {
@@ -257,6 +272,9 @@ profile utilities layer=ecosystem {
     action dotenvx-run kind=run tool=utilities.dotenvx {
         about "Runs the resolved dotenvx with the arguments given"
         on repo
+        secret DOTENV_PRIVATE_KEY {
+            optional #true
+        }
         run "dotenvx" {
             ok 0
             parse core.exit
@@ -274,6 +292,12 @@ profile utilities layer=ecosystem {
     action geoipupdate-run kind=run tool=utilities.geoipupdate {
         about "Runs the resolved geoipupdate with the arguments given"
         on repo
+        secret GEOIPUPDATE_ACCOUNT_ID {
+            optional #true
+        }
+        secret GEOIPUPDATE_LICENSE_KEY {
+            optional #true
+        }
         network #true
         run "geoipupdate" {
             ok 0
@@ -308,6 +332,9 @@ profile utilities layer=ecosystem {
     action jira-run kind=run tool=utilities.jira {
         about "Runs the resolved jira with the arguments given"
         on repo
+        secret JIRA_API_TOKEN {
+            optional #true
+        }
         network #true
         run "jira" {
             ok 0

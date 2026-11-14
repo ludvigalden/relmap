@@ -14,6 +14,10 @@ profile terraform layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
 
+    // Credential variables by the shape of their names, withheld from
+    // every task that does not declare them.
+    withhold "TF_TOKEN_*"
+
     tool terraform {
         about "The Terraform CLI"
         version "terraform" "version" match=#"Terraform v(?<version>\d+\.\d+\.\d+\S*)"#
@@ -27,6 +31,13 @@ profile terraform layer=ecosystem {
         env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
         cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
         prune ".terraform"
+        // Credentials: the provider's own variables, which an action that
+        // runs against real infrastructure declares (configure
+        // terraform.terraform-plan { secret NAME }); TF_TOKEN_host,
+        // withheld by pattern; or the login in ~/.terraform.d.
+        login "~/.terraform.d/credentials.tfrc.json" {
+            hint "terraform login"
+        }
         provide host
         provide recipe {
             fetch "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_{os}_{arch}.zip" {
@@ -51,6 +62,10 @@ profile terraform layer=ecosystem {
         env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
         cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
         prune ".terraform"
+        // Credentials: as terraform's.
+        login "~/.terraform.d/credentials.tfrc.json" {
+            hint "tofu login"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_{os}_{arch}.tar.gz" {
@@ -336,6 +351,45 @@ profile terraform layer=ecosystem {
             parse terraform.docs-check message="The generated documentation is not up to date" fixable=#true
         }
         run "terraform-docs" "--config" "{config}" "."
+    }
+
+    // ---- against real infrastructure --------------------------------------------
+
+    // A stack's plan, by name only: `relmap run terraform.terraform-plan`,
+    // arguments after `--` given to terraform plan. It initialises the
+    // stack's backend, so it needs what the backend and the providers
+    // read; a map names those, which differ by provider:
+    //
+    //     configure terraform.terraform-plan {
+    //         secret CLOUDFLARE_API_TOKEN
+    //     }
+    action terraform-plan kind=run tool=terraform.terraform {
+        about "Plans each stack with terraform plan"
+        on units {
+            kinds tf-stack
+        }
+        cwd unit
+        label remote
+        network #true
+        run "sh" "-c" "terraform init -input=false -no-color >&2 && exec terraform plan -input=false -no-color \"$@\"" "sh" {
+            ok 0
+            parse core.exit
+        }
+    }
+    // A stack's changes applied, by name only and from a terminal:
+    // terraform asks before it changes anything. The credentials are
+    // the plan's (configure terraform.terraform-apply { secret NAME }).
+    action terraform-apply kind=run tool=terraform.terraform {
+        about "Applies each stack with terraform apply, asking first"
+        on units {
+            kinds tf-stack
+        }
+        cwd unit
+        label remote
+        network #true
+        interactive #true
+        env TF_INPUT "1"
+        run "sh" "-c" "terraform init -input=false >&2 && exec terraform apply \"$@\"" "sh"
     }
 
     // ---- run ----------------------------------------------------------------
