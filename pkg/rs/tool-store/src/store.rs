@@ -1353,8 +1353,12 @@ pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
     if fs::read_to_string(marker).is_ok_and(|held| held == text) {
         return Ok(());
     }
+    // A name of this writer's own: tasks of one run record the same
+    // checkout at once.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let mut temporary = marker.as_os_str().to_owned();
-    temporary.push(format!(".{}", std::process::id()));
+    temporary.push(format!(".{}.{write}", std::process::id()));
     fs::write(&temporary, &text)?;
     fs::rename(&temporary, marker)
 }
