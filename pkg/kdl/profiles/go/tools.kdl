@@ -353,7 +353,8 @@ profile go layer=ecosystem {
         // unexported names, internal imports and the package's testdata
         // are its own. The tree is untouched. Only the work tests' own
         // functions run; go's test cache keys on the overlaid content,
-        // so an unchanged work test replays.
+        // so an unchanged work test replays. Data a work test keeps
+        // beside it is read from $RELMAP_WORK_DIR.
         work {
             test-names #"^func ((?:Test|Fuzz)\w*)\("# class=go-test
             place overlay {
@@ -362,6 +363,10 @@ profile go layer=ecosystem {
                 }
                 name "zz_work_{work.name}"
             }
+            // The work test's own directory, for data it keeps beside
+            // it (an overlay maps Go files only): each directory of work
+            // tests then runs on its own.
+            env RELMAP_WORK_DIR "{work.source-dir}"
             args work-overlay "-overlay={work.overlay}" "-run" "{work.test-filter}"
         }
     }

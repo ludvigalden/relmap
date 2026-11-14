@@ -35,6 +35,7 @@ repo demo {
                 }
                 name "zz_{work.name}"
             }
+            env RELMAP_WORK_DIR "{work.source-dir}"
             args work-mode "overlay" "{work.overlay}"
             args names "{work.test-names}"
         }

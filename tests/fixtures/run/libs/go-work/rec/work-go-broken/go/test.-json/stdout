@@ -1,6 +1,6 @@
 {"ImportPath":"example.com/sample/good [example.com/sample/good.test]","Action":"build-output","Output":"# example.com/sample/good [example.com/sample/good.test]\n"}
 {"ImportPath":"example.com/sample/good [example.com/sample/good.test]","Action":"build-output","Output":"./.work/tests/good/add_probe_test.go:6:14: cannot use \"four\" (untyped string constant) as int value in variable declaration\n"}
 {"ImportPath":"example.com/sample/good [example.com/sample/good.test]","Action":"build-fail"}
-{"Time":"2026-11-14T00:58:08.066602898Z","Action":"start","Package":"example.com/sample/good"}
-{"Time":"2026-11-14T00:58:08.066624764Z","Action":"output","Package":"example.com/sample/good","Output":"FAIL\texample.com/sample/good [build failed]\n"}
-{"Time":"2026-11-14T00:58:08.066629382Z","Action":"fail","Package":"example.com/sample/good","Elapsed":0,"FailedBuild":"example.com/sample/good [example.com/sample/good.test]"}
+{"Time":"2026-11-14T02:11:56.705455735Z","Action":"start","Package":"example.com/sample/good"}
+{"Time":"2026-11-14T02:11:56.705479855Z","Action":"output","Package":"example.com/sample/good","Output":"FAIL\texample.com/sample/good [build failed]\n"}
+{"Time":"2026-11-14T02:11:56.705484809Z","Action":"fail","Package":"example.com/sample/good","Elapsed":0,"FailedBuild":"example.com/sample/good [example.com/sample/good.test]"}

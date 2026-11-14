@@ -8,6 +8,7 @@ shift
 case "$mode" in
 overlay)
     cp "$1" "$SEEN/overlay-$(basename "$PWD").json"
+    echo "$RELMAP_WORK_DIR" >"$SEEN/dir-$(basename "$PWD").txt"
     shift
     ;;
 template)

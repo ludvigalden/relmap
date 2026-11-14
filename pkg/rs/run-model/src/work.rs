@@ -327,6 +327,21 @@ impl WorkItem {
     pub fn name(&self) -> &str {
         self.mirror.rsplit('/').next().unwrap_or(&self.mirror)
     }
+
+    /// The directory it mirrors, from the root of its unit (its base):
+    /// `src/foo` for `src/foo/probe.rs`, `.` at the root.
+    pub fn parent(&self) -> String {
+        let dir = parent(&self.mirror);
+        if self.base == "." {
+            dir.to_owned()
+        } else if dir == self.base {
+            ".".to_owned()
+        } else {
+            dir.strip_prefix(&format!("{}/", self.base))
+                .unwrap_or(dir)
+                .to_owned()
+        }
+    }
 }
 
 /// What a task does with work tests.
@@ -338,6 +353,10 @@ pub struct WorkTask {
     pub mapping: Option<String>,
     /// `template`: the files rendered into the scratch.
     pub files: Vec<(String, String)>,
+    /// `{work.source-dir}`: the directory its work tests lie in,
+    /// absolute, when the action names it (each directory then has a
+    /// task of its own).
+    pub source_dir: Option<String>,
 }
 
 impl WorkTask {
@@ -405,6 +424,7 @@ pub fn item_value(
         "work.source" => absolute(repo, &item.source),
         "work.stem" => item.stem().to_owned(),
         "work.name" => item.name().to_owned(),
+        "work.parent" => item.parent(),
         "unit.path" => item.base.clone(),
         "unit.root" => absolute(root, &item.base),
         "repo" => root.trim_end_matches('/').to_owned(),
@@ -423,6 +443,7 @@ pub const ITEM_PLACEHOLDERS: &[&str] = &[
     "work.source",
     "work.stem",
     "work.name",
+    "work.parent",
     "unit.path",
     "unit.root",
     "repo",
@@ -450,7 +471,12 @@ pub const ARG_PLACEHOLDERS: &[&str] = &[
     "work.files",
     "work.overlay",
     "work.dir",
+    "work.source-dir",
 ];
+
+/// The placeholder whose use gives each directory of work tests a task
+/// of its own.
+pub const SOURCE_DIR: &str = "{work.source-dir}";
 
 /// Expands `{%NAME%}` placeholders in a template's text; a brace on its
 /// own is literal. A name `value` cannot give stays as written.
@@ -919,8 +945,66 @@ struct Draft {
     group: String,
     method: PlaceMethod,
     rule: usize,
+    /// The work tests' own directory, when the action names it.
+    source_dir: Option<String>,
     members: BTreeSet<String>,
     items: Vec<WorkItem>,
+}
+
+/// Whether a work test whose mirrored directory does not exist is
+/// placed all the same: it lies inside a unit of an action that takes
+/// it and places it in a work copy, which makes the directory (a crate
+/// without `tests/`).
+pub fn mirror_made(
+    decls: &crate::model::Decls,
+    index: &dyn crate::index::Index,
+    file: &WorkFile,
+) -> bool {
+    let class = file.class.as_deref();
+    decls.actions.values().any(|resolved| {
+        let action = &resolved.action;
+        let Some(spec) = action.work.as_ref().filter(|_| resolved.enabled) else {
+            return false;
+        };
+        if action.kind != ActionKind::Test
+            || !(file.test_class() || spec.names_class(class))
+            || spec.names(class, &file.text).is_empty()
+        {
+            return false;
+        }
+        let mut kinds: Vec<String> = action.select.kinds.clone();
+        if let Some(Group::Kind(kind)) = &action.group {
+            kinds.push(kind.clone());
+        }
+        let Some(unit) = kinds
+            .iter()
+            .find_map(|kind| index::unit_of(index, &file.mirror, Some(kind)))
+        else {
+            return false;
+        };
+        let relative = below(&file.mirror, &unit.root);
+        spec.places
+            .iter()
+            .find(|rule| rule.applies(&relative))
+            .is_some_and(|rule| rule.method == PlaceMethod::Copy)
+    })
+}
+
+/// Whether an action names the work tests' directory in its work
+/// block's environment or arguments, its own environment or argument
+/// groups, or its forms.
+fn names_source_dir(action: &Action) -> bool {
+    let named = |text: &String| text.contains(SOURCE_DIR);
+    let work = action.work.as_ref();
+    work.is_some_and(|work| {
+        work.env.iter().any(|(_, value)| named(value))
+            || work.args.iter().any(|group| group.argv.iter().any(named))
+    }) || action.env.iter().any(|(_, value)| named(value))
+        || action.args.iter().any(|group| group.argv.iter().any(named))
+        || [&action.check, &action.fix, &action.run]
+            .into_iter()
+            .flatten()
+            .any(|form| form.argv.iter().any(named))
 }
 
 /// The tasks `relmap test --work` asks for: one per action, group and
@@ -988,7 +1072,7 @@ pub(crate) fn drafts(
         .iter()
         .filter_map(|action| action.work.as_ref())
         .collect();
-    let mut drafts: BTreeMap<(String, String, PlaceMethod, usize), Draft> = BTreeMap::new();
+    let mut drafts: BTreeMap<(String, String, PlaceMethod, usize, String), Draft> = BTreeMap::new();
     let mut unselected: Vec<String> = Vec::new();
     let mut notes: Vec<(String, String)> = Vec::new();
     for file in request.index.selected(&request.paths) {
@@ -1065,13 +1149,23 @@ pub(crate) fn drafts(
             } else {
                 rule_at
             };
+            // An action that names the work tests' directory runs the
+            // work tests of each directory on their own.
+            let source_dir = names_source_dir(action).then(|| parent(&file.path).to_owned());
             let draft = drafts
-                .entry((action.name.clone(), group.clone(), rule.method, rule_key))
+                .entry((
+                    action.name.clone(),
+                    group.clone(),
+                    rule.method,
+                    rule_key,
+                    source_dir.clone().unwrap_or_default(),
+                ))
                 .or_insert_with(|| Draft {
                     action: action.name.clone(),
                     group: group.clone(),
                     method: rule.method,
                     rule: rule_at,
+                    source_dir: source_dir.clone(),
                     members: BTreeSet::new(),
                     items: Vec::new(),
                 });
@@ -1181,6 +1275,10 @@ pub(crate) fn drafts(
             items: draft.items,
             mapping: rule.and_then(|rule| rule.mapping.clone()),
             files: rule.map(|rule| rule.files.clone()).unwrap_or_default(),
+            source_dir: draft
+                .source_dir
+                .as_deref()
+                .map(|dir| absolute(&absolute(&cx.req.repo_root, "."), dir)),
         };
         let mut task = cx.skeleton(action, &group, &cwd, members, config, vars);
         task.mode = Mode::Normal;

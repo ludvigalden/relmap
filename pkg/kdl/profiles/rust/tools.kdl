@@ -309,10 +309,14 @@ profile rust layer=ecosystem {
                     }
                 }
             }
+            // An in-crate work test is a child of the module whose
+            // directory it mirrors (src/foo/probe.rs of src/foo.rs or
+            // src/foo/mod.rs, src/probe.rs of the crate root), so it sees
+            // that module's private items through `use super::*`.
             place copy {
                 when "path src/**"
-                edit append-line "{var.crate-root}" "#[cfg(test)] #[path = \"{work.placed}\"] mod zz_work_{work.stem};" {
-                    else "src/main.rs"
+                edit append-line "{work.parent}.rs" "#[cfg(test)] #[path = \"{work.placed}\"] mod zz_work_{work.stem};" {
+                    else "{work.parent}/mod.rs" "{var.crate-root}" "src/main.rs"
                 }
             }
             args work-filter "--" "{work.test-names}"

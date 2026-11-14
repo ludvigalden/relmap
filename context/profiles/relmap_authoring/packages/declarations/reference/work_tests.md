@@ -36,8 +36,10 @@ the patterns are `tests` and `*/tests`.
   integration test, `.work/tests/crates/ledger/src/probe.rs` to it as
   an in-crate module. The mirrored directory must exist
   (`RELMAP-WORK003`, naming both paths, in `vet map` and refusing
-  `relmap test --work`): a crate with no `tests/` directory takes an
-  integration work test once it has one.
+  `relmap test --work`), unless it lies inside a unit of an action that
+  takes the work test and places it in a work copy, which makes the
+  directory: a crate with no `tests/` directory takes an integration
+  work test.
 - Work files are classified with the map's classes at the paths they
   mirror. A work file is a **work test** of an action when its class
   carries the `test` tag or the action's `work` block names its class
@@ -128,7 +130,9 @@ kind), matches the pattern (`path "src/**"`). Any other condition is
   A FILE is read from the work test's unit root; the files, the line
   and every string an operation writes take `{work.placed}`
   (absolute, in the copy), `{work.mirror}`, `{work.source}` (the work
-  file, absolute), `{work.stem}`, `{work.name}`, `{unit.path}`,
+  file, absolute), `{work.stem}`, `{work.name}`, `{work.parent}` (the
+  directory it mirrors, from its unit's root: `src/foo` for
+  `src/foo/probe.rs`, `.` at the root), `{unit.path}`,
   `{unit.root}`, `{repo}` (the copy's root), `{group.root}` and
   `{var.NAME}`.
 
@@ -158,7 +162,10 @@ alternation, `^(A|B)$`, for `-run` or a filter argument),
 `{work.test-names}` (one argument per test name; spaced in a longer
 argument), `{work.files}` (one argument per work test: its placed
 path, absolute; the work file itself under a template),
-`{work.overlay}` and `{work.dir}` (in the task's scratch). A name
+`{work.overlay}` and `{work.dir}` (in the task's scratch), and
+`{work.source-dir}` (the work tests' own directory under the work
+root, absolute: an action that names it runs the work tests of each
+directory as a task of its own, so the value is one directory). A name
 used in a placed name is one of `{work.stem}`, `{work.name}` and
 `{var.NAME}`.
 
@@ -181,7 +188,7 @@ placement that fails is `work-placement-failed` (`RELMAP-WORK006`).
 
 | Language | Placement |
 | -------- | --------- |
-| Go (`go.test`) | `overlay` into the mirrored package directory as `zz_work_NAME`, beside the package's own files: unexported names, internal imports and the package's `testdata` are the work test's own. `go test -json -overlay={work.overlay} -run {work.test-filter} ./DIR`; vet runs as go test runs it and reports the work file; no `-count=1`, so an unchanged work test replays from go's test cache |
-| Rust (`rust.test`) | `copy` of the workspace: an integration test (`tests/**`) at `tests/zz_work_STEM.rs`; an in-crate module (`src/**`) at its mirrored path, compiled through `#[cfg(test)] #[path = "PLACED"] mod zz_work_STEM;` appended to the crate root (`[lib] path` of the crate's `Cargo.toml`, else `src/lib.rs`, else `src/main.rs`); `cargo test --no-fail-fast -p ID -- NAME…` with the work-scoped target directory |
+| Go (`go.test`) | `overlay` into the mirrored package directory as `zz_work_NAME`, beside the package's own files: unexported names, internal imports and the package's `testdata` are the work test's own. `go test -json -overlay={work.overlay} -run {work.test-filter} ./DIR`; vet runs as go test runs it and reports the work file; an overlay maps Go files only, so data a work test keeps beside it (its own `testdata/`) is read through `RELMAP_WORK_DIR`, the work test's directory, set for its task (each directory of work tests runs as a task of its own); no `-count=1`, so an unchanged work test replays from go's test cache |
+| Rust (`rust.test`) | `copy` of the workspace: an integration test (`tests/**`) at `tests/zz_work_STEM.rs`; an in-crate module (`src/**`) at its mirrored path, compiled through `#[cfg(test)] #[path = "PLACED"] mod zz_work_STEM;` appended to the file of the module whose directory it mirrors (`src/foo.rs`, else `src/foo/mod.rs`, for `src/foo/probe.rs`; the crate root, `[lib] path` of the crate's `Cargo.toml`, else `src/lib.rs`, else `src/main.rs`, for `src/probe.rs`), so `use super::*` reaches that module's private items; `cargo test --no-fail-fast -p ID -- NAME…` with the work-scoped target directory |
 | TypeScript (`node.vitest`) | `template`: `vitest.work.config.mjs` with no bare import, importing the group's Vitest configuration by its absolute path, `root` the group's directory, `include` the work specs, and a `resolveId` plugin resolving an import relative to a work spec beside it, else in the directory it mirrors; `vitest run … --config` it |
 | Python (`python.pytest`) | `copy` of the project, the work test at its mirrored path, so the `conftest.py` files above it and imports relative to its package behave as for a committed test; pytest is given the work tests alone, with `-p no:cacheprovider` and `--junitxml` |

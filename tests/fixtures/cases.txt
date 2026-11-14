@@ -14698,6 +14698,8 @@ case work-overlay
     records scenarios/records/work-overlay.jsonl
     file-holds seen/overlay-a.json {"Replace":{"%tree%/pkg/a/zz_data.dat":"%tree%/.work/tests/pkg/a/data.dat","%tree%/pkg/a/zz_x.t":"%tree%/.work/tests/pkg/a/x.t"}}
     file-holds seen/overlay-b.json {"Replace":{"%tree%/pkg/b/zz_y.t":"%tree%/.work/probe/tests/pkg/b/y.t"}}
+    file-holds seen/dir-a.txt %tree%/.work/tests/pkg/a\n
+    file-holds seen/dir-b.txt %tree%/.work/probe/tests/pkg/b\n
     no-file pkg/a/zz_x.t
     no-file pkg/b/zz_y.t
 
@@ -15014,7 +15016,8 @@ case work-vet-declarations
 
 # go.test: the work test overlaid into the package it mirrors, beside
 # the package's own files; only its functions run, vetted as go test
-# vets; the failure placed in the work file.
+# vets; the failure placed in the work file; data the work test keeps
+# beside it read through RELMAP_WORK_DIR.
 case work-libs-go
     kind relmap
     fixture run/libs/go
@@ -15045,8 +15048,10 @@ case work-libs-go-not-compiled
     records expect/work-go-broken.jsonl
 
 # rust.test: a work copy of the workspace, an integration work test at
-# tests/zz_work_probe.rs and an in-crate one compiled through a #[path]
-# module the copy's crate root gains; the repository untouched.
+# tests/zz_work_probe.rs of a crate that has no tests/ directory (the
+# copy makes it), and in-crate ones compiled through a #[path] module
+# of the module whose directory each mirrors: math/twice.rs reaches
+# math's private fn; the repository untouched.
 case work-libs-rust
     kind relmap
     fixture run/libs/rust
@@ -15060,6 +15065,8 @@ case work-libs-rust
     records expect/work-rust.jsonl
     no-file crates/good/tests/zz_work_probe.rs
     file-lacks crates/good/src/lib.rs zz_work
+    file-lacks crates/good/src/math.rs zz_work
+    no-file crates/good/tests
 
 case work-libs-rust-not-compiled
     kind relmap

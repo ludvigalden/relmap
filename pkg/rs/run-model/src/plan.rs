@@ -2497,6 +2497,7 @@ fn task_lookup(
         }
         "scratch" => return Lookup::Late(Late::Scratch),
         "work.test-filter" | "work.test-names" | "work.files" | "work.overlay" | "work.dir"
+        | "work.source-dir"
             if task.work.is_some() =>
         {
             let work = task.work.as_deref().expect("checked");
@@ -2512,6 +2513,10 @@ fn task_lookup(
                         .join(" "),
                 ),
                 "work.overlay" => Lookup::Late(Late::InScratch("work/overlay.json".to_string())),
+                "work.source-dir" => match &work.source_dir {
+                    Some(dir) => value(dir.clone()),
+                    None => Lookup::Unknown,
+                },
                 _ => Lookup::Late(Late::InScratch("work".to_string())),
             };
         }

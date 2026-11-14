@@ -1,6 +1,6 @@
 test
 -json
--overlay=/tmp/relmap-scratch-0/run-13447-1794617878185209624/t1-go.test_./scratch/work/overlay.json
+-overlay=/tmp/relmap-scratch-0/run-17101-1794622316021298178/t1-go.test_./scratch/work/overlay.json
 -run
-^(TestAddProbe|TestAddWrong)$
+^(TestAddProbe|TestAddWrong|TestAddData)$
 ./good
