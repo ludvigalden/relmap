@@ -408,7 +408,7 @@ impl FormName {
 }
 
 /// An action: everything the engine runs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Action {
     /// `NS.NAME`.
     pub name: Ref,
@@ -832,7 +832,7 @@ pub struct Tool {
 }
 
 /// An action after every layer was applied.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedAction {
     pub action: Action,
     /// In effect: default-on or enabled, and not disabled.

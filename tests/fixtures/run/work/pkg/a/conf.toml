@@ -1,2 +1,7 @@
 [suite]
 name = "a"
+autotests = false # nothing is discovered
+
+[[test]]
+name = "real"
+path = "real.t"

@@ -1374,6 +1374,23 @@ fn describe(edit: &file_model::Edit) -> String {
                 .collect::<Vec<_>>()
                 .join(" ")
         ),
+        Edit::Patch(value) => format!("merge {}", value.kind()),
+        Edit::AppendItems(pointer, items) => format!(
+            "append {pointer} {}",
+            items
+                .iter()
+                .map(|item| short(item))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
+        Edit::RemoveItems(pointer, items) => format!(
+            "remove {pointer} {}",
+            items
+                .iter()
+                .map(|item| short(item))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         Edit::Lines(lines) => format!("lines {}", lines.join(" ")),
         Edit::DropLines(lines) => format!("drop-lines {}", lines.join(" ")),
     }

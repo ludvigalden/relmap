@@ -194,7 +194,7 @@ pub enum Role {
 }
 
 /// One invocation.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Task {
     /// `action@group[#n]`.
     pub id: String,
@@ -387,7 +387,7 @@ impl std::fmt::Display for PlanError {
 }
 
 /// The tasks a verb would run, and why not the rest.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     /// In a deterministic order: by phase, then kind (fix order for
     /// writers), then id.

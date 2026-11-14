@@ -120,10 +120,17 @@ pub enum Edit {
     Content(String),
     /// A merge patch, in the file's format.
     Merge(String),
+    /// A merge patch already read: what [`resolve`] makes of `Merge`.
+    Patch(Value),
     Set(String, Value),
     Delete(String),
     Append(String, Vec<Value>),
     Remove(String, Vec<Value>),
+    /// `append` of elements written in the file's format (an object, a
+    /// TOML table, an array): each fragment is one element.
+    AppendItems(String, Vec<String>),
+    /// `remove` of elements written in the file's format.
+    RemoveItems(String, Vec<String>),
     /// Entries of a `lines` file, added where missing.
     Lines(Vec<String>),
     /// Entries of a `lines` file, removed.
@@ -135,11 +142,11 @@ impl Edit {
     pub fn name(&self) -> &'static str {
         match self {
             Edit::Content(_) => "content",
-            Edit::Merge(_) => "merge",
+            Edit::Merge(_) | Edit::Patch(_) => "merge",
             Edit::Set(..) => "set",
             Edit::Delete(_) => "delete",
-            Edit::Append(..) => "append",
-            Edit::Remove(..) => "remove",
+            Edit::Append(..) | Edit::AppendItems(..) => "append",
+            Edit::Remove(..) | Edit::RemoveItems(..) => "remove",
             Edit::Lines(_) => "lines",
             Edit::DropLines(_) => "drop-lines",
         }
@@ -151,10 +158,13 @@ impl Edit {
         let fits = match self {
             Edit::Content(_) => true,
             Edit::Merge(_)
+            | Edit::Patch(_)
             | Edit::Set(..)
             | Edit::Delete(_)
             | Edit::Append(..)
-            | Edit::Remove(..) => format.structured(),
+            | Edit::Remove(..)
+            | Edit::AppendItems(..)
+            | Edit::RemoveItems(..) => format.structured(),
             Edit::Lines(_) | Edit::DropLines(_) => format.line_based(),
         };
         if fits {
@@ -207,6 +217,15 @@ pub fn apply(format: Format, body: &mut Body, edit: &Edit) -> Result<(), String>
                 .map_err(|why| format!("merge does not read as {}: {why}", format.as_str()))?;
             ops::merge(value, &patch);
         }
+        (Body::Value(value), Edit::Patch(patch)) => ops::merge(value, patch),
+        (Body::Value(value), Edit::AppendItems(pointer, items)) => {
+            let items = read_items(format, items)?;
+            ops::append(value, pointer, &items)?
+        }
+        (Body::Value(value), Edit::RemoveItems(pointer, items)) => {
+            let items = read_items(format, items)?;
+            ops::remove(value, pointer, &items)?
+        }
         (Body::Value(value), Edit::Set(pointer, set)) => ops::set(value, pointer, set.clone())?,
         (Body::Value(value), Edit::Delete(pointer)) => ops::delete(value, pointer)?,
         (Body::Value(value), Edit::Append(pointer, values)) => ops::append(value, pointer, values)?,
@@ -236,9 +255,117 @@ pub fn apply(format: Format, body: &mut Body, edit: &Edit) -> Result<(), String>
     Ok(())
 }
 
+fn read_items(format: Format, items: &[String]) -> Result<Vec<Value>, String> {
+    items
+        .iter()
+        .map(|item| {
+            read_item(format, item)
+                .map_err(|why| format!("an element does not read as {}: {why}", format.as_str()))
+        })
+        .collect()
+}
+
+/// One array element written in a structured format: a JSON or YAML
+/// value; in TOML a table's body (`name = "x"` lines, as under a
+/// `[[table]]` header), else one value as written after `key =` (an
+/// inline table, an array, a string).
+pub fn read_item(format: Format, text: &str) -> Result<Value, String> {
+    match format {
+        Format::Toml => {
+            toml::read(text).or_else(
+                |first| match toml::read(&format!("item = {}", text.trim())) {
+                    Ok(Value::Object(mut members)) if members.len() == 1 => Ok(members.remove(0).1),
+                    _ => Err(first),
+                },
+            )
+        }
+        _ => format.read(text),
+    }
+}
+
+/// An operation made ready to apply on its own: a merge fragment and
+/// the elements written in the file's format read, and every string it
+/// writes passed through `expand` (placeholders the caller fills).
+pub fn resolve(
+    format: Format,
+    edit: &Edit,
+    expand: &mut dyn FnMut(&str) -> Result<String, String>,
+) -> Result<Edit, String> {
+    let mut expanded = |mut value: Value| -> Result<Value, String> {
+        value.try_map_strings(&mut |text: &str| expand(text))?;
+        Ok(value)
+    };
+    let many = |values: Vec<Value>, expanded: &mut dyn FnMut(Value) -> Result<Value, String>| {
+        values
+            .into_iter()
+            .map(expanded)
+            .collect::<Result<Vec<_>, _>>()
+    };
+    Ok(match edit {
+        Edit::Merge(text) => {
+            Edit::Patch(expanded(read_fragment(format, text).map_err(|why| {
+                format!("merge does not read as {}: {why}", format.as_str())
+            })?)?)
+        }
+        Edit::Patch(patch) => Edit::Patch(expanded(patch.clone())?),
+        Edit::Set(pointer, value) => Edit::Set(pointer.clone(), expanded(value.clone())?),
+        Edit::Append(pointer, values) => {
+            Edit::Append(pointer.clone(), many(values.clone(), &mut expanded)?)
+        }
+        Edit::Remove(pointer, values) => {
+            Edit::Remove(pointer.clone(), many(values.clone(), &mut expanded)?)
+        }
+        Edit::AppendItems(pointer, items) => Edit::Append(
+            pointer.clone(),
+            many(read_items(format, items)?, &mut expanded)?,
+        ),
+        Edit::RemoveItems(pointer, items) => Edit::Remove(
+            pointer.clone(),
+            many(read_items(format, items)?, &mut expanded)?,
+        ),
+        Edit::Content(text) => Edit::Content(expand(text)?),
+        Edit::Lines(lines) => Edit::Lines(
+            lines
+                .iter()
+                .map(|line| expand(line))
+                .collect::<Result<_, _>>()?,
+        ),
+        Edit::DropLines(lines) => Edit::DropLines(
+            lines
+                .iter()
+                .map(|line| expand(line))
+                .collect::<Result<_, _>>()?,
+        ),
+        Edit::Delete(pointer) => Edit::Delete(pointer.clone()),
+    })
+}
+
+/// An existing structured document with `edits` applied: changed in
+/// place where the format allows it (JSON and TOML keep their comments
+/// and layout), else written anew. An empty document is an empty
+/// object.
+pub fn edit_document(format: Format, existing: &str, edits: &[Edit]) -> Result<String, String> {
+    if !format.structured() {
+        return Err(format!("{} is not a structured format", format.as_str()));
+    }
+    let value = if existing.trim().is_empty() {
+        Value::object()
+    } else {
+        format.read(existing)?
+    };
+    let mut body = Body::Value(value);
+    for edit in edits {
+        apply(format, &mut body, edit)?;
+    }
+    match edit_in_place(format, existing, &body) {
+        Some(edited) => edited,
+        None => render(format, &body, None),
+    }
+}
+
 /// A fragment of a structured format. An empty fragment is an empty
 /// object; a YAML or TOML fragment is a document of its own.
-fn read_fragment(format: Format, text: &str) -> Result<Value, String> {
+pub fn read_fragment(format: Format, text: &str) -> Result<Value, String> {
     if text.trim().is_empty() {
         return Ok(Value::object());
     }

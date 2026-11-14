@@ -89,9 +89,17 @@ repo demo {
                     set "/unit" "{unit.path}"
                     merge #"{"placed": "{work.name}"}"#
                 }
+                // A table appended to an array of tables, as a crate
+                // with autotests = false declares a test target.
                 edit toml "conf.toml" {
                     set "/suite/probe" "{work.stem}"
                     set "/suite/count" 2
+                    append "/test" {
+                        item #"""
+                            name = "{work.stem}"
+                            path = "{work.name}"
+                            """#
+                    }
                 }
             }
             place copy {

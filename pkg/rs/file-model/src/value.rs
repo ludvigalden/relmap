@@ -25,6 +25,47 @@ impl Value {
         Value::Object(Vec::new())
     }
 
+    /// Every string value (not a key), in order.
+    pub fn strings(&self) -> Vec<&str> {
+        let mut out = Vec::new();
+        self.collect_strings(&mut out);
+        out
+    }
+
+    fn collect_strings<'a>(&'a self, out: &mut Vec<&'a str>) {
+        match self {
+            Value::String(text) => out.push(text),
+            Value::Array(items) => items.iter().for_each(|item| item.collect_strings(out)),
+            Value::Object(members) => members
+                .iter()
+                .for_each(|(_, item)| item.collect_strings(out)),
+            _ => {}
+        }
+    }
+
+    /// Every string value (not a key) replaced by what `map` makes of
+    /// it.
+    pub fn try_map_strings<E>(
+        &mut self,
+        map: &mut dyn FnMut(&str) -> Result<String, E>,
+    ) -> Result<(), E> {
+        match self {
+            Value::String(text) => *text = map(text)?,
+            Value::Array(items) => {
+                for item in items {
+                    item.try_map_strings(map)?;
+                }
+            }
+            Value::Object(members) => {
+                for (_, item) in members {
+                    item.try_map_strings(map)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Whether two values are the same by value: objects by their
     /// members whatever their order, arrays element by element, numbers
     /// by the number they spell.

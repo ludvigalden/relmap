@@ -139,6 +139,7 @@ object_type! {
     pub struct FileAppend {
         "pointer" => pointer: Pointer,
         "values" => values: ::std::vec::Vec<::kdlith_engine::ValueExpr>,
+        "items" => items: ::std::vec::Vec<String>,
     }
 }
 

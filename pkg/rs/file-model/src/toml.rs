@@ -188,6 +188,24 @@ fn update_item(item: &mut Item, value: &Value) {
                 }
             }
         }
+        // Tables added after those held: appended, the others kept as
+        // they are written.
+        (Item::ArrayOfTables(tables), Value::Array(items))
+            if items.len() > tables.len()
+                && items.iter().all(|item| matches!(item, Value::Object(_)))
+                && tables
+                    .iter()
+                    .zip(items)
+                    .all(|(table, item)| table_value(table).same(item)) =>
+        {
+            for item in &items[tables.len()..] {
+                if let Value::Object(members) = item {
+                    let mut table = Table::new();
+                    apply_table(&mut table, members);
+                    tables.push(table);
+                }
+            }
+        }
         (Item::Value(held), value) => update_value(held, value),
         (item, value) => *item = new_item(value),
     }

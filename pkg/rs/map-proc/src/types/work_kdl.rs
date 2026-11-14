@@ -135,6 +135,7 @@ object_type! {
     pub struct AppendOp {
         "pointer" => pointer: String,
         "values" => values: ::std::vec::Vec<::kdlith_engine::ValueExpr>,
+        "items" => items: ::std::vec::Vec<String>,
     }
 }
 
@@ -143,6 +144,7 @@ object_type! {
     pub struct RemoveOp {
         "pointer" => pointer: String,
         "values" => values: ::std::vec::Vec<::kdlith_engine::ValueExpr>,
+        "items" => items: ::std::vec::Vec<String>,
     }
 }
 

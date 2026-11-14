@@ -14747,7 +14747,7 @@ case work-copy
     run test --work --only demo.cp --max-tools 1 --json
     exit 0
     records scenarios/records/work-copy.jsonl
-    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n== conf.json\n{\n  "tests": [\n    "x"\n  ],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n== conf.toml\n[suite]\nname = "a"\nprobe = "x"\ncount = 2\n
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n== conf.json\n{\n  "tests": ["x"],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n== conf.toml\n[suite]\nname = "a"\nautotests = false # nothing is discovered\nprobe = "x"\ncount = 2\n\n[[test]]\nname = "real"\npath = "real.t"\n\n[[test]]\nname = "x"\npath = "x.t"\n
     file-holds seen/copy-b.txt ./main.src\n./zz_y.t\n== main.src\nmain b\nmod y\n
     file-lacks pkg/a/lib.src mod x
     file-lacks pkg/b/main.src mod y
@@ -14772,7 +14772,7 @@ case work-copy-again
     run test --work --only demo.cp pkg/a --json
     exit 0
     stdout "argv":["sh","-c","exec sh \"$RUNNER\" \"$@\"","sh","copy","alpha","delta"]
-    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmore\nmod x // a\n== conf.json\n{\n  "tests": [\n    "x"\n  ],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmore\nmod x // a\n== conf.json\n{\n  "tests": ["x"],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n
 
 # A run killed with SIGKILL while its tool runs in the work copy leaves
 # the repository untouched; the next use of the copy removes what the

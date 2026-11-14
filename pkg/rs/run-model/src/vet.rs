@@ -1578,9 +1578,9 @@ impl Vet<'_> {
                     }
                     EditMethod::Json | EditMethod::Toml => {
                         let format = if edit.method == EditMethod::Json {
-                            crate::docedit::DocFormat::Json
+                            file_model::Format::Json
                         } else {
-                            crate::docedit::DocFormat::Toml
+                            file_model::Format::Toml
                         };
                         if edit.text.is_some() {
                             shape(
@@ -1603,20 +1603,28 @@ impl Vet<'_> {
                         for op in &edit.ops {
                             match op {
                                 EditOp::Merge(merge) => {
-                                    if let Ok(value) = crate::docedit::read(format, &merge.fragment)
+                                    if let Ok(value) =
+                                        file_model::read_fragment(format, &merge.fragment)
                                     {
-                                        json_strings(&value, &mut strings);
+                                        strings
+                                            .extend(value.strings().into_iter().map(str::to_owned));
                                     }
                                 }
                                 EditOp::Set(set) => scalar_string(&set.value, &mut strings),
-                                EditOp::Append(append) => append
-                                    .values
-                                    .iter()
-                                    .for_each(|value| scalar_string(value, &mut strings)),
-                                EditOp::Remove(remove) => remove
-                                    .values
-                                    .iter()
-                                    .for_each(|value| scalar_string(value, &mut strings)),
+                                EditOp::Append(append) => {
+                                    append
+                                        .values
+                                        .iter()
+                                        .for_each(|value| scalar_string(value, &mut strings));
+                                    item_strings(format, &append.items, &mut strings);
+                                }
+                                EditOp::Remove(remove) => {
+                                    remove
+                                        .values
+                                        .iter()
+                                        .for_each(|value| scalar_string(value, &mut strings));
+                                    item_strings(format, &remove.items, &mut strings);
+                                }
                                 EditOp::Delete(_) => {}
                             }
                         }
@@ -1627,7 +1635,7 @@ impl Vet<'_> {
                             let pointer = match op {
                                 EditOp::Merge(merge) => {
                                     if let Err(error) =
-                                        crate::docedit::read(format, &merge.fragment)
+                                        file_model::read_fragment(format, &merge.fragment)
                                     {
                                         shape(
                                             self,
@@ -1641,11 +1649,21 @@ impl Vet<'_> {
                                 }
                                 EditOp::Set(set) => Some(&set.pointer),
                                 EditOp::Delete(delete) => Some(&delete.pointer),
-                                EditOp::Append(append) => Some(&append.pointer),
-                                EditOp::Remove(remove) => Some(&remove.pointer),
+                                EditOp::Append(append) => {
+                                    for error in item_errors(format, &append.items, &what) {
+                                        shape(self, error);
+                                    }
+                                    Some(&append.pointer)
+                                }
+                                EditOp::Remove(remove) => {
+                                    for error in item_errors(format, &remove.items, &what) {
+                                        shape(self, error);
+                                    }
+                                    Some(&remove.pointer)
+                                }
                             };
                             if let Some(pointer) = pointer
-                                && let Err(error) = crate::docedit::tokens(pointer)
+                                && let Err(error) = file_model::value::segments(pointer)
                             {
                                 shape(self, format!("{what}: {error}"));
                             }
@@ -2202,19 +2220,27 @@ const FILE_FIELDS: &[&str] = &[
 /// The fields a `configure` of a whole library may write.
 const LIBRARY_FIELDS: &[&str] = &["except", "env", "needs", "timeout"];
 
-/// The nodes a `configure` writes, as a map spells them.
-/// Every string of a document value.
-fn json_strings(value: &serde_json::Value, out: &mut Vec<String>) {
-    match value {
-        serde_json::Value::String(text) => out.push(text.clone()),
-        serde_json::Value::Array(items) => items.iter().for_each(|item| json_strings(item, out)),
-        serde_json::Value::Object(members) => {
-            members
-                .values()
-                .for_each(|member| json_strings(member, out));
+/// The strings of the elements an edit writes in its file's format.
+fn item_strings(format: file_model::Format, items: &[String], out: &mut Vec<String>) {
+    for item in items {
+        if let Ok(value) = file_model::read_item(format, item) {
+            out.extend(value.strings().into_iter().map(str::to_owned));
         }
-        _ => {}
     }
+}
+
+/// Each element an edit writes in its file's format that does not read.
+fn item_errors(format: file_model::Format, items: &[String], what: &str) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| file_model::read_item(format, item).err())
+        .map(|error| {
+            format!(
+                "{what}: an item does not read as {}: {error}",
+                format.as_str()
+            )
+        })
+        .collect()
 }
 
 /// A scalar a declaration writes, when it is a string.

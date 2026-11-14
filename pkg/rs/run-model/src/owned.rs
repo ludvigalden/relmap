@@ -105,25 +105,48 @@ pub fn value_of(value: &map_proc::Value) -> Value {
 }
 
 /// An operation as written.
-pub fn edit_of(edit: &read::FileEdit) -> Edit {
-    match edit {
+pub fn edit_of(edit: &read::FileEdit) -> Vec<Edit> {
+    // Elements written in the file's format follow those given as
+    // values, in one operation each.
+    let with_items = |values: Edit, items: Edit, any_items: bool| {
+        if any_items {
+            vec![values, items]
+        } else {
+            vec![values]
+        }
+    };
+    vec![match edit {
         read::FileEdit::Content(content) => Edit::Content(content.text.clone()),
         read::FileEdit::Merge(merge) => Edit::Merge(merge.fragment.clone()),
         read::FileEdit::Set(set) => {
             Edit::Set(set.pointer.as_str().to_owned(), value_of(&set.value))
         }
         read::FileEdit::Delete(delete) => Edit::Delete(delete.pointer.as_str().to_owned()),
-        read::FileEdit::Append(append) => Edit::Append(
-            append.pointer.as_str().to_owned(),
-            append.values.iter().map(value_of).collect(),
-        ),
-        read::FileEdit::Remove(remove) => Edit::Remove(
-            remove.pointer.as_str().to_owned(),
-            remove.values.iter().map(value_of).collect(),
-        ),
+        read::FileEdit::Append(append) => {
+            let pointer = append.pointer.as_str().to_owned();
+            return with_items(
+                Edit::Append(
+                    pointer.clone(),
+                    append.values.iter().map(value_of).collect(),
+                ),
+                Edit::AppendItems(pointer, append.items.clone()),
+                !append.items.is_empty(),
+            );
+        }
+        read::FileEdit::Remove(remove) => {
+            let pointer = remove.pointer.as_str().to_owned();
+            return with_items(
+                Edit::Remove(
+                    pointer.clone(),
+                    remove.values.iter().map(value_of).collect(),
+                ),
+                Edit::RemoveItems(pointer, remove.items.clone()),
+                !remove.items.is_empty(),
+            );
+        }
         read::FileEdit::Lines(lines) => Edit::Lines(lines.lines.clone()),
         read::FileEdit::DropLines(lines) => Edit::DropLines(lines.lines.clone()),
-    }
+    }]
 }
 
 impl Declarations {
@@ -172,7 +195,7 @@ impl Declarations {
             layers: vec![FileLayer {
                 layer: None,
                 site: declared.site.clone(),
-                edits: file.edits.iter().map(edit_of).collect(),
+                edits: file.edits.iter().flat_map(edit_of).collect(),
             }],
             state: self.file_state(name).unwrap_or(State::On),
             adopted: self.adopted().any(|adopt| adopt.value == name),
@@ -210,7 +233,7 @@ impl Declarations {
             effective.layers.push(FileLayer {
                 layer: Some(layer),
                 site: configure.site.clone(),
-                edits: value.edits.iter().map(edit_of).collect(),
+                edits: value.edits.iter().flat_map(edit_of).collect(),
             });
         }
         effective.vars = vars.into_values().collect();

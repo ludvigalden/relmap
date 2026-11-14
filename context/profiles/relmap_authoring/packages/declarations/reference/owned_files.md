@@ -96,8 +96,8 @@ order written.
 | `merge "FRAGMENT"` | structured | an RFC 7386 merge patch in the file's format: objects merge, `null` deletes, any other value replaces |
 | `set "/POINTER" VALUE` | structured | sets the value, making the objects on the way |
 | `delete "/POINTER"` | structured | removes the member (nothing to remove is no error) |
-| `append "/POINTER" VALUE…` | structured | adds each value the array does not hold |
-| `remove "/POINTER" VALUE…` | structured | removes every equal element |
+| `append "/POINTER" VALUE… [{ item "FRAGMENT"… }]` | structured | adds each value the array does not hold; an `item` is one element written in the file's format (a JSON object, a TOML table's body as under `[[NAME]]`, or a value as written after `key =`) |
+| `remove "/POINTER" VALUE… [{ item "FRAGMENT"… }]` | structured | removes every equal element |
 | `lines "TEXT"…` | `lines` | adds each entry the file does not hold |
 | `drop-lines "TEXT"…` | `lines` | removes each equal entry |
 

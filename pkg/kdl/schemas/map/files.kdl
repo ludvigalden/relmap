@@ -102,9 +102,13 @@ schema relmap-map version="0" {
         }
         // Array elements added (skipping values present) or removed
         // (every equal one).
+        // Elements as values written in the node's arguments, or, with
+        // `item "FRAGMENT"` children, written in the file's format (an
+        // object, a TOML table's body, an array).
         object FileAppend {
             field pointer Pointer
             field values "list<ValueExpr>"
+            field items "list<String>"
         }
         object FileLines {
             field lines "list<String>"
@@ -263,6 +267,13 @@ schema relmap-map version="0" {
         field values {
             from {
                 args
+            }
+        }
+        field items {
+            from {
+                children item {
+                    args
+                }
             }
         }
     }

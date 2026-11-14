@@ -118,10 +118,13 @@ kind), matches the pattern (`path "src/**"`). Any other condition is
   - `edit append-line "FILE" "TEXT" { else "FILE"… }`: the line
     appended to the first of the files the copy holds;
   - `edit json|toml "FILE" { merge "FRAGMENT"; set "/POINTER" VALUE;
-    delete "/POINTER"; append "/POINTER" VALUE…; remove "/POINTER"
-    VALUE… }`: the operations of owned files on the file's values, in
-    order (a merge patch in the file's own format; a pointer that is
-    not one, or a fragment that does not read, is `RELMAP-WORK007`).
+    delete "/POINTER"; append "/POINTER" VALUE… { item "FRAGMENT"… };
+    remove "/POINTER" VALUE… { item "FRAGMENT"… } }`: the operations of
+    owned files (`owned_files.md`), in order, and the file edited in
+    place as an owned file is, its comments and layout kept (a merge
+    patch and an `item` in the file's own format, an `item` one element
+    such as a TOML `[[test]]` table's body; a pointer that is not one,
+    or a fragment or item that does not read, is `RELMAP-WORK007`).
   A FILE is read from the work test's unit root; the files, the line
   and every string an operation writes take `{work.placed}`
   (absolute, in the copy), `{work.mirror}`, `{work.source}` (the work

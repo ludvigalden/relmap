@@ -11,7 +11,6 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use run_model::docedit::{self, DocFormat};
 use run_model::glob::{join, parent};
 use run_model::outcome::{Reading, TaskResult};
 use run_model::plan::{self, Task};
@@ -435,7 +434,7 @@ fn survey(repo: &Path, group: &str, work_root: Option<&str>, prune: &BTreeSet<St
 fn edited(
     method: EditMethod,
     text: Option<&str>,
-    ops: &[docedit::Op],
+    ops: &[file_model::Edit],
     before: &[u8],
     file: &str,
 ) -> Result<Vec<u8>, String> {
@@ -449,22 +448,30 @@ fn edited(
             out.push(b'\n');
             Ok(out)
         }
+        // Edited in place as an owned file is: comments and layout kept.
         EditMethod::Json | EditMethod::Toml => {
-            let format = if method == EditMethod::Json {
-                DocFormat::Json
-            } else {
-                DocFormat::Toml
-            };
+            let format = edit_format(method);
             let text = String::from_utf8_lossy(before);
-            let mut value = docedit::read(format, &text)
-                .map_err(|error| format!("{file} does not read as {}: {error}", format.as_str()))?;
-            for op in ops {
-                docedit::apply(&mut value, op).map_err(|error| format!("{file}: {error}"))?;
+            if !text.trim().is_empty() && format.read(&text).is_err() {
+                let error = format.read(&text).err().unwrap_or_default();
+                return Err(format!(
+                    "{file} does not read as {}: {error}",
+                    format.as_str()
+                ));
             }
-            docedit::write(format, &value)
+            file_model::edit_document(format, &text, ops)
                 .map(String::into_bytes)
                 .map_err(|error| format!("{file}: {error}"))
         }
+    }
+}
+
+/// The format a structured edit reads and writes its file in.
+fn edit_format(method: EditMethod) -> file_model::Format {
+    if method == EditMethod::Json {
+        file_model::Format::Json
+    } else {
+        file_model::Format::Toml
     }
 }
 
@@ -572,7 +579,7 @@ fn desired(
             // A string an operation writes takes the item's values too.
             let mut ops = Vec::with_capacity(edit.ops.len());
             for op in &edit.ops {
-                ops.push(expand_op(op, &expand)?);
+                ops.push(expand_op(edit_format(edit.method), op, &expand)?);
             }
             let after = edited(edit.method, text.as_deref(), &ops, &before, &file)
                 .map_err(|why| Refusal(Cause::WorkPlacement, why))?;
@@ -585,49 +592,18 @@ fn desired(
     Ok((contents, placed, edited_files))
 }
 
-/// Every string of a value with its placeholders expanded.
-fn expand_value(
-    value: &Value,
-    expand: &dyn Fn(&str) -> Result<String, Refusal>,
-) -> Result<Value, Refusal> {
-    Ok(match value {
-        Value::String(text) => Value::String(expand(text)?),
-        Value::Array(items) => Value::Array(
-            items
-                .iter()
-                .map(|item| expand_value(item, expand))
-                .collect::<Result<_, _>>()?,
-        ),
-        Value::Object(members) => {
-            let mut out = Map::new();
-            for (key, member) in members {
-                out.insert(key.clone(), expand_value(member, expand)?);
-            }
-            Value::Object(out)
-        }
-        other => other.clone(),
-    })
-}
-
-/// An operation with the strings it writes expanded.
+/// An operation made ready to apply: what it writes in the file's format
+/// read, and every string it writes with the item's placeholders
+/// expanded.
 fn expand_op(
-    op: &docedit::Op,
+    format: file_model::Format,
+    op: &file_model::Edit,
     expand: &dyn Fn(&str) -> Result<String, Refusal>,
-) -> Result<docedit::Op, Refusal> {
-    use docedit::Op;
-    let many = |values: &[Value]| -> Result<Vec<Value>, Refusal> {
-        values
-            .iter()
-            .map(|value| expand_value(value, expand))
-            .collect()
-    };
-    Ok(match op {
-        Op::Merge(patch) => Op::Merge(expand_value(patch, expand)?),
-        Op::Set(pointer, value) => Op::Set(pointer.clone(), expand_value(value, expand)?),
-        Op::Delete(pointer) => Op::Delete(pointer.clone()),
-        Op::Append(pointer, values) => Op::Append(pointer.clone(), many(values)?),
-        Op::Remove(pointer, values) => Op::Remove(pointer.clone(), many(values)?),
+) -> Result<file_model::Edit, Refusal> {
+    file_model::resolve(format, op, &mut |text: &str| {
+        expand(text).map_err(|Refusal(_, why)| why)
     })
+    .map_err(|why| Refusal(Cause::WorkPlacement, why))
 }
 
 /// A placeholder of an item's edit expanded; a name nothing gives is a

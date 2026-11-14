@@ -285,7 +285,10 @@ profile rust layer=ecosystem {
         // the repository with a target directory of its own: one under
         // tests/ as an integration test of its crate, one under src/ as
         // a module of the crate, compiled from the copy through a #[path]
-        // line appended to the crate root. Only the work tests' own
+        // line appended to the crate root. An integration test is also
+        // declared as a [[test]] target of its crate, which a crate with
+        // autotests = false needs and any other takes in place of the
+        // target it would discover there. Only the work tests' own
         // functions run (libtest filters by name).
         work {
             var crate-root {
@@ -296,6 +299,14 @@ profile rust layer=ecosystem {
             place copy {
                 when "path tests/**"
                 name "zz_work_{work.stem}.rs"
+                edit toml "Cargo.toml" {
+                    append "/test" {
+                        item #"""
+                            name = "zz_work_{work.stem}"
+                            path = "{work.placed}"
+                            """#
+                    }
+                }
             }
             place copy {
                 when "path src/**"

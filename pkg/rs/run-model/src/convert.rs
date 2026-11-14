@@ -635,42 +635,47 @@ fn args_group(group: &read::ArgGroup) -> ArgsGroup {
     }
 }
 
-/// A scalar as written, as a document value.
-fn document_value(value: &map_proc::Value) -> serde_json::Value {
-    match value {
-        map_proc::Value::Bool(flag) => serde_json::Value::Bool(*flag),
-        map_proc::Value::Number(text) => crate::docedit::number(text),
-        map_proc::Value::String(text) => serde_json::Value::String(text.clone()),
-        _ => serde_json::Value::Null,
+/// The operations of an edit, as an owned file's: a merge fragment is
+/// read in the file's format when the edit is applied (vet reports one
+/// that does not read).
+fn edit_ops(ops: &[read::EditOp]) -> Vec<file_model::Edit> {
+    use crate::owned::value_of;
+    use file_model::Edit;
+    let mut out = Vec::new();
+    for op in ops {
+        match op {
+            read::EditOp::Merge(merge) => out.push(Edit::Merge(merge.fragment.clone())),
+            read::EditOp::Set(set) => {
+                out.push(Edit::Set(set.pointer.clone(), value_of(&set.value)))
+            }
+            read::EditOp::Delete(delete) => out.push(Edit::Delete(delete.pointer.clone())),
+            read::EditOp::Append(append) => {
+                out.push(Edit::Append(
+                    append.pointer.clone(),
+                    append.values.iter().map(value_of).collect(),
+                ));
+                if !append.items.is_empty() {
+                    out.push(Edit::AppendItems(
+                        append.pointer.clone(),
+                        append.items.clone(),
+                    ));
+                }
+            }
+            read::EditOp::Remove(remove) => {
+                out.push(Edit::Remove(
+                    remove.pointer.clone(),
+                    remove.values.iter().map(value_of).collect(),
+                ));
+                if !remove.items.is_empty() {
+                    out.push(Edit::RemoveItems(
+                        remove.pointer.clone(),
+                        remove.items.clone(),
+                    ));
+                }
+            }
+        }
     }
-}
-
-/// The operations of an edit; a merge fragment that does not read in
-/// the file's format is a merge of nothing (vet reports it).
-fn edit_ops(method: read::EditMethod, ops: &[read::EditOp]) -> Vec<crate::docedit::Op> {
-    use crate::docedit::{DocFormat, Op};
-    let format = match method {
-        read::EditMethod::Toml => DocFormat::Toml,
-        _ => DocFormat::Json,
-    };
-    ops.iter()
-        .map(|op| match op {
-            read::EditOp::Merge(merge) => Op::Merge(
-                crate::docedit::read(format, &merge.fragment)
-                    .unwrap_or(serde_json::Value::Object(serde_json::Map::new())),
-            ),
-            read::EditOp::Set(set) => Op::Set(set.pointer.clone(), document_value(&set.value)),
-            read::EditOp::Delete(delete) => Op::Delete(delete.pointer.clone()),
-            read::EditOp::Append(append) => Op::Append(
-                append.pointer.clone(),
-                append.values.iter().map(document_value).collect(),
-            ),
-            read::EditOp::Remove(remove) => Op::Remove(
-                remove.pointer.clone(),
-                remove.values.iter().map(document_value).collect(),
-            ),
-        })
-        .collect()
+    out
 }
 
 /// A test action's `work` block.
@@ -722,7 +727,7 @@ pub fn work_spec(work: &read::WorkSpec) -> crate::work::WorkSpec {
                             .map(|file| file.as_str().to_owned())
                             .collect(),
                         text: edit.text.clone(),
-                        ops: edit_ops(edit.method, &edit.ops),
+                        ops: edit_ops(&edit.ops),
                     })
                     .collect(),
             })

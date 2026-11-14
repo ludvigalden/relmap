@@ -93,10 +93,16 @@ schema relmap-map version="0" {
         object AppendOp {
             field pointer String
             field values "list<ValueExpr>"
+            // `item "FRAGMENT"` children: elements written in the file's
+            // format (an object, a TOML table's body, an array).
+            field items "list<String>"
         }
         object RemoveOp {
             field pointer String
             field values "list<ValueExpr>"
+            // `item "FRAGMENT"` children: elements written in the file's
+            // format (an object, a TOML table's body, an array).
+            field items "list<String>"
         }
     }
 
@@ -274,6 +280,13 @@ schema relmap-map version="0" {
                 args
             }
         }
+        field items {
+            from {
+                children item {
+                    args
+                }
+            }
+        }
     }
 
     node remove type=RemoveOp parent=edit {
@@ -281,6 +294,13 @@ schema relmap-map version="0" {
         field values {
             from {
                 args
+            }
+        }
+        field items {
+            from {
+                children item {
+                    args
+                }
             }
         }
     }

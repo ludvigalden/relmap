@@ -16,7 +16,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::docedit::Op;
 use crate::glob::{Glob, join, parent, under};
 use crate::model::{ArgsGroup, TestStatus};
 use crate::outcome::TaskResult;
@@ -129,7 +128,7 @@ impl EditMethod {
 
 /// `edit METHOD FILE ["TEXT"] { else "FILE"…; OPERATION… }`, applied in
 /// the work copy for each work test the rule places.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
     pub method: EditMethod,
     /// The file, from the root of the work test's unit, else its group's
@@ -139,12 +138,13 @@ pub struct Edit {
     pub fallbacks: Vec<String>,
     /// `append-line`: the line.
     pub text: Option<String>,
-    /// `json`, `toml`: the operations, in order.
-    pub ops: Vec<Op>,
+    /// `json`, `toml`: the operations, in order, as owned files have
+    /// them.
+    pub ops: Vec<file_model::Edit>,
 }
 
 /// One `place` rule of a work block.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Place {
     pub method: PlaceMethod,
     /// `when "path GLOB"`: every condition must hold for the mirrored
@@ -175,7 +175,7 @@ impl Place {
 }
 
 /// The `work` block of a test action.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Default)]
 pub struct WorkSpec {
     pub test_names: Vec<TestNames>,
     pub places: Vec<Place>,
@@ -293,7 +293,7 @@ pub struct WorkRequest {
 }
 
 /// One work file placed by a task.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkItem {
     /// The work file, repository-relative.
     pub source: String,
@@ -330,7 +330,7 @@ impl WorkItem {
 }
 
 /// What a task does with work tests.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkTask {
     pub method: PlaceMethod,
     pub items: Vec<WorkItem>,

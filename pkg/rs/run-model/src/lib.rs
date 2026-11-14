@@ -19,7 +19,6 @@
 pub mod codes;
 pub mod convert;
 mod declared;
-pub mod docedit;
 pub mod expand;
 pub mod fix;
 pub mod gate;
