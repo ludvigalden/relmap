@@ -69,6 +69,11 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-HOOK003 | error   | a release record is staged while its line has uncovered commits                                                     |
 | RELMAP-HOOK004 | error   | a hook file exists that relmap did not write                                                                        |
 | RELMAP-HOOK005 | error   | during a merge, rebase, cherry-pick or revert, a file is staged with its conflict markers (the checks duty)          |
+| RELMAP-HOOK006 | error   | a path under the work root is staged                                                                                |
+| RELMAP-WORK001 | error   | the work root exists and git does not ignore it (`vet map`)                                                         |
+| RELMAP-WORK002 | error   | a file under the work root is committed (`vet map`)                                                                 |
+| RELMAP-WORK003 | error   | a work test mirrors a directory the repository does not have (`vet map`; refuses `test --work`, exit 2)            |
+| RELMAP-WORK007 | error   | a work root or a work block cannot be carried out as written: two roots in one layer, a block on an action that is no test, a place rule of the wrong shape, an edit that cannot be read; `test --work` with no work root (exit 2) |
 | RELMAP-TAG001  | error   | a remote tag's object is not in the repository, so its annotation cannot be read without a fetch relmap never makes |
 | RELMAP-TAG002  | error   | a remote tag is lightweight or names no tag object, so it carries no identity annotation                            |
 | RELMAP-DEC001  | error   | the commit coverage is assumed at names no commit                                                                   |
@@ -180,6 +185,9 @@ the row says otherwise:
 | RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written |
 | RELMAP-EXE030  | error   | a secret a task requires is yielded by no source and its tool keeps no login: the skip `credentials-missing`      |
 | RELMAP-EXE031  | warning | a secret source's release failed: what it minted may still be valid                                              |
+| RELMAP-WORK004 | error   | a work test would be placed over a file that exists: `work-placed-exists`                                         |
+| RELMAP-WORK005 | error   | a work test does not compile, failing its group: `work-not-compiled`                                              |
+| RELMAP-WORK006 | error   | a work test could not be placed (the work copy, a rendered file or an edit failed): `work-placement-failed`       |
 
 A tool that cannot be had is the skip named in its row (`tool-missing`
 where the row names none) for the tasks that need it, and fails

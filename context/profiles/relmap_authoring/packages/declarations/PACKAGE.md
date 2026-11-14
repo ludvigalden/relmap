@@ -48,6 +48,9 @@ Read on demand:
 - credentials: the secrets an action receives, the sources a map binds
   each name to, what tasks are kept from seeing, redaction and the
   `credentials-missing` skip — `reference/credentials.md`
+- work tests: the work root, binding by mirrored path, and how a test
+  action places a work test (overlay, template, work copy) —
+  `reference/work_tests.md`
 - workspace and unit overrides, including public identifiers inference
   cannot derive — `reference/workspaces_units.md`
 - release lines, version files, channels and tag templates —

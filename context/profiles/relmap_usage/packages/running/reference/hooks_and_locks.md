@@ -43,7 +43,9 @@ tests related to the staged paths. While a merge, rebase, cherry-pick
 or revert is in progress, a staged file that still holds its conflict
 markers is given to no file-level action (a formatter would choke on
 it) and refuses the commit (`RELMAP-HOOK005`); the rest of what is
-staged is still checked.
+staged is still checked. A staged path under the work root refuses the
+commit (`RELMAP-HOOK006`), whatever `--no-checks` says; the hook never
+runs a work test.
 
 A hook writes only changelog records, per-version files and locks
 that already stand, and never commits. On success it prints what it

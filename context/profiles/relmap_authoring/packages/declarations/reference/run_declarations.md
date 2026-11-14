@@ -400,6 +400,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `label NAME…`                                      | the action runs only when a label is asked for, or when it is named                                                                                                                                                                                                      |
 | `args NAME "ARG"… when=COND` / `unless=COND`       | arguments expanded as `{NAME}` where the condition holds, as nothing where it does not                                                                                                                                                                                   |
 | `check`, `fix`, `run`                              | the forms (below)                                                                                                                                                                                                                                                        |
+| `work { … }`                                       | (test) how a work test is placed for the action and named: `test-names`, `place`, work-only `var`, `env` and `args`; `reference/work_tests.md`                                                                                                                          |
 
 Selection terms of different names all apply; the values of one term
 are alternatives. A pattern without `/` names a file at any depth; one
@@ -415,7 +416,8 @@ outputs is an escape.
 
 The conditions of `when` and `unless` are `config` (a configuration
 file resolved), `fix` (the fix form is running), `narrowed` (the
-request is narrower than the group), `file PATH` (the file exists in
+request is narrower than the group), `work` (the task runs work tests,
+`reference/work_tests.md`), `file PATH` (the file exists in
 the group's root), `var NAME` (the action's variable yielded a value:
 `args script "run" "typecheck" when="var script"` with `var script {
 read json "package.json" "/scripts/typecheck" }`) and `version OP N`

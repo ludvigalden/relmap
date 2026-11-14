@@ -93,6 +93,23 @@ A failed test the output gives no place (no file) is one test of one
 task: the same test name failing in two units is two failures, in the
 test counts and in the findings alike.
 
+## Work tests
+
+`relmap test --work` reports a `work` record after each task that
+placed work tests, one per work test: its `path` (the work file),
+`mirror` (the repository path it mirrors), `placed`, `method`
+(`overlay`, `template`, `copy`), `task`, `status` and `tests`, and a
+`detail`. The human view lists them under their task. A work test is
+`passed` or `failed` by the tests attributed to it (by the file a
+record names, else by the names it declares); one with no executed
+test attributed is `vacuous`, and makes its task the tool error
+`vacuous`; one that does not compile is `error`, its task
+`work-not-compiled`, and the others of its group `vacuous`. A task
+whose placement failed is `work-placed-exists` or
+`work-placement-failed`. Every finding and test record names the work
+file, not where it was placed. A work run that selects no work test
+plans no task and is vacuous.
+
 ## Findings and the threshold
 
 Findings are de-duplicated across tasks on their path, range, rule and
