@@ -19,10 +19,11 @@ use run_model::record::TaskRecord;
 use run_model::status::{Cause, SkipReason, TaskStatus};
 use tool_store::{Failure, Resolved, Store, Unresolved};
 
-use crate::env;
+use crate::env::{self, Exposure};
 use crate::options::Options;
 use crate::proc::{self, Cancel, Echo, Ended, Limits, Spec};
 use crate::scratch::{Scratch, TaskDirs};
+use crate::secrets::{Refused, TaskFiles, Vault};
 use crate::tree::{self, Backup};
 
 /// A tool as provisioning left it: ready, or the skip it causes.
@@ -47,10 +48,12 @@ pub(crate) struct Cx<'a> {
     /// Remarks for the report.
     pub notes: Mutex<Vec<String>>,
     pub limits: Limits,
+    /// The run's secrets.
+    pub vault: &'a Vault<'a>,
 }
 
 impl Cx<'_> {
-    fn note(&self, text: String) {
+    pub(crate) fn note(&self, text: String) {
         self.notes
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -92,6 +95,8 @@ pub(crate) fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
 /// of the adapters that read its output.
 pub(crate) fn tool_names(decls: &Decls, task: &Task) -> Vec<Ref> {
     let mut names: Vec<Ref> = task.tool.iter().cloned().collect();
+    // The tools `needs-tool` puts on the task's PATH where it holds.
+    names.extend(task.tools.iter().cloned());
     for late in task.lates() {
         match late {
             Late::Tool(name) | Late::Bin { tool: name, .. } => names.push(name),
@@ -127,8 +132,8 @@ pub(crate) struct Finished {
 }
 
 /// What running one form of a task came to.
-struct Ran {
-    result: TaskResult,
+pub(crate) struct Ran {
+    pub(crate) result: TaskResult,
     exit: Option<i32>,
     argv: Vec<String>,
     changed: Vec<String>,
@@ -136,7 +141,7 @@ struct Ran {
 }
 
 impl Ran {
-    fn refused(result: TaskResult) -> Ran {
+    pub(crate) fn refused(result: TaskResult) -> Ran {
         Ran {
             result,
             exit: None,
@@ -154,6 +159,8 @@ struct Launched {
     env: BTreeMap<String, String>,
     cwd: PathBuf,
     timeout: Duration,
+    /// The files of the task's `as file` secrets, removed with it.
+    _files: Option<TaskFiles>,
 }
 
 fn at(root: &Path, path: &str) -> PathBuf {
@@ -205,6 +212,7 @@ fn launch(
                 .and_then(tool)
                 .and_then(|resolved| resolved.facts.get(fact).cloned()),
             Late::Scratch => Some(dirs.scratch.to_string_lossy().into_owned()),
+            Late::InScratch(path) => Some(dirs.scratch.join(path).to_string_lossy().into_owned()),
         }
     };
     let missing = |late: Late| match late {
@@ -227,17 +235,56 @@ fn launch(
             "the form names no program",
         )));
     };
+    // The task's secrets, resolved now if no task asked for them yet.
+    let given = match cx.decls.action(&task.action) {
+        Some(action) => cx.vault.give(action).map_err(|refused| match refused {
+            Refused::Missing(evidence) => {
+                TaskResult::skipped(SkipReason::CredentialsMissing, &evidence)
+            }
+            Refused::Failed(why) => TaskResult::spawn_failed(&why),
+        })?,
+        None => crate::secrets::Given {
+            env: Vec::new(),
+            declared: BTreeSet::new(),
+            files: None,
+        },
+    };
+    // Whatever route a value took into an argument, the task does not
+    // start with it there.
+    let redactor = cx.vault.redactor();
+    if let Some(at) = resolved.iter().position(|arg| redactor.holds(arg)) {
+        return Err(Box::new(TaskResult::new(String::new()).fail(
+            Cause::SecretInArgv,
+            format!(
+                "argument {at} would carry the value of a secret; a secret reaches a task through its environment only, so the task was not started"
+            ),
+        )));
+    }
 
     let names = tool_names(cx.decls, task);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    // A work task run in its work copy keys the checkout's caches by
+    // `work`: what it builds never replaces what the checkout built.
+    let key = (task.work.is_some() && root != cx.repo.as_path()).then_some("work");
     let tools = cx
         .store
-        .task_env(&names, Some(&dirs.root))
+        .task_env_keyed(&names, Some(&dirs.root), key)
         .map_err(|unresolved| {
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
         })?;
-    let mut env = env::build(cx.options, &tools, &dirs.tmp, &declared);
+    let (mut env, withheld) = env::build(
+        cx.options,
+        &tools,
+        &dirs.tmp,
+        &declared,
+        &Exposure {
+            withholding: &cx.vault.withholding,
+            declared: &given.declared,
+            secrets: &given.env,
+        },
+    );
+    cx.vault.withheld(withheld);
     // An interactive task is the caller's session: it keeps the
     // terminal's description and the caller's temporary directory.
     let interactive = cx.options.interactive
@@ -313,6 +360,8 @@ fn launch(
         } else {
             Echo::Stdout
         }),
+        redact: (!redactor.is_empty()).then_some(&redactor),
+        interruptible: true,
     };
     let output = if interactive {
         proc::run_interactive(spec, cx.limits.grace, cancel)
@@ -347,6 +396,7 @@ fn launch(
         env,
         cwd,
         timeout,
+        _files: given.files,
     })
 }
 
@@ -374,6 +424,9 @@ fn adapters(
         "scratch".to_string(),
         dirs.scratch.to_string_lossy().into_owned(),
     );
+    if let Ok(exe) = std::env::current_exe() {
+        values.insert("relmap".to_string(), exe.to_string_lossy().into_owned());
+    }
     for (number, parse) in form.parses.iter().enumerate() {
         let Some(parser) = cx.decls.parsers.get(&parse.parser) else {
             continue;
@@ -436,6 +489,7 @@ fn adapters(
             continue;
         };
         let stem = format!("adapter{number}");
+        let redactor = cx.vault.redactor();
         let spec = Spec {
             exe: &exe,
             argv: &argv,
@@ -446,6 +500,8 @@ fn adapters(
             spill_dir: &dirs.out,
             spill_stem: &stem,
             echo: None,
+            redact: (!redactor.is_empty()).then_some(&redactor),
+            interruptible: true,
         };
         match proc::run(spec, cx.limits, cancel) {
             Ok(output) if output.exit == Some(0) => {
@@ -469,17 +525,17 @@ fn adapters(
 const NEW_DIR_FILES: usize = 10_000;
 
 /// Which form of a task to run, how to read it, and where.
-struct How<'a> {
-    form: FormName,
-    reading: Reading,
+pub(crate) struct How<'a> {
+    pub(crate) form: FormName,
+    pub(crate) reading: Reading,
     /// What stands for the repository root, and every spelling of it.
-    place: (&'a Path, &'a [String]),
+    pub(crate) place: (&'a Path, &'a [String]),
     /// Names the files output spills to.
-    stem: &'a str,
+    pub(crate) stem: &'a str,
 }
 
 /// Runs one form of a task and interprets its output.
-fn run_form(
+pub(crate) fn run_form(
     cx: &Cx<'_>,
     task: &Task,
     argv: &[Arg],
@@ -561,9 +617,21 @@ fn run_form(
         result = cut;
     }
     if reading == Reading::Verdict && result.status.ran() && !result.captures.is_empty() {
+        // A value captured from a task that holds credentials is
+        // redacted before any other task's argument can carry it.
+        let credentialed = cx
+            .decls
+            .action(&task.action)
+            .is_some_and(|action| !action.secrets.is_empty());
+        let redactor = cx.vault.redactor();
         let mut captures = cx.captures.lock().unwrap_or_else(PoisonError::into_inner);
         for (key, value) in &result.captures {
-            captures.insert((task.action.clone(), key.clone()), value.clone());
+            let value = if credentialed {
+                redactor.text(value)
+            } else {
+                value.clone()
+            };
+            captures.insert((task.action.clone(), key.clone()), value);
         }
     }
     Ran {
@@ -1113,7 +1181,14 @@ pub(crate) fn execute(
 ) -> Finished {
     let started = Instant::now();
     let mut record = TaskRecord::planned(task);
-    let done = |mut record: TaskRecord, ran: Ran| {
+    let mut rows: Vec<run_model::work::WorkRow> = Vec::new();
+    let done = |mut record: TaskRecord, ran: Ran, rows: Vec<run_model::work::WorkRow>| {
+        // A work task that never ran still has a row per work test.
+        record.work = if rows.is_empty() && task.work.is_some() {
+            run_model::work::settle(task, ran.result.clone(), "").1
+        } else {
+            rows
+        };
         record.settle(&ran.result);
         record.exit = ran.exit;
         if !ran.argv.is_empty() {
@@ -1132,6 +1207,7 @@ pub(crate) fn execute(
             return done(
                 record,
                 Ran::refused(TaskResult::skipped(reason.clone(), evidence)),
+                Vec::new(),
             );
         }
     }
@@ -1144,17 +1220,18 @@ pub(crate) fn execute(
             return done(
                 record,
                 Ran::refused(TaskResult::skipped(SkipReason::ToolUnusable, &why)),
+                Vec::new(),
             );
         }
     }
     if let Some(result) = TaskResult::unresolved(task) {
-        return done(record, Ran::refused(result));
+        return done(record, Ran::refused(result), Vec::new());
     }
     let dirs = match cx.scratch.task_dirs(&task.id) {
         Ok(dirs) => dirs,
         Err(error) => {
             let result = TaskResult::spawn_failed(&format!("no scratch directory: {error}"));
-            return done(record, Ran::refused(result));
+            return done(record, Ran::refused(result), Vec::new());
         }
     };
     let place = (cx.repo.as_path(), cx.roots.as_slice());
@@ -1174,6 +1251,11 @@ pub(crate) fn execute(
         ),
         Mode::Install => install(cx, task, &dirs, cancel),
         Mode::Drift => drift(cx, task, &dirs, cancel),
+        Mode::Normal if task.work.is_some() => {
+            let (ran, placed) = crate::work::run(cx, task, &dirs, cancel);
+            rows = placed;
+            ran
+        }
         Mode::Normal if task.writer => write(cx, task, guards, &dirs, cancel),
         Mode::Normal => run_form(
             cx,
@@ -1190,5 +1272,5 @@ pub(crate) fn execute(
         ),
     };
     cx.scratch.release(&dirs);
-    done(record, ran)
+    done(record, ran, rows)
 }

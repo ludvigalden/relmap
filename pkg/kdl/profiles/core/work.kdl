@@ -1,0 +1,12 @@
+// The core library's work root: where work tests live. Temporary tests
+// kept out of committed source go under it, in a binding root that
+// mirrors the repository (.work/tests/pkg/x/probe_test.go belongs to
+// pkg/x/); the generated .gitignore ignores it, and relmap test --work
+// places and runs them. Every run library that declares how its tests
+// place a work test imports this document; a map's own work node
+// replaces it.
+profile core layer=core {
+    work ".work" {
+        tests "tests" "*/tests"
+    }
+}

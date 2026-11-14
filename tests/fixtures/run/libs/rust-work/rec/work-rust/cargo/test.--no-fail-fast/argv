@@ -1,0 +1,10 @@
+test
+--no-fail-fast
+-p
+good
+--
+--exact
+zz_work_inner::inner_adds
+math::zz_work_twice::math_doubles
+zz_work_probe::probe_adds
+zz_work_probe::probe_wrong

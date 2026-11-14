@@ -58,8 +58,14 @@ pub enum SkipReason {
     ToolPinMismatch,
     /// The task needs the network, and the run is offline.
     NetworkDenied,
+    /// A secret the task requires is yielded by no source, and its tool
+    /// keeps no login.
+    CredentialsMissing,
     /// An action on commits has no base to start its range from.
     NoBase,
+    /// Tool choice gave everything the task would serve to another
+    /// action.
+    Superseded,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -80,7 +86,9 @@ impl SkipReason {
             SkipReason::ToolUnusable => "tool-unusable",
             SkipReason::ToolPinMismatch => "tool-pin-mismatch",
             SkipReason::NetworkDenied => "network-denied",
+            SkipReason::CredentialsMissing => "credentials-missing",
             SkipReason::NoBase => "no-base",
+            SkipReason::Superseded => "superseded",
             SkipReason::Declared(reason) => reason,
         }
     }
@@ -96,6 +104,7 @@ impl SkipReason {
                 | SkipReason::ToolUnusable
                 | SkipReason::ToolPinMismatch
                 | SkipReason::NetworkDenied
+                | SkipReason::CredentialsMissing
         )
     }
 }
@@ -145,6 +154,9 @@ pub enum Cause {
     /// The output is not all there: longer than relmap reads back, or
     /// a stream whose spill file could not be written.
     OutputTruncated,
+    /// An argument would carry a secret's value; the task was not
+    /// started.
+    SecretInArgv,
     /// Nothing was planned.
     NoTasks,
     /// The map cannot be planned from (exit 2): it does not read or vet,
@@ -154,6 +166,12 @@ pub enum Cause {
     /// The request itself is malformed (exit 2): an unknown action, a
     /// kind the verb does not run, a path that cannot be honoured.
     Usage,
+    /// A work test would be placed over a file that exists.
+    WorkPlacedExists,
+    /// A work test does not compile.
+    WorkCompile,
+    /// A work test could not be placed.
+    WorkPlacement,
     /// A skip, with its reason.
     Skip(SkipReason),
 }
@@ -180,9 +198,13 @@ impl Cause {
             Cause::UnresolvedPlaceholder => "unresolved-placeholder",
             Cause::Interrupted => "interrupted",
             Cause::OutputTruncated => "output-truncated",
+            Cause::SecretInArgv => "secret-in-argv",
             Cause::NoTasks => "no-tasks",
             Cause::MapInvalid => "map-invalid",
             Cause::Usage => "usage",
+            Cause::WorkPlacedExists => "work-placed-exists",
+            Cause::WorkCompile => "work-not-compiled",
+            Cause::WorkPlacement => "work-placement-failed",
             Cause::Skip(reason) => reason.as_str(),
         }
     }

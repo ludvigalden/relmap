@@ -1,0 +1,6 @@
+check
+--keep-going
+--all-targets
+--message-format=json
+-p
+good

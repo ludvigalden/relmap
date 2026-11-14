@@ -93,17 +93,25 @@ the same file fetches nothing.
 A tool's `cache NAME env=VAR scope=` is a directory set in VAR for its
 tasks: `checkout` one per checkout and `user` one shared, both under
 the store, and `run` one in the run's scratch directory, removed with
-it.
+it. A `checkout` cache records the checkout it belongs to in a file
+beside it (`co-KEY.checkout`, the checkout's path), as the work copies
+of a checkout do (`$XDG_CACHE_HOME/relmap/work/KEY/checkout`). Once that
+checkout is gone (its path no longer exists, or no longer holds `map/`,
+as with a deleted worktree or a removed scratch clone), `store gc`
+removes its caches and its work copies whatever their age, each one a
+run holds excepted, and says so (`removed cache … checkout-gone=PATH`,
+`removed work-copy … checkout-gone=PATH`; `busy work-copy …` for one
+held).
 
-| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                            |
-| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                 |
-| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); never an entry the local lock of the repository it runs in records, an entry an installer holds, or a cache a running task holds (`busy cache …`) |
-| `store verify`                                                                | hash every installed executable again; exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                            |
+| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches and work copies of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
+| `store verify`                                                                | hash every installed executable again; exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
     $ relmap store gc --dry-run
-    store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0
+    store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0
 
 ## A task's environment
 
@@ -116,6 +124,29 @@ tools' `env` and cache variables are set; `PATH` is led by the
 directories of the task's tools, then of the tools they need; colour
 is off (`NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`); `TMPDIR` is the
 task's own directory in the run's scratch; and last the map's `env`
-and the action's `env` are set, the action's winning. An interactive
-task keeps the caller's terminal variables
+and the action's `env` are set, the action's winning, then the task's
+own secrets. A task that must call relmap itself is given the running
+executable by a declared variable, `env RELMAP_BIN "{relmap}"`: a
+`RELMAP_*` variable the map or the action declares is set, only the
+caller's are removed. An interactive task keeps the caller's terminal variables
 (`reference/run_verdicts.md`).
+
+Credentials are withheld. Under `--env inherit` a task does not see a
+secret any action declares, a variable a tool names as `secret-name`,
+or a name a `withhold` pattern matches (the core library's are
+`*_TOKEN`, `*_SECRET`, `*_API_KEY`, `*_PASSWORD` and their kin) unless
+its action declares it; the run's notes say how many variables it
+withheld, and which. A task receives the secrets its action declares in
+both modes, from the sources the map binds them to (by default the
+caller's environment). `--env-allow NAME` (repeatable, or
+comma-separated) passes a variable anyway, in both modes: under
+`--env clean` one the allowlist leaves out, under `--env inherit` a
+credential such as the `NPM_TOKEN` an `.npmrc` reads. Tool probes and
+recipes see no withheld variable either.
+
+Isolation covers the credentials the environment carries, nothing
+more: `HOME` passes in both modes, so the files under it (`~/.aws`,
+`~/.npmrc`, a command line's own login) stay readable by every task.
+Every value relmap knows is replaced by `***` in what it shows. The
+authoring reference `reference/credentials.md` describes secrets,
+sources and redaction.

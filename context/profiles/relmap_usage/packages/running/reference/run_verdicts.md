@@ -64,12 +64,17 @@ group.
 
 Every action in effect that produced no task, and every task that did
 not run, is listed with a reason: `no-targets`, `disabled`,
-`subsumed`, `config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
+`subsumed`, `superseded` (tool choice gave every file the task would
+serve to another action; the evidence names it and its signals),
+`config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
 (declared `default=off`, or carrying a label not asked for with
 `--with`), `no-base` (an action on commits with no base), a reason an
 `outcome skip` rule declares, or one of the prominent reasons:
 `prerequisite-failed`, `needs-install`, `tool-missing`,
-`tool-unusable`, `tool-pin-mismatch` and `network-denied`. A prominent
+`tool-unusable`, `tool-pin-mismatch`, `network-denied` and
+`credentials-missing` (a secret the task requires is yielded by no
+source and its tool keeps no login: `RELMAP-EXE030` names the secret,
+each source tried and the tool's login hint). A prominent
 skip withholds the verdict (exit 3); the others are listed and do not.
 An action planned only because another one needs it, or as a gate, is
 listed only for a prominent skip: the install of a package manager that
@@ -89,6 +94,23 @@ is refused by `vet map` (`RELMAP-RUN023`).
 A failed test the output gives no place (no file) is one test of one
 task: the same test name failing in two units is two failures, in the
 test counts and in the findings alike.
+
+## Work tests
+
+`relmap test --work` reports a `work` record after each task that
+placed work tests, one per work test: its `path` (the work file),
+`mirror` (the repository path it mirrors), `placed`, `method`
+(`overlay`, `template`, `copy`), `task`, `status` and `tests`, and a
+`detail`. The human view lists them under their task. A work test is
+`passed` or `failed` by the tests attributed to it (by the file a
+record names, else by the names it declares); one with no executed
+test attributed is `vacuous`, and makes its task the tool error
+`vacuous`; one that does not compile is `error`, its task
+`work-not-compiled`, and the others of its group `vacuous`. A task
+whose placement failed is `work-placed-exists` or
+`work-placement-failed`. Every finding and test record names the work
+file, not where it was placed. A work run that selects no work test
+plans no task and is vacuous.
 
 ## Findings and the threshold
 
@@ -174,9 +196,10 @@ next location is used, with a note.
 ## Allowed skips
 
 `--allow-skip REASON` lists a prominent skip of that reason without
-letting it withhold the verdict. It accepts `network-denied` alone (an
+letting it withhold the verdict. It accepts `network-denied` (an
 `--offline` run that leaves out the tasks needing the network, by
-choice). A skip that leaves what was asked unverifiable, such as
+choice) and `credentials-missing` (a run that knowingly leaves out the
+tasks whose credentials this machine does not have). A skip that leaves what was asked unverifiable, such as
 `tool-missing`, `tool-unusable`, `tool-pin-mismatch`, `needs-install`
 or `prerequisite-failed`, is never allowed: naming one is a usage
 error, and such a skip always withholds the verdict.

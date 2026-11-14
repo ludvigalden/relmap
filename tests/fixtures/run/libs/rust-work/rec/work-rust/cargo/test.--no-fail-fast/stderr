@@ -1,0 +1,7 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (/cargo-target/debug/deps/good-c14bf229ca5c216a)
+     Running tests/zz_work_probe/main.rs (/cargo-target/debug/deps/zz_work_probe-423e7e589334aa08)
+error: test failed, to rerun pass `-p good --test zz_work_probe`
+   Doc-tests good
+error: 1 target failed:
+    `-p good --test zz_work_probe`

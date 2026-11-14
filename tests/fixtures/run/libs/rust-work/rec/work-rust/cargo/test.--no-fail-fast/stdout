@@ -1,0 +1,33 @@
+
+running 2 tests
+test zz_work_inner::inner_adds ... ok
+test math::zz_work_twice::math_doubles ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s
+
+
+running 2 tests
+test zz_work_probe::probe_adds ... ok
+test zz_work_probe::probe_wrong ... FAILED
+
+failures:
+
+---- zz_work_probe::probe_wrong stdout ----
+
+thread 'zz_work_probe::probe_wrong' (16911) panicked at %CWD%/crates/good/tests/zz_work_probe.rs:8:5:
+assertion `left == right` failed
+  left: 4
+ right: 5
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    zz_work_probe::probe_wrong
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

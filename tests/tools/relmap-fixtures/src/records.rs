@@ -1,6 +1,7 @@
 //! The `records FILE` expectation: stdout's JSON lines against the
 //! file's, record by record. Durations, the composed case's place,
-//! scratch names and store keys vary per run and are levelled first.
+//! scratch names, store keys and work-copy keys vary per run and are
+//! levelled first.
 
 use std::path::Path;
 
@@ -64,6 +65,9 @@ fn level_text(text: &str, places: &Places<'_>) -> String {
     }
     let text = level_numbered(&text, "relmap-scratch-");
     let text = level_numbered(&text, "/run-");
+    // A work copy's place: keyed by its checkout and its group.
+    let text = level_hex(&text, "relmap/work/");
+    let text = level_hex(&text, "relmap/work/*/");
     level_hex(&text, "store:")
 }
 

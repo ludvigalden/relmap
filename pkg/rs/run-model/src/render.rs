@@ -77,6 +77,21 @@ pub fn tasks(tasks: &[TaskRecord], skips: &[Skip]) -> String {
     for task in tasks {
         out.push_str(&task_line(task, width));
         out.push('\n');
+        for row in &task.work {
+            let tests = if row.tests.total() > 0 {
+                format!(" {}/{}", row.tests.passed, row.tests.total())
+            } else {
+                String::new()
+            };
+            let detail = row.detail.as_deref().map_or(String::new(), |detail| {
+                format!(": {}", first_line(detail, 160))
+            });
+            out.push_str(&format!(
+                "  work {} {}{tests}{detail}\n",
+                row.path,
+                row.status.as_str()
+            ));
+        }
     }
     for skip in skips {
         let note = if skip.evidence.is_empty() {

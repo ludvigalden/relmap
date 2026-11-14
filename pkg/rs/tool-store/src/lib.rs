@@ -30,10 +30,10 @@ pub use decl::{
 };
 pub use hash::unmatched_inputs;
 pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
-pub use maint::{Entry, GcOptions, GcReport};
+pub use maint::{Entry, GcOptions, GcReport, WORK_CHECKOUT_MARKER};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
 pub use proc::prepare_children;
-pub use store::{Store, TaskEnv};
+pub use store::{Store, TaskEnv, record_checkout};
 pub use versions::{Listed, Listing, Outdated};
 
 /// An error of the store itself (not of one tool).

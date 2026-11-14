@@ -1,0 +1,7 @@
+exec
+tsc
+--noEmit
+--pretty
+false
+-p
+.

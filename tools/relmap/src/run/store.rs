@@ -762,6 +762,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 keep_input_keyed: Some(args.keep_built),
                 max_bytes: args.max_size,
                 keep: locked_keys(),
+                work_copies: work_copies_dir(),
                 dry_run: args.dry_run,
             }) {
                 Ok(report) => report,
@@ -777,8 +778,10 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                         "busy": report.busy.iter().map(entry_json).collect::<Vec<_>>(),
                         "downloads": report.downloads,
                         "leftovers": report.leftovers,
-                        "caches": report.caches.iter().map(|(name, bytes)| json!({"cache": name, "bytes": bytes})).collect::<Vec<_>>(),
+                        "caches": report.caches.iter().map(|(name, bytes)| json!({"cache": name, "bytes": bytes, "checkout_gone": report.gone.get(name)})).collect::<Vec<_>>(),
                         "busy_caches": report.busy_caches,
+                        "work_copies": report.work.iter().map(|(dir, checkout, bytes)| json!({"dir": dir, "checkout_gone": checkout, "bytes": bytes})).collect::<Vec<_>>(),
+                        "busy_work_copies": report.busy_work,
                         "bytes": report.bytes,
                     })
                 );
@@ -795,23 +798,50 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                     println!("busy {}", entry_line(entry));
                 }
                 for (name, bytes) in &report.caches {
-                    println!("{verb} cache {name} bytes={bytes}");
+                    match report.gone.get(name) {
+                        Some(checkout) => {
+                            println!("{verb} cache {name} bytes={bytes} checkout-gone={checkout}")
+                        }
+                        None => println!("{verb} cache {name} bytes={bytes}"),
+                    }
                 }
                 for name in &report.busy_caches {
                     println!("busy cache {name}");
                 }
+                for (dir, checkout, bytes) in &report.work {
+                    println!("{verb} work-copy {dir} bytes={bytes} checkout-gone={checkout}");
+                }
+                for dir in &report.busy_work {
+                    println!("busy work-copy {dir}");
+                }
                 println!(
-                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={}",
+                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={} work-copies={} busy-work-copies={}",
                     report.removed.len(),
                     report.busy.len(),
                     report.downloads,
                     report.leftovers,
                     report.bytes,
                     report.caches.len(),
-                    report.busy_caches.len()
+                    report.busy_caches.len(),
+                    report.work.len(),
+                    report.busy_work.len()
                 );
             }
             Exit::Clean
         }
     }
+}
+
+/// Where work copies are kept: `$XDG_CACHE_HOME/relmap/work`, else
+/// `~/.cache/relmap/work`, as the runs that make them put them.
+fn work_copies_dir() -> Option<std::path::PathBuf> {
+    let base = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .filter(|home| !home.is_empty())
+                .map(|home| std::path::PathBuf::from(home).join(".cache"))
+        })?;
+    Some(base.join("relmap").join("work"))
 }
