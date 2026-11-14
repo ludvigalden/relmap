@@ -206,7 +206,7 @@ impl Context<'_> {
                 pointer,
                 equals,
             } => {
-                let Ok(text) = std::fs::read_to_string(self.root.join(file)) else {
+                let Some(text) = file_model::read_regular(&self.root.join(file)) else {
                     return Ok(false);
                 };
                 let Ok(value) = format.read(&text) else {

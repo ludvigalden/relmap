@@ -159,7 +159,7 @@ fn git_inputs(
         .flatten()
         .filter(|path| path.ends_with("/.gitignore"))
         .filter_map(|path| {
-            let text = std::fs::read_to_string(root.join(path)).ok()?;
+            let text = file_model::read_regular(&root.join(path))?;
             let dir = path.strip_suffix("/.gitignore")?.to_owned();
             Some((dir, text.lines().map(str::to_owned).collect()))
         })
@@ -320,7 +320,7 @@ fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Sur
         for instance in instances {
             let generated = generators::generate(context, &file, &instance);
             let rendered = owned::render(context, &file, &instance, generated);
-            let existing = std::fs::read_to_string(root.join(&instance.path)).ok();
+            let existing = file_model::read_regular(&root.join(&instance.path));
             let status = if instance.present.len() > 1 {
                 Status::Alternatives(instance.present.clone())
             } else {
@@ -819,6 +819,13 @@ pub(crate) fn run(args: Args) -> Exit {
                 || problem.code == &diagnostics::FILE_TAKE_OVER
                 || problem.code == &diagnostics::FILE_UNREADABLE))
     });
+    // A path that is no regular file is reported as that alone.
+    let not_regular: BTreeSet<String> = refused
+        .iter()
+        .filter(|problem| problem.code == &diagnostics::FILE_NOT_REGULAR)
+        .map(|problem| problem.at.clone())
+        .collect();
+    found.retain(|problem| !not_regular.contains(&problem.at));
     found.extend(refused);
     for wrote in &wrote {
         match wrote {
@@ -1441,6 +1448,11 @@ fn append_block(path: &Path, block: &str, mapped: &Mapped) -> std::io::Result<()
             }
         })
         .collect();
+    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        return Err(std::io::Error::other(
+            "it is not a regular file; relmap writes only regular files in the repository",
+        ));
+    }
     let text = match std::fs::read_to_string(path) {
         Ok(text) => {
             let Some(close) = text.rfind('}') else {
@@ -1508,7 +1520,7 @@ pub(crate) fn suggest(root: &Path) -> Vec<String> {
             let generated = generators::generate(&context, &file, instance);
             let item = Item {
                 rendered: owned::render_with(&context, &file, instance, generated, true),
-                existing: std::fs::read_to_string(root.join(&instance.path)).ok(),
+                existing: file_model::read_regular(&root.join(&instance.path)),
                 file: file.clone(),
                 instance: instance.clone(),
                 status: Status::Stale,

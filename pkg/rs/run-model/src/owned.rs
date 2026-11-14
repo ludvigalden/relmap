@@ -598,7 +598,7 @@ impl<'a> Context<'a> {
     }
 
     fn read(&self, path: &str) -> Option<String> {
-        std::fs::read_to_string(self.root.join(path)).ok()
+        file_model::read_regular(&self.root.join(path))
     }
 
     /// Why `file` is not in effect, or `None` when it is. The map's own

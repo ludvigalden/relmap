@@ -19,6 +19,16 @@ pub mod yaml;
 
 pub use value::Value;
 
+/// The text of the file at `path` when it is a regular file (a link to
+/// one is read through); `None` for anything else, so a pipe or a
+/// device is never opened.
+pub fn read_regular(path: &std::path::Path) -> Option<String> {
+    if !std::fs::metadata(path).ok()?.is_file() {
+        return None;
+    }
+    std::fs::read_to_string(path).ok()
+}
+
 /// How a file is read, written and compared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Format {
