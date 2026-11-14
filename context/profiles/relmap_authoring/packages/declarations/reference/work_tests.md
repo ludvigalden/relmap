@@ -44,12 +44,12 @@ the patterns are `tests` and `*/tests`.
   mirror. A work file is a **work test** of an action when its class
   carries the `test` tag or the action's `work` block names its class
   in `test-names`; every other work file is a **companion** (data, a
-  helper), placed with the work tests of its group. A work test in
-  which no `test-names` expression of an action that would run it finds
-  a name runs nothing: it is placed as a companion, gets a `vacuous`
-  row of its own (`no test names found`, with no task) and withholds
-  the verdict. A work test's unit,
-  workspace and group are those of the directory it mirrors.
+  helper), placed with the work tests of its group. A work file of a
+  class that carries the `test` tag in which no `test-names` expression
+  of an action that would run it finds a name runs nothing: it is
+  placed as a companion, gets a `vacuous` row of its own (`no test
+  names found`, with no task) and withholds the verdict. A work test's
+  unit, workspace and group are those of the directory it mirrors.
 
 ## The `work` block of a test action
 

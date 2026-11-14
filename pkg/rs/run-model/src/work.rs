@@ -1278,11 +1278,12 @@ pub(crate) fn drafts(
             unselected.push(file.path.clone());
         }
     }
-    // A work test (a file of a test class, or of a class a work block
-    // names) in which no action that would run it finds a test name
-    // runs nothing: it is vacuous, on a row of its own, and withholds
-    // the verdict. It is still placed beside the work tests of its
-    // group, as companions are.
+    // A file of a test class in which no action that would run it
+    // finds a test name runs nothing: it is vacuous, on a row of its
+    // own, and withholds the verdict. It is still placed beside the
+    // work tests of its group, as companions are. A file only a
+    // `class=` expression names is a companion when it declares no
+    // name: it cannot be told from a helper of that class.
     for file in request.index.selected(&request.paths) {
         if WorkIndex::is_test(file, specs.iter().copied()) {
             continue;
@@ -1292,7 +1293,7 @@ pub(crate) fn drafts(
             .iter()
             .filter(|action| {
                 action.work.as_ref().is_some_and(|spec| {
-                    (file.test_class() || spec.names_class(class))
+                    file.test_class()
                         && spec
                             .test_names
                             .iter()
