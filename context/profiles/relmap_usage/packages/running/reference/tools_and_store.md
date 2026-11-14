@@ -116,6 +116,26 @@ tools' `env` and cache variables are set; `PATH` is led by the
 directories of the task's tools, then of the tools they need; colour
 is off (`NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`); `TMPDIR` is the
 task's own directory in the run's scratch; and last the map's `env`
-and the action's `env` are set, the action's winning. An interactive
-task keeps the caller's terminal variables
+and the action's `env` are set, the action's winning, then the task's
+own secrets. An interactive task keeps the caller's terminal variables
 (`reference/run_verdicts.md`).
+
+Credentials are withheld. Under `--env inherit` a task does not see a
+secret any action declares, a variable a tool names as `secret-name`,
+or a name a `withhold` pattern matches (the core library's are
+`*_TOKEN`, `*_SECRET`, `*_API_KEY`, `*_PASSWORD` and their kin) unless
+its action declares it; the run's notes say how many variables it
+withheld, and which. A task receives the secrets its action declares in
+both modes, from the sources the map binds them to (by default the
+caller's environment). `--env-allow NAME` (repeatable, or
+comma-separated) passes a variable anyway, in both modes: under
+`--env clean` one the allowlist leaves out, under `--env inherit` a
+credential such as the `NPM_TOKEN` an `.npmrc` reads. Tool probes and
+recipes see no withheld variable either.
+
+Isolation covers the credentials the environment carries, nothing
+more: `HOME` passes in both modes, so the files under it (`~/.aws`,
+`~/.npmrc`, a command line's own login) stay readable by every task.
+Every value relmap knows is replaced by `***` in what it shows. The
+authoring reference `reference/credentials.md` describes secrets,
+sources and redaction.

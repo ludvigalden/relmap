@@ -5,13 +5,14 @@
 
 use map_proc::types as read;
 
-use crate::declared::{Declarations, EffectiveAction, EffectiveTool, State};
+use crate::declared::{Declarations, EffectiveAction, EffectiveTool, Layer, State};
 use crate::model::{
     Action, ActionKind, ArgsGroup, Attach, Capture, Cond, Constants, Decls, Field, FieldMatch,
     FieldSpec, Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass,
     OutcomeRule, ParseUse, Parser, Require, ResolvedAction, Selector, Severity, Stream, TestSpec,
     TestStatus, Tool, Var, VarRead, Where, WorkDir,
 };
+use crate::secret;
 
 /// The declarations in effect for a map.
 pub fn decls(declared: &Declarations) -> Decls {
@@ -60,7 +61,131 @@ pub fn decls(declared: &Declarations) -> Decls {
         out.env.push((name.to_owned(), value.to_owned()));
     }
     out.fail_on = declared.fail_on().last().map(|level| severity(level.value));
+    out.secrets = secrets(declared);
     out
+}
+
+/// The credential declarations: every source, each name's sources (a
+/// binding under `map.local/` replaces the map's), and the withheld
+/// patterns.
+fn secrets(declared: &Declarations) -> secret::Secrets {
+    let mut out = secret::Secrets::default();
+    for (name, source) in declared.secret_sources() {
+        out.sources
+            .insert(name.to_owned(), secret_source(name, &source.value));
+    }
+    let mut layers: std::collections::BTreeMap<String, Layer> = Default::default();
+    for (layer, binding) in declared.bindings() {
+        let binding = &binding.value;
+        let name = binding.name.as_str().to_owned();
+        if layers.get(&name).is_some_and(|held| *held > layer) {
+            continue;
+        }
+        layers.insert(name.clone(), layer);
+        let own = binding.namespace.as_str();
+        let froms = binding
+            .sources
+            .iter()
+            .map(|from| match from {
+                read::SecretFrom::From(source) => {
+                    let named = source.source.as_str();
+                    if named == "env" {
+                        secret::From::Env
+                    } else {
+                        secret::From::Source {
+                            source: source_ref(own, named),
+                            args: source
+                                .args
+                                .iter()
+                                .map(|(arg, value)| (arg.as_str().to_owned(), value.value.clone()))
+                                .collect(),
+                        }
+                    }
+                }
+                read::SecretFrom::Dotenv(dotenv) => secret::From::Dotenv(dotenv.path.clone()),
+            })
+            .collect();
+        out.bindings.insert(name, froms);
+    }
+    for withhold in declared.withholds() {
+        for pattern in &withhold.value.patterns {
+            let pattern = pattern.as_str().to_owned();
+            if !out.withhold.contains(&pattern) {
+                out.withhold.push(pattern);
+            }
+        }
+    }
+    out
+}
+
+/// The source a binding of the repository `own` names: as written
+/// when it is `NS.NAME`, the repository's own otherwise.
+pub fn source_ref(own: &str, named: &str) -> String {
+    if named.contains('.') {
+        named.to_owned()
+    } else {
+        format!("{own}.{named}")
+    }
+}
+
+fn secret_source(name: &str, declared: &read::SecretSource) -> secret::SecretSource {
+    let mut argv = vec![declared.run.program.as_str().to_owned()];
+    argv.extend(declared.run.args.iter().map(|arg| arg.as_str().to_owned()));
+    secret::SecretSource {
+        name: name.to_owned(),
+        tool: declared.tool.as_ref().map(|tool| tool.written().to_owned()),
+        about: declared
+            .about
+            .as_ref()
+            .map(|about| about.as_str().to_owned())
+            .unwrap_or_default(),
+        argv,
+        format: match declared.run.format {
+            read::SourceFormat::Value => secret::SourceFormat::Value,
+            read::SourceFormat::Dotenv => secret::SourceFormat::Dotenv,
+            read::SourceFormat::Json => secret::SourceFormat::Json,
+        },
+        value: declared.run.value.as_ref().map(|at| at.as_str().to_owned()),
+        handle: declared
+            .run
+            .handle
+            .as_ref()
+            .map(|at| at.as_str().to_owned()),
+        expires: declared.expires.as_ref().map(|expiry| secret::Expiry {
+            pointer: expiry.pointer.as_str().to_owned(),
+            min_left_secs: expiry
+                .min_left
+                .as_ref()
+                .and_then(|left| seconds(left.as_str()))
+                .unwrap_or(0),
+        }),
+        release: declared.release.as_ref().map(|release| {
+            let mut argv = vec![release.program.as_str().to_owned()];
+            argv.extend(release.args.iter().map(|arg| arg.as_str().to_owned()));
+            secret::Release {
+                argv,
+                stdin: release.stdin.map(|input| match input {
+                    read::ReleaseInput::Handle => secret::ReleaseInput::Handle,
+                    read::ReleaseInput::Value => secret::ReleaseInput::Value,
+                }),
+            }
+        }),
+        vars: declared
+            .vars
+            .iter()
+            .map(|(var, value)| (var.as_str().to_owned(), value.default.clone()))
+            .collect(),
+        env: declared
+            .env
+            .iter()
+            .map(|(var, value)| (var.as_str().to_owned(), value.value.clone()))
+            .collect(),
+        network: declared.network,
+        timeout_secs: declared
+            .timeout
+            .as_ref()
+            .and_then(|timeout| seconds(timeout.as_str())),
+    }
 }
 
 /// A file pattern as the engine matches it: one without `/` names a
@@ -473,6 +598,15 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .as_ref()
             .map(|cwd| work_dir(cwd.as_str()))
             .unwrap_or_default(),
+        secrets: declared
+            .secrets
+            .iter()
+            .map(|secret| secret::SecretUse {
+                name: secret.name.as_str().to_owned(),
+                optional: secret.optional,
+                file: secret.r#as == read::SecretDelivery::File,
+            })
+            .collect(),
     }
 }
 
@@ -699,5 +833,20 @@ fn tool(effective: &EffectiveTool) -> Tool {
         needs: effective.needs.clone(),
         bins,
         prune: effective.tool.prune.clone(),
+        secret_names: effective
+            .tool
+            .secret_names
+            .iter()
+            .map(|name| name.as_str().to_owned())
+            .collect(),
+        logins: effective
+            .tool
+            .logins
+            .iter()
+            .map(|login| secret::Login {
+                path: login.path.as_str().to_owned(),
+                hint: login.hint.as_ref().map(|hint| hint.as_str().to_owned()),
+            })
+            .collect(),
     }
 }

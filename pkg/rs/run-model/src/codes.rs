@@ -57,6 +57,7 @@ pub fn of_skip(reason: &SkipReason, evidence: &str) -> Option<&'static Code> {
         SkipReason::ToolUnusable => Some(named().unwrap_or(&diagnostics::TOOL_UNUSABLE)),
         SkipReason::ToolPinMismatch => Some(&diagnostics::TOOL_PIN_MISMATCH),
         SkipReason::NetworkDenied => Some(&diagnostics::NETWORK_DENIED),
+        SkipReason::CredentialsMissing => Some(&diagnostics::CREDENTIALS_MISSING),
         _ => None,
     }
 }
@@ -83,6 +84,7 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
         Cause::UnresolvedPlaceholder => &diagnostics::UNRESOLVED_PLACEHOLDER,
         Cause::Interrupted => &diagnostics::INTERRUPTED,
         Cause::OutputTruncated => &diagnostics::OUTPUT_TRUNCATED,
+        Cause::SecretInArgv => &diagnostics::SECRET_IN_ARGV,
         Cause::NoTasks => &diagnostics::NO_TASKS,
         // The request's own errors are said where they are found.
         Cause::Usage | Cause::MapInvalid => return None,

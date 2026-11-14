@@ -32,6 +32,7 @@ pub mod plan;
 pub mod record;
 pub mod render;
 pub mod scope;
+pub mod secret;
 pub mod status;
 pub mod verdict;
 mod vet;

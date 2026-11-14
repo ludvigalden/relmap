@@ -42,6 +42,7 @@ pub use graph::{
     Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Reach, Reached, StopReason, Stopped, connect,
 };
 pub use identity::{Claim, Identities, PartIdentity, Source, UnitIdentity, extract, identify};
+pub use ignored::git_ignores;
 pub use index::{
     Dir, Direction, File, Index, IndexInput, IndexUnit, IndexWorkspace, Targets, UnitEdge,
     Unresolved,

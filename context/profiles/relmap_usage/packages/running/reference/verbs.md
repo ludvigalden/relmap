@@ -242,11 +242,12 @@ flags:
 | `--no-install`          | run no tool recipe: a tool is used only where it is installed                                                                                |
 | `--frozen`              | do not rewrite `map.local/tools.lock.kdl`; resolving a tool it records to anything else fails (`RELMAP-TOOL005`); a tool it does not record resolves as usual |
 | `--env inherit\|clean`  | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                         |
+| `--env-allow NAME`      | pass this variable of the caller's environment to every task, in both modes: one `--env clean` leaves out, or a credential `--env inherit` withholds; repeatable or comma-separated |
 | `--keep-scratch`        | keep the run's scratch directory and print its path                                                                                          |
 | `--output-limit KIB`    | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                  |
 | `--json`                | one JSON record per task and finding, then a summary record, on stdout                                                                       |
 | `--base REF`            | where an action `on commits` starts its range (default: the merge base with the branch's upstream, else with `origin/HEAD`)                  |
-| `--allow-skip REASON`   | list a prominent skip of this reason without withholding the verdict; `network-denied` alone; repeatable                                     |
+| `--allow-skip REASON`   | list a prominent skip of this reason without withholding the verdict; `network-denied` or `credentials-missing`; repeatable                  |
 
 `fix --widen` keeps what a fixer wider than the request writes outside
 it instead of putting it back; `plan --widen` plans `fix` so. `plan

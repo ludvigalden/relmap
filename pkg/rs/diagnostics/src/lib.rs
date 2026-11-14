@@ -406,6 +406,25 @@ codes! {
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";
+    // ---- credentials ----------------------------------------------------
+    /// A declaration would put a secret's value into a command line: a
+    /// placeholder that names a secret or a variable, or a shell
+    /// expansion of a secret the action receives. Secrets reach a task
+    /// through its environment only.
+    SECRET_IN_ARGV = "RELMAP-RUN030", "secret-in-argv", Error,
+        "<where> would put the value of <name> into a command line; a secret reaches a task through its environment only";
+    /// A secret, a secret source or a binding is written in a shape that
+    /// cannot be carried out.
+    SECRET_DECLARATION = "RELMAP-RUN031", "secret-declaration", Error,
+        "<what> <reason>";
+    /// A dotenv file a binding reads lies in the repository and git
+    /// does not ignore it: its values would be committed.
+    DOTENV_NOT_IGNORED = "RELMAP-RUN032", "dotenv-not-ignored", Error,
+        "dotenv \"<path>\" of <name> lies in the repository and git does not ignore it; ignore it or keep it outside the repository";
+    /// An action in effect that check or test would run requires a
+    /// secret and carries no label, so a plain run needs credentials.
+    SECRET_WITHOUT_LABEL = "RELMAP-RUN033", "secret-without-label", Warning,
+        "<action> requires <name> and carries no label; give it a label so that only a run that asks for it needs credentials";
     /// A requested path leaves the repository.
     PATH_OUTSIDE_REPOSITORY = "RELMAP-REQ001", "path-outside-repository", Error,
         "<path> is outside the repository";
@@ -511,6 +530,14 @@ codes! {
     /// stream whose spill file could not be written.
     OUTPUT_TRUNCATED = "RELMAP-EXE025", "output-truncated", Error,
         "<task>: <detail>";
+    /// A secret a task requires is yielded by no source, and its tool
+    /// keeps no login.
+    CREDENTIALS_MISSING = "RELMAP-EXE030", "credentials-missing", Error,
+        "<task>: <name>: tried <sources>; <hint>";
+    /// A secret source's release did not succeed: what it minted may
+    /// still be valid.
+    SECRET_RELEASE_FAILED = "RELMAP-EXE031", "secret-release-failed", Warning,
+        "<source>: the release of what it yielded for <name> failed: <reason>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";

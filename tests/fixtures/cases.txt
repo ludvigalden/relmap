@@ -608,7 +608,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=85
+    stdout ok: library check files=86
     errors
 
 # Classification controls.
@@ -3770,7 +3770,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=85
+    stdout ok: library check files=86
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -6375,16 +6375,18 @@ case run-big-output-spill-lost
     stderr note: demo.big@.: output not all read: stdout:
 
 # Environment. A task inherits the caller's environment, minus the
-# variables its tool drops and relmap's own, plus the declared ones of
-# the map, the tool and the action, expanded. Colour is off, TMPDIR is a
-# directory of the task's own, and each declared cache points where its
-# scope says: per run under the scratch root, per checkout and per user
-# in the store.
+# variables its tool drops, relmap's own and the credentials its action
+# does not declare (SECRET_TOKEN, by the core pattern *_TOKEN), plus the
+# declared ones of the map, the tool and the action, expanded. Colour is
+# off, TMPDIR is a directory of the task's own, and each declared cache
+# points where its scope says: per run under the scratch root, per
+# checkout and per user in the store.
 case run-env-inherit
     kind relmap
     fixture run/base
     layer run/env
     env SECRET_TOKEN s3cret
+    env PLAIN_SETTING kept
     env RELMAP_BIN /somewhere/relmap
     env HTTPS_PROXY http://proxy:1
     env no_proxy localhost
@@ -6396,7 +6398,8 @@ case run-env-inherit
     env LANG C
     run check
     exit 0
-    file-holds %case%/env.log SECRET_TOKEN=s3cret
+    file-lacks %case%/env.log SECRET_TOKEN
+    file-holds %case%/env.log PLAIN_SETTING=kept
     file-lacks %case%/env.log RELMAP_BIN
     file-lacks %case%/env.log DROPME
     file-holds %case%/env.log DECLARED=%tree%/x
@@ -14295,3 +14298,377 @@ case libs-containers-run
     stdout "argv":["dagger","version"]
     stdout "status":"clean"
 
+
+# ==== credentials: secrets, sources, exposure, redaction ====
+
+# A task receives the secrets its action declares, from the caller's
+# environment by default. What it prints of a value is redacted in every
+# encoding, including a value written in pieces across reads, and in
+# HTTP basic credentials after any user name; a credential its action
+# does not declare (OTHER_TOKEN, by the core pattern *_TOKEN) is
+# withheld, and the run says so.
+case secrets-env-redacted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    env OTHER_TOKEN other-t0ken-value-999
+    run run demo.deploy
+    exit 0
+    stdout DEMO_ACCOUNT is not set
+    stdout OTHER_TOKEN is not set
+    stdout DEMO_API_TOKEN=*** (end)
+    stderr DEMO_API_TOKEN=*** (end)
+    stdout plain ***
+    stdout json "***"
+    stdout url https://example.invalid/?token=***&x=1
+    stdout hex ***
+    stdout base64 ***
+    stdout-lacks env-t0ken
+    stdout-lacks 656e762d74306b656e
+    stdout-lacks ZW52LXQwa2VuLXZhbHVl
+    stdout-lacks Vudi10MGtlbi12YWx1ZS0xMjM0
+    stdout-lacks dDBrZW4tdmFsdWUtMTIz
+    stderr-lacks env-t0ken
+    stderr withheld
+    stderr credential variable(s) of the caller's environment from the tasks that do not declare them
+    stderr OTHER_TOKEN
+
+# A task that declares nothing sees no credential: not a declared
+# secret, not a tool's secret-name, not a name a withhold pattern of the
+# map (DEMO_PRIVATE_*) or of the core library (*_TOKEN, *_PASSWORD)
+# matches; a plain variable passes.
+case secrets-withheld
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    env OTHER_TOKEN other-t0ken-value-999
+    env DEMO_PASSWORD hunter2-hunter2
+    env DEMO_PRIVATE_NOTE pr1vate-n0te-value
+    env PLAIN_SETTING plain-value
+    run run demo.printenv
+    exit 0
+    stdout DEMO_API_TOKEN is not set
+    stdout OTHER_TOKEN is not set
+    stdout DEMO_PASSWORD is not set
+    stdout DEMO_PRIVATE_NOTE is not set
+    stdout PLAIN_SETTING=plain-value
+    stderr DEMO_API_TOKEN, DEMO_PASSWORD, DEMO_PRIVATE_NOTE
+    stderr --env-allow NAME passes one
+
+# --env-allow passes a withheld name anyway, in either form; its value
+# is still redacted from what relmap shows.
+case secrets-env-allow
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env OTHER_TOKEN other-t0ken-value-999
+    env DEMO_PASSWORD hunter2-hunter2
+    run run --env-allow OTHER_TOKEN,DEMO_PASSWORD demo.printenv
+    exit 0
+    stdout OTHER_TOKEN=***
+    stdout DEMO_PASSWORD=***
+    stdout-lacks other-t0ken
+    stderr-lacks OTHER_TOKEN
+
+# Under --env clean a task still receives the secrets its action
+# declares, and nothing else of the caller's; --env-allow lets one more
+# through, and nothing is noted as withheld.
+case secrets-env-clean
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    env OTHER_TOKEN other-t0ken-value-999
+    env PLAIN_SETTING plain-value
+    run run --env clean demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout OTHER_TOKEN is not set
+    stdout-lacks env-t0ken
+    stderr-lacks withheld
+
+case secrets-env-clean-allow
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env PLAIN_SETTING plain-value
+    run run --env clean --env-allow PLAIN_SETTING demo.printenv
+    exit 0
+    stdout PLAIN_SETTING=plain-value
+
+# Records, findings and the human view of a check carry no value: the
+# finding a tool printed with the token in it, and what it said on
+# stderr, are redacted.
+case secrets-records-redacted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run check --with remote --only demo.audit --json
+    exit 1
+    stdout "message":"DEMO_API_TOKEN=***"
+    stdout "status":"findings"
+    stdout-lacks env-t0ken
+    stderr DEMO_API_TOKEN=***
+    stderr-lacks env-t0ken
+
+# With no token in the environment the binding's next source mints one:
+# it runs once however many tasks need it, its value is redacted, and
+# its release reads the handle on standard input when the run ends.
+case secrets-source-minted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    run check --with remote --json
+    exit 1
+    stdout "message":"DEMO_API_TOKEN=***"
+    stdout-lacks m1nted-t0ken
+    stderr-lacks m1nted-t0ken
+    file-holds mint.log minted
+    file-lacks mint.log minted\nminted
+    file-holds release.log released h-123
+
+# A source of several names yields each from one run; a multi-line
+# value reaches its task as a private file, mode 0600, removed once the
+# task ends.
+case secrets-source-dotenv-file
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/vaultfile.kdl map.local/secrets.kdl
+    run run demo.keyed
+    exit 0
+    stdout 600
+    stdout ***
+    stdout-lacks k3y-materia1
+    stdout-lacks BEGIN KEY
+
+case secrets-source-dotenv-token
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/vaultfile.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks va-ult-t0ken
+
+# map.local's binding replaces the map's list for its name: the source
+# alone, whatever the environment holds.
+case secrets-local-binding
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    step stub cp variants/local-mint.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks m1nted-t0ken
+    file-holds mint.log minted
+    file-holds release.log released h-123
+
+# A dotenv file the repository ignores is a source; the value is read
+# from it, not minted.
+case secrets-dotenv
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    rename gitignore .gitignore
+    rename env.local .env.local
+    step stub cp variants/dotenv.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks d0tenv-t0ken
+    no-file mint.log
+
+# A required secret no source yields, with no login of the tool, is a
+# prominent credentials-missing skip naming every source tried and the
+# tool's hint; an expired value is not taken, and what the source
+# minted is released all the same.
+case secrets-missing
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/expired.kdl map.local/secrets.kdl
+    run check --with remote
+    exit 3
+    errors RELMAP-EXE030
+    stderr demo.audit@.: DEMO_API_TOKEN: tried env (not set), demo.expired (the value it holds has expired); log in with `demo login`, or bind a source
+    stderr withheld (credentials-missing); exit 3
+    stderr-lacks exp1red-t0ken
+    file-holds release.log released h-old
+
+# --allow-skip credentials-missing lists it without withholding: the
+# check that needs nothing gives the verdict.
+case secrets-missing-allowed
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/expired.kdl map.local/secrets.kdl
+    run check --with remote --allow-skip credentials-missing
+    exit 0
+    errors
+    stderr credentials-missing: DEMO_API_TOKEN
+    stderr complete; exit 0
+
+# With the tool's login present a missing secret is no reason to skip:
+# the task runs without it.
+case secrets-login
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    config-home run/secrets-login
+    step stub cp variants/expired.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN= (end)
+
+# A source that needs the network is skipped offline and the next one
+# tried; the run notes it.
+case secrets-source-offline
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/remote.kdl map.local/secrets.kdl
+    run check --with remote --only demo.audit --offline
+    exit 1
+    stderr demo.remote (skipped: it needs the network and the run is offline); a later source yielded it
+    stderr-lacks r3mote-t0ken
+    file-holds mint.log minted
+
+# A release that fails is a warning, its words redacted.
+case secrets-release-failed
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/sticky.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stderr warning[RELMAP-EXE031]: demo.sticky: the release of what it yielded for DEMO_API_TOKEN failed: exit 4: cannot revoke ***
+    stdout-lacks st1cky-t0ken
+    stderr-lacks st1cky-t0ken
+
+# What a credentialed task's output gave a capture is redacted before
+# another task's argument carries it.
+case secrets-capture-redacted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run run demo.reuse --json
+    exit 0
+    stderr captured:***
+    stdout "argv":["stub","echo","captured:***"]
+    stdout-lacks env-t0ken
+
+# Whatever route a value took into an argument (here a variable read
+# from a file that holds it), the task is not started.
+case secrets-argv-refused
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run run demo.echoes --json
+    exit 3
+    errors RELMAP-RUN030
+    stdout "cause":"secret-in-argv"
+    stdout-lacks env-t0ken
+    stderr-lacks env-t0ken
+
+# A run interrupted while a minted token is in use still releases it.
+case secrets-interrupt-release
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/interrupt.kdl map.local/secrets.kdl
+    signal TERM started.marker
+    settle 1
+    run run demo.slow-deploy
+    exit 3
+    errors RELMAP-EXE018
+    file-holds release.log released h-123
+
+# The key file of an interrupted task is removed with it.
+case secrets-interrupt-file
+    kind program
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/interrupt.kdl map.local/secrets.kdl
+    run sh scripts/interrupt.sh
+    exit 0
+    stdout exit=3
+    stdout key removed
+    stdout released h-123
+
+# --keep-scratch keeps the scratch, never a secret's file or value.
+case secrets-keep-scratch
+    kind program
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/vaultfile.kdl map.local/secrets.kdl
+    run sh scripts/keep-scratch.sh
+    exit 0
+    stdout exit=0
+    stdout key removed
+    stdout scratch clean
+    stdout scratch was kept
+
+# plan names each task's secrets and where each is looked for, never a
+# value.
+case secrets-plan-json
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run plan check --with remote --json
+    exit 0
+    stdout "secrets":[{"name":"DEMO_API_TOKEN","optional":false,"as":"env","sources":["env","demo.mint"]}]
+    stdout-lacks env-t0ken
+    no-file mint.log
+
+case secrets-plan
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    run plan check --with remote
+    exit 0
+    stdout [secret DEMO_API_TOKEN from env, demo.mint]
+
+# Every way a declaration could put a value into a command line, every
+# source or binding that cannot be carried out, a dotenv file the
+# repository would commit, and (a warning) a check that needs a secret
+# without a label.
+case secrets-vet
+    kind relmap
+    fixture run/base
+    layer run/secrets-vet
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN032
+    stderr warning[RELMAP-RUN033]: demo.unlabelled requires DEMO_KEY and carries no label
+    stderr the check form of demo.tokened expands $DEMO_API_TOKEN in a shell
+    stderr check of demo.tokened uses {env.home}, which would put the value of home into a command line
+    stderr the command of secret-source demo.leaky uses {secret.other}
+    stderr dotenv "secrets.env" of DEMO_KEY lies in the repository and git does not ignore it
+    stderr secret DEMO_API_TOKEN reads from nowhere, which names no secret source the map declares or imports
+    stderr secret DEMO_API_TOKEN reads from demo.leaky, which needs arg key
+    stderr secret DEMO_API_TOKEN gives demo.leaky arg unused, which it does not read
+    stderr secret DEMO_API_TOKEN is bound twice in the map
+    stderr secret-source demo.env is named env
+    stderr-lacks RELMAP-RUN033]: demo.tokened
+
+# The fixture's own map vets clean, its dotenv file ignored.
+case secrets-vet-clean
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    rename gitignore .gitignore
+    rename env.local .env.local
+    step stub cp variants/dotenv.kdl map.local/secrets.kdl
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RUN0

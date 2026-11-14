@@ -13,6 +13,7 @@ mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
+mod secrets_kdl;
 mod workspace_kdl;
 
 use kdlith_engine::item_type;
@@ -20,7 +21,8 @@ use kdlith_engine::item_type;
 use crate::types::{
     AcceptLicence, Action, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge, Enable,
     Exclude, Facet, FailOn, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line, Parser,
-    Policy, RecipeTemplate, RepoEnv, Rule, Suppress, Tag, Target, Tool, Unit, Untracked, Workspace,
+    Policy, RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, Suppress, Tag, Target,
+    Tool, Unit, Untracked, Withhold, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -61,6 +63,9 @@ item_type! {
         AcceptLicence => AcceptLicence,
         FailOn => FailOn,
         Configure => Configure,
+        SecretSource => SecretSource,
+        SecretBinding => SecretBinding,
+        Withhold => Withhold,
     }
 }
 
@@ -98,6 +103,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     profiles_kdl::HANDLERS,
     parsers_kdl::HANDLERS,
     run_kdl::HANDLERS,
+    secrets_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

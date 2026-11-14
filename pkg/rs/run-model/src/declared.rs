@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_model::Site;
 use map_proc::types::{
-    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate, Switch, Tool,
+    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate,
+    SecretBinding, SecretSource, Switch, Tool, Withhold,
 };
 use map_proc::{Item, Reading, TypedItem};
 
@@ -102,6 +103,11 @@ pub struct Declarations {
     disabled: BTreeSet<String>,
     env: Vec<Declared<(String, String)>>,
     fail_on: Vec<Declared<Level>>,
+    secret_sources: BTreeMap<String, Declared<SecretSource>>,
+    /// Each with the layer it is written in: a committed map document,
+    /// or one under `map.local/`.
+    bindings: Vec<(Layer, Declared<SecretBinding>)>,
+    withholds: Vec<Declared<Withhold>>,
     /// The namespaces declared by documents of the map itself.
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
@@ -211,6 +217,27 @@ impl Declarations {
                     value: fail_on.severity,
                     site,
                 }),
+                Item::SecretSource(source) => {
+                    namespace(source.namespace.as_str());
+                    let name = format!("{}.{}", source.namespace, source.name);
+                    let value = source.clone();
+                    declared
+                        .secret_sources
+                        .insert(name, Declared { value, site });
+                }
+                Item::SecretBinding(binding) => {
+                    let layer = if map_model::is_local(site.path()) {
+                        Layer::Local
+                    } else {
+                        Layer::Repo
+                    };
+                    let value = binding.clone();
+                    declared.bindings.push((layer, Declared { value, site }));
+                }
+                Item::Withhold(withhold) => {
+                    let value = withhold.clone();
+                    declared.withholds.push(Declared { value, site });
+                }
                 _ => {}
             }
         }
@@ -302,6 +329,31 @@ impl Declarations {
     /// one; each place it is written.
     pub fn fail_on(&self) -> impl Iterator<Item = &Declared<Level>> {
         self.fail_on.iter()
+    }
+
+    /// Every secret source, by `NS.NAME`.
+    pub fn secret_sources(&self) -> impl Iterator<Item = (&str, &Declared<SecretSource>)> {
+        self.secret_sources
+            .iter()
+            .map(|(name, source)| (name.as_str(), source))
+    }
+
+    /// The secret source named `NS.NAME`.
+    pub fn secret_source(&self, name: &str) -> Option<&Declared<SecretSource>> {
+        self.secret_sources.get(name)
+    }
+
+    /// Every binding of a secret's name to its sources, with the layer
+    /// it is written in, in the order the documents were read.
+    pub fn bindings(&self) -> impl Iterator<Item = (Layer, &Declared<SecretBinding>)> {
+        self.bindings
+            .iter()
+            .map(|(layer, binding)| (*layer, binding))
+    }
+
+    /// Every `withhold`, of the libraries and of the map.
+    pub fn withholds(&self) -> impl Iterator<Item = &Declared<Withhold>> {
+        self.withholds.iter()
     }
 
     /// The namespaces the map's own documents declare in: the
@@ -445,6 +497,17 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
             effective.needs.push(need.as_str().to_owned());
         }
     }
+    // A secret of a name the action already receives is replaced.
+    for secret in configure.secrets.iter().flatten() {
+        match action
+            .secrets
+            .iter_mut()
+            .find(|held| held.name == secret.name)
+        {
+            Some(held) => *held = secret.clone(),
+            None => action.secrets.push(secret.clone()),
+        }
+    }
     macro_rules! replace {
         ($($field:ident),*) => {
             $(if let Some(value) = &configure.$field {
@@ -475,6 +538,16 @@ fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     for name in configure.prune.iter().flatten() {
         if !tool.prune.contains(name) {
             tool.prune.push(name.clone());
+        }
+    }
+    for name in configure.secret_names.iter().flatten() {
+        if !tool.secret_names.contains(name) {
+            tool.secret_names.push(name.clone());
+        }
+    }
+    for login in configure.logins.iter().flatten() {
+        if !tool.logins.contains(login) {
+            tool.logins.push(login.clone());
         }
     }
     for need in configure.needs.iter().flatten() {

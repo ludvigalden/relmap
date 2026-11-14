@@ -123,3 +123,30 @@ fn repository(root: &Path) -> io::Result<Option<Repository>> {
     };
     Ok(Some(Repository { git_dir, common }))
 }
+
+/// Whether git ignores the root-relative file `path` of the work tree at
+/// `root`: every `.gitignore` from the root down to the file's
+/// directory, then `info/exclude` and the global excludes file, as git
+/// reads them. A directory git ignores ignores what lies in it.
+pub fn git_ignores(root: &Path, path: &str) -> io::Result<bool> {
+    let repo = Ignored::load(root)?;
+    let mut levels: Vec<Gitignore> = Vec::new();
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    let mut dir = String::from(".");
+    for (at, part) in parts.iter().enumerate() {
+        if let Some(rules) = level(root, &dir)? {
+            levels.push(rules);
+        }
+        let here = if dir == "." {
+            (*part).to_owned()
+        } else {
+            format!("{dir}/{part}")
+        };
+        let last = at + 1 == parts.len();
+        if repo.ignores(&levels, &here, !last) {
+            return Ok(true);
+        }
+        dir = here;
+    }
+    Ok(false)
+}

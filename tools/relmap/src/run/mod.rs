@@ -128,6 +128,12 @@ pub(crate) struct RunFlags {
     /// What a tool inherits of the caller's environment
     #[arg(long, value_name = "MODE", default_value = "inherit")]
     pub(crate) env: EnvArg,
+    /// Pass this variable of the caller's environment to every task, in
+    /// both modes: one --env clean leaves out, or a credential --env
+    /// inherit withholds from the tasks that do not declare it;
+    /// repeatable, or comma-separated
+    #[arg(long = "env-allow", value_name = "NAME", value_delimiter = ',')]
+    pub(crate) env_allow: Vec<String>,
     /// Keep the run's scratch directory and print its path
     #[arg(long)]
     pub(crate) keep_scratch: bool,
@@ -145,13 +151,14 @@ pub(crate) struct RunFlags {
     #[arg(long, value_name = "REF")]
     pub(crate) base: Option<String>,
     /// Let a prominent skip of this reason be listed without withholding
-    /// the verdict; repeatable. Only network-denied: a tool that is
-    /// missing or unusable, an install not done or a prerequisite that
-    /// failed leaves what was asked unverified, and is never allowed
+    /// the verdict; repeatable. Only network-denied and
+    /// credentials-missing: a tool that is missing or unusable, an
+    /// install not done or a prerequisite that failed leaves what was
+    /// asked unverified, and is never allowed
     #[arg(
         long = "allow-skip",
         value_name = "REASON",
-        value_parser = clap::builder::PossibleValuesParser::new(["network-denied"])
+        value_parser = clap::builder::PossibleValuesParser::new(["network-denied", "credentials-missing"])
     )]
     pub(crate) allow_skip: Vec<String>,
 }
@@ -179,6 +186,7 @@ impl RunFlags {
             json: self.json,
             base: self.base.clone(),
             allow_skip: self.allow_skip.clone(),
+            env_allow: self.env_allow.clone(),
             ..Options::default()
         }
     }
@@ -303,7 +311,15 @@ impl World {
     /// The store over the map's tools, or the refusal that it cannot
     /// be opened.
     pub(crate) fn store(&self, options: &Options) -> Result<Store, Exit> {
-        tools::open(&self.mapped, options, &self.root, false)
+        // A probe or a recipe sees no credential the caller holds,
+        // unless --env-allow passes it.
+        let withholding = run_model::secret::Withholding::of(&self.decls);
+        let mut options = options.clone();
+        let allowed = options.env_allow.clone();
+        options
+            .env
+            .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
+        tools::open(&self.mapped, &options, &self.root, false)
             .map_err(|error| store_refusal(options.json, &error))
     }
 

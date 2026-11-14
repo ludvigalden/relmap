@@ -18,6 +18,8 @@ use regex::Regex;
 
 use crate::declared::{Declarations, EffectiveAction, State, is_library, local_name, namespace_of};
 
+mod secrets;
+
 /// The groups an expression that makes or amends a finding may capture.
 const FINDING_GROUPS: &[&str] = &[
     "path",
@@ -81,6 +83,7 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
     vet.configures();
     vet.repeated();
     vet.formatters(&effective);
+    vet.secrets(&effective);
     let mut findings = vet.findings;
     findings.sort();
     findings.dedup();
@@ -255,6 +258,22 @@ impl Vet<'_> {
     /// `names`.
     fn placeholders(&mut self, text: &str, place: &str, names: &Names, site: &Site) {
         for placeholder in placeholders(text) {
+            // No placeholder expands to a secret's value or to the
+            // caller's environment: a secret reaches a task through its
+            // environment only.
+            if let Some(name) = placeholder
+                .strip_prefix("secret.")
+                .or_else(|| placeholder.strip_prefix("env."))
+            {
+                self.report(
+                    &diagnostics::SECRET_IN_ARGV,
+                    format!(
+                        "{place} uses {{{placeholder}}}, which would put the value of {name} into a command line; a secret reaches a task through its environment only: declare `secret {name}` on the action"
+                    ),
+                    site,
+                );
+                continue;
+            }
             let known = if let Some(var) = placeholder.strip_prefix("var.") {
                 names.vars.contains(var)
             } else if let Some(tool) = placeholder.strip_prefix("tool.") {
@@ -1843,6 +1862,7 @@ const ACTION_FIELDS: &[&str] = &[
     "run",
     "network",
     "cwd",
+    "secret",
 ];
 
 /// The fields a `configure` of a tool may write.
@@ -1858,6 +1878,8 @@ const TOOL_FIELDS: &[&str] = &[
     "provide",
     "versions",
     "default-version",
+    "secret-name",
+    "login",
 ];
 
 /// The fields a `configure` of a whole library may write.
@@ -1882,6 +1904,7 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         version => "version", env_drop => "env-drop", pins => "pin", prune => "prune",
         caches => "cache", providers => "provide", network => "network", cwd => "cwd",
         versions => "versions", default_version => "default-version",
+        secrets => "secret", secret_names => "secret-name", logins => "login",
     );
     fields
 }

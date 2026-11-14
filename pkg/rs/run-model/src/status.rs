@@ -58,6 +58,9 @@ pub enum SkipReason {
     ToolPinMismatch,
     /// The task needs the network, and the run is offline.
     NetworkDenied,
+    /// A secret the task requires is yielded by no source, and its tool
+    /// keeps no login.
+    CredentialsMissing,
     /// An action on commits has no base to start its range from.
     NoBase,
     /// A reason an `outcome skip` rule declares.
@@ -80,6 +83,7 @@ impl SkipReason {
             SkipReason::ToolUnusable => "tool-unusable",
             SkipReason::ToolPinMismatch => "tool-pin-mismatch",
             SkipReason::NetworkDenied => "network-denied",
+            SkipReason::CredentialsMissing => "credentials-missing",
             SkipReason::NoBase => "no-base",
             SkipReason::Declared(reason) => reason,
         }
@@ -96,6 +100,7 @@ impl SkipReason {
                 | SkipReason::ToolUnusable
                 | SkipReason::ToolPinMismatch
                 | SkipReason::NetworkDenied
+                | SkipReason::CredentialsMissing
         )
     }
 }
@@ -145,6 +150,9 @@ pub enum Cause {
     /// The output is not all there: longer than relmap reads back, or
     /// a stream whose spill file could not be written.
     OutputTruncated,
+    /// An argument would carry a secret's value; the task was not
+    /// started.
+    SecretInArgv,
     /// Nothing was planned.
     NoTasks,
     /// The map cannot be planned from (exit 2): it does not read or vet,
@@ -180,6 +188,7 @@ impl Cause {
             Cause::UnresolvedPlaceholder => "unresolved-placeholder",
             Cause::Interrupted => "interrupted",
             Cause::OutputTruncated => "output-truncated",
+            Cause::SecretInArgv => "secret-in-argv",
             Cause::NoTasks => "no-tasks",
             Cause::MapInvalid => "map-invalid",
             Cause::Usage => "usage",

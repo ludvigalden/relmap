@@ -14,6 +14,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use run_model::secret::{Redactor, Streaming};
 use rustix::process::{
     Pid, Signal, kill_process_group, test_kill_process, test_kill_process_group,
 };
@@ -53,6 +54,12 @@ pub struct Spec<'a> {
     /// Where the output is also shown as it comes, and standard input
     /// is the caller's: a tool the user runs by hand.
     pub echo: Option<Echo>,
+    /// The values replaced by `***` in both streams, before anything of
+    /// them is shown or kept; a value split across two reads is found.
+    pub redact: Option<&'a Redactor>,
+    /// Whether the run's interrupt ends the process. A release that
+    /// undoes what a source minted runs to its end, within its limit.
+    pub interruptible: bool,
 }
 
 /// Where a shown process's standard output goes; its standard error
@@ -111,6 +118,8 @@ struct Sink {
     /// Shown as it comes: a copy of the caller's stdout or stderr,
     /// written without the lock the caller's own printing holds.
     echo: Option<File>,
+    /// What every byte passes through first.
+    redact: Option<Streaming>,
     memory: Vec<u8>,
     file: Option<File>,
     path: PathBuf,
@@ -126,6 +135,23 @@ struct Sink {
 
 impl Sink {
     fn push(&mut self, bytes: &[u8]) {
+        match self.redact.as_mut().map(|redact| redact.feed(bytes)) {
+            Some(redacted) => self.keep(&redacted),
+            None => self.keep(bytes),
+        }
+    }
+
+    /// Passes on what the redaction held back at the end of the stream.
+    fn finish(&mut self) {
+        if let Some(rest) = self.redact.as_mut().map(Streaming::finish) {
+            self.keep(&rest);
+        }
+    }
+
+    fn keep(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
         if let Some(echo) = &mut self.echo {
             let _ = echo.write_all(bytes);
         }
@@ -165,6 +191,7 @@ impl Sink {
     /// The stream, at most the read limit of it; whether it went through
     /// a file; and what is missing, if anything.
     fn take(&mut self) -> (Vec<u8>, bool, Option<String>) {
+        self.finish();
         let mut missing = self
             .failed
             .take()
@@ -452,6 +479,7 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         });
         Arc::new(Mutex::new(Sink {
             echo,
+            redact: spec.redact.map(Redactor::stream),
             memory: Vec::new(),
             file: None,
             path: spec.spill_dir.join(format!("{}.{name}", spec.spill_stem)),
@@ -488,7 +516,7 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
             Ok(None) => {}
             Err(_) => break None,
         }
-        ended = if signals::interrupted() {
+        ended = if spec.interruptible && signals::interrupted() {
             Some(Ended::Interrupt)
         } else if cancel.is_set() {
             Some(Ended::Cancel)

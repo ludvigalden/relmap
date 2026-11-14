@@ -105,6 +105,7 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/map/root.kdl",
     "schemas/map/rules.kdl",
     "schemas/map/run.kdl",
+    "schemas/map/secrets.kdl",
     "schemas/map/workspace.kdl",
     "schemas/tools/root.kdl",
 ];

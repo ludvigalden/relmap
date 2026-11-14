@@ -461,6 +461,8 @@ pub struct Action {
     pub interactive: bool,
     /// Where its tasks run.
     pub cwd: WorkDir,
+    /// The secrets its tasks receive.
+    pub secrets: Vec<crate::secret::SecretUse>,
 }
 
 impl Action {
@@ -500,6 +502,7 @@ impl Action {
             network: false,
             interactive: false,
             cwd: WorkDir::Group,
+            secrets: Vec::new(),
         }
     }
 
@@ -817,6 +820,10 @@ pub struct Tool {
     /// The names of the directories the tool makes for its own output
     /// (`prune`), at any depth.
     pub prune: Vec<String>,
+    /// The variables the tool reads credentials from (`secret-name`).
+    pub secret_names: Vec<String>,
+    /// Where the tool keeps a login of its own.
+    pub logins: Vec<crate::secret::Login>,
 }
 
 /// An action after every layer was applied.
@@ -844,6 +851,8 @@ pub struct Decls {
     /// The `map.local/` documents the map was read with, sorted; empty
     /// when none applied.
     pub map_local: Vec<String>,
+    /// Secret sources, bindings and withheld names.
+    pub secrets: crate::secret::Secrets,
 }
 
 impl Decls {

@@ -4,7 +4,9 @@
 
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
-use super::{ClassRef, Extractor, JsonPath, KindRef, Name, Parser, TagRef, Text, Where};
+use super::{
+    ClassRef, Extractor, JsonPath, KindRef, Login, Name, Parser, SecretUse, TagRef, Text, Where,
+};
 
 enum_type! {
     exhaustive;
@@ -247,6 +249,8 @@ object_type! {
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
         "licence" => licence: ::core::option::Option<Licence>,
+        "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
+        "logins" => logins: ::std::vec::Vec<Login>,
     }
 }
 
@@ -577,6 +581,7 @@ object_type! {
         "network" => network: ::core::option::Option<bool>,
         "interactive" => interactive: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
+        "secrets" => secrets: ::std::vec::Vec<SecretUse>,
     }
 }
 
@@ -762,6 +767,9 @@ object_type! {
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
+        "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
+        "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
+        "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
     }
 }
 

@@ -1,0 +1,190 @@
+# Credentials
+
+An action that needs a credential names it; a repository says where
+its value comes from; relmap hands the value to the action's tasks
+through their environment and keeps it out of everything it prints.
+Nothing in a committed map holds a value.
+
+## Declaring
+
+```kdl
+tool wrangler {
+    secret-name CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+    login "~/.config/.wrangler/config/default.toml" {
+        hint "wrangler login"
+    }
+}
+action wrangler-deploy kind=run tool=cloudflare.wrangler {
+    label remote
+    network #true
+    secret CLOUDFLARE_API_TOKEN
+    secret CLOUDFLARE_ACCOUNT_ID {
+        optional #true
+    }
+    run "wrangler" "deploy"
+}
+```
+
+| Node (on an action)                       | Means                                                                                                                                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `secret NAME`                             | the action's tasks receive the value of `NAME` in the variable `NAME`. A task whose required secret no source yields, and whose tool keeps no login, is a `credentials-missing` skip             |
+| `secret NAME { optional #true }`          | the task runs without it when no source yields it; the variable is then not set                                                                                                                   |
+| `secret NAME { as file }`                 | the value is written to a file only the user can read (mode 0600) in a directory of the task's own, on `/dev/shm` where it exists, else in the run's scratch; `NAME` holds the file's path. The file is removed when the task ends, when the run is interrupted too, and never kept by `--keep-scratch` |
+
+| Node (on a tool)                           | Means                                                                                                                                                    |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `secret-name NAME…`                        | the variables the tool reads credentials from: withheld from every task of an action that does not declare them                                          |
+| `login PATH { hint "COMMAND" }`            | where the tool keeps a login of its own (`~/` is the home directory; a relative path is read from the repository root); while one exists, a required secret no source yields is no reason to skip. The hint is said when it is missing |
+
+`configure` adds to both: `configure NS.ACTION { secret NAME }` gives
+an action a secret (one of the same name is replaced), and `configure
+NS.TOOL { secret-name NAME; login PATH { … } }` adds to a tool's.
+
+A secret never reaches a command line. No placeholder expands to a
+value: `{secret.NAME}` and `{env.NAME}` anywhere a placeholder is read,
+and a shell in an action's command line that expands a secret the
+action receives as a value (`"sh" "-c" "tool --token $NAME"`), are
+`RELMAP-RUN030`. Whatever route a value takes otherwise (a variable
+read from a file that holds it), a task whose arguments carry a known
+value is not started: it is an error, `secret-in-argv`
+(`RELMAP-RUN030`). A value `{capture.ACTION.KEY}` takes from the output
+of an action that declares a secret is redacted before any other task
+reuses it.
+
+## Sources
+
+Every name is looked for in the caller's environment unless a map
+binds it:
+
+```kdl
+// map (committed): where the token is looked for, in order
+secret CLOUDFLARE_API_TOKEN {
+    from env
+    from cf-profile
+}
+
+// map.local (this machine): replaces the map's list for the name
+secret CLOUDFLARE_API_TOKEN {
+    dotenv "~/.config/deploy/cloudflare.env"
+    from security.vault {
+        arg key "cloudflare/token"
+    }
+}
+```
+
+| In `secret NAME { … }`              | Looks in                                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from env`                          | the caller's environment                                                                                                                                       |
+| `dotenv "FILE"`                     | a dotenv file (`NAME=VALUE` lines, `export` and quotes allowed): from the repository root, absolute or `~/`. One inside the repository must be ignored by git (`RELMAP-RUN032`) |
+| `from SOURCE { arg NAME "VALUE" }`  | a `secret-source`: the repository's own by its name, a library's as `NS.NAME`; each `arg` is `{arg.NAME}` in its command and the value of its `var NAME`       |
+
+The first that yields a value stands. A binding under `map.local/`
+replaces the committed one for that name, so a machine chooses its own
+store without the map naming it.
+
+```kdl
+secret-source cf-profile tool=cloudflare.cf {
+    network #true
+    timeout "2m"
+    env CLOUDFLARE_ACCOUNT_ID "{arg.account}"
+    run "cf" "accounts" "tokens" "create" "--profile" "{var.profile}" … {
+        format json
+        value "/value"
+        handle "/id"
+    }
+    expires "/expires_on" {
+        min-left "60s"
+    }
+    release "sh" "-c" "read -r id && exec cf accounts tokens delete \"$id\" --force" {
+        stdin handle
+    }
+    var profile {
+        default "default"
+    }
+}
+```
+
+| In `secret-source NAME tool=NS.T { … }` | Means                                                                                                                                                                                                       |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run PROGRAM ARG… { format … }`         | the command whose standard output is the value: `format value` (the output, less one trailing line break; the default), `format dotenv` (`NAME=VALUE` lines: every name it prints, from one run), `format json` with `value "/POINTER"` and optionally `handle "/POINTER"` (JSON pointers) |
+| `expires "/POINTER" { min-left "60s" }` | json: when the value stops working (RFC 3339, or seconds since the epoch); a value with less than `min-left` to live is not taken, and the next source is tried                                               |
+| `release PROGRAM ARG… { stdin handle }` | run once when the run ends, and when it is interrupted (SIGINT, SIGTERM, SIGHUP), for what the source yielded; `stdin handle` or `stdin value` hands it the handle or the value on standard input, never in its arguments. A release that fails is `RELMAP-EXE031`, a warning |
+| `var NAME { default "V" }`              | `{var.NAME}`: the binding's `arg NAME`, else the default                                                                                                                                                  |
+| `env NAME "VALUE"`                      | set for the command and its release; placeholders allowed                                                                                                                                                 |
+| `network #true`                         | under `--offline` the source is skipped, and the next tried                                                                                                                                               |
+| `timeout "30s"`                         | how long the command, and its release, may run (default 60s)                                                                                                                                              |
+
+A source's command and release expand `{name}` (the secret being
+resolved), `{repo}`, `{arg.NAME}` and `{var.NAME}`. They run with the
+caller's environment as a task does, less the credentials withheld,
+but for the variables their own tool reads (its `secret-name`), other
+than the one being resolved. Their standard output is never shown;
+what they print on standard error is redacted.
+
+Resolution is lazy: a name is resolved when the first task that needs
+it is about to start, once per run, and held in memory only. A source
+runs once per run for one set of arguments. `relmap plan` resolves
+nothing.
+
+The libraries ship sources as data: `security.op` (`op read`,
+`arg ref "op://…"`), `security.sops` (a SOPS file decrypted as dotenv,
+`arg file`), `security.vault` (`vault kv get`, `arg key`, vars `mount`
+and `field`), `cloud.gcloud-token` (`gcloud auth print-access-token`)
+and `cloudflare.cf-profile` (an account token minted through the cf
+login, `arg account` and `arg policies`, revoked when the run ends).
+
+## Exposure
+
+A task receives the secrets its action declares, under `--env inherit`
+and `--env clean` alike. Under `--env inherit` every other declared
+secret, every tool's `secret-name` and every name matching a `withhold`
+pattern is removed from its environment. The core library withholds
+`*_TOKEN`, `*_TOKENS`, `*_SECRET`, `*_SECRET_KEY`, `*_SECRETS`,
+`*_API_KEY`, `*_APIKEY`, `*_ACCESS_KEY`, `*_ACCESS_KEY_ID`,
+`*_PRIVATE_KEY`, `*_PASSWORD`, `*_PASSWD`, `*_PASSPHRASE`,
+`*_CREDENTIALS`, `*_LICENSE_KEY`, `*_CLIENT_SECRET` and `*_PAT`; a
+library or a map adds its own (`withhold "TF_TOKEN_*"`). The run notes
+how many variables it withheld, and which. `--env-allow NAME` passes a
+name anyway, in both modes: a token an `.npmrc` reads as `${NPM_TOKEN}`
+during an install. Tool probes and recipes are withheld from alike.
+
+Isolation covers credentials in the environment only. `HOME` passes in
+both modes, so what lies under it (`~/.aws`, `~/.npmrc`, a CLI's
+login) stays readable by every task.
+
+Every value relmap knows — each resolved secret, and what the caller's
+environment holds under a withheld name — is replaced by `***`
+wherever relmap shows it: captured output, output shown as it comes (a
+value split across two writes too), findings, records, `plan`, notes
+and errors. Each value of six characters or more is matched as it is,
+JSON-escaped, URL-encoded, in hex, in base64 (alone, or after a user
+name and a colon, as HTTP basic credentials carry it), and each line
+of a multi-line value on its own. An interactive task owns the
+terminal and is not redacted. `plan --json` gives each task's secrets
+by name, with where each is looked for, never a value.
+
+## Missing credentials
+
+A task whose required secret no source yields, and whose tool keeps no
+login, is a prominent `credentials-missing` skip (`RELMAP-EXE030`) that
+names the secret, every source tried and why it yielded nothing, and
+the tool's login hint. It withholds the verdict, as `network-denied`
+does; `--allow-skip credentials-missing` lists it without withholding.
+
+An action in effect that check, fix or test would run (a generate,
+typecheck, format, lint or test action) that requires a secret and
+carries no `label` is `RELMAP-RUN033`, a warning: a plain run would
+need credentials. Credentialed actions are
+`kind=run`, which run only when named, or carry a label (`remote`,
+`publish`) that `--with` asks for.
+
+## Diagnostics
+
+| Code            | Level   | Condition                                                                                                     |
+| --------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| RELMAP-RUN030   | error   | a placeholder or a shell expansion would put a secret's value into a command line; at run time, an argument carries one |
+| RELMAP-RUN031   | error   | a secret, source or binding cannot be carried out as written (a pointer its format does not read, an unknown source, an argument missing or not read, a name bound twice) |
+| RELMAP-RUN032   | error   | a dotenv file of a binding lies in the repository and git does not ignore it                                   |
+| RELMAP-RUN033   | warning | an action in effect that check, fix or test would run requires a secret and carries no label                   |
+| RELMAP-EXE030   | error   | `credentials-missing`                                                                                         |
+| RELMAP-EXE031   | warning | a source's release failed: what it minted may still be valid                                                  |

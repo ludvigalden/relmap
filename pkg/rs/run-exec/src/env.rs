@@ -1,15 +1,19 @@
 //! The environment of a task.
 //!
 //! Inherit (the default): the caller's environment, minus the variables
-//! the task's tool drops, minus the engine's own (`RELMAP_*`). Clean:
-//! only an allowlist. Then, in both modes: the tools' declared variables
-//! and cache locations, a PATH led by the tools' directories, colour
-//! off, a private TMPDIR, and last the declared `env` of the repository
-//! and the action.
+//! the task's tool drops, minus the engine's own (`RELMAP_*`), minus
+//! every credential variable the task's action does not declare (each
+//! declared secret, each tool's `secret-name`, the `withhold` patterns),
+//! unless `--env-allow` names it. Clean: only an allowlist, which
+//! `--env-allow` extends. Then, in both modes: the tools' declared
+//! variables and cache locations, a PATH led by the tools' directories,
+//! colour off, a private TMPDIR, the declared `env` of the repository
+//! and the action, and last the task's own secrets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use run_model::secret::Withholding;
 use tool_store::TaskEnv;
 
 use crate::options::{EnvMode, Options};
@@ -37,18 +41,44 @@ fn is_network_trust(name: &str) -> bool {
         || upper.ends_with("_CERT")
 }
 
-/// Builds the complete environment of one task.
+/// What a task may see of the caller's credentials, and what it is
+/// given of its own.
+pub struct Exposure<'a> {
+    pub withholding: &'a Withholding,
+    /// The secrets the task's action declares, and the variables a
+    /// source's own tool reads: never withheld for being declared.
+    pub declared: &'a BTreeSet<String>,
+    /// Each secret the task receives: its value, or the path of the
+    /// file that holds it.
+    pub secrets: &'a [(String, String)],
+}
+
+/// Builds the complete environment of one task, and says which of the
+/// caller's variables it withheld.
 pub fn build(
     options: &Options,
     tools: &TaskEnv,
     tmp: &Path,
     declared: &[(String, String)],
-) -> BTreeMap<String, String> {
+    exposure: &Exposure<'_>,
+) -> (BTreeMap<String, String>, Vec<String>) {
+    let mut withheld = Vec::new();
     let mut env: BTreeMap<String, String> = match options.env_mode {
         EnvMode::Inherit => options
             .env
             .iter()
             .filter(|(name, _)| !tools.drop.contains(name))
+            .filter(|(name, _)| {
+                // A declared secret comes from its sources, not as the
+                // caller happens to have it.
+                let keep = options.env_allow.contains(name)
+                    || !exposure.withholding.withholds(name)
+                        && !exposure.declared.contains(name.as_str());
+                if !keep && !exposure.declared.contains(name.as_str()) {
+                    withheld.push((*name).clone());
+                }
+                keep
+            })
             .map(|(name, value)| (name.clone(), value.clone()))
             .collect(),
         EnvMode::Clean => options
@@ -75,7 +105,10 @@ pub fn build(
     for (name, value) in declared {
         env.insert(name.clone(), value.clone());
     }
-    env
+    for (name, value) in exposure.secrets {
+        env.insert(name.clone(), value.clone());
+    }
+    (env, withheld)
 }
 
 fn is_executable(path: &Path) -> bool {

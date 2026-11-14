@@ -218,6 +218,11 @@ schema relmap-map version="0" {
             // The version used when no pin source yields one.
             field default-version "optional<String>"
             field licence "optional<Licence>"
+            // Credentials: the variables the tool reads them from, which
+            // a task of an action that does not declare them never sees,
+            // and where it keeps a login of its own.
+            field secret-names "list<EnvName>"
+            field logins "list<Login>"
         }
         // The versions of a tool: tags of a git repository, or values of
         // a JSON document. `tag` reads a version out of
@@ -513,6 +518,8 @@ schema relmap-map version="0" {
             field interactive "optional<Bool>"
             // Where the tasks run: repo, group, unit, or a directory.
             field cwd "optional<WorkDir>"
+            // The secrets its tasks receive.
+            field secrets "list<SecretUse>"
             constraints {
                 requires fix check
                 bound batch min=1 max=1000000
@@ -680,6 +687,11 @@ schema relmap-map version="0" {
             field cwd "optional<WorkDir>"
             field versions "optional<VersionSource>"
             field default-version "optional<String>"
+            // Added to the action's, a secret of the same name replaced.
+            field secrets "optional<list<SecretUse>>"
+            // Added to the tool's.
+            field secret-names "optional<list<EnvName>>"
+            field logins "optional<list<Login>>"
             constraints {
                 bound batch min=1 max=1000000
                 bound slots min=1 max=1024
@@ -762,6 +774,18 @@ schema relmap-map version="0" {
             }
         }
         field licence child=licence
+        field secret-names {
+            from {
+                children secret-name {
+                    args
+                }
+            }
+        }
+        field logins {
+            from {
+                children login
+            }
+        }
         children about max-occurs=1
         children version max-occurs=1
         children versions max-occurs=1
@@ -1309,6 +1333,11 @@ schema relmap-map version="0" {
                 }
             }
         }
+        field secrets {
+            from {
+                children secret
+            }
+        }
         children about max-occurs=1
         children on min-occurs=1 max-occurs=1
         children group max-occurs=1
@@ -1790,6 +1819,23 @@ schema relmap-map version="0" {
                 child default-version {
                     argument 0
                 }
+            }
+        }
+        field secrets {
+            from {
+                children secret
+            }
+        }
+        field secret-names {
+            from {
+                children secret-name {
+                    args
+                }
+            }
+        }
+        field logins {
+            from {
+                children login
             }
         }
         children network max-occurs=1

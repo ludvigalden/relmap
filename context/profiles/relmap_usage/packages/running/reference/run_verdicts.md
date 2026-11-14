@@ -69,7 +69,10 @@ not run, is listed with a reason: `no-targets`, `disabled`,
 `--with`), `no-base` (an action on commits with no base), a reason an
 `outcome skip` rule declares, or one of the prominent reasons:
 `prerequisite-failed`, `needs-install`, `tool-missing`,
-`tool-unusable`, `tool-pin-mismatch` and `network-denied`. A prominent
+`tool-unusable`, `tool-pin-mismatch`, `network-denied` and
+`credentials-missing` (a secret the task requires is yielded by no
+source and its tool keeps no login: `RELMAP-EXE030` names the secret,
+each source tried and the tool's login hint). A prominent
 skip withholds the verdict (exit 3); the others are listed and do not.
 An action planned only because another one needs it, or as a gate, is
 listed only for a prominent skip: the install of a package manager that
@@ -174,9 +177,10 @@ next location is used, with a note.
 ## Allowed skips
 
 `--allow-skip REASON` lists a prominent skip of that reason without
-letting it withhold the verdict. It accepts `network-denied` alone (an
+letting it withhold the verdict. It accepts `network-denied` (an
 `--offline` run that leaves out the tasks needing the network, by
-choice). A skip that leaves what was asked unverifiable, such as
+choice) and `credentials-missing` (a run that knowingly leaves out the
+tasks whose credentials this machine does not have). A skip that leaves what was asked unverifiable, such as
 `tool-missing`, `tool-unusable`, `tool-pin-mismatch`, `needs-install`
 or `prerequisite-failed`, is never allowed: naming one is a usage
 error, and such a skip always withholds the verdict.

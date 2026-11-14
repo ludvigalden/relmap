@@ -12,6 +12,7 @@ mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
+mod secrets_kdl;
 mod workspace_kdl;
 
 use kdlith_engine::NodeShape;
@@ -28,4 +29,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     profiles_kdl::NODES,
     parsers_kdl::NODES,
     run_kdl::NODES,
+    secrets_kdl::NODES,
 ];

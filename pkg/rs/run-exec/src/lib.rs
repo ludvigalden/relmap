@@ -21,7 +21,9 @@
 //!    stdout when asked, the human view on stderr, the summary last.
 //!
 //! SIGINT, SIGTERM and SIGHUP end a run in an orderly way; see
-//! [`signals`].
+//! [`signals`]. What secret sources minted is released when the run
+//! ends, interrupted or not, and every secret's value is redacted from
+//! everything the run shows; see `secrets`.
 
 mod engine;
 mod env;
@@ -29,6 +31,7 @@ mod exec;
 pub mod options;
 pub mod proc;
 pub mod scratch;
+mod secrets;
 pub mod signals;
 pub mod tree;
 
@@ -75,6 +78,8 @@ pub struct Outcome {
     pub scratch: Option<PathBuf>,
     /// Remarks: a refused scratch base, spilled output, swept roots.
     pub notes: Vec<String>,
+    /// Rendered warnings: a secret source's release that failed.
+    pub warnings: Vec<String>,
 }
 
 impl Outcome {
@@ -84,7 +89,39 @@ impl Outcome {
     }
 }
 
+/// Writes what `write` produces to `out` with every known secret value
+/// replaced: records, findings, problems and notes alike.
+fn redacted(
+    redactor: &run_model::secret::Redactor,
+    out: &mut dyn Write,
+    write: impl FnOnce(&mut dyn Write),
+) {
+    let mut buffer: Vec<u8> = Vec::new();
+    write(&mut buffer);
+    let _ = out.write_all(&redactor.bytes(&buffer));
+    let _ = out.flush();
+}
+
 fn emit(
+    session: &Session<'_>,
+    outcome: &Outcome,
+    unselected: &[String],
+    redactor: &run_model::secret::Redactor,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) {
+    let mut out: Vec<u8> = Vec::new();
+    let mut err: Vec<u8> = Vec::new();
+    emit_plain(session, outcome, unselected, &mut out, &mut err);
+    redacted(redactor, stdout, |sink| {
+        let _ = sink.write_all(&out);
+    });
+    redacted(redactor, stderr, |sink| {
+        let _ = sink.write_all(&err);
+    });
+}
+
+fn emit_plain(
     session: &Session<'_>,
     outcome: &Outcome,
     unselected: &[String],
@@ -122,6 +159,9 @@ fn emit(
     if !problems.is_empty() {
         let _ = write!(stderr, "\n{problems}");
     }
+    for warning in &outcome.warnings {
+        let _ = writeln!(stderr, "{warning}");
+    }
     for note in &outcome.notes {
         let _ = writeln!(stderr, "note: {note}");
     }
@@ -140,12 +180,10 @@ fn refuse(
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> Outcome {
+    let redactor = secrets::known(session.decls, &session.options.env);
     for (code, reason) in &reasons {
-        let _ = writeln!(
-            stderr,
-            "{}",
-            diagnostics::render(diagnostics::Level::Error, code, reason, "map", None)
-        );
+        let line = diagnostics::render(diagnostics::Level::Error, code, reason, "map", None);
+        let _ = writeln!(stderr, "{}", redactor.text(&line));
     }
     let outcome = Outcome {
         tasks: Vec::new(),
@@ -164,6 +202,7 @@ fn refuse(
         peak_slots: 0,
         scratch: None,
         notes: Vec::new(),
+        warnings: Vec::new(),
     };
     // The reasons are already said: the human view does not repeat
     // them, and the record carries the cause.
@@ -186,6 +225,7 @@ fn refuse(
         },
         &silent,
         &[],
+        &redactor,
         stdout,
         stderr,
     );
@@ -323,24 +363,27 @@ pub fn run(
             roots.push(spelling);
         }
     }
+    let limits = proc::Limits {
+        spill: options.spill_limit,
+        read: options.output_limit,
+        grace: options.grace,
+        linger: options.linger,
+    };
+    let vault = secrets::Vault::new(decls, options, store, &repo, &scratch, limits);
     let mut cx = exec::Cx {
         decls,
         index,
         store,
         options,
         request,
-        repo,
+        repo: repo.clone(),
         roots,
         scratch: &scratch,
         tools,
         captures: Mutex::new(Default::default()),
         notes: Mutex::new(notes),
-        limits: proc::Limits {
-            spill: options.spill_limit,
-            read: options.output_limit,
-            grace: options.grace,
-            linger: options.linger,
-        },
+        limits,
+        vault: &vault,
     };
     // With the tools known, arguments that wait for a probed fact or a
     // tool's path expand.
@@ -423,6 +466,23 @@ pub fn run(
         .notes
         .into_inner()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // What sources minted is released now, whether the run ended or was
+    // interrupted; a release that fails is a warning.
+    let warnings = vault.release();
+    notes.extend(
+        vault
+            .notes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .drain(..),
+    );
+    if options.env_mode == EnvMode::Inherit
+        && let Some(note) = vault.withheld_note()
+    {
+        notes.push(note);
+    }
+    let redactor = vault.redactor();
+    drop(vault);
     let kept = scratch.kept().then(|| scratch.root().to_path_buf());
     if let Some(path) = &kept {
         notes.push(format!("scratch kept at {}", path.display()));
@@ -435,8 +495,9 @@ pub fn run(
         peak_slots: peak,
         scratch: kept,
         notes,
+        warnings,
     };
-    emit(session, &outcome, &unselected, stdout, stderr);
+    emit(session, &outcome, &unselected, &redactor, stdout, stderr);
     outcome
 }
 

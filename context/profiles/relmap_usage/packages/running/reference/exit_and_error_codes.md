@@ -128,6 +128,10 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN022  | error   | an action other than a run action is declared `interactive #true`                                                   |
 | RELMAP-RUN023  | error   | a test action's parsers read no test verdict (only `exit`, or none with test rules, junit or an adapter)            |
 | RELMAP-RUN024  | error   | a recipe `inputs` pattern selects no file of the repository                                                         |
+| RELMAP-RUN030  | error   | a placeholder or a shell expansion would put a secret's value into a command line; at run time, a task whose argument carries a value is not started (`secret-in-argv`) |
+| RELMAP-RUN031  | error   | a secret, a secret source or a binding cannot be carried out as written                                             |
+| RELMAP-RUN032  | error   | a dotenv file a binding reads lies in the repository and git does not ignore it                                     |
+| RELMAP-RUN033  | warning | an action check or test would run requires a secret and carries no label                                            |
 
 A request the run verbs cannot honour is refused before anything runs,
 exit 2 unless the row says otherwise:
@@ -174,6 +178,8 @@ the row says otherwise:
 | RELMAP-EXE023  | error   | a task needs the network (`network #true`) and the run is `--offline`: the skip `network-denied`                  |
 | RELMAP-EXE024  | error   | `relmap run` of an interactive action under `--json`, or where standard input or output is no terminal (exit 2)   |
 | RELMAP-EXE025  | error   | a task's output is not all there: longer than `--output-limit`, or a stream whose spill file could not be written |
+| RELMAP-EXE030  | error   | a secret a task requires is yielded by no source and its tool keeps no login: the skip `credentials-missing`      |
+| RELMAP-EXE031  | warning | a secret source's release failed: what it minted may still be valid                                              |
 
 A tool that cannot be had is the skip named in its row (`tool-missing`
 where the row names none) for the tasks that need it, and fails

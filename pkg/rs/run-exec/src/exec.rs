@@ -19,10 +19,11 @@ use run_model::record::TaskRecord;
 use run_model::status::{Cause, SkipReason, TaskStatus};
 use tool_store::{Failure, Resolved, Store, Unresolved};
 
-use crate::env;
+use crate::env::{self, Exposure};
 use crate::options::Options;
 use crate::proc::{self, Cancel, Echo, Ended, Limits, Spec};
 use crate::scratch::{Scratch, TaskDirs};
+use crate::secrets::{Refused, TaskFiles, Vault};
 use crate::tree::{self, Backup};
 
 /// A tool as provisioning left it: ready, or the skip it causes.
@@ -47,6 +48,8 @@ pub(crate) struct Cx<'a> {
     /// Remarks for the report.
     pub notes: Mutex<Vec<String>>,
     pub limits: Limits,
+    /// The run's secrets.
+    pub vault: &'a Vault<'a>,
 }
 
 impl Cx<'_> {
@@ -154,6 +157,8 @@ struct Launched {
     env: BTreeMap<String, String>,
     cwd: PathBuf,
     timeout: Duration,
+    /// The files of the task's `as file` secrets, removed with it.
+    _files: Option<TaskFiles>,
 }
 
 fn at(root: &Path, path: &str) -> PathBuf {
@@ -227,6 +232,31 @@ fn launch(
             "the form names no program",
         )));
     };
+    // The task's secrets, resolved now if no task asked for them yet.
+    let given = match cx.decls.action(&task.action) {
+        Some(action) => cx.vault.give(action).map_err(|refused| match refused {
+            Refused::Missing(evidence) => {
+                TaskResult::skipped(SkipReason::CredentialsMissing, &evidence)
+            }
+            Refused::Failed(why) => TaskResult::spawn_failed(&why),
+        })?,
+        None => crate::secrets::Given {
+            env: Vec::new(),
+            declared: BTreeSet::new(),
+            files: None,
+        },
+    };
+    // Whatever route a value took into an argument, the task does not
+    // start with it there.
+    let redactor = cx.vault.redactor();
+    if let Some(at) = resolved.iter().position(|arg| redactor.holds(arg)) {
+        return Err(Box::new(TaskResult::new(String::new()).fail(
+            Cause::SecretInArgv,
+            format!(
+                "argument {at} would carry the value of a secret; a secret reaches a task through its environment only, so the task was not started"
+            ),
+        )));
+    }
 
     let names = tool_names(cx.decls, task);
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -237,7 +267,18 @@ fn launch(
             let (reason, evidence) = tool_skip(&unresolved);
             TaskResult::skipped(reason, &evidence)
         })?;
-    let mut env = env::build(cx.options, &tools, &dirs.tmp, &declared);
+    let (mut env, withheld) = env::build(
+        cx.options,
+        &tools,
+        &dirs.tmp,
+        &declared,
+        &Exposure {
+            withholding: &cx.vault.withholding,
+            declared: &given.declared,
+            secrets: &given.env,
+        },
+    );
+    cx.vault.withheld(withheld);
     // An interactive task is the caller's session: it keeps the
     // terminal's description and the caller's temporary directory.
     let interactive = cx.options.interactive
@@ -313,6 +354,8 @@ fn launch(
         } else {
             Echo::Stdout
         }),
+        redact: (!redactor.is_empty()).then_some(&redactor),
+        interruptible: true,
     };
     let output = if interactive {
         proc::run_interactive(spec, cx.limits.grace, cancel)
@@ -347,6 +390,7 @@ fn launch(
         env,
         cwd,
         timeout,
+        _files: given.files,
     })
 }
 
@@ -436,6 +480,7 @@ fn adapters(
             continue;
         };
         let stem = format!("adapter{number}");
+        let redactor = cx.vault.redactor();
         let spec = Spec {
             exe: &exe,
             argv: &argv,
@@ -446,6 +491,8 @@ fn adapters(
             spill_dir: &dirs.out,
             spill_stem: &stem,
             echo: None,
+            redact: (!redactor.is_empty()).then_some(&redactor),
+            interruptible: true,
         };
         match proc::run(spec, cx.limits, cancel) {
             Ok(output) if output.exit == Some(0) => {
@@ -561,9 +608,21 @@ fn run_form(
         result = cut;
     }
     if reading == Reading::Verdict && result.status.ran() && !result.captures.is_empty() {
+        // A value captured from a task that holds credentials is
+        // redacted before any other task's argument can carry it.
+        let credentialed = cx
+            .decls
+            .action(&task.action)
+            .is_some_and(|action| !action.secrets.is_empty());
+        let redactor = cx.vault.redactor();
         let mut captures = cx.captures.lock().unwrap_or_else(PoisonError::into_inner);
         for (key, value) in &result.captures {
-            captures.insert((task.action.clone(), key.clone()), value.clone());
+            let value = if credentialed {
+                redactor.text(value)
+            } else {
+                value.clone()
+            };
+            captures.insert((task.action.clone(), key.clone()), value);
         }
     }
     Ran {

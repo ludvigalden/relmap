@@ -13,6 +13,7 @@ schema relmap-map version="0" {
     import "profiles.kdl"
     import "parsers.kdl"
     import "run.kdl"
+    import "secrets.kdl"
 
     types {
         string Name {
@@ -166,6 +167,9 @@ schema relmap-map version="0" {
         children env
         children fail-on max-occurs=1
         children include
+        children secret
+        children secret-source
+        children withhold
     }
 
     node profile role=container type=Profile {
@@ -193,6 +197,8 @@ schema relmap-map version="0" {
         children fix-order max-occurs=1
         children action
         children configure
+        children secret-source
+        children withhold
     }
 
     node import role=source-import type=Import {

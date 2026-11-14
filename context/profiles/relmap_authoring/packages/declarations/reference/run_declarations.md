@@ -377,6 +377,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `on repo`                                          | the repository; no member. Exactly one `on`                                                                                                                                                                                                                              |
 | `on commits { range "A..B" }`                      | each commit of the range (absent: `{base}..HEAD`) is one task, `{commit.sha}` and its message in a file, `{commit.message-file}`. `{base}` is `--base REF`, else the merge base with the branch's upstream, else with `origin/HEAD`; with none the action is skipped as `no-base`. Run on a whole-repository request, and by the commit-msg hook |
 | `network #true`                                    | the tasks need the network; under `--offline` they are a prominent `network-denied` skip (`RELMAP-EXE023`) unless `--allow-skip network-denied`. A form may say it alone (`check … { network #true }`) |
+| `secret NAME [{ optional #true; as file }]`        | its tasks receive the value of `NAME`, from the sources the map binds it to; a required one no source yields is a prominent `credentials-missing` skip (`RELMAP-EXE030`). `reference/credentials.md` |
 | `interactive #true`                               | (run actions) the task is a session on the terminal: `relmap run` gives it the terminal's standard streams and foreground process group, captures nothing, passes SIGINT, SIGTERM and SIGHUP on, and keeps the caller's `TERM`, `COLORTERM`, `TERMINFO`, `COLUMNS`, `LINES` and `TMPDIR`; it is refused (`RELMAP-EXE024`) under `--json` or where standard input or output is no terminal. Only a run action can be interactive (`RELMAP-RUN022`) |
 | `cwd repo\|group\|unit\|"DIR"`                       | where the tasks run (below)                                                                                                                                                                                                                                              |
 | `except "PATTERN"…`                                | paths the action never selects                                                                                                                                                                                                                                           |
@@ -556,6 +557,13 @@ before one of a single declaration. A configure in a library document
 says its layer (`configure rust.rustfmt layer=structure { … }`); one in
 a map or local document never does, because its place decides
 (`RELMAP-RUN010`).
+
+## Credentials
+
+A tool's `secret-name NAME…` and `login PATH { hint … }`, an action's
+`secret NAME`, a map's `secret NAME { from …; dotenv … }` bindings,
+`secret-source` declarations and `withhold` patterns are the
+credential vocabulary: `reference/credentials.md` is their reference.
 
 ## Formatter ownership
 
