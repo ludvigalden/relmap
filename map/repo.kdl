@@ -10,9 +10,9 @@ repo relmap {
     disable rust.test
 
     // Where relmap looks: the crates, the schemas and profile library,
-    // the harness, the context profiles, this map, and the files of the
-    // root. The fixture corpus is no area.
-    area "pkg" "tools" "tests/tools" "context" "map" "*.md" "*.toml" "*.kdl" "LICENSE"
+    // the harness, the stress script, the context profiles, this map,
+    // and the files of the root. The fixture corpus is no area.
+    area "pkg" "tools" "tests/tools" "tests/stress" "context" "map" "*.md" "*.toml" "*.kdl" "LICENSE" ".prettierrc.json"
 
     // The corpus holds whole repositories with manifests of their own:
     // data the fixture suite copies and reads, never units of this one.
