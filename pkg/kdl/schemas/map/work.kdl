@@ -1,0 +1,329 @@
+// Work tests: temporary tests kept out of committed source. A map or a
+// library declares the work root, an ignored directory whose binding
+// roots mirror the repository; a test action declares how a work test
+// is placed where its tool runs it. relmap writes nothing into the
+// tree: a placement is a mapping file the tool reads, files rendered
+// into the task's scratch, or a copy of the group kept outside the
+// repository.
+schema map version="0" {
+    types {
+        // How a work test reaches the position its tool runs it from.
+        enum PlaceMethod {
+            member overlay description="A mapping file the tool reads; the tree is untouched"
+            member template description="Files rendered into the task's scratch"
+            member copy description="A work copy of the group outside the repository"
+        }
+        enum MappingFormat {
+            member json description="A JSON object of placed path to work file under one key"
+        }
+        enum EditMethod {
+            member append-line description="A line appended to a file of the work copy"
+            member json description="Operations on a JSON file of the work copy"
+            member toml description="Operations on a TOML file of the work copy"
+        }
+
+        // `work "ROOT" { tests "PATTERN"… }`: the ignored directory work
+        // tests live in, and the patterns its binding roots match.
+        object WorkRoot {
+            field root RepoPath
+            field tests "list<String>"
+        }
+        // The `work` block of a test action.
+        object WorkSpec {
+            field test-names "list<TestNames>"
+            field places "list<Place>"
+            // Read at the root of each work test's unit, for its placed
+            // name and edits.
+            field vars "map<Name, Var>"
+            field env "map<EnvName, EnvValue>"
+            field args "list<ArgGroup>"
+        }
+        // The test names a work test of the class declares: the
+        // expression's group `name`, else its first group, else the whole
+        // match, for every match.
+        object TestNames {
+            field pattern Regex
+            field class "optional<ClassRef>"
+        }
+        object Place {
+            field method PlaceMethod
+            // Conditions on the mirrored path, all of which must hold.
+            field when "list<String>"
+            field mapping "optional<Mapping>"
+            // The placed file's name in its mirrored directory.
+            field name "optional<Arg>"
+            // `template`: files rendered into the task's scratch; `copy`:
+            // files rendered into the work copy for each work test, from
+            // its unit's root.
+            field files "list<TemplateFile>"
+            field edits "list<Edit>"
+            // The path the work test's tests are named under by its tool.
+            field qualify "optional<Qualify>"
+        }
+        // `qualify "PATH" separator="SEP" [strip="DIR"]`: the work test's
+        // tests are named PATH SEP NAME by its tool. PATH takes the
+        // item placeholders; its `/` become SEP, a first directory
+        // `strip` names is dropped and so is a `.`.
+        object Qualify {
+            field path Arg
+            field separator String
+            field strip "optional<String>"
+        }
+        object Mapping {
+            field format MappingFormat
+            field object String
+        }
+        // A file rendered into the task's scratch: its lines, joined.
+        object TemplateFile {
+            field name String
+            field lines "list<String>"
+        }
+        object Edit {
+            field method EditMethod
+            field file Arg
+            field text "optional<String>"
+            // Files tried in order when the first does not exist.
+            field fallbacks "list<Arg>"
+            field ops "list<EditOp>"
+        }
+        union EditOp {
+            variant merge MergeOp
+            variant set SetOp
+            variant delete DeleteOp
+            variant append AppendOp
+            variant remove RemoveOp
+        }
+        // An RFC 7386 merge patch, in the file's own format.
+        object MergeOp {
+            field fragment String
+        }
+        object SetOp {
+            field pointer String
+            field value ValueExpr
+        }
+        object DeleteOp {
+            field pointer String
+        }
+        object AppendOp {
+            field pointer String
+            field values "list<ValueExpr>"
+            // `item "FRAGMENT"` children: elements written in the file's
+            // format (an object, a TOML table's body, an array).
+            field items "list<String>"
+        }
+        object RemoveOp {
+            field pointer String
+            field values "list<ValueExpr>"
+            // `item "FRAGMENT"` children: elements written in the file's
+            // format (an object, a TOML table's body, an array).
+            field items "list<String>"
+        }
+    }
+
+    node work role=record type=WorkRoot {
+        parents repo profile
+        field root arg=0
+        field tests {
+            from {
+                children tests {
+                    args
+                }
+            }
+        }
+    }
+
+    node work type=WorkSpec {
+        parents action configure
+        field test-names {
+            from {
+                children test-names
+            }
+        }
+        field places {
+            from {
+                children place
+            }
+        }
+        field vars {
+            from {
+                entries var key="arg(0)" value=Var
+            }
+            duplicate-keys reject
+        }
+        field env {
+            from {
+                entries env key="arg(0)" value=EnvValue
+            }
+            duplicate-keys reject
+        }
+        field args {
+            from {
+                children args
+            }
+        }
+    }
+
+    node test-names type=TestNames parent=work {
+        field pattern arg=0
+        field class property=class
+    }
+
+    node var type=Var parent=work {
+        field readers {
+            from {
+                children read
+            }
+        }
+        field default {
+            from {
+                child default {
+                    argument 0
+                }
+            }
+        }
+        children read min-occurs=1
+        children default max-occurs=1
+    }
+
+    node env type=EnvValue parent=work {
+        field value arg=1
+    }
+
+    node args type=ArgGroup parent=work {
+        field name arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field when property=when
+        field unless property=unless
+    }
+
+    node place type=Place parent=work {
+        field method arg=0
+        field when {
+            from {
+                children when {
+                    argument 0
+                }
+            }
+        }
+        field mapping child=mapping
+        field name {
+            from {
+                child name {
+                    argument 0
+                }
+            }
+        }
+        field files {
+            from {
+                children file
+            }
+        }
+        field edits {
+            from {
+                children edit
+            }
+        }
+        field qualify child=qualify
+        children mapping max-occurs=1
+        children name max-occurs=1
+        children qualify max-occurs=1
+    }
+
+    node qualify type=Qualify parent=place {
+        field path arg=0
+        field separator property=separator
+        field strip property=strip
+    }
+
+    node mapping type=Mapping parent=place {
+        field format arg=0
+        field object {
+            from {
+                child object {
+                    argument 0
+                }
+            }
+        }
+        children object min-occurs=1 max-occurs=1
+    }
+
+    node file type=TemplateFile parent=place {
+        field name arg=0
+        field lines {
+            from {
+                args
+            }
+        }
+    }
+
+    node edit type=Edit parent=place {
+        field method arg=0
+        field file arg=1
+        field text arg=2
+        field fallbacks {
+            from {
+                children else {
+                    args
+                }
+            }
+        }
+        field ops {
+            from {
+                children merge
+                children set
+                children delete
+                children append
+                children remove
+            }
+        }
+    }
+
+    node merge type=MergeOp parent=edit {
+        field fragment arg=0
+    }
+
+    node set type=SetOp parent=edit {
+        field pointer arg=0
+        field value arg=1
+    }
+
+    node delete type=DeleteOp parent=edit {
+        field pointer arg=0
+    }
+
+    node append type=AppendOp parent=edit {
+        field pointer arg=0
+        field values {
+            from {
+                args
+            }
+        }
+        field items {
+            from {
+                children item {
+                    args
+                }
+            }
+        }
+    }
+
+    node remove type=RemoveOp parent=edit {
+        field pointer arg=0
+        field values {
+            from {
+                args
+            }
+        }
+        field items {
+            from {
+                children item {
+                    args
+                }
+            }
+        }
+    }
+}

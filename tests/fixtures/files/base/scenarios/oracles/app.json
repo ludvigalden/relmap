@@ -1,0 +1,12 @@
+{
+    "$schema": "https://example.org/1.2.3/schema.json",
+    "width": 90,
+    "name": "demo",
+    "list": [
+        "a",
+        "b"
+    ],
+    "extra": {
+        "on": true
+    }
+}

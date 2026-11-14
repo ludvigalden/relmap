@@ -1,0 +1,8 @@
+// One package keeps no file of its own.
+repo demo {
+    configure demo.pkg-config {
+        unit "pkgs/two" {
+            absent #true
+        }
+    }
+}

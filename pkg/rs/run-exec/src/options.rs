@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use run_model::model::{ActionKind, Ref, Severity};
 use run_model::plan::{PlanRequest, Verb};
+use run_model::record::{Finding, TaskRecord};
 use run_model::scope::Scope;
 
 /// What a child process inherits (`--env`).
@@ -88,6 +89,8 @@ pub struct Options {
     /// `relmap run NAME` of an interactive action, from a terminal: its
     /// task runs on the terminal, uncaptured.
     pub interactive: bool,
+    /// Remarks the caller adds to the report's notes.
+    pub notes: Vec<String>,
     /// `--json`: records on stdout, one JSON object per line.
     pub json: bool,
     /// `--base REF`: where the range of an action on commits starts.
@@ -117,6 +120,10 @@ pub struct Options {
     /// Where the run's scratch root is made; absent: `TMPDIR`, else
     /// `/tmp`. A place inside the repository is refused.
     pub scratch_base: Option<PathBuf>,
+    /// Tasks the caller ran before the plan (the check of owned files),
+    /// each with its findings: reported first and counted in the
+    /// verdict like any other.
+    pub prelude: Vec<(TaskRecord, Vec<Finding>)>,
 }
 
 impl Default for Options {
@@ -135,10 +142,12 @@ impl Default for Options {
             env_mode: EnvMode::Inherit,
             keep_scratch: false,
             interactive: false,
+            notes: Vec::new(),
             json: false,
             base: None,
             allow_skip: Vec::new(),
             hook: false,
+            prelude: Vec::new(),
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
                     Some((key.into_string().ok()?, value.into_string().ok()?))
@@ -168,6 +177,11 @@ impl Options {
         request.hook = self.hook;
         request.base = self.base.clone();
         request.repo_root = repo_root.to_string_lossy().into_owned();
+        // `{relmap}`: the executable running now, so that a task can
+        // call the same relmap whatever PATH holds.
+        request.relmap = std::env::current_exe()
+            .map(|exe| exe.to_string_lossy().into_owned())
+            .unwrap_or_default();
         request
     }
 

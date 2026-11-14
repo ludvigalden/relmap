@@ -8,6 +8,9 @@
 profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
+    // owned files (files.kdl)
+    import "files.kdl" repeated=coalesce
 
     // The toolchain installer: what the cargo recipe installs a
     // toolchain with, from the host or its release.
@@ -56,6 +59,12 @@ profile rust layer=ecosystem {
         // A host toolchain without the rustfmt or clippy component is not
         // this tool: its rustup shims answer with an error, and the
         // recipe installs a toolchain that has them.
+        // Credentials: a registry token, or the login in
+        // ~/.cargo/credentials.toml.
+        secret-name CARGO_REGISTRY_TOKEN
+        login "~/.cargo/credentials.toml" {
+            hint "cargo login"
+        }
         provide host "cargo" "rustfmt" "cargo-clippy"
         provide recipe {
             requires rust.rustup
@@ -153,6 +162,7 @@ profile rust layer=ecosystem {
     // file does not parse (reported on stderr).
     action rustfmt kind=format tool=rust.cargo {
         about "Formats Rust sources"
+        concern format
         on files {
             classes rust-source
             not-tags generated
@@ -265,11 +275,58 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        run "cargo" "test" "--no-fail-fast" "{members}" {
+        run "cargo" "test" "--no-fail-fast" "{members}" "{work-filter}" {
             ok 0
             findings 101
             stream both
             parse rust.libtest
+        }
+        // ---- work tests ----
+        // A work test runs in a work copy of the workspace, kept outside
+        // the repository with a target directory of its own: one under
+        // tests/ as a module of an integration test target of its own,
+        // one under src/ as a module of the crate, compiled from the copy
+        // through a #[path] line appended to the module whose directory
+        // it mirrors. The integration target is declared as a [[test]] of
+        // its crate, which a crate with autotests = false needs and which
+        // takes the place of the target cargo would discover for the
+        // placed file. Either way the work test's tests are named under
+        // its own module (zz_work_STEM::NAME, or math::zz_work_STEM::NAME
+        // below src/math), libtest runs exactly those names (--exact),
+        // and only their results are the work test's: a committed test
+        // of the same name is neither run nor credited.
+        work {
+            var crate-root {
+                read toml "Cargo.toml" "lib.path"
+                default "src/lib.rs"
+            }
+            test-names #"#\[(?:[\w:]+::)?test\][^\n]*\n(?:\s*#\[[^\n]*\n)*\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# class=rust-source
+            place copy {
+                when "path tests/**"
+                name "zz_work_{work.stem}.rs"
+                file "tests/zz_work_{%work.stem%}/main.rs" "#[path = \"{%work.placed%}\"]" "mod zz_work_{%work.stem%};"
+                edit toml "Cargo.toml" {
+                    append "/test" {
+                        item #"""
+                            name = "zz_work_{work.stem}"
+                            path = "tests/zz_work_{work.stem}/main.rs"
+                            """#
+                    }
+                }
+                qualify "zz_work_{work.stem}" separator="::"
+            }
+            // An in-crate work test is a child of the module whose
+            // directory it mirrors (src/foo/probe.rs of src/foo.rs or
+            // src/foo/mod.rs, src/probe.rs of the crate root), so it sees
+            // that module's private items through `use super::*`.
+            place copy {
+                when "path src/**"
+                edit append-line "{work.parent}.rs" "#[cfg(test)] #[path = \"{work.placed}\"] mod zz_work_{work.stem};" {
+                    else "{work.parent}/mod.rs" "{var.crate-root}" "src/main.rs"
+                }
+                qualify "{work.parent}/zz_work_{work.stem}" separator="::" strip="src"
+            }
+            args work-filter "--" "--exact" "{work.test-names}"
         }
     }
 
@@ -301,11 +358,32 @@ profile rust layer=ecosystem {
 
     // ---- cargo itself --------------------------------------------------------
 
+    // Each crate published to its registry, by name only: `relmap run
+    // rust.cargo-publish`, arguments after `--` added (`-- --dry-run`).
+    // The login in ~/.cargo/credentials.toml serves without the token.
+    action cargo-publish kind=run tool=rust.cargo {
+        about "Publishes each crate with cargo publish"
+        on units {
+            kinds rust-crate
+        }
+        cwd unit
+        label publish
+        network #true
+        secret CARGO_REGISTRY_TOKEN
+        run "cargo" "publish" {
+            ok 0
+            parse core.exit
+        }
+    }
+
     // The resolved toolchain's cargo with the arguments given after
     // `--`, from the repository root: `relmap run rust.cargo-run -- run`.
     action cargo-run kind=run tool=rust.cargo {
         about "Runs the resolved cargo with the arguments given"
         on repo
+        secret CARGO_REGISTRY_TOKEN {
+            optional #true
+        }
         run "cargo" {
             ok 0
             parse core.exit

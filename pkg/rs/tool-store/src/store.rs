@@ -781,6 +781,15 @@ impl Store {
             return Ok(Vec::new());
         };
         let Some(version) = version else {
+            // A tool that prints no version, where nothing but its
+            // default names one: the version the repository leaves
+            // open is any.
+            if decl.version.is_none() && pin.source == "default" {
+                return Ok(vec![format!(
+                    "{} prints no version; the default {} is no pin",
+                    decl.name, pin.value
+                )]);
+            }
             return Err(format!(
                 "there is no version probe to check the pin {} with",
                 pin.value
@@ -1054,6 +1063,20 @@ impl Store {
         cache: &CacheDecl,
         scratch: Option<&Path>,
     ) -> Result<PathBuf, StoreError> {
+        self.cache_dir_keyed(tool, cache, scratch, None)
+    }
+
+    /// [`Self::cache_dir`], a checkout's cache keyed further by `key`: a
+    /// task that runs in a work copy of the checkout uses the checkout's
+    /// caches under the key `work`, so it never disturbs what the
+    /// checkout's own tasks built.
+    pub fn cache_dir_keyed(
+        &self,
+        tool: &str,
+        cache: &CacheDecl,
+        scratch: Option<&Path>,
+        key: Option<&str>,
+    ) -> Result<PathBuf, StoreError> {
         let base = self
             .root
             .join("cache")
@@ -1062,8 +1085,11 @@ impl Store {
         let dir = match cache.scope {
             CacheScope::User => base.join("shared"),
             CacheScope::Checkout => {
-                let key = hash::blake3_text(&self.repo.to_string_lossy());
-                base.join(format!("co-{}", &key[..16]))
+                let checkout = hash::blake3_text(&self.repo.to_string_lossy());
+                match key {
+                    Some(key) => base.join(format!("co-{}-{}", &checkout[..16], safe(key))),
+                    None => base.join(format!("co-{}", &checkout[..16])),
+                }
             }
             CacheScope::Run => match scratch {
                 Some(scratch) => scratch
@@ -1083,6 +1109,10 @@ impl Store {
         };
         fs::create_dir_all(&dir)
             .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
+        if cache.scope == CacheScope::Checkout {
+            record_checkout(&checkout_marker_path(&dir), &self.repo)
+                .map_err(|e| StoreError::new("cache-dir", format!("{}: {e}", dir.display())))?;
+        }
         Ok(dir)
     }
 
@@ -1091,6 +1121,17 @@ impl Store {
     /// variables (declared `env` and cache locations; a tool's own win
     /// over those of the tools it needs).
     pub fn task_env(&self, tools: &[&str], scratch: Option<&Path>) -> Result<TaskEnv, Unresolved> {
+        self.task_env_keyed(tools, scratch, None)
+    }
+
+    /// [`Self::task_env`] with the checkout's caches keyed by `key` (see
+    /// [`Self::cache_dir_keyed`]).
+    pub fn task_env_keyed(
+        &self,
+        tools: &[&str],
+        scratch: Option<&Path>,
+        key: Option<&str>,
+    ) -> Result<TaskEnv, Unresolved> {
         let mut order: Vec<Arc<Resolved>> = Vec::new();
         for tool in tools {
             self.closure(tool, &mut order)?;
@@ -1109,7 +1150,7 @@ impl Store {
             }
             for cache in &decl.caches {
                 let dir = self
-                    .cache_dir(&resolved.tool, cache, scratch)
+                    .cache_dir_keyed(&resolved.tool, cache, scratch, key)
                     .map_err(|e| Unresolved {
                         tool: resolved.tool.clone(),
                         kind: Failure::Declaration,
@@ -1295,6 +1336,43 @@ fn cache_in_use(dir: &Path) -> Option<File> {
 }
 
 /// The lock file beside a cache directory.
+/// The file beside a checkout-scoped cache that records the checkout it
+/// belongs to: `co-KEY.checkout`, holding the checkout's path.
+pub(crate) fn checkout_marker_path(dir: &Path) -> PathBuf {
+    let mut name = dir.file_name().unwrap_or_default().to_os_string();
+    name.push(".checkout");
+    dir.with_file_name(name)
+}
+
+/// Writes `checkout`'s path to `marker`, unless it holds it already.
+pub fn record_checkout(marker: &Path, checkout: &Path) -> std::io::Result<()> {
+    let text = format!("{}\n", checkout.display());
+    if fs::read_to_string(marker).is_ok_and(|held| held == text) {
+        return Ok(());
+    }
+    // A name of this writer's own: tasks of one run record the same
+    // checkout at once.
+    static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let write = WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut temporary = marker.as_os_str().to_owned();
+    temporary.push(format!(".{}.{write}", std::process::id()));
+    fs::write(&temporary, &text)?;
+    fs::rename(&temporary, marker)
+}
+
+/// The checkout a marker records, when that checkout is gone: its path
+/// no longer exists, or no longer holds a map (`map/`), so it is no
+/// longer the repository the cache was made for. `None` while it is
+/// there, and for a marker that cannot be read.
+pub fn gone_checkout(marker: &Path) -> Option<String> {
+    let text = fs::read_to_string(marker).ok()?;
+    let path = text.trim_end_matches('\n');
+    if path.is_empty() {
+        return None;
+    }
+    (!Path::new(path).join("map").is_dir()).then(|| path.to_owned())
+}
+
 pub(crate) fn cache_lock_path(dir: &Path) -> PathBuf {
     let mut name = dir.file_name().unwrap_or_default().to_os_string();
     name.push(".lock");

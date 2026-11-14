@@ -1,0 +1,16 @@
+// Unit blocks that name nothing the file is written for.
+repo demo {
+    configure demo.app {
+        unit "." {
+            set "/x" 1
+        }
+    }
+    configure demo.pkg-config {
+        unit "pkgs/nine" {
+            set "/x" 1
+        }
+        unit "pkgs/one" {
+            append "/name" "x"
+        }
+    }
+}

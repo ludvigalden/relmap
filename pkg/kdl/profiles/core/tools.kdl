@@ -16,6 +16,9 @@
 profile core layer=core {
     import "profile.kdl" repeated=coalesce
     import "parsers.kdl" repeated=coalesce
+    import "work.kdl" repeated=coalesce
+    // owned files (files.kdl)
+    import "files.kdl" repeated=coalesce
 
     // ---- host tools -------------------------------------------------------
 
@@ -154,11 +157,12 @@ profile core layer=core {
         }
     }
 
-    // ---- prettier: markdown, YAML and JSON --------------------------------
+    // ---- prettier: markdown, YAML, JSON and web sources -------------------
 
     // Formatting is the configuration's: prettier formats only where a
-    // repository configures it, so it never claims a file another
-    // formatter owns by configuration. Verified against prettier 3.8.1:
+    // repository configures it, and of that only what its ignore files
+    // leave it; tool choice gives a file another formatter also claims
+    // to one of them. Verified against prettier 3.8.1:
     // --list-different names each file that differs and exits 1; a file
     // that does not parse is "[error] PATH: SyntaxError: MESSAGE
     // (LINE:COLUMN)" on stderr with exit 2, as is a bad configuration.
@@ -181,22 +185,48 @@ profile core layer=core {
     parser prettier-errors format=lines {
         match #"^\[error\] (?<path>[^:]+): (?<message>SyntaxError: .*?)(?: \((?<line>\d+):(?<column>\d+)\))?$"#
     }
+    // prettier reads its ignore files (.gitignore, .prettierignore) from
+    // its working directory only, and none once one is named: the ones
+    // its claims read, the repository's and the configuration
+    // directory's, are passed by path, and prettier reads each one's
+    // patterns from its own directory, as the claims do. Verified
+    // against prettier 3.10.1 with a configuration nested below a root
+    // .prettierignore.
+    parser prettier-file-info format=json {
+        where "ignored" equals="false"
+        where "inferredParser" differs=""
+        message default="prettier would format this file"
+    }
     action prettier-format kind=format tool=core.prettier default=off {
-        about "Formats markdown, YAML and JSON where prettier is configured"
+        about "Formats markdown, YAML, JSON, CSS, GraphQL and HTML where prettier is configured"
         on files {
-            classes markdown yaml-config json-config github-workflow
+            classes markdown yaml-config json-config github-workflow stylesheet graphql-source html-markup
             not-tags generated
         }
         group config
-        config ".prettierrc" ".prettierrc.json" ".prettierrc.json5" ".prettierrc.yaml" ".prettierrc.yml" ".prettierrc.toml" ".prettierrc.js" ".prettierrc.cjs" ".prettierrc.mjs" "prettier.config.js" "prettier.config.cjs" "prettier.config.mjs" required=#true
-        check "prettier" "--list-different" "--no-color" "{files}" {
+        config ".prettierrc" ".prettierrc.json" ".prettierrc.json5" ".prettierrc.yaml" ".prettierrc.yml" ".prettierrc.toml" ".prettierrc.js" ".prettierrc.cjs" ".prettierrc.mjs" ".prettierrc.ts" ".prettierrc.mts" ".prettierrc.cts" "prettier.config.js" "prettier.config.cjs" "prettier.config.mjs" "prettier.config.ts" "prettier.config.mts" "prettier.config.cts" required=#true
+        config-key "package.json" "/prettier"
+        concern format
+        claim ignore-file ".prettierignore" {
+            at repo config
+        }
+        claim ignore-file ".gitignore" {
+            at repo config
+        }
+        // Whether prettier would format each file, by --file-info.
+        claim probe {
+            run "prettier" "{ignore-path}" "--file-info" "{path}"
+            parse core.prettier-file-info
+        }
+        args ignore-path "--ignore-path={claim.ignore-file}" when="claim ignore-file"
+        check "prettier" "--list-different" "--no-color" "{ignore-path}" "{files}" {
             ok 0
             findings 1 2
             outcome error exit=2 match=#"^\[error\] Invalid configuration"# stream=stderr
             parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
             parse core.prettier-errors stream=stderr rule="syntax" severity=error
         }
-        fix "prettier" "--write" "--log-level=warn" "--no-color" "{files}"
+        fix "prettier" "--write" "--log-level=warn" "--no-color" "{ignore-path}" "{files}"
     }
 
     // ---- taplo: TOML ------------------------------------------------------
@@ -235,6 +265,7 @@ profile core layer=core {
     }
     action taplo-format kind=format tool=core.taplo default=off {
         about "Formats TOML where taplo is configured"
+        concern format
         on files {
             glob "*.toml"
             not-tags generated
@@ -338,7 +369,7 @@ profile core layer=core {
     action yaml-lint kind=lint tool=core.yamllint default=off {
         about "Lints YAML files"
         on files {
-            classes yaml-config
+            classes yaml-config yamllint-config
             not-tags generated
         }
         group config
@@ -546,6 +577,15 @@ profile core layer=core {
         }
     }
 
+    // ---- tool choice ----------------------------------------------------------
+
+    // A formatter whose configuration resolves for a file is preferred
+    // over one that formats by default; the node library ranks Biome,
+    // oxfmt and prettier among themselves.
+    prefer format core.prettier-format core.dprint-format core.taplo-format {
+        signal config
+    }
+
     // ---- registry additions: dprint and shfmt ------------------------------
 
     // dprint formats through WASM plugins its configuration names by
@@ -594,6 +634,11 @@ profile core layer=core {
     parser dprint-errors format=lines {
         match #"^Error formatting (?<path>.+?)\. Message: Line (?<line>\d+), column (?<column>\d+): (?<message>.*)$"#
     }
+    // What dprint formats is what its plugins format: each plugin its
+    // configuration names claims its file types, and without the exec
+    // plugin (which runs any command) nothing else is claimed; its
+    // `includes` and `excludes` narrow that, from the configuration's
+    // directory.
     action dprint-format kind=format tool=core.dprint default=off {
         about "Formats files where dprint is configured"
         on files {
@@ -602,6 +647,62 @@ profile core layer=core {
         }
         group config
         config "dprint.json" ".dprint.json" "dprint.jsonc" ".dprint.jsonc" required=#true
+        concern format
+        claim extends "/extends"
+        claim includes "/includes" {
+            order any
+        }
+        claim excludes "/excludes"
+        claim switch "/plugins/*" {
+            lacks #"(^|/)exec-"#
+            then keep
+            glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs" "*.json" "*.jsonc" "*.md" "*.markdown" "*.toml" "Dockerfile" "*.dockerfile" "Containerfile" "*.css" "*.scss" "*.sass" "*.less" "*.html" "*.htm" "*.vue" "*.svelte" "*.astro" "*.yaml" "*.yml" "*.graphql" "*.gql"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)typescript-"#
+            then drop
+            glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)json-"#
+            then drop
+            glob "*.json" "*.jsonc"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)markdown-"#
+            then drop
+            glob "*.md" "*.markdown"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)toml-"#
+            then drop
+            glob "*.toml"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)dockerfile-"#
+            then drop
+            glob "Dockerfile" "*.dockerfile" "Containerfile"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)malva-"#
+            then drop
+            glob "*.css" "*.scss" "*.sass" "*.less"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)markup_fmt-"#
+            then drop
+            glob "*.html" "*.htm" "*.vue" "*.svelte" "*.astro"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)(pretty_yaml|yaml)-"#
+            then drop
+            glob "*.yaml" "*.yml"
+        }
+        claim switch "/plugins/*" {
+            lacks #"(^|/)(pretty_graphql|graphql)-"#
+            then drop
+            glob "*.graphql" "*.gql"
+        }
         network #true
         env NO_COLOR "1"
         check "dprint" "check" "--list-different" "--allow-no-files" "{files}" {
@@ -619,6 +720,7 @@ profile core layer=core {
     // its options from .editorconfig itself.
     action shell-format kind=format tool=core.shfmt default=off {
         about "Formats shell scripts"
+        concern format
         on files {
             classes shell-script shell-executable
             not-tags generated

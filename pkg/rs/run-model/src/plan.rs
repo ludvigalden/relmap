@@ -1,16 +1,16 @@
 //! Planning: a verb and a scope in, a pure [`Plan`] out. Actions are
-//! targeted, grouped, batched and expanded; prerequisites and gates are
-//! added, covered tasks removed, and every taskless action listed with
-//! its reason.
+//! targeted (narrowed by claims), grouped, batched and expanded; needs
+//! and gates added, covered tasks removed, skips given a reason.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::choice::{self, Decision, Reader};
 use crate::expand::{self, Arg, ExpandError, Late, Lookup};
 use crate::glob::{GlobSet, join, parent, relative, under};
 use crate::index::{self, Index};
 use crate::model::{
-    Action, ActionKind, Cond, Decls, FormName, Gate, Group, On, Ref, Require, WorkDir, local_name,
-    namespace,
+    Action, ActionKind, ClaimForm, Cond, Decls, FormName, Gate, Group, On, Ref, Require, WorkDir,
+    local_name, namespace,
 };
 use crate::scope::Scope;
 use crate::status::{Skip, SkipReason};
@@ -83,6 +83,9 @@ pub struct PlanRequest {
     /// The repository root as an absolute path, for `{repo}` and
     /// `{group.root}`.
     pub repo_root: String,
+    /// The running relmap executable as an absolute path, for
+    /// `{relmap}`; empty where it cannot be told.
+    pub relmap: String,
     /// Probed facts per tool, when the caller resolved tools before
     /// planning. Facts not given stay late-bound.
     pub facts: BTreeMap<Ref, BTreeMap<String, String>>,
@@ -110,6 +113,12 @@ pub struct PlanRequest {
     /// The commit-msg hook: the one message every action on commits
     /// checks, in place of a range.
     pub message: Option<String>,
+    /// Claims read their files but narrow nothing: what a claim probe
+    /// is run over.
+    pub unclaimed: bool,
+    /// `test --work`: the work tests to place and run, in place of the
+    /// scope's own targets.
+    pub work: Option<crate::work::WorkRequest>,
 }
 
 /// The commit a message being committed stands for: none yet.
@@ -143,6 +152,7 @@ impl PlanRequest {
             byte_limit: 96_000,
             batch: None,
             repo_root: String::new(),
+            relmap: String::new(),
             facts: BTreeMap::new(),
             tools: BTreeMap::new(),
             bins: BTreeMap::new(),
@@ -153,6 +163,8 @@ impl PlanRequest {
             commits: BTreeMap::new(),
             commit_files: BTreeMap::new(),
             message: None,
+            unclaimed: false,
+            work: None,
         }
     }
 }
@@ -186,7 +198,7 @@ pub enum Role {
 }
 
 /// One invocation.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Task {
     /// `action@group[#n]`.
     pub id: String,
@@ -221,6 +233,18 @@ pub struct Task {
     pub restore_outside_request: bool,
     /// The configuration file resolved for the group.
     pub config: Option<String>,
+    /// The files each claim form read for the group, from the root:
+    /// `{claim.ignore-file}`.
+    pub claims: BTreeMap<String, Vec<String>>,
+    /// Findings the task does not report: those of a concern it lost on
+    /// files it keeps for another.
+    pub withheld: Vec<Withheld>,
+    /// The positions of the action's requirements whose `when` does not
+    /// hold for the task.
+    pub requires_off: Vec<usize>,
+    /// The tools the action's `needs-tool` puts on the task's PATH, those
+    /// whose condition holds.
+    pub tools: Vec<Ref>,
     pub vars: BTreeMap<String, String>,
     /// The action's outputs with the task's variables expanded, one
     /// pattern per value of a variable that holds several.
@@ -256,6 +280,30 @@ pub struct Task {
     pub errors: Vec<ExpandError>,
     /// One-line remarks for the report.
     pub notes: Vec<String>,
+    /// The work tests the task places, under `test --work`.
+    pub work: Option<Box<crate::work::WorkTask>>,
+}
+
+/// Findings of a concern another action serves: those whose rule
+/// matches one of `rules`, on one of `files`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Withheld {
+    pub concern: String,
+    pub rules: Vec<String>,
+    pub files: Vec<String>,
+}
+
+impl Withheld {
+    /// Whether a finding at `path` with `rule` is withheld.
+    pub fn covers(&self, path: Option<&str>, rule: Option<&str>) -> bool {
+        let (Some(path), Some(rule)) = (path, rule) else {
+            return false;
+        };
+        self.files.iter().any(|file| file == path)
+            && self.rules.iter().any(|pattern| {
+                regex::Regex::new(pattern).is_ok_and(|pattern| pattern.is_match(rule))
+            })
+    }
 }
 
 impl Task {
@@ -299,13 +347,15 @@ pub enum PlanError {
     },
     /// The action declares no form the verb can run.
     NoForm { action: String, verb: &'static str },
-    /// Two formatters select the same files and it is not the case that
-    /// exactly one of them resolves a configuration file.
-    FormatterConflict {
-        first: String,
-        second: String,
+    /// Two actions in effect claim one file for a concern, and neither
+    /// the map nor a preference decides between them.
+    ChoiceConflict {
+        concern: String,
+        /// Each candidate with the signals it showed.
+        actions: Vec<(String, Vec<String>)>,
         files: usize,
         example: String,
+        class: Option<String>,
     },
     /// `needs` or gates order tasks in a circle.
     Cycle(String),
@@ -316,10 +366,7 @@ impl PlanError {
     /// declarations'. Both exit 2; the cause tells them apart (`usage`,
     /// `map-invalid`).
     pub fn is_usage(&self) -> bool {
-        !matches!(
-            self,
-            PlanError::FormatterConflict { .. } | PlanError::Cycle(_)
-        )
+        !matches!(self, PlanError::ChoiceConflict { .. } | PlanError::Cycle(_))
     }
 }
 
@@ -360,15 +407,38 @@ impl std::fmt::Display for PlanError {
             PlanError::NoForm { action, verb } => {
                 write!(out, "{action} declares no form {verb} can run")
             }
-            PlanError::FormatterConflict {
-                first,
-                second,
+            PlanError::ChoiceConflict {
+                concern,
+                actions,
                 files,
                 example,
+                class,
             } => {
+                let more = if *files > 1 {
+                    format!(" (and {} more files)", files - 1)
+                } else {
+                    String::new()
+                };
+                let signals: Vec<String> = actions
+                    .iter()
+                    .map(|(action, evidence)| {
+                        if evidence.is_empty() {
+                            format!("{action} none")
+                        } else {
+                            format!("{action} {}", evidence.join(", "))
+                        }
+                    })
+                    .collect();
+                let first = actions
+                    .first()
+                    .map_or("NS.A", |(action, _)| action.as_str());
+                let classes = class
+                    .as_ref()
+                    .map_or(String::new(), |class| format!(" {{ classes {class} }}"));
                 write!(
                     out,
-                    "{first} and {second} both format {files} file(s), such as {example}"
+                    "two tools claim {example}{more} for {concern}; signals: {}; add `choose {concern} {first}{classes}`",
+                    signals.join("; ")
                 )
             }
             PlanError::Cycle(id) => write!(out, "the order of tasks is circular at {id}"),
@@ -377,7 +447,7 @@ impl std::fmt::Display for PlanError {
 }
 
 /// The tasks a verb would run, and why not the rest.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Plan {
     /// In a deterministic order: by phase, then kind (fix order for
     /// writers), then id.
@@ -386,13 +456,48 @@ pub struct Plan {
     pub errors: Vec<PlanError>,
     /// Request paths that exist but that no action selects.
     pub unselected: Vec<String>,
+    /// What claims and tool choice decided, file by file, inside the
+    /// request: `plan --explain`.
+    pub explained: Vec<Explained>,
+    /// Classes an action of a concern selects of which no action claims
+    /// a file for it: (concern, class, the actions that select it).
+    pub unowned: Vec<(String, String, Vec<String>)>,
+    /// Configurations relmap cannot read: their action claims every file
+    /// it selects.
+    pub unreadable: Vec<choice::Unreadable>,
+    /// The rows of work tests no task runs: those in which no test name
+    /// was found, each vacuous. They withhold the verdict.
+    pub work_rows: Vec<crate::work::WorkRow>,
 }
 
-struct Cx<'a> {
-    decls: &'a Decls,
-    index: &'a dyn Index,
-    req: &'a PlanRequest,
+/// One decision of claims or tool choice about one file.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Explained {
+    /// A claim took the file out of the action's selection.
+    Claim {
+        action: String,
+        path: String,
+        claim: String,
+        source: String,
+    },
+    /// Who serves a concern for the file, and how that was decided.
+    Choice {
+        concern: String,
+        path: String,
+        chosen: Vec<String>,
+        superseded: Vec<String>,
+        /// `map`, `prefer`, or `alone`.
+        by: String,
+        evidence: String,
+    },
+}
+
+pub(crate) struct Cx<'a> {
+    pub(crate) decls: &'a Decls,
+    pub(crate) index: &'a dyn Index,
+    pub(crate) req: &'a PlanRequest,
     generated: GlobSet,
+    reader: Reader<'a>,
 }
 
 struct Selection {
@@ -406,11 +511,95 @@ struct Selection {
 }
 
 impl Cx<'_> {
-    fn action(&self, name: &str) -> &Action {
+    pub(crate) fn action(&self, name: &str) -> &Action {
         &self.decls.actions[name].action
     }
 
-    fn tags_of(&self, path: &str, tags: &[String]) -> Vec<String> {
+    /// A requested task of the action at a group, with nothing expanded.
+    pub(crate) fn skeleton(
+        &self,
+        action: &Action,
+        group: &str,
+        cwd: &str,
+        members: Vec<String>,
+        config: Option<String>,
+        vars: BTreeMap<String, String>,
+    ) -> Task {
+        Task {
+            id: String::new(),
+            action: action.name.clone(),
+            tool: action.tool.clone(),
+            kind: action.kind,
+            on: action.on,
+            form: FormName::Run,
+            mode: Mode::Normal,
+            role: Role::Requested,
+            group: group.to_string(),
+            part: None,
+            cwd: cwd.to_string(),
+            members,
+            extent: Vec::new(),
+            cover: Vec::new(),
+            widened: false,
+            restore_outside_request: false,
+            config,
+            claims: BTreeMap::new(),
+            withheld: Vec::new(),
+            requires_off: Vec::new(),
+            tools: Vec::new(),
+            outputs: Vec::new(),
+            vars,
+            argv: Vec::new(),
+            probe_argv: None,
+            env: Vec::new(),
+            timeout_secs: action.timeout_secs,
+            slots: action.slots.unwrap_or(1),
+            exclusive: Vec::new(),
+            writer: false,
+            needs: Vec::new(),
+            gated_by: Vec::new(),
+            gate_keys: gate_keys(self.decls, action),
+            speculative: false,
+            phase: 0,
+            scratch: false,
+            errors: Vec::new(),
+            notes: Vec::new(),
+            work: None,
+        }
+    }
+
+    /// The action's configuration for a directory: the nearest of its
+    /// names, or of the files that hold one of its keys.
+    fn config_of(&self, action: &Action, dir: &str) -> Option<String> {
+        self.reader.config_of(action, dir)
+    }
+
+    /// Whether the action's claims keep a file it selects; what took it
+    /// out is recorded.
+    fn claimed(&self, action: &Action, path: &str) -> bool {
+        if self.req.unclaimed
+            || !action
+                .claims
+                .iter()
+                .any(|claim| !matches!(claim.form, ClaimForm::Extends | ClaimForm::Probe))
+        {
+            return true;
+        }
+        let dir = parent(path);
+        let config = self.config_of(action, dir);
+        let group = self
+            .group_of(action, path, dir)
+            .unwrap_or_else(|| ".".to_string());
+        match self.reader.claims(action, path, config.as_deref(), &group) {
+            Ok(()) => true,
+            Err(removal) => {
+                self.reader.note_removed(&action.name, path, removal);
+                false
+            }
+        }
+    }
+
+    pub(crate) fn tags_of(&self, path: &str, tags: &[String]) -> Vec<String> {
         let mut tags = tags.to_vec();
         if self.generated.matches(path) && !tags.iter().any(|tag| tag == "generated") {
             tags.push("generated".to_string());
@@ -443,7 +632,7 @@ impl Cx<'_> {
     }
 
     /// The group a file, directory or unit root belongs to.
-    fn group_of(&self, action: &Action, path: &str, dir: &str) -> Option<String> {
+    pub(crate) fn group_of(&self, action: &Action, path: &str, dir: &str) -> Option<String> {
         match &action.group {
             None => Some(match action.on {
                 On::Files | On::Repo | On::Commits => ".".to_string(),
@@ -451,8 +640,7 @@ impl Cx<'_> {
             }),
             Some(Group::All) => Some(".".to_string()),
             Some(Group::Config) => Some(
-                self.index
-                    .nearest_config(dir, &action.config)
+                self.config_of(action, dir)
                     .map_or(".".to_string(), |file| parent(&file).to_string()),
             ),
             Some(Group::Kind(kind)) => index::unit_of(self.index, path, Some(kind))
@@ -527,7 +715,9 @@ impl Cx<'_> {
             On::Files => {
                 let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
                 for file in self.index.files() {
-                    if !self.selects_file(action, &globs, &except, &file.path) {
+                    if !self.selects_file(action, &globs, &except, &file.path)
+                        || !self.claimed(action, &file.path)
+                    {
                         continue;
                     }
                     match self.group_of(action, &file.path, parent(&file.path)) {
@@ -574,7 +764,9 @@ impl Cx<'_> {
             On::Dirs => {
                 let mut targets: BTreeMap<String, String> = BTreeMap::new();
                 for file in self.index.files() {
-                    if !self.selects_file(action, &globs, &except, &file.path) {
+                    if !self.selects_file(action, &globs, &except, &file.path)
+                        || !self.claimed(action, &file.path)
+                    {
                         continue;
                     }
                     let dir = parent(&file.path);
@@ -617,7 +809,8 @@ impl Cx<'_> {
                     // at or above it, when it is one of the action's own
                     // files or one of its declared inputs.
                     let above = if self.is_file(path) {
-                        let own = self.selects_file(action, &globs, &except, path);
+                        let own = self.selects_file(action, &globs, &except, path)
+                            && self.claimed(action, path);
                         (own || inputs.matches(path))
                             .then(|| nearest(parent(path)))
                             .flatten()
@@ -805,7 +998,7 @@ impl Cx<'_> {
     }
 
     /// The values of an action's variables read at a directory.
-    fn read_vars(
+    pub(crate) fn read_vars(
         &self,
         action: &Action,
         group: &str,
@@ -872,8 +1065,7 @@ impl Cx<'_> {
         }
         let mut out = Vec::new();
         for (group, members) in self.select(action, &Scope::whole()).groups {
-            if action.config_required && self.index.nearest_config(&group, &action.config).is_none()
-            {
+            if action.config_required && self.config_of(action, &group).is_none() {
                 continue;
             }
             let mut parts: Vec<BTreeMap<String, String>> = Vec::new();
@@ -984,24 +1176,55 @@ impl Cx<'_> {
                     }
                 }
             }
-            let config = if action.config.is_empty() {
-                None
-            } else {
-                self.index.nearest_config(&group, &action.config)
-            };
+            let config = self.config_of(action, &group);
             if config.is_none() && action.config_required {
+                let mut names = action.config.clone();
+                names.extend(
+                    action
+                        .config_keys
+                        .iter()
+                        .map(|key| format!("{} {}", key.file, key.pointer)),
+                );
                 skip(
                     id,
                     SkipReason::ConfigMissing,
-                    format!("no {} at or above {group}", action.config.join(", ")),
+                    format!("no {} at or above {group}", names.join(", ")),
                 );
                 continue;
             }
-            let widened = matches!(action.on, On::Dirs | On::Units | On::Workspaces)
+            // The files each claim form reads for the group.
+            let mut claims: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for claim in action
+                .claims
+                .iter()
+                .filter(|claim| claim.form == ClaimForm::IgnoreFile)
+            {
+                let found = self.reader.ignore_files(claim, config.as_deref(), &group);
+                let held = claims.entry(claim.form.as_str().to_string()).or_default();
+                for file in found {
+                    if !held.contains(&file) {
+                        held.push(file);
+                    }
+                }
+            }
+            let mut widened = matches!(action.on, On::Dirs | On::Units | On::Workspaces)
                 && !scope.is_whole()
                 && members
                     .iter()
                     .any(|member| !scope.contains(member) && !self.in_reach(&reach, member));
+            // An action on files that declares `narrow widen` reads its
+            // group as a whole (a check across the files): every file of
+            // the group is a member, and what was asked for is kept.
+            if action.on == On::Files
+                && action.narrow_widen
+                && let Some(extent) = extents.get(&group)
+                && extent.iter().any(|file| !members.contains(file))
+            {
+                members = extent.clone();
+                members.sort();
+                members.dedup();
+                widened = true;
+            }
             if widened && action.narrow_skip {
                 skip(
                     id,
@@ -1063,6 +1286,10 @@ impl Cx<'_> {
                     widened,
                     restore_outside_request: form == FormName::Fix && widened && !self.req.widen,
                     config: config.clone(),
+                    claims: claims.clone(),
+                    withheld: Vec::new(),
+                    requires_off: Vec::new(),
+                    tools: Vec::new(),
                     vars: vars.into_iter().collect(),
                     outputs,
                     argv: Vec::new(),
@@ -1080,6 +1307,7 @@ impl Cx<'_> {
                     scratch: false,
                     errors: Vec::new(),
                     notes: notes.clone(),
+                    work: None,
                 });
             }
         }
@@ -1171,6 +1399,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         index,
         req,
         generated: GlobSet::new(&outputs),
+        reader: Reader::new(index),
     };
     let mut plan = Plan::default();
     let mut hits: BTreeSet<String> = BTreeSet::new();
@@ -1241,7 +1470,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     // ---- requested tasks ---------------------------------------------
     let mut drafts: Vec<Task> = Vec::new();
     let mut always: Vec<(&Action, FormName, Mode)> = Vec::new();
-    for (name, resolved) in &decls.actions {
+    let work_drafts = req
+        .work
+        .as_ref()
+        .map(|work| crate::work::drafts(&cx, work, &want, &mut plan));
+    let by_scope = work_drafts.is_none();
+    if let Some(work) = work_drafts {
+        drafts = work;
+    }
+    for (name, resolved) in decls.actions.iter().filter(|_| by_scope) {
         let action = &resolved.action;
         let named = req.only.contains(name);
         if (!req.only.is_empty() && !named) || !want.contains(&action.kind) {
@@ -1334,13 +1571,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             ));
         }
     }
-    plan.unselected = req
-        .scope
-        .paths
-        .iter()
-        .filter(|path| !hits.contains(*path))
-        .cloned()
-        .collect();
+    if req.work.is_none() {
+        plan.unselected = req
+            .scope
+            .paths
+            .iter()
+            .filter(|path| !hits.contains(*path))
+            .cloned()
+            .collect();
+    }
 
     // ---- gates and prerequisites, to a fixed point ---------------------
     let mut unmet: Vec<(String, String)> = Vec::new();
@@ -1558,7 +1797,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         });
     }
 
-    formatter_ownership(&cx, &mut drafts, &mut plan);
+    choose_tools(&cx, &mut drafts, &mut plan);
 
     // ---- batches and ids -----------------------------------------------
     let mut tasks: Vec<Task> = Vec::new();
@@ -1612,89 +1851,398 @@ fn no_targets_evidence(action: &Action, scope: &Scope) -> String {
     }
 }
 
-/// Two formatters selecting one file: the one that resolves a
-/// configuration file owns it; otherwise it is an error the caller
-/// reports.
-fn formatter_ownership(cx: &Cx<'_>, drafts: &mut Vec<Task>, plan: &mut Plan) {
-    let mut owners: BTreeMap<String, BTreeSet<Ref>> = BTreeMap::new();
-    for task in drafts
-        .iter()
-        .filter(|task| task.kind == ActionKind::Format && task.on == On::Files)
-    {
-        for member in &task.members {
-            owners
-                .entry(member.clone())
-                .or_default()
-                .insert(task.action.clone());
-        }
-    }
-    let mut remove: BTreeMap<Ref, BTreeMap<String, Ref>> = BTreeMap::new();
-    let mut conflicts: BTreeMap<(Ref, Ref), (usize, String)> = BTreeMap::new();
-    for (file, actions) in owners.iter().filter(|(_, actions)| actions.len() > 1) {
-        let resolving: Vec<&Ref> = actions
-            .iter()
-            .filter(|name| {
-                let action = cx.action(name);
-                !action.config.is_empty()
-                    && cx
-                        .index
-                        .nearest_config(parent(file), &action.config)
-                        .is_some()
-            })
-            .collect();
-        if let [owner] = resolving.as_slice() {
-            for other in actions.iter().filter(|name| name != owner) {
-                remove
-                    .entry(other.clone())
-                    .or_default()
-                    .insert(file.clone(), (*owner).clone());
+/// A conflict's concern, candidates and class.
+type ConflictKey = (String, Vec<Ref>, Option<String>);
+/// How many files a conflict holds, the first, and each candidate's
+/// signals.
+type Conflict = (usize, String, Vec<(String, Vec<String>)>);
+
+/// The files a task serves its concerns for: by files, those selected
+/// in the group; by directories, those directly in them; by units,
+/// workspaces or the repository, those of the classes it `covers`.
+fn served_files(cx: &Cx<'_>, action: &Action, task: &Task) -> Vec<String> {
+    match task.on {
+        On::Files => {
+            if task.extent.is_empty() {
+                task.members.clone()
+            } else {
+                task.extent.clone()
             }
-        } else {
-            let mut names = actions.iter();
-            let pair = (
-                names.next().cloned().unwrap_or_default(),
-                names.next().cloned().unwrap_or_default(),
-            );
-            let entry = conflicts.entry(pair).or_insert((0, file.clone()));
-            entry.0 += 1;
+        }
+        On::Dirs => {
+            let globs = GlobSet::new(&action.select.globs);
+            let except = GlobSet::new(&action.except);
+            cx.index
+                .files()
+                .iter()
+                .filter(|file| task.members.iter().any(|dir| parent(&file.path) == dir))
+                .filter(|file| {
+                    cx.selects_file(action, &globs, &except, &file.path)
+                        && cx.claimed(action, &file.path)
+                })
+                .map(|file| file.path.clone())
+                .collect()
+        }
+        On::Units | On::Workspaces | On::Repo => {
+            if action.covers.is_empty() {
+                return Vec::new();
+            }
+            cx.index
+                .files()
+                .iter()
+                .filter(|file| {
+                    file.class
+                        .as_ref()
+                        .is_some_and(|class| action.covers.contains(class))
+                })
+                .filter(|file| match task.on {
+                    On::Units => task.members.iter().any(|unit| file.units.contains(unit)),
+                    On::Workspaces => index::workspace_of(cx.index, &file.path, None)
+                        .is_some_and(|ws| task.members.contains(&ws.root)),
+                    _ => true,
+                })
+                .map(|file| file.path.clone())
+                .collect()
+        }
+        On::Commits => Vec::new(),
+    }
+}
+
+/// The member of a task a served file belongs to.
+fn member_of(cx: &Cx<'_>, task: &Task, file: &str) -> Option<String> {
+    match task.on {
+        On::Files => task.members.iter().find(|member| *member == file).cloned(),
+        On::Dirs => task
+            .members
+            .iter()
+            .find(|dir| parent(file) == dir.as_str())
+            .cloned(),
+        On::Units => cx.index.file(file).and_then(|entry| {
+            task.members
+                .iter()
+                .find(|unit| entry.units.contains(unit))
+                .cloned()
+        }),
+        On::Workspaces => index::workspace_of(cx.index, file, None)
+            .map(|ws| ws.root.clone())
+            .filter(|root| task.members.contains(root)),
+        On::Repo | On::Commits => None,
+    }
+}
+
+/// Tool choice: where actions serving one concern claim one file, the
+/// map's `choose`, else the strongest `prefer` signal, decides; a tie is
+/// an error. Losers drop the file for that concern and its findings.
+fn choose_tools(cx: &Cx<'_>, drafts: &mut Vec<Task>, plan: &mut Plan) {
+    let world = World {
+        decls: cx.decls,
+        index: cx.index,
+        req: cx.req,
+    };
+    // Who claims each file for each concern, and what each task serves.
+    let mut claimed: BTreeMap<(String, String), BTreeSet<Ref>> = BTreeMap::new();
+    let mut served: Vec<BTreeMap<String, BTreeSet<String>>> = vec![BTreeMap::new(); drafts.len()];
+    let mut selected: BTreeMap<(String, String), BTreeSet<Ref>> = BTreeMap::new();
+    for (at, task) in drafts.iter().enumerate() {
+        let action = cx.action(&task.action);
+        if action.concerns.is_empty() || task.mode == Mode::Probe {
+            continue;
+        }
+        let files = served_files(cx, action, task);
+        for concern in &action.concerns {
+            if let Some(when) = &concern.when
+                && !matches!(holds(world, task, when), Ok(true))
+            {
+                continue;
+            }
+            for file in &files {
+                claimed
+                    .entry((concern.name.clone(), file.clone()))
+                    .or_default()
+                    .insert(task.action.clone());
+                served[at]
+                    .entry(concern.name.clone())
+                    .or_default()
+                    .insert(file.clone());
+                if let Some(class) = cx.index.file(file).and_then(|entry| entry.class.clone()) {
+                    selected
+                        .entry((concern.name.clone(), class))
+                        .or_default()
+                        .insert(task.action.clone());
+                }
+            }
         }
     }
-    for ((first, second), (files, example)) in conflicts {
-        plan.errors.push(PlanError::FormatterConflict {
-            first,
-            second,
-            files,
-            example,
-        });
-    }
-    for task in drafts.iter_mut() {
-        let Some(files) = remove.get(&task.action) else {
+    // What claims took out still counts as selected, whether or not a
+    // task was left.
+    for (name, path) in cx.reader.removed.borrow().keys() {
+        let Some(resolved) = cx.decls.actions.get(name) else {
             continue;
         };
-        let before = task.members.len();
-        task.members.retain(|member| !files.contains_key(member));
-        let gone = before - task.members.len();
-        if gone == 0 {
+        if !resolved.enabled {
             continue;
         }
-        let owner = files.values().next().cloned().unwrap_or_default();
-        if task.members.is_empty() {
+        let Some(class) = cx.index.file(path).and_then(|entry| entry.class.clone()) else {
+            continue;
+        };
+        for concern in &resolved.action.concerns {
+            selected
+                .entry((concern.name.clone(), class.clone()))
+                .or_default()
+                .insert(name.clone());
+        }
+    }
+
+    // Each file decided: what each loser loses, and why.
+    let mut lost: BTreeMap<(Ref, String), BTreeMap<String, String>> = BTreeMap::new();
+    let mut conflicts: BTreeMap<ConflictKey, Conflict> = BTreeMap::new();
+    let mut owned: BTreeSet<(String, String)> = BTreeSet::new();
+    for ((concern, file), actions) in &claimed {
+        let class = cx.index.file(file).and_then(|entry| entry.class.clone());
+        let candidates: Vec<&Action> = actions.iter().map(|name| cx.action(name)).collect();
+        let decision = choice::decide(&cx.reader, cx.decls, concern, file, &candidates);
+        let (winners, by, evidence): (Vec<Ref>, &str, String) = match decision {
+            Decision::Alone => {
+                if let Some(class) = &class {
+                    owned.insert((concern.clone(), class.clone()));
+                }
+                continue;
+            }
+            Decision::Conflict { signals } => {
+                let entry = conflicts
+                    .entry((
+                        concern.clone(),
+                        actions.iter().cloned().collect(),
+                        class.clone(),
+                    ))
+                    .or_insert_with(|| (0, file.clone(), signals));
+                entry.0 += 1;
+                continue;
+            }
+            Decision::Chosen {
+                actions: chosen,
+                site,
+            } => {
+                let winners: Vec<Ref> = actions
+                    .iter()
+                    .filter(|name| chosen.contains(name))
+                    .cloned()
+                    .collect();
+                let evidence = if chosen.is_empty() {
+                    format!("the map chooses none for {concern} ({site})")
+                } else if winners.is_empty() {
+                    format!(
+                        "the map chooses {} for {concern} ({site})",
+                        chosen.join(" and ")
+                    )
+                } else {
+                    format!("the map chooses it ({site})")
+                };
+                (winners, "map", evidence)
+            }
+            Decision::Preferred { action, evidence } => {
+                (vec![action], "prefer", evidence.join(", "))
+            }
+        };
+        if !winners.is_empty()
+            && let Some(class) = &class
+        {
+            owned.insert((concern.clone(), class.clone()));
+        }
+        let losers: Vec<Ref> = actions
+            .iter()
+            .filter(|name| !winners.contains(name))
+            .cloned()
+            .collect();
+        let why = if winners.is_empty() {
+            evidence.clone()
+        } else {
+            format!(
+                "{} {} this ({evidence})",
+                winners.join(" and "),
+                choice::verb(concern)
+            )
+        };
+        for loser in &losers {
+            lost.entry((loser.clone(), concern.clone()))
+                .or_default()
+                .insert(file.clone(), why.clone());
+        }
+        if cx.req.scope.contains(file) && !losers.is_empty() {
+            plan.explained.push(Explained::Choice {
+                concern: concern.clone(),
+                path: file.clone(),
+                chosen: winners,
+                superseded: losers,
+                by: by.to_string(),
+                evidence,
+            });
+        }
+    }
+    for ((concern, actions, class), (files, example, signals)) in conflicts {
+        let mut ordered = signals;
+        ordered.sort_by(|left, right| left.0.cmp(&right.0));
+        debug_assert!(ordered.iter().all(|(name, _)| actions.contains(name)));
+        plan.errors.push(PlanError::ChoiceConflict {
+            concern,
+            actions: ordered,
+            files,
+            example,
+            class,
+        });
+    }
+
+    // Each task loses what its action lost.
+    for (at, task) in drafts.iter_mut().enumerate() {
+        if served[at].is_empty() {
+            continue;
+        }
+        let action = cx.action(&task.action);
+        // The concerns each served file loses, and the first reason.
+        let mut losing: BTreeMap<String, (BTreeSet<String>, String)> = BTreeMap::new();
+        for (concern, files) in &served[at] {
+            let Some(gone) = lost.get(&(task.action.clone(), concern.clone())) else {
+                continue;
+            };
+            for file in files {
+                if let Some(why) = gone.get(file) {
+                    let entry = losing
+                        .entry(file.clone())
+                        .or_insert_with(|| (BTreeSet::new(), why.clone()));
+                    entry.0.insert(concern.clone());
+                }
+            }
+        }
+        if losing.is_empty() {
+            continue;
+        }
+        let whole = |file: &str, concerns: &BTreeSet<String>| {
+            served[at]
+                .iter()
+                .filter(|(_, files)| files.contains(file))
+                .all(|(concern, _)| concerns.contains(concern))
+        };
+        // Files that leave every concern; files that keep some.
+        let mut gone_files: BTreeMap<String, String> = BTreeMap::new();
+        for (file, (concerns, why)) in &losing {
+            if whole(file, concerns) {
+                gone_files.insert(file.clone(), why.clone());
+            } else {
+                for concern in concerns {
+                    let rules = action
+                        .concerns
+                        .iter()
+                        .find(|declared| declared.name == *concern)
+                        .map(|declared| declared.rules.clone())
+                        .unwrap_or_default();
+                    if rules.is_empty() {
+                        continue;
+                    }
+                    match task
+                        .withheld
+                        .iter_mut()
+                        .find(|held| held.concern == *concern)
+                    {
+                        Some(held) => held.files.push(file.clone()),
+                        None => task.withheld.push(Withheld {
+                            concern: concern.clone(),
+                            rules,
+                            files: vec![file.clone()],
+                        }),
+                    }
+                }
+            }
+        }
+        let before = task.members.len();
+        let first_why = gone_files.values().next().cloned().unwrap_or_default();
+        match task.on {
+            On::Files => {
+                task.members
+                    .retain(|member| !gone_files.contains_key(member));
+                task.extent.retain(|file| !gone_files.contains_key(file));
+            }
+            _ => {
+                // A member leaves when every file it was served for left.
+                let mut keep: BTreeSet<String> = BTreeSet::new();
+                for file in served[at].values().flatten() {
+                    if !gone_files.contains_key(file)
+                        && let Some(member) = member_of(cx, task, file)
+                    {
+                        keep.insert(member);
+                    }
+                }
+                let mut seen: BTreeSet<String> = BTreeSet::new();
+                for file in gone_files.keys() {
+                    if let Some(member) = member_of(cx, task, file) {
+                        seen.insert(member);
+                    }
+                }
+                task.members
+                    .retain(|member| keep.contains(member) || !seen.contains(member));
+            }
+        }
+        let gone = before - task.members.len();
+        if !task.withheld.is_empty() {
+            for held in &task.withheld {
+                task.notes.push(format!(
+                    "findings of {} on {} file(s) withheld: another action serves {} there",
+                    held.concern,
+                    held.files.len(),
+                    held.concern
+                ));
+            }
+        }
+        if task.members.is_empty() && (before > 0 || task.on == On::Repo) {
             plan.skips.push(Skip {
                 id: format!("{}@{}", task.action, task.group),
                 action: task.action.clone(),
-                reason: SkipReason::Subsumed,
-                evidence: format!(
-                    "{owner} resolves a configuration file for its {gone} file(s) and owns them"
-                ),
+                reason: SkipReason::Superseded,
+                evidence: first_why,
             });
             task.group.clear();
-        } else {
-            task.notes.push(format!(
-                "{gone} file(s) left to {owner}, which resolves a configuration file for them"
-            ));
+        } else if gone > 0 {
+            let what = match task.on {
+                On::Files => "file(s)",
+                On::Dirs => "directory(ies)",
+                On::Units => "unit(s)",
+                _ => "member(s)",
+            };
+            task.notes
+                .push(format!("{gone} {what} left to others: {first_why}"));
         }
     }
     drafts.retain(|task| !task.group.is_empty());
+
+    // Classes a concern's actions select that none of them claims.
+    for ((concern, class), actions) in selected {
+        if owned.contains(&(concern.clone(), class.clone()))
+            || claimed.keys().any(|(name, file)| {
+                *name == concern
+                    && cx.index.file(file).and_then(|entry| entry.class.as_deref())
+                        == Some(class.as_str())
+            })
+            || choice::chosen(cx.decls, &concern, Some(&class))
+                .is_some_and(|choose| choose.actions.is_empty())
+        {
+            continue;
+        }
+        plan.unowned
+            .push((concern, class, actions.into_iter().collect()));
+    }
+    // What claims took out, inside the request.
+    for ((action, path), removal) in cx.reader.removed.borrow().iter() {
+        if cx.req.scope.contains(path) {
+            plan.explained.push(Explained::Claim {
+                action: action.clone(),
+                path: path.clone(),
+                claim: removal.claim.clone(),
+                source: removal.source.clone(),
+            });
+        }
+    }
+    plan.explained.sort();
+    plan.explained.dedup();
+    plan.unreadable = cx.reader.unreadable.borrow().iter().cloned().collect();
 }
 
 /// Splits a group's members over invocations: by argument bytes always,
@@ -1942,6 +2490,7 @@ fn task_lookup(
     let value = |text: String| Lookup::Value(text);
     match name {
         "repo" => return value(absolute(&req.repo_root, ".")),
+        "relmap" if !req.relmap.is_empty() => return value(req.relmap.clone()),
         "group.root" => return value(absolute(&req.repo_root, &task.group)),
         "group.id" => {
             let kinds = decls.action(&task.action).map(id_kinds).unwrap_or_default();
@@ -1957,6 +2506,30 @@ fn task_lookup(
             };
         }
         "scratch" => return Lookup::Late(Late::Scratch),
+        "work.test-filter" | "work.test-names" | "work.files" | "work.overlay" | "work.dir"
+        | "work.source-dir"
+            if task.work.is_some() =>
+        {
+            let work = task.work.as_deref().expect("checked");
+            return match name {
+                "work.test-filter" => value(work.test_filter()),
+                "work.test-names" => value(work.test_names().join(" ")),
+                "work.files" => value(
+                    work.tests()
+                        .map(|item| {
+                            crate::work::absolute(&absolute(&req.repo_root, "."), &item.placed)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                "work.overlay" => Lookup::Late(Late::InScratch("work/overlay.json".to_string())),
+                "work.source-dir" => match &work.source_dir {
+                    Some(dir) => value(dir.clone()),
+                    None => Lookup::Unknown,
+                },
+                _ => Lookup::Late(Late::InScratch("work".to_string())),
+            };
+        }
         "base" => {
             return match &req.base {
                 Some(base) => value(base.clone()),
@@ -1987,6 +2560,17 @@ fn task_lookup(
             _ => {}
         }
     }
+    if let Some(form) = name.strip_prefix("claim.") {
+        return task.claims.get(form).map_or(Lookup::Unknown, |found| {
+            value(
+                found
+                    .iter()
+                    .map(|file| relative(file, &task.cwd))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            )
+        });
+    }
     if let Some(var) = name.strip_prefix("var.") {
         // A variable of several values, where one value is wanted, is
         // them all, spaced.
@@ -2003,6 +2587,7 @@ fn task_lookup(
             tools.push(own);
             tools.extend(own.needs.iter().filter_map(|need| decls.tools.get(need)));
         }
+        tools.extend(task.tools.iter().filter_map(|need| decls.tools.get(need)));
         for tool in tools {
             if local_name(&tool.name) == wanted {
                 return match req.tools.get(&tool.name) {
@@ -2157,13 +2742,25 @@ fn dash_safe(path: String) -> String {
     }
 }
 
-fn holds(
-    index: &dyn Index,
-    req: &PlanRequest,
-    task: &Task,
-    cond: &Cond,
-) -> Result<bool, ExpandError> {
+fn holds(world: World<'_>, task: &Task, cond: &Cond) -> Result<bool, ExpandError> {
+    let World { decls, index, req } = world;
     Ok(match cond {
+        Cond::Not(inner) => !holds(World { decls, index, req }, task, inner)?,
+        Cond::All(conds) => {
+            for inner in conds {
+                if !holds(World { decls, index, req }, task, inner)? {
+                    return Ok(false);
+                }
+            }
+            true
+        }
+        Cond::Claim(form) => task.claims.get(form).is_some_and(|found| !found.is_empty()),
+        Cond::Value(test) => Reader::new(index).value_holds(
+            decls.action(&task.action),
+            test,
+            &task.cwd,
+            task.config.as_deref(),
+        ),
         Cond::Config => task.config.is_some(),
         Cond::Fix => task.form == FormName::Fix,
         // A file task is narrowed when its group selects a file the
@@ -2175,6 +2772,7 @@ fn holds(
         }
         Cond::File(path) => index.exists(&join(&task.cwd, path)),
         Cond::Var(name) => task.vars.contains_key(name),
+        Cond::Work => task.work.is_some(),
         Cond::Version(spec) => {
             let version = task
                 .tool
@@ -2207,6 +2805,24 @@ fn expand_argv(
     let lookup = |name: &str| task_lookup(decls, index, req, task, name);
     for template in argv {
         let sole = expand::sole_placeholder(template);
+        // A work task's names and files: one argument each.
+        if let (Some(name), Some(work)) = (sole.as_deref(), task.work.as_deref()) {
+            let values: Option<Vec<String>> = match name {
+                "work.test-names" => Some(work.test_names()),
+                "work.files" => Some(
+                    work.tests()
+                        .map(|item| {
+                            crate::work::absolute(&absolute(&req.repo_root, "."), &item.placed)
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            };
+            if let Some(values) = values {
+                out.extend(values.iter().map(|value| Arg::lit(value)));
+                continue;
+            }
+        }
         let list = matches!(
             (sole.as_deref(), task.on),
             (Some("members"), _) | (Some("files"), On::Files) | (Some("dirs"), On::Dirs)
@@ -2223,18 +2839,42 @@ fn expand_argv(
             }
             continue;
         }
+        // A group of the work block expands for a work task alone.
+        let work_group = || {
+            action.work.as_ref().and_then(|work| {
+                work.args
+                    .iter()
+                    .find(|group| Some(&group.name) == sole.as_ref())
+            })
+        };
+        if !nested
+            && sole.is_some()
+            && task.work.is_none()
+            && action
+                .args
+                .iter()
+                .all(|group| Some(&group.name) != sole.as_ref())
+            && work_group().is_some()
+        {
+            continue;
+        }
         if !nested
             && let Some(name) = &sole
-            && let Some(group) = action.args.iter().find(|group| &group.name == name)
+            && let Some(group) = action
+                .args
+                .iter()
+                .find(|group| &group.name == name)
+                .or_else(work_group)
         {
+            let world = World { decls, index, req };
             let when = group
                 .when
                 .as_ref()
-                .map_or(Ok(true), |cond| holds(index, req, task, cond));
+                .map_or(Ok(true), |cond| holds(world, task, cond));
             let unless = group
                 .unless
                 .as_ref()
-                .map_or(Ok(false), |cond| holds(index, req, task, cond));
+                .map_or(Ok(false), |cond| holds(world, task, cond));
             match (when, unless) {
                 (Ok(true), Ok(false)) => {
                     out.extend(expand_argv(
@@ -2248,6 +2888,29 @@ fn expand_argv(
                 }
                 (Err(error), _) | (_, Err(error)) => errors.push(error),
                 _ => {}
+            }
+            continue;
+        }
+        // The files a claim read make one argument each.
+        let claimed = task
+            .claims
+            .iter()
+            .find(|(form, _)| template.contains(&format!("{{claim.{form}}}")));
+        if let Some((form, files)) = claimed {
+            let wanted = format!("claim.{form}");
+            for file in files {
+                let shown = relative(file, &task.cwd);
+                let each = |placeholder: &str| {
+                    if placeholder == wanted {
+                        Lookup::Value(shown.clone())
+                    } else {
+                        lookup(placeholder)
+                    }
+                };
+                match expand::expand(template, &each) {
+                    Ok(arg) => out.push(arg),
+                    Err(error) => errors.push(error),
+                }
             }
             continue;
         }
@@ -2312,6 +2975,7 @@ pub fn generated_outputs(decls: &Decls, index: &dyn Index) -> Vec<(String, Strin
             index,
             req: &req,
             generated: GlobSet::new(&plain),
+            reader: Reader::new(index),
         };
         for action in generators {
             for pattern in cx.owned_outputs(action) {
@@ -2389,6 +3053,19 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     let Some(action) = decls.action(&task.action) else {
         return;
     };
+    let probe = task.clone();
+    // The tools the task uses where their condition holds.
+    task.tools = action
+        .tool_needs
+        .iter()
+        .filter(|(_, when)| {
+            when.as_ref()
+                .is_none_or(|when| holds(World { decls, index, req }, &probe, when).unwrap_or(true))
+        })
+        .flat_map(|(tools, _)| tools.iter().cloned())
+        .collect();
+    task.tools.sort();
+    task.tools.dedup();
     let view = task.clone();
     let mut errors = Vec::new();
     let mut argv = match action.form(view.form) {
@@ -2418,7 +3095,11 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     };
     let lookup = |name: &str| task_lookup(decls, index, req, &view, name);
     let mut env: Vec<(String, Arg)> = Vec::new();
-    for (name, value) in decls.env.iter().chain(&action.env) {
+    let work_env: &[(String, String)] = match (&view.work, &action.work) {
+        (Some(_), Some(spec)) => &spec.env,
+        _ => &[],
+    };
+    for (name, value) in decls.env.iter().chain(&action.env).chain(work_env) {
         match expand::expand(value, &lookup) {
             Ok(arg) => {
                 env.retain(|(existing, _)| existing != name);
@@ -2434,11 +3115,27 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
             Err(error) => errors.push(error),
         }
     }
+    // A requirement whose `when` does not hold for the task does not
+    // apply to it.
+    task.requires_off = action
+        .requires
+        .iter()
+        .enumerate()
+        .filter(|(_, require)| {
+            require.when.as_ref().is_some_and(|when| {
+                !holds(World { decls, index, req }, &view, when).unwrap_or(true)
+            })
+        })
+        .map(|(at, _)| at)
+        .collect();
     task.scratch = argv
         .iter()
         .chain(probe_argv.iter().flatten())
         .chain(env.iter().map(|(_, value)| value))
-        .any(|arg| arg.lates().any(|late| *late == Late::Scratch));
+        .any(|arg| {
+            arg.lates()
+                .any(|late| matches!(late, Late::Scratch | Late::InScratch(_)))
+        });
     task.argv = argv;
     task.probe_argv = probe_argv;
     task.env = env;
@@ -2484,9 +3181,14 @@ pub fn tool_unusable(
         .as_ref()
         .and_then(|tool| decls.tools.get(tool))
         .map_or(&[][..], |tool| tool.requires.as_slice());
-    let of_action = decls
+    let of_action: Vec<&Require> = decls
         .action(&task.action)
-        .map_or(&[][..], |action| action.requires.as_slice());
+        .map_or(&[][..], |action| action.requires.as_slice())
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| !task.requires_off.contains(at))
+        .map(|(_, require)| require)
+        .collect();
     of_tool
         .iter()
         .chain(of_action)
@@ -2561,6 +3263,7 @@ pub fn unselected_files(decls: &Decls, index: &dyn Index, scope: &Scope) -> Vec<
         index,
         req: &req,
         generated: GlobSet::new(&outputs),
+        reader: Reader::new(index),
     };
     let actions: Vec<&Action> = decls
         .actions

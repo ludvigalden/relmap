@@ -1,0 +1,17 @@
+// The Go library's owned files: golangci-lint's configuration, holding
+// its defaults in the version 2 format. It is off until a repository
+// enables or adopts it. What it declares is named go.NAME.
+profile go layer=ecosystem {
+    import "../core/style.kdl" repeated=coalesce
+
+    file golangci-config format=yaml default=off {
+        about "golangci-lint's settings: its standard linters"
+        path ".golangci.yml" ".golangci.yaml"
+        for go.golangci-lint
+        content #"""
+            version: "2"
+            linters:
+              default: standard
+            """#
+    }
+}

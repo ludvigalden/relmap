@@ -13,6 +13,7 @@ changelog-model = { path = "../../pkg/rs/changelog-model" }
 changelog-kdl = { path = "../../pkg/rs/changelog-kdl" }
 clap = { workspace = true }
 diagnostics = { path = "../../pkg/rs/diagnostics" }
+file-model = { path = "../../pkg/rs/file-model" }
 kdlith-diagnostic = { workspace = true }
 kdlith-engine = { workspace = true }
 kdlith-parse = { workspace = true }

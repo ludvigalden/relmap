@@ -4,6 +4,7 @@ members = [
     "pkg/rs/changelog-model",
     "pkg/rs/changelog-kdl",
     "pkg/rs/diagnostics",
+    "pkg/rs/file-model",
     "pkg/rs/lock-model",
     "pkg/rs/map-model",
     "pkg/rs/map-kdl",
@@ -50,6 +51,11 @@ toml = { version = "=1.1.8", default-features = false, features = [
     "parse",
     "serde",
     "std",
+] }
+# Owned TOML files are edited in place, comments and layout kept.
+toml_edit = { version = "=0.25.19", default-features = false, features = [
+    "parse",
+    "display",
 ] }
 unicode-segmentation = { version = "=1.13.3", default-features = false }
 

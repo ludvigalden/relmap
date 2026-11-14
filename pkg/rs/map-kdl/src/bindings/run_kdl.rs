@@ -70,7 +70,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["provide", "recipe-template"])
         .ty("Unpack"),
     NodeShape::new("run")
-        .under(&["provide", "parser", "recipe-template"])
+        .under(&["provide", "parser", "recipe-template", "claim"])
         .ty("Command"),
     NodeShape::new("bin")
         .under(&["provide", "recipe-template"])
@@ -92,12 +92,15 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["action", "configure"])
         .ty("ConfigFiles"),
     NodeShape::new("var")
-        .under(&["action", "configure"])
+        .under(&["action", "configure", "file"])
         .ty("Var"),
     NodeShape::new("read").under(&["var"]).ty("Extractor"),
     NodeShape::new("env")
         .under(&["tool", "action", "configure", "run"])
         .ty("EnvValue"),
+    NodeShape::new("needs-tool")
+        .under(&["action"])
+        .ty("ToolNeed"),
     NodeShape::new("attach")
         .under(&["action", "configure"])
         .ty("Attach"),
@@ -114,7 +117,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["action", "configure"])
         .ty("Invocation"),
     NodeShape::new("parse")
-        .under(CHECK_FIX_RUN_PARENTS)
+        .under(&["check", "fix", "run", "claim"])
         .ty("ParseUse"),
     NodeShape::new("capture")
         .under(CHECK_FIX_RUN_PARENTS)

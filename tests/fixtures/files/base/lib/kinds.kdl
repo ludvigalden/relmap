@@ -1,0 +1,19 @@
+// The kinds of this repository: packages marked by pkg.toml, and the
+// classes the owned files and the formatter select, declared here so the
+// cases depend on no ecosystem library.
+profile demo-kinds layer=structure {
+    import "$relmap/profiles/core/profile.kdl" repeated=coalesce
+    class manifest {
+        glob "pkg.toml"
+    }
+    class source {
+        glob "*.src"
+    }
+    component pkg {
+        marker "pkg.toml" toml="package"
+        manifests manifest
+        identity {
+            id toml "pkg.toml" "package.name"
+        }
+    }
+}

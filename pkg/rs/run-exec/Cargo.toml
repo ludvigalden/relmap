@@ -12,5 +12,7 @@ blake3 = { workspace = true }
 diagnostics = { path = "../diagnostics" }
 libc = { workspace = true }
 run-model = { path = "../run-model" }
+file-model = { path = "../file-model" }
 rustix = { workspace = true, features = ["fs", "process", "termios"] }
+serde_json = { workspace = true }
 tool-store = { path = "../tool-store" }

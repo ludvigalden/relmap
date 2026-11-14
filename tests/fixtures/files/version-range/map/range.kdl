@@ -1,0 +1,12 @@
+// A tool pinned to a range has no one version a committed file can name.
+repo demo {
+    tool ranged {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin "1.2"
+        provide host
+    }
+    file ranged-config format=json {
+        path "ranged.json"
+        content #"{ "version": "{tool.demo.ranged.version}" }"#
+    }
+}

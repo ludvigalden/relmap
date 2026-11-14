@@ -7,10 +7,15 @@
 // manager (node.install for pnpm, node.npm-install, node.yarn-install),
 // whichever locks the package, and only `relmap install` runs them. Verified against Node.js 22.23.4, pnpm
 // 10.28.0, TypeScript 6.0.2, Biome 2.2.4, ESLint 10.1.0 and Vitest
-// 3.2.4.
+// 3.2.4; the tool-choice claims against Biome 2.6.7, oxlint 1.93.0,
+// oxlint-tsgolint 7.0.2007, oxfmt 0.78.0, prettier 3.10.1 and
+// TypeScript 7.0.2.
 profile node layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
+    // owned files (files.kdl)
+    import "files.kdl" repeated=coalesce
 
     tool node {
         about "The Node.js runtime"
@@ -57,6 +62,12 @@ profile node layer=ecosystem {
         env npm_config_update_notifier "false"
         env COREPACK_ENABLE_STRICT "0"
         cache store env=npm_config_store_dir scope=user
+        // Credentials: a registry token, which an .npmrc names as
+        // ${NPM_TOKEN}, or the login in ~/.npmrc.
+        secret-name NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.npmrc" {
+            hint "pnpm login"
+        }
         provide host
         // From 11 on, an archive of the executable and its own files.
         provide recipe when="version >= 11" {
@@ -120,6 +131,11 @@ profile node layer=ecosystem {
             map error error
             map warning warn
         }
+    }
+    // The files Biome's verbose report lists as processed: a claim probe.
+    parser biome-processed format=lines {
+        match #"^  - (?<path>[^\s│].*)$"#
+        message default="Biome would process this file"
     }
     // Biome's GitHub reporter: one workflow command per diagnostic.
     parser biome format=lines {
@@ -192,9 +208,16 @@ profile node layer=ecosystem {
 
     // ---- format and lint -------------------------------------------------
 
-    // Biome formats and lints where a repository configures it; its
-    // configuration is what makes it the owner of a package's sources,
-    // stylesheets included.
+    // Biome formats, lints and sorts imports where a repository configures
+    // it. What it would touch is read from its configuration: the
+    // configuration a nested one extends ("//", the nearest above it) is
+    // laid under it, lists joined; `files.includes` in order, a `!` entry
+    // over a directory leaving out everything below it; each tool's own
+    // `includes`, which the outermost configuration's list also bounds;
+    // and the switches that turn a tool or one language's tool off.
+    // Biome reads its root configuration file whatever the lists say.
+    // Verified against Biome 2.6.7 on nested configurations with and
+    // without `extends`, run from the root and from the nested directory.
     action biome-format kind=format tool=node.biome {
         about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
@@ -202,7 +225,48 @@ profile node layer=ecosystem {
             not-tags generated
         }
         group config
-        config "biome.json" "biome.jsonc" required=#true
+        config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
+        concern format
+        claim extends "/extends"
+        claim includes "/files/includes" {
+            order last-match
+            dirs #true
+            spare-config #true
+        }
+        claim switch "/formatter/enabled" {
+            equals #false
+            then none
+        }
+        claim includes "/formatter/includes" {
+            order last-match
+            outermost #true
+            spare-config #true
+        }
+        claim switch "/javascript/formatter/enabled" {
+            equals #false
+            then drop
+            classes es-source
+        }
+        claim switch "/json/formatter/enabled" {
+            equals #false
+            then drop
+            classes package-manifest json-config
+        }
+        claim switch "/css/formatter/enabled" {
+            equals #false
+            then drop
+            classes stylesheet
+        }
+        claim switch "/graphql/formatter/enabled" {
+            equals #false
+            then drop
+            classes graphql-source
+        }
+        // What Biome formats, as its verbose report lists it.
+        claim probe {
+            run "biome" "format" "--verbose" "--colors=off" "--max-diagnostics=0" "--no-errors-on-unmatched" "{files}"
+            parse node.biome-processed
+        }
         check "biome" "format" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
@@ -212,10 +276,9 @@ profile node layer=ecosystem {
         }
         fix "biome" "format" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}"
     }
-    // `biome check` without its formatter: the linter's diagnostics and
-    // the assist's (imports and keys out of order), which `biome lint`
-    // leaves out, so the two actions together report what `biome check`
-    // does. Verified against Biome 2.2.4, 2.5.15 and 2.6.7.
+    // `biome lint`: the linter alone. Verified against Biome 2.2.4,
+    // 2.5.15 and 2.6.7: exit 1 with an error, 0 with warnings alone;
+    // `--write` applies the safe fixes and exits 1 while an error stays.
     action biome-lint kind=lint tool=node.biome {
         about "Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
@@ -223,15 +286,93 @@ profile node layer=ecosystem {
             not-tags generated
         }
         group config
-        config "biome.json" "biome.jsonc" required=#true
-        check "biome" "check" "--formatter-enabled=false" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
+        concern lint
+        claim extends "/extends"
+        claim includes "/files/includes" {
+            order last-match
+            dirs #true
+            spare-config #true
+        }
+        claim switch "/linter/enabled" {
+            equals #false
+            then none
+        }
+        claim includes "/linter/includes" {
+            order last-match
+            outermost #true
+            spare-config #true
+        }
+        claim switch "/javascript/linter/enabled" {
+            equals #false
+            then drop
+            classes es-source
+        }
+        claim switch "/json/linter/enabled" {
+            equals #false
+            then drop
+            classes package-manifest json-config
+        }
+        claim switch "/css/linter/enabled" {
+            equals #false
+            then drop
+            classes stylesheet
+        }
+        claim switch "/graphql/linter/enabled" {
+            equals #false
+            then drop
+            classes graphql-source
+        }
+        claim probe {
+            run "biome" "lint" "--verbose" "--colors=off" "--max-diagnostics=0" "--no-errors-on-unmatched" "{files}"
+            parse node.biome-processed
+        }
+        check "biome" "lint" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0
             findings 1
             outcome error match=#"configuration resulted in errors"# stream=stderr
             parse node.biome
         }
-        fix "biome" "check" "--formatter-enabled=false" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+        fix "biome" "lint" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             // 1: findings remain that have no safe fix.
+            ok 0 1
+        }
+    }
+    // Biome's assist, `biome check` with its formatter and linter off:
+    // imports and keys out of order. Verified against Biome 2.6.7: an
+    // unsorted import is an `assist/source/organizeImports` error, exit
+    // 1; `--write` sorts it.
+    action biome-assist kind=lint tool=node.biome {
+        about "Reports imports and keys out of the order Biome's assist keeps"
+        on files {
+            classes es-source package-manifest json-config stylesheet graphql-source
+            not-tags generated
+        }
+        group config
+        config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
+        concern imports
+        claim extends "/extends"
+        claim includes "/files/includes" {
+            order last-match
+            dirs #true
+            spare-config #true
+        }
+        claim switch "/assist/enabled" {
+            equals #false
+            then none
+        }
+        claim includes "/assist/includes" {
+            order last-match
+            outermost #true
+            spare-config #true
+        }
+        check "biome" "check" "--formatter-enabled=false" "--linter-enabled=false" "--reporter=github" "--colors=off" "--no-errors-on-unmatched" "{files}" {
+            ok 0
+            findings 1
+            outcome error match=#"configuration resulted in errors"# stream=stderr
+            parse node.biome fixable=#true
+        }
+        fix "biome" "check" "--formatter-enabled=false" "--linter-enabled=false" "--write" "--colors=off" "--no-errors-on-unmatched" "{files}" {
             ok 0 1
         }
     }
@@ -245,6 +386,9 @@ profile node layer=ecosystem {
         }
         group node-package
         config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" "eslint.config.ts" "eslint.config.mts" required=#true
+        // Its ignores live in a configuration only a runtime evaluates:
+        // it claims every file it selects.
+        concern lint
         needs node.install node.npm-install node.yarn-install
         check "pnpm" "exec" "eslint" "--format" "stylish" "--no-color" "--no-warn-ignored" "{files}" {
             ok 0
@@ -263,8 +407,9 @@ profile node layer=ecosystem {
     // has a `typecheck` script, that script checks the project instead:
     // it runs what must be in place first (declarations a generator
     // writes and the repository does not commit) before its tsc, whose
-    // report is read the same way. tsc exits 2 when it reports errors;
-    // pnpm passes a script's exit on.
+    // report is read the same way. tsc exits 2 when it reports errors,
+    // TypeScript 7's native tsc 1; pnpm passes a script's exit on. For
+    // tool choice it serves the type-checking of its packages' sources.
     action tsc kind=typecheck tool=node.pnpm {
         about "Type-checks TypeScript projects, by a package's typecheck script where it has one"
         on units {
@@ -272,6 +417,8 @@ profile node layer=ecosystem {
         }
         group config
         config "tsconfig.json" required=#true
+        concern typecheck
+        covers es-source
         needs node.install node.npm-install node.yarn-install
         var script {
             read json "package.json" "/scripts/typecheck"
@@ -303,11 +450,26 @@ profile node layer=ecosystem {
         group config
         config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
         needs node.install node.npm-install node.yarn-install
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" {
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{work-config}" {
             ok 0
             findings 1
             outcome skip match=#"Command "vitest" not found"# stream=both reason="not-installed: no package here depends on vitest"
             parse core.junit
+        }
+        // ---- work tests ----
+        // A work spec runs where it lies, under a configuration rendered
+        // into the task's scratch: it imports the package's own
+        // configuration by its absolute path (no bare import, so it
+        // resolves from anywhere), keeps the package as the root, includes
+        // exactly the work specs, and resolves an import relative to a
+        // work spec from the directory it mirrors when the work root has
+        // no such file.
+        work {
+            test-names #"^\s*(?:test|it)(?:\.\w+)*\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-source
+            place template {
+                file "vitest.work.config.mjs" "import path from 'node:path'" "import base from \"{%config%}\"" "const mirror = {%work.mirror%}" "const config = typeof base === 'function' ? await base({ command: 'serve', mode: 'test' }) : base" "const work = {" "  name: 'relmap-work-mirror'," "  enforce: 'pre'," "  async resolveId(source, importer, options) {" "    if (!importer || !source.startsWith('.')) return null" "    const real = mirror[path.dirname(importer)]" "    if (!real) return null" "    const own = await this.resolve(source, importer, { ...options, skipSelf: true })" "    if (own) return own" "    return this.resolve(path.resolve(real, source), importer, { ...options, skipSelf: true })" "  }," "}" "export default {" "  ...config," "  root: \"{%group.root%}\"," "  plugins: [...(config.plugins || []), work]," "  test: { ...(config.test || {}), include: {%work.files%} }," "}"
+            }
+            args work-config "--config" "{work.dir}/vitest.work.config.mjs"
         }
     }
     // Node's own test runner, reporting TAP; off unless a repository
@@ -350,6 +512,12 @@ profile node layer=ecosystem {
         env npm_config_update_notifier "false"
         env npm_config_fund "false"
         cache packages env=npm_config_cache scope=user
+        // Credentials: a registry token, which an .npmrc names as
+        // ${NPM_TOKEN}, or the login in ~/.npmrc.
+        secret-name NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.npmrc" {
+            hint "npm login"
+        }
         provide host
         provide recipe from=node.npm-tarball {
             arg package "npm"
@@ -375,6 +543,11 @@ profile node layer=ecosystem {
         env COREPACK_ENABLE_STRICT "0"
         cache packages env=YARN_CACHE_FOLDER scope=user
         prune ".yarn"
+        // Credentials: a registry token, or the login in ~/.yarnrc.yml.
+        secret-name YARN_NPM_AUTH_TOKEN NPM_TOKEN NODE_AUTH_TOKEN
+        login "~/.yarnrc.yml" {
+            hint "yarn npm login"
+        }
         provide host
         provide recipe when="version < 2" from=node.npm-tarball {
             arg package "yarn"
@@ -422,7 +595,9 @@ profile node layer=ecosystem {
             bin nubx "bin/nubx"
         }
     }
-    // oxlint's releases were tagged apps_vX, then oxlint_vX.
+    // oxlint's releases were tagged apps_vX, then oxlint_vX. Its
+    // type-aware mode runs oxlint-tsgolint, which it finds on PATH; the
+    // action puts it there only where that mode is on.
     tool oxlint {
         about "The oxc JavaScript and TypeScript linter"
         version "oxlint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
@@ -440,9 +615,36 @@ profile node layer=ecosystem {
             bin oxlint "bin/oxlint*" glob=#true
         }
     }
+    // The type-aware linter oxlint runs: a Go program published as one
+    // npm package per platform, which prints no version of its own. The
+    // path OXLINT_TSGOLINT_PATH holds (the repository's
+    // node_modules/.bin/tsgolint, say) or a tsgolint on PATH serves
+    // where nothing pins a version; else the platform's package at the
+    // version the repository pins is fetched. Verified against
+    // oxlint-tsgolint 7.0.2007 with oxlint 1.93.0, by both its path in
+    // OXLINT_TSGOLINT_PATH and tsgolint on PATH.
+    tool oxlint-tsgolint {
+        about "The type-aware linter oxlint runs for its type-aware rules and type checks"
+        pin line "package.json" #"^\s*"oxlint-tsgolint":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" #"^\s*['"]?oxlint-tsgolint['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/oxlint-tsgolint" keys=#true path="versions" alias-path="dist-tags"
+        default-version "7.0.2007"
+        provide env OXLINT_TSGOLINT_PATH
+        provide host "tsgolint"
+        provide recipe {
+            fetch "https://registry.npmjs.org/@oxlint-tsgolint/{os}-{arch}/-/{os}-{arch}-{version}.tgz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha512-from "https://registry.npmjs.org/@oxlint-tsgolint%2F{os}-{arch}" format=json path="versions.{version}.dist.integrity" encoding=sri
+            }
+            unpack tar strip=1
+            bin tsgolint "tsgolint"
+        }
+    }
 
     // oxlint --format=unix: PATH:LINE:COLUMN: MESSAGE [Severity/rule];
-    // a file that does not parse carries no rule.
+    // a file that does not parse carries no rule. A TypeScript compiler
+    // diagnostic of --type-check is rule typescript(TSNNNN).
     parser oxlint format=lines {
         match #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+): (?<message>.*) \[(?<severity>Error|Warning)(?:/(?<rule>[^\]]+))?\]$"#
         severity {
@@ -452,8 +654,15 @@ profile node layer=ecosystem {
         rule default="syntax"
     }
     // Verified against oxlint 1.93.0: exit 1 when an error was found, 0
-    // with warnings alone (still reported). Off unless a repository
-    // enables it: it overlaps Biome's linter.
+    // with warnings alone (still reported). Without --config, each
+    // file's nearest configuration applies, and one task runs per
+    // configuration. Type-aware rules (options.typeAware) and the
+    // TypeScript compiler's own checks (options.typeCheck) need
+    // oxlint-tsgolint (put on PATH only then) and TypeScript 7
+    // semantics; where typeCheck is on
+    // oxlint serves the type-checking of its files, and its compiler
+    // diagnostics are that concern's. Off unless a repository enables
+    // it.
     action oxlint-lint kind=lint tool=node.oxlint default=off {
         about "Lints JavaScript and TypeScript with oxlint"
         on files {
@@ -461,16 +670,170 @@ profile node layer=ecosystem {
             not-tags generated
         }
         group config
-        config ".oxlintrc.json" "oxlintrc.json"
-        args cfg "--config" "{config}" when=config
-        check "oxlint" "--format=unix" "{cfg}" "{files}" {
+        config ".oxlintrc.json" ".oxlintrc.jsonc" "oxlint.config.ts" "oxlint.config.mts"
+        concern lint
+        concern typecheck {
+            when "json {config} /options/typeCheck equals=#true"
+            rule #"^typescript\(TS\d+\)$"#
+        }
+        claim excludes "/ignorePatterns"
+        // What oxlint would lint, as it lists it.
+        claim probe {
+            run "oxlint" "--debug=files" "{files}"
+            parse core.paths
+        }
+        // oxlint-tsgolint on PATH only where type-aware rules or type
+        // checks are on: a plain lint neither needs nor fetches it.
+        needs-tool node.oxlint-tsgolint when="json {config} /options/typeAware equals=#true"
+        needs-tool node.oxlint-tsgolint when="json {config} /options/typeCheck equals=#true"
+        // The TypeScript the workspace's catalog or the manifest names.
+        var typescript {
+            read yaml "pnpm-workspace.yaml" "/catalog/typescript"
+            read json "package.json" "/devDependencies/typescript"
+            read json "package.json" "/dependencies/typescript"
+        }
+        require "{var.typescript}" at-least="7.0.0" when="json {config} /options/typeAware equals=#true" why="oxlint's type-aware mode needs TypeScript 7 or later"
+        args aware "--type-aware" when="json {config} /options/typeAware equals=#true"
+        args typed "--type-check" when="json {config} /options/typeCheck equals=#true"
+        check "oxlint" "--format=unix" "{aware}" "{typed}" "{files}" {
             ok 0
             findings 1
+            outcome error match=#"^Failed to (find type-aware linter|parse configuration)"# stream=both
             parse node.oxlint
         }
-        fix "oxlint" "--fix" "{cfg}" "{files}" {
+        fix "oxlint" "--fix" "{aware}" "{typed}" "{files}" {
             ok 0 1
         }
+    }
+
+    // ---- oxfmt -------------------------------------------------------------
+
+    // oxfmt from its npm package, run by the resolved node: the package
+    // holds the native formatter and the prettier it hands Svelte,
+    // Astro and the other embedded languages to.
+    tool oxfmt {
+        about "The oxc formatter for JavaScript, TypeScript, JSON, CSS, Markdown, YAML and TOML"
+        version "oxfmt" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"oxfmt":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" #"^\s*['"]?oxfmt['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/oxfmt" keys=#true path="versions" alias-path="dist-tags"
+        default-version "0.78.0"
+        needs node.node
+        provide host
+        provide recipe {
+            requires node.npm
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "oxfmt@{version}"
+            bin oxfmt "node_modules/.bin/oxfmt"
+        }
+    }
+    // A file oxfmt cannot parse: the message, then its position on a line
+    // drawn with a box corner.
+    parser oxfmt-syntax format=lines {
+        match #"^\s+x (?<message>.+)$"#
+        amend #"^\s+,-\[(?<path>[^:\]]+):(?<line>\d+):(?<column>\d+)\]$"#
+    }
+    // Verified against oxfmt 0.78.0: --list-different names each file
+    // that differs and exits 1; a file that does not parse is drawn on
+    // stderr and the exit is 2; a configuration it cannot read is exit
+    // 1 with nothing listed. Its ignore rules (.gitignore,
+    // .prettierignore) are read from the working directory only, so the
+    // ones its claims read are passed by path, which it reads relative
+    // to their own directory; `ignorePatterns` of the nearest
+    // configuration apply even to a file named on the command line.
+    // Off unless a repository enables it.
+    action oxfmt-format kind=format tool=node.oxfmt default=off {
+        about "Formats sources, JSON, stylesheets, Markdown, YAML and TOML with oxfmt"
+        on files {
+            classes es-source package-manifest json-config stylesheet graphql-source markdown yaml-config github-workflow toml-config html-markup
+            not-tags generated
+        }
+        group config
+        config ".oxfmtrc.json" ".oxfmtrc.jsonc" "oxfmt.config.ts" "oxfmt.config.mts"
+        concern format
+        concern imports {
+            when "json {config} /sortImports"
+        }
+        claim ignore-file ".prettierignore" {
+            at repo config
+        }
+        claim ignore-file ".gitignore" {
+            at repo config
+        }
+        claim excludes "/ignorePatterns"
+        args ignore-path "--ignore-path={claim.ignore-file}" when="claim ignore-file"
+        check "oxfmt" "--list-different" "--no-error-on-unmatched-pattern" "{ignore-path}" "{files}" {
+            ok 0
+            findings 1 2
+            outcome error match=#"^Failed to load configuration file"# stream=stderr
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse node.oxfmt-syntax stream=stderr rule="syntax" severity=error
+        }
+        fix "oxfmt" "--write" "--no-error-on-unmatched-pattern" "{ignore-path}" "{files}"
+    }
+
+    // ---- tool choice ----------------------------------------------------------
+
+    // Where a dependency or a script of the repository is read: the
+    // manifests at or above a file, and the pnpm workspace's catalogs.
+    signal-source dependency json "package.json" "/dependencies" "/devDependencies" "/peerDependencies" "/optionalDependencies"
+    signal-source dependency yaml "pnpm-workspace.yaml" "/catalog" "/catalogs/*"
+    signal-source script json "package.json" "/scripts"
+
+    // Formatting: Biome where it is configured, else oxfmt, else
+    // prettier; a dependency or a script that runs one says the same
+    // where no configuration does.
+    prefer format node.biome-format node.oxfmt-format core.prettier-format core.dprint-format {
+        signal config
+    }
+    prefer format node.biome-format {
+        signal dependency "@biomejs/biome"
+        signal script #"\bbiome\s+(format|check|ci)\b"#
+    }
+    prefer format node.oxfmt-format {
+        signal dependency "oxfmt"
+        signal script #"\boxfmt\b"#
+    }
+    prefer format core.prettier-format {
+        signal dependency "prettier"
+        signal script #"\bprettier\b"#
+    }
+    // Linting sources: oxlint where it is configured or a dependency,
+    // then ESLint, then Biome; Biome keeps its lint of JSON, CSS and
+    // GraphQL whichever lints the sources.
+    prefer lint node.oxlint-lint node.eslint node.biome-lint {
+        classes es-source
+        signal config
+    }
+    prefer lint node.oxlint-lint {
+        classes es-source
+        signal dependency "oxlint"
+        signal script #"\boxlint\b"#
+    }
+    prefer lint node.eslint {
+        classes es-source
+        signal dependency "eslint"
+        signal script #"\beslint\b"#
+    }
+    prefer lint node.biome-lint {
+        classes es-source
+        signal dependency "@biomejs/biome"
+        signal script #"\bbiome\s+(lint|check|ci)\b"#
+    }
+    // Type-checking: oxlint where its configuration turns typeCheck on,
+    // else tsc.
+    prefer typecheck node.oxlint-lint node.tsc {
+        classes es-source
+        signal config
+    }
+    // Import order follows the formatter's tool.
+    prefer imports node.biome-assist node.oxfmt-format {
+        signal config
+    }
+    prefer imports node.biome-assist {
+        signal dependency "@biomejs/biome"
+    }
+    prefer imports node.oxfmt-format {
+        signal dependency "oxfmt"
     }
 
     // Dependencies of a package that npm or Yarn locks, from its
@@ -582,24 +945,42 @@ profile node layer=ecosystem {
         match #"^\s+! (?<message>.+?) in (?<path>\S*package\.json) at (?<detail>\S+) \((?<rule>\w+)\)"#
     }
     // syncpack reads the manifests alone, and exits 1 when anything is
-    // out of line. Verified against syncpack 15.3.3 and 13.0.4; `fix`
-    // was `fix-mismatches` before 14.
+    // out of line. Verified against syncpack 15.3.3, 14.0.0 and 13.0.4;
+    // `fix` was `fix-mismatches` before 14. 15 writes its report to
+    // standard error, 13 to standard output.
+    //
+    // It reads the packages its configuration's `source`, the root
+    // manifest's `workspaces`, pnpm-workspace.yaml or lerna.json name,
+    // else `package.json` and `packages/*/package.json` alone. Where
+    // nothing names them (packages side by side with no root
+    // workspace), 14 and later are handed each manifest of the group as
+    // `--source`, so every one is read; the whole group, however narrow
+    // the request. A run that read no manifest is no clean run: 13 says
+    // `! No package.json files were found`, 14 `✗ Found 0 package.json
+    // files`, each exiting 1; 15 says `✓ No issues found` and exits 0,
+    // and prints the packages it read only at `--log-levels debug`, so
+    // it is never left to find them itself where nothing names them.
     action syncpack-lint kind=lint tool=node.syncpack {
         about "Checks that a workspace's manifests agree on dependency versions"
         on files {
             classes package-manifest
         }
         group config
+        narrow widen
+        member "--source" "{path}"
         config ".syncpackrc" ".syncpackrc.json" ".syncpackrc.yaml" ".syncpackrc.yml" ".syncpackrc.js" ".syncpackrc.cjs" ".syncpackrc.mjs" ".syncpackrc.ts" "syncpack.config.js" "syncpack.config.cjs" "syncpack.config.mjs" "syncpack.config.ts" required=#true
         args fixverb "fix" when="version >=14"
         args oldfix "fix-mismatches" unless="version >=14"
-        check "syncpack" "lint" {
+        args sources "{members}" when="version >=14 and not json package.json /workspaces and not yaml pnpm-workspace.yaml /packages and not json lerna.json /packages and not yaml {config} /source"
+        check "syncpack" "lint" "{sources}" {
             ok 0
             findings 1
+            stream both
+            outcome skip exit=1 match=#"^(! No package\.json files were found|✗ Found 0 package\.json files)"# reason="no-packages: syncpack read no package.json; name them in its source, or in a workspace"
             parse node.syncpack-errors severity=error
             parse node.syncpack-notes severity=warn
         }
-        fix "syncpack" "{fixverb}" "{oldfix}"
+        fix "syncpack" "{fixverb}" "{oldfix}" "{sources}"
     }
 
     // Each tool with the arguments given after `--`, from the repository
@@ -612,9 +993,36 @@ profile node layer=ecosystem {
             parse core.exit
         }
     }
+    // Each package published to its registry, by name only: `relmap run
+    // node.npm-publish`, arguments after `--` added (`-- --dry-run`). The
+    // registry's token is what the package's .npmrc names as
+    // ${NPM_TOKEN}; the login in ~/.npmrc serves without it.
+    action npm-publish kind=run tool=node.npm {
+        about "Publishes each package with npm publish"
+        on units {
+            kinds node-package
+        }
+        cwd unit
+        label publish
+        network #true
+        secret NPM_TOKEN
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
+        run "npm" "publish" {
+            ok 0
+            parse core.exit
+        }
+    }
     action npm-run kind=run tool=node.npm {
         about "Runs the resolved npm with the arguments given"
         on repo
+        secret NPM_TOKEN {
+            optional #true
+        }
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
         run "npm" {
             ok 0
             parse core.exit
@@ -623,6 +1031,12 @@ profile node layer=ecosystem {
     action pnpm-run kind=run tool=node.pnpm {
         about "Runs the resolved pnpm with the arguments given"
         on repo
+        secret NPM_TOKEN {
+            optional #true
+        }
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
         run "pnpm" {
             ok 0
             parse core.exit
@@ -631,6 +1045,15 @@ profile node layer=ecosystem {
     action yarn-run kind=run tool=node.yarn {
         about "Runs the resolved Yarn with the arguments given"
         on repo
+        secret YARN_NPM_AUTH_TOKEN {
+            optional #true
+        }
+        secret NPM_TOKEN {
+            optional #true
+        }
+        secret NODE_AUTH_TOKEN {
+            optional #true
+        }
         run "yarn" {
             ok 0
             parse core.exit

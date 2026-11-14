@@ -10,6 +10,9 @@
 profile python layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
+    // owned files (files.kdl)
+    import "files.kdl" repeated=coalesce
 
     tool ruff {
         about "The Python linter and formatter"
@@ -35,6 +38,8 @@ profile python layer=ecosystem {
         env-drop VIRTUAL_ENV PYTHONPATH PYTHONHOME
         env UV_NO_PROGRESS "1"
         cache packages env=UV_CACHE_DIR scope=user
+        // Credentials: the token or password uv publish uploads with.
+        secret-name UV_PUBLISH_TOKEN UV_PUBLISH_PASSWORD
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/uv/releases/download/{version}/uv-{triple}.tar.gz" {
@@ -145,6 +150,7 @@ profile python layer=ecosystem {
     // instead.
     action ruff-format kind=format tool=python.ruff {
         about "Formats Python sources, and the Python blocks of markdown, with ruff"
+        concern format
         on files {
             classes python-source python-script python-test markdown
             not-tags generated
@@ -194,13 +200,23 @@ profile python layer=ecosystem {
         }
         needs python.install
         env PYTHONPYCACHEPREFIX "{scratch}/pycache"
-        run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
+        run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{work-paths}" {
             ok 0
             findings 1
             // pytest exits 5 when it collects no test: a project
             // without tests is passed by, not an error.
             outcome skip exit=5 reason="no-tests-collected"
             parse core.junit
+        }
+        // ---- work tests ----
+        // A work test runs in a work copy of the project, at the path it
+        // mirrors, so the conftest.py files above it and imports relative
+        // to its package behave as they do for a committed test; pytest
+        // is given the work tests alone.
+        work {
+            test-names #"^\s*(?:async\s+)?def\s+(test\w*)\s*\("# class=python-test
+            place copy
+            args work-paths "{work.files}"
         }
     }
 
@@ -305,6 +321,9 @@ profile python layer=ecosystem {
         env POETRY_VIRTUALENVS_IN_PROJECT "true"
         cache packages env=POETRY_CACHE_DIR scope=user
         prune ".venv"
+        // Credentials: the index token or password poetry publish uploads
+        // with.
+        secret-name POETRY_PYPI_TOKEN_PYPI POETRY_HTTP_BASIC_PYPI_PASSWORD
         provide host
         provide recipe relocatable=#false {
             requires python.python
@@ -359,6 +378,7 @@ profile python layer=ecosystem {
     // ruff's formatter.
     action black-format kind=format tool=python.black default=off {
         about "Formats Python sources with black"
+        concern format
         on files {
             classes python-source python-script python-test
             not-tags generated
@@ -428,9 +448,35 @@ profile python layer=ecosystem {
             parse core.exit
         }
     }
+    // Each project built and published to its index, by name only:
+    // `relmap run python.uv-publish`, arguments after `--` given to uv
+    // publish (`-- --index testpypi`).
+    action uv-publish kind=run tool=python.uv {
+        about "Builds each project and publishes it with uv publish"
+        on units {
+            kinds python-project
+        }
+        cwd unit
+        label publish
+        network #true
+        secret UV_PUBLISH_TOKEN
+        secret UV_PUBLISH_PASSWORD {
+            optional #true
+        }
+        run "sh" "-c" "uv build && exec uv publish \"$@\"" "sh" {
+            ok 0
+            parse core.exit
+        }
+    }
     action uv-run kind=run tool=python.uv {
         about "Runs the resolved uv with the arguments given"
         on repo
+        secret UV_PUBLISH_TOKEN {
+            optional #true
+        }
+        secret UV_PUBLISH_PASSWORD {
+            optional #true
+        }
         run "uv" {
             ok 0
             parse core.exit
@@ -447,6 +493,12 @@ profile python layer=ecosystem {
     action poetry-run kind=run tool=python.poetry {
         about "Runs the resolved Poetry with the arguments given"
         on repo
+        secret POETRY_PYPI_TOKEN_PYPI {
+            optional #true
+        }
+        secret POETRY_HTTP_BASIC_PYPI_PASSWORD {
+            optional #true
+        }
         run "poetry" {
             ok 0
             parse core.exit

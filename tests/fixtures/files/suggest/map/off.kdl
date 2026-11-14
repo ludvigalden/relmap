@@ -1,0 +1,7 @@
+// A library-style file the map has not enabled, whose path exists.
+repo demo {
+    file extra format=jsonc default=off {
+        path "extra.json"
+        content #"{ "width": "{style.line-width}", "keep": true }"#
+    }
+}

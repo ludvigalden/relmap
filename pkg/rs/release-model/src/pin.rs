@@ -8,7 +8,11 @@ use std::path::Path;
 use serde_json::Value;
 
 /// Where version files live, from the repository root.
-pub const PINS_DIR: &str = ".config/generated/releases";
+pub const PINS_DIR: &str = "changelog/versions";
+
+/// Where version files lived before they moved beside the changelog;
+/// still read, and moved by `relmap map`.
+pub const LEGACY_PINS_DIR: &str = ".config/generated/releases";
 
 /// What a version file pins: the member's map path and line, each
 /// change with its explanation path, the artifacts, the bump and the
@@ -33,32 +37,40 @@ impl Pins {
     /// The version files under `root`. No directory reads as no pins;
     /// a file that is not a version record is an error naming it.
     pub fn read(root: &Path) -> Result<Self, String> {
-        let dir = root.join(PINS_DIR);
+        let mut pins = Self::read_dir(root, PINS_DIR)?.pins;
+        // A file still at the old place counts where the new place
+        // holds none of its component and version.
+        for (key, pin) in Self::read_dir(root, LEGACY_PINS_DIR)?.pins {
+            pins.entry(key).or_insert(pin);
+        }
+        Ok(Self { pins })
+    }
+
+    fn read_dir(root: &Path, at: &str) -> Result<Self, String> {
+        let dir = root.join(at);
         let mut pins = BTreeMap::new();
         let components = match std::fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(Self::default());
             }
-            Err(error) => return Err(format!("cannot read {PINS_DIR}: {error}")),
+            Err(error) => return Err(format!("cannot read {at}: {error}")),
         };
         for component in components {
-            let component =
-                component.map_err(|error| format!("cannot read {PINS_DIR}: {error}"))?;
+            let component = component.map_err(|error| format!("cannot read {at}: {error}"))?;
             if !component.path().is_dir() {
                 continue;
             }
             let key = component.file_name().to_string_lossy().into_owned();
             let files = std::fs::read_dir(component.path())
-                .map_err(|error| format!("cannot read {PINS_DIR}/{key}: {error}"))?;
+                .map_err(|error| format!("cannot read {at}/{key}: {error}"))?;
             for file in files {
-                let file =
-                    file.map_err(|error| format!("cannot read {PINS_DIR}/{key}: {error}"))?;
+                let file = file.map_err(|error| format!("cannot read {at}/{key}: {error}"))?;
                 let name = file.file_name().to_string_lossy().into_owned();
                 let Some(version) = name.strip_suffix(".json") else {
                     continue;
                 };
-                let shown = format!("{PINS_DIR}/{key}/{name}");
+                let shown = format!("{at}/{key}/{name}");
                 let text = std::fs::read_to_string(file.path())
                     .map_err(|error| format!("cannot read {shown}: {error}"))?;
                 let pin = parse(&text).map_err(|why| format!("{shown}: {why}"))?;

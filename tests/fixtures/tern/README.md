@@ -22,7 +22,7 @@ implement; they define the behaviour those queries must reproduce.
 | `changelog/releases/YYYY/MM/DD/<line>-<version>/release.kdl` + `<component-path>.kdl` | A release record in directory form, with curated per-component notes. |
 | `changelog/rewrites/YYYY/MM/DD/<slug>.kdl` | Commit-ref corrections after an amend or a squash. |
 | `changelog/changes/2026/09.lock.rkyv` | A month lock. **Not committed**: see "Locks" below. |
-| `.config/generated/releases/<component-key>/<version>.json` | The per-version commit maps the pre-commit hook regenerates. |
+| `changelog/versions/<component-key>/<version>.json` | The per-version commit maps the pre-commit hook regenerates. |
 | `fixtures/history.tsv` | The synthetic commit graph: parents, committer time, changed paths, subjects. |
 | `fixtures/tags.txt` | The remote tags CD sees, with their identity annotations. |
 | `expected/*` | Hand-derived outputs of relmap queries at HEAD. |

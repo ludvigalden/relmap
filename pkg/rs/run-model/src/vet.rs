@@ -1,20 +1,24 @@
 //! What the schema cannot say about run declarations: expressions must
 //! compile, placeholders resolve, forms fit their kind, `configure` reach
-//! a declaration, and no two formatters own one file.
+//! a declaration, claims and concerns read, and no two tools claim one
+//! file for one concern.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use map_kdl::types::{
-    Action, ActionKind, ArgGroup, BinPath, Command, Configure, ConfigureLayer, DigestFormat,
-    FieldSource, Invocation, ParseRule, Parser, ParserFormat, Pin, ProvideMethod, Provider,
-    RecipeStep, RecipeTemplate, Requirement, Resolve, ResolveMethod, ScopeLevel, SignatureKind,
-    Tool, VersionMethod,
+    Action, ActionKind, BinPath, ClaimForm, ClaimThen, Command, Configure, ConfigureLayer,
+    DigestFormat, FieldSource, Invocation, ParseRule, Parser, ParserFormat, Pin, ProvideMethod,
+    Provider, RecipeStep, RecipeTemplate, Requirement, Resolve, ResolveMethod, ScopeLevel,
+    SignatureKind, Tool, VersionMethod,
 };
 use map_model::{Catalog, Finding, Index, Site};
 use regex::Regex;
 
 use crate::declared::{Declarations, EffectiveAction, State, is_library, local_name, namespace_of};
+use crate::work as run_model_work;
+
+mod secrets;
 
 /// The groups an expression that makes or amends a finding may capture.
 const FINDING_GROUPS: &[&str] = &[
@@ -78,7 +82,9 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
     }
     vet.configures();
     vet.repeated();
-    vet.formatters(&effective);
+    vet.chooses(&effective);
+    vet.choices();
+    vet.secrets(&effective);
     let mut findings = vet.findings;
     findings.sort();
     findings.dedup();
@@ -253,6 +259,22 @@ impl Vet<'_> {
     /// `names`.
     fn placeholders(&mut self, text: &str, place: &str, names: &Names, site: &Site) {
         for placeholder in placeholders(text) {
+            // No placeholder expands to a secret's value or to the
+            // caller's environment: a secret reaches a task through its
+            // environment only.
+            if let Some(name) = placeholder
+                .strip_prefix("secret.")
+                .or_else(|| placeholder.strip_prefix("env."))
+            {
+                self.report(
+                    &diagnostics::SECRET_IN_ARGV,
+                    format!(
+                        "{place} uses {{{placeholder}}}, which would put the value of {name} into a command line; a secret reaches a task through its environment only: declare `secret {name}` on the action"
+                    ),
+                    site,
+                );
+                continue;
+            }
             let known = if let Some(var) = placeholder.strip_prefix("var.") {
                 names.vars.contains(var)
             } else if let Some(tool) = placeholder.strip_prefix("tool.") {
@@ -938,7 +960,7 @@ impl Vet<'_> {
         }
         if let Some(command) = &parser.adapter {
             let names = Names {
-                plain: plain(&["repo", "scratch"]),
+                plain: plain(&["repo", "scratch", "relmap"]),
                 tools: parser
                     .tool
                     .as_ref()
@@ -1190,14 +1212,63 @@ impl Vet<'_> {
             .as_deref()
             .and_then(|tool| self.declared.tool(tool))
             .is_some_and(|tool| tool.tool.version.is_some());
-        for group in &action.args {
-            self.condition(name, group, action, probed, site);
+        for group in action
+            .args
+            .iter()
+            .chain(action.work.iter().flat_map(|work| &work.args))
+        {
+            for condition in [&group.when, &group.unless].into_iter().flatten() {
+                self.condition(
+                    &format!("args {} of {name}", group.name),
+                    condition.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
         }
+        for requirement in &action.requires {
+            if let Some(when) = &requirement.when {
+                self.condition(
+                    &format!("a require of {name}"),
+                    when.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+        }
+        for need in &action.tool_needs {
+            if let Some(when) = &need.when {
+                self.condition(
+                    &format!("needs-tool of {name}"),
+                    when.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+        }
+        self.concerns(name, action, probed, site);
+        self.claims(name, action, site);
         // What an argument, an environment value and a key may name.
         let level = action.on.level;
-        let mut common = plain(&["scratch", "repo", "group.root", "group.id", "base"]);
-        if action.config.is_some() {
+        let mut common = plain(&[
+            "scratch",
+            "repo",
+            "relmap",
+            "group.root",
+            "group.id",
+            "base",
+        ]);
+        if action.config.is_some() || !action.config_keys.is_empty() {
             common.insert("config".to_owned());
+        }
+        // A claim that reads files names them: `{claim.ignore-file}`.
+        for claim in &action.claims {
+            if claim.form == ClaimForm::IgnoreFile {
+                common.insert(format!("claim.{}", claim.form.member()));
+            }
         }
         let member: &[&str] = match level {
             ScopeLevel::Files => &["path", "dir"],
@@ -1240,6 +1311,11 @@ impl Vet<'_> {
             .and_then(|tool| self.declared.tool(tool))
             .map(|tool| facts_of(&tool.tool))
             .unwrap_or_default();
+        // A test action with a work block expands the work placeholders
+        // in its arguments and environment.
+        if action.work.is_some() {
+            common.extend(plain(run_model_work::ARG_PLACEHOLDERS));
+        }
         let value_names = Names {
             plain: common.clone(),
             vars: action
@@ -1250,7 +1326,16 @@ impl Vet<'_> {
             tools: tool
                 .as_deref()
                 .map(|tool| self.tool_names(tool))
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_iter()
+                .chain(
+                    action
+                        .tool_needs
+                        .iter()
+                        .flat_map(|need| &need.tools)
+                        .flat_map(|tool| self.tool_names(tool.written())),
+                )
+                .collect(),
             facts,
             captures: effective
                 .needs
@@ -1265,8 +1350,12 @@ impl Vet<'_> {
             action
                 .args
                 .iter()
+                .chain(action.work.iter().flat_map(|work| &work.args))
                 .map(|group| group.name.as_str().to_owned()),
         );
+        if let Some(work) = &action.work {
+            self.work(name, action, work, &args_names, &value_names, site);
+        }
         let mut member_names = value_names.clone();
         member_names.plain.extend(plain(member));
         for arg in &action.member {
@@ -1335,6 +1424,340 @@ impl Vet<'_> {
         for (form, invocation) in forms {
             if let Some(invocation) = invocation {
                 self.invocation(name, form, invocation, &form_names, site);
+            }
+        }
+    }
+
+    /// A work block: test names that compile, place rules each of one
+    /// method's shape, and placeholders their places expand.
+    fn work(
+        &mut self,
+        name: &str,
+        action: &Action,
+        work: &map_kdl::types::WorkSpec,
+        args_names: &Names,
+        value_names: &Names,
+        site: &Site,
+    ) {
+        use map_kdl::types::{EditMethod, EditOp, PlaceMethod};
+        let shape = |vet: &mut Self, reason: String| {
+            vet.report(
+                &diagnostics::WORK_DECLARATION,
+                format!("the work block of {name}: {reason}"),
+                site,
+            );
+        };
+        if action.kind != ActionKind::Test {
+            shape(
+                self,
+                "only a test action runs work tests; make it kind=test or drop the block"
+                    .to_owned(),
+            );
+        }
+        if work.test_names.is_empty() {
+            shape(
+                self,
+                "it declares no test-names, so no work file is ever a work test of it".to_owned(),
+            );
+        }
+        for names in &work.test_names {
+            self.regex(
+                &format!("(?m){}", names.pattern.as_str()),
+                &format!("test-names of the work block of {name}"),
+                site,
+                &[],
+                &[],
+                None,
+            );
+        }
+        if work.places.is_empty() {
+            shape(
+                self,
+                "it declares no place rule, so no work test of it is ever placed".to_owned(),
+            );
+        }
+        for group in &work.args {
+            for arg in &group.args {
+                self.placeholders(
+                    arg.as_str(),
+                    &format!("args {} of the work block of {name}", group.name),
+                    args_names,
+                    site,
+                );
+            }
+        }
+        for (key, value) in &work.env {
+            self.placeholders(
+                &value.value,
+                &format!("env {key} of the work block of {name}"),
+                value_names,
+                site,
+            );
+        }
+        let vars: BTreeSet<String> = action
+            .vars
+            .keys()
+            .chain(work.vars.keys())
+            .map(|var| var.as_str().to_owned())
+            .collect();
+        let item_names = Names {
+            plain: plain(run_model_work::ITEM_PLACEHOLDERS),
+            vars: vars.clone(),
+            ..Names::default()
+        };
+        let name_names = Names {
+            plain: plain(&["work.stem", "work.name"]),
+            vars,
+            ..Names::default()
+        };
+        for (number, place) in work.places.iter().enumerate() {
+            let method = match place.method {
+                PlaceMethod::Overlay => "overlay",
+                PlaceMethod::Template => "template",
+                PlaceMethod::Copy => "copy",
+            };
+            let which = format!("place {method} (rule {})", number + 1);
+            for condition in &place.when {
+                let ok = condition
+                    .split_once(' ')
+                    .is_some_and(|(head, rest)| head == "path" && !rest.trim().is_empty());
+                if !ok {
+                    self.report(
+                        &diagnostics::UNKNOWN_CONDITION,
+                        format!(
+                            "{which} of the work block of {name} tests \"{condition}\", which is no condition; write path GLOB"
+                        ),
+                        site,
+                    );
+                }
+            }
+            let mut wrong: Vec<&str> = Vec::new();
+            match place.method {
+                PlaceMethod::Overlay => {
+                    if place.mapping.is_none() {
+                        shape(self, format!("{which} needs mapping json {{ object KEY }}"));
+                    }
+                    if place.name.is_none() {
+                        shape(
+                            self,
+                            format!(
+                                "{which} needs a name: an overlay places a file beside the ones it must not shadow"
+                            ),
+                        );
+                    }
+                    if !place.files.is_empty() {
+                        wrong.push("file");
+                    }
+                    if !place.edits.is_empty() {
+                        wrong.push("edit");
+                    }
+                }
+                PlaceMethod::Template => {
+                    if place.files.is_empty() {
+                        shape(self, format!("{which} renders no file"));
+                    }
+                    if place.mapping.is_some() {
+                        wrong.push("mapping");
+                    }
+                    if place.name.is_some() {
+                        wrong.push("name");
+                    }
+                    if !place.edits.is_empty() {
+                        wrong.push("edit");
+                    }
+                }
+                PlaceMethod::Copy => {
+                    if place.mapping.is_some() {
+                        wrong.push("mapping");
+                    }
+                }
+            }
+            if let Some(qualify) = &place.qualify {
+                let names = Names {
+                    plain: plain(&["work.stem", "work.name", "work.parent", "unit.path"]),
+                    vars: name_names.vars.clone(),
+                    ..Names::default()
+                };
+                self.placeholders(
+                    qualify.path.as_str(),
+                    &format!("the qualify of {which} of {name}"),
+                    &names,
+                    site,
+                );
+                if qualify.separator.is_empty() {
+                    shape(
+                        self,
+                        format!("the qualify of {which} has an empty separator"),
+                    );
+                }
+            }
+            for node in wrong {
+                shape(self, format!("{which} cannot hold {node}"));
+            }
+            if let Some(placed) = &place.name {
+                self.placeholders(
+                    placed.as_str(),
+                    &format!("the name of {which} of {name}"),
+                    &name_names,
+                    site,
+                );
+                if placed.as_str().contains('/') {
+                    shape(
+                        self,
+                        format!(
+                            "the name of {which} holds a /: a work file is placed in the directory it mirrors"
+                        ),
+                    );
+                }
+            }
+            // A copy renders its files per work test, from its unit's
+            // root, with the item's values; a template renders them into
+            // the scratch by plain name.
+            let copy = place.method == PlaceMethod::Copy;
+            for file in &place.files {
+                let allowed = if copy {
+                    run_model_work::ITEM_PLACEHOLDERS
+                } else {
+                    run_model_work::TEMPLATE_PLACEHOLDERS
+                };
+                let text = format!("{}\n{}", file.name, file.lines.join("\n"));
+                for placeholder in run_model_work::template_names(&text) {
+                    let var = copy
+                        && placeholder
+                            .strip_prefix("var.")
+                            .is_some_and(|var| name_names.vars.contains(var));
+                    if !allowed.contains(&placeholder.as_str()) && !var {
+                        self.report(
+                            &diagnostics::UNKNOWN_PLACEHOLDER,
+                            format!(
+                                "file {} of {which} of {name} uses {{%{placeholder}%}}, which names nothing a template expands; it expands {}",
+                                file.name,
+                                allowed.join(", ")
+                            ),
+                            site,
+                        );
+                    }
+                }
+                let plain_name = !file.name.contains('/')
+                    && !(file.name.starts_with('.') && file.name.len() < 3);
+                let inside =
+                    !file.name.starts_with('/') && !file.name.split('/').any(|part| part == "..");
+                if (!copy && !plain_name) || (copy && !inside) {
+                    shape(
+                        self,
+                        format!("file {} of {which} is no plain file name", file.name),
+                    );
+                }
+            }
+            for edit in &place.edits {
+                let what = format!("edit of {which} of {name}");
+                for file in std::iter::once(&edit.file).chain(&edit.fallbacks) {
+                    self.placeholders(file.as_str(), &what, &item_names, site);
+                }
+                match edit.method {
+                    EditMethod::AppendLine => {
+                        match &edit.text {
+                            Some(text) => self.placeholders(text, &what, &item_names, site),
+                            None => shape(self, format!("{what}: append-line needs the line")),
+                        }
+                        if !edit.ops.is_empty() {
+                            shape(self, format!("{what}: append-line takes no operation"));
+                        }
+                    }
+                    EditMethod::Json | EditMethod::Toml => {
+                        let format = if edit.method == EditMethod::Json {
+                            file_model::Format::Json
+                        } else {
+                            file_model::Format::Toml
+                        };
+                        if edit.text.is_some() {
+                            shape(
+                                self,
+                                format!(
+                                    "{what}: a {} edit takes operations, not a line",
+                                    format.as_str()
+                                ),
+                            );
+                        }
+                        if edit.ops.is_empty() {
+                            shape(
+                                self,
+                                format!("{what}: a {} edit names no operation", format.as_str()),
+                            );
+                        }
+                        // Every string an operation writes takes the item's
+                        // placeholders.
+                        let mut strings: Vec<String> = Vec::new();
+                        for op in &edit.ops {
+                            match op {
+                                EditOp::Merge(merge) => {
+                                    if let Ok(value) =
+                                        file_model::read_fragment(format, &merge.fragment)
+                                    {
+                                        strings
+                                            .extend(value.strings().into_iter().map(str::to_owned));
+                                    }
+                                }
+                                EditOp::Set(set) => scalar_string(&set.value, &mut strings),
+                                EditOp::Append(append) => {
+                                    append
+                                        .values
+                                        .iter()
+                                        .for_each(|value| scalar_string(value, &mut strings));
+                                    item_strings(format, &append.items, &mut strings);
+                                }
+                                EditOp::Remove(remove) => {
+                                    remove
+                                        .values
+                                        .iter()
+                                        .for_each(|value| scalar_string(value, &mut strings));
+                                    item_strings(format, &remove.items, &mut strings);
+                                }
+                                EditOp::Delete(_) => {}
+                            }
+                        }
+                        for text in &strings {
+                            self.placeholders(text, &what, &item_names, site);
+                        }
+                        for op in &edit.ops {
+                            let pointer = match op {
+                                EditOp::Merge(merge) => {
+                                    if let Err(error) =
+                                        file_model::read_fragment(format, &merge.fragment)
+                                    {
+                                        shape(
+                                            self,
+                                            format!(
+                                                "{what}: the merge fragment does not read as {}: {error}",
+                                                format.as_str()
+                                            ),
+                                        );
+                                    }
+                                    None
+                                }
+                                EditOp::Set(set) => Some(&set.pointer),
+                                EditOp::Delete(delete) => Some(&delete.pointer),
+                                EditOp::Append(append) => {
+                                    for error in item_errors(format, &append.items, &what) {
+                                        shape(self, error);
+                                    }
+                                    Some(&append.pointer)
+                                }
+                                EditOp::Remove(remove) => {
+                                    for error in item_errors(format, &remove.items, &what) {
+                                        shape(self, error);
+                                    }
+                                    Some(&remove.pointer)
+                                }
+                            };
+                            if let Some(pointer) = pointer
+                                && let Err(error) = file_model::value::segments(pointer)
+                            {
+                                shape(self, format!("{what}: {error}"));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1459,47 +1882,215 @@ impl Vet<'_> {
         }
     }
 
+    /// A condition of `args`, `require` or `concern`, at `place`.
     fn condition(
         &mut self,
-        action: &str,
-        group: &ArgGroup,
+        place: &str,
+        condition: &str,
         declared: &Action,
         probed: bool,
         site: &Site,
     ) {
-        for condition in [&group.when, &group.unless].into_iter().flatten() {
-            let condition = condition.as_str();
-            let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
-            let problem = match (head, rest) {
-                ("config", "") => declared
-                    .config
-                    .is_none()
-                    .then_some("needs the config node the action lacks"),
-                ("fix", "") => declared
-                    .fix
-                    .is_none()
-                    .then_some("needs the fix form the action lacks"),
-                ("narrowed", "") => None,
-                ("file", path) if !path.is_empty() => None,
-                ("var", name) if !name.is_empty() && !name.contains(' ') => (!declared
-                    .vars
-                    .keys()
-                    .any(|declared| declared.as_str() == name))
-                .then_some("names a variable the action does not declare"),
-                ("version", bound) if is_version_bound(bound) => {
-                    (!probed).then_some("needs a tool with a version probe")
-                }
-                _ => Some(
-                    "is no condition; write config, fix, narrowed, file PATH, var NAME or version >=N",
+        let condition = condition.trim();
+        let parts: Vec<&str> = condition.split(" and ").collect();
+        if parts.len() > 1 {
+            for part in parts {
+                self.condition(place, part, declared, probed, site);
+            }
+            return;
+        }
+        if let Some(negated) = condition.strip_prefix("not ") {
+            self.condition(place, negated, declared, probed, site);
+            return;
+        }
+        let configured = declared.config.is_some() || !declared.config_keys.is_empty();
+        let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
+        let problem = match (head, rest) {
+            ("config", "") => (!configured).then_some("needs the config node the action lacks"),
+            ("fix", "") => declared
+                .fix
+                .is_none()
+                .then_some("needs the fix form the action lacks"),
+            ("narrowed", "") => None,
+            ("work", "") => None,
+            ("file", path) if !path.is_empty() => None,
+            ("var", name) if !name.is_empty() && !name.contains(' ') => (!declared
+                .vars
+                .keys()
+                .any(|declared| declared.as_str() == name))
+            .then_some("names a variable the action does not declare"),
+            ("version", bound) if is_version_bound(bound) => {
+                (!probed).then_some("needs a tool with a version probe")
+            }
+            ("claim", form) if !form.is_empty() && !form.contains(' ') => (!declared
+                .claims
+                .iter()
+                .any(|claim| claim.form.member() == form))
+            .then_some("names a claim form the action does not declare"),
+            ("json" | "toml" | "yaml", rest)
+                if rest.split(' ').filter(|word| !word.is_empty()).count() >= 2 =>
+            {
+                (rest.starts_with("{config} ") && !configured)
+                    .then_some("reads {config}, which needs the config node the action lacks")
+            }
+            _ => Some(
+                "is no condition; write config, fix, narrowed, work, file PATH, var NAME, version >=N, claim FORM or json|toml|yaml FILE POINTER [equals=VALUE], each optionally after not, several joined by and",
+            ),
+        };
+        if let Some(problem) = problem {
+            self.report(
+                &diagnostics::UNKNOWN_CONDITION,
+                format!("{place} tests \"{condition}\", which {problem}"),
+                site,
+            );
+        }
+    }
+
+    /// An action's concerns: a condition that reads, rules that compile,
+    /// and a selection that can serve a file.
+    fn concerns(&mut self, name: &str, action: &Action, probed: bool, site: &Site) {
+        let level = action.on.level;
+        let by_file = matches!(level, ScopeLevel::Files | ScopeLevel::Dirs);
+        if !action.covers.is_empty() && by_file {
+            self.report(
+                &diagnostics::CONCERN_SHAPE,
+                format!(
+                    "concern {} of {name} takes covers, which only an action on units, workspaces or the repository reads: an action on files serves the files it selects",
+                    action
+                        .concerns
+                        .first()
+                        .map_or("-", |concern| concern.name.as_str())
                 ),
-            };
-            if let Some(problem) = problem {
+                site,
+            );
+        }
+        for concern in &action.concerns {
+            let concern_name = concern.name.as_str();
+            if !by_file && action.covers.is_empty() {
                 self.report(
-                    &diagnostics::UNKNOWN_CONDITION,
+                    &diagnostics::CONCERN_SHAPE,
                     format!(
-                        "args {} of {action} tests \"{condition}\", which {problem}",
-                        group.name
+                        "concern {concern_name} of {name} never serves a file: an action on {} names the classes of its files it serves with covers",
+                        level.member()
                     ),
+                    site,
+                );
+            }
+            if let Some(when) = &concern.when {
+                self.condition(
+                    &format!("concern {concern_name} of {name}"),
+                    when.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+            for rule in &concern.rules {
+                self.regex(
+                    rule.as_str(),
+                    &format!("rule of concern {concern_name} in {name}"),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+        }
+    }
+
+    /// Each claim states what its form reads, and nothing else.
+    fn claims(&mut self, name: &str, action: &Action, site: &Site) {
+        let configured = action.config.is_some() || !action.config_keys.is_empty();
+        for claim in &action.claims {
+            let form = claim.form;
+            let mut problems: Vec<&str> = Vec::new();
+            let only = |written: bool, forms: &[ClaimForm]| written && !forms.contains(&form);
+            if form != ClaimForm::Probe && claim.target.is_none() {
+                problems.push(if form == ClaimForm::IgnoreFile {
+                    "names no ignore file"
+                } else {
+                    "names no pointer into the configuration"
+                });
+            }
+            if form == ClaimForm::Probe && claim.target.is_some() {
+                problems.push("takes no value; its command says what it reads");
+            }
+            if form == ClaimForm::Probe && claim.run.is_none() {
+                problems.push("needs a run command the tool lists its files with");
+            }
+            if form != ClaimForm::Probe && (claim.run.is_some() || !claim.parses.is_empty()) {
+                problems.push("runs nothing; only claim probe has run and parse");
+            }
+            if only(!claim.at.is_empty(), &[ClaimForm::IgnoreFile]) {
+                problems.push("takes no at; only claim ignore-file is looked for in directories");
+            }
+            if only(
+                claim.order.is_some() || claim.dirs || claim.outermost || claim.spare_config,
+                &[ClaimForm::Includes],
+            ) {
+                problems.push(
+                    "takes no order, dirs, outermost or spare-config; only claim includes does",
+                );
+            }
+            if only(
+                claim.equals.is_some()
+                    || claim.matches.is_some()
+                    || claim.lacks.is_some()
+                    || claim.then.is_some()
+                    || !claim.classes.is_empty()
+                    || !claim.globs.is_empty(),
+                &[ClaimForm::Switch],
+            ) {
+                problems.push(
+                    "takes no equals, matches, lacks, then, classes or glob; only claim switch does",
+                );
+            }
+            if only(
+                claim.base.is_some() || claim.file.is_some(),
+                &[ClaimForm::Includes, ClaimForm::Excludes, ClaimForm::Switch],
+            ) {
+                problems.push(
+                    "takes no base or file; only includes, excludes and switch read a list or value",
+                );
+            }
+            let tests = [
+                claim.equals.is_some(),
+                claim.matches.is_some(),
+                claim.lacks.is_some(),
+            ];
+            if tests.iter().filter(|written| **written).count() > 1 {
+                problems.push("tests its value one way: equals, matches or lacks");
+            }
+            if form == ClaimForm::Switch
+                && matches!(claim.then, Some(ClaimThen::Drop | ClaimThen::Keep))
+                && claim.classes.is_empty()
+                && claim.globs.is_empty()
+            {
+                problems.push("names no classes or glob to drop or keep; write them, or then none");
+            }
+            let reads_config = matches!(
+                form,
+                ClaimForm::Includes | ClaimForm::Excludes | ClaimForm::Switch | ClaimForm::Extends
+            ) && claim.file.is_none();
+            if reads_config && !configured {
+                problems.push(
+                    "reads the action's configuration, which it does not name: write config or config-key, or file",
+                );
+            }
+            for pattern in [&claim.matches, &claim.lacks].into_iter().flatten() {
+                self.regex(
+                    pattern.as_str(),
+                    &format!("claim {} of {name}", form.member()),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+            for problem in problems {
+                self.report(
+                    &diagnostics::CLAIM_SHAPE,
+                    format!("claim {} of {name} {problem}", form.member()),
                     site,
                 );
             }
@@ -1602,6 +2193,8 @@ impl Vet<'_> {
                 ("action", fields(ACTION_FIELDS), "an action does not have")
             } else if declared.declared_tool(target).is_some() {
                 ("tool", fields(TOOL_FIELDS), "a tool does not have")
+            } else if declared.declared_file(target).is_some() {
+                ("file", fields(FILE_FIELDS), "an owned file does not have")
             } else if !target.contains('.') && libraries.contains(target) {
                 (
                     "action",
@@ -1611,7 +2204,9 @@ impl Vet<'_> {
             } else {
                 self.report(
                     &diagnostics::UNKNOWN_CONFIGURE_TARGET,
-                    format!("configure {target} names no action, tool or library the map imports"),
+                    format!(
+                        "configure {target} names no action, tool, owned file or library the map imports"
+                    ),
                     site,
                 );
                 continue;
@@ -1705,113 +2300,126 @@ impl Vet<'_> {
         }
     }
 
-    // ---- formatters -----------------------------------------------------
+    // ---- tool choice ------------------------------------------------------
 
-    /// Two format actions in effect that select one file conflict
-    /// unless one subsumes the other or exactly one of them resolves a
-    /// configuration file for it. An action whose configuration is
-    /// required formats only the files that resolve one, so it claims no
-    /// other.
-    fn formatters(&mut self, effective: &[EffectiveAction]) {
-        let formatters: Vec<&EffectiveAction> = effective
+    /// Each `choose` names a concern an action in effect serves, and
+    /// actions the map has in effect that serve it, or `none` alone.
+    fn chooses(&mut self, effective: &[EffectiveAction]) {
+        let served: BTreeSet<&str> = effective
             .iter()
-            .filter(|action| {
-                action.action.kind == ActionKind::Format
-                    && action.action.on.level == ScopeLevel::Files
-                    && self.declared.state(&action.name) == Some(State::On)
+            .filter(|action| self.declared.state(&action.name) == Some(State::On))
+            .flat_map(|action| {
+                action
+                    .action
+                    .concerns
+                    .iter()
+                    .map(|concern| concern.name.as_str())
             })
             .collect();
-        if formatters.len() < 2 {
-            return;
-        }
-        let mut resolved: BTreeMap<(String, String), bool> = BTreeMap::new();
-        let mut conflicts: BTreeMap<(&str, &str), (String, usize)> = BTreeMap::new();
-        for file in self.index.files() {
-            let owners: Vec<&EffectiveAction> = formatters
-                .iter()
-                .copied()
-                .filter(|action| selects(&action.action, file))
-                .filter(|action| {
-                    !action
-                        .action
-                        .config
-                        .as_ref()
-                        .is_some_and(|config| config.required)
-                        || self.configured(&action.action, &file.path, &mut resolved)
-                })
-                .collect();
-            for (at, first) in owners.iter().enumerate() {
-                for second in &owners[at + 1..] {
-                    if subsumes(first, second) || subsumes(second, first) {
-                        continue;
+        for choose in self.declared.chooses() {
+            let concern = choose.value.concern.as_str();
+            let mut problems: Vec<(String, String)> = Vec::new();
+            if !served.contains(concern) {
+                problems.push((
+                    concern.to_owned(),
+                    "no action in effect serves as a concern".to_owned(),
+                ));
+            }
+            let none = choose.value.actions.iter().any(|name| name == "none");
+            if none && choose.value.actions.len() > 1 {
+                problems.push(("none".to_owned(), "cannot stand beside actions".to_owned()));
+            }
+            for name in choose.value.actions.iter().filter(|name| *name != "none") {
+                let reason = match self.declared.state(name) {
+                    None => Some("is no action the map imports".to_owned()),
+                    Some(State::On) => {
+                        let serves = effective.iter().any(|action| {
+                            action.name == *name
+                                && action
+                                    .action
+                                    .concerns
+                                    .iter()
+                                    .any(|declared| declared.name.as_str() == concern)
+                        });
+                        (!serves).then(|| format!("does not serve {concern}"))
                     }
-                    let configured = [first, second]
-                        .into_iter()
-                        .filter(|action| self.configured(&action.action, &file.path, &mut resolved))
-                        .count();
-                    if configured == 1 {
-                        continue;
-                    }
-                    let entry = conflicts
-                        .entry((first.name.as_str(), second.name.as_str()))
-                        .or_insert_with(|| (file.path.clone(), 0));
-                    entry.1 += 1;
+                    Some(_) => Some("is not in effect; enable it".to_owned()),
+                };
+                if let Some(reason) = reason {
+                    problems.push((name.clone(), reason));
                 }
             }
+            for (name, reason) in problems {
+                self.report(
+                    &diagnostics::CHOOSE_UNKNOWN,
+                    format!("choose {concern} names {name}, which {reason}"),
+                    &choose.site,
+                );
+            }
         }
-        for ((first, second), (path, count)) in conflicts {
-            let more = if count > 1 {
-                format!(" (and {} more files)", count - 1)
-            } else {
-                String::new()
-            };
-            let site = self
-                .declared
-                .declared_action(second)
-                .map(|action| action.site.clone())
-                .unwrap_or_else(|| Site::new(path.clone(), None));
+    }
+
+    /// Tool choice over the whole tree, as a check of everything would
+    /// plan it: two tools claiming one file for a concern that nothing
+    /// decides, configurations no claim can read, and classes no action
+    /// claims for a concern its actions serve.
+    fn choices(&mut self) {
+        let mut decls = crate::convert::decls(self.declared);
+        let prefix = format!("{}/", self.root.display());
+        for choose in &mut decls.chooses {
+            if let Some(shown) = choose.site.strip_prefix(&prefix) {
+                choose.site = shown.to_owned();
+            }
+        }
+        if !decls
+            .actions
+            .values()
+            .any(|resolved| resolved.enabled && !resolved.action.concerns.is_empty())
+        {
+            return;
+        }
+        let index = crate::mapped::MapIndex::new(self.index, self.root);
+        let request =
+            crate::plan::PlanRequest::new(crate::plan::Verb::Check, crate::scope::Scope::whole());
+        let plan = crate::plan::plan(&decls, &index, &request);
+        let site_of = |vet: &Self, action: &str| {
+            vet.declared
+                .declared_action(action)
+                .map(|declared| declared.site.clone())
+                .unwrap_or_else(|| Site::new("map".to_owned(), None))
+        };
+        for error in &plan.errors {
+            if let crate::plan::PlanError::ChoiceConflict { actions, .. } = error {
+                let last = actions.last().map_or("", |(name, _)| name.as_str());
+                let site = site_of(self, last);
+                self.report(&diagnostics::CHOICE_CONFLICT, error.to_string(), &site);
+            }
+        }
+        for unreadable in &plan.unreadable {
+            let concern = decls
+                .action(&unreadable.action)
+                .and_then(|action| action.concerns.first())
+                .map_or("CONCERN", |concern| concern.name.as_str());
+            let site = site_of(self, &unreadable.action);
             self.report(
-                &diagnostics::FORMATTER_CONFLICT,
+                &diagnostics::CLAIM_UNREADABLE,
                 format!(
-                    "{path}{more} is formatted by both {first} and {second}; disable one, narrow one with except, or give exactly one a config it resolves"
+                    "{} reads {}, which relmap cannot read ({}): it claims every file it selects there; add `choose {concern} {} {{ classes … }}` where another tool should serve them",
+                    unreadable.action, unreadable.config, unreadable.reason, unreadable.action
                 ),
                 &site,
             );
         }
-    }
-
-    /// Whether one of the action's configuration file names exists in a
-    /// directory at or above the file.
-    fn configured(
-        &self,
-        action: &Action,
-        path: &str,
-        resolved: &mut BTreeMap<(String, String), bool>,
-    ) -> bool {
-        let Some(config) = &action.config else {
-            return false;
-        };
-        let mut dir = parent(path);
-        loop {
-            for name in &config.names {
-                let found = *resolved
-                    .entry((dir.to_owned(), name.clone()))
-                    .or_insert_with(|| {
-                        let at = if dir == "." {
-                            self.root.join(name)
-                        } else {
-                            self.root.join(dir).join(name)
-                        };
-                        std::fs::symlink_metadata(at).is_ok_and(|meta| meta.is_file())
-                    });
-                if found {
-                    return true;
-                }
-            }
-            if dir == "." {
-                return false;
-            }
-            dir = parent(dir);
+        for (concern, class, actions) in &plan.unowned {
+            let site = site_of(self, actions.first().map_or("", String::as_str));
+            self.report(
+                &diagnostics::CONCERN_UNOWNED,
+                format!(
+                    "no action claims {class} files for {concern}: {} select(s) them and their claims leave every one out",
+                    actions.join(", ")
+                ),
+                &site,
+            );
         }
     }
 }
@@ -1841,6 +2449,8 @@ const ACTION_FIELDS: &[&str] = &[
     "run",
     "network",
     "cwd",
+    "secret",
+    "work",
 ];
 
 /// The fields a `configure` of a tool may write.
@@ -1856,12 +2466,58 @@ const TOOL_FIELDS: &[&str] = &[
     "provide",
     "versions",
     "default-version",
+    "secret-name",
+    "login",
+];
+
+/// The fields a `configure` of an owned file may write.
+const FILE_FIELDS: &[&str] = &[
+    "var",
+    "commit",
+    "header",
+    "content",
+    "merge",
+    "set",
+    "delete",
+    "append",
+    "remove",
+    "lines",
+    "drop-lines",
 ];
 
 /// The fields a `configure` of a whole library may write.
 const LIBRARY_FIELDS: &[&str] = &["except", "env", "needs", "timeout"];
 
-/// The nodes a `configure` writes, as a map spells them.
+/// The strings of the elements an edit writes in its file's format.
+fn item_strings(format: file_model::Format, items: &[String], out: &mut Vec<String>) {
+    for item in items {
+        if let Ok(value) = file_model::read_item(format, item) {
+            out.extend(value.strings().into_iter().map(str::to_owned));
+        }
+    }
+}
+
+/// Each element an edit writes in its file's format that does not read.
+fn item_errors(format: file_model::Format, items: &[String], what: &str) -> Vec<String> {
+    items
+        .iter()
+        .filter_map(|item| file_model::read_item(format, item).err())
+        .map(|error| {
+            format!(
+                "{what}: an item does not read as {}: {error}",
+                format.as_str()
+            )
+        })
+        .collect()
+}
+
+/// A scalar a declaration writes, when it is a string.
+fn scalar_string(value: &map_kdl::Value, out: &mut Vec<String>) {
+    if let map_kdl::Value::String(text) = value {
+        out.push(text.clone());
+    }
+}
+
 fn written(configure: &Configure) -> Vec<&'static str> {
     let mut fields = Vec::new();
     macro_rules! written {
@@ -1880,44 +2536,26 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         version => "version", env_drop => "env-drop", pins => "pin", prune => "prune",
         caches => "cache", providers => "provide", network => "network", cwd => "cwd",
         versions => "versions", default_version => "default-version",
+        secrets => "secret", secret_names => "secret-name", logins => "login",
+        versions => "versions", default_version => "default-version", work => "work",
+        commit => "commit", header => "header",
     );
+    for edit in &configure.edits {
+        let node = match edit {
+            map_kdl::types::FileEdit::Content(_) => "content",
+            map_kdl::types::FileEdit::Merge(_) => "merge",
+            map_kdl::types::FileEdit::Set(_) => "set",
+            map_kdl::types::FileEdit::Delete(_) => "delete",
+            map_kdl::types::FileEdit::Append(_) => "append",
+            map_kdl::types::FileEdit::Remove(_) => "remove",
+            map_kdl::types::FileEdit::Lines(_) => "lines",
+            map_kdl::types::FileEdit::DropLines(_) => "drop-lines",
+        };
+        if !fields.contains(&node) {
+            fields.push(node);
+        }
+    }
     fields
-}
-
-/// Whether the action's selection holds the file: every term written
-/// must hold, one value of a term is enough, and no `except` pattern
-/// may match.
-fn selects(action: &Action, file: &map_model::File) -> bool {
-    let on = &action.on;
-    let class = file.class.as_deref();
-    (on.classes.is_empty()
-        || on
-            .classes
-            .iter()
-            .any(|wanted| class == Some(wanted.written())))
-        && (on.tags.is_empty() || on.tags.iter().any(|tag| file.tags.contains(tag.written())))
-        && !on
-            .not_tags
-            .iter()
-            .any(|tag| file.tags.contains(tag.written()))
-        && (on.globs.is_empty()
-            || on
-                .globs
-                .iter()
-                .any(|glob| map_model::selects(glob, &file.path)))
-        && !(on.classes.is_empty() && on.tags.is_empty() && on.globs.is_empty())
-        && !action
-            .except
-            .iter()
-            .any(|pattern| map_model::selects(pattern, &file.path))
-}
-
-fn subsumes(first: &EffectiveAction, second: &EffectiveAction) -> bool {
-    first
-        .action
-        .subsumes
-        .iter()
-        .any(|subsumed| subsumed.written() == second.name)
 }
 
 /// The facts a tool's version probe yields: the groups its expression
@@ -1997,11 +2635,6 @@ fn is_json_path(text: &str) -> bool {
 fn is_version_bound(bound: &str) -> bool {
     let version = bound.trim_start_matches(['>', '<', '=']);
     version.len() < bound.len() && version.starts_with(|c: char| c.is_ascii_digit())
-}
-
-/// The directory holding `path`; `.` for a file at the root.
-fn parent(path: &str) -> &str {
-    path.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
 /// Whether `text` can name an environment variable.

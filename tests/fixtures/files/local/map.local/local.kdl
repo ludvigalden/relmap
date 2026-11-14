@@ -1,0 +1,10 @@
+// A machine's own layer: it may change what git does not keep, and
+// nothing else.
+repo demo {
+    configure demo.stamp {
+        content "local {%tool.demo.stub.version%}\n"
+    }
+    configure demo.settings {
+        set "/indent" 2
+    }
+}

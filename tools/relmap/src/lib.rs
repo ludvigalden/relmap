@@ -12,6 +12,7 @@ mod coverage;
 mod decide;
 mod explain;
 mod export;
+mod files;
 mod fingerprint;
 mod force;
 mod hook;
@@ -163,10 +164,15 @@ enum Command {
     /// declared change accounts for, and fail when one is uncovered
     /// under the error policy; reads git
     Coverage(CoverageArgs),
-    /// Regenerate the per-version files under .config/generated/releases/
+    /// Regenerate the per-version files under changelog/versions/
     /// and the markdown changelog from the map, changelog and git;
     /// `map suggest` drafts the map's area lines
     Map(MapArgs),
+    /// Write the owned files the map declares (configuration files,
+    /// .editorconfig, ...) that are missing, not committed, or adopted
+    /// and not current; a file that exists, differs and is not adopted
+    /// is left alone and reported
+    Files(FilesArgs),
     /// Decide, for each line and each channel the branch may publish on,
     /// whether CD releases its latest version, does nothing, or is
     /// blocked; reads git and the remote's tags, and never fetches,
@@ -184,8 +190,9 @@ enum Command {
     /// paths can fix, then check again; the second check is the verdict
     Fix(FixArgs),
     /// Run the tests of the named paths, the suites attached to what
-    /// they are built from included
-    Test(RunArgs),
+    /// they are built from included; with --work, the work tests under
+    /// them and nothing else
+    Test(TestArgs),
     /// Run one declared action by name, whatever its kind
     Run(RunActionArgs),
     /// Install the project's dependencies: each install action runs
@@ -246,6 +253,21 @@ struct RunArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct TestArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Run the work tests under the paths (in the work root, or the
+    /// repository paths they mirror), placed where their tools run
+    /// them, and nothing else
+    #[arg(long)]
+    work: bool,
+    /// The files and directories to test, from the current directory
+    /// (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct FixArgs {
     #[command(flatten)]
     flags: run::RunFlags,
@@ -293,6 +315,14 @@ struct PlanArgs {
     /// per member
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     batch: Option<u32>,
+    /// Also show, file by file inside the request, what each claim took
+    /// out of an action's selection and who serves each concern
+    #[arg(long)]
+    explain: bool,
+    /// Plan test as with its --work: the work tests under the paths,
+    /// each task's placements, placed paths, test names and filter
+    #[arg(long)]
+    work: bool,
     /// The verb to plan
     #[arg(value_name = "VERB")]
     verb: PlanVerb,
@@ -504,6 +534,73 @@ struct MapArgs {
     check: bool,
     #[command(subcommand)]
     command: Option<MapCommand>,
+}
+
+#[derive(Debug, clap::Args)]
+#[command(args_conflicts_with_subcommands = true)]
+struct FilesArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write nothing; fail naming every owned file in effect that is
+    /// missing or not what the map declares
+    #[arg(long)]
+    check: bool,
+    /// Print what writing would change, as a unified diff, and write
+    /// nothing; fail as --check does when a file differs
+    #[arg(long)]
+    diff: bool,
+    /// Write a file that differs although the map has not adopted it,
+    /// and one git shows modified and unstaged
+    #[arg(long)]
+    force: bool,
+    /// Remove each file written per unit whose unit no longer exists,
+    /// where git tracks it unmodified
+    #[arg(long)]
+    prune: bool,
+    /// The owned files to write, by path from the current directory or
+    /// by NS.NAME (default: every one)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+    #[command(subcommand)]
+    command: Option<FilesCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+enum FilesCommand {
+    /// Print the configure block and the adopt line that make the map
+    /// render an existing file as it is; for line-based files, the lines
+    /// the rendering lacks and the rendered lines the file lacks
+    Adopt(FilesAdoptArgs),
+    /// Show where an owned file comes from: each layer's operations, the
+    /// placeholders' values, the action it configures, and how it stands
+    Explain(FilesExplainArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct FilesAdoptArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Add the block to this map document instead of printing it
+    #[arg(long, value_name = "FILE")]
+    write: Option<PathBuf>,
+    /// The file to adopt, by path or by NS.NAME
+    #[arg(value_name = "PATH")]
+    path: String,
+}
+
+#[derive(Debug, clap::Args)]
+struct FilesExplainArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The file to explain, by path or by NS.NAME
+    #[arg(value_name = "PATH")]
+    path: String,
 }
 
 #[derive(Debug, Subcommand)]
@@ -780,10 +877,20 @@ struct RootArgs {
 #[derive(Debug, Subcommand)]
 enum VetCommand {
     /// Validate every document under map/
-    Map(VetArgs),
+    Map(VetMapArgs),
     /// Validate every document under changelog/; named files are checked
     /// as part of the whole set, so link and duplicate checks always run
     Changelog(VetArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct VetMapArgs {
+    #[command(flatten)]
+    vet: VetArgs,
+    /// Also run each action's claim probe, which asks the tool what it
+    /// would touch, and compare that with what its declared claims keep
+    #[arg(long)]
+    probe: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -852,7 +959,13 @@ pub fn run(cli: Cli) -> Exit {
     };
     match cli.command {
         Command::Vet(VetCommand::Map(args)) => {
-            vet::run(Family::Map, args.root, &args.files, &indexing)
+            let root = args.vet.root.clone();
+            let exit = vet::run(Family::Map, args.vet.root, &args.vet.files, &indexing);
+            if args.probe && exit == Exit::Clean {
+                run::probe(root)
+            } else {
+                exit
+            }
         }
         Command::Vet(VetCommand::Changelog(args)) => {
             vet::run(Family::Changelog, args.root, &args.files, &indexing)
@@ -935,6 +1048,22 @@ pub fn run(cli: Cli) -> Exit {
             check: args.check,
             indexing: &indexing,
         }),
+        Command::Files(FilesArgs {
+            command: Some(FilesCommand::Adopt(args)),
+            ..
+        }) => files::adopt(args.root, &args.path, args.write),
+        Command::Files(FilesArgs {
+            command: Some(FilesCommand::Explain(args)),
+            ..
+        }) => files::explain(args.root, &args.path),
+        Command::Files(args) => files::run(files::Args {
+            root: args.root,
+            paths: args.paths,
+            check: args.check,
+            diff: args.diff,
+            force: args.force,
+            prune: args.prune,
+        }),
         Command::Decide(args) => decide::run(decide::Args {
             root: args.root,
             branch: args.branch,
@@ -985,6 +1114,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: false,
+                work: false,
             },
         ),
         Command::Fix(args) => run::run(
@@ -995,6 +1125,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: args.widen,
+                work: false,
             },
         ),
         Command::Test(args) => run::run(
@@ -1005,6 +1136,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: false,
+                work: args.work,
             },
         ),
         Command::Install(args) => run::run(
@@ -1015,6 +1147,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: None,
                 extra: Vec::new(),
                 widen: false,
+                work: false,
             },
         ),
         Command::Run(args) => run::run(
@@ -1025,6 +1158,7 @@ pub fn run(cli: Cli) -> Exit {
                 action: Some(args.action),
                 extra: args.args,
                 widen: false,
+                work: false,
             },
         ),
         Command::Plan(args) => {
@@ -1035,6 +1169,10 @@ pub fn run(cli: Cli) -> Exit {
                 PlanVerb::Install => run::Verb::Install,
                 PlanVerb::Run => run::Verb::Run,
             };
+            if args.work && verb != run::Verb::Test {
+                eprintln!("relmap: plan --work plans test only: relmap plan test --work [PATH…]");
+                return Exit::Usage;
+            }
             let mut paths = args.paths;
             let action = if verb == run::Verb::Run {
                 if paths.is_empty() {
@@ -1053,8 +1191,10 @@ pub fn run(cli: Cli) -> Exit {
                     action,
                     extra: Vec::new(),
                     widen: args.widen,
+                    work: args.work,
                 },
                 args.batch,
+                args.explain,
             )
         }
         Command::Tools(command) => run::tools_command(command),

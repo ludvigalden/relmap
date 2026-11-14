@@ -4,7 +4,10 @@
 
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
-use super::{ClassRef, Extractor, JsonPath, KindRef, Name, Parser, TagRef, Text, Where};
+use super::{
+    Claim, ClassRef, Concern, ConfigKey, Extractor, FileEdit, FileUnit, JsonPath, KindRef, Login,
+    Name, Parser, SecretUse, TagRef, Text, Where, WorkSpec,
+};
 
 enum_type! {
     exhaustive;
@@ -247,6 +250,8 @@ object_type! {
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
         "licence" => licence: ::core::option::Option<Licence>,
+        "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
+        "logins" => logins: ::std::vec::Vec<Login>,
     }
 }
 
@@ -353,6 +358,7 @@ object_type! {
         "at-most" => at_most: ::core::option::Option<Arg>,
         "equals" => equals: ::core::option::Option<Arg>,
         "why" => why: ::core::option::Option<Text>,
+        "when" => when: ::core::option::Option<Condition>,
     }
 }
 
@@ -559,12 +565,17 @@ object_type! {
         "slots" => slots: ::core::option::Option<i64>,
         "narrow" => narrow: ::core::option::Option<Narrow>,
         "config" => config: ::core::option::Option<ConfigFiles>,
+        "config-keys" => config_keys: ::std::vec::Vec<ConfigKey>,
+        "concerns" => concerns: ::std::vec::Vec<Concern>,
+        "claims" => claims: ::std::vec::Vec<Claim>,
+        "covers" => covers: ::std::vec::Vec<ClassRef>,
         "vars" => vars: ::std::collections::BTreeMap<Name, Var>,
         "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
         "timeout" => timeout: ::core::option::Option<Duration>,
         "exclusive" => exclusive: ::std::vec::Vec<Arg>,
         "subsumes" => subsumes: ::std::vec::Vec<ActionRef>,
         "needs" => needs: ::std::vec::Vec<ActionRef>,
+        "tool-needs" => tool_needs: ::std::vec::Vec<ToolNeed>,
         "attach" => attach: ::std::vec::Vec<Attach>,
         "inputs" => inputs: ::std::vec::Vec<String>,
         "outputs" => outputs: ::std::vec::Vec<String>,
@@ -577,6 +588,8 @@ object_type! {
         "network" => network: ::core::option::Option<bool>,
         "interactive" => interactive: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
+        "secrets" => secrets: ::std::vec::Vec<SecretUse>,
+        "work" => work: ::core::option::Option<WorkSpec>,
     }
 }
 
@@ -618,6 +631,14 @@ object_type! {
     exhaustive;
     pub struct EnvValue {
         "value" => value: String,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct ToolNeed {
+        "tools" => tools: ::std::vec::Vec<ToolRef>,
+        "when" => when: ::core::option::Option<Condition>,
     }
 }
 
@@ -738,6 +759,7 @@ object_type! {
         "slots" => slots: ::core::option::Option<i64>,
         "narrow" => narrow: ::core::option::Option<Narrow>,
         "config" => config: ::core::option::Option<ConfigFiles>,
+        "config-keys" => config_keys: ::core::option::Option<::std::vec::Vec<ConfigKey>>,
         "vars" => vars: ::core::option::Option<::std::collections::BTreeMap<Name, Var>>,
         "env" => env: ::core::option::Option<::std::collections::BTreeMap<EnvName, EnvValue>>,
         "timeout" => timeout: ::core::option::Option<Duration>,
@@ -762,6 +784,14 @@ object_type! {
         "cwd" => cwd: ::core::option::Option<WorkDir>,
         "versions" => versions: ::core::option::Option<VersionSource>,
         "default-version" => default_version: ::core::option::Option<String>,
+        "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
+        "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
+        "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
+        "work" => work: ::core::option::Option<WorkSpec>,
+        "commit" => commit: ::core::option::Option<bool>,
+        "header" => header: ::core::option::Option<Text>,
+        "edits" => edits: ::std::vec::Vec<FileEdit>,
+        "units" => units: ::std::vec::Vec<FileUnit>,
     }
 }
 
@@ -861,6 +891,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ConfigFiles as ::kdlith_engine::Shaped>::SHAPE,
     <Var as ::kdlith_engine::Shaped>::SHAPE,
     <EnvValue as ::kdlith_engine::Shaped>::SHAPE,
+    <ToolNeed as ::kdlith_engine::Shaped>::SHAPE,
     <Attach as ::kdlith_engine::Shaped>::SHAPE,
     <ArgGroup as ::kdlith_engine::Shaped>::SHAPE,
     <Invocation as ::kdlith_engine::Shaped>::SHAPE,

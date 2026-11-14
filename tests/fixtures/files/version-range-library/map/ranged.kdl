@@ -1,0 +1,5 @@
+// The library's file stays off: nothing renders it, so its tool's pin
+// needs no one version.
+repo demo {
+    import "../lib/ranged.kdl"
+}

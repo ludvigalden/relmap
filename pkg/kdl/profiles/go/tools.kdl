@@ -10,6 +10,9 @@
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
+    // owned files (files.kdl)
+    import "files.kdl" repeated=coalesce
 
     tool go {
         about "The Go toolchain"
@@ -198,6 +201,7 @@ profile go layer=ecosystem {
     // means a file does not parse, reported on stderr.
     action gofmt kind=format tool=go.go {
         about "Formats Go sources"
+        concern format
         on files {
             classes go-source go-test
             not-tags generated
@@ -215,6 +219,7 @@ profile go layer=ecosystem {
     // does.
     action gofumpt-format kind=format tool=go.gofumpt default=off {
         about "Formats Go sources, more strictly than gofmt"
+        concern format
         on files {
             classes go-source go-test
             not-tags generated
@@ -333,13 +338,36 @@ profile go layer=ecosystem {
         group go-module
         member "./{dir}"
         // go vet is an action of its own: -vet=off keeps its findings out
-        // of the test verdict.
-        run "go" "test" "-json" "-vet=off" "{members}" {
+        // of the test verdict. A work test is vetted as go test vets.
+        args vet "-vet=off" unless="work"
+        run "go" "test" "-json" "{vet}" "{work-overlay}" "{members}" {
             ok 0
             findings 1
             parse go.test
             parse go.test-build rule="test-build-failed" severity=error message="The test binary did not build"
             parse go.test-package rule="test-package-failed" severity=error message="Test package failed"
+        }
+        // ---- work tests ----
+        // A work test is overlaid into the package directory it mirrors,
+        // beside the package's own files, which keep it in the package:
+        // unexported names, internal imports and the package's testdata
+        // are its own. The tree is untouched. Only the work tests' own
+        // functions run; go's test cache keys on the overlaid content,
+        // so an unchanged work test replays. Data a work test keeps
+        // beside it is read from $RELMAP_WORK_DIR.
+        work {
+            test-names #"^func ((?:Test|Fuzz)\w*)\("# class=go-test
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_work_{work.name}"
+            }
+            // The work test's own directory, for data it keeps beside
+            // it (an overlay maps Go files only): each directory of work
+            // tests then runs on its own.
+            env RELMAP_WORK_DIR "{work.source-dir}"
+            args work-overlay "-overlay={work.overlay}" "-run" "{work.test-filter}"
         }
     }
 
