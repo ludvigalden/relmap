@@ -1,0 +1,42 @@
+// A repository whose .gitignore and .gitattributes relmap writes: areas,
+// a fixture area holding what the ecosystems ignore, tracked paths the
+// ignore sets would hide, the map's own ignore lines, and classes with
+// git attributes. The cases build a git repository from tracked.txt and
+// compare the files written with what git itself decides.
+repo demo {
+    import "$relmap/profiles/core/files.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+
+    area "src" "tools/dist" "docs/guide/en" "Cargo.toml" "assets"
+    area "tests/fixtures" role=fixture
+    track "LICENSE" ".github/"
+    // What the cases read.
+    track "check.sh" "attrs.sh" "tracked.txt" "expect-ignored.txt" "expect-kept.txt"
+    // A test certificate the secrets set would hide.
+    track "certs/test.pem"
+    ignore "*.log" "/scratch/"
+    untracked "reports are written by the build" {
+        under "reports"
+    }
+
+    class unix-script {
+        glob "*.sh"
+        set eol "lf"
+    }
+    class picture {
+        glob "*.png"
+        set binary #true
+    }
+    class large-asset {
+        glob "assets/*.bin"
+        set lfs #true
+    }
+    // One asset was committed as a plain blob and stays one.
+    class plain-asset {
+        glob "assets/plain.bin"
+        overrides large-asset
+    }
+    attributes "docs/guide/*.md" "linguist-documentation"
+    attributes "assets/legacy.bin" "!filter" "!diff" "!merge"
+}

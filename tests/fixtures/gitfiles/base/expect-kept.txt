@@ -1,0 +1,8 @@
+src/lib.rs
+src/nested/deep.rs
+docs/guide/next.md
+tools/dist/extra.js
+.github/dependabot.yml
+assets/new.bin
+tests/fixtures/rs/target/debug/more
+tests/fixtures/js/node_modules/left/package.json

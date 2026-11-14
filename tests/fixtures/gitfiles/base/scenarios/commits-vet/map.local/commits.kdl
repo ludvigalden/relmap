@@ -1,0 +1,6 @@
+// The rules hold for every machine; a local document sets none.
+repo demo {
+    commits {
+        max-subject 50
+    }
+}

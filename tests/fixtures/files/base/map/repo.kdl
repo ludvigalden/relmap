@@ -4,6 +4,8 @@
 repo demo {
     import "../lib/kinds.kdl"
     import "$relmap/profiles/core/files.kdl"
+    // The git files have cases of their own (gitfiles/base).
+    disable core.gitignore core.gitattributes
 
     area "."
     exclude "what the cases compare with" {

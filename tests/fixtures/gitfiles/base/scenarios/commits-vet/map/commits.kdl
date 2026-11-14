@@ -1,0 +1,9 @@
+// An author belongs to one machine; the map names none.
+repo demo {
+    commits {
+        style conventional
+        author "Someone" {
+            email "someone@example.invalid"
+        }
+    }
+}

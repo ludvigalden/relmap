@@ -1,0 +1,29 @@
+// What vet refuses of the git declarations.
+repo demo {
+    import "$relmap/profiles/core/files.kdl"
+    import "$relmap/profiles/core/work.kdl"
+
+    area "src" "Cargo.toml"
+    // relmap's own state cannot be tracked.
+    track "map.local/notes.txt" ".work/keep.rs"
+    // The map hides the area it declares.
+    ignore "/src/"
+    // A condition that classifies the tree, and one with no var to read.
+    track "LICENSE" {
+        when "units rust-crate"
+    }
+    track "NOTICE" {
+        when "var edition"
+    }
+    // A class matched by content, and an attribute no class writes.
+    class scan {
+        glob "*.scan"
+        content "^SCAN"
+        set binary #true
+    }
+    class oddity {
+        glob "*.odd"
+        set colour "red"
+    }
+    attributes "*.txt" "eol={style.nothing}"
+}
