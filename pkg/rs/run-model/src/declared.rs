@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_model::Site;
 use map_proc::types::{
-    Action, Choose, Configure, ConfigureLayer, File, FixOrder, Gate, Level, Parser, Prefer,
-    RecipeTemplate, SecretBinding, SecretSource, SignalSource, Style, Switch, Tool, Withhold,
-    WorkRoot,
+    Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
+    Gitignore, Ignore, IgnoreSet, Level, Parser, Prefer, RecipeTemplate, SecretBinding,
+    SecretSource, SignalSource, Style, Switch, Tool, Track, Withhold, WorkRoot,
 };
 use map_proc::{Item, Reading, TypedItem};
 
@@ -127,6 +127,15 @@ pub struct Declarations {
     adopted: Vec<Declared<String>>,
     /// Every `style`, with the layer it is written in.
     styles: Vec<(Layer, Declared<Style>)>,
+    /// The git files' declarations, each with the layer it is written
+    /// in: `gitignore`, `track`, `ignore`, `attributes` and `commits`,
+    /// in the order read; the ignore sets by `NS.NAME`.
+    gitignores: Vec<(Layer, Declared<Gitignore>)>,
+    tracks: Vec<(Layer, Declared<Track>)>,
+    ignores: Vec<(Layer, Declared<Ignore>)>,
+    ignore_sets: BTreeMap<String, (Layer, Declared<IgnoreSet>)>,
+    attributes: Vec<(Layer, Declared<GitAttributes>)>,
+    commits: Vec<(Layer, Declared<Commits>)>,
 }
 
 impl Declarations {
@@ -306,6 +315,40 @@ impl Declarations {
                     let value = style.clone();
                     declared.styles.push((layer, Declared { value, site }));
                 }
+                Item::Gitignore(gitignore) => {
+                    let layer = style_layer(&site, own);
+                    let value = gitignore.clone();
+                    declared.gitignores.push((layer, Declared { value, site }));
+                }
+                Item::Track(track) => {
+                    let layer = style_layer(&site, own);
+                    let value = track.clone();
+                    declared.tracks.push((layer, Declared { value, site }));
+                }
+                Item::Ignore(ignore) => {
+                    let layer = style_layer(&site, own);
+                    let value = ignore.clone();
+                    declared.ignores.push((layer, Declared { value, site }));
+                }
+                Item::IgnoreSet(set) => {
+                    namespace(set.namespace.as_str());
+                    let layer = style_layer(&site, own);
+                    let name = format!("{}.{}", set.namespace, set.name);
+                    let value = set.clone();
+                    declared
+                        .ignore_sets
+                        .insert(name, (layer, Declared { value, site }));
+                }
+                Item::GitAttributes(attributes) => {
+                    let layer = style_layer(&site, own);
+                    let value = attributes.clone();
+                    declared.attributes.push((layer, Declared { value, site }));
+                }
+                Item::Commits(commits) => {
+                    let layer = style_layer(&site, own);
+                    let value = commits.clone();
+                    declared.commits.push((layer, Declared { value, site }));
+                }
                 _ => {}
             }
         }
@@ -315,7 +358,61 @@ impl Declarations {
             (*layer, configure.value.target.as_str().contains('.'))
         });
         declared.styles.sort_by_key(|(layer, _)| *layer);
+        declared.tracks.sort_by_key(|(layer, _)| *layer);
+        declared.ignores.sort_by_key(|(layer, _)| *layer);
+        declared.attributes.sort_by_key(|(layer, _)| *layer);
         declared
+    }
+
+    /// Every `gitignore` block, lowest layer first.
+    pub fn gitignores(&self) -> impl Iterator<Item = (Layer, &Declared<Gitignore>)> {
+        self.gitignores.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `track`, lowest layer first.
+    pub fn tracks(&self) -> impl Iterator<Item = (Layer, &Declared<Track>)> {
+        self.tracks.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `ignore` of the map, lowest layer first.
+    pub fn ignores(&self) -> impl Iterator<Item = (Layer, &Declared<Ignore>)> {
+        self.ignores.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every ignore set, by `NS.NAME`, with its layer.
+    pub fn ignore_sets(&self) -> impl Iterator<Item = (&str, Layer, &Declared<IgnoreSet>)> {
+        self.ignore_sets
+            .iter()
+            .map(|(name, (layer, set))| (name.as_str(), *layer, set))
+    }
+
+    /// The ignore set named `NS.NAME`.
+    pub fn ignore_set(&self, name: &str) -> Option<&Declared<IgnoreSet>> {
+        self.ignore_sets.get(name).map(|(_, set)| set)
+    }
+
+    /// Whether the ignore set `NS.NAME` applies: `disable` wins over
+    /// `enable`, and one declared `default=off` applies only where the
+    /// map enables it.
+    pub fn ignore_set_state(&self, name: &str) -> Option<State> {
+        let (_, set) = self.ignore_sets.get(name)?;
+        Some(if self.disabled.contains(name) {
+            State::Disabled
+        } else if set.value.default == Switch::Off && !self.enabled.contains(name) {
+            State::OptIn
+        } else {
+            State::On
+        })
+    }
+
+    /// Every `attributes` line, lowest layer first, in the order read.
+    pub fn git_attributes(&self) -> impl Iterator<Item = (Layer, &Declared<GitAttributes>)> {
+        self.attributes.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `commits` block, with its layer.
+    pub fn commits(&self) -> impl Iterator<Item = (Layer, &Declared<Commits>)> {
+        self.commits.iter().map(|(layer, value)| (*layer, value))
     }
 
     /// Every owned file, by `NS.NAME`, as declared.

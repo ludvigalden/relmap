@@ -267,6 +267,15 @@ pub(crate) fn work_root(root: &Path) -> Option<run_model::work::WorkRoot> {
         .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests))
 }
 
+/// The run declarations of the map at `root`, read without walking the
+/// tree; `None` when they cannot be read.
+pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
+    let mut set = DocumentSet::open(Family::Map, Some(root.to_path_buf()), &[]).ok()?;
+    set.quiet = true;
+    let (map, _, _) = set.read_map().ok()?;
+    Some(Declarations::read(&map))
+}
+
 /// Everything relmap derives from a repository's map.
 pub(crate) struct Mapped {
     pub(crate) model: Model,
@@ -740,7 +749,10 @@ impl DocumentSet {
             findings.extend(crate::run::work_findings(
                 &declared, &model, &catalog, &index, &self.root,
             ));
-            findings.extend(crate::files::vet_findings(&declared, &index, &self.root));
+            findings.extend(run_model::commits::vet(&declared));
+            findings.extend(crate::files::vet_findings(
+                &declared, &model, &catalog, &index, &self.root,
+            ));
         }
         findings.sort();
         self.render_all(&findings);

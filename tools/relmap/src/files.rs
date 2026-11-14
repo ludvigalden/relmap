@@ -91,6 +91,10 @@ pub(crate) struct Survey {
     pub(crate) orphans: Vec<Orphan>,
     /// The files out of effect, each with why.
     pub(crate) idle: Vec<(String, String)>,
+    /// What the generated `.gitignore` says of the files git tracks.
+    pub(crate) git: Vec<Problem>,
+    /// Why the tracked files were not checked, when they were not.
+    pub(crate) git_note: Option<String>,
 }
 
 /// The map's owned files against the tree at `root`.
@@ -102,11 +106,28 @@ pub(crate) fn survey(mapped: &Mapped, root: &Path) -> Survey {
 
 /// The context owned files are decided and rendered in.
 fn context<'a>(mapped: &'a Mapped, index: &'a MapIndex<'a>, root: &'a Path) -> Context<'a> {
-    let mut context = Context::new(&mapped.declared, index, root);
-    for (_, file) in mapped.declared.files() {
+    context_of(
+        &mapped.declared,
+        &mapped.model,
+        &mapped.catalog,
+        index,
+        root,
+    )
+}
+
+/// The context of the declarations, the model and the catalog of a map.
+fn context_of<'a>(
+    declared: &'a Declarations,
+    model: &map_model::Model,
+    catalog: &map_model::Catalog,
+    index: &'a MapIndex<'a>,
+    root: &'a Path,
+) -> Context<'a> {
+    let mut context = Context::new(declared, index, root);
+    for (_, file) in declared.files() {
         for kind in file.value.each.iter().flat_map(|each| &each.kinds) {
             let kind = kind.written().to_owned();
-            let markers = mapped.catalog.kind_markers(&kind);
+            let markers = catalog.kind_markers(&kind);
             context.kind_markers.insert(kind, markers);
         }
     }
@@ -114,9 +135,170 @@ fn context<'a>(mapped: &'a Mapped, index: &'a MapIndex<'a>, root: &'a Path) -> C
     for class in classes {
         context
             .class_globs
-            .insert(class.clone(), mapped.catalog.class_globs(&class));
+            .insert(class.clone(), catalog.class_globs(&class));
     }
+    context.git = git_inputs(declared, model, catalog, index, root);
     context
+}
+
+/// What the git files read besides declarations: what git tracks, the
+/// areas, the untracked paths, the work root, the classes in effect that
+/// set attributes, the generators' outputs and the hand-written
+/// `.gitignore` files below the root.
+fn git_inputs(
+    declared: &Declarations,
+    model: &map_model::Model,
+    catalog: &map_model::Catalog,
+    index: &MapIndex<'_>,
+    root: &Path,
+) -> run_model::gitfiles::GitInputs {
+    use run_model::gitfiles::{AreaDecl, AttrValue, ClassDecl, GitInputs};
+    let tracked = git_tracked(root);
+    let nested = tracked
+        .iter()
+        .flatten()
+        .filter(|path| path.ends_with("/.gitignore"))
+        .filter_map(|path| {
+            let text = std::fs::read_to_string(root.join(path)).ok()?;
+            let dir = path.strip_suffix("/.gitignore")?.to_owned();
+            Some((dir, text.lines().map(str::to_owned).collect()))
+        })
+        .collect();
+    let areas = model
+        .area_declarations()
+        .map(|(patterns, fixture, site)| AreaDecl {
+            patterns: patterns.to_vec(),
+            fixture,
+            site: site.clone(),
+        })
+        .collect();
+    let named = model.named_profiles();
+    let mut classes = Vec::new();
+    for name in catalog.class_names() {
+        let in_effect = match catalog.class_profile(name) {
+            None => true,
+            Some(profile) => profile == "core" || named.contains(profile),
+        };
+        let attributes = catalog.class_attributes(name);
+        if !in_effect || (attributes.is_empty() && catalog.class_overrides(name).is_none()) {
+            continue;
+        }
+        let attributes = attributes
+            .iter()
+            .map(|(key, value)| {
+                let value = match value {
+                    map_proc::Value::Bool(flag) => AttrValue::Bool(*flag),
+                    other => AttrValue::Text(match run_model::owned::value_of(other) {
+                        file_model::Value::String(text) => text,
+                        value => value.scalar_text().unwrap_or_default(),
+                    }),
+                };
+                (key.clone(), value)
+            })
+            .collect();
+        classes.push(ClassDecl {
+            name: name.to_owned(),
+            globs: catalog.class_globs(name),
+            overrides: catalog.class_overrides(name).map(str::to_owned),
+            by_content: catalog.class_by_content(name),
+            attributes,
+            site: catalog
+                .class_site(name)
+                .cloned()
+                .unwrap_or_else(|| map_model::Site::new(String::new(), None)),
+        });
+    }
+    let decls = run_model::convert::decls(declared);
+    let mut generated: Vec<String> = run_model::plan::generated_outputs(&decls, index)
+        .into_iter()
+        .map(|(_, pattern)| pattern)
+        .filter(|pattern| !pattern.contains('{'))
+        .collect();
+    generated.sort();
+    generated.dedup();
+    GitInputs {
+        tracked,
+        areas,
+        untracked: model
+            .untracked_paths()
+            .map(|(path, _)| path.to_owned())
+            .collect(),
+        work_root: declared
+            .work_root()
+            .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &[]).root),
+        classes,
+        generated,
+        nested,
+        crlf: Vec::new(),
+    }
+}
+
+/// The files git tracks under `root`, from it; `None` outside a git
+/// work tree.
+fn git_tracked(root: &Path) -> Option<Vec<String>> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z", "--cached", "--full-name", "--", "."])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let prefix = git_prefix(root);
+    Some(
+        String::from_utf8_lossy(&output.stdout)
+            .split('\0')
+            .filter(|line| !line.is_empty())
+            .filter_map(|line| match &prefix {
+                Some(prefix) => line.strip_prefix(prefix.as_str()).map(str::to_owned),
+                None => Some(line.to_owned()),
+            })
+            .collect(),
+    )
+}
+
+/// The path of `root` inside its work tree, with a trailing `/`; `None`
+/// at the top of the work tree.
+fn git_prefix(root: &Path) -> Option<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["rev-parse", "--show-prefix"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let prefix = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    (!prefix.is_empty()).then_some(prefix)
+}
+
+/// The tracked files whose content in the index has CRLF line endings
+/// (`git ls-files --eol`: `i/crlf` or `i/mixed`).
+fn git_crlf(root: &Path) -> Vec<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(["ls-files", "-z", "--eol", "--", "."])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let Ok(output) = output else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .split('\0')
+        .filter_map(|record| {
+            let (info, path) = record.split_once('\t')?;
+            let index = info.split_whitespace().next()?;
+            matches!(index, "i/crlf" | "i/mixed").then(|| path.to_owned())
+        })
+        .collect()
 }
 
 fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Survey {
@@ -167,12 +349,18 @@ fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Sur
             });
         }
     }
-    Survey {
+    let mut survey = Survey {
         root: root.to_path_buf(),
         items,
         orphans,
         idle,
-    }
+        git: Vec::new(),
+        git_note: None,
+    };
+    let (git, note) = git_problems(context, &survey);
+    survey.git = git;
+    survey.git_note = note;
+    survey
 }
 
 /// The tracked files at an `each` file's path below a directory that
@@ -292,6 +480,13 @@ pub(crate) fn problems(survey: &Survey) -> Vec<Problem> {
             }
         }
     }
+    for problem in &survey.git {
+        found.push(Problem {
+            code: problem.code,
+            message: problem.message.clone(),
+            at: problem.at.clone(),
+        });
+    }
     for orphan in &survey.orphans {
         found.push(Problem {
             code: &diagnostics::FILE_ORPHAN,
@@ -373,6 +568,14 @@ pub(crate) fn write(
             Ok(found) => found,
             Err(_) => continue,
         };
+        if let Err(why) = inside(&survey.root, path) {
+            problems.push(Problem {
+                code: &diagnostics::FILE_NOT_REGULAR,
+                message: format!("{path} cannot be written: {why}"),
+                at: path.clone(),
+            });
+            continue;
+        }
         match replace(&survey.root.join(path), text.as_bytes()) {
             Ok(()) => wrote.push(if edited {
                 Wrote::Edited(path.clone())
@@ -389,6 +592,42 @@ pub(crate) fn write(
     (wrote, problems)
 }
 
+/// Whether relmap may write or remove `path` (from the root): it is a
+/// regular file or absent, and every directory on the way that exists
+/// is a real directory inside the repository, not a link leading out of
+/// it. relmap never writes onto, renames over or deletes anything else.
+fn inside(root: &Path, path: &str) -> Result<(), String> {
+    let mut here = root.to_path_buf();
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    for (at, part) in parts.iter().enumerate() {
+        if *part == ".." || *part == "." {
+            return Err("the path leaves the repository".to_owned());
+        }
+        here.push(part);
+        let last = at + 1 == parts.len();
+        match std::fs::symlink_metadata(&here) {
+            Err(_) => return Ok(()),
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(format!(
+                    "{} is a symbolic link; relmap writes only regular files in the repository",
+                    if last { "it" } else { "a directory on its way" }
+                ));
+            }
+            Ok(meta) if last && !meta.is_file() => {
+                return Err(
+                    "it is not a regular file; relmap writes only regular files in the repository"
+                        .to_owned(),
+                );
+            }
+            Ok(meta) if !last && !meta.is_dir() => {
+                return Err("a path on its way is not a directory".to_owned());
+            }
+            Ok(_) => {}
+        }
+    }
+    Ok(())
+}
+
 /// Writes `bytes` to `path` through a temporary sibling and a rename.
 fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
@@ -397,7 +636,26 @@ fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".relmap-tmp");
     let temporary = PathBuf::from(temporary);
-    std::fs::write(&temporary, bytes)?;
+    // A temporary left by an interrupted write is removed only when it
+    // is a regular file; the new one is created, never opened through a
+    // link.
+    if let Ok(meta) = std::fs::symlink_metadata(&temporary) {
+        if !meta.is_file() {
+            return Err(std::io::Error::other(format!(
+                "{} exists and is not a regular file",
+                temporary.display()
+            )));
+        }
+        std::fs::remove_file(&temporary)?;
+    }
+    {
+        use std::io::Write as _;
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)?;
+        file.write_all(bytes)?;
+    }
     std::fs::rename(&temporary, path)
 }
 
@@ -530,6 +788,9 @@ pub(crate) fn run(args: Args) -> Exit {
         .filter(|problem| requested(&paths, &problem.at) || is_site(&problem.at))
         .collect();
     if args.check {
+        if let Some(note) = &survey.git_note {
+            eprintln!("{note}");
+        }
         for problem in &found {
             eprintln!("{}", problem.render());
         }
@@ -570,7 +831,7 @@ pub(crate) fn run(args: Args) -> Exit {
             if !requested(&paths, &orphan.path) {
                 continue;
             }
-            if tracked_clean(&root, &orphan.path) {
+            if inside(&root, &orphan.path).is_ok() && tracked_clean(&root, &orphan.path) {
                 match std::fs::remove_file(root.join(&orphan.path)) {
                     Ok(()) => {
                         println!("removed {}", orphan.path);
@@ -892,6 +1153,11 @@ pub(crate) fn adoption(item: &Item) -> Result<Vec<String>, String> {
                 return Err("the operations found do not reproduce its values".to_owned());
             }
         }
+        Body::Lines(rendered_lines)
+            if matches!(format, Format::Gitignore | Format::Gitattributes) =>
+        {
+            lines.extend(git_adoption(format, rendered_lines, existing));
+        }
         Body::Lines(rendered_lines) => {
             let held: Vec<&str> = existing.lines().collect();
             let missing: Vec<String> = held
@@ -938,9 +1204,91 @@ pub(crate) fn adoption(item: &Item) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
-/// The `adopt` line and the configure block that adopt `item`.
+/// The declarations a git file holds that its rendering lacks, as map
+/// lines: a `.gitignore` line as `ignore`, a negation as `track`; a
+/// `.gitattributes` line as `attributes`. Then, as comments, the
+/// rendered lines the file lacks, which the author resolves by hand.
+fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<String> {
+    let meaningful = |line: &str| {
+        let line = line.trim();
+        !line.is_empty() && !line.starts_with('#')
+    };
+    let held: Vec<&str> = existing
+        .lines()
+        .map(str::trim)
+        .filter(|line| meaningful(line))
+        .collect();
+    let mut out = Vec::new();
+    // A directory written with or without its trailing slash is the
+    // same line to a reader.
+    let same = |a: &str, b: &str| {
+        a == b
+            || (format == Format::Gitignore && a.trim_end_matches('/') == b.trim_end_matches('/'))
+    };
+    for line in &held {
+        if rendered.iter().any(|have| same(have.trim(), line)) {
+            continue;
+        }
+        match format {
+            Format::Gitignore => match line.strip_prefix('!') {
+                Some(negated) => {
+                    let path = negated.trim_start_matches('/');
+                    out.push(format!("track {}", kdl_quote(path)));
+                }
+                None => out.push(format!("ignore {}", kdl_quote(line))),
+            },
+            _ => {
+                let mut words = line.split_whitespace();
+                let pattern = words.next().unwrap_or_default();
+                let mut attributes: Vec<String> = words.map(str::to_owned).collect();
+                // git-lfs's four attributes, in any order, are `lfs`.
+                let lfs = run_model::gitfiles::LFS;
+                if lfs
+                    .iter()
+                    .all(|word| attributes.iter().any(|held| held == word))
+                {
+                    attributes.retain(|held| !lfs.contains(&held.as_str()));
+                    attributes.insert(0, "lfs".to_owned());
+                }
+                let quoted: Vec<String> = attributes.iter().map(|word| kdl_quote(word)).collect();
+                out.push(format!(
+                    "attributes {} {}",
+                    kdl_quote(pattern),
+                    quoted.join(" ")
+                ));
+            }
+        }
+    }
+    if format == Format::Gitignore
+        && !held.contains(&"/*")
+        && rendered.iter().any(|line| line == "/*")
+    {
+        out.push(
+            "// the file ignores nothing by default: gitignore { mode denylist; } keeps it so"
+                .to_owned(),
+        );
+    }
+    for line in rendered.iter().filter(|line| meaningful(line)) {
+        if !held.iter().any(|have| same(have, line.trim())) {
+            out.push(format!("// rendered, not in the file: {line}"));
+        }
+    }
+    out
+}
+
+/// The `adopt` line and the configure block that adopt `item`; for a
+/// git file, the declarations themselves, which belong to the map and
+/// not to a configure block.
 fn adoption_block(item: &Item, lines: &[String]) -> String {
     let name = &item.file.name;
+    if matches!(item.file.format, Format::Gitignore | Format::Gitattributes) {
+        let mut out = format!("adopt {name}\n");
+        for line in lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+        return out;
+    }
     let mut out = format!("adopt {name}\n");
     if !lines.is_empty() {
         out.push_str(&format!("configure {name} {{\n"));
@@ -1031,6 +1379,15 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                 Ok(()) => {
                     let shown = crate::paths::shown(&root, &document);
                     println!("wrote {shown}");
+                    // A git file is rendered from declarations in its own
+                    // order: adopted, relmap writes it from them.
+                    if matches!(item.file.format, Format::Gitignore | Format::Gitattributes) {
+                        eprintln!(
+                            "note: {} is adopted; relmap files writes it from the declarations",
+                            item.instance.path
+                        );
+                        return Exit::Clean;
+                    }
                     // The block was computed over every layer read now;
                     // it reproduces the file only where it applies after
                     // them.
@@ -1421,15 +1778,92 @@ fn placeholder_names(item: &Item) -> Vec<String> {
     names
 }
 
-/// Vet's findings for owned files.
+/// Vet's findings for owned files: the declarations', then, for the
+/// git files, the tracked files the generated `.gitignore` would hide
+/// and the files the generated `.gitattributes` would renormalise.
 pub(crate) fn vet_findings(
-    mapped_declared: &Declarations,
+    declared: &Declarations,
+    model: &map_model::Model,
+    catalog: &map_model::Catalog,
     index: &map_model::Index,
     root: &Path,
 ) -> Vec<map_model::Finding> {
     let index = MapIndex::new(index, root);
-    let context = Context::new(mapped_declared, &index, root);
-    owned::vet(mapped_declared, &context)
+    let mut context = context_of(declared, model, catalog, &index, root);
+    let mut findings = owned::vet(declared, &context);
+    findings.extend(run_model::gitfiles::vet(declared, &context));
+    let survey = survey_in(&context, declared, root);
+    if let Some(note) = &survey.git_note {
+        eprintln!("{note}");
+    }
+    for problem in &survey.git {
+        findings.push(map_model::Finding::new(
+            problem.code,
+            problem.message.clone(),
+            map_model::Site::new(problem.at.clone(), None),
+        ));
+    }
+    context.git.crlf = git_crlf(root);
+    for item in &survey.items {
+        if item.file.format != Format::Gitattributes {
+            continue;
+        }
+        let Ok(rendered) = &item.rendered else {
+            continue;
+        };
+        for path in run_model::gitfiles::crlf_normalised(&context, &rendered.text) {
+            findings.push(map_model::Finding::new(
+                &diagnostics::FILE_CRLF_INDEX,
+                format!(
+                    "{path} holds CRLF line endings in the index, which the generated .gitattributes normalises: git add --renormalize would rewrite it"
+                ),
+                map_model::Site::new(path, None),
+            ));
+        }
+    }
+    findings
+}
+
+/// What the generated `.gitignore` says of the files git tracks: each
+/// one it would ignore (`RELMAP-FILE011`). Outside a git work tree
+/// nothing is checked, and a note says so.
+fn git_problems(context: &Context<'_>, survey: &Survey) -> (Vec<Problem>, Option<String>) {
+    let mut found = Vec::new();
+    let mut note = None;
+    for item in &survey.items {
+        if item.file.format != Format::Gitignore || item.instance.root != "." {
+            continue;
+        }
+        let Ok(rendered) = &item.rendered else {
+            continue;
+        };
+        if context.git.tracked.is_none() {
+            note = Some(format!(
+                "note: this is no git work tree: the tracked files the generated {} would ignore are not checked",
+                item.instance.path
+            ));
+            continue;
+        }
+        let Body::Lines(lines) = &rendered.body else {
+            continue;
+        };
+        let rules = file_model::git::Ignores::root(lines);
+        for path in run_model::gitfiles::hidden_tracked(context, lines) {
+            let at = rules
+                .ignored_at(&path, false)
+                .map(|(at, dir)| format!("{at}{}", if dir { "/" } else { "" }))
+                .unwrap_or_else(|| "a hand-written .gitignore below the root".to_owned());
+            found.push(Problem {
+                code: &diagnostics::FILE_TRACKED_IGNORED,
+                message: format!(
+                    "git tracks {path}, which the generated {} ignores (it ignores {at}); track it, or stop committing it (git rm --cached {path})",
+                    item.instance.path
+                ),
+                at: path,
+            });
+        }
+    }
+    (found, note)
 }
 
 // ---- generators -----------------------------------------------------------
@@ -1457,7 +1891,45 @@ pub(crate) mod generators {
     }
 
     /// Every generator relmap has.
-    pub(crate) const GENERATORS: &[&dyn Generator] = &[&Editorconfig];
+    pub(crate) const GENERATORS: &[&dyn Generator] = &[&Editorconfig, &Gitignore, &Gitattributes];
+
+    /// `.gitignore`: the allowlist head and the tracked set, the ignore
+    /// sets, relmap's local state, the map's own lines and the rescues.
+    struct Gitignore;
+
+    impl Generator for Gitignore {
+        fn format(&self) -> Format {
+            Format::Gitignore
+        }
+
+        fn generate(
+            &self,
+            context: &Context<'_>,
+            file: &EffectiveFile,
+            _instance: &Instance,
+        ) -> Body {
+            Body::Lines(run_model::gitfiles::gitignore(context, file))
+        }
+    }
+
+    /// `.gitattributes`: the libraries' lines, fixture areas, the
+    /// classes' attributes, the generators' outputs and the map's lines.
+    struct Gitattributes;
+
+    impl Generator for Gitattributes {
+        fn format(&self) -> Format {
+            Format::Gitattributes
+        }
+
+        fn generate(
+            &self,
+            context: &Context<'_>,
+            file: &EffectiveFile,
+            instance: &Instance,
+        ) -> Body {
+            Body::Lines(run_model::gitfiles::gitattributes(context, file, instance))
+        }
+    }
 
     /// `.editorconfig`: `root = true`, the default style for every
     /// file, then one section per class whose style differs from the

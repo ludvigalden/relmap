@@ -8,6 +8,7 @@
 //! writes files and resolves placeholders.
 
 pub mod diff;
+pub mod git;
 pub mod ini;
 pub mod json;
 pub mod ops;

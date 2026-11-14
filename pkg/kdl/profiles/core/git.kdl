@@ -1,0 +1,53 @@
+// The git files relmap owns by default, and the core library's ignore
+// sets and attributes. .gitignore is written from the tracked set (the
+// map's areas, `track`, map/, changelog/ and the committed owned files)
+// and the ignore sets of the libraries in effect; .gitattributes from
+// the line endings of the style, fixture areas, the classes' git
+// attributes and the generators' outputs. Either is taken over only when
+// it is absent or already current, or once the map adopts it (relmap
+// files adopt PATH); `disable core.gitignore` leaves .gitignore to the
+// hands that write it. What it declares is named core.NAME.
+profile core layer=core {
+    import "style.kdl" repeated=coalesce
+
+    file gitignore format=gitignore {
+        about "What git leaves out: everything but the tracked set, and the ignore sets"
+        path ".gitignore"
+    }
+    file gitattributes format=gitattributes {
+        about "Line endings, fixture data byte for byte, and the classes' git attributes"
+        path ".gitattributes"
+    }
+
+    // Text is stored with LF and checked out with the style's line
+    // ending; what git finds binary is left as it is.
+    attributes "*" "text=auto" "eol={style.end-of-line}"
+
+    // Credentials and the files that hold them.
+    ignore-set secrets {
+        about "credentials and the files that hold them"
+        ignore ".env" ".env.local" ".env.*.local" ".dev.vars" ".dev.vars.*"
+        ignore "*.pem" "*.key" "*.p12" "*.pfx" "deploy_key*" "id_rsa" "id_ed25519"
+        ignore "service-account*.json" "gcp-*.json" "aws-*.json" "azure-*.json"
+    }
+    // What operating systems leave beside files.
+    ignore-set os {
+        about "what operating systems leave beside files"
+        ignore ".DS_Store" "._*" ".Spotlight-V100" ".Trashes" ".fseventsd"
+        ignore "Thumbs.db" "ehthumbs.db" "Desktop.ini" "$RECYCLE.BIN/"
+        ignore "*~" ".directory"
+    }
+    // Editors' own state. Off: some repositories commit an editor's
+    // shared settings (.vscode/settings.json); `enable core.editor`.
+    ignore-set editor default=off {
+        about "editors' own state"
+        ignore ".idea/" ".vscode/" "*.swp" "*.swo" ".*.sw[a-p]" "*.sublime-workspace"
+        ignore ".history/" ".fleet/" ".zed/"
+    }
+    // What belongs to one machine: files named local, and a directory
+    // environment's state.
+    ignore-set local {
+        about "what belongs to one machine"
+        ignore "*.local" "*.local.*" ".direnv/"
+    }
+}

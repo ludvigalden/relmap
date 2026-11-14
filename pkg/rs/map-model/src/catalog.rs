@@ -47,6 +47,8 @@ pub(crate) struct ClassDecl {
     /// An expression the head of a file must match for the class to
     /// claim it.
     pub(crate) content: Option<String>,
+    /// The attributes the class sets (`set NAME VALUE`), in name order.
+    pub(crate) attributes: Vec<(String, map_proc::Value)>,
     pub(crate) site: Site,
 }
 
@@ -164,6 +166,37 @@ impl Catalog {
                 })
             })
             .collect()
+    }
+
+    /// Every class, by name: the library's and the map's.
+    pub fn class_names(&self) -> impl Iterator<Item = &str> {
+        self.classes.keys().map(String::as_str)
+    }
+
+    /// The attributes the class sets (`set NAME VALUE`), in name order.
+    pub fn class_attributes(&self, name: &str) -> &[(String, map_proc::Value)] {
+        self.classes
+            .get(name)
+            .map(|class| class.attributes.as_slice())
+            .unwrap_or_default()
+    }
+
+    /// The class the class overrides, if it names one.
+    pub fn class_overrides(&self, name: &str) -> Option<&str> {
+        self.classes.get(name)?.overrides.as_deref()
+    }
+
+    /// Whether the class claims a file by its content as well as by a
+    /// glob.
+    pub fn class_by_content(&self, name: &str) -> bool {
+        self.classes
+            .get(name)
+            .is_some_and(|class| class.content.is_some())
+    }
+
+    /// Where the class is declared.
+    pub fn class_site(&self, name: &str) -> Option<&Site> {
+        self.classes.get(name).map(|class| &class.site)
     }
 
     /// The library profile that declares the kind, if one does.
@@ -366,6 +399,11 @@ fn class_decl(class: &Class, tier: Tier, profile: Option<&str>, site: Site) -> C
             .content
             .as_ref()
             .map(|content| content.as_str().to_owned()),
+        attributes: class
+            .attributes
+            .iter()
+            .map(|(name, attribute)| (name.clone(), attribute.value.clone()))
+            .collect(),
         site,
     }
 }

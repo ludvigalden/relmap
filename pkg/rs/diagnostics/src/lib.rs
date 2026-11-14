@@ -692,6 +692,58 @@ codes! {
     /// relmap would write a file git shows modified and unstaged.
     FILE_UNSTAGED = "RELMAP-FILE018", "file-unstaged", Error,
         "<path> has changes git has not staged; relmap writes it only with --force";
+
+    // ---- the git files (RELMAP-FILE010…012, 016, 017, 019) ------------------
+    /// The tracked set names a path relmap keeps for this machine:
+    /// `map.local/` or the work root.
+    FILE_LOCAL_TRACKED = "RELMAP-FILE010", "file-local-tracked", Error,
+        "<path> lies in <kept>/, which relmap keeps for this machine and the generated .gitignore always ignores; it cannot be tracked";
+    /// git tracks a file the generated `.gitignore` would ignore.
+    FILE_TRACKED_IGNORED = "RELMAP-FILE011", "file-tracked-ignored", Error,
+        "git tracks <path>, which the generated .gitignore ignores (<line>); track it, or stop committing it (git rm --cached <path>)";
+    /// A map `ignore` hides a whole area.
+    FILE_IGNORE_AREA = "RELMAP-FILE012", "file-ignore-area", Error,
+        "ignore \"<pattern>\" hides the whole area <area>; drop the area, or ignore what in it is not committed";
+    /// A condition of a git declaration reads the classified tree.
+    FILE_CONDITION_TREE = "RELMAP-FILE016", "file-condition-tree", Error,
+        "a git declaration tests \"<condition>\": <reason>";
+    /// A class sets an attribute `.gitattributes` cannot carry for it.
+    FILE_CLASS_ATTRIBUTE = "RELMAP-FILE017", "file-class-attribute", Error,
+        "class <class> sets <attribute>, which <reason>";
+    /// A tracked file holds CRLF line endings in the index under a rule
+    /// that normalises them.
+    FILE_CRLF_INDEX = "RELMAP-FILE019", "file-crlf-index", Warning,
+        "<path> holds CRLF line endings in the index, which the generated .gitattributes normalises: git add --renormalize would rewrite it";
+
+    /// An owned file's path is not a regular file (a link, a device, a
+    /// pipe), or a directory on its way is a link: relmap writes,
+    /// replaces and removes only regular files in the repository.
+    FILE_NOT_REGULAR = "RELMAP-FILE020", "file-not-regular", Error,
+        "<path> cannot be written: <reason>";
+
+    // ---- the commit policy (RELMAP-COMMIT0xx) ------------------------------
+    /// A commit subject does not follow the declared style, or is empty
+    /// or ends in whitespace.
+    COMMIT_STYLE = "RELMAP-COMMIT001", "commit-style", Error,
+        "<commit>: the subject <reason>";
+    /// A commit subject is longer than `max-subject`.
+    COMMIT_SUBJECT_LENGTH = "RELMAP-COMMIT002", "commit-subject-length", Error,
+        "<commit>: the subject is <length> characters long; the policy allows <max>";
+    /// A commit message has a body the policy forbids.
+    COMMIT_BODY = "RELMAP-COMMIT003", "commit-body", Error,
+        "<commit>: the message has a body; the policy allows the subject alone";
+    /// A commit message ends in trailers the policy forbids.
+    COMMIT_TRAILERS = "RELMAP-COMMIT004", "commit-trailers", Error,
+        "<commit>: the message ends in trailers (<trailers>); the policy allows none";
+    /// The commit is about to be authored as an identity `map.local/`
+    /// does not name.
+    COMMIT_AUTHOR = "RELMAP-COMMIT005", "commit-author", Error,
+        "the commit would be authored as <identity>, which the map's local commits block does not name (<expected>)";
+    /// A `commits` block declares what belongs to another layer: an
+    /// author in a committed map document, or the policy under
+    /// `map.local/`; or several committed blocks.
+    COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
+        "<what>: <reason>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

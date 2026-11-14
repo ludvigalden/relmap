@@ -535,6 +535,9 @@ pub struct Context<'a> {
     /// The marker files of the kinds `each` files name; filled by the
     /// caller, which holds the kinds.
     pub kind_markers: BTreeMap<String, BTreeSet<String>>,
+    /// What the git files read besides declarations; filled by the
+    /// caller, which runs git and holds the classes and areas.
+    pub git: crate::gitfiles::GitInputs,
 }
 
 impl<'a> Context<'a> {
@@ -586,6 +589,7 @@ impl<'a> Context<'a> {
             tools,
             class_globs: BTreeMap::new(),
             kind_markers: BTreeMap::new(),
+            git: crate::gitfiles::GitInputs::default(),
         }
     }
 

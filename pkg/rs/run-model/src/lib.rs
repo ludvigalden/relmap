@@ -18,11 +18,13 @@
 
 pub mod choice;
 pub mod codes;
+pub mod commits;
 pub mod convert;
 mod declared;
 pub mod expand;
 pub mod fix;
 pub mod gate;
+pub mod gitfiles;
 pub mod glob;
 pub mod index;
 pub mod mapped;

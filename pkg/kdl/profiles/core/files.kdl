@@ -8,6 +8,7 @@
 // reads them. What it declares is named core.NAME.
 profile core layer=core {
     import "style.kdl" repeated=coalesce
+    import "git.kdl" repeated=coalesce
 
     // One section for every file, then one per class whose style
     // differs, written from the style and the classes' globs.
