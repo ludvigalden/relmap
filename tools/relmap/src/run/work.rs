@@ -158,9 +158,15 @@ pub(crate) fn left_out(world: &World) -> Option<String> {
 }
 
 /// A work file whose mirrored directory the repository lacks.
-fn mirror_missing(root: &Path, file: &WorkFile) -> Option<String> {
+fn mirror_missing(
+    root: &Path,
+    decls: &Decls,
+    index: &dyn run_model::index::Index,
+    file: &WorkFile,
+) -> Option<String> {
     let dir = parent(&file.mirror);
-    (dir != "." && !root.join(dir).is_dir()).then(|| dir.to_owned())
+    (dir != "." && !root.join(dir).is_dir() && !run_model::work::mirror_made(decls, index, file))
+        .then(|| dir.to_owned())
 }
 
 /// `relmap test --work [PATH…]`: the work tests under the paths (in the
@@ -249,7 +255,7 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         .selected(&paths)
         .filter(|file| tested.contains(file.path.as_str()))
     {
-        if let Some(dir) = mirror_missing(&world.root, file) {
+        if let Some(dir) = mirror_missing(&world.root, &world.decls, &world.index(), file) {
             eprintln!(
                 "{}",
                 diagnostics::render(
@@ -314,6 +320,7 @@ pub(crate) fn findings(
     declared: &Declarations,
     model: &Model,
     catalog: &Catalog,
+    map_index: &map_model::Index,
     root: &Path,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -390,9 +397,10 @@ pub(crate) fn findings(
         decls.work_root = Some(declared_root);
         decls
     };
+    let mapped = run_model::mapped::MapIndex::new(map_index, root);
     if let Some(index) = index(root, model, catalog, &decls) {
         for file in tests(&index, &decls) {
-            if let Some(dir) = mirror_missing(root, file) {
+            if let Some(dir) = mirror_missing(root, &decls, &mapped, file) {
                 findings.push(Finding::new(
                     &diagnostics::WORK_MIRROR_MISSING,
                     format!(

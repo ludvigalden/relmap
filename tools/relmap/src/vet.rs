@@ -738,7 +738,7 @@ impl DocumentSet {
                 &declared, &model, &index, &self.root,
             ));
             findings.extend(crate::run::work_findings(
-                &declared, &model, &catalog, &self.root,
+                &declared, &model, &catalog, &index, &self.root,
             ));
             findings.extend(crate::files::vet_findings(&declared, &index, &self.root));
         }
