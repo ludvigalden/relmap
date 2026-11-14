@@ -1,0 +1,232 @@
+// The git files relmap writes and the commit policy it checks. The
+// generated .gitignore is read from the tracked set (areas, `track`,
+// the map, the changelog and the committed owned files), the ignore
+// sets and the map's own `ignore` lines; the generated .gitattributes
+// from `attributes` lines, the classes' git attributes, fixture areas
+// and generators' outputs. `commits` holds the rules a commit message
+// follows and, under map.local/, the identities a commit is made as.
+schema relmap-map version="0" {
+    types {
+        // How the generated .gitignore treats a path nothing names.
+        enum GitignoreMode {
+            member allowlist description="Everything at the top is ignored, then the tracked set is re-included"
+            member denylist description="Only the ignore lines: what nothing ignores is kept"
+        }
+        // The grammar a commit subject follows.
+        enum CommitStyle {
+            member conventional description="TYPE(SCOPE)!: DESCRIPTION, TYPE one of the conventional types"
+        }
+
+        // `gitignore { mode … }`: how the map's .gitignore is written.
+        object Gitignore {
+            field mode "optional<GitignoreMode>"
+        }
+        // Committed paths no area maps, from the root; each condition
+        // must hold (they read declarations and named files only).
+        object Track {
+            field patterns "list<String>"
+            field when "list<Text>"
+        }
+        // Paths ignored inside the tracked set, in gitignore syntax from
+        // the root; a bare name matches at any depth.
+        object Ignore {
+            field patterns "list<String>"
+        }
+        // A named baseline of ignore lines (and the paths it tracks),
+        // switched as an action is: `disable NS.NAME`, or `enable` for
+        // one declared default=off.
+        object IgnoreSet {
+            field namespace Name
+            field name Name
+            field default Switch {
+                fallback on
+            }
+            field about "optional<Text>"
+            field when "list<Text>"
+            field ignores "list<Ignore>"
+            field tracks "list<Track>"
+        }
+        // `attributes "PATTERN" "ATTR"…`: one .gitattributes line. `lfs`
+        // stands for git-lfs's four attributes.
+        object GitAttributes {
+            field pattern String
+            field attributes "list<String>"
+        }
+        // The rules a commit message follows; in map.local/, the
+        // identities a commit may be authored as.
+        object Commits {
+            field style "optional<CommitStyle>"
+            // The longest subject, in characters.
+            field max-subject "optional<Integer>"
+            // #false: the message is its subject alone (trailers aside,
+            // where they are allowed).
+            field body "optional<Bool>"
+            // #false: no trailer lines (Key: value) end the message.
+            field trailers "optional<Bool>"
+            field authors "list<CommitAuthor>"
+            constraints {
+                bound max-subject min=1 max=1000
+            }
+        }
+        object CommitAuthor {
+            field name Text
+            field emails "list<String>"
+        }
+    }
+
+    node gitignore role=record type=Gitignore parent=repo {
+        field mode {
+            from {
+                child mode {
+                    argument 0
+                }
+            }
+        }
+        children mode max-occurs=1
+    }
+
+    node track role=record type=Track {
+        parents repo profile
+        field patterns {
+            from {
+                args
+            }
+        }
+        field when {
+            from {
+                children when {
+                    argument 0
+                }
+            }
+        }
+    }
+
+    node ignore role=record type=Ignore parent=repo {
+        field patterns {
+            from {
+                args
+            }
+        }
+    }
+
+    node ignore-set role=declaration type=IgnoreSet {
+        parents repo profile
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field default property=default
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field when {
+            from {
+                children when {
+                    argument 0
+                }
+            }
+        }
+        field ignores {
+            from {
+                children ignore
+            }
+        }
+        field tracks {
+            from {
+                children track
+            }
+        }
+        children about max-occurs=1
+        identity {
+            domain actions
+            compose qualified-name namespace name
+        }
+    }
+    node ignore type=Ignore parent=ignore-set {
+        field patterns {
+            from {
+                args
+            }
+        }
+    }
+    node track type=Track parent=ignore-set {
+        field patterns {
+            from {
+                args
+            }
+        }
+        field when {
+            from {
+                children when {
+                    argument 0
+                }
+            }
+        }
+    }
+
+    node attributes role=record type=GitAttributes {
+        parents repo profile
+        field pattern arg=0
+        field attributes {
+            from {
+                args
+            }
+        }
+    }
+
+    node commits role=record type=Commits parent=repo {
+        field style {
+            from {
+                child style {
+                    argument 0
+                }
+            }
+        }
+        field max-subject {
+            from {
+                child max-subject {
+                    argument 0
+                }
+            }
+        }
+        field body {
+            from {
+                child body {
+                    argument 0
+                }
+            }
+        }
+        field trailers {
+            from {
+                child trailers {
+                    argument 0
+                }
+            }
+        }
+        field authors {
+            from {
+                children author
+            }
+        }
+        children style max-occurs=1
+        children max-subject max-occurs=1
+        children body max-occurs=1
+        children trailers max-occurs=1
+    }
+    node author type=CommitAuthor parent=commits {
+        field name arg=0
+        field emails {
+            from {
+                children email {
+                    args
+                }
+            }
+        }
+    }
+}

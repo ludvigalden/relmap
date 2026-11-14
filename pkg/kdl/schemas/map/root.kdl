@@ -17,6 +17,7 @@ schema relmap-map version="0" {
     import "work.kdl"
     import "files.kdl"
     import "choice.kdl"
+    import "git.kdl"
 
     types {
         string Name {
@@ -181,6 +182,13 @@ schema relmap-map version="0" {
         children choose
         children prefer
         children signal-source
+        // the git files and the commit policy (git.kdl)
+        children gitignore max-occurs=1
+        children track
+        children ignore
+        children ignore-set
+        children attributes
+        children commits max-occurs=1
     }
 
     node profile role=container type=Profile {
@@ -216,6 +224,10 @@ schema relmap-map version="0" {
         children style
         children prefer
         children signal-source
+        // the git files (git.kdl)
+        children track
+        children ignore-set
+        children attributes
     }
 
     node import role=source-import type=Import {

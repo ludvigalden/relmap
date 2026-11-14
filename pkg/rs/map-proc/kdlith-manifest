@@ -12,6 +12,7 @@ src/bindings/artifacts_kdl.rs
 src/bindings/choice_kdl.rs
 src/bindings/edges_kdl.rs
 src/bindings/files_kdl.rs
+src/bindings/git_kdl.rs
 src/bindings/inputs_kdl.rs
 src/bindings/lines_kdl.rs
 src/bindings/mod.rs
@@ -30,6 +31,7 @@ src/processors/artifacts_kdl.rs
 src/processors/choice_kdl.rs
 src/processors/edges_kdl.rs
 src/processors/files_kdl.rs
+src/processors/git_kdl.rs
 src/processors/inputs_kdl.rs
 src/processors/lines_kdl.rs
 src/processors/mod.rs
@@ -45,6 +47,7 @@ src/types/artifacts_kdl.rs
 src/types/choice_kdl.rs
 src/types/edges_kdl.rs
 src/types/files_kdl.rs
+src/types/git_kdl.rs
 src/types/inputs_kdl.rs
 src/types/lines_kdl.rs
 src/types/mod.rs
