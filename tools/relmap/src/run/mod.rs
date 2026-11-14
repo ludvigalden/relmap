@@ -543,6 +543,15 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
             options.prelude.push((record, findings));
         }
     }
+    // The commit policy, checked over the commits since the base when
+    // the whole check runs.
+    if request.verb == Verb::Check
+        && options.only.is_empty()
+        && (options.kinds.is_empty() || options.kinds.contains(&ActionKind::Lint))
+        && let Some(task) = commits::policy_task(&world.root, &world.mapped.declared, &options)
+    {
+        options.prelude.push(task);
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
 
@@ -774,6 +783,9 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    // The map's own commit policy first: a message that breaks it is
+    // refused whatever the actions say.
+    let policy_holds = commits::check_message_file(&world.mapped.declared, message);
     let names: Vec<String> = world
         .decls
         .actions
@@ -786,8 +798,16 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         .map(|resolved| resolved.action.name.clone())
         .collect();
     if names.is_empty() {
-        eprintln!("hook commit-msg: no action checks commit messages");
-        return Exit::Clean;
+        if run_model::commits::policy(&world.mapped.declared).is_none() {
+            eprintln!("hook commit-msg: no action checks commit messages");
+        } else if policy_holds {
+            eprintln!("hook commit-msg: the message follows the commit policy");
+        }
+        return if policy_holds {
+            Exit::Clean
+        } else {
+            Exit::Findings
+        };
     }
     let store = match world.store(&options) {
         Ok(store) => store,
@@ -805,5 +825,8 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
     planned.only = names;
     let message = std::path::absolute(message).unwrap_or_else(|_| message.to_path_buf());
     planned.message = Some(message.to_string_lossy().into_owned());
-    execute_planned(&world, &options, &store, &planned)
+    match execute_planned(&world, &options, &store, &planned) {
+        Exit::Clean if !policy_holds => Exit::Findings,
+        exit => exit,
+    }
 }
