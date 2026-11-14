@@ -2,7 +2,8 @@
 //! record by record with the lines of the expected file. What differs
 //! from one run to the next is levelled first, on both sides: the
 //! seconds a task took, the place the case was composed at, the names
-//! of scratch directories, and the keys of tool store entries.
+//! of scratch directories, the keys of tool store entries, and the keys
+//! of a work copy's place.
 
 use std::path::Path;
 
@@ -66,6 +67,9 @@ fn level_text(text: &str, places: &Places<'_>) -> String {
     }
     let text = level_numbered(&text, "relmap-scratch-");
     let text = level_numbered(&text, "/run-");
+    // A work copy's place: keyed by its checkout and its group.
+    let text = level_hex(&text, "relmap/work/");
+    let text = level_hex(&text, "relmap/work/*/");
     level_hex(&text, "store:")
 }
 

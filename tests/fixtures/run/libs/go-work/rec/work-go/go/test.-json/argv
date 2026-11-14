@@ -1,0 +1,6 @@
+test
+-json
+-overlay=/tmp/relmap-scratch-0/run-13447-1794617878185209624/t1-go.test_./scratch/work/overlay.json
+-run
+^(TestAddProbe|TestAddWrong)$
+./good

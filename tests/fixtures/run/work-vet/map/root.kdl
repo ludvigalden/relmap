@@ -1,0 +1,5 @@
+// A second work root of the map's own layer: one is all a layer
+// declares.
+repo demo {
+    work ".work"
+}

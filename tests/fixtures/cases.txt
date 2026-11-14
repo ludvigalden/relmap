@@ -608,7 +608,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=86
+    stdout ok: library check files=88
     errors
 
 # Classification controls.
@@ -3770,7 +3770,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=86
+    stdout ok: library check files=88
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -14672,3 +14672,435 @@ case secrets-vet-clean
     run vet map
     exit 0
     stderr-lacks RELMAP-RUN0
+
+# ==== work tests ====
+
+# Work tests live under the work root (.work), in binding roots that
+# mirror the repository: .work/tests/pkg/a/x.t belongs to pkg/a, and
+# .work/probe/tests/pkg/b/y.t to pkg/b. Each action of run/work places
+# them its own way and runs runner.sh, which copies what it was given
+# under seen/ and passes the tests it is named.
+
+# An overlay: the mapping (placed path to work file, canonical absolute
+# paths) under its declared key in the task's scratch, the companion
+# beside the work test placed with it; the tree untouched.
+case work-overlay
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.ov --max-tools 1 --json
+    exit 0
+    records scenarios/records/work-overlay.jsonl
+    file-holds seen/overlay-a.json {"Replace":{"%tree%/pkg/a/zz_data.dat":"%tree%/.work/tests/pkg/a/data.dat","%tree%/pkg/a/zz_x.t":"%tree%/.work/tests/pkg/a/x.t"}}
+    file-holds seen/overlay-b.json {"Replace":{"%tree%/pkg/b/zz_y.t":"%tree%/.work/probe/tests/pkg/b/y.t"}}
+    no-file pkg/a/zz_x.t
+    no-file pkg/b/zz_y.t
+
+# An overlay never shadows a file that exists: the task is refused,
+# naming it.
+case work-overlay-placed-exists
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step stub write pkg/a/zz_x.t taken
+    run test --work --only demo.ov
+    exit 3
+    errors RELMAP-WORK004
+    stderr pkg/a/zz_x.t exists: an overlay of .work/tests/pkg/a/x.t would shadow it
+    stderr   work .work/probe/tests/pkg/b/y.t passed 1/1
+    file-holds pkg/a/zz_x.t taken
+
+# A template: the files rendered into the task's scratch, {%NAME%}
+# expanded; the tree untouched.
+case work-template
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.tpl --max-tools 1 --json
+    exit 0
+    records scenarios/records/work-template.jsonl
+    file-holds seen/conf-a.txt files=["%tree%/.work/tests/pkg/a/x.t"]\nmirror={"%tree%/.work/tests/pkg/a": "%tree%/pkg/a"}\nroot=%tree%/pkg/a\nunit=pkg/a\n
+    no-file conf.txt
+    no-file pkg/a/conf.txt
+
+# A work copy: the group's files with the work test at its placed name,
+# its companion at the path it mirrors, a line appended, JSON and TOML
+# edited, and the source's main file where it has no lib.src; the
+# tree untouched.
+case work-copy
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.cp --max-tools 1 --json
+    exit 0
+    records scenarios/records/work-copy.jsonl
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n== conf.json\n{\n  "tests": [\n    "x"\n  ],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n== conf.toml\n[suite]\nname = "a"\nprobe = "x"\ncount = 2\n
+    file-holds seen/copy-b.txt ./main.src\n./zz_y.t\n== main.src\nmain b\nmod y\n
+    file-lacks pkg/a/lib.src mod x
+    file-lacks pkg/b/main.src mod y
+    no-file pkg/a/zz_x.t
+    no-file pkg/a/data.dat
+
+# The second use of a work copy puts back what the first edited and
+# removes what it placed, then brings the copy up to the tree: a
+# source change is copied, a companion no longer there is gone, the
+# edit is made once.
+case work-copy-again
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step relmap test --work --only demo.cp pkg/a
+    step stub append pkg/a/lib.src more
+    step stub rm .work/tests/pkg/a/data.dat
+    step stub subst .work/tests/pkg/a/x.t beta delta
+    run test --work --only demo.cp pkg/a --json
+    exit 0
+    stdout "argv":["sh","-c","exec sh \"$RUNNER\" \"$@\"","sh","copy","alpha","delta"]
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmore\nmod x // a\n== conf.json\n{\n  "tests": [\n    "x"\n  ],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n
+
+# A run killed with SIGKILL while its tool runs in the work copy leaves
+# the repository untouched; the next use of the copy removes what the
+# killed run placed and puts back what it edited.
+case work-copy-killed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env MARK %tree%/killed.mark
+    step stub write seen/keep
+    step sh kill.sh demo.cp-slow
+    run test --work --only demo.cp pkg/a
+    exit 0
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n==
+    file-lacks seen/copy-a.txt slow
+    file-lacks pkg/a/lib.src mod
+    no-file pkg/a/slow_x.t
+    no-file pkg/a/zz_x.t
+
+# SIGKILL while an overlay's tool runs: nothing was written into the
+# tree, so nothing is left there.
+case work-overlay-killed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env MARK %tree%/killed.mark
+    signal KILL killed.mark
+    run test --work --only demo.ov-slow pkg/a
+    no-file pkg/a/zz_x.t
+    no-file pkg/a/zz_data.dat
+    no-file overlay.json
+
+# SIGKILL while a template's tool runs: the rendered files were in the
+# task's scratch, never in the tree.
+case work-template-killed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env MARK %tree%/killed.mark
+    signal KILL killed.mark
+    run test --work --only demo.tpl-slow pkg/a
+    no-file conf.txt
+    no-file pkg/a/conf.txt
+
+# SIGKILL while a work copy's tool runs: the repository is untouched.
+case work-copy-killed-tree
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env MARK %tree%/killed.mark
+    signal KILL killed.mark
+    run test --work --only demo.cp-slow pkg/a
+    no-file pkg/a/slow_x.t
+    file-lacks pkg/a/lib.src mod
+
+# Two runs that use one work copy at once: the second waits for the
+# first's lock, so their tools never overlap.
+case work-copy-concurrent
+    kind program
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env LOG %tree%/hold.log
+    run sh twice.sh
+    exit 0
+    stderr waited for another run's use of the work copy
+    overlap hold.log 1
+
+# A path in the work root selects the work tests under it; a
+# repository path selects the work tests that mirror a path under it.
+case work-select-work-path
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.ov .work/tests
+    exit 0
+    stderr   work .work/tests/pkg/a/x.t passed 2/2
+    stderr-lacks y.t
+
+case work-select-mirrored-path
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    cwd pkg
+    run test --work --only demo.ov b
+    exit 0
+    stderr   work .work/probe/tests/pkg/b/y.t passed 1/1
+    stderr-lacks x.t
+
+case work-select-missing
+    kind relmap
+    fixture run/base
+    layer run/work
+    run test --work nowhere
+    exit 2
+    errors RELMAP-REQ002
+
+# A work test none of whose declared tests ran is vacuous, never
+# passed: its own row, and the task's verdict withheld.
+case work-vacuous
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    run test --work --only demo.mute --max-tools 1 --json
+    exit 3
+    errors RELMAP-EXE004 RELMAP-EXE004
+    records scenarios/records/work-vacuous.jsonl
+
+# A failed work test: its row, and the failure placed in the work file.
+case work-failed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    run test --work --only demo.fails pkg/b --json
+    exit 1
+    stdout "type":"work","path":".work/probe/tests/pkg/b/y.t","mirror":"pkg/b/y.t","placed":"pkg/b/zz_y.t","method":"overlay","task":"demo.fails@pkg/b","status":"failed"
+    stdout "rule":"test-failed","severity":"error","message":"test failed: gamma","detail":null,"path":".work/probe/tests/pkg/b/y.t"
+
+# A plain test runs no work test, says how many it left out, and never
+# gives a work file to an ordinary action.
+case work-left-out
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    run test --only demo.ov --json
+    exit 0
+    stderr note: 2 work test(s) under .work left out: relmap test --work runs them
+    stdout "members":["pkg/a"]
+    stdout-lacks .work
+
+# A work test whose mirrored directory the repository lacks binds to
+# nothing: the work run is refused, and vet map reports it.
+case work-mirror-missing
+    kind relmap
+    fixture run/base
+    layer run/work
+    step stub cp .work/tests/pkg/a/x.t .work/tests/pkg/gone/z.t
+    run test --work
+    exit 2
+    errors RELMAP-WORK003
+    stderr .work/tests/pkg/gone/z.t mirrors pkg/gone/z.t, whose directory pkg/gone does not exist in the repository
+
+case work-mirror-missing-vet
+    kind relmap
+    fixture run/base
+    layer run/work
+    step stub cp .work/tests/pkg/a/x.t .work/tests/pkg/gone/z.t
+    run vet map
+    exit 1
+    errors RELMAP-WORK003
+
+# With git, vet map requires the work root ignored and none of its files
+# tracked.
+case work-root-not-ignored
+    kind relmap
+    fixture run/base
+    layer run/work
+    step git init -q -b main
+    run vet map
+    exit 1
+    errors RELMAP-WORK001
+
+case work-root-tracked
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git add -f .work/stray.txt
+    step git commit -q -m base
+    run vet map
+    exit 1
+    errors RELMAP-WORK002
+    stderr .work/stray.txt lies under the work root .work and git tracks it
+
+case work-root-clean
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step git init -q -b main
+    run vet map
+    exit 0
+    errors
+
+# The pre-commit hook refuses a commit that stages a path under the work
+# root, and never runs a work test.
+case work-hook-staged
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git add -f .work/tests/pkg/a/x.t
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-HOOK006
+    stderr .work/tests/pkg/a/x.t lies under the work root .work, whose files are never committed
+    stdout hook pre-commit: refused
+
+# A map with no work root: test --work is refused.
+case work-no-root
+    kind relmap
+    fixture run/base
+    run test --work
+    exit 2
+    errors RELMAP-WORK007
+
+# What vet map refuses in work declarations.
+case work-vet-declarations
+    kind relmap
+    fixture run/base
+    layer run/work-vet
+    run vet map
+    exit 1
+    errors RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-RUN001 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN004
+    stderr work ".scratch": the repo layer declares a work root already (at map/root.kdl); a layer declares one
+
+# The built-in libraries' work tests, each over its library's sample
+# with a layer of work tests and the real tool's output recorded.
+
+# go.test: the work test overlaid into the package it mirrors, beside
+# the package's own files; only its functions run, vetted as go test
+# vets; the failure placed in the work file.
+case work-libs-go
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-go:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --work --only go.test --json
+    exit 1
+    records expect/work-go.jsonl
+    no-file good/zz_work_add_probe_test.go
+
+# go.test: a work test that does not build fails its group as a tool
+# error naming it.
+case work-libs-go-not-compiled
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-go-broken:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    step stub cp .work/variants/broken_probe_test.go .work/tests/good/add_probe_test.go
+    run test --work --only go.test --json
+    exit 3
+    errors RELMAP-WORK005
+    records expect/work-go-broken.jsonl
+
+# rust.test: a work copy of the workspace, an integration work test at
+# tests/zz_work_probe.rs and an in-crate one compiled through a #[path]
+# module the copy's crate root gains; the repository untouched.
+case work-libs-rust
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-rust:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --work --only rust.test --json
+    exit 1
+    records expect/work-rust.jsonl
+    no-file crates/good/tests/zz_work_probe.rs
+    file-lacks crates/good/src/lib.rs zz_work
+
+case work-libs-rust-not-compiled
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-rust-broken:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work/variants/inner.rs .work/tests/crates/good/src/inner.rs
+    run test --work --only rust.test --json
+    exit 3
+    errors RELMAP-WORK005
+    records expect/work-rust-broken.jsonl
+
+# node.vitest: a configuration rendered into the task's scratch runs the
+# work spec where it lies, the package's own configuration imported, an
+# import relative to the spec resolved beside it or in the directory it
+# mirrors.
+case work-libs-vitest
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-vitest:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run test --work --only node.vitest --json
+    exit 1
+    records expect/work-vitest.jsonl
+
+# python.pytest: a work copy of the project, the work test at the path
+# it mirrors, pytest given it alone.
+case work-libs-pytest
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-pytest:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --work --only python.pytest --json
+    exit 1
+    records expect/work-pytest.jsonl
+    no-file tests/test_probe.py

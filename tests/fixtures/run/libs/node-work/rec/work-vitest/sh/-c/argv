@@ -1,0 +1,2 @@
+-c
+test -f node_modules/.pnpm/lock.yaml && test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml && exec pnpm --config.verify-deps-before-run=error exec node -e 0

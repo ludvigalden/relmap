@@ -1,0 +1,39 @@
+// Work declarations vet refuses: a second work root in the map, a work
+// block on a lint action, place rules of the wrong shape, a condition
+// and placeholders nothing expands, an expression that does not
+// compile, and an edit that cannot be read.
+repo demo {
+    work ".scratch"
+
+    class vetprobe {
+        tags test
+        glob "*.t"
+    }
+
+    action lint-work kind=lint tool=demo.stub {
+        on files {
+            classes vetprobe
+        }
+        check "stub" "echo" "{files}" {
+            ok 0
+        }
+        work {
+            test-names "(" class=vetprobe
+            place overlay {
+                when "file x"
+                name "dir/{work.nope}"
+            }
+            place template {
+                name "x"
+                file "conf.txt" "{%work.nope%}"
+            }
+            place copy {
+                edit append-line "lib.src"
+                edit json "conf.json" {
+                    merge "{not json"
+                    set "no-slash" 1
+                }
+            }
+        }
+    }
+}

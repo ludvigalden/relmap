@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="2" time="0.019" timestamp="2026-11-14T01:00:13.207245+00:00" hostname="vm"><testcase classname="tests.test_probe" name="test_probe_adds" time="0.000" /><testcase classname="tests.test_probe" name="test_probe_wrong" time="0.000"><failure message="assert 4 == 5&#10; +  where 4 = add(2, 2)">def test_probe_wrong() -&gt; None:
+&gt;       assert add(2, 2) == 5
+E       assert 4 == 5
+E        +  where 4 = add(2, 2)
+
+tests/test_probe.py:9: AssertionError</failure></testcase></testsuite></testsuites>

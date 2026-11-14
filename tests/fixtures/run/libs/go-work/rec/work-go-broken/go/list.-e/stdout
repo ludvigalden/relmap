@@ -1,0 +1,12 @@
+{
+	"Dir": "%CWD%/good",
+	"ImportPath": "example.com/sample/good"
+}
+{
+	"Dir": "%CWD%/good",
+	"ImportPath": "example.com/sample/good.test"
+}
+{
+	"Dir": "%CWD%/good",
+	"ImportPath": "example.com/sample/good [example.com/sample/good.test]"
+}

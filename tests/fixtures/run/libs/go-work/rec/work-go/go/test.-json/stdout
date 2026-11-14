@@ -1,0 +1,13 @@
+{"Time":"2026-11-14T00:58:07.685231006Z","Action":"start","Package":"example.com/sample/good"}
+{"Time":"2026-11-14T00:58:07.687531238Z","Action":"run","Package":"example.com/sample/good","Test":"TestAddProbe"}
+{"Time":"2026-11-14T00:58:07.687546105Z","Action":"output","Package":"example.com/sample/good","Test":"TestAddProbe","Output":"=== RUN   TestAddProbe\n"}
+{"Time":"2026-11-14T00:58:07.68762159Z","Action":"output","Package":"example.com/sample/good","Test":"TestAddProbe","Output":"--- PASS: TestAddProbe (0.00s)\n"}
+{"Time":"2026-11-14T00:58:07.687644433Z","Action":"pass","Package":"example.com/sample/good","Test":"TestAddProbe","Elapsed":0}
+{"Time":"2026-11-14T00:58:07.68768402Z","Action":"run","Package":"example.com/sample/good","Test":"TestAddWrong"}
+{"Time":"2026-11-14T00:58:07.687686285Z","Action":"output","Package":"example.com/sample/good","Test":"TestAddWrong","Output":"=== RUN   TestAddWrong\n"}
+{"Time":"2026-11-14T00:58:07.687714226Z","Action":"output","Package":"example.com/sample/good","Test":"TestAddWrong","Output":"    zz_work_add_probe_test.go:13: Add(2, 2) is 4\n"}
+{"Time":"2026-11-14T00:58:07.687725913Z","Action":"output","Package":"example.com/sample/good","Test":"TestAddWrong","Output":"--- FAIL: TestAddWrong (0.00s)\n"}
+{"Time":"2026-11-14T00:58:07.687770479Z","Action":"fail","Package":"example.com/sample/good","Test":"TestAddWrong","Elapsed":0}
+{"Time":"2026-11-14T00:58:07.687783318Z","Action":"output","Package":"example.com/sample/good","Output":"FAIL\n"}
+{"Time":"2026-11-14T00:58:07.688008598Z","Action":"output","Package":"example.com/sample/good","Output":"FAIL\texample.com/sample/good\t0.003s\n"}
+{"Time":"2026-11-14T00:58:07.688015789Z","Action":"fail","Package":"example.com/sample/good","Elapsed":0.003}

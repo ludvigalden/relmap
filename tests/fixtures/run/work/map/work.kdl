@@ -1,0 +1,223 @@
+// Work tests over the stub: a work root of two binding roots, a test
+// class, and one test action per placement. Each action runs runner.sh
+// (the case's $RUNNER), which copies what it was given under the case's
+// $SEEN directory and passes the tests it is named.
+repo demo {
+    work ".work" {
+        tests "tests" "*/tests"
+    }
+
+    class probe {
+        tags test
+        glob "*.t"
+    }
+    class source {
+        glob "*.src"
+    }
+
+    // An overlay: the mapping file in the task's scratch, the tree
+    // untouched.
+    action ov kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        args mode "plain" unless="work"
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{mode}" "{work-mode}" "{names}" {
+            ok 0
+            findings 1
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_{work.name}"
+            }
+            args work-mode "overlay" "{work.overlay}"
+            args names "{work.test-names}"
+        }
+    }
+
+    // A template: files rendered into the task's scratch.
+    action tpl kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        args mode "plain" unless="work"
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{mode}" "{work-mode}" "{names}" {
+            ok 0
+            findings 1
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place template {
+                file "conf.txt" "files={%work.files%}" "mirror={%work.mirror%}" "root={%group.root%}" "unit={%unit.path%}"
+            }
+            args work-mode "template" "{work.dir}"
+            args names "{work.test-names}"
+        }
+    }
+
+    // A work copy: the work test at a placed name, a line appended to
+    // the directory's source (else its main), and JSON and TOML edits
+    // where the directory has them.
+    action cp kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        args mode "plain" unless="work"
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{mode}" "{work-mode}" "{names}" {
+            ok 0
+            findings 1
+            parse demo.tap
+        }
+        work {
+            var label {
+                read line "conf.toml" #"^name = "(?<value>\w+)""#
+                default "none"
+            }
+            test-names #"^test (\w+)"# class=probe
+            place copy {
+                when "path x.t"
+                name "zz_{work.name}"
+                edit append-line "lib.src" "mod {work.stem} // {var.label}"
+                edit json "conf.json" {
+                    append "/tests" "{work.stem}"
+                    set "/unit" "{unit.path}"
+                    merge #"{"placed": "{work.name}"}"#
+                }
+                edit toml "conf.toml" {
+                    set "/suite/probe" "{work.stem}"
+                    set "/suite/count" 2
+                }
+            }
+            place copy {
+                name "zz_{work.name}"
+                edit append-line "lib.src" "mod {work.stem}" {
+                    else "main.src"
+                }
+            }
+            args work-mode "copy"
+            args names "{work.test-names}"
+        }
+    }
+
+    // The same placements around a runner that marks $MARK and sleeps,
+    // or logs its hold: what a SIGKILL and a second run meet.
+    action ov-slow kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{work-mode}" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_{work.name}"
+            }
+            args work-mode "slow"
+        }
+    }
+    action tpl-slow kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{work-mode}" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place template {
+                file "conf.txt" "files={%work.files%}"
+            }
+            args work-mode "slow"
+        }
+    }
+    action cp-slow kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{work-mode}" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place copy {
+                name "slow_{work.name}"
+                edit append-line "lib.src" "mod slow" {
+                    else "main.src"
+                }
+            }
+            args work-mode "slow"
+        }
+    }
+    action cp-hold kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{work-mode}" "{names}" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place copy {
+                name "zz_{work.name}"
+            }
+            args work-mode "hold"
+            args names "{work.test-names}"
+        }
+    }
+    // A runner that passes a test no work file declares, and one that
+    // fails the tests it is named.
+    action mute kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{work-mode}" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_{work.name}"
+            }
+            args work-mode "mute"
+        }
+    }
+    action fails kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "sh" "-c" #"exec sh "$RUNNER" "$@""# "sh" "{work-mode}" "{names}" {
+            ok 0
+            findings 1
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"# class=probe
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_{work.name}"
+            }
+            args work-mode "fail"
+            args names "{work.test-names}"
+        }
+    }
+}
