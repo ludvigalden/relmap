@@ -1,0 +1,15 @@
+// A library whose tool is pinned to whatever is newest, with a
+// configuration file that names the tool's version and is off until a
+// map enables it.
+profile ranged layer=ecosystem {
+    tool ranged {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin "latest"
+        provide host
+    }
+    file ranged-config format=json default=off {
+        path "ranged.json"
+        for ranged.ranged
+        content #"{ "version": "{tool.ranged.ranged.version}" }"#
+    }
+}

@@ -1205,6 +1205,10 @@ fn vet_file(
                 Some(tool) if declared.declared_tool(tool).is_none() => {
                     Some(format!("{tool} is no tool the map imports"))
                 }
+                // Only a file that is rendered needs the pin to be one
+                // version: a library file the map leaves off renders
+                // nothing.
+                Some(_) if !own && context.out_of_effect(file).is_some() => None,
                 Some(tool) => context.tool_version(tool).err().map(|why| {
                     report(
                         &diagnostics::FILE_TOOL_VERSION,

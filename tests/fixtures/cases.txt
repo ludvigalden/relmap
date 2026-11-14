@@ -15348,6 +15348,24 @@ case files-tool-version-range-vet
     exit 1
     errors RELMAP-FILE015
 
+# A library file the map leaves off is never rendered, so its tool may
+# be pinned to a range; enabled, it is held to one version.
+case files-tool-version-range-library-off
+    kind relmap
+    fixture files/base
+    layer files/version-range-library
+    run vet map
+    exit 0
+
+case files-tool-version-range-library-on
+    kind relmap
+    fixture files/base
+    layer files/version-range-library-on
+    run vet map
+    exit 1
+    errors RELMAP-FILE015
+    stderr ranged.ranged-config uses {tool.ranged.ranged.version}: ranged.ranged is pinned to latest, which is not one exact version
+
 # map.local/ changes what git does not keep, and nothing else: its
 # configure of a committed file is reported and left out; the run verbs
 # write the uncommitted file before they plan, saying so.

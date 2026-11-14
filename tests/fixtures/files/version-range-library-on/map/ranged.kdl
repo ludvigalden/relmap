@@ -1,0 +1,6 @@
+// Enabled, the library's file is rendered, and its tool's pin must be
+// one version.
+repo demo {
+    import "../lib/ranged.kdl"
+    enable ranged.ranged-config
+}
