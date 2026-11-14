@@ -1312,7 +1312,10 @@ fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<Stri
     // same line to a reader.
     let same = |a: &str, b: &str| {
         a == b
-            || (format == Format::Gitignore && a.trim_end_matches('/') == b.trim_end_matches('/'))
+            || (format == Format::Gitignore
+                && (a.trim_end_matches('/') == b.trim_end_matches('/')
+                    || run_model::gitfiles::is_allowlist_head(a)
+                        && run_model::gitfiles::is_allowlist_head(b)))
     };
     for line in &held {
         if rendered.iter().any(|have| same(have.trim(), line)) {
@@ -1348,8 +1351,12 @@ fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<Stri
         }
     }
     if format == Format::Gitignore
-        && !held.contains(&"/*")
-        && rendered.iter().any(|line| line == "/*")
+        && !held
+            .iter()
+            .any(|line| run_model::gitfiles::is_allowlist_head(line))
+        && rendered
+            .iter()
+            .any(|line| run_model::gitfiles::is_allowlist_head(line))
     {
         out.push(
             "// the file ignores nothing by default: gitignore { mode denylist; } keeps it so"
@@ -1487,6 +1494,8 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                     };
                     let after = self::survey(&again, &root);
                     let again_item = after
+    // `/*` is the allowlist head as `/?*` is (`run_model::gitfiles::
+    // ALLOWLIST_HEAD`).
                         .items
                         .iter()
                         .find(|other| other.instance.path == item.instance.path);

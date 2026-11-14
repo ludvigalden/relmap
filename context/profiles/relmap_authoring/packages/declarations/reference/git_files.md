@@ -20,7 +20,7 @@ file the output hides cannot change the output.
 
 | Declaration | Where | Meaning |
 |---|---|---|
-| `gitignore { mode allowlist\|denylist }` | map | `allowlist` (default): `/*`, then the tracked set re-included; `denylist`: the ignore lines alone |
+| `gitignore { mode allowlist\|denylist }` | map | `allowlist` (default): `/?*`, then the tracked set re-included; `denylist`: the ignore lines alone |
 | `area "PATTERN"…` | map | each area's literal prefix (the part before its first wildcard) joins the tracked set |
 | `track "PATTERN"… { when "COND"… }` | map, library, ignore set | committed paths no area maps (`LICENSE`, `.github/`), from the root; a trailing `/` names a directory; as in gitignore syntax a bare name (no `/` but a trailing one, `Cargo.lock`, `*.example.pem`) matches at any depth, and the line that re-includes it after an ignore line is the bare name too; a leading `/` or a `/` inside anchors it |
 | `untracked "REASON" { under "PATH"… }` | map | each path is ignored, anchored at the root |
@@ -54,7 +54,7 @@ FILE POINTER [equals=V]`, each optionally after `not`. `units` and
 Groups in a fixed order, each after a `#` comment naming it, apart by a
 blank line; an empty group is left out:
 
-1. the allowlist head: `/*`, then `!/NAME` (a file) or `!/NAME/` (a
+1. the allowlist head: `/?*`, then `!/NAME` (a file) or `!/NAME/` (a
    directory) per top-level entry of the tracked set;
 2. nested re-includes: below a directory only part of which is tracked,
    `/DIR/*` and then each tracked entry in it, every ancestor
@@ -84,6 +84,15 @@ sorted within a group (negations after the lines they undo),
 deduplicated, and a negation that does nothing is dropped: one below a
 directory the lines before it ignore (git cannot re-include it), or of
 a path nothing before it ignores.
+
+The head is `/?*`, not `/*`: git ignores the same top-level entries
+with either (it never tests the root itself), but a reader built on
+the `ignore` crate's matcher that tests the project root as the empty
+path finds `*` matching it, and takes the whole tree for ignored.
+Biome 2 with `vcs.useIgnoreFile` is one: under `/*` it indexes no
+`package.json`, so the rules a package's dependencies turn on (React,
+test frameworks) stop reporting, whatever `!/apps/` re-includes.
+`?` needs a character, so every reader reads `/?*` as git does.
 
 A file git tracks stays in the index whatever the rules say, so the
 output only decides what `git status` shows and what `git add` takes.
@@ -157,7 +166,8 @@ line and the declarations the rendering lacks: a `.gitignore` line as
 `ignore`, a negation as `track`; a `.gitattributes` line as `attributes`
 (git-lfs's four attributes as `lfs`). The rendered lines the file lacks
 follow as comments, for the author to resolve by hand (a file without
-`/*` adds a reminder of `gitignore { mode denylist }`). A negation keeps
+`/*` or `/?*` adds a reminder of `gitignore { mode denylist }`; the
+two are the same head). A negation keeps
 its anchoring: `!/apps` becomes `track "/apps"`, `!*.example.pem` the
 bare `track "*.example.pem"`, which matches at any depth as the line
 did. `--write FILE` adds them to a map document and renders the file

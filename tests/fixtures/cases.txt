@@ -17087,3 +17087,37 @@ case libs-web-syncpack-14-none
     exit 0
     stdout "id":"node.syncpack-lint@.","action":"node.syncpack-lint","form":"check","status":"skipped"
     stdout no-packages: syncpack read no package.json
+
+# The allowlist head is /?*, which ignores what /* ignores (git never
+# tests the root) but which a matcher testing the project root as the
+# empty path does not take for the whole tree; adoption reads a hand
+# file's /* as that head, so no `ignore "/*"` is proposed for it.
+case gitfiles-allowlist-head
+    kind program
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files .gitignore
+    step stub write .hidden-top x
+    step stub write stray.txt x
+    run git status --porcelain --ignored --untracked-files=all
+    exit 0
+    file-holds .gitignore # Everything at the top is ignored but what the map tracks\n/?*\n!/
+    file-lacks .gitignore \n/*\n
+    stdout !! .hidden-top
+    stdout !! stray.txt
+
+case gitfiles-adopt-allowlist-head
+    kind relmap
+    fixture gitfiles/base
+    overlay hand
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files adopt .gitignore
+    exit 0
+    stdout-lacks ignore "/*"
+    stdout-lacks rendered, not in the file: /?*
+    stdout-lacks gitignore { mode denylist; }

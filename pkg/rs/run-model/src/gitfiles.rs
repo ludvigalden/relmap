@@ -85,6 +85,22 @@ pub const CLASS_ATTRIBUTES: &[&str] = &[
     "linguist-vendored",
 ];
 
+/// The line that ignores every top-level entry, the allowlist's first.
+/// git never tests the repository's root against an ignore line, so `/*`
+/// and `/?*` ignore the same entries (every name has a character); but
+/// a reader built on the `ignore` crate's matcher that tests the root
+/// itself, as the empty path, finds `*` matching it and takes the whole
+/// tree for ignored (Biome 2 does, with `vcs.useIgnoreFile`: it then
+/// indexes no manifest and loses the rules a package's dependencies
+/// turn on). `?` needs a character, so `/?*` reads the same everywhere.
+pub const ALLOWLIST_HEAD: &str = "/?*";
+
+/// Whether a `.gitignore` line is an allowlist's head: `/?*`, or `/*`
+/// as a hand-written file has it.
+pub fn is_allowlist_head(line: &str) -> bool {
+    matches!(line.trim(), "/*" | "/?*")
+}
+
 /// The attributes git-lfs sets on a file it stores.
 pub const LFS: &[&str] = &["filter=lfs", "diff=lfs", "merge=lfs", "-text"];
 
@@ -461,7 +477,8 @@ pub fn anchored(pattern: &str) -> String {
     format!("{}{anchored}", if negated { "!" } else { "" })
 }
 
-/// The allowlist head: `/*`, then one re-include per top-level entry.
+/// The allowlist head: [`ALLOWLIST_HEAD`], then one re-include per
+/// top-level entry.
 /// And the nested re-includes: below a directory only part of which is
 /// tracked, `/DIR/*` and then each tracked entry in it.
 fn allowlist(entries: &BTreeSet<Entry>) -> (Vec<String>, Vec<String>) {
@@ -487,7 +504,7 @@ fn allowlist(entries: &BTreeSet<Entry>) -> (Vec<String>, Vec<String>) {
             }
         }
     }
-    let mut head = vec!["/*".to_owned()];
+    let mut head = vec![ALLOWLIST_HEAD.to_owned()];
     let mut nested = Vec::new();
     fn walk(path: &str, node: &Node, nested: &mut Vec<String>) {
         if node.whole.is_some() || node.children.is_empty() {
