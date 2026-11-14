@@ -478,8 +478,21 @@ fn seconds(duration: &str) -> Option<u64> {
     count.checked_mul(scale)
 }
 
-/// A condition as `when`, `unless` and a concern write it.
+/// A condition as `when`, `unless` and a concern write it: conditions
+/// joined by ` and `, each optionally after `not `.
 pub fn condition(condition: &str) -> Option<Cond> {
+    let condition = condition.trim();
+    let parts: Vec<&str> = condition.split(" and ").collect();
+    if parts.len() > 1 {
+        return parts
+            .into_iter()
+            .map(self::condition)
+            .collect::<Option<Vec<Cond>>>()
+            .map(Cond::All);
+    }
+    if let Some(negated) = condition.strip_prefix("not ") {
+        return self::condition(negated).map(|cond| Cond::Not(Box::new(cond)));
+    }
     let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
     let rest = rest.trim();
     match (head, rest) {
@@ -731,6 +744,7 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         batch: declared.batch.and_then(|batch| u32::try_from(batch).ok()),
         slots: declared.slots.and_then(|slots| u32::try_from(slots).ok()),
         narrow_skip: declared.narrow == Some(read::Narrow::Skip),
+        narrow_widen: declared.narrow == Some(read::Narrow::Widen),
         config: declared
             .config
             .as_ref()

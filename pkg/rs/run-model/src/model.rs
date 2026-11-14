@@ -259,6 +259,10 @@ pub enum Cond {
     /// A value of a JSON, TOML or YAML file: present (and not false or
     /// null), or equal to a value.
     Value(ValueTest),
+    /// `not COND`: the condition does not hold.
+    Not(Box<Cond>),
+    /// `COND and COND…`: every condition holds.
+    All(Vec<Cond>),
 }
 
 /// `json|toml|yaml FILE POINTER [equals=VALUE]`: a value read from a
@@ -655,6 +659,9 @@ pub struct Action {
     pub slots: Option<u32>,
     /// `narrow skip`: skip instead of widening under a narrower request.
     pub narrow_skip: bool,
+    /// `narrow widen` declared: an action on files is given every file
+    /// of its group under a narrower request, and its task is widened.
+    pub narrow_widen: bool,
     /// Candidate configuration file names, nearest ancestor first.
     pub config: Vec<String>,
     /// Files that are the configuration where they hold a key; looked
@@ -722,6 +729,7 @@ impl Action {
             batch: None,
             slots: None,
             narrow_skip: false,
+            narrow_widen: false,
             config: Vec::new(),
             config_keys: Vec::new(),
             concerns: Vec::new(),

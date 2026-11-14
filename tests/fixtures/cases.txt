@@ -16997,3 +16997,16 @@ case run-env-relmap-plan
     stdout "RELMAP_BIN",
     stdout-lacks {relmap}
     stdout /relmap","--version"]
+
+# `and` joins conditions and `not` negates one; vet reads each part as
+# a condition of its own.
+case invalid-run-condition-and
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-condition-and
+    run vet map
+    exit 1
+    errors RELMAP-RUN004 RELMAP-RUN004
+    stderr args half of tern.joined tests "config", which needs the config node the action lacks
+    stderr args nothing of tern.joined tests "var edition", which names a variable the action does not declare
+    stderr-lacks args both

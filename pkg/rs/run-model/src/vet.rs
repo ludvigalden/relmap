@@ -1892,6 +1892,18 @@ impl Vet<'_> {
         probed: bool,
         site: &Site,
     ) {
+        let condition = condition.trim();
+        let parts: Vec<&str> = condition.split(" and ").collect();
+        if parts.len() > 1 {
+            for part in parts {
+                self.condition(place, part, declared, probed, site);
+            }
+            return;
+        }
+        if let Some(negated) = condition.strip_prefix("not ") {
+            self.condition(place, negated, declared, probed, site);
+            return;
+        }
         let configured = declared.config.is_some() || !declared.config_keys.is_empty();
         let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
         let problem = match (head, rest) {
@@ -1923,7 +1935,7 @@ impl Vet<'_> {
                     .then_some("reads {config}, which needs the config node the action lacks")
             }
             _ => Some(
-                "is no condition; write config, fix, narrowed, work, file PATH, var NAME, version >=N, claim FORM or json|toml|yaml FILE POINTER [equals=VALUE]",
+                "is no condition; write config, fix, narrowed, work, file PATH, var NAME, version >=N, claim FORM or json|toml|yaml FILE POINTER [equals=VALUE], each optionally after not, several joined by and",
             ),
         };
         if let Some(problem) = problem {

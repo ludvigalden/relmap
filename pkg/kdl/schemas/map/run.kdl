@@ -150,9 +150,10 @@ schema relmap-map version="0" {
         // that yielded a value, the tool's probed version compared, a
         // claim of the action that read a file, or a value of a JSON,
         // TOML or YAML file (`{config}` the configuration) present or
-        // equal to a KDL value.
+        // equal to a KDL value. Several are joined by ` and `, each
+        // optionally after `not`.
         string Condition {
-            pattern #"^(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)$"#
+            pattern #"^(not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)( and (not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?))*$"#
         }
         // What `provide … when=` tests, conditions joined by ` and `:
         // the version being provided compared, the platform's operating

@@ -387,7 +387,7 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `member "ARG"…`                                    | what each member becomes in `{members}`                                                                                                                                                                                                                                  |
 | `batch N`                                          | at most N members per invocation                                                                                                                                                                                                                                         |
 | `slots N`                                          | how many of the run's process slots one invocation takes                                                                                                                                                                                                                 |
-| `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip                                                                                                                                                                                |
+| `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip. An action on files is given only the files asked for unless it declares `narrow widen`: then every file of its group is a member (a check across the files, such as dependency versions agreeing between manifests) |
 | `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`; a name may be a directory (`.archgate`); `config-key "FILE" "POINTER"` adds a file that is one where it holds the key (Tool choice) |
 | `concern`, `covers`, `claim`                       | what the action serves in tool choice, and what of its selection the tool would touch (Tool choice) |
 | `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces not grouped by `config`, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX [capture=GROUP]` (without `capture`, the group `value` where the expression has one, else the whole match), `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
@@ -430,7 +430,9 @@ with `>=`, `>`, `<=`, `<` or `=` (the tool's probed version compared),
 `json|toml|yaml FILE POINTER [equals=VALUE]` (a value of FILE, from
 the task's directory, or of the configuration as `{config}`, merged
 with what it extends: present and neither false nor null, or equal to
-`#true`, `#false`, a number or a string). A concern's `when` and
+`#true`, `#false`, a number or a string). Each may follow `not`, and
+several are joined by `and`, all of which must hold: `when="version
+>=14 and not json package.json /workspaces"`. A concern's `when` and
 `require … when=` take the same conditions; a requirement applies only
 where its condition holds. A condition the action cannot decide —
 `config` or `{config}` without a `config` node, `fix` without a fix
@@ -512,8 +514,6 @@ library gives each tool that is not a checker such an action, named
 | a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{relmap}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` or `config-key` node; `{claim.FORM}` where it declares a claim of that form (each file the claim read, one argument each); `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
 | `parse … path=`                                | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                       |
 
-`{unit.id}` is the identity the unit's kind reads, its crate or
-package name; a directory that is units of several kinds (a crate that
 `{relmap}` is the absolute path of the relmap executable running the
 task. relmap removes its own variables (`RELMAP_*`) from every task, so
 a tool that calls relmap back (a build script that embeds what relmap
@@ -522,6 +522,8 @@ exports) is handed the same executable through a declared variable:
 action. It also expands in the repository's `env` and in an adapter's
 command.
 
+`{unit.id}` is the identity the unit's kind reads, its crate or
+package name; a directory that is units of several kinds (a crate that
 is also a node package) has one for each, and an action is given the
 one of the kinds it selects (or groups by, for `{group.id}`).
 `{tool.NAME}` is the path of an executable: NAME is the action's tool

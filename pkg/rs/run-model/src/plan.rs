@@ -1213,11 +1213,24 @@ impl Cx<'_> {
                     }
                 }
             }
-            let widened = matches!(action.on, On::Dirs | On::Units | On::Workspaces)
+            let mut widened = matches!(action.on, On::Dirs | On::Units | On::Workspaces)
                 && !scope.is_whole()
                 && members
                     .iter()
                     .any(|member| !scope.contains(member) && !self.in_reach(&reach, member));
+            // An action on files that declares `narrow widen` reads its
+            // group as a whole (a check across the files): every file of
+            // the group is a member, and what was asked for is kept.
+            if action.on == On::Files
+                && action.narrow_widen
+                && let Some(extent) = extents.get(&group)
+                && extent.iter().any(|file| !members.contains(file))
+            {
+                members = extent.clone();
+                members.sort();
+                members.dedup();
+                widened = true;
+            }
             if widened && action.narrow_skip {
                 skip(
                     id,
@@ -2488,6 +2501,7 @@ fn task_lookup(
     let value = |text: String| Lookup::Value(text);
     match name {
         "repo" => return value(absolute(&req.repo_root, ".")),
+        "relmap" if !req.relmap.is_empty() => return value(req.relmap.clone()),
         "group.root" => return value(absolute(&req.repo_root, &task.group)),
         "group.id" => {
             let kinds = decls.action(&task.action).map(id_kinds).unwrap_or_default();
@@ -2501,7 +2515,6 @@ fn task_lookup(
                 Some(config) => value(relative(config, &task.cwd)),
                 None => Lookup::Unknown,
             };
-        "relmap" if !req.relmap.is_empty() => return value(req.relmap.clone()),
         }
         "scratch" => return Lookup::Late(Late::Scratch),
         "work.test-filter" | "work.test-names" | "work.files" | "work.overlay" | "work.dir"
@@ -2744,6 +2757,15 @@ fn dash_safe(path: String) -> String {
 fn holds(world: World<'_>, task: &Task, cond: &Cond) -> Result<bool, ExpandError> {
     let World { decls, index, req } = world;
     Ok(match cond {
+        Cond::Not(inner) => !holds(World { decls, index, req }, task, inner)?,
+        Cond::All(conds) => {
+            for inner in conds {
+                if !holds(World { decls, index, req }, task, inner)? {
+                    return Ok(false);
+                }
+            }
+            true
+        }
         Cond::Claim(form) => task.claims.get(form).is_some_and(|found| !found.is_empty()),
         Cond::Value(test) => Reader::new(index).value_holds(
             decls.action(&task.action),
