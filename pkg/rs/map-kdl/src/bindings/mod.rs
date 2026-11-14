@@ -7,9 +7,11 @@ mod artifacts_kdl;
 mod edges_kdl;
 mod inputs_kdl;
 mod lines_kdl;
+mod parsers_kdl;
 mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
+mod run_kdl;
 mod workspace_kdl;
 
 use kdlith_engine::NodeShape;
@@ -24,4 +26,6 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     artifacts_kdl::NODES,
     rules_kdl::NODES,
     profiles_kdl::NODES,
+    parsers_kdl::NODES,
+    run_kdl::NODES,
 ];

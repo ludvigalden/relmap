@@ -1,0 +1,40 @@
+{
+	"Dir": "%CWD%/fmt",
+	"ImportPath": "example.com/sample/fmt"
+}
+{
+	"Dir": "%CWD%/vet",
+	"ImportPath": "example.com/sample/vet"
+}
+{
+	"Dir": "%CWD%/tests",
+	"ImportPath": "example.com/sample/tests"
+}
+{
+	"Dir": "%CWD%/broken",
+	"ImportPath": "example.com/sample/broken",
+	"Error": {
+		"ImportStack": [],
+		"Pos": "",
+		"Err": "# example.com/sample/broken\nbroken/x.go:4:9: cannot use \"not an int\" (untyped string constant) as int value in return statement\n"
+	}
+}
+{
+	"Dir": "%CWD%/dep",
+	"ImportPath": "example.com/sample/dep",
+	"DepsErrors": [
+		{
+			"ImportStack": [],
+			"Pos": "",
+			"Err": "# example.com/sample/broken\nbroken/x.go:4:9: cannot use \"not an int\" (untyped string constant) as int value in return statement\n"
+		}
+	]
+}
+{
+	"Dir": "%CWD%/tests",
+	"ImportPath": "example.com/sample/tests.test"
+}
+{
+	"Dir": "%CWD%/tests",
+	"ImportPath": "example.com/sample/tests [example.com/sample/tests.test]"
+}

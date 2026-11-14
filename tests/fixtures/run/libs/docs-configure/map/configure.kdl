@@ -1,0 +1,6 @@
+// The docs library configured from the map: Vale leaves one page alone.
+repo sample {
+    configure docs.vale-lint {
+        except "docs/typos.md"
+    }
+}

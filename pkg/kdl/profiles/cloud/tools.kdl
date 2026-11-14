@@ -1,0 +1,243 @@
+// The cloud run library: the AWS, Azure, Google Cloud, Fly.io and
+// Octopus Deploy CLIs, and Packer with its formatter and validation. A
+// map that imports this document has its actions in effect; each is
+// named cloud.NAME, here too.
+//
+// The provider CLIs need credentials for anything but their version;
+// every tool is runnable as it is (`relmap run cloud.TOOL-run -- ARGS`).
+// The macOS and arm64 recipes follow the names upstream publishes; only
+// the Linux x64 ones were run here. Verified against packer 1.16.2.
+profile cloud layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool python3 {
+        about "The host's Python 3, which the Azure CLI is installed with"
+        version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
+        require "{fact.version}" at-least="3.10" why="the Azure CLI supports Python 3.10 and later"
+        provide host
+    }
+    // Tags of version 2 only. The archive is signed with the key AWS
+    // publishes (fingerprint FB5D B77F D5C1 18B8 0511 ADA8 A631 0ACC 4672
+    // 475C, valid until 2027-07-01), which the library carries.
+    tool awscli {
+        about "The AWS CLI, version 2"
+        version "aws" "--version" match=#"aws-cli/(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/aws/aws-cli" tag=#"^(?<version>2\.\d+\.\d+)$"# require-asset=#true
+        default-version "2.40.2"
+        env AWS_PAGER ""
+        provide host
+        // The installer the archive carries lays the CLI out under the
+        // prefix, its launcher a link to where it was laid out; the
+        // installer is removed once it ran.
+        provide recipe relocatable=#false when="os linux" {
+            fetch "https://awscli.amazonaws.com/awscli-exe-linux-{arch}-{version}.zip" {
+                arch x64="x86_64" arm64="aarch64"
+                signature pgp "https://awscli.amazonaws.com/awscli-exe-linux-{arch}-{version}.zip.sig" keyring="$relmap/profiles/cloud/awscli.asc"
+            }
+            size "75MB"
+            unpack unzip
+            run "{prefix}/aws/install" "--install-dir" "{prefix}/aws-cli" "--bin-dir" "{prefix}/bin"
+            run "rm" "-rf" "{prefix}/aws"
+            bin aws "bin/aws"
+        }
+        // One package for both architectures, expanded by pkgutil.
+        provide recipe when="os macos" {
+            fetch "https://awscli.amazonaws.com/AWSCLIV2-{version}.pkg"
+            unpack pkg
+            bin aws "aws-cli.pkg/Payload/aws-cli/aws"
+        }
+    }
+    // Its tags are azure-cli-X.Y.Z; the package index serves every version.
+    tool azure-cli {
+        about "The Azure CLI"
+        version "az" "version" "--output" "json" match=#"\"azure-cli\":\s*\"(?<version>\d+\.\d+\.\d+)\""#
+        versions git "https://github.com/Azure/azure-cli" tag=#"^azure-cli-(?<version>\d+\.\d+\.\d+)$"#
+        default-version "2.92.0"
+        env AZURE_CORE_COLLECT_TELEMETRY "false"
+        env AZURE_CORE_NO_COLOR "true"
+        env AZURE_CORE_ONLY_SHOW_ERRORS "true"
+        provide host
+        // Linux has no release archive: the CLI is a Python package,
+        // installed into a virtual environment of its own whose scripts
+        // name the interpreter by its absolute path.
+        provide recipe relocatable=#false {
+            requires cloud.python3
+            run "python3" "-m" "venv" "{prefix}"
+            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" "--disable-pip-version-check" "--no-cache-dir" "azure-cli=={version}"
+            // What the environment holds once installed.
+            size "720MB"
+            bin az "bin/az"
+        }
+    }
+    // Its calendar-versioned tags of 2023 are not releases of this line.
+    tool flyctl {
+        about "flyctl, the Fly.io CLI"
+        version "flyctl" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/superfly/flyctl" tag=#"^v(?<version>\d{1,3}\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.5.10"
+        env FLY_NO_UPDATE_CHECK "1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/superfly/flyctl/releases/download/v{version}/flyctl_{version}_{os}_{arch}.tar.gz" {
+                os linux="Linux" macos="macOS"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/superfly/flyctl/releases/download/v{version}/flyctl_{version}_checksums.txt"
+            }
+            size "52MB"
+            unpack tar as="bin"
+            bin flyctl "bin/flyctl"
+        }
+    }
+    // Its channel names the current release only; the archive publishes no
+    // digest. It runs on the host's Python.
+    tool gcloud {
+        about "The Google Cloud CLI"
+        version "gcloud" "version" match=#"Google Cloud SDK (?<version>\d+\.\d+\.\d+)"#
+        versions json "https://dl.google.com/dl/cloudsdk/channels/rapid/components-2.json" path="version"
+        default-version "593.0.0"
+        env CLOUDSDK_CORE_DISABLE_PROMPTS "1"
+        env CLOUDSDK_COMPONENT_MANAGER_DISABLE_UPDATE_CHECK "true"
+        env CLOUDSDK_CORE_DISABLE_USAGE_REPORTING "true"
+        needs cloud.python3
+        provide host
+        provide recipe {
+            fetch "https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="arm"
+            }
+            size "95MB"
+            unpack tar strip=1
+            bin gcloud "bin/gcloud"
+        }
+    }
+    tool octopus {
+        about "The Octopus Deploy CLI"
+        version "octopus" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/OctopusDeploy/cli" require-asset=#true
+        default-version "2.31.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/OctopusDeploy/cli/releases/download/v{version}/octopus_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="macOS"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/OctopusDeploy/cli/releases/download/v{version}/octopus_{version}_SHA256SUMS"
+            }
+            size "6MB"
+            unpack tar as="bin"
+            bin octopus "bin/octopus"
+        }
+    }
+    tool packer {
+        about "Packer, machine images from templates"
+        version "packer" "version" match=#"Packer v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/hashicorp/packer" require-asset=#true
+        default-version "1.16.2"
+        env CHECKPOINT_DISABLE "1"
+        cache plugins env=PACKER_PLUGIN_PATH scope=user
+        prune "packer_cache"
+        provide host
+        provide recipe {
+            fetch "https://releases.hashicorp.com/packer/{version}/packer_{version}_{os}_{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://releases.hashicorp.com/packer/{version}/packer_{version}_SHA256SUMS"
+            }
+            size "34MB"
+            unpack unzip as="bin"
+            bin packer "bin/packer"
+        }
+    }
+
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `packer fmt -check`: the templates that differ, one a line; a
+    // template that does not parse as `* FILE:LINE,COLUMN-COLUMN:
+    // MESSAGE`, which stops the run before it lists the others.
+    parser packer-fmt format=lines {
+        match #"^(?<path>[^\s:]+\.pkr(?:vars)?\.(?:hcl|json))$"#
+    }
+    parser packer-fmt-errors format=lines incomplete=#true {
+        match #"^\s*\* (?<path>[^:\s]+):(?<line>\d+),(?<column>\d+)-\d+: (?<message>.+)$"#
+        rule default="syntax"
+        severity default=error
+    }
+    // `packer validate`: an `Error: SUMMARY` line, then `  on FILE line
+    // N` where it is.
+    parser packer-validate format=lines {
+        header #"^Error: (?<message>.+)$"#
+        match #"^\s+on (?<path>\S+) line (?<line>\d+)"#
+        rule default="validate"
+        severity default=error
+    }
+
+    // ---- format -------------------------------------------------------------
+
+    // 3: templates differ, each listed; 1: one does not parse.
+    action packer-fmt kind=format tool=cloud.packer {
+        about "Formats Packer templates with packer fmt"
+        on files {
+            classes packer-template
+            not-tags generated
+        }
+        check "packer" "fmt" "-check" "{files}" {
+            ok 0
+            findings 1 3
+            parse cloud.packer-fmt rule="format" severity=error message="File is not formatted" fixable=#true
+            parse cloud.packer-fmt-errors
+        }
+        fix "packer" "fmt" "{files}"
+    }
+
+    // ---- typecheck ------------------------------------------------------------
+
+    // Each directory of templates, its syntax and references only: a
+    // full validation loads the plugins `packer init` installs from the
+    // network.
+    action packer-validate kind=typecheck tool=cloud.packer default=off {
+        about "Validates Packer templates with packer validate -syntax-only"
+        on dirs {
+            classes packer-template packer-template-json
+        }
+        check "packer" "validate" "-syntax-only" "." {
+            ok 0
+            findings 1
+            parse cloud.packer-validate
+        }
+    }
+
+    // ---- run ----------------------------------------------------------------
+
+    action awscli-run kind=run tool=cloud.awscli {
+        about "Runs aws with the arguments given after --"
+        on repo
+        run "aws"
+    }
+    action azure-cli-run kind=run tool=cloud.azure-cli {
+        about "Runs az with the arguments given after --"
+        on repo
+        run "az"
+    }
+    action flyctl-run kind=run tool=cloud.flyctl {
+        about "Runs flyctl with the arguments given after --"
+        on repo
+        run "flyctl"
+    }
+    action gcloud-run kind=run tool=cloud.gcloud {
+        about "Runs gcloud with the arguments given after --"
+        on repo
+        run "gcloud"
+    }
+    action octopus-run kind=run tool=cloud.octopus {
+        about "Runs octopus with the arguments given after --"
+        on repo
+        run "octopus"
+    }
+    action packer-run kind=run tool=cloud.packer {
+        about "Runs packer with the arguments given after --"
+        on repo
+        run "packer"
+    }
+}

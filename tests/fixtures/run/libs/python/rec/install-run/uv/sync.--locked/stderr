@@ -1,0 +1,8 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+Resolved 13 packages in 2ms
+   Building sample @ file://@ROOT@
+      Built sample @ file://@ROOT@
+Prepared 1 package in 343ms
+Uninstalled 1 package in 0.92ms
+Installed 1 package in 0.48ms
+ ~ sample==0.1.0 (from file://@ROOT@)

@@ -1,0 +1,10 @@
+@ROOT@
+fmt
+--check
+--colors
+never
+.rumdl.toml
+conf/bad.toml
+conf/good.toml
+conf/nonl.toml
+taplo.toml

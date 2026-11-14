@@ -1,0 +1,10 @@
+// A Cargo workspace of three crates: one clean, one with lint, format,
+// documentation and test findings, one that does not compile. The
+// recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/rust/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

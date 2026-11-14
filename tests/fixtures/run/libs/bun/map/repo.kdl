@@ -1,0 +1,11 @@
+// A package for the bun library: a test file with a passing and a
+// failing test, bun test enabled. The recorded tool outputs the cases
+// replay are no part of it.
+repo sample {
+    import "$relmap/profiles/bun/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable bun.bun-test
+}

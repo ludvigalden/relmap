@@ -71,10 +71,7 @@ pub(crate) fn run(args: Args) -> Exit {
     };
     let affected = map_model::affected(&mapped.model, &mapped.graph, &request);
     let document = render(&mapped, &declared, &args, &judged, &request, &affected);
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&document).unwrap_or_default()
-    );
+    vet::print_json(document, Some(&mapped));
     Exit::Clean
 }
 

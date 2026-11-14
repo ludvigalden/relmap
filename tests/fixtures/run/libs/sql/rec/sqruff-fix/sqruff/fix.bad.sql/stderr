@@ -1,0 +1,7 @@
+== [bad.sql] FAIL
+L:   1 | P:   9 | LT01 | Expected only single space before "FROM". Found "  ".
+                       | [layout.spacing]
+L:   1 | P:  11 | CP01 | Keywords must be consistently upper case.
+                       | [capitalisation.keywords]
+The linter processed 1 file(s).
+All Finished

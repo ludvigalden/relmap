@@ -1,0 +1,32 @@
+// A suite that runs no test, a linter of a class no file has, and a
+// linter of the text files.
+repo demo {
+    action suite kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/suite" "{files}" {
+            parse demo.tap
+        }
+    }
+    action none kind=lint tool=demo.stub {
+        on files {
+            classes listing
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action lint kind=lint tool=demo.stub default=off {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

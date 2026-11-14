@@ -1,0 +1,4 @@
+@ROOT@
+vet
+-c=false
+./.

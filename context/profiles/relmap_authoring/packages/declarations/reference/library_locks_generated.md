@@ -6,7 +6,7 @@ Documents import the built-in library through the `$relmap` prefix:
 
 ```kdl
 import "$relmap/profiles/core/profile.kdl"
-import "$relmap/profiles/rust/tools.kdl" as=rust
+import "$relmap/profiles/rust/tools.kdl"
 ```
 
 The library the prefix reaches is embedded in the relmap binary, so a

@@ -1,0 +1,11 @@
+// A Composer package with Mago's configuration: a source that does not
+// parse and one that Mago lints and would reformat, the analyzer's cases
+// enable it in a layer of their own. The recorded tool outputs the
+// cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/php/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

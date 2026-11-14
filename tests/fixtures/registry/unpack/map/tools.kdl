@@ -1,0 +1,40 @@
+// Archives: xz by its content under a named prefix, zip by its name
+// with an executable found by pattern, and two the cases break.
+repo demo {
+    tool tx {
+        version "tx" "--version" match=#"tx (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tx-{version}.tar.xz"
+            unpack tar strip-prefix="tx-{version}/{os}"
+            bin tx "bin/tx"
+        }
+    }
+    tool tz {
+        version "tz" "--version" match=#"tz (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tz-{version}.zip"
+            unpack auto
+            bin tz "zpayload/tz-{version}/bin/tz*" glob=#true
+        }
+    }
+    tool tm {
+        version "tm" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tz-{version}.zip"
+            unpack unzip
+            bin tm "zpayload/tz-{version}/bin/*" glob=#true
+        }
+    }
+    tool tp {
+        version "tp" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/tp.pkg"
+            unpack pkg
+            bin tp "bin/tp"
+        }
+    }
+}

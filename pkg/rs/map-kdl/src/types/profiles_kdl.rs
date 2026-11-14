@@ -4,7 +4,7 @@
 
 use kdlith_engine::{enum_type, object_type, reference_type};
 
-use super::{ClassRef, EdgeKind, Name, TagRef, Template, Text};
+use super::{ClassRef, EdgeKind, Name, TagRef, Template};
 
 enum_type! {
     exhaustive;
@@ -40,15 +40,6 @@ enum_type! {
     pub enum Ordering {
         "callee-first" => CalleeFirst,
         "caller-first" => CallerFirst,
-    }
-}
-
-enum_type! {
-    exhaustive;
-    pub enum Granularity {
-        "component" => Component,
-        "part" => Part,
-        "file" => File,
     }
 }
 
@@ -145,21 +136,6 @@ object_type! {
     }
 }
 
-object_type! {
-    exhaustive;
-    pub struct Tool {
-        "name" => name: Name,
-        "about" => about: ::core::option::Option<Text>,
-        "granularity" => granularity: Granularity,
-        "classes" => classes: ::std::vec::Vec<ClassRef>,
-    }
-}
-
-impl Tool {
-    /// The identity domain its declarations register in.
-    pub const DOMAIN: &str = "tools";
-}
-
 reference_type! {
     pub struct KindRef => Kind {
         lookup: "kinds",
@@ -174,20 +150,12 @@ reference_type! {
     }
 }
 
-reference_type! {
-    pub struct ToolRef => Tool {
-        lookup: "tools",
-        qualifiers: [],
-    }
-}
-
 /// The shapes of this document's types, in declaration order.
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ExtractMethod as ::kdlith_engine::Shaped>::SHAPE,
     <InferMode as ::kdlith_engine::Shaped>::SHAPE,
     <Language as ::kdlith_engine::Shaped>::SHAPE,
     <Ordering as ::kdlith_engine::Shaped>::SHAPE,
-    <Granularity as ::kdlith_engine::Shaped>::SHAPE,
     <InheritFrom as ::kdlith_engine::Shaped>::SHAPE,
     <Kind as ::kdlith_engine::Shaped>::SHAPE,
     <Marker as ::kdlith_engine::Shaped>::SHAPE,
@@ -196,8 +164,6 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Inference as ::kdlith_engine::Shaped>::SHAPE,
     <InferenceDef as ::kdlith_engine::Shaped>::SHAPE,
     <TfBinding as ::kdlith_engine::Shaped>::SHAPE,
-    <Tool as ::kdlith_engine::Shaped>::SHAPE,
     <KindRef as ::kdlith_engine::Shaped>::SHAPE,
     <InferenceRef as ::kdlith_engine::Shaped>::SHAPE,
-    <ToolRef as ::kdlith_engine::Shaped>::SHAPE,
 ];

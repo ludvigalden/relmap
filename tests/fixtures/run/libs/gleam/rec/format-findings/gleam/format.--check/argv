@@ -1,0 +1,5 @@
+@ROOT@
+format
+--check
+app/src/hello.gleam
+app/src/ugly.gleam

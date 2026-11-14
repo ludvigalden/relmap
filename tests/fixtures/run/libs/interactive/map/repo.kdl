@@ -1,0 +1,9 @@
+// A repository that imports the interactive library. The recorded tool outputs
+// the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/interactive/tools.kdl"
+    area "map"
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

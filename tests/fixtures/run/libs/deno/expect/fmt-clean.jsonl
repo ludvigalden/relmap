@@ -1,0 +1,2 @@
+{"type":"task","id":"deno.deno-fmt@.","action":"deno.deno-fmt","form":"check","status":"clean","cause":null,"detail":null,"exit":0,"members":["src/good.ts"],"widened":false,"blocked":[],"findings":0,"tests":{"passed":0,"failed":0,"skipped":0},"changed":[],"argv":["deno","fmt","--check","src/good.ts"],"provenance":{"binary":"host:%case%/bin/deno","version":"2.9.8","config":"deno.json"}}
+{"type":"summary","counts":{"error":0,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[]}

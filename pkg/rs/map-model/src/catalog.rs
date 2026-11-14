@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_kdl::types::{Class, Identity, Inference, InferenceDef, Kind, Marker};
 use map_kdl::{Item, Reading, TypedItem};
 
+use crate::Site;
+
 /// Where the built-in library's profiles are addressed from.
 pub(crate) const LIBRARY_PROFILES: &str = "$relmap/profiles/";
 
@@ -42,6 +44,10 @@ pub(crate) struct ClassDecl {
     pub(crate) globs: Vec<(Vec<String>, Option<String>)>,
     pub(crate) overrides: Option<String>,
     pub(crate) tags: BTreeSet<String>,
+    /// An expression the head of a file must match for the class to
+    /// claim it.
+    pub(crate) content: Option<String>,
+    pub(crate) site: Site,
 }
 
 #[derive(Clone, Debug)]
@@ -59,6 +65,7 @@ pub(crate) struct KindDecl {
     pub(crate) identity: Option<Identity>,
     /// The edges the kind infers from its manifests.
     pub(crate) infers: Vec<Inference>,
+    pub(crate) tags: BTreeSet<String>,
 }
 
 /// The declarations classification can use.
@@ -80,15 +87,15 @@ impl Catalog {
     /// its own classes and kinds, which outweigh any profile's.
     pub fn new(library: &Reading<Item>, map: &Reading<Item>) -> Self {
         let mut catalog = Self::default();
-        for (value, origin) in declarations(library) {
-            if let Some(profile) = library_profile(origin) {
-                catalog.profiles.insert(profile.to_owned());
-                catalog.add(value, Some(profile));
+        for (value, site) in declarations(library) {
+            if let Some(profile) = library_profile(site.path()).map(str::to_owned) {
+                catalog.add(value, Some(&profile), site);
+                catalog.profiles.insert(profile);
             }
         }
-        for (value, origin) in declarations(map) {
-            if library_profile(origin).is_none() {
-                catalog.add(value, None);
+        for (value, site) in declarations(map) {
+            if library_profile(site.path()).is_none() {
+                catalog.add(value, None, site);
             }
         }
         catalog
@@ -127,7 +134,110 @@ impl Catalog {
         self.profiles.iter().map(String::as_str)
     }
 
-    fn add(&mut self, value: &Item, profile: Option<&str>) {
+    /// The library profile that declares the class, if one does.
+    pub fn class_profile(&self, name: &str) -> Option<&str> {
+        self.classes.get(name)?.profile.as_deref()
+    }
+
+    /// Whether every glob of the class is read from one directory
+    /// (`in-dir`): a convention of a tree's layout, not of a file.
+    pub fn class_in_dir(&self, name: &str) -> bool {
+        self.classes.get(name).is_some_and(|class| {
+            !class.globs.is_empty() && class.globs.iter().all(|(_, dir)| dir.is_some())
+        })
+    }
+
+    /// The library profile that declares the kind, if one does.
+    pub fn kind_profile(&self, name: &str) -> Option<&str> {
+        self.kinds.get(name)?.profile.as_deref()
+    }
+
+    /// Every file name a unit can be found or read by: the marker
+    /// files of every kind, and the files their identities and
+    /// inferences read from the unit's directory.
+    pub fn anchor_names(&self) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        for kind in self.kinds.values() {
+            names.extend(kind.markers.iter().map(|marker| marker.file.clone()));
+            let identity = kind.identity.iter().flat_map(|identity| {
+                [
+                    &identity.id,
+                    &identity.name,
+                    &identity.version,
+                    &identity.binary,
+                    &identity.private,
+                ]
+                .into_iter()
+                .flatten()
+                .filter_map(|extractor| extractor.operands.first())
+            });
+            let inferred = kind
+                .infers
+                .iter()
+                .filter_map(|inference| inference.operands.first());
+            names.extend(
+                identity
+                    .chain(inferred)
+                    .filter(|name| !name.contains('/') && !name.contains('*'))
+                    .cloned(),
+            );
+        }
+        names
+    }
+
+    /// Every file name that marks a unit or a workspace of some kind.
+    pub fn marker_names(&self) -> BTreeSet<String> {
+        self.kinds
+            .values()
+            .flat_map(|kind| kind.markers.iter().map(|marker| marker.file.clone()))
+            .collect()
+    }
+
+    /// The tags of the class `name`, each with the tags it descends
+    /// from.
+    pub fn class_tags(&self, name: &str) -> BTreeSet<String> {
+        self.classes
+            .get(name)
+            .map(|class| self.with_parents(&class.tags))
+            .unwrap_or_default()
+    }
+
+    /// The tags of the kind `name`, each with the tags it descends
+    /// from.
+    pub fn kind_tags(&self, name: &str) -> BTreeSet<String> {
+        self.kinds
+            .get(name)
+            .map(|kind| self.with_parents(&kind.tags))
+            .unwrap_or_default()
+    }
+
+    /// Whether `name` is a workspace kind.
+    pub fn is_workspace_kind(&self, name: &str) -> bool {
+        self.kinds
+            .get(name)
+            .is_some_and(|kind| kind.role == Role::Workspace)
+    }
+
+    /// Whether `name` is a component kind.
+    pub fn is_component_kind(&self, name: &str) -> bool {
+        self.kinds
+            .get(name)
+            .is_some_and(|kind| kind.role == Role::Component)
+    }
+
+    /// `tags` with every tag one of them descends from.
+    pub fn with_parents(&self, tags: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut all = BTreeSet::new();
+        for tag in tags {
+            let mut next = Some(tag.as_str());
+            while let Some(tag) = next.filter(|tag| all.insert((*tag).to_owned())) {
+                next = self.tag_parents.get(tag).map(String::as_str);
+            }
+        }
+        all
+    }
+
+    fn add(&mut self, value: &Item, profile: Option<&str>, site: Site) {
         let tier = match profile {
             None => Tier::Repository,
             Some(BASE_PROFILE) => Tier::Base,
@@ -137,7 +247,7 @@ impl Catalog {
             Item::Class(class) => {
                 self.classes.insert(
                     class.name.as_str().to_owned(),
-                    class_decl(class, tier, profile),
+                    class_decl(class, tier, profile, site),
                 );
             }
             Item::WorkspaceDeclaration(kind) => self.kind(kind, Role::Workspace, profile),
@@ -186,12 +296,17 @@ impl Catalog {
                 per_file,
                 identity: kind.identity.clone(),
                 infers: kind.infers.clone().unwrap_or_default(),
+                tags: kind
+                    .tags
+                    .iter()
+                    .map(|tag| tag.written().to_owned())
+                    .collect(),
             },
         );
     }
 }
 
-fn class_decl(class: &Class, tier: Tier, profile: Option<&str>) -> ClassDecl {
+fn class_decl(class: &Class, tier: Tier, profile: Option<&str>, site: Site) -> ClassDecl {
     ClassDecl {
         tier,
         profile: profile.map(str::to_owned),
@@ -214,14 +329,29 @@ fn class_decl(class: &Class, tier: Tier, profile: Option<&str>) -> ClassDecl {
             .iter()
             .map(|tag| tag.written().to_owned())
             .collect(),
+        content: class
+            .content
+            .as_ref()
+            .map(|content| content.as_str().to_owned()),
+        site,
     }
 }
 
-/// Each declaration of a reading with the path of the document that
-/// declared it.
-fn declarations(reading: &Reading<Item>) -> impl Iterator<Item = (&Item, &str)> {
+/// Each declaration of a reading with where it was written.
+fn declarations(reading: &Reading<Item>) -> impl Iterator<Item = (&Item, Site)> {
     reading.items().iter().filter_map(|item| match item {
-        TypedItem::Declaration { value, origin, .. } => Some((value, origin.path.as_str())),
+        TypedItem::Declaration {
+            value,
+            origin,
+            site,
+            ..
+        } => Some((
+            value,
+            Site::new(
+                origin.path.clone(),
+                site.map(|at| (at.span.start.line, at.span.start.column)),
+            ),
+        )),
         _ => None,
     })
 }

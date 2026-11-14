@@ -1,0 +1,72 @@
+// Expressions relmap compiles when it vets the map, and the groups
+// each place reads.
+repo tern {
+    import "$relmap/profiles/core/tools.kdl" repeated=coalesce
+
+    // no expression at all
+    parser unbalanced format=lines {
+        match #"^(?<path>[^:]+:(?<line>\d+)$"#
+    }
+    // a finding needs a path or a message
+    parser nothing-captured format=lines {
+        match #"^\S+:\d+$"#
+    }
+    // a group no finding field reads
+    parser stray-group format=lines {
+        match #"^(?<path>\S+):(?<lineno>\d+)$"#
+    }
+    // a test names itself and its status
+    parser test-without-status format=lines {
+        test #"^test (?<name>\S+)"# {
+            map ok passed
+        }
+    }
+    // a total counts something
+    parser total-without-counts format=lines {
+        match #"^(?<path>\S+)$"#
+        total #"^done: \d+ tests$"#
+    }
+    // a failure is located by its path
+    parser locate-without-path format=json framing=lines {
+        test {
+            key "Test"
+            status "Action"
+            map pass passed
+            locate #"^\s+:(?<line>\d+):"#
+        }
+    }
+    // a probe captures the version
+    tool unversioned {
+        version "unversioned" "--version" match=#"\d+\.\d+"#
+        provide host
+    }
+    // a line pin captures the group it names
+    tool pinned-by-line {
+        version "pinned-by-line" "--version" match=#"(?<version>\S+)"#
+        pin line ".tool-versions" #"^pinned (?<release>\S+)"#
+        provide host
+    }
+    // an outcome's expression compiles too
+    action classified kind=lint {
+        on files {
+            classes rust-source
+        }
+        check "linter" "{files}" {
+            outcome error match="(unclosed"
+            parse core.paths
+        }
+    }
+    // and a like's
+    parser liked format=json {
+        path "file"
+        severity "code" {
+            like "[a-" error
+        }
+    }
+    // and a class's content
+    class headed {
+        tags generated
+        glob "*.gen"
+        content "(?<open"
+    }
+}

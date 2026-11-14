@@ -1,0 +1,11 @@
+// Grain sources, one formatted and one not, with every opt-in action of
+// the wasm library enabled. The recorded tool outputs the cases replay
+// are no part of it.
+repo sample {
+    import "$relmap/profiles/wasm/tools.kdl"
+    area "."
+    enable wasm.grain-format
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

@@ -1,0 +1,5 @@
+@ROOT@
+test
+--no-fail-fast
+-p
+good

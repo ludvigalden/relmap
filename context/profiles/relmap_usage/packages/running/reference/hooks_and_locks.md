@@ -2,11 +2,11 @@
 
 ## Hooks
 
-relmap ships three git hooks. `relmap hook install` writes them into
+relmap ships four git hooks. `relmap hook install` writes them into
 git's hooks directory (`core.hooksPath` respected; the default
 `--root` names the repository) and prints one `installed <path>` line
 per script. A hook file relmap did not write is never overwritten
-(`foreign-hook`). `relmap hook install --print` writes the three
+(`foreign-hook`). `relmap hook install --print` writes the four
 scripts to stdout instead and installs nothing:
 
     # pre-commit
@@ -14,14 +14,36 @@ scripts to stdout instead and installs nothing:
     # relmap hook: written by relmap hook install
     exec relmap hook run pre-commit
 
-Each script is one `exec relmap hook run <hook>` line (post-rewrite
-and post-merge pass git's arguments through).
+Each script is one `exec relmap hook run <hook>` line (commit-msg,
+post-rewrite and post-merge pass git's arguments through). `relmap
+hook install --no-checks` writes a pre-commit script that runs `relmap
+hook run --no-checks pre-commit`; `--checks` names the default
+explicitly (`relmap hook run --checks pre-commit`).
+
+Unless `--no-checks` is given, pre-commit also runs `check`, then `test`, over the
+staged paths as they stand in the working tree, through the same
+path-to-target resolution as a typed request and with nothing
+installed (`--no-install`): a tool that would have to be built into
+the store is a `tool-missing` skip, and the hook exits 3. A staged
+path no action selects is listed (`note: no action selects …`) and
+does not fail it, nor does a staged path that was deleted or lies in
+no area. The hook's exit is the worst of the two runs.
 
 | Hook           | Does                                                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
+| `commit-msg`   | runs the check actions declared `on commits` against the message file git names, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                          |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                      |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                     |
+
+A repository that keeps a map and no `changelog/` has only its map
+vetted; the duties that read the changelog have nothing to do there,
+and `relmap hook run pre-commit` still runs the checks and
+tests related to the staged paths. While a merge, rebase, cherry-pick
+or revert is in progress, a staged file that still holds its conflict
+markers is given to no file-level action (a formatter would choke on
+it) and refuses the commit (`RELMAP-HOOK005`); the rest of what is
+staged is still checked.
 
 A hook writes only changelog records, per-version files and locks
 that already stand, and never commits. On success it prints what it

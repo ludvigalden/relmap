@@ -1,0 +1,5 @@
+@ROOT@
+-d
+display_errors=stderr
+-l
+src/good.php

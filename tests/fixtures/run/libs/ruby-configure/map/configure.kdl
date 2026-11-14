@@ -1,0 +1,7 @@
+// The ruby library configured from the map: the syntax check leaves one
+// file alone.
+repo sample {
+    configure ruby.ruby-syntax {
+        except "lib/bad.rb"
+    }
+}

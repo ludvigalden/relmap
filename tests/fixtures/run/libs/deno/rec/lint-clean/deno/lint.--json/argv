@@ -1,0 +1,4 @@
+%CWD%
+lint
+--json
+src/good.ts

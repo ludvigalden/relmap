@@ -1,0 +1,4 @@
+repo demo {
+    import "../lib/kinds.kdl"
+    import "../lib/tools.kdl"
+}

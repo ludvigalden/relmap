@@ -1,0 +1,5 @@
+// OpenTofu's formatter in place of Terraform's.
+repo sample {
+    disable terraform.terraform-fmt
+    enable terraform.tofu-fmt
+}

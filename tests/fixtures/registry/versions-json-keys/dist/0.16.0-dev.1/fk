@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "fk 0.16.0-dev.1"

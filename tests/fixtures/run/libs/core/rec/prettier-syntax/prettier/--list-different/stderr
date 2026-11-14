@@ -1,0 +1,4 @@
+[error] conf/broken.json: SyntaxError: Unexpected token (1:9)
+[error] > 1 | {"a": 1,,}
+[error]     |         ^
+[error]   2 |

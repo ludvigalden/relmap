@@ -1,0 +1,16 @@
+
+Oops! Something went wrong! :(
+
+ESLint: 10.1.0
+
+TypeError: Key "rules": Key "no-such-rule": Could not find "no-such-rule" in plugin "@".
+    at throwRuleNotFoundError (@ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/config/config.js:100:16)
+    at Config.validateRulesConfig (@ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/config/config.js:603:5)
+    at new Config (@ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/config/config.js:484:9)
+    at [finalizeConfig] (@ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/config/flat-config-array.js:212:10)
+    at FlatConfigArray.getConfigWithStatus (@ROOT@/node_modules/.pnpm/@eslint+config-array@0.23.5/node_modules/@eslint/config-array/dist/cjs/index.cjs:1411:55)
+    at FlatConfigArray.getConfig (@ROOT@/node_modules/.pnpm/@eslint+config-array@0.23.5/node_modules/@eslint/config-array/dist/cjs/index.cjs:1429:15)
+    at @ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/eslint/eslint.js:604:27
+    at Array.map (<anonymous>)
+    at lintFilesWithoutMultithreading (@ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/eslint/eslint.js:602:13)
+    at ESLint.lintFiles (@ROOT@/node_modules/.pnpm/eslint@10.1.0/node_modules/eslint/lib/eslint/eslint.js:1050:20)

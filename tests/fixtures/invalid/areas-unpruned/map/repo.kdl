@@ -1,0 +1,11 @@
+// The same repository without the rust run library: no tool declares
+// the target directory, so the walk enters it.
+repo heron {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+
+    area "pkg" "docs" "*.md"
+    area "examples" role=fixture
+}

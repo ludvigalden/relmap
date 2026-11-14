@@ -1,0 +1,196 @@
+// The PHP run library: a static PHP build and its syntax check,
+// Composer run by it, and Mago, the linter, formatter and analyzer. A map that imports this document
+// has its actions in effect; each is named php.NAME, here too.
+//
+// The PHP recipe installs a static build of the CLI with a fixed set of
+// extensions; a project that needs another extension uses the host's
+// PHP. Static builds trail the PHP releases by some weeks, so a pin is
+// resolved to the newest version that has one. The macOS and arm64
+// recipes follow the same published names; only the Linux x64 ones were
+// run here. Verified against php 8.5.8, composer 2.11.2 and mago
+// 1.59.0.
+profile php layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool php {
+        about "The PHP command-line interpreter"
+        version "php" "--version" match=#"PHP (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/php/php-src" tag=#"^php-(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "8.5.8"
+        pin line ".php-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"# range=#true
+        provide host
+        provide recipe {
+            fetch "https://dl.static-php.dev/static-php-cli/common/php-{version}-cli-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+            }
+            unpack tar
+            bin php "php"
+        }
+    }
+    tool composer {
+        about "Composer, the PHP dependency manager"
+        version "composer" "--version" "--no-ansi" match=#"Composer version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/composer/composer" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "2.11.2"
+        env COMPOSER_NO_INTERACTION "1"
+        env COMPOSER_DISABLE_XDEBUG_WARN "1"
+        cache packages env=COMPOSER_CACHE_DIR scope=user
+        prune "vendor"
+        provide host
+        // The phar, run by the resolved PHP.
+        provide recipe {
+            fetch "https://getcomposer.org/download/{version}/composer.phar" as="composer.phar" {
+                sha256-from "https://getcomposer.org/download/{version}/composer.phar.sha256sum"
+            }
+            bin composer "composer.phar" via=php.php
+        }
+    }
+    tool mago {
+        about "Mago, the PHP linter, formatter and static analyzer"
+        version "mago" "--version" match=#"mago (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/carthage-software/mago" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "1.59.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/carthage-software/mago/releases/download/{version}/mago-{version}-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            }
+            unpack tar strip=1
+            bin mago "mago"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `php -l`: `PHP Parse error:  MESSAGE in PATH on line N`.
+    parser syntax format=lines {
+        match #"^(?:PHP )?(?<severity>Parse error|Fatal error|Deprecated|Warning):\s+(?<message>.*) in (?<path>\S+) on line (?<line>\d+)$"#
+        rule default="php-syntax"
+        severity {
+            map "Parse error" error
+            map "Fatal error" error
+            map "Deprecated" warn
+            map "Warning" warn
+        }
+    }
+
+    // `mago format --dry-run`: `diff of 'PATH':` before each file's
+    // diff; a file that does not parse is an `ERROR Failed to parse file`
+    // line.
+    parser mago-format format=lines {
+        match #"^diff of '(?<path>[^']+)':$"#
+    }
+    parser mago-parse-errors format=lines {
+        match #"^\s*ERROR Failed to parse file '(?<path>[^']+)': (?<message>.*)$"#
+        rule default="parse-error"
+        severity default=error
+    }
+
+    // ---- lint and format ------------------------------------------------------
+
+    // Mago reads its configuration (mago.toml) itself; it runs only
+    // where one is found, and reports as SARIF.
+    action mago-lint kind=lint tool=php.mago {
+        about "Lints PHP sources with mago lint"
+        on files {
+            classes php-source
+            not-tags generated
+        }
+        config "mago.toml" required=#true
+        group config
+        check "mago" "--colors" "never" "lint" "--reporting-format" "sarif" "{files}" {
+            ok 0
+            findings 1
+            parse core.sarif
+        }
+        fix "mago" "--colors" "never" "lint" "--fix" "{files}"
+    }
+    action mago-format kind=format tool=php.mago {
+        about "Formats PHP sources with mago format"
+        on files {
+            classes php-source
+            not-tags generated
+        }
+        config "mago.toml" required=#true
+        group config
+        check "mago" "--colors" "never" "format" "--dry-run" "{files}" {
+            ok 0
+            findings 1
+            stream both
+            parse php.mago-format rule="format" severity=error message="File is not formatted" fixable=#true
+            parse php.mago-parse-errors
+        }
+        fix "mago" "--colors" "never" "format" "{files}"
+    }
+    action mago-analyze kind=typecheck tool=php.mago default=off {
+        about "Analyzes a PHP package with mago analyze"
+        on units {
+            kinds composer-package
+        }
+        config "mago.toml" required=#true
+        check "mago" "--colors" "never" "analyze" "--reporting-format" "sarif" {
+            ok 0
+            findings 1
+            parse core.sarif
+        }
+    }
+
+
+    // A syntax check of each file, compiled but not run.
+    action php-lint kind=lint tool=php.php {
+        about "Checks the syntax of PHP sources with php -l"
+        on files {
+            classes php-source
+            not-tags generated
+        }
+        check "php" "-n" "-d" "display_errors=stderr" "-l" "{files}" {
+            ok 0
+            findings 255
+            stream both
+            parse php.syntax
+        }
+    }
+
+    // ---- install ------------------------------------------------------------
+
+    // The package's dependencies from its lockfile; the probe holds when
+    // the installed vendor directory already matches it.
+    action composer-install kind=install tool=php.composer {
+        about "Installs a Composer package's dependencies from its lockfile"
+        on units {
+            kinds composer-package
+        }
+        config "composer.lock" required=#true
+        network #true
+        check "sh" "-c" #"composer install --dry-run --no-ansi 2>&1 | grep -q 'Nothing to install'"#
+        run "composer" "install" "--no-ansi" "--no-progress" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action php-run kind=run tool=php.php {
+        about "Runs php with the arguments given after --"
+        on repo
+        run "php"
+    }
+    action composer-run kind=run tool=php.composer {
+        about "Runs composer with the arguments given after --"
+        on repo
+        run "composer"
+    }
+    action mago-run kind=run tool=php.mago {
+        about "Runs mago with the arguments given after --"
+        on repo
+        run "mago"
+    }
+}

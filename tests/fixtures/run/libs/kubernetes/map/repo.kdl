@@ -1,0 +1,10 @@
+// Two Helm charts and two kustomizations: one of each with findings,
+// one clean. The recorded tool outputs the cases replay are no part of
+// it.
+repo sample {
+    import "$relmap/profiles/kubernetes/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

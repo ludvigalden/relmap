@@ -1,0 +1,10 @@
+{
+ "1.0.0": {
+  "x64-linux": {
+   "shasum": "f4d626824b94982ce0a2700aa48954e93ab3f182ed4e403edfdf9660757fd7e8"
+  },
+  "arm64-linux": {
+   "shasum": "f4d626824b94982ce0a2700aa48954e93ab3f182ed4e403edfdf9660757fd7e8"
+  }
+ }
+}

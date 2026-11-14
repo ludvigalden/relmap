@@ -1,0 +1,4 @@
+@ROOT@
+-l
+lint/lint.go
+lint/lint_test.go

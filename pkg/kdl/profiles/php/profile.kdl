@@ -1,0 +1,34 @@
+// The php profile: Composer packages, each marked by its composer.json,
+// and their PHP sources.
+profile php layer=ecosystem {
+    about "PHP packages and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag php description="PHP packages"
+    }
+
+    class php-source {
+        tags php code source
+        glob "*.php"
+    }
+    class composer-manifest {
+        tags php manifest
+        glob "composer.json"
+        overrides json-config
+    }
+    class composer-lock {
+        tags php generated
+        glob "composer.lock"
+    }
+
+    component composer-package {
+        tags php
+        marker "composer.json"
+        contains php-source
+        manifests composer-manifest composer-lock
+        identity {
+            id json "composer.json" "/name"
+        }
+    }
+}

@@ -1,0 +1,12 @@
+// A pnpm workspace of four packages: one clean, one with format, lint
+// and test findings, one that does not type-check, and a plain
+// JavaScript one tested with node --test and linted with ESLint. The
+// recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/node/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable node.eslint node.node-test
+}

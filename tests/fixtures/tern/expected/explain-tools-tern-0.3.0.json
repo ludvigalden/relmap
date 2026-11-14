@@ -66,5 +66,6 @@
     "channel": "stable",
     "release": "changelog/releases/2026/10/02/tern-0.3.0/release.kdl",
     "promotes": null
-  }
+  },
+  "map_local": null
 }

@@ -1,0 +1,3 @@
+# example.com/sample/vet
+vet/v.go:6:2: fmt.Printf format %d has arg "not a number" of wrong type string
+vet/v.go:8:2: unreachable code

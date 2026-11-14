@@ -22,16 +22,23 @@ use crate::{Exit, Indexing};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, clap::ValueEnum)]
 pub(crate) enum Which {
     PreCommit,
+    CommitMsg,
     PostRewrite,
     PostMerge,
 }
 
 impl Which {
-    const ALL: [Which; 3] = [Which::PreCommit, Which::PostRewrite, Which::PostMerge];
+    const ALL: [Which; 4] = [
+        Which::PreCommit,
+        Which::CommitMsg,
+        Which::PostRewrite,
+        Which::PostMerge,
+    ];
 
     fn name(self) -> &'static str {
         match self {
             Which::PreCommit => "pre-commit",
+            Which::CommitMsg => "commit-msg",
             Which::PostRewrite => "post-rewrite",
             Which::PostMerge => "post-merge",
         }
@@ -41,16 +48,20 @@ impl Which {
     fn duties(self) -> &'static [Duty] {
         match self {
             Which::PreCommit => PRE_COMMIT,
+            Which::CommitMsg => COMMIT_MSG,
             Which::PostRewrite => POST_REWRITE,
             Which::PostMerge => POST_MERGE,
         }
     }
 }
 
-/// One duty of a hook: a name for the trace, and the step it runs.
+/// One duty of a hook: a name for the trace, the step it runs, and
+/// whether it reads the changelog family, without which it has nothing
+/// to do.
 struct Duty {
     name: &'static str,
     run: fn(&mut Run) -> Step,
+    changelog: bool,
 }
 
 /// Whether the hook goes on after a duty.
@@ -63,61 +74,86 @@ const PRE_COMMIT: &[Duty] = &[
     Duty {
         name: "validate",
         run: validate,
+        changelog: false,
     },
     Duty {
         name: "staged-refs",
         run: staged_refs,
+        changelog: true,
     },
     Duty {
         name: "same-commit-code",
         run: same_commit_code,
+        changelog: true,
     },
     Duty {
         name: "coverage",
         run: staged_coverage,
+        changelog: true,
     },
     Duty {
         name: "refuse",
         run: refuse,
+        changelog: false,
+    },
+    Duty {
+        name: "checks",
+        run: checks,
+        changelog: false,
     },
     Duty {
         name: "locks",
         run: locks,
+        changelog: true,
     },
     Duty {
         name: "regenerate",
         run: regenerate,
+        changelog: true,
     },
     Duty {
         name: "markdown",
         run: markdown,
+        changelog: true,
     },
     Duty {
         name: "stage",
         run: stage,
+        changelog: false,
     },
 ];
+
+const COMMIT_MSG: &[Duty] = &[Duty {
+    name: "commit-checks",
+    run: commit_checks,
+    changelog: false,
+}];
 
 const POST_REWRITE: &[Duty] = &[
     Duty {
         name: "record-rewrites",
         run: record_rewrites,
+        changelog: true,
     },
     Duty {
         name: "locks",
         run: locks,
+        changelog: true,
     },
     Duty {
         name: "regenerate",
         run: regenerate,
+        changelog: true,
     },
     Duty {
         name: "markdown",
         run: markdown,
+        changelog: true,
     },
     Duty {
         name: "stage",
         run: stage,
+        changelog: false,
     },
 ];
 
@@ -125,14 +161,17 @@ const POST_MERGE: &[Duty] = &[
     Duty {
         name: "locks",
         run: locks,
+        changelog: true,
     },
     Duty {
         name: "regenerate",
         run: regenerate,
+        changelog: true,
     },
     Duty {
         name: "markdown",
         run: markdown,
+        changelog: true,
     },
 ];
 
@@ -150,6 +189,12 @@ struct Run<'a> {
     indexing: &'a Indexing,
     /// The arguments git passed the hook.
     args: Vec<String>,
+    /// Whether pre-commit also runs the checks and tests related to
+    /// the staged paths.
+    checks: bool,
+    /// Whether the repository keeps a changelog family; one that keeps
+    /// only a map has its map vetted and its checks run, nothing else.
+    changelog: bool,
     /// The staged paths, read once for hygiene.
     staged: Option<Vec<Staged>>,
     loaded: Option<Loaded>,
@@ -175,6 +220,7 @@ pub(crate) fn run(
     which: Which,
     root: Option<PathBuf>,
     args: Vec<String>,
+    checks: bool,
     indexing: &Indexing,
 ) -> Exit {
     let root = root.unwrap_or_else(|| PathBuf::from("."));
@@ -189,11 +235,14 @@ pub(crate) fn run(
         Ok((_, probe)) => trace_git(indexing, which, &probe, "the repository exists"),
         Err(error) => return git_failed(which, &error),
     }
+    let changelog = root.join("changelog").is_dir();
     let mut run = Run {
         which,
         root,
         indexing,
         args,
+        checks,
+        changelog,
         staged: None,
         loaded: None,
         refusals: 0,
@@ -201,6 +250,16 @@ pub(crate) fn run(
         plan: None,
     };
     for duty in which.duties() {
+        if duty.changelog && !run.changelog {
+            if indexing.trace {
+                eprintln!(
+                    "trace: hook {} duty {} skipped: no changelog/",
+                    which.name(),
+                    duty.name
+                );
+            }
+            continue;
+        }
         if indexing.trace {
             eprintln!("trace: hook {} duty {}", which.name(), duty.name);
         }
@@ -296,15 +355,113 @@ impl Run<'_> {
 }
 
 /// Step 1: both families vetted whole, as `vet map` and `vet
-/// changelog` vet them; the work tree's documents are read.
+/// changelog` vet them; the work tree's documents are read. A
+/// repository without a changelog has its map vetted alone.
 fn validate(run: &mut Run) -> Step {
-    for family in [vet::Family::Map, vet::Family::Changelog] {
+    let families: &[vet::Family] = if run.changelog {
+        &[vet::Family::Map, vet::Family::Changelog]
+    } else {
+        &[vet::Family::Map]
+    };
+    for &family in families {
         let exit = vet::run(family, Some(run.root.clone()), &[], run.indexing);
         if exit != Exit::Clean {
             return Step::Stop(exit);
         }
     }
     Step::Next
+}
+
+/// The checks duty (off with `--no-checks`): the checks and tests of the
+/// staged paths, on the work tree as it is; nothing is fixed. Mid merge
+/// or rebase, a staged file with conflict markers refuses the commit.
+fn checks(run: &mut Run) -> Step {
+    if !run.checks {
+        return Step::Next;
+    }
+    let staged: Vec<Staged> = match run.staged() {
+        Ok(staged) => staged.to_vec(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    if staged.is_empty() {
+        return Step::Next;
+    }
+    let operation = match changelog_model::repository(&run.root) {
+        Ok((git_dir, _)) => OPERATIONS
+            .iter()
+            .find(|(marker, _)| git_dir.join(marker).exists())
+            .map(|(_, name)| *name),
+        Err(error) => return Step::Stop(git_failed(run.which, &error)),
+    };
+    let mut conflicted: BTreeSet<String> = BTreeSet::new();
+    if let Some(operation) = operation {
+        for path in staged.iter().filter(|staged| !staged.deleted) {
+            if holds_conflict_markers(&run.root.join(&path.path)) {
+                eprintln!(
+                    "note: {} holds conflict markers of the {operation} in progress; no file-level action is given it",
+                    path.path
+                );
+                run.refuse(
+                    &diagnostics::STAGED_CONFLICT_MARKERS,
+                    &format!(
+                        "{} is staged with the conflict markers of the {operation} in progress; resolve them and stage it again",
+                        path.path
+                    ),
+                    &path.path,
+                );
+                conflicted.insert(path.path.clone());
+            }
+        }
+    }
+    let paths: Vec<String> = staged.iter().map(|staged| staged.path.clone()).collect();
+    match crate::run::staged(&run.root, &paths, &conflicted) {
+        Exit::Clean if conflicted.is_empty() => Step::Next,
+        Exit::Clean => Step::Stop(Exit::Findings),
+        exit => Step::Stop(exit),
+    }
+}
+
+/// The commit-msg duty: the repository's actions on commits, given the
+/// message git is about to commit (the file git names).
+fn commit_checks(run: &mut Run) -> Step {
+    let Some(file) = run.args.first() else {
+        eprintln!("relmap: hook commit-msg takes the file git writes the message to");
+        return Step::Stop(Exit::Usage);
+    };
+    let message = Path::new(file);
+    let message = if message.is_absolute() {
+        message.to_path_buf()
+    } else {
+        // git runs its hooks at the top of the work tree.
+        std::env::current_dir()
+            .map(|here| here.join(message))
+            .unwrap_or_else(|_| message.to_path_buf())
+    };
+    match crate::run::commit_message(&run.root, &message) {
+        Exit::Clean => Step::Next,
+        exit => Step::Stop(exit),
+    }
+}
+
+/// What git leaves in its directory while an operation is in progress,
+/// with the operation's name.
+const OPERATIONS: &[(&str, &str)] = &[
+    ("MERGE_HEAD", "merge"),
+    ("rebase-merge", "rebase"),
+    ("rebase-apply", "rebase"),
+    ("CHERRY_PICK_HEAD", "cherry-pick"),
+    ("REVERT_HEAD", "revert"),
+];
+
+/// Whether the file at `path` holds the three marker lines git writes
+/// around a conflict.
+fn holds_conflict_markers(path: &Path) -> bool {
+    let Ok(text) = std::fs::read(path) else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&text);
+    let starts = |marker: &str| text.lines().any(|line| line.starts_with(marker));
+    starts("<<<<<<< ") && starts(">>>>>>> ") && text.lines().any(|line| line == "=======")
 }
 
 /// Step 3: every ref a staged change or rewrite record writes resolves,
@@ -738,13 +895,29 @@ fn named_commits(index: &Index, rewrites: &Rewrites) -> BTreeSet<String> {
 /// `relmap hook run`, with git's arguments and stdin.
 const MARKER: &str = "# relmap hook: written by relmap hook install";
 
-fn script(which: Which) -> String {
+/// What an installed pre-commit script says about the checks duty.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChecksDuty {
+    /// Nothing: the duty runs, as it does by default.
+    Default,
+    /// `--checks`: the duty runs, said explicitly.
+    Asked,
+    /// `--no-checks`: the duty is left out.
+    Off,
+}
+
+fn script(which: Which, duty: ChecksDuty) -> String {
     let args = match which {
         Which::PreCommit => "",
-        Which::PostRewrite | Which::PostMerge => " \"$@\"",
+        Which::CommitMsg | Which::PostRewrite | Which::PostMerge => " \"$@\"",
+    };
+    let duty = match (which, duty) {
+        (Which::PreCommit, ChecksDuty::Asked) => "--checks ",
+        (Which::PreCommit, ChecksDuty::Off) => "--no-checks ",
+        _ => "",
     };
     format!(
-        "#!/bin/sh\n{MARKER}\nexec relmap hook run {}{args}\n",
+        "#!/bin/sh\n{MARKER}\nexec relmap hook run {duty}{}{args}\n",
         which.name()
     )
 }
@@ -752,12 +925,13 @@ fn script(which: Which) -> String {
 /// `relmap hook install`: the three scripts written into git's hooks
 /// directory, `core.hooksPath` respected; a hook relmap did not write
 /// refuses the whole install. With `print`, the scripts are written to
-/// stdout and nothing else is touched.
-pub(crate) fn install(root: Option<PathBuf>, print: bool) -> Exit {
+/// stdout and nothing else is touched. `duty` says whether the
+/// pre-commit script names the checks duty (it runs unless left out).
+pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> Exit {
     if print {
         for which in Which::ALL {
             println!("# {}", which.name());
-            print!("{}", script(which));
+            print!("{}", script(which, duty));
         }
         return Exit::Clean;
     }
@@ -812,7 +986,7 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool) -> Exit {
     }
     for which in Which::ALL {
         let path = dir.join(which.name());
-        if let Err(error) = write_executable(&path, &script(which)) {
+        if let Err(error) = write_executable(&path, &script(which, duty)) {
             eprintln!("relmap: cannot write {}: {error}", path.display());
             return Exit::Findings;
         }

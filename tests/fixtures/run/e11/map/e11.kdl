@@ -1,0 +1,37 @@
+// A tool that prints one finding and then outlives its time limit, a
+// tool that ignores the request to end, and one that is quick.
+repo demo {
+    action slow kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        timeout "1s"
+        check "stub" "slow" "30" "src/a.txt:1:1: error: seen before the kill" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action stubborn kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        label slow
+        timeout "1s"
+        check "stub" "stubborn" "30" {
+            ok 0
+            findings 1
+            parse core.exit
+        }
+    }
+    action quick kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/quick" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

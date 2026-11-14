@@ -1,0 +1,7 @@
+// The php library configured from the map: php -l leaves the file that
+// does not parse alone.
+repo sample {
+    configure php.php-lint {
+        except "src/bad.php"
+    }
+}

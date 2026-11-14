@@ -94,3 +94,30 @@ pub fn channels(model: &Model, declared: &BTreeSet<String>) -> Vec<Finding> {
     findings.sort();
     findings
 }
+
+/// The map's areas against the tree: a map with none reads nothing,
+/// and a pattern that matches no file or directory is reported where
+/// it is written.
+pub fn areas(model: &Model, tree: &Tree) -> Vec<Finding> {
+    if model.areas.is_empty() {
+        return vec![Finding::new(
+            &diagnostics::NO_AREAS,
+            "the map declares no area, so no file is read; add area lines to a map document (relmap map suggest drafts them)".to_owned(),
+            Site::new("map".to_owned(), None),
+        )];
+    }
+    let unmatched: BTreeSet<&str> = tree.unmatched().collect();
+    let mut findings = Vec::new();
+    for declared in &model.areas {
+        for pattern in &declared.value.paths {
+            if unmatched.contains(pattern.as_str()) {
+                findings.push(Finding::new(
+                    &diagnostics::AREA_MATCHES_NOTHING,
+                    format!("area \"{pattern}\" matches no file or directory"),
+                    declared.site.clone(),
+                ));
+            }
+        }
+    }
+    findings
+}

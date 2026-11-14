@@ -1,0 +1,1 @@
+{"type":"summary","counts":{"error":0,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":0,"state":"vacuous","cause":"no-targets","exit":3,"skipped":[{"id":"core.trailing-whitespace","action":"core.trailing-whitespace","reason":"no-targets","evidence":"no file it selects is in the request"}],"map_local":[]}

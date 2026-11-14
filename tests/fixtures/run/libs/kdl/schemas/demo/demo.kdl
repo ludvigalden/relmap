@@ -1,0 +1,5 @@
+schema demo version="1" {
+    node item {
+        arg name type=string
+    }
+}

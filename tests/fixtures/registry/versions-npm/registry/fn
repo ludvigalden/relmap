@@ -1,0 +1,23 @@
+{
+ "versions": {
+  "1.2.0": {
+   "dist": {
+    "integrity": "sha512-cuAwXT/PythKA+fBkD6RIWKVBJHm0MfQ4jagTBgAgVVCy3Y8miUa0BwcTXLWq6npJgXi7Ze0Y/a5CNpY2Mt4cA=="
+   }
+  },
+  "1.3.0": {
+   "dist": {
+    "integrity": "sha512-p9SBTL6tipByudE6KxtCN7xGfaP4AvEhK6TnRjSTVDNrFd9ht6HWLFb2tVb7ZTGAWBCkdc5HnLHmb2XV6bvbRg=="
+   }
+  },
+  "2.0.0-beta.1": {
+   "dist": {
+    "integrity": "sha512-6/qRioApm+Y0humFCst9BklJgy6vDy6nRBusT2jVlrW86npwUpmmuk3kl3E65Y4Cbpp5pzRyqryh4KNGdN95/A=="
+   }
+  }
+ },
+ "dist-tags": {
+  "latest": "1.3.0",
+  "next": "2.0.0-beta.1"
+ }
+}

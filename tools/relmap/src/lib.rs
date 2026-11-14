@@ -4,6 +4,7 @@
 //! publishes.
 
 mod affected;
+mod areas;
 mod authority;
 mod classify;
 mod config;
@@ -24,6 +25,7 @@ mod paths;
 mod pending;
 mod reach;
 mod refs;
+mod run;
 mod suggest;
 mod version;
 mod vet;
@@ -35,20 +37,44 @@ use clap::{Parser, Subcommand};
 use vet::Family;
 
 /// The process exit strata: `0` clean, `1` findings or a load failure,
-/// `2` a usage error (clap's own, or an argument naming no usable path).
+/// `2` a usage error (clap's own, or an argument naming no usable path),
+/// `3` a run whose result cannot vouch for what was asked: a tool
+/// failed, was missing, or the run did not finish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
     Clean,
     Findings,
     Usage,
+    Withheld,
+}
+
+impl Exit {
+    /// The exit status.
+    pub(crate) fn code(self) -> u8 {
+        match self {
+            Exit::Clean => 0,
+            Exit::Findings => 1,
+            Exit::Usage => 2,
+            Exit::Withheld => 3,
+        }
+    }
+
+    /// The stratum of a run's exit status.
+    pub(crate) fn from_code(code: u8) -> Self {
+        match code {
+            0 => Exit::Clean,
+            1 => Exit::Findings,
+            2 => Exit::Usage,
+            _ => Exit::Withheld,
+        }
+    }
 }
 
 impl From<Exit> for std::process::ExitCode {
     fn from(exit: Exit) -> Self {
         match exit {
             Exit::Clean => Self::SUCCESS,
-            Exit::Findings => Self::from(1),
-            Exit::Usage => Self::from(2),
+            other => Self::from(other.code()),
         }
     }
 }
@@ -61,12 +87,14 @@ impl From<Exit> for std::process::ExitCode {
 )]
 pub struct Cli {
     /// Index the changelog with this many workers (default: the
-    /// available parallelism)
-    #[arg(long, global = true, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
+    /// available parallelism); written before a verb that reads the
+    /// changelog
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u16).range(1..))]
     jobs: Option<u16>,
     /// Trace the changelog index to stderr: each phase, each document
-    /// with the worker that read it, and a summary
-    #[arg(long, global = true)]
+    /// with the worker that read it, and a summary; written before a
+    /// verb that reads the changelog
+    #[arg(long)]
     trace: bool,
     #[command(subcommand)]
     command: Command,
@@ -136,9 +164,8 @@ enum Command {
     /// under the error policy; reads git
     Coverage(CoverageArgs),
     /// Regenerate the per-version files under .config/generated/releases/
-    /// and the configured markdown changelog from the map, the changelog
-    /// and the commit graph: write what changed, delete what no release
-    /// derives; reads git
+    /// and the markdown changelog from the map, changelog and git;
+    /// `map suggest` drafts the map's area lines
     Map(MapArgs),
     /// Decide, for each line and each channel the branch may publish on,
     /// whether CD releases its latest version, does nothing, or is
@@ -149,7 +176,34 @@ enum Command {
     /// or behind one version file: the changes, commits, edges, bump,
     /// remote tag, and any uncovered commits
     Explain(ExplainArgs),
-    /// Run one git hook, or install all three; a hook writes only
+    /// Type-check, lint, check the formatting and the generated files
+    /// of the named paths, or of everything under the current
+    /// directory; writes nothing tracked
+    Check(RunArgs),
+    /// Apply what the generators, linters and formatters of the named
+    /// paths can fix, then check again; the second check is the verdict
+    Fix(FixArgs),
+    /// Run the tests of the named paths, the suites attached to what
+    /// they are built from included
+    Test(RunArgs),
+    /// Run one declared action by name, whatever its kind
+    Run(RunActionArgs),
+    /// Install the project's dependencies: each install action runs
+    /// where its probe says it is needed. Tools are not installed here;
+    /// every verb provisions the tools it uses
+    Install(RunArgs),
+    /// Show the tasks a verb would run and why, the actions it would
+    /// skip and why, and how many files in scope no action selects;
+    /// runs no action
+    Plan(PlanArgs),
+    /// Show the tools the map pins and what this host resolved, install
+    /// them, or say why one cannot be had
+    #[command(subcommand)]
+    Tools(run::ToolsCommand),
+    /// Show and keep the store installed tools live in
+    #[command(subcommand)]
+    Store(run::StoreCommand),
+    /// Run one git hook, or install all four; a hook writes only
     /// changelog records, per-version files and locks that already
     /// stand, and never commits
     #[command(subcommand)]
@@ -170,15 +224,80 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum HookCommand {
-    /// Run one hook as git calls it: pre-commit validates, checks
-    /// staged records, refreshes standing locks and version files, and
-    /// stages them; post-rewrite records rewritten commits; post-merge
-    /// refreshes locks and version files
+    /// Run one hook as git calls it: pre-commit validates and refreshes
+    /// locks and version files; commit-msg checks the message;
+    /// post-rewrite records rewrites; post-merge refreshes
     Run(HookRunArgs),
-    /// Write the three hook scripts into git's hooks directory
+    /// Write the four hook scripts into git's hooks directory
     /// (core.hooksPath respected); a hook relmap did not write is never
     /// overwritten
     Install(HookInstallArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct RunArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// The files and directories to work on, from the current
+    /// directory (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct FixArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Keep what a fixer wider than the request writes outside it,
+    /// instead of putting those files back
+    #[arg(long)]
+    widen: bool,
+    /// The files and directories to fix, from the current directory
+    /// (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct RunActionArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// The action, by its NS.NAME
+    #[arg(value_name = "NS.ACTION")]
+    action: String,
+    /// Arguments appended to the action's command line, after `--`
+    #[arg(value_name = "ARG", last = true)]
+    args: Vec<String>,
+}
+
+/// The verbs `plan` plans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum PlanVerb {
+    Check,
+    Fix,
+    Test,
+    Install,
+    Run,
+}
+
+#[derive(Debug, clap::Args)]
+struct PlanArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Plan fix as with its --widen
+    #[arg(long)]
+    widen: bool,
+    /// At most this many members per invocation, whatever each action
+    /// declares: a tool whose verdict changes with it does not report
+    /// per member
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    batch: Option<u32>,
+    /// The verb to plan
+    #[arg(value_name = "VERB")]
+    verb: PlanVerb,
+    /// The paths the verb would be given; for run, the action's NS.NAME
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -187,6 +306,14 @@ struct HookRunArgs {
     /// current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
+    /// Run the checks and tests related to the staged paths, on the
+    /// working tree, installing nothing (pre-commit); the default
+    #[arg(long, conflicts_with = "no_checks")]
+    checks: bool,
+    /// Leave out the checks and tests related to the staged paths
+    /// (pre-commit)
+    #[arg(long)]
+    no_checks: bool,
     /// The hook git is running
     #[arg(value_name = "HOOK")]
     hook: hook::Which,
@@ -203,6 +330,14 @@ struct HookInstallArgs {
     /// Write the scripts to stdout instead; nothing is installed
     #[arg(long)]
     print: bool,
+    /// Have pre-commit run the checks and tests related to the staged
+    /// paths, as it does by default, and say so in its script
+    #[arg(long, conflicts_with = "no_checks")]
+    checks: bool,
+    /// Have pre-commit leave out the checks and tests related to the
+    /// staged paths
+    #[arg(long)]
+    no_checks: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -356,6 +491,7 @@ struct ExplainArgs {
 }
 
 #[derive(Debug, clap::Args)]
+#[command(args_conflicts_with_subcommands = true)]
 struct MapArgs {
     /// The repository root holding map/ and changelog/ (default: the
     /// current directory)
@@ -363,6 +499,28 @@ struct MapArgs {
     root: Option<PathBuf>,
     /// Write nothing; fail naming every file that differs from what
     /// the changelog derives, is missing, or is no longer derived
+    #[arg(long)]
+    check: bool,
+    #[command(subcommand)]
+    command: Option<MapCommand>,
+}
+
+#[derive(Debug, Subcommand)]
+enum MapCommand {
+    /// Draft the area lines of the map from one walk of the whole
+    /// repository: each top-level directory holding a classified file
+    /// or a marker, and the root files; writes nothing
+    Suggest(MapSuggestArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct MapSuggestArgs {
+    /// The repository root holding map/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Draft nothing; fail naming every classified file and marker
+    /// that lies outside every area the map declares
     #[arg(long)]
     check: bool,
 }
@@ -386,6 +544,24 @@ enum ListCommand {
     Selectors(RootArgs),
     /// Every dependency edge, with its kind and each source stating it
     Edges(RootArgs),
+    /// Every file or directory an area matches, with its role and the
+    /// files read under it
+    Areas(RootArgs),
+    /// Every unit of the index, with its kinds, identifier, workspaces
+    /// and tags
+    Units(RootArgs),
+    /// Every action the map and its libraries declare, with its kind,
+    /// whether it is in effect, its tool, and the layers that
+    /// configure it
+    Actions(RootArgs),
+    /// Every tool the map and its libraries declare, with how it is
+    /// provided, the directories it creates, and the layers that
+    /// configure it
+    Tools(RootArgs),
+    /// What each named path selects in the index: its files, the
+    /// directories holding them, their units and workspaces, and the
+    /// inputs they are part of
+    Targets(TargetsArgs),
     /// Every document the changelog index holds, with its family, date
     /// directory and identity, then each family's count
     Changelog(RootArgs),
@@ -584,6 +760,16 @@ enum LibraryCommand {
 }
 
 #[derive(Debug, clap::Args)]
+struct TargetsArgs {
+    /// The repository root holding map/ (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Files or directories, relative to the root
+    #[arg(value_name = "PATH", required = true)]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct RootArgs {
     /// The repository root holding map/ (default: the current directory)
     #[arg(long, value_name = "DIR")]
@@ -611,7 +797,51 @@ struct VetArgs {
 }
 
 /// Run a parsed command line.
+/// Take over SIGINT, SIGTERM and SIGHUP for the run verbs: while a run
+/// is under way a signal ends it in order, with a record; at any other
+/// time it ends the process as it always did. Call it first in `main`.
+pub fn install_signals() {
+    run_exec::signals::install();
+}
+
+/// Whether a command reads the changelog index, the one thing `--jobs`
+/// and `--trace` steer.
+fn indexes(command: &Command) -> bool {
+    match command {
+        Command::Vet(_)
+        | Command::Refs(_)
+        | Command::Affected(_)
+        | Command::Fingerprint(_)
+        | Command::Pending(_)
+        | Command::Versions(_)
+        | Command::Version(_)
+        | Command::Coverage(_)
+        | Command::Decide(_)
+        | Command::Explain(_)
+        | Command::Export(_) => true,
+        Command::List(list) => matches!(
+            list,
+            ListCommand::Changelog(_) | ListCommand::Releases(_) | ListCommand::Refs(_)
+        ),
+        Command::Map(args) => !matches!(args.command, Some(MapCommand::Suggest(_))),
+        Command::Hook(hook) => matches!(hook, HookCommand::Run(_)),
+        Command::Lock(args) => matches!(args.command, Some(LockCommand::Suggest(_))),
+        _ => false,
+    }
+}
+
 pub fn run(cli: Cli) -> Exit {
+    if (cli.jobs.is_some() || cli.trace) && !indexes(&cli.command) {
+        let flag = if cli.jobs.is_some() {
+            "--jobs"
+        } else {
+            "--trace"
+        };
+        eprintln!(
+            "relmap: {flag} steers the changelog index, which this verb does not read; it applies to vet, list changelog, list releases, list refs, refs, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
+        );
+        return Exit::Usage;
+    }
     let indexing = Indexing {
         jobs: cli.jobs.map_or_else(
             || std::thread::available_parallelism().map_or(1, usize::from),
@@ -631,6 +861,11 @@ pub fn run(cli: Cli) -> Exit {
         Command::List(ListCommand::Profiles(args)) => list::profiles(args.root),
         Command::List(ListCommand::Selectors(args)) => list::selectors(args.root),
         Command::List(ListCommand::Edges(args)) => list::edges(args.root),
+        Command::List(ListCommand::Areas(args)) => list::areas(args.root),
+        Command::List(ListCommand::Units(args)) => list::units(args.root),
+        Command::List(ListCommand::Actions(args)) => list::actions(args.root),
+        Command::List(ListCommand::Tools(args)) => list::tools(args.root),
+        Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
         Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
         Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),
         Command::List(ListCommand::Refs(args)) => refs::run(args.root, &indexing),
@@ -684,6 +919,16 @@ pub fn run(cli: Cli) -> Exit {
             json: args.json,
             indexing: &indexing,
         }),
+        Command::Map(MapArgs {
+            command: Some(MapCommand::Suggest(args)),
+            ..
+        }) => {
+            if args.check {
+                areas::check(args.root)
+            } else {
+                areas::suggest(args.root)
+            }
+        }
         Command::Map(args) => map::run(map::Args {
             root: args.root,
             check: args.check,
@@ -721,9 +966,98 @@ pub fn run(cli: Cli) -> Exit {
             indexing: &indexing,
         }),
         Command::Hook(HookCommand::Run(args)) => {
-            hook::run(args.hook, args.root, args.args, &indexing)
+            hook::run(args.hook, args.root, args.args, !args.no_checks, &indexing)
         }
-        Command::Hook(HookCommand::Install(args)) => hook::install(args.root, args.print),
+        Command::Hook(HookCommand::Install(args)) => {
+            let duty = match (args.checks, args.no_checks) {
+                (true, _) => hook::ChecksDuty::Asked,
+                (_, true) => hook::ChecksDuty::Off,
+                _ => hook::ChecksDuty::Default,
+            };
+            hook::install(args.root, args.print, duty)
+        }
+        Command::Check(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Check,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: false,
+            },
+        ),
+        Command::Fix(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Fix,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: args.widen,
+            },
+        ),
+        Command::Test(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Test,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: false,
+            },
+        ),
+        Command::Install(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Install,
+                paths: args.paths,
+                action: None,
+                extra: Vec::new(),
+                widen: false,
+            },
+        ),
+        Command::Run(args) => run::run(
+            &args.flags,
+            run::Request {
+                verb: run::Verb::Run,
+                paths: Vec::new(),
+                action: Some(args.action),
+                extra: args.args,
+                widen: false,
+            },
+        ),
+        Command::Plan(args) => {
+            let verb = match args.verb {
+                PlanVerb::Check => run::Verb::Check,
+                PlanVerb::Fix => run::Verb::Fix,
+                PlanVerb::Test => run::Verb::Test,
+                PlanVerb::Install => run::Verb::Install,
+                PlanVerb::Run => run::Verb::Run,
+            };
+            let mut paths = args.paths;
+            let action = if verb == run::Verb::Run {
+                if paths.is_empty() {
+                    eprintln!("relmap: plan run takes the action to run, by its NS.NAME");
+                    return Exit::Usage;
+                }
+                Some(paths.remove(0))
+            } else {
+                None
+            };
+            run::plan(
+                &args.flags,
+                run::Request {
+                    verb,
+                    paths,
+                    action,
+                    extra: Vec::new(),
+                    widen: args.widen,
+                },
+                args.batch,
+            )
+        }
+        Command::Tools(command) => run::tools_command(command),
+        Command::Store(command) => run::store(command),
         Command::Lock(LockArgs {
             command: Some(LockCommand::Regenerate(args)),
             ..

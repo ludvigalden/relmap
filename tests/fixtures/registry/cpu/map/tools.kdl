@@ -1,0 +1,22 @@
+// A tool with a build for CPUs without AVX2, chosen by the host CPU's
+// feature flags.
+repo demo {
+    tool tc {
+        version "tc" "--version" match=#"tc (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe when="not cpu avx2" {
+            fetch "file://{repo}/dist/base/tc" as="bin/tc"
+            bin tc "bin/tc"
+        }
+        provide recipe when="cpu avx2" {
+            fetch "file://{repo}/dist/avx2/tc" as="bin/tc"
+            bin tc "bin/tc"
+        }
+    }
+    action tc-run kind=run tool=demo.tc {
+        on repo
+        run "tc" "--version" {
+            ok 0
+        }
+    }
+}

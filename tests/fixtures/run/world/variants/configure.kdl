@@ -1,0 +1,20 @@
+// The library adjusted as a whole, one of its actions field by field,
+// and its tool: pinned, and provided from a path the environment names.
+repo demo {
+    configure lib {
+        except "crates/cli/**"
+        env FROM_LIBRARY "1"
+        timeout "2m"
+    }
+    configure lib.listing {
+        except "docs/**"
+        env FROM_ACTION "1"
+        check "stub" "echo" "--configured" "{files}" {
+            ok 0
+        }
+    }
+    configure lib.echo {
+        pin "1.2.3"
+        provide env "STUB_BIN"
+    }
+}

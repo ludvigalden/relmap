@@ -3,6 +3,7 @@
 repo wren {
     import "$relmap/profiles/core/profile.kdl"
     import "$relmap/profiles/rust/profile.kdl"
+    area "."
     line wren {
         components "."
         version-file "Cargo.toml" toml="package.version"

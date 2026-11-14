@@ -15,19 +15,44 @@ profile node layer=ecosystem {
     }
     class node-lock {
         tags node generated
-        glob "pnpm-lock.yaml" "package-lock.json"
+        glob "pnpm-lock.yaml" "yarn.lock"
         overrides yaml-config
+    }
+    // npm's lockfile is JSON: a lockfile first.
+    class npm-lock {
+        tags node generated
+        glob "package-lock.json"
+        overrides json-config
     }
     class es-source {
         tags node code source
-        glob "*.ts" "*.tsx" "*.mts" "*.js" "*.jsx" "*.mjs"
+        glob "*.ts" "*.tsx" "*.mts" "*.cts" "*.js" "*.jsx" "*.mjs" "*.cjs"
+    }
+    // The Node version a version manager installs, and the package
+    // managers' own settings.
+    class node-version-file {
+        tags node config
+        glob ".nvmrc" ".node-version"
+    }
+    class npm-config {
+        tags node config
+        glob ".npmrc" ".yarnrc" ".pnpmfile.cjs"
+        overrides es-source
+    }
+    // Biome's GritQL plugins: lint rules a biome.json names.
+    class biome-plugin {
+        tags node config
+        glob "*.grit"
     }
 
     workspace node-workspace {
         tags node
         marker "pnpm-workspace.yaml"
-        marker "package.json" json="/workspaces"
-        manifests package-manifest node-lock
+        // pnpm reads no package.json `workspaces`: a package inside a
+        // pnpm workspace that declares them (for another tool) is a
+        // member, not a workspace of its own.
+        marker "package.json" json="/workspaces" unless=node-workspace
+        manifests package-manifest node-lock npm-lock
     }
 
     component node-package {

@@ -1,11 +1,465 @@
-// Go tools a map can enable, imported under a namespace (as=go) so a map
-// spells them go.gofmt.
+// The Go run library: the toolchain and the actions that run it. A map
+// that imports this document has its actions in effect; each is named
+// go.NAME, here too.
+//
+// A Go target is a package directory: each package-level tool is handed
+// explicit ./DIR patterns, never ./..., so what it sees is what the
+// index holds. The module is the group: one invocation per module, run
+// from its root. Verified against Go 1.24.7 and 1.26.1, gofumpt 0.9.1
+// and golangci-lint 2.5.0 and 2.15.0.
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
 
-    tool gofmt {
+    tool go {
+        about "The Go toolchain"
+        version "go" "version" match=#"go version go(?<version>\d+\.\d+(?:\.\d+)?)"#
+        // The toolchain go.mod names, else its language version.
+        pin line "go.mod" #"^toolchain\s+go(?<version>\d+\.\d+(?:\.\d+)?)"#
+        pin line "go.mod" #"^go\s+(?<version>\d+\.\d+(?:\.\d+)?)"#
+        // Release tags are go1.N, go1.N.P; go1.20 and earlier name a
+        // first release without its .0.
+        versions git "https://github.com/golang/go" tag=#"^go(?<version>\d+\.\d+(?:\.\d+)?)$"#
+        default-version "1.26.1"
+        // The go that runs is the one relmap resolved: never one go
+        // downloads and switches to on its own.
+        env GOTOOLCHAIN "local"
+        // What would build something else than the declarations say.
+        env-drop GOFLAGS GOOS GOARCH GOBIN GOROOT
+        cache build env=GOCACHE scope=user
+        provide host
+        // The toolchain as the Go module proxy serves it, the archive
+        // go itself switches toolchains with.
+        provide recipe {
+            fetch "https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go{version}.{os}-{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            unpack unzip strip=2
+            bin go "bin/go"
+            bin gofmt "bin/gofmt"
+        }
+    }
+    tool gofumpt {
+        about "A stricter gofmt"
+        version "gofumpt" "--version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        pin "0.9.1"
+        versions git "https://github.com/mvdan/gofumpt" require-asset=#true
+        default-version "0.9.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/mvdan/gofumpt/releases/download/v{version}/gofumpt_v{version}_{os}_{arch}" as="bin/gofumpt" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/mvdan/gofumpt/releases/download/v{version}/sha256sums.txt"
+            }
+            bin gofumpt "bin/gofumpt"
+        }
+    }
+    tool golangci-lint {
+        about "The Go linter aggregator, version 2"
+        // Two facts: the linter's version and the Go release it was
+        // built with, which bounds the modules it can load.
+        version "golangci-lint" "version" match=#"version (?<version>\d+\.\d+\.\d+) built with go(?<go>\d+\.\d+(?:\.\d+)?)"#
+        pin "2.15.0"
+        versions git "https://github.com/golangci/golangci-lint" require-asset=#true
+        default-version "2.15.0"
+        // It runs go itself, which must be the resolved toolchain.
+        needs go.go
+        cache analysis env=GOLANGCI_LINT_CACHE scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/golangci/golangci-lint/releases/download/v{version}/golangci-lint-{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/golangci/golangci-lint/releases/download/v{version}/golangci-lint-{version}-checksums.txt"
+            }
+            unpack tar strip=1 as="bin"
+            bin golangci-lint "bin/golangci-lint"
+        }
+    }
+
+    // A package that does not compile is neither formatted, linted nor
+    // tested: one package that does not load makes go vet and
+    // golangci-lint report nothing for every other package they were
+    // given. A package the toolchain cannot load is withheld even when
+    // the reason is not an error.
+    gate typecheck level=info {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // gofmt -l and gofumpt -l: one path per line.
+    parser paths format=lines {
+        match #"^(?<path>[^:\s]+\.go)$"#
+    }
+    // The compiler's and vet's diagnostics; `# package` headers are
+    // skipped.
+    parser diagnostics format=lines {
+        skip #"^#"#
+        match #"^(?:vet: )?(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>.*)$"#
+    }
+    // `go list -e -export -json`: a stream of package records. A record
+    // with an Error is a package that does not load or compile; its
+    // text holds compiler lines, or Pos holds the import site.
+    parser list-errors format=json framing=stream {
+        where "Error" exists=#true
+        path "Dir"
+        message "Error.Err"
+        match "Error.Pos" #"^(?<path>[^:\s]+):(?<line>\d+)(?::(?<column>\d+))?$"#
+        match "Error.Err" #"^(?:# \S+\n)?(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>[^\n]*)"#
+        severity "Error.Err" default=error {
+            // An explicit pattern names a directory ./... would skip.
+            like #"build constraints exclude all Go files|no Go files in"# info
+            like "." error
+        }
+    }
+    // A package without an error of its own whose dependencies do not
+    // compile: reported at its directory, so a request for it alone
+    // still sees why it is not checked.
+    parser list-dependents format=json framing=stream {
+        where "DepsErrors" exists=#true
+        where "Error" exists=#false
+        path "Dir"
+        detail "DepsErrors[*].Err"
+    }
+    // golangci-lint's JSON report: one document, then its text summary,
+    // which the stream reader skips.
+    parser golangci format=json framing=stream {
+        records "Issues"
+        where "FromLinter" differs="typecheck"
+        path "Pos.Filename"
+        line "Pos.Line"
+        column "Pos.Column"
+        rule "FromLinter"
+        message "Text"
+        severity "Severity" default=warn {
+            map error error
+            map critical error
+            map warning warn
+            map info info
+        }
+        fixable "SuggestedFixes" exists=#true
+    }
+    // A typecheck issue means golangci-lint could not load a package it
+    // was given, and then reports nothing else for the invocation: the
+    // finding is kept and the task is a tool error.
+    parser golangci-typecheck format=json framing=stream incomplete=#true {
+        records "Issues"
+        where "FromLinter" equals="typecheck"
+        path "Pos.Filename"
+        line "Pos.Line"
+        message "Text"
+        // The compiler's own lines in the text, at their positions.
+        match "Text" #"^(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>.*)$"#
+    }
+    // `go test -json`: an event stream. Events of one test share
+    // (Package, Test); a failure is sticky; the output is accumulated,
+    // and the first FILE.go:LINE: in it is the location, relative to the
+    // package directory, which is the import path less the module path.
+    parser test format=json framing=lines {
+        test {
+            key "Package" "Test"
+            status "Action"
+            map pass passed
+            map fail failed
+            map skip skipped
+            output "Output"
+            dir "Package" strip-prefix="{group.id}"
+            locate #"^\s+(?<path>[^:\s]+\.go):(?<line>\d+): "#
+        }
+    }
+    // Compiler lines of a test binary that did not build, at their
+    // positions; the `# package` lines between them carry none and
+    // yield nothing: the package's own failure record names it.
+    parser test-build format=json framing=lines {
+        where "Action" equals="build-output"
+        match "Output" #"^(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>.*?)\s*$"#
+    }
+    // A package-level failure: its build or setup failed, its binary
+    // crashed, or one of its tests failed.
+    parser test-package format=json framing=lines {
+        where "Action" equals="fail"
+        where "Test" exists=#false
+        path "Package" strip-prefix="{group.id}/"
+        detail "FailedBuild"
+    }
+    // `go mod tidy -diff`: a unified diff naming the files that would
+    // change.
+    parser mod-diff format=lines {
+        match #"^--- current/(?<path>.+)$"#
+    }
+
+    // ---- format ---------------------------------------------------------
+
+    // gofmt and gofumpt list each file that differs and exit 0; exit 2
+    // means a file does not parse, reported on stderr.
+    action gofmt kind=format tool=go.go {
         about "Formats Go sources"
-        granularity file
-        classes go-source
+        on files {
+            classes go-source go-test
+            not-tags generated
+        }
+        except "**/testdata/**"
+        check "gofmt" "-l" "{files}" {
+            ok 0
+            findings 2
+            parse go.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse go.diagnostics stream=stderr rule="syntax" severity=error
+        }
+        fix "gofmt" "-w" "{files}"
+    }
+    // Off unless a repository enables it; it reports everything gofmt
+    // does.
+    action gofumpt-format kind=format tool=go.gofumpt default=off {
+        about "Formats Go sources, more strictly than gofmt"
+        on files {
+            classes go-source go-test
+            not-tags generated
+        }
+        except "**/testdata/**"
+        subsumes go.gofmt
+        // gofumpt reads the module's language version from go.mod.
+        group go-module
+        check "gofumpt" "-l" "{files}" {
+            ok 0
+            findings 2
+            parse go.paths rule="format" severity=error message="File is not formatted (gofumpt)" fixable=#true
+            parse go.diagnostics stream=stderr rule="syntax" severity=error
+        }
+        fix "gofumpt" "-w" "{files}"
+    }
+
+    // ---- typecheck ------------------------------------------------------
+
+    // `go list -export` compiles each package named, -test its test
+    // variants too; -e turns failures into records, one per package,
+    // dependents included, and keeps the exit 0.
+    action build kind=typecheck tool=go.go {
+        about "Type-checks Go packages and their tests"
+        on dirs {
+            classes go-source go-test go-generated
+        }
+        except "**/testdata/**" "**/_*/**"
+        group go-module
+        member "./{dir}"
+        check "go" "list" "-e" "-export" "-test" "-json=Dir,ImportPath,Error,DepsErrors" "{members}" {
+            ok 0
+            parse go.list-errors rule="compile"
+            parse go.list-dependents rule="dependency-does-not-compile" severity=error message="A package it imports does not compile"
+        }
+    }
+
+    // ---- lint -----------------------------------------------------------
+
+    action vet kind=lint tool=go.go {
+        about "Reports suspicious constructs in Go packages"
+        on dirs {
+            classes go-source go-test go-generated
+        }
+        except "**/testdata/**" "**/_*/**"
+        group go-module
+        member "./{dir}"
+        check "go" "vet" "{members}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse go.diagnostics rule="vet" severity=error
+        }
+    }
+    action golangci kind=lint tool=go.golangci-lint {
+        about "Lints Go packages with golangci-lint"
+        on dirs {
+            classes go-source go-test go-generated
+        }
+        except "**/testdata/**" "**/_*/**"
+        group go-module
+        member "./{dir}"
+        // Large invocations were seen to drop typecheck findings; batches
+        // are neutral only with the per-invocation caps off.
+        batch 64
+        config ".golangci.yml" ".golangci.yaml" ".golangci.toml" ".golangci.json"
+        // A linter built with an older Go than the module targets
+        // refuses to load it: one skip, before anything is spawned.
+        var go {
+            read line "go.mod" #"^go\s+(?<value>\d+\.\d+(?:\.\d+)?)"#
+            default "0"
+        }
+        require "{fact.go}" at-least="{var.go}" why="golangci-lint is built with an older Go than this module's go line"
+        args cfg "--config" "{config}" when=config
+        check "golangci-lint" "run" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{members}" {
+            ok 0
+            findings 1
+            parse go.golangci
+            parse go.golangci-typecheck rule="typecheck" severity=error
+        }
+        fix "golangci-lint" "run" "--fix" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{members}" {
+            // 1: findings remain that have no fix.
+            ok 0 1
+        }
+    }
+    // go.mod and go.sum are what this is about: a request that reaches
+    // neither does not run it.
+    action mod-tidy kind=lint tool=go.go {
+        about "Checks that go.mod and go.sum are tidy"
+        on files {
+            classes go-module-manifest go-lock
+        }
+        group go-module
+        check "go" "mod" "tidy" "-diff" {
+            ok 0
+            findings 1
+            parse go.mod-diff rule="mod-tidy" severity=error message="go mod tidy would change this file" fixable=#true
+        }
+        fix "go" "mod" "tidy"
+    }
+
+    // ---- test -----------------------------------------------------------
+
+    // Only directories holding test files are targets: a module without
+    // any has no test task, and a task whose packages ran no test is
+    // vacuous, never green.
+    action test kind=test tool=go.go {
+        about "Runs Go packages' tests"
+        on dirs {
+            classes go-test
+        }
+        except "**/testdata/**" "**/_*/**"
+        // A request for any Go file of a package, or for its testdata,
+        // runs that package's tests.
+        inputs "*.go" "**/testdata/**"
+        group go-module
+        member "./{dir}"
+        // go vet is an action of its own: -vet=off keeps its findings out
+        // of the test verdict.
+        run "go" "test" "-json" "-vet=off" "{members}" {
+            ok 0
+            findings 1
+            parse go.test
+            parse go.test-build rule="test-build-failed" severity=error message="The test binary did not build"
+            parse go.test-package rule="test-package-failed" severity=error message="Test package failed"
+        }
+    }
+
+    // ---- registry additions: mockery and staticcheck ----------------------
+
+    tool mockery {
+        about "Generates Go mocks from interfaces, as its configuration says"
+        version "mockery" "version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        pin "3.9.1"
+        versions git "https://github.com/vektra/mockery" require-asset=#true
+        default-version "3.9.1"
+        // It loads packages with go, which must be the resolved one.
+        needs go.go
+        provide host
+        provide recipe {
+            fetch "https://github.com/vektra/mockery/releases/download/v{version}/mockery_{version}_{os}_{arch}.tar.gz" {
+                os linux="Linux" macos="Darwin"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/vektra/mockery/releases/download/v{version}/checksum.txt" format=list name="{file}"
+            }
+            unpack tar as="bin"
+            bin mockery "bin/mockery"
+        }
+    }
+    // Releases are named by year (2026.2.2); the probe prints the
+    // release and, in parentheses, the module version.
+    tool staticcheck {
+        about "The staticcheck Go linter"
+        version "staticcheck" "-version" match=#"staticcheck (?<version>\d{4}\.\d+(?:\.\d+)?) \((?<module>[^)]+)\)"#
+        pin "2026.2.2"
+        versions git "https://github.com/dominikh/go-tools" tag=#"^(?<version>\d{4}\.\d+(?:\.\d+)?)$"# require-asset=#true
+        default-version "2026.2.2"
+        needs go.go
+        cache analysis env=STATICCHECK_CACHE scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/dominikh/go-tools/releases/download/{version}/staticcheck_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "{url}.sha256"
+            }
+            unpack tar strip=1 as="bin"
+            bin staticcheck "bin/staticcheck"
+        }
+    }
+
+    // `staticcheck -f json`: one record per line, by absolute path. A
+    // package that does not compile is one record with no file and the
+    // compiler's lines in its message.
+    parser staticcheck format=json framing=lines {
+        path "location.file"
+        line "location.line"
+        column "location.column"
+        end-line "end.line"
+        end-column "end.column"
+        rule "code"
+        message "message"
+        match "message" #"^(?:# \S+\n)?(?<path>[^:\s#][^:\s]*\.go):(?<line>\d+):(?:(?<column>\d+):)? (?<message>[^\n]*)"#
+        severity "severity" default=warn {
+            map error error
+            map warning warn
+            map ignored info
+        }
+    }
+
+    // Verified against staticcheck 2026.2.2 (0.8.2): exit 1 when a
+    // package has a finding. Off unless a repository enables it.
+    action staticcheck-lint kind=lint tool=go.staticcheck default=off {
+        about "Lints Go packages with staticcheck"
+        on dirs {
+            classes go-source go-test go-generated
+        }
+        except "**/testdata/**" "**/_*/**"
+        group go-module
+        member "./{dir}"
+        config "staticcheck.conf"
+        check "staticcheck" "-f" "json" "{members}" {
+            ok 0
+            findings 1
+            parse go.staticcheck
+        }
+    }
+
+    // mockery writes the mocks its configuration names; relmap compares
+    // what it would write with what is committed. The file each mock is
+    // written to is the configuration's `filename`, mocks_test.go unless
+    // it says otherwise. Verified against mockery 3.9.1.
+    action mockery-generate kind=generate tool=go.mockery {
+        about "Generates the mocks a module's mockery configuration names"
+        on units {
+            kinds go-module
+        }
+        config ".mockery.yml" ".mockery.yaml" "mockery.yml" "mockery.yaml" required=#true
+        var filename {
+            read yaml ".mockery.yml" "/filename"
+            read yaml ".mockery.yaml" "/filename"
+            read yaml "mockery.yml" "/filename"
+            read yaml "mockery.yaml" "/filename"
+            default "mocks_test.go"
+        }
+        // Run in a scratch copy of the module's sources: nothing the
+        // generator writes reaches the tree unless it is fixing.
+        inputs "*.go" "go.mod" "go.sum" ".mockery.yml" ".mockery.yaml" "mockery.yml" "mockery.yaml"
+        outputs "**/{var.filename}"
+        run "mockery" "--config" "{config}" "--log-level" "warn" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- go itself ---------------------------------------------------------
+
+    // The resolved toolchain with the arguments given after `--`, from
+    // the repository root: `relmap run go.go-run -- run ./cmd/tool`.
+    action go-run kind=run tool=go.go {
+        about "Runs the resolved go with the arguments given"
+        on repo
+        run "go" {
+            ok 0
+            parse core.exit
+        }
     }
 }

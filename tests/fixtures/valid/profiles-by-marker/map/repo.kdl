@@ -4,6 +4,7 @@
 // reports as a warning.
 repo tern {
     import "$relmap/profiles/core/profile.kdl"
+    area "."
 
     policy {
         unknown-unit warn

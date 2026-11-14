@@ -1,0 +1,62 @@
+// Tool shapes the schema refuses.
+repo tern {
+    // only a recipe has steps
+    tool steps-under-host {
+        provide host {
+            fetch "https://example.invalid/tool.gz"
+        }
+    }
+    // a digest is 64 lower-case hex digits
+    tool bad-digest {
+        provide recipe {
+            fetch "https://example.invalid/tool.gz" {
+                sha256 "abc123"
+            }
+            unpack gunzip as="tool"
+            bin tool "tool"
+        }
+    }
+    // the cache scopes are a closed set
+    tool bad-cache-scope {
+        cache store env=TOOL_CACHE scope=forever
+        provide host
+    }
+    // the ways to provide a tool are a closed set
+    tool bad-provider {
+        provide npm "tool"
+    }
+    // the unpack formats are a closed set
+    tool bad-unpack {
+        provide recipe {
+            fetch "https://example.invalid/tool.rar"
+            unpack unrar
+            bin tool "tool"
+        }
+    }
+    // an environment name is letters, digits and underscores
+    tool bad-env-name {
+        env "1BAD" "x"
+        provide host
+    }
+    // the platforms relmap runs on are a closed set
+    tool bad-platform {
+        provide recipe {
+            fetch "https://example.invalid/tool-{os}.gz" {
+                os linux="linux" windows="win"
+            }
+            unpack gunzip as="tool"
+            bin tool "tool"
+        }
+    }
+    // a cache names its variable and its scope
+    tool cache-without-scope {
+        cache store env=TOOL_CACHE
+        provide host
+    }
+    // one version probe
+    tool two-probes {
+        version "tool" "--version" match=#"(?<version>\S+)"#
+        version "tool" "-V" match=#"(?<version>\S+)"#
+        provide host
+    }
+}

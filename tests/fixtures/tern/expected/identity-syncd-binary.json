@@ -32,5 +32,6 @@
       "dimension": "go",
       "id": "github.com/tern-dev/tern/tools/syncd"
     }
-  ]
+  ],
+  "map_local": null
 }

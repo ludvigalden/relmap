@@ -1,0 +1,4 @@
+@ROOT@
+--config
+../../.terraform-docs.yml
+.

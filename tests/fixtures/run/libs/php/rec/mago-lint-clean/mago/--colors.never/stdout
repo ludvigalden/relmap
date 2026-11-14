@@ -1,0 +1,15 @@
+{
+  "runs": [
+    {
+      "results": [],
+      "tool": {
+        "driver": {
+          "informationUri": "https://github.com/carthage-software/mago",
+          "name": "mago",
+          "version": "1.59.0"
+        }
+      }
+    }
+  ],
+  "version": "2.1.0"
+}

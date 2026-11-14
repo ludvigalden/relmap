@@ -1,0 +1,6 @@
+@ROOT@
+lint
+--parsing-errors
+--format
+json
+good.sql

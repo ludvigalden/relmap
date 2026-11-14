@@ -1,0 +1,41 @@
+// Placeholders that name nothing their place expands.
+repo tern {
+    import "$relmap/profiles/core/tools.kdl" repeated=coalesce
+
+    tool probe {
+        version "probe" "--version" match=#"probe (?<version>\S+) with (?<engine>\S+)"#
+        provide recipe {
+            // a recipe step knows the prefix it fills, not a scratch
+            run "installer" "--into" "{scratch}"
+            bin probe "bin/probe"
+        }
+    }
+    action units-with-files kind=lint tool=tern.probe {
+        on units {
+            kinds rust-crate
+        }
+        var edition {
+            read toml "Cargo.toml" "package.edition"
+            default "2021"
+        }
+        // units are no files; no var is named so; no such fact; the
+        // tool has no such executable; no needed action is named so
+        check "probe" "{files}" "{var.channel}" "{fact.runtime}" "{tool.other}" "{capture.bins.probe}" "{unit.root}" "{fact.engine}" "{var.edition}" "{tool.probe}"
+    }
+    action config-without-node kind=lint {
+        on files {
+            classes rust-source
+        }
+        // no config node, so nothing to expand; a member is no list
+        member "{path}" "{files}"
+        env LINT_CONFIG "{config}"
+        // the name is one relmap expands itself
+        args files "--all"
+        check "linter" "{members}" {
+            parse core.paths path="{unit.root}/{path}"
+        }
+    }
+    parser prefixed format=json {
+        path "file" strip-prefix="{scratch}/"
+    }
+}

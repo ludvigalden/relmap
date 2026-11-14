@@ -1,0 +1,4 @@
+@ROOT@
+-c
+uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s
+/tmp/relmap-scratch-0/run-16729-1794560829172297595/t1-python.pytest_./scratch/junit.xml

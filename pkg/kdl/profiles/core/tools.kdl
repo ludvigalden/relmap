@@ -1,0 +1,675 @@
+// The core run library: file hygiene checks that need nothing but
+// POSIX tools, and the formatters and linters of the file classes every
+// repository has, beside the shared parsers of parsers.kdl. What it
+// declares is named core.NAME, here too.
+//
+// Gates are a fact about a tool family, so each ecosystem library
+// declares its own; core declares none: its checks read text, and a
+// unit that does not compile still has its whitespace checked.
+//
+// The hygiene checks are in effect wherever this document is imported.
+// The checks that need a tool of their own are off until a repository
+// enables them (`enable core.NAME`); the formatters among them then run
+// only where their configuration file is found, which is what makes
+// them the owners of those files. Each records the version its flags,
+// exit codes and output shapes were verified against.
+profile core layer=core {
+    import "profile.kdl" repeated=coalesce
+    import "parsers.kdl" repeated=coalesce
+
+    // ---- host tools -------------------------------------------------------
+
+    // POSIX tools every host has. The checks below are data: relmap
+    // holds no check of its own.
+    tool grep {
+        about "Searches files for lines matching an expression"
+        version "grep" "--version" match=#"(?<version>\d+(?:\.\d+)+)"#
+        provide host
+    }
+    tool sh {
+        about "The POSIX shell"
+        provide host
+    }
+    tool find {
+        about "Walks file trees and tests file attributes"
+        provide host
+    }
+    // npm, with the node it runs on, from the host: what the recipes of
+    // npm-packaged tools install with.
+    tool npm {
+        about "The Node.js package manager, from the host"
+        version "npm" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        provide host
+    }
+    // A Python interpreter, from the host: what the recipes of
+    // PyPI-packaged tools build a virtual environment with.
+    tool python3 {
+        about "CPython, from the host"
+        version "python3" "--version" match=#"Python (?<version>\d+\.\d+\.\d+)"#
+        env-drop PYTHONPATH PYTHONHOME VIRTUAL_ENV
+        provide host
+    }
+
+    // The order fixers write in: lint fixes first, formatters last.
+    fix-order lint format
+
+    // ---- file hygiene -------------------------------------------------------
+
+    // Fixture data (an area declared role=fixture) is kept byte for
+    // byte: the whitespace, newline and conflict-marker checks pass it
+    // by, as a fixer must never rewrite a test's input.
+
+    // grep exits 0 when a line matched, 1 when none did and 2 on an
+    // error; -I skips binary files, -H names the file even when one is
+    // given. Verified against GNU grep 3.11.
+    action trailing-whitespace kind=lint tool=core.grep {
+        about "Finds lines that end in spaces or tabs"
+        on files {
+            tags source config docs test manifest
+            not-tags generated fixture
+        }
+        // Markdown spells a line break as two trailing spaces: the
+        // action below judges it.
+        except "*.md" "*.mdx" "*.markdown"
+        check "grep" "-nHIE" "[[:blank:]]+$" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace" fixable=#true
+        }
+        // sed -i is spelled differently by each sed; a temporary file
+        // and cat keep the file's own mode and links. A file with nothing
+        // to strip is not written, so its time stays as it was: tools
+        // that compare times (an install's freshness, a build's) see no
+        // change where there is none.
+        fix "sh" "-c" #"t=$(mktemp) || exit 2; for f; do grep -qIE '[[:blank:]]+$' "$f" || continue; sed -e 's/[[:blank:]]*$//' "$f" > "$t" && cat "$t" > "$f" || exit 2; done; rm -f "$t""# "sh" "{files}"
+    }
+    // Markdown: two spaces after the text are a line break, and stay; a
+    // single space, three or more blanks, or a line of blanks alone is
+    // trailing whitespace. The fix removes it and keeps a break as two
+    // spaces.
+    action markdown-trailing-whitespace kind=lint tool=core.grep {
+        about "Finds trailing whitespace in markdown that is no line break"
+        on files {
+            glob "*.md" "*.mdx" "*.markdown"
+            not-tags generated
+        }
+        check "grep" "-nHIE" "(^[[:blank:]]+|[^[:blank:]] |[[:blank:]]{{3,}})$" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace" fixable=#true
+        }
+        fix "sh" "-c" #"t=$(mktemp) || exit 2; for f; do grep -qIE '(^[[:blank:]]+|[^[:blank:]] |[[:blank:]]{{3,}})$' "$f" || continue; sed -E -e 's/^[[:blank:]]+$//' -e 's/([^[:blank:]])[[:blank:]]$/\1/' -e 's/[[:blank:]]{{3,}}$/  /' "$f" > "$t" && cat "$t" > "$f" || exit 2; done; rm -f "$t""# "sh" "{files}"
+    }
+    action conflict-markers kind=lint tool=core.grep {
+        about "Finds merge conflict markers left in files"
+        on files {
+            tags source config docs test manifest
+            not-tags fixture
+        }
+        check "grep" "-nHIE" "^(<{{7}}|>{{7}}|[|]{{7}})( |$)" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="conflict-marker" severity=error message="Merge conflict marker"
+        }
+    }
+    // Private keys in PEM form, of any algorithm.
+    action private-keys kind=lint tool=core.grep {
+        about "Finds private keys committed in files"
+        on files {
+            glob "*"
+        }
+        check "grep" "-nHIE" "-e" "-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="private-key" severity=error message="Private key"
+        }
+    }
+    // A text file whose last byte is not a line feed. The shell lists
+    // each such file and exits 1 when there is one.
+    action final-newline kind=lint tool=core.sh {
+        about "Finds text files that do not end in a line break"
+        on files {
+            tags source config docs test manifest
+            not-tags generated fixture
+        }
+        check "sh" "-c" #"s=0; for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '%s\n' "$f"; s=1; fi; done; exit $s"# "sh" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="final-newline" severity=warn message="No line break at the end of the file" fixable=#true
+        }
+        fix "sh" "-c" #"for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '\n' >> "$f"; fi; done"# "sh" "{files}"
+    }
+    // A file over 1 MiB; find prints each and exits 0 either way.
+    // The limit is find's -size test, 1 MiB unless a map sets its own:
+    // configure core.large-files { args size "-size" "+500k" }.
+    action large-files kind=lint tool=core.find {
+        about "Finds files larger than a size limit, 1 MiB by default"
+        on files {
+            glob "*"
+        }
+        args size "-size" "+1024k"
+        check "find" "{files}" "-prune" "-type" "f" "{size}" {
+            ok 0
+            parse core.paths rule="large-file" severity=warn message="File is larger than the size limit"
+        }
+    }
+
+    // ---- prettier: markdown, YAML and JSON --------------------------------
+
+    // Formatting is the configuration's: prettier formats only where a
+    // repository configures it, so it never claims a file another
+    // formatter owns by configuration. Verified against prettier 3.8.1:
+    // --list-different names each file that differs and exits 1; a file
+    // that does not parse is "[error] PATH: SyntaxError: MESSAGE
+    // (LINE:COLUMN)" on stderr with exit 2, as is a bad configuration.
+    tool prettier {
+        about "Formats markdown, YAML, JSON and web sources"
+        version "prettier" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"prettier":\s*"(?<version>\d+\.\d+\.\d+)""#
+        pin "3.8.1"
+        versions json "https://registry.npmjs.org/prettier" keys=#true path="versions" alias-path="dist-tags"
+        default-version "3.8.1"
+        needs core.npm
+        prune "node_modules"
+        provide host
+        provide recipe {
+            requires core.npm
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--ignore-scripts" "--loglevel=error" "prettier@{version}"
+            bin prettier "node_modules/.bin/prettier"
+        }
+    }
+    parser prettier-errors format=lines {
+        match #"^\[error\] (?<path>[^:]+): (?<message>SyntaxError: .*?)(?: \((?<line>\d+):(?<column>\d+)\))?$"#
+    }
+    action prettier-format kind=format tool=core.prettier default=off {
+        about "Formats markdown, YAML and JSON where prettier is configured"
+        on files {
+            classes markdown yaml-config json-config github-workflow
+            not-tags generated
+        }
+        group config
+        config ".prettierrc" ".prettierrc.json" ".prettierrc.json5" ".prettierrc.yaml" ".prettierrc.yml" ".prettierrc.toml" ".prettierrc.js" ".prettierrc.cjs" ".prettierrc.mjs" "prettier.config.js" "prettier.config.cjs" "prettier.config.mjs" required=#true
+        check "prettier" "--list-different" "--no-color" "{files}" {
+            ok 0
+            findings 1 2
+            outcome error exit=2 match=#"^\[error\] Invalid configuration"# stream=stderr
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.prettier-errors stream=stderr rule="syntax" severity=error
+        }
+        fix "prettier" "--write" "--log-level=warn" "--no-color" "{files}"
+    }
+
+    // ---- taplo: TOML ------------------------------------------------------
+
+    // Verified against taplo 0.10.0: `fmt --check` logs each file that
+    // differs on stderr and exits 1; a file that does not parse is an
+    // error drawn at its position, also with exit 1.
+    tool taplo {
+        about "Formats TOML"
+        version "taplo" "--version" match=#"taplo (?<version>\d+\.\d+\.\d+)"#
+        pin "0.10.0"
+        // The CLI's own releases are the bare version tags; the other
+        // tags name the editor extension and the libraries.
+        versions git "https://github.com/tamasfe/taplo" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.10.0"
+        provide host
+        provide recipe {
+            // The project publishes no checksum: the first download is
+            // recorded in the local lock and every later one checked.
+            fetch "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-{os}-{arch}.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="aarch64"
+            }
+            unpack gunzip as="bin/taplo"
+            bin taplo "bin/taplo"
+        }
+    }
+    parser taplo-check format=lines {
+        match #"^\s*ERROR .*the file is not properly formatted path="(?<path>[^"]+)""#
+    }
+    // A file that does not parse: a headline, then its position on a
+    // line drawn with a box corner.
+    parser taplo-syntax format=lines {
+        match #"^error: (?<message>.*)$"#
+        amend #"^\s*┌─ (?<path>.+):(?<line>\d+):(?<column>\d+)$"#
+    }
+    action taplo-format kind=format tool=core.taplo default=off {
+        about "Formats TOML where taplo is configured"
+        on files {
+            glob "*.toml"
+            not-tags generated
+        }
+        group config
+        config "taplo.toml" ".taplo.toml" required=#true
+        env RUST_LOG "warn"
+        // The configuration is named, so one found above the task's
+        // directory, or named by the map elsewhere, is the one read.
+        check "taplo" "fmt" "--check" "--colors" "never" "--config" "{config}" "{files}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse core.taplo-check rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.taplo-syntax rule="syntax" severity=error message="File does not parse"
+        }
+        fix "taplo" "fmt" "--colors" "never" "--config" "{config}" "{files}"
+    }
+
+    // ---- rumdl: markdown ----------------------------------------------------
+
+    // Verified against rumdl 0.3.4.
+    tool rumdl {
+        about "Lints and formats markdown"
+        version "rumdl" "--version" match=#"rumdl (?<version>\d+\.\d+\.\d+)"#
+        pin "0.3.4"
+        versions git "https://github.com/rvben/rumdl" require-asset=#true
+        default-version "0.3.4"
+        provide host
+        provide recipe {
+            fetch "https://github.com/rvben/rumdl/releases/download/v{version}/rumdl-v{version}-{arch}-{os}.tar.gz" {
+                os linux="unknown-linux-gnu" macos="apple-darwin"
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://github.com/rvben/rumdl/releases/download/v{version}/rumdl-v{version}-{arch}-{os}.tar.gz.sha256"
+            }
+            unpack tar as="bin"
+            bin rumdl "bin/rumdl"
+        }
+    }
+    parser rumdl-json format=json {
+        path "file"
+        line "line"
+        column "column"
+        rule "rule"
+        message "message"
+        severity "severity" default=warn {
+            map error error
+            map warning warn
+            map info info
+        }
+        fixable "fixable" equals="true"
+    }
+    action markdown-lint kind=lint tool=core.rumdl default=off {
+        about "Lints markdown where rumdl is configured"
+        on files {
+            classes markdown
+            not-tags generated
+        }
+        group config
+        config ".rumdl.toml" "rumdl.toml" required=#true
+        // Exit 1 when a file has a finding, 2 on a configuration error.
+        check "rumdl" "check" "--no-cache" "--color" "never" "--output-format" "json" "{files}" {
+            ok 0
+            findings 1
+            parse core.rumdl-json
+        }
+        fix "rumdl" "check" "--fix" "--no-cache" "--color" "never" "{files}" {
+            ok 0 1
+        }
+    }
+
+    // ---- yamllint -----------------------------------------------------------
+
+    // Verified against yamllint 1.38.0: exit 1 when an error was found,
+    // 0 with warnings alone (still reported), 2 on a usage error.
+    tool yamllint {
+        about "Lints YAML"
+        version "yamllint" "--version" match=#"yamllint (?<version>\d+\.\d+\.\d+)"#
+        pin "1.38.0"
+        versions git "https://github.com/adrienverge/yamllint"
+        default-version "1.38.0"
+        provide host
+        // A virtual environment of its own: its scripts name the
+        // interpreter by absolute path, so the entry stays where it was
+        // built.
+        provide recipe relocatable=#false {
+            requires core.python3
+            run "python3" "-m" "venv" "{prefix}"
+            run "{prefix}/bin/python" "-m" "pip" "install" "--quiet" "--disable-pip-version-check" "--no-cache-dir" "yamllint=={version}"
+            bin yamllint "bin/yamllint"
+        }
+    }
+    parser yamllint-parsable format=lines {
+        match #"^(?<path>[^:]+):(?<line>\d+):(?<column>\d+): \[(?<severity>error|warning)\] (?<message>.*?)(?: \((?<rule>[a-z0-9-]+)\))?$"#
+        severity {
+            map error error
+            map warning warn
+        }
+        rule default="syntax"
+    }
+    action yaml-lint kind=lint tool=core.yamllint default=off {
+        about "Lints YAML files"
+        on files {
+            classes yaml-config
+            not-tags generated
+        }
+        group config
+        config ".yamllint" ".yamllint.yaml" ".yamllint.yml"
+        // Without a configuration of the repository's own, yamllint's
+        // default rules with longer lines allowed.
+        args defaults "-d" "{{extends: default, rules: {{line-length: {{max: 120}}}}}}" unless=config
+        args cfg "-c" "{config}" when=config
+        check "yamllint" "--format" "parsable" "{cfg}" "{defaults}" "{files}" {
+            ok 0
+            findings 1
+            parse core.yamllint-parsable
+        }
+    }
+
+    // ---- shellcheck ---------------------------------------------------------
+
+    // Verified against shellcheck 0.11.0: json1 output; exit 1 when a
+    // file has a finding, 2 when a file could not be read, 3 and 4 on
+    // bad syntax or options.
+    tool shellcheck {
+        about "Lints shell scripts"
+        version "shellcheck" "--version" match=#"version: (?<version>\d+\.\d+\.\d+)"#
+        pin "0.11.0"
+        versions git "https://github.com/koalaman/shellcheck" require-asset=#true
+        default-version "0.11.0"
+        provide host
+        // The project publishes no checksum: the digests of the default
+        // version are written here, and any other version's first
+        // download is recorded in the local lock.
+        provide recipe when="version = 0.11.0" {
+            fetch "https://github.com/koalaman/shellcheck/releases/download/v{version}/shellcheck-v{version}.{os}.{arch}.tar.xz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="aarch64"
+                sha256 linux-x64="8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198" linux-arm64="12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588" macos-x64="3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6" macos-arm64="56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79"
+            }
+            unpack tar strip=1 as="bin"
+            bin shellcheck "bin/shellcheck"
+        }
+        provide recipe {
+            fetch "https://github.com/koalaman/shellcheck/releases/download/v{version}/shellcheck-v{version}.{os}.{arch}.tar.xz" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="aarch64"
+            }
+            unpack tar strip=1 as="bin"
+            bin shellcheck "bin/shellcheck"
+        }
+    }
+    parser shellcheck-json format=json {
+        records "comments"
+        path "file"
+        line "line"
+        column "column"
+        end-line "endLine"
+        end-column "endColumn"
+        // Rule numbers are printed SC1234 everywhere else.
+        rule "code" prefix="SC"
+        message "message"
+        severity "level" default=warn {
+            map error error
+            map warning warn
+            map info info
+            map style hint
+        }
+        fixable "fix.replacements" exists=#true
+    }
+    action shell-lint kind=lint tool=core.shellcheck default=off {
+        about "Lints shell scripts"
+        on files {
+            classes shell-script shell-executable
+            not-tags generated
+        }
+        config ".shellcheckrc" "shellcheckrc"
+        check "shellcheck" "--format=json1" "--color=never" "--external-sources" "{files}" {
+            ok 0
+            findings 1
+            parse core.shellcheck-json
+        }
+    }
+
+    // ---- minisign ------------------------------------------------------------
+
+    // The program that checks minisign signatures, for a recipe whose
+    // download is signed (`signature minisign …`): such a recipe may
+    // `requires core.minisign` instead of counting on the host's.
+    // Verified against minisign 0.12. Its archives are signed with the
+    // project's key RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3,
+    // which the digests below were checked against; one Linux archive
+    // holds both architectures.
+    tool minisign {
+        about "Checks minisign signatures"
+        version "minisign" "-v" match=#"^minisign (?<version>\d+\.\d+(?:\.\d+)?)"#
+        pin "0.12"
+        default-version "0.12"
+        provide host
+        provide recipe when="os linux and arch x64" {
+            fetch "https://github.com/jedisct1/minisign/releases/download/{version}/minisign-{version}-linux.tar.gz" {
+                sha256 linux-x64="9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73"
+            }
+            unpack tar strip=1
+            bin minisign "x86_64/minisign"
+        }
+        provide recipe when="os linux and arch arm64" {
+            fetch "https://github.com/jedisct1/minisign/releases/download/{version}/minisign-{version}-linux.tar.gz" {
+                sha256 linux-arm64="9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73"
+            }
+            unpack tar strip=1
+            bin minisign "aarch64/minisign"
+        }
+        provide recipe when="os macos" {
+            fetch "https://github.com/jedisct1/minisign/releases/download/{version}/minisign-{version}-macos.zip" {
+                sha256 macos-x64="89000b19535765f9cffc65a65d64a820f433ef6db8020667f7570e06bf6aac63" macos-arm64="89000b19535765f9cffc65a65d64a820f433ef6db8020667f7570e06bf6aac63"
+            }
+            unpack unzip
+            bin minisign "minisign"
+        }
+    }
+
+    // ---- hadolint ------------------------------------------------------------
+
+    // Verified against hadolint 2.14.0: a JSON array; exit 1 when a
+    // finding is at or above the failure threshold (info by default).
+    tool hadolint {
+        about "Lints Dockerfiles"
+        version "hadolint" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin "2.14.0"
+        versions git "https://github.com/hadolint/hadolint" require-asset=#true
+        default-version "2.14.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-{os}-{arch}" as="bin/hadolint" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/hadolint/hadolint/releases/download/v{version}/hadolint-{os}-{arch}.sha256"
+            }
+            bin hadolint "bin/hadolint"
+        }
+    }
+    parser hadolint-json format=json {
+        path "file"
+        line "line"
+        column "column"
+        rule "code"
+        message "message"
+        severity "level" default=warn {
+            map error error
+            map warning warn
+            map info info
+            map style hint
+        }
+    }
+    action dockerfile-lint kind=lint tool=core.hadolint default=off {
+        about "Lints Dockerfiles"
+        on files {
+            classes dockerfile
+        }
+        config ".hadolint.yaml" ".hadolint.yml"
+        args cfg "--config" "{config}" when=config
+        check "hadolint" "--format" "json" "--no-color" "{cfg}" "{files}" {
+            ok 0
+            findings 1
+            parse core.hadolint-json
+        }
+    }
+
+    // ---- actionlint ------------------------------------------------------------
+
+    // Verified against actionlint 1.7.7: with a JSON template it prints
+    // one array; exit 1 when a workflow has an error, 2 on bad
+    // arguments, 3 on a fatal error.
+    tool actionlint {
+        about "Lints GitHub Actions workflows"
+        version "actionlint" "--version" match=#"^v?(?<version>\d+\.\d+\.\d+)"#
+        pin "1.7.7"
+        versions git "https://github.com/rhysd/actionlint" require-asset=#true
+        default-version "1.7.7"
+        provide host
+        provide recipe {
+            fetch "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_checksums.txt"
+            }
+            unpack tar as="bin"
+            bin actionlint "bin/actionlint"
+        }
+    }
+    parser actionlint-json format=json {
+        path "filepath"
+        line "line"
+        column "column"
+        end-column "end_column"
+        rule "kind"
+        message "message"
+    }
+    action workflow-lint kind=lint tool=core.actionlint default=off {
+        about "Lints GitHub Actions workflows"
+        on files {
+            classes github-workflow
+        }
+        check "actionlint" "-no-color" "-format" "{{{{json .}}}}" "{files}" {
+            ok 0
+            findings 1
+            parse core.actionlint-json severity=error
+        }
+    }
+
+    // ---- registry additions: dprint and shfmt ------------------------------
+
+    // dprint formats through WASM plugins its configuration names by
+    // URL: the first run downloads them into its cache, so its tasks need
+    // the network.
+    tool dprint {
+        about "A pluggable formatter for many languages"
+        version "dprint" "--version" match=#"dprint (?<version>\d+\.\d+\.\d+)"#
+        pin "0.64.3"
+        versions git "https://github.com/dprint/dprint" require-asset=#true
+        default-version "0.64.3"
+        cache plugins env=DPRINT_CACHE_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/dprint/dprint/releases/download/{version}/dprint-{triple}.zip" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin" linux-x64-musl="x86_64-unknown-linux-musl" linux-arm64-musl="aarch64-unknown-linux-musl"
+                sha256-from "https://github.com/dprint/dprint/releases/download/{version}/SHASUMS256.txt" format=list name="{file}"
+            }
+            unpack unzip as="bin"
+            bin dprint "bin/dprint"
+        }
+    }
+    tool shfmt {
+        about "Formats shell scripts"
+        version "shfmt" "--version" match=#"^v?(?<version>\d+\.\d+\.\d+)"#
+        pin "3.14.1"
+        versions git "https://github.com/mvdan/sh" require-asset=#true
+        default-version "3.14.1"
+        provide host
+        provide recipe {
+            // The project publishes no checksum: the first download is
+            // recorded in the local lock and every later one checked.
+            fetch "https://github.com/mvdan/sh/releases/download/v{version}/shfmt_v{version}_{os}_{arch}" as="bin/shfmt" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            bin shfmt "bin/shfmt"
+        }
+    }
+
+    // Verified against dprint 0.64.3: `check --list-different` names each
+    // file that differs, by absolute path, and exits 20; a file that
+    // does not parse is reported on stderr and makes the exit 1; with
+    // --allow-no-files a file no plugin formats is passed over, not an
+    // error (14).
+    parser dprint-errors format=lines {
+        match #"^Error formatting (?<path>.+?)\. Message: Line (?<line>\d+), column (?<column>\d+): (?<message>.*)$"#
+    }
+    action dprint-format kind=format tool=core.dprint default=off {
+        about "Formats files where dprint is configured"
+        on files {
+            glob "*"
+            not-tags generated
+        }
+        group config
+        config "dprint.json" ".dprint.json" "dprint.jsonc" ".dprint.jsonc" required=#true
+        network #true
+        env NO_COLOR "1"
+        check "dprint" "check" "--list-different" "--allow-no-files" "{files}" {
+            ok 0
+            findings 1 20
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.dprint-errors stream=stderr rule="syntax" severity=error
+        }
+        fix "dprint" "fmt" "--allow-no-files" "{files}"
+    }
+
+    // Verified against shfmt 3.14.1: --list names each file that
+    // differs and exits 1; a file that does not parse is
+    // `PATH:LINE:COLUMN: MESSAGE` on stderr, also with exit 1. It reads
+    // its options from .editorconfig itself.
+    action shell-format kind=format tool=core.shfmt default=off {
+        about "Formats shell scripts"
+        on files {
+            classes shell-script shell-executable
+            not-tags generated
+        }
+        check "shfmt" "--list" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse core.positions stream=stderr rule="syntax" severity=error
+        }
+        fix "shfmt" "--write" "{files}"
+    }
+
+    // ---- editorconfig-checker: the rules .editorconfig sets ------------------
+
+    tool editorconfig-checker {
+        about "Checks files against the rules .editorconfig sets"
+        version "editorconfig-checker" "--version" match=#"^v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/editorconfig-checker/editorconfig-checker" require-asset=#true
+        default-version "4.0.2"
+        provide host
+        // From 4 on, one archive a platform; macOS's is universal.
+        provide recipe {
+            fetch linux="https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v{version}/editorconfig-checker-linux-{arch}.tar.gz" macos="https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v{version}/editorconfig-checker-darwin-all.tar.gz" {
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/editorconfig-checker/editorconfig-checker/releases/download/v{version}/checksums.txt"
+            }
+            unpack tar
+            bin editorconfig-checker "editorconfig-checker"
+        }
+    }
+    // Verified against editorconfig-checker 4.0.2: `-f gcc` prints
+    // PATH:LINE:0: error: MESSAGE for each line that breaks a rule and
+    // exits 1; the exclusions of its own configuration still apply to
+    // the files it is given. Off unless a repository enables it: it
+    // overlaps the hygiene checks above where .editorconfig asks for
+    // what they check.
+    action editorconfig-check kind=lint tool=core.editorconfig-checker default=off {
+        about "Checks files against the rules .editorconfig sets"
+        on files {
+            tags source config docs test manifest
+            not-tags generated
+        }
+        config ".editorconfig" required=#true
+        check "editorconfig-checker" "-no-color" "-f" "gcc" "{files}" {
+            ok 0
+            findings 1
+            parse core.positions rule="editorconfig"
+        }
+        fix "editorconfig-checker" "-fix" "-no-color" "{files}" {
+            ok 0 1
+        }
+    }
+}

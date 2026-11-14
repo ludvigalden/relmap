@@ -1,0 +1,7 @@
+@ROOT@
+fmt
+--check
+--files
+cfg/fmt.cue
+cfg/good.cue
+cfg/t.cue

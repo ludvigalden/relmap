@@ -1,0 +1,263 @@
+//! The human view, for stderr: one line per task, the skipped actions,
+//! the findings grouped by file, and a closing line.
+
+use crate::codes;
+use crate::model::Decls;
+use crate::record::{Finding, SummaryRecord, TaskRecord};
+use crate::status::{Cause, RunState, Skip, TaskStatus};
+
+fn first_line(text: &str, limit: usize) -> String {
+    let line = text.lines().next().unwrap_or("");
+    if line.chars().count() <= limit {
+        line.to_string()
+    } else {
+        format!("{}…", line.chars().take(limit).collect::<String>())
+    }
+}
+
+/// One line for a task: id, form, status, members, findings, tests,
+/// seconds and a note.
+pub fn task_line(task: &TaskRecord, width: usize) -> String {
+    let tests = if task.tests.total() > 0 {
+        format!("{}/{}", task.tests.passed, task.tests.total())
+    } else {
+        String::new()
+    };
+    let mut notes: Vec<String> = Vec::new();
+    if let Some(cause) = &task.cause {
+        notes.push(cause.as_str().to_string());
+    }
+    if let Some(detail) = &task.detail {
+        notes.push(first_line(detail, 160));
+    }
+    if !task.changed.is_empty() {
+        notes.push(format!("changed {} file(s)", task.changed.len()));
+    }
+    if task.partial {
+        notes.push("partial: what it said before it was ended".to_string());
+    }
+    if !task.blocked.is_empty() && task.status != TaskStatus::Skipped {
+        notes.push(format!(
+            "{} member(s) withheld, {}",
+            task.blocked.len(),
+            task.blocked[0].by
+        ));
+    }
+    if task.widened && task.status.ran() {
+        notes.push("widened, filtered to the request".to_string());
+    }
+    format!(
+        "{:<width$}  {:<5} {:<10} {:>5} {:>5} {:>9} {:>7.1}  {}",
+        task.id,
+        task.form,
+        task.status.as_str(),
+        task.members.len(),
+        task.findings,
+        tests,
+        task.seconds,
+        notes.join(": "),
+    )
+    .trim_end()
+    .to_string()
+}
+
+/// The task table: a header, one line per task, one per skipped action.
+pub fn tasks(tasks: &[TaskRecord], skips: &[Skip]) -> String {
+    let width = tasks
+        .iter()
+        .map(|task| task.id.len())
+        .chain(skips.iter().map(|skip| skip.id.len()))
+        .max()
+        .unwrap_or(4)
+        .max(4);
+    let mut out = format!(
+        "{:<width$}  {:<5} {:<10} {:>5} {:>5} {:>9} {:>7}  note\n",
+        "task", "form", "status", "n", "find", "tests", "sec"
+    );
+    for task in tasks {
+        out.push_str(&task_line(task, width));
+        out.push('\n');
+    }
+    for skip in skips {
+        let note = if skip.evidence.is_empty() {
+            skip.reason.as_str().to_string()
+        } else {
+            format!("{}: {}", skip.reason.as_str(), skip.evidence)
+        };
+        out.push_str(&format!(
+            "{:<width$}  {:<5} {:<10} {:>5} {:>5} {:>9} {:>7}  {}\n",
+            skip.id, "", "skipped", "", "", "", "", note
+        ));
+    }
+    out
+}
+
+/// The findings grouped by file, in the order given (the verdict's).
+pub fn findings(findings: &[Finding]) -> String {
+    let mut out = String::new();
+    let mut current: Option<&Option<String>> = None;
+    for finding in findings {
+        if current != Some(&finding.path) {
+            out.push_str(finding.path.as_deref().unwrap_or("(no file)"));
+            out.push('\n');
+            current = Some(&finding.path);
+        }
+        let place = match (finding.line, finding.column) {
+            (Some(line), Some(column)) => format!("{line}:{column}"),
+            (Some(line), None) => line.to_string(),
+            _ => "-".to_string(),
+        };
+        out.push_str(&format!(
+            "  {:<7} {:<8} {}  {}{}\n",
+            place,
+            finding.severity.as_str(),
+            finding.rule.as_deref().unwrap_or("-"),
+            first_line(&finding.message, 200),
+            if finding.fixable { " [fixable]" } else { "" },
+        ));
+    }
+    out
+}
+
+/// The closing line.
+pub fn summary(summary: &SummaryRecord) -> String {
+    let counts = &summary.counts;
+    let mut out = format!(
+        "{} task(s): {} error(s), {} warning(s), {} info, {} hint(s)",
+        summary.tasks, counts.error, counts.warn, counts.info, counts.hint
+    );
+    if summary.tests.total() > 0 {
+        out.push_str(&format!(
+            "; tests {} passed, {} failed, {} skipped",
+            summary.tests.passed, summary.tests.failed, summary.tests.skipped
+        ));
+    }
+    out.push_str(&format!("; {}", summary.state.as_str()));
+    if let Some(cause) = &summary.cause {
+        out.push_str(&format!(" ({})", cause.as_str()));
+    }
+    out.push_str(&format!("; exit {}", summary.exit));
+    out
+}
+
+/// What the error report shows of a failed tool's output under its
+/// diagnostic: its first lines, where a tool usually says why, and its
+/// last, where it says where it stopped.
+fn output_tail(output: &str) -> Vec<String> {
+    const HEAD: usize = 2;
+    const TAIL: usize = 6;
+    let lines: Vec<&str> = output
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let shown: Vec<&str> = if lines.len() <= HEAD + TAIL {
+        lines
+    } else {
+        let mut shown = lines[..HEAD].to_vec();
+        shown.push("…");
+        shown.extend_from_slice(&lines[lines.len() - TAIL..]);
+        shown
+    };
+    shown.iter().map(|line| first_line(line, 240)).collect()
+}
+
+/// The coded diagnostics of a run: one for each task that failed as a
+/// tool or could not be verified, each skip that withholds the verdict,
+/// each requested path nothing selects (outside the hook), and a run
+/// that planned nothing.
+pub fn problems(
+    decls: &Decls,
+    tasks: &[TaskRecord],
+    summary: &SummaryRecord,
+    unselected: &[String],
+    hook: bool,
+) -> String {
+    let site = |action: &str, fallback: &str| -> String {
+        decls
+            .action(action)
+            .map(|action| action.site.clone())
+            .filter(|site| !site.is_empty())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    // A task that ran in two passes says a thing once.
+    let mut said: Vec<String> = Vec::new();
+    let mut say = |code: &diagnostics::Code, message: &str, at: &str, tail: &str| {
+        let line = diagnostics::render(diagnostics::Level::Error, code, message, at, None) + tail;
+        if !said.contains(&line) {
+            said.push(line);
+        }
+    };
+    let mut interrupted = false;
+    for task in tasks {
+        let withholds = match (&task.status, &task.cause) {
+            (TaskStatus::Error | TaskStatus::Unverified, _) => true,
+            (TaskStatus::Skipped, Some(Cause::Skip(reason))) => reason.prominent(),
+            _ => false,
+        };
+        let Some(cause) = task.cause.as_ref().filter(|_| withholds) else {
+            continue;
+        };
+        interrupted |= *cause == Cause::Interrupted;
+        let detail = task.detail.as_deref().unwrap_or_default();
+        if let Some(code) = codes::of_cause(cause, detail) {
+            let said = if detail.is_empty() {
+                cause.as_str().to_string()
+            } else {
+                first_line(detail, 240)
+            };
+            // The tool's own last words, which say why it failed.
+            let tail: String = task
+                .output
+                .as_deref()
+                .map(output_tail)
+                .unwrap_or_default()
+                .iter()
+                .map(|line| format!("\n  | {line}"))
+                .collect();
+            say(
+                code,
+                &format!("{}: {said}", task.id),
+                &site(&task.action, &task.id),
+                &tail,
+            );
+        }
+    }
+    for skip in &summary.skipped {
+        if let Some(code) = codes::of_skip(&skip.reason, &skip.evidence) {
+            say(
+                code,
+                &format!("{}: {}", skip.id, first_line(&skip.evidence, 240)),
+                &site(&skip.action, &skip.id),
+                "",
+            );
+        }
+    }
+    if !hook {
+        for path in unselected {
+            say(
+                &diagnostics::NO_TARGETS,
+                &format!("no action selects {path}"),
+                path,
+                "",
+            );
+        }
+    }
+    match &summary.cause {
+        Some(Cause::NoTasks) => say(&diagnostics::NO_TASKS, "the run planned no task", "map", ""),
+        Some(Cause::Interrupted) if !interrupted => say(
+            &diagnostics::INTERRUPTED,
+            "the run was interrupted before every task ran",
+            "map",
+            "",
+        ),
+        _ => {}
+    }
+    if summary.state == RunState::Complete {
+        for id in &summary.failed_by_exit {
+            said.push(format!(
+                "note: {id} exited with its findings code, and fails the run though none of its findings reaches the threshold"
+            ));
+        }
+    }
+    said.iter().map(|line| format!("{line}\n")).collect()
+}

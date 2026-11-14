@@ -1,7 +1,8 @@
 ---
 description: >-
   Running relmap: how the CLI is invoked, its verbs and flags, the exit
-  and error codes, the export targets, the version a build presents, the
+  and error codes, what the run verbs conclude, how tools are
+  provisioned, the export targets, the version a build presents, the
   git hooks, and the lock lifecycle.
 binds_to_depth: main...
 ---
@@ -15,11 +16,16 @@ dependency edges between them), and `changelog/`, which records what
 changed (dated change records, release records, and history-rewrite
 corrections). From the declared changes and the map's dependency graph
 it answers what a change means: which components rebuild, which
-re-release, which commits no declared change accounts for. It never
-builds, tags, or publishes anything itself; pipelines do the work.
+re-release, which commits no declared change accounts for. The map
+also says where relmap looks (its areas) and declares the tools and
+actions the repository is checked, fixed, tested and run with: `relmap
+check`, `fix`, `test`, `install` and `run` provision those tools and
+run those actions as sub-processes, and say what they found. relmap
+never tags, publishes or deploys anything; pipelines do that.
 
-Run relmap from the repository root; every verb also takes `--root
-<DIR>`. A usage error prints the command's help and exits 2. The
+Run relmap from the repository root; every verb that reads it also
+takes `--root <DIR>`. A usage error prints the command's usage line
+and exits 2. The
 entry point for checking a repository's declarations is the vet tool
 this package declares: `relmap vet map` validates every document under
 `map/`, `relmap vet changelog` every document under `changelog/`, each
@@ -34,6 +40,11 @@ Read on demand:
   `reference/verbs.md`
 - the exit strata and the `RELMAP-*` error-code registry —
   `reference/exit_and_error_codes.md`
+- what the run verbs conclude: states, exit codes, tests, findings,
+  gates and skips — `reference/run_verdicts.md`
+- how tools are provisioned: pins, the local tool lock, `--offline`,
+  `--no-install` and `--frozen`, the tool store and its upkeep, and a
+  task's environment — `reference/tools_and_store.md`
 - the export targets, their files, scoping and determinism —
   `reference/exports.md`
 - the version a build presents: clean, `+unknown`, `+dirty` —

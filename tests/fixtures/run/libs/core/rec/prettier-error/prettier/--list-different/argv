@@ -1,0 +1,4 @@
+@ROOT@
+--list-different
+--no-color
+docs/good.md

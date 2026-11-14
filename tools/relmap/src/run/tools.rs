@@ -1,0 +1,556 @@
+//! The map's tool declarations as the store takes them, and the store
+//! opened for a repository.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use map_kdl::types as read;
+use run_model::Declarations;
+use run_model::expand::substitute;
+use tool_store::{
+    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Licence, PinSelect, PinSource,
+    PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature, SignatureKind,
+    Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
+    VersionSource,
+};
+
+use map_model::{Finding, Index, Model, Tree};
+
+use crate::vet::{self, Mapped};
+
+/// The variable that names a fault for the store to inject; a way to
+/// show what a damaged entry does, never set in ordinary use.
+const FAULT: &str = "RELMAP_STORE_FAULT";
+
+/// Every tool the map and its libraries declare, each with its
+/// `configure` nodes laid over it. `root` is the repository root, which
+/// `{repo}` in a probe or an `env` value stands for.
+pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
+    let values: BTreeMap<String, String> =
+        [("repo".to_owned(), root.to_string_lossy().into_owned())].into();
+    let mut tools = Vec::new();
+    for (name, _) in declared.tools() {
+        let Some(effective) = declared.tool(name) else {
+            continue;
+        };
+        let tool = &effective.tool;
+        let own = run_model::local_name(name);
+        tools.push(ToolDecl {
+            name: name.to_owned(),
+            version: tool.version.as_ref().map(|probe| {
+                let mut argv = vec![substitute(probe.program.as_str(), &values)];
+                argv.extend(
+                    probe
+                        .args
+                        .iter()
+                        .map(|arg| substitute(arg.as_str(), &values)),
+                );
+                VersionProbe {
+                    argv,
+                    pattern: Some(probe.r#match.as_str().to_owned()),
+                }
+            }),
+            env: tool
+                .env
+                .iter()
+                .map(|(key, value)| (key.as_str().to_owned(), substitute(&value.value, &values)))
+                .collect(),
+            env_drop: tool
+                .env_drop
+                .iter()
+                .map(|name| name.as_str().to_owned())
+                .collect(),
+            pins: tool.pins.iter().filter_map(pin).collect(),
+            provides: tool
+                .providers
+                .iter()
+                .map(|provider| provide(declared, provider, own))
+                .collect(),
+            versions: tool.versions.as_ref().map(versions),
+            default_version: tool.default_version.clone(),
+            licence: tool.licence.as_ref().map(|licence| Licence {
+                name: licence.name.as_str().to_owned(),
+                url: licence.url.clone(),
+                required: licence.accept == read::LicenceAcceptance::Required,
+            }),
+            requires: tool
+                .requires
+                .iter()
+                .map(|requirement| Require {
+                    value: requirement.value.as_str().to_owned(),
+                    at_least: requirement
+                        .at_least
+                        .as_ref()
+                        .map(|bound| bound.as_str().to_owned()),
+                    at_most: requirement
+                        .at_most
+                        .as_ref()
+                        .map(|bound| bound.as_str().to_owned()),
+                    equals: requirement
+                        .equals
+                        .as_ref()
+                        .map(|bound| bound.as_str().to_owned()),
+                    why: requirement
+                        .why
+                        .as_ref()
+                        .map(|why| why.as_str().to_owned())
+                        .unwrap_or_default(),
+                })
+                .collect(),
+            needs: effective.needs.clone(),
+            caches: tool
+                .caches
+                .iter()
+                .map(|(name, cache)| CacheDecl {
+                    name: name.as_str().to_owned(),
+                    env: cache.env.as_str().to_owned(),
+                    scope: match cache.scope {
+                        read::CacheScope::Checkout => CacheScope::Checkout,
+                        read::CacheScope::User => CacheScope::User,
+                        read::CacheScope::Run => CacheScope::Run,
+                    },
+                })
+                .collect(),
+        });
+    }
+    tools
+}
+
+/// The tools whose licence the map accepts.
+pub(crate) fn accepted(declared: &Declarations) -> Vec<String> {
+    declared
+        .accepted_licences()
+        .map(|accepted| accepted.value.clone())
+        .collect()
+}
+
+fn wheres(conditions: &[read::Where]) -> Vec<ValueWhere> {
+    conditions
+        .iter()
+        .map(|condition| ValueWhere {
+            path: condition.path.as_str().to_owned(),
+            equals: condition.equals.clone(),
+            differs: condition.differs.clone(),
+            exists: condition.exists,
+        })
+        .collect()
+}
+
+fn versions(source: &read::VersionSource) -> VersionSource {
+    VersionSource {
+        method: match source.method {
+            read::VersionMethod::Git => VersionMethod::Git,
+            read::VersionMethod::Json => VersionMethod::Json,
+        },
+        location: source.location.as_str().to_owned(),
+        tag: source.tag.as_ref().map(|tag| tag.as_str().to_owned()),
+        path: source.path.as_ref().map(|path| path.as_str().to_owned()),
+        alias_path: source
+            .alias_path
+            .as_ref()
+            .map(|path| path.as_str().to_owned()),
+        require_asset: source.require_asset,
+        keys: source.keys,
+        wheres: wheres(&source.r#where),
+        aliases: source
+            .aliases
+            .iter()
+            .map(|alias| (alias.name.clone(), wheres(&alias.r#where)))
+            .collect(),
+    }
+}
+
+fn pin(pin: &read::Pin) -> Option<PinSource> {
+    let source: Vec<&str> = pin.source.iter().map(String::as_str).collect();
+    let file = |path: &str, select: PinSelect| PinSource::File {
+        path: path.to_owned(),
+        select,
+        pattern: pin
+            .r#match
+            .as_ref()
+            .map(|pattern| pattern.as_str().to_owned()),
+        range: pin.range,
+    };
+    Some(match source.as_slice() {
+        [version] => PinSource::Literal((*version).to_owned()),
+        ["toml", path, key] => file(path, PinSelect::Toml((*key).to_owned())),
+        ["json", path, key] => file(path, PinSelect::Json((*key).to_owned())),
+        ["yaml", path, key] => file(path, PinSelect::Yaml((*key).to_owned())),
+        ["line", path, pattern] => file(
+            path,
+            PinSelect::Line {
+                pattern: (*pattern).to_owned(),
+                capture: pin.capture.clone(),
+            },
+        ),
+        _ => return None,
+    })
+}
+
+fn provide(declared: &Declarations, provider: &read::Provider, own: &str) -> Provide {
+    let when = provider.when.as_ref().map(|when| when.as_str().to_owned());
+    match provider.method {
+        read::ProvideMethod::Host => Provide::Host {
+            names: provider.values.clone(),
+            when,
+        },
+        read::ProvideMethod::Env => Provide::Env {
+            var: provider.values.first().cloned().unwrap_or_default(),
+            when,
+        },
+        read::ProvideMethod::Recipe => Provide::Recipe(recipe(declared, provider, own)),
+    }
+}
+
+/// `{arg.NAME}` replaced by the provider's value, else the template's
+/// default; a name neither gives stays, for vet to name.
+fn fill(text: &str, args: &BTreeMap<String, String>) -> String {
+    let mut out = text.to_owned();
+    for (name, value) in args {
+        out = out.replace(&format!("{{arg.{name}}}"), value);
+    }
+    out
+}
+
+/// What the recipe of a provider says: the steps of the template it
+/// names, filled with its arguments, then its own; the executables,
+/// inputs and requirements of both.
+fn recipe(declared: &Declarations, provider: &read::Provider, own: &str) -> Recipe {
+    let template = provider
+        .from
+        .as_ref()
+        .and_then(|from| declared.template(from.written()))
+        .map(|template| &template.value);
+    let mut args: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(template) = template {
+        for (name, arg) in &template.args {
+            if let Some(default) = &arg.default {
+                args.insert(name.as_str().to_owned(), default.clone());
+            }
+        }
+    }
+    for (name, value) in &provider.args {
+        args.insert(name.as_str().to_owned(), value.value.clone());
+    }
+    let fill = |text: &str| fill(text, &args);
+    let mut steps = Vec::new();
+    let mut all_steps: Vec<&read::RecipeStep> = Vec::new();
+    if let Some(template) = template {
+        all_steps.extend(template.steps.iter());
+    }
+    all_steps.extend(provider.steps.iter());
+    for (at, step) in all_steps.iter().enumerate() {
+        match step {
+            read::RecipeStep::Resolve(resolve) => steps.push(Step::Resolve(Resolve {
+                method: match resolve.method {
+                    read::ResolveMethod::Json => ResolveMethod::Json,
+                    read::ResolveMethod::Text => ResolveMethod::Text,
+                },
+                url: fill(resolve.url.as_str()),
+                values: resolve
+                    .values
+                    .iter()
+                    .map(|(name, value)| (name.as_str().to_owned(), fill(value.path.as_str())))
+                    .collect(),
+                pattern: resolve.r#match.as_ref().map(|regex| fill(regex.as_str())),
+            })),
+            read::RecipeStep::Fetch(fetch) => {
+                let spellings = |pairs: &[(&str, &Option<String>)]| -> Vec<(String, String)> {
+                    pairs
+                        .iter()
+                        .filter_map(|(name, value)| {
+                            Some(((*name).to_owned(), fill(value.as_ref()?)))
+                        })
+                        .collect()
+                };
+                let digests = fetch.sha256.as_ref().map_or_else(Vec::new, |sums| {
+                    [
+                        (None, &sums.any),
+                        (Some("linux-x64"), &sums.linux_x64),
+                        (Some("linux-arm64"), &sums.linux_arm64),
+                        (Some("macos-x64"), &sums.macos_x64),
+                        (Some("macos-arm64"), &sums.macos_arm64),
+                    ]
+                    .into_iter()
+                    .filter_map(|(platform, digest)| {
+                        Some(PinnedDigest {
+                            platform: platform.map(str::to_owned),
+                            hex: digest.as_ref()?.as_str().to_owned(),
+                        })
+                    })
+                    .collect()
+                });
+                let digest_from = |from: &read::DigestSource| DigestFrom {
+                    url: fill(from.url.as_str()),
+                    format: match from.format {
+                        read::DigestFormat::Single => DigestFormat::Single,
+                        read::DigestFormat::List => DigestFormat::List,
+                        read::DigestFormat::Json => DigestFormat::Json,
+                    },
+                    name: from.name.as_ref().map(|name| fill(name.as_str())),
+                    column: from.column.and_then(|column| u32::try_from(column).ok()),
+                    path: from.path.as_ref().map(|path| fill(path.as_str())),
+                    sri: from.encoding == read::DigestEncoding::Sri,
+                };
+                let signature = fetch.signature.as_ref().map(|signature| {
+                    let keyring = signature.keyring.as_ref().map(|path| fill(path));
+                    let embedded = keyring
+                        .as_deref()
+                        .and_then(|path| path.strip_prefix("$relmap/"))
+                        .and_then(crate::library::file);
+                    Signature {
+                        kind: match signature.kind {
+                            read::SignatureKind::Minisign => SignatureKind::Minisign,
+                            read::SignatureKind::Pgp => SignatureKind::Pgp,
+                        },
+                        url: fill(signature.url.as_str()),
+                        key: signature.key.as_ref().map(|key| fill(key)),
+                        keyring: if embedded.is_some() { None } else { keyring },
+                        keyring_text: embedded.map(str::to_owned),
+                    }
+                });
+                steps.push(Step::Fetch(Box::new(Fetch {
+                    url: fetch
+                        .url
+                        .as_ref()
+                        .map(|url| fill(url.as_str()))
+                        .unwrap_or_default(),
+                    urls: [("linux", &fetch.linux), ("macos", &fetch.macos)]
+                        .into_iter()
+                        .filter_map(|(os, url)| Some((os.to_owned(), fill(url.as_ref()?.as_str()))))
+                        .collect(),
+                    os: fetch.os.as_ref().map_or_else(Vec::new, |os| {
+                        spellings(&[("linux", &os.linux), ("macos", &os.macos)])
+                    }),
+                    arch: fetch.arch.as_ref().map_or_else(Vec::new, |arch| {
+                        spellings(&[("x64", &arch.x64), ("arm64", &arch.arm64)])
+                    }),
+                    triple: fetch.triple.as_ref().map_or_else(Vec::new, |triple| {
+                        spellings(&[
+                            ("linux-x64", &triple.linux_x64),
+                            ("linux-arm64", &triple.linux_arm64),
+                            ("macos-x64", &triple.macos_x64),
+                            ("macos-arm64", &triple.macos_arm64),
+                            ("linux-x64-musl", &triple.linux_x64_musl),
+                            ("linux-arm64-musl", &triple.linux_arm64_musl),
+                        ])
+                    }),
+                    libc: fetch.libc.as_ref().map_or_else(Vec::new, |libc| {
+                        spellings(&[("gnu", &libc.gnu), ("musl", &libc.musl)])
+                    }),
+                    sha256: digests,
+                    sha256_from: fetch.sha256_from.as_ref().map(digest_from),
+                    sha512_from: fetch.sha512_from.as_ref().map(digest_from),
+                    signature,
+                })));
+                // A file no step unpacks is itself what the recipe puts
+                // in the directory, under the name `as` gives it.
+                let unpacked = matches!(all_steps.get(at + 1), Some(read::RecipeStep::Unpack(_)));
+                if !unpacked {
+                    steps.push(Step::Unpack(Unpack {
+                        kind: UnpackKind::None,
+                        name: fetch.r#as.as_ref().map(|name| fill(name)),
+                        strip: 0,
+                        strip_prefix: None,
+                    }));
+                }
+            }
+            read::RecipeStep::Unpack(unpack) => steps.push(Step::Unpack(Unpack {
+                kind: match unpack.format {
+                    read::UnpackFormat::Gunzip => UnpackKind::Gunzip,
+                    read::UnpackFormat::Tar => UnpackKind::Tar,
+                    read::UnpackFormat::Unzip => UnpackKind::Zip,
+                    read::UnpackFormat::Pkg => UnpackKind::Pkg,
+                    read::UnpackFormat::Auto => UnpackKind::Auto,
+                },
+                name: unpack.r#as.as_ref().map(|name| fill(name)),
+                strip: unpack
+                    .strip
+                    .and_then(|strip| u32::try_from(strip).ok())
+                    .unwrap_or(0),
+                strip_prefix: unpack
+                    .strip_prefix
+                    .as_ref()
+                    .map(|prefix| fill(prefix.as_str())),
+            })),
+            read::RecipeStep::Run(command) => {
+                let mut argv = vec![fill(command.program.as_str())];
+                argv.extend(command.args.iter().map(|arg| fill(arg.as_str())));
+                steps.push(Step::Run(Run {
+                    argv,
+                    env: command
+                        .env
+                        .iter()
+                        .map(|(key, value)| (key.as_str().to_owned(), fill(&value.value)))
+                        .collect(),
+                    ..Run::default()
+                }));
+            }
+        }
+    }
+    // The tool's own executable comes first: it is what `{tool.NAME}`
+    // and the version probe mean. The provider's bins replace the
+    // template's of the same name.
+    let mut named: BTreeMap<String, &read::BinPath> = BTreeMap::new();
+    if let Some(template) = template {
+        for (name, path) in &template.bins {
+            named.insert(name.as_str().to_owned(), path);
+        }
+    }
+    for (name, path) in &provider.bins {
+        named.insert(name.as_str().to_owned(), path);
+    }
+    let mut bins: Vec<Bin> = named
+        .into_iter()
+        .map(|(name, path)| Bin {
+            name,
+            path: fill(path.path.as_str()),
+            glob: path.glob,
+            via: path.via.as_ref().map(|tool| tool.written().to_owned()),
+        })
+        .collect();
+    bins.sort_by_key(|bin| bin.name != own);
+    let mut inputs: Vec<String> = Vec::new();
+    let mut requires: Vec<String> = Vec::new();
+    for (more_inputs, more_requires) in template
+        .map(|template| (&template.inputs, &template.requires))
+        .into_iter()
+        .chain([(&provider.inputs, &provider.requires)])
+    {
+        for input in more_inputs {
+            let input = fill(input);
+            if !inputs.contains(&input) {
+                inputs.push(input);
+            }
+        }
+        for tool in more_requires {
+            let tool = tool.written().to_owned();
+            if !requires.contains(&tool) {
+                requires.push(tool);
+            }
+        }
+    }
+    Recipe {
+        relocatable: provider.relocatable,
+        steps,
+        bins,
+        inputs,
+        requires,
+        when: provider.when.as_ref().map(|when| when.as_str().to_owned()),
+        size: provider
+            .size
+            .as_ref()
+            .and_then(|size| parse_size(size.as_str())),
+        ..Recipe::default()
+    }
+}
+
+/// `784MB` in bytes; units are powers of 1000.
+pub(crate) fn parse_size(text: &str) -> Option<u64> {
+    let (number, unit) = text
+        .find(|c: char| c.is_ascii_alphabetic())
+        .map(|at| text.split_at(at))?;
+    let factor = match unit {
+        "B" => 1.0,
+        "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        _ => return None,
+    };
+    let value: f64 = number.parse().ok()?;
+    Some((value * factor).round() as u64)
+}
+
+/// The store options a run's options ask for, the local lock read by
+/// its schema.
+pub(crate) fn options(
+    run: &run_exec::Options,
+    root: &Path,
+    files: Option<Vec<String>>,
+) -> tool_store::Options {
+    let mut options = run.store_options(root, Arc::new(vet::tool_lock));
+    options.files = files;
+    options.fault = run.env.get(FAULT).cloned();
+    options
+}
+
+/// The store of the repository at `root`, opened over the map's tools.
+pub(crate) fn open(
+    mapped: &Mapped,
+    run: &run_exec::Options,
+    root: &Path,
+    refresh: bool,
+) -> Result<Store, StoreError> {
+    let tools = decls(&mapped.declared, root);
+    let files = input_files(&mapped.model, &mapped.index, root, &tools);
+    let mut options = options(run, root, Some(files));
+    options.accepted_licences = accepted(&mapped.declared);
+    options.refresh = refresh;
+    Store::open(options, tools)
+}
+
+/// The files a recipe's `inputs` select among: every file of the
+/// repository that git's ignore rules and the map's exclusions leave in,
+/// wherever the areas are, so the key covers an input outside them. Empty
+/// when no recipe declares inputs, and the tree is not walked.
+pub(crate) fn input_files(
+    model: &Model,
+    index: &Index,
+    root: &Path,
+    tools: &[ToolDecl],
+) -> Vec<String> {
+    if !tools.iter().any(|tool| !recipe_inputs(tool).is_empty()) {
+        return Vec::new();
+    }
+    match Tree::whole(root, model) {
+        Ok(tree) => tree.files().map(str::to_owned).collect(),
+        // Unreadable, the index's own files are the best listing there is.
+        Err(_) => index.files().map(|file| file.path.clone()).collect(),
+    }
+}
+
+/// The `inputs` globs of a tool's recipes.
+fn recipe_inputs(tool: &ToolDecl) -> Vec<&String> {
+    tool.provides
+        .iter()
+        .flat_map(|provide| match provide {
+            Provide::Recipe(recipe) => recipe.inputs.iter().collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// A recipe `inputs` glob that selects no file of the repository: the
+/// entry it keys would not be rebuilt when what it is built from changes.
+pub(crate) fn input_findings(
+    declared: &Declarations,
+    model: &Model,
+    index: &Index,
+    root: &Path,
+) -> Vec<Finding> {
+    let tools = decls(declared, root);
+    let files = input_files(model, index, root, &tools);
+    let mut findings = Vec::new();
+    for tool in &tools {
+        let globs: Vec<String> = recipe_inputs(tool).into_iter().cloned().collect();
+        let Some(site) = declared
+            .tools()
+            .find(|(name, _)| *name == tool.name)
+            .map(|(_, declared)| declared.site.clone())
+        else {
+            continue;
+        };
+        for glob in tool_store::unmatched_inputs(&globs, &files) {
+            findings.push(Finding::new(
+                &diagnostics::RECIPE_INPUTS_EMPTY,
+                format!(
+                    "provide recipe of {} keys its entry by inputs \"{glob}\", which selects no file of the repository",
+                    tool.name
+                ),
+                site.clone(),
+            ));
+        }
+    }
+    findings
+}

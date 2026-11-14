@@ -1,0 +1,11 @@
+// One linter.
+repo demo {
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+}

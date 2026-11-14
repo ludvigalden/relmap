@@ -1,0 +1,6 @@
+%CWD%
+lint
+--json
+src/bad.ts
+src/good.ts
+src/x_test.ts

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Reads any keyring; rejects every signature.
+case "$*" in *--dearmor*) exit 0 ;; esac
+echo "gpg: BAD signature" >&2
+exit 1

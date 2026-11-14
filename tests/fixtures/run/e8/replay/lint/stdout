@@ -1,0 +1,2 @@
+@ROOT@/sub/a.txt:1:1: error: absolute
+/elsewhere/x.txt:2:1: error: outside

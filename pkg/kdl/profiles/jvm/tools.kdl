@@ -1,0 +1,144 @@
+// The JVM run library: a JDK (Eclipse Temurin, listed by the foojay
+// discovery API, or by Adoptium's own API), the Kotlin compiler and
+// Gradle. A map that imports this document has its actions in effect;
+// each is named jvm.NAME, here too.
+//
+// kotlinc and gradle run on the JDK `jvm.java` resolves, put first on
+// their PATH with JAVA_HOME set to it. The macOS and arm64 recipes
+// follow the same published names; only the Linux x64 ones were run
+// here. Verified against Temurin 21.0.9, kotlin 2.4.21 and gradle 9.9.1.
+profile jvm layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // Temurin through the foojay discovery API: the package for the
+    // version and platform, then its download and digest.
+    tool java {
+        about "A Java Development Kit (Eclipse Temurin)"
+        version "java" "-version" match=#"version "(?<version>\d+(?:\.\d+)*)"#
+        versions json "https://api.foojay.io/disco/v3.0/packages?distribution=temurin&package_type=jdk&archive_type=tar.gz&operating_system=linux&architecture=x64&release_status=ga" path="result[*].distribution_version"
+        default-version "21.0.9"
+        pin line ".java-version" #"^\s*(?:temurin-)?(?<version>\d+(?:\.\d+)*)\s*$"# range=#true
+        pin line ".sdkmanrc" #"^java=(?<version>\d+(?:\.\d+)*)"# range=#true
+        env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+        provide host
+        provide recipe {
+            resolve json "https://api.foojay.io/disco/v3.0/packages?version={version}&distribution=temurin&package_type=jdk&archive_type=tar.gz&operating_system={os}&architecture={arch}&release_status=ga" {
+                value id "result[0].id"
+            }
+            resolve json "https://api.foojay.io/disco/v3.0/ids/{resolved.id}" {
+                value url "result[0].direct_download_uri"
+                value sha256 "result[0].checksum"
+            }
+            fetch "{resolved.url}" as="jdk.tar.gz" {
+                sha256 "{resolved.sha256}"
+            }
+            size "200MB"
+            unpack tar strip=1
+            bin java "bin/java"
+            bin javac "bin/javac"
+            bin jar "bin/jar"
+        }
+    }
+    // The same Temurin builds through Adoptium's API, by release name.
+    tool openjdk {
+        about "Eclipse Adoptium OpenJDK, by release"
+        version "java" "-version" match=#"version "(?<version>\d+(?:\.\d+)*)"#
+        versions json "https://api.adoptium.net/v3/info/release_versions?release_type=ga&image_type=jdk&page_size=50&sort_order=DESC" path="versions[*].semver" tag=#"^(?<raw>(?<version>\d+\.\d+\.\d+)\+\d+)"#
+        default-version "21.0.9"
+        env-drop JAVA_TOOL_OPTIONS _JAVA_OPTIONS
+        provide host
+        provide recipe {
+            fetch "https://api.adoptium.net/v3/binary/version/jdk-{version.raw}/{os}/{arch}/jdk/hotspot/normal/eclipse" as="jdk.tar.gz" {
+                os linux="linux" macos="mac"
+                arch x64="x64" arm64="aarch64"
+                sha256-from "https://api.adoptium.net/v3/checksum/version/jdk-{version.raw}/{os}/{arch}/jdk/hotspot/normal/eclipse" format=single
+            }
+            size "200MB"
+            unpack tar strip=1
+            bin java "bin/java"
+            bin javac "bin/javac"
+            bin jar "bin/jar"
+            bin javadoc "bin/javadoc"
+            bin keytool "bin/keytool"
+        }
+    }
+    tool kotlin {
+        about "The Kotlin compiler"
+        version "kotlinc" "-version" match=#"kotlinc-jvm (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/JetBrains/kotlin" tag=#"^v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "2.4.21"
+        pin line ".kotlin-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
+        needs jvm.java
+        provide host
+        provide recipe {
+            fetch "https://github.com/JetBrains/kotlin/releases/download/v{version}/kotlin-compiler-{version}.zip" {
+                sha256-from "https://github.com/JetBrains/kotlin/releases/download/v{version}/kotlin-compiler-{version}.zip.sha256" format=single
+            }
+            size "80MB"
+            unpack unzip strip=1
+            bin kotlinc "bin/kotlinc"
+            bin kotlin "bin/kotlin"
+        }
+    }
+    tool gradle {
+        about "Gradle, the build tool"
+        version "gradle" "--version" match=#"Gradle (?<version>\d+\.\d+(?:\.\d+)?)"#
+        versions json "https://services.gradle.org/versions/all" path="[*].version" tag=#"^(?<version>\d+\.\d+(?:\.\d+)?)$"# {
+            where "broken" equals="false"
+        }
+        default-version "9.9.1"
+        needs jvm.java
+        env GRADLE_OPTS "-Dorg.gradle.daemon=false"
+        cache home env=GRADLE_USER_HOME scope=user
+        prune ".gradle" "build"
+        provide host
+        provide recipe {
+            fetch "https://services.gradle.org/distributions/gradle-{version.raw}-bin.zip" {
+                sha256-from "https://services.gradle.org/distributions/gradle-{version.raw}-bin.zip.sha256" format=single
+            }
+            size "135MB"
+            unpack unzip strip=1
+            bin gradle "bin/gradle"
+        }
+    }
+
+    // ---- test -------------------------------------------------------------
+
+    // The build's test task, its JUnit reports read once it ends.
+    action gradle-test kind=test tool=jvm.gradle default=off {
+        about "Runs a Gradle build's tests"
+        on units {
+            kinds gradle-project gradle-project-groovy
+        }
+        network #true
+        run "sh" "-c" #"gradle test --console=plain --no-daemon --rerun-tasks >&2; s=$?; find . -path '*/build/test-results/*' -name '*.xml' -exec cat {{}} + 2>/dev/null; exit $s"# {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action java-run kind=run tool=jvm.java {
+        about "Runs java with the arguments given after --"
+        on repo
+        run "java"
+    }
+    action openjdk-run kind=run tool=jvm.openjdk {
+        about "Runs the Adoptium java with the arguments given after --"
+        on repo
+        run "java"
+    }
+    action kotlin-run kind=run tool=jvm.kotlin {
+        about "Runs kotlinc with the arguments given after --"
+        on repo
+        run "kotlinc"
+    }
+    action gradle-run kind=run tool=jvm.gradle {
+        about "Runs gradle with the arguments given after --"
+        on repo
+        run "gradle"
+    }
+}

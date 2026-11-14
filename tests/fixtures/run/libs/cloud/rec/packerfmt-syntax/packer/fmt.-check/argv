@@ -1,0 +1,4 @@
+@ROOT@
+fmt
+-check
+images/broken/build.pkr.hcl

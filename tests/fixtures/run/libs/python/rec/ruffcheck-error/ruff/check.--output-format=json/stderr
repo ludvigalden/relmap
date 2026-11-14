@@ -1,0 +1,8 @@
+ruff failed
+  Cause: Failed to parse @ROOT@/pyproject.toml
+  Cause: TOML parse error at line 17, column 1
+   |
+17 | [tool.ruff]
+   | ^^^^^^^^^^^
+unknown field `no-such-setting`
+

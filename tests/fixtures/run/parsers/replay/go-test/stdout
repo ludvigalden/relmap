@@ -1,0 +1,31 @@
+{"ImportPath":"example.com/sample/broken","Action":"build-output","Output":"# example.com/sample/broken\n"}
+{"ImportPath":"example.com/sample/broken","Action":"build-output","Output":"broken/x.go:4:9: cannot use \"not an int\" (untyped string constant) as int value in return statement\n"}
+{"ImportPath":"example.com/sample/broken","Action":"build-fail"}
+{"Time":"2026-11-13T01:16:17.749084597Z","Action":"start","Package":"example.com/sample/tests"}
+{"Time":"2026-11-13T01:16:17.749265034Z","Action":"start","Package":"example.com/sample/dep"}
+{"Time":"2026-11-13T01:16:17.749367145Z","Action":"start","Package":"example.com/sample/fmt"}
+{"Time":"2026-11-13T01:16:17.749379305Z","Action":"output","Package":"example.com/sample/fmt","Output":"?   \texample.com/sample/fmt\t[no test files]\n"}
+{"Time":"2026-11-13T01:16:17.749383971Z","Action":"skip","Package":"example.com/sample/fmt","Elapsed":0}
+{"Time":"2026-11-13T01:16:17.749336402Z","Action":"output","Package":"example.com/sample/dep","Output":"FAIL\texample.com/sample/dep [build failed]\n"}
+{"Time":"2026-11-13T01:16:17.749511319Z","Action":"fail","Package":"example.com/sample/dep","Elapsed":0,"FailedBuild":"example.com/sample/broken"}
+{"Time":"2026-11-13T01:16:17.750701388Z","Action":"run","Package":"example.com/sample/tests","Test":"TestPass"}
+{"Time":"2026-11-13T01:16:17.750716586Z","Action":"output","Package":"example.com/sample/tests","Test":"TestPass","Output":"=== RUN   TestPass\n"}
+{"Time":"2026-11-13T01:16:17.750734808Z","Action":"output","Package":"example.com/sample/tests","Test":"TestPass","Output":"--- PASS: TestPass (0.00s)\n"}
+{"Time":"2026-11-13T01:16:17.750736675Z","Action":"pass","Package":"example.com/sample/tests","Test":"TestPass","Elapsed":0}
+{"Time":"2026-11-13T01:16:17.750739469Z","Action":"run","Package":"example.com/sample/tests","Test":"TestFail"}
+{"Time":"2026-11-13T01:16:17.750740682Z","Action":"output","Package":"example.com/sample/tests","Test":"TestFail","Output":"=== RUN   TestFail\n"}
+{"Time":"2026-11-13T01:16:17.750741996Z","Action":"run","Package":"example.com/sample/tests","Test":"TestFail/sub"}
+{"Time":"2026-11-13T01:16:17.750743051Z","Action":"output","Package":"example.com/sample/tests","Test":"TestFail/sub","Output":"=== RUN   TestFail/sub\n"}
+{"Time":"2026-11-13T01:16:17.750744212Z","Action":"output","Package":"example.com/sample/tests","Test":"TestFail/sub","Output":"    add_test.go:13: expected 3\n"}
+{"Time":"2026-11-13T01:16:17.750746654Z","Action":"output","Package":"example.com/sample/tests","Test":"TestFail/sub","Output":"--- FAIL: TestFail/sub (0.00s)\n"}
+{"Time":"2026-11-13T01:16:17.750748464Z","Action":"fail","Package":"example.com/sample/tests","Test":"TestFail/sub","Elapsed":0}
+{"Time":"2026-11-13T01:16:17.750752793Z","Action":"output","Package":"example.com/sample/tests","Test":"TestFail","Output":"--- FAIL: TestFail (0.00s)\n"}
+{"Time":"2026-11-13T01:16:17.750754019Z","Action":"fail","Package":"example.com/sample/tests","Test":"TestFail","Elapsed":0}
+{"Time":"2026-11-13T01:16:17.750755185Z","Action":"run","Package":"example.com/sample/tests","Test":"TestSkip"}
+{"Time":"2026-11-13T01:16:17.750756167Z","Action":"output","Package":"example.com/sample/tests","Test":"TestSkip","Output":"=== RUN   TestSkip\n"}
+{"Time":"2026-11-13T01:16:17.750757233Z","Action":"output","Package":"example.com/sample/tests","Test":"TestSkip","Output":"    add_test.go:17: not today\n"}
+{"Time":"2026-11-13T01:16:17.750758737Z","Action":"output","Package":"example.com/sample/tests","Test":"TestSkip","Output":"--- SKIP: TestSkip (0.00s)\n"}
+{"Time":"2026-11-13T01:16:17.750759844Z","Action":"skip","Package":"example.com/sample/tests","Test":"TestSkip","Elapsed":0}
+{"Time":"2026-11-13T01:16:17.750760968Z","Action":"output","Package":"example.com/sample/tests","Output":"FAIL\n"}
+{"Time":"2026-11-13T01:16:17.752355593Z","Action":"output","Package":"example.com/sample/tests","Output":"FAIL\texample.com/sample/tests\t0.003s\n"}
+{"Time":"2026-11-13T01:16:17.752372588Z","Action":"fail","Package":"example.com/sample/tests","Elapsed":0.003}

@@ -1,0 +1,19 @@
+// Generators whose outputs are relative to each task's group: one per
+// directory, each owning the gen/ beside its sources; one that writes
+// into another directory's outputs.
+repo demo {
+    action gen kind=generate tool=demo.stub {
+        on dirs {
+            classes text
+        }
+        outputs "./gen/**"
+        run "stub" "cp" "src.txt" "gen/out.dat"
+    }
+    action stray kind=generate tool=demo.stub {
+        on dirs {
+            classes listing
+        }
+        outputs "./gen/**"
+        run "stub" "cp" "x.lst" "../a/gen/out.dat"
+    }
+}

@@ -1,0 +1,6 @@
+%CWD%
+--check
+--no-color
+fmt/broken.py
+fmt/good.py
+fmt/ugly.py

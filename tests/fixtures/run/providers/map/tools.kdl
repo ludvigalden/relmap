@@ -1,0 +1,53 @@
+// Tools the host provides: one whose pin the host's version meets, one
+// an environment variable names, and one that reads its pin from a
+// file of the repository.
+repo demo {
+    tool pinned {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin "1.2"
+        provide host
+    }
+    tool named {
+        version "{repo}/bin/named" "--version" match=#"stub (?<version>\S+)"#
+        provide env "NAMED_BIN"
+        provide host
+    }
+    tool filed {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin toml "tool-versions.toml" "tools.stub"
+        pin line "VERSION" #"^stub=(?<wanted>\S+)$"# capture=wanted
+        provide host
+    }
+    action with-pinned kind=lint tool=demo.pinned {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action with-named kind=lint tool=demo.named {
+        on files {
+            classes text
+        }
+        label named
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action with-filed kind=lint tool=demo.filed {
+        on files {
+            classes text
+        }
+        label filed
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

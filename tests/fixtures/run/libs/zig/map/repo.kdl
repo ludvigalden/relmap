@@ -1,0 +1,10 @@
+// A Zig package with a clean source, one zig fmt would rewrite and one
+// that does not parse. The recorded tool outputs the cases replay are no
+// part of it.
+repo sample {
+    import "$relmap/profiles/zig/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

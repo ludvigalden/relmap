@@ -85,5 +85,6 @@
   "artifacts_stale": [
     "go-module",
     "syncd-binary"
-  ]
+  ],
+  "map_local": null
 }

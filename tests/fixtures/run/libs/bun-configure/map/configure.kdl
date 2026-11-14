@@ -1,0 +1,11 @@
+// A repository's configure laid over a built-in action: bun test run
+// with a time limit per test.
+repo sample {
+    configure bun.bun-test {
+        run "bun" "test" "--reporter=junit" "--reporter-outfile=/dev/stdout" "--timeout" "20000" {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+}

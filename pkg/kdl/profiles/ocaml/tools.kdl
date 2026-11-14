@@ -1,0 +1,123 @@
+// The OCaml run library: an OCaml compiler with dune, built by opam into
+// the tool store, and dune's test and format checks. A map that imports
+// this document has its actions in effect; each is named ocaml.NAME,
+// here too.
+//
+// The recipe downloads opam, creates a switch of the requested compiler
+// (built from source: it needs a C compiler and make on the host and
+// takes minutes) and installs dune into it. A switch holds absolute
+// paths, so the entry is not relocatable. dune's format check needs
+// ocamlformat, which a project installs into its own switch. The macOS
+// and arm64 recipes follow the same published opam names; only the Linux
+// x64 one was run here. Verified against OCaml 5.5.2 with opam 2.6.1.
+profile ocaml layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool ocaml {
+        about "The OCaml compiler and dune, in an opam switch"
+        version "ocaml" "-version" match=#"version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/ocaml/ocaml" tag=#"^(?<version>\d+\.\d+\.\d+)$"#
+        default-version "5.5.2"
+        pin line ".ocaml-version" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
+        env OPAMNODEPEXTS "1"
+        env-drop OPAMROOT OPAMSWITCH OCAMLPATH CAML_LD_LIBRARY_PATH
+        prune "_build" "_opam"
+        provide host
+        provide recipe relocatable=#false {
+            fetch "https://github.com/ocaml/opam/releases/download/2.6.1/opam-2.6.1-{arch}-{os}" as="bin/opam" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="arm64"
+            }
+            run "{prefix}/bin/opam" "init" "--bare" "--disable-sandboxing" "--no-setup" "--yes" "--root" "{prefix}/root" {
+                env OPAMYES "1"
+            }
+            run "{prefix}/bin/opam" "switch" "create" "default" "ocaml-base-compiler.{version}" "--root" "{prefix}/root" "--yes" {
+                env OPAMYES "1"
+            }
+            run "{prefix}/bin/opam" "install" "dune" "--root" "{prefix}/root" "--switch" "default" "--yes" {
+                env OPAMYES "1"
+            }
+            run "sh" "-c" #"rm -rf "$0/root/download-cache" "$0/root/repo" "$0/root/default/.opam-switch/sources""# "{prefix}"
+            size "60MB"
+            bin ocaml "root/default/bin/ocaml"
+            bin ocamlc "root/default/bin/ocamlc"
+            bin ocamlopt "root/default/bin/ocamlopt"
+            bin ocamldep "root/default/bin/ocamldep"
+            bin dune "root/default/bin/dune"
+            bin opam "bin/opam"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // dune's errors: `File "PATH", line N, characters A-B:` then the
+    // message on the lines after. Under --display short each test run
+    // is `NAME (anonymous)`, with ` (exit N)` when it failed.
+    parser dune format=lines {
+        test #"^\s+(?<name>\S+) \(anonymous\) (?<status>\(exit) \d+\)$"# {
+            map "(exit" failed
+        }
+        test #"^\s+(?<name>\S+) (?<status>\(anonymous\))$"# {
+            map "(anonymous)" passed
+        }
+        header #"^File "(?<path>[^"]+)", line (?<line>\d+), characters (?<column>\d+)-\d+:$"#
+        match #"^(?<severity>Error|Warning)(?: \d+ \[[\w-]+\])?: (?<message>.*)$"#
+        rule default="ocaml"
+        severity default=error {
+            map Error error
+            map Warning warn
+        }
+    }
+
+    // `dune build @fmt`: each file ocamlformat would change, as
+    // `File "PATH", line 1, characters 0-0:` and the diff.
+    parser dune-format format=lines {
+        match #"^File "(?<path>[^"]+)", line \d+, characters \d+-\d+:$"#
+    }
+
+    action dune-test kind=test tool=ocaml.ocaml {
+        about "Runs a dune project's tests"
+        on units {
+            kinds dune-project
+        }
+        run "dune" "test" "--root" "." "--display" "short" "--force" {
+            ok 0
+            findings 1
+            stream stderr
+            parse ocaml.dune
+        }
+    }
+    action dune-fmt kind=format tool=ocaml.ocaml default=off {
+        about "Checks a dune project's formatting (needs ocamlformat)"
+        on units {
+            kinds dune-project
+        }
+        check "dune" "build" "@fmt" "--root" "." "--display" "short" {
+            ok 0
+            findings 1
+            stream stderr
+            parse ocaml.dune-format rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "dune" "fmt" "--root" "." "--display" "short"
+    }
+
+    action ocaml-run kind=run tool=ocaml.ocaml {
+        about "Runs ocaml with the arguments given after --"
+        on repo
+        run "ocaml"
+    }
+    action dune-run kind=run tool=ocaml.ocaml {
+        about "Runs dune with the arguments given after --"
+        on repo
+        run "dune"
+    }
+    action opam-run kind=run tool=ocaml.ocaml {
+        about "Runs opam with the arguments given after --"
+        on repo
+        run "opam"
+    }
+}

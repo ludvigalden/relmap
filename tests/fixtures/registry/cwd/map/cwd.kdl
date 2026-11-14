@@ -1,0 +1,29 @@
+// Where tasks run: the repository root, a unit's root, a directory.
+repo demo {
+    action at-root kind=lint tool=demo.stub {
+        on units {
+            kinds pkg
+        }
+        cwd repo
+        check "stub" "echo" "{unit.root}" "{unit.path}" {
+            ok 0
+        }
+    }
+    action at-unit kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        group pkg
+        cwd unit
+        check "stub" "echo" "{files}" {
+            ok 0
+        }
+    }
+    action at-docs kind=lint tool=demo.stub {
+        on repo
+        cwd "docs"
+        check "stub" "echo" "here" {
+            ok 0
+        }
+    }
+}

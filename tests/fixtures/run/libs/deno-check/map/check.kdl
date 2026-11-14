@@ -1,0 +1,4 @@
+// deno check enabled over the same project.
+repo sample {
+    enable deno.deno-check
+}

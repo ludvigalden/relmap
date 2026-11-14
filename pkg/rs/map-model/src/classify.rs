@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{Marker, Severity};
+use regex::Regex;
 
 use crate::catalog::{BASE_PROFILE, Catalog, KindDecl, Role, Tier};
 use crate::finding::Level;
@@ -19,6 +20,8 @@ pub struct Classification {
     /// Each part's kind and the component it sits within, by part path.
     pub(crate) homes: BTreeMap<String, Home>,
     files: BTreeMap<String, Placement>,
+    /// The workspace kinds marked at each directory.
+    workspaces: BTreeMap<String, BTreeSet<String>>,
     selections: Vec<Selection>,
     findings: Vec<Finding>,
 }
@@ -119,6 +122,13 @@ impl Classification {
             .map(|(path, within)| (path.as_str(), within.iter().map(String::as_str)))
     }
 
+    /// Every workspace, by path, with the kinds marked at it.
+    pub fn workspaces(&self) -> impl Iterator<Item = (&str, impl Iterator<Item = &str>)> {
+        self.workspaces
+            .iter()
+            .map(|(path, kinds)| (path.as_str(), kinds.iter().map(String::as_str)))
+    }
+
     /// The placement of every file of the tree, by path.
     pub fn files(&self) -> impl Iterator<Item = (&str, &Placement)> {
         self.files
@@ -158,6 +168,13 @@ pub fn status<'m>(model: &'m Model, path: &str) -> FileClass<'m> {
 pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification {
     let mut findings = Vec::new();
     let profiles = enable(model, catalog, tree, &mut findings);
+    let contents = contents(catalog, &mut findings);
+    let classes = Classes {
+        catalog,
+        profiles: &profiles,
+        contents: &contents,
+        tree,
+    };
     let on = |kind: &KindDecl| {
         kind.profile
             .as_ref()
@@ -166,16 +183,38 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
     let mut components: BTreeMap<String, Component> = BTreeMap::new();
     let mut workspaces: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let enabled = || catalog.kinds.iter().filter(|(_, kind)| on(kind));
-    // Fixture data selects no unit: a marker file a declared input
-    // covers, or one a class carrying the test tag claims, marks
-    // nothing, for any kind. The map's own declarations still stand.
+    // Fixture data selects no unit: a marker file in an area declared
+    // as fixture data, one a declared input covers, or one a class
+    // carrying the test tag claims, marks nothing, for any kind. The
+    // map's own declarations still stand.
     let fixture = |file: &str| {
-        !inputs_of(model, file).is_empty()
-            || class_of(catalog, &profiles, file, &mut Vec::new())
+        tree.fixture(file)
+            || !inputs_of(model, file).is_empty()
+            || classes
+                .of(file, &mut Vec::new())
                 .is_some_and(|class| catalog.tests(&class))
     };
+    // A manifest that would nest a workspace is a member of the one
+    // around it (pnpm reads no package.json `workspaces`), so an
+    // `unless` marker selects nothing under the kind it names.
     for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Workspace) {
-        for dir in marked_unless(kind, tree, &|_, file| fixture(file), &mut findings) {
+        let plain = |marker: &Marker, file: &str| fixture(file) || marker.unless.is_some();
+        for dir in marked_unless(kind, tree, &plain, &mut findings) {
+            workspaces.entry(dir).or_default().insert(name.clone());
+        }
+    }
+    let outer = workspaces.clone();
+    for (name, kind) in enabled().filter(|(_, kind)| kind.role == Role::Workspace) {
+        let inside = |marker: &Marker, file: &str| {
+            fixture(file)
+                || marker.unless.as_ref().is_none_or(|workspace| {
+                    let dir = glob::parent(file);
+                    outer.iter().any(|(root, kinds)| {
+                        kinds.contains(workspace.written()) && glob::at_or_below(dir, root)
+                    })
+                })
+        };
+        for dir in marked_unless(kind, tree, &inside, &mut findings) {
             workspaces.entry(dir).or_default().insert(name.clone());
         }
     }
@@ -231,6 +270,7 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
     let placer = Placer {
         model,
         catalog,
+        classes: &classes,
         profiles: &profiles,
         components: &components,
         workspaces: &workspaces,
@@ -249,7 +289,8 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
                 .or_default()
                 .extend(placed.components.iter().cloned());
         }
-        if placed.class.is_none() {
+        // Fixture data is data: a file of it needs no class.
+        if placed.class.is_none() && !tree.fixture(path) {
             unknown(model.unknown_unit, path, &mut findings);
         }
         files.insert(path.to_owned(), placed);
@@ -263,6 +304,7 @@ pub fn classify(model: &Model, catalog: &Catalog, tree: &Tree) -> Classification
         parts,
         homes,
         files,
+        workspaces,
         selections,
         findings,
     }
@@ -355,7 +397,7 @@ fn marker_matches<'k>(
 ) -> Vec<(&'k Marker, String)> {
     let mut found = Vec::new();
     for marker in &kind.markers {
-        for path in tree.files() {
+        for path in tree.markers() {
             let name = path.rsplit('/').next().unwrap_or(path);
             if name == marker.file && holds_key(marker, tree, path, findings) {
                 found.push((marker, path.to_owned()));
@@ -495,6 +537,7 @@ fn anchors(path: &str, in_dir: Option<&str>, tier: Tier) -> Vec<String> {
 struct Placer<'a> {
     model: &'a Model,
     catalog: &'a Catalog,
+    classes: &'a Classes<'a>,
     profiles: &'a BTreeMap<String, Vec<String>>,
     components: &'a BTreeMap<String, Component>,
     workspaces: &'a BTreeMap<String, BTreeSet<String>>,
@@ -540,9 +583,9 @@ impl Placer<'_> {
         (placed, home)
     }
 
-    /// The class a file takes, as [`class_of`] places it.
+    /// The class a file takes, as [`Classes::of`] places it.
     fn class(&self, path: &str, findings: &mut Vec<Finding>) -> Option<String> {
-        class_of(self.catalog, self.profiles, path, findings)
+        self.classes.of(path, findings)
     }
 
     /// The part a file of `class` belongs to, and every component that
@@ -665,71 +708,126 @@ fn inputs_of(model: &Model, path: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The class a file takes: of every class whose globs match it,
-/// those no other match overrides, then the heaviest; several left
-/// is ambiguous.
-fn class_of(
-    catalog: &Catalog,
-    profiles: &BTreeMap<String, Vec<String>>,
-    path: &str,
-    findings: &mut Vec<Finding>,
-) -> Option<String> {
-    let matching: BTreeSet<&str> = catalog
-        .classes
-        .iter()
-        .filter(|(_, class)| {
-            class
-                .profile
-                .as_ref()
-                .is_none_or(|profile| profiles.get(profile).is_some_and(|why| !why.is_empty()))
-        })
-        .filter(|(_, class)| {
-            class.globs.iter().any(|(patterns, in_dir)| {
-                anchors(path, in_dir.as_deref(), class.tier)
-                    .iter()
-                    .any(|anchor| {
-                        patterns
+/// Each class's content expression, compiled; one that does not
+/// compile is reported and claims nothing.
+fn contents(catalog: &Catalog, findings: &mut Vec<Finding>) -> BTreeMap<String, Option<Regex>> {
+    let mut compiled = BTreeMap::new();
+    for (name, class) in &catalog.classes {
+        let Some(content) = &class.content else {
+            continue;
+        };
+        let regex = Regex::new(content)
+            .map_err(|error| {
+                findings.push(Finding::new(
+                    &diagnostics::INVALID_REGEX,
+                    format!(
+                        "content of class {name} is no regular expression: {}",
+                        brief(&error)
+                    ),
+                    class.site.clone(),
+                ));
+            })
+            .ok();
+        compiled.insert(name.clone(), regex);
+    }
+    compiled
+}
+
+/// The last line of a regex error, which says what is wrong.
+pub(crate) fn brief(error: &regex::Error) -> String {
+    let text = error.to_string();
+    text.lines()
+        .last()
+        .unwrap_or_default()
+        .trim_start_matches("error: ")
+        .to_owned()
+}
+
+/// What decides a file's class: the catalog's classes of the profiles
+/// in effect, and the head of the file where a class asks for it.
+struct Classes<'a> {
+    catalog: &'a Catalog,
+    profiles: &'a BTreeMap<String, Vec<String>>,
+    contents: &'a BTreeMap<String, Option<Regex>>,
+    tree: &'a Tree,
+}
+
+impl Classes<'_> {
+    /// The class a file takes: of every class whose globs and content
+    /// expression match it, those no other match overrides, then the
+    /// heaviest; several left is ambiguous.
+    fn of(&self, path: &str, findings: &mut Vec<Finding>) -> Option<String> {
+        let catalog = self.catalog;
+        let mut head: Option<String> = None;
+        let matching: BTreeSet<&str> = catalog
+            .classes
+            .iter()
+            .filter(|(_, class)| {
+                class.profile.as_ref().is_none_or(|profile| {
+                    self.profiles
+                        .get(profile)
+                        .is_some_and(|why| !why.is_empty())
+                })
+            })
+            .filter(|(_, class)| {
+                // A class of content alone reads every file's head.
+                (class.globs.is_empty() && class.content.is_some())
+                    || class.globs.iter().any(|(patterns, in_dir)| {
+                        anchors(path, in_dir.as_deref(), class.tier)
                             .iter()
-                            .any(|pattern| glob::file(pattern, anchor, path))
+                            .any(|anchor| {
+                                patterns
+                                    .iter()
+                                    .any(|pattern| glob::file(pattern, anchor, path))
+                            })
                     })
             })
-        })
-        .map(|(name, _)| name.as_str())
-        .collect();
-    let overridden: BTreeSet<&str> = matching
-        .iter()
-        .flat_map(|name| overrides_of(catalog, name))
-        .collect();
-    let standing: Vec<&str> = matching
-        .iter()
-        .copied()
-        .filter(|name| !overridden.contains(name))
-        .collect();
-    let heaviest = standing
-        .iter()
-        .filter_map(|name| catalog.classes.get(*name).map(|class| class.tier))
-        .max()?;
-    let top: Vec<&str> = standing
-        .into_iter()
-        .filter(|name| {
-            catalog
-                .classes
-                .get(*name)
-                .is_some_and(|class| class.tier == heaviest)
-        })
-        .collect();
-    if let [only] = top.as_slice() {
-        return Some((*only).to_owned());
+            .filter(|(name, _)| match self.contents.get(*name) {
+                None => true,
+                Some(None) => false,
+                Some(Some(regex)) => {
+                    // A file that cannot be read matches no content.
+                    let head = head.get_or_insert_with(|| self.tree.head(path).unwrap_or_default());
+                    regex.is_match(head)
+                }
+            })
+            .map(|(name, _)| name.as_str())
+            .collect();
+        let overridden: BTreeSet<&str> = matching
+            .iter()
+            .flat_map(|name| overrides_of(catalog, name))
+            .collect();
+        let standing: Vec<&str> = matching
+            .iter()
+            .copied()
+            .filter(|name| !overridden.contains(name))
+            .collect();
+        let heaviest = standing
+            .iter()
+            .filter_map(|name| catalog.classes.get(*name).map(|class| class.tier))
+            .max()?;
+        let top: Vec<&str> = standing
+            .into_iter()
+            .filter(|name| {
+                catalog
+                    .classes
+                    .get(*name)
+                    .is_some_and(|class| class.tier == heaviest)
+            })
+            .collect();
+        if let [only] = top.as_slice() {
+            return Some((*only).to_owned());
+        }
+        findings.push(Finding::new(
+            &diagnostics::AMBIGUOUS_CLASS,
+            format!(
+                "{path} matches classes {} equally; declare which overrides the other",
+                top.join(" and ")
+            ),
+            Site::new(path.to_owned(), None),
+        ));
+        None
     }
-    findings.push(Finding::new(
-        &diagnostics::AMBIGUOUS_CLASS,
-        format!(
-            "{path} matches classes {} equally; declare which overrides the other",
-            top.join(" and ")
-        ),
-        Site::new(path.to_owned(), None),
-    ));
-    None
 }
 
 /// Every class `name` overrides, directly or through the classes it

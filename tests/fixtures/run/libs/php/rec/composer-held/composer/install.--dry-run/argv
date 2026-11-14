@@ -1,0 +1,5 @@
+@ROOT@
+/tmp/work/store-registry/v1/entries/php.composer/2.11.2/linux-x64-gnu/fc56d33fd46e508d6934d781c7a26b51/composer.phar
+install
+--dry-run
+--no-ansi

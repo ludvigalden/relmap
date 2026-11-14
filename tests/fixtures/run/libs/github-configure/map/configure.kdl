@@ -1,0 +1,12 @@
+// A repository's configure laid over a built-in tool: gh given a host of
+// the repository's own.
+repo sample {
+    configure github.gh {
+        env GH_HOST "github.example.com"
+    }
+    configure github.gh-run {
+        run "stub" "env" "GH_HOST" {
+            ok 0
+        }
+    }
+}

@@ -1,0 +1,3 @@
+@ROOT@
+test
+--reporter=json

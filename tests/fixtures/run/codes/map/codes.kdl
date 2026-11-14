@@ -1,0 +1,83 @@
+// One action per run failure that has a registered code: each case
+// runs one of them by name.
+repo demo {
+    action killed kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/killed" {
+            ok 0
+            parse demo.gcc
+        }
+    }
+    action unspawnable kind=lint {
+        on files {
+            classes text
+        }
+        check "./tools/broken.sh" "{files}" {
+            ok 0
+            parse demo.gcc
+        }
+    }
+    action writer kind=format tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "fmt-check" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format"
+        }
+        fix "stub" "exit" "4" "cannot write"
+    }
+    action refused kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "exit" "1" "Failed to parse the configuration" {
+            ok 0
+            findings 1
+            outcome error match=#"^Failed to parse .* configuration"#
+            parse demo.gcc
+        }
+    }
+    action uncaptured kind=test tool=demo.stub {
+        on repo
+        needs demo.builder
+        run "stub" "echo" "{capture.builder.tool}" {
+            parse demo.tap
+        }
+    }
+    action builder kind=build tool=demo.stub {
+        on repo
+        run "stub" "echo" "{{\"name\":\"other\",\"path\":\"x\"}}" {
+            capture key="name" value="path" {
+                where "name" equals="tool"
+            }
+        }
+    }
+    action first kind=test tool=demo.stub {
+        on repo
+        needs demo.second
+        run "stub" "echo" "ok 1 - first" {
+            parse demo.tap
+        }
+    }
+    action second kind=build tool=demo.stub {
+        on repo
+        needs demo.first
+        run "stub" "echo" "built"
+    }
+    action unread kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        var edition {
+            read toml "Cargo.toml" "package.edition"
+        }
+        check "stub" "echo" "{var.edition}" "{files}" {
+            ok 0
+            parse demo.gcc
+        }
+    }
+}

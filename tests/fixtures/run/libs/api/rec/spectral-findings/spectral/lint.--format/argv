@@ -1,0 +1,8 @@
+@ROOT@/oas
+lint
+--format
+sarif
+--quiet
+--ruleset
+.spectral.yaml
+api.yaml

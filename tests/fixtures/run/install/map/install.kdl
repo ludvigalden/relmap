@@ -1,0 +1,20 @@
+// Project dependencies: the probe says whether they are installed, the
+// run form installs them. A linter needs them.
+repo demo {
+    action deps kind=install {
+        on repo
+        check "test" "-f" "installed.marker"
+        run "stub" "write" "installed.marker" "done"
+    }
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        needs demo.deps
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

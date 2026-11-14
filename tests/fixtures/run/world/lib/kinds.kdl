@@ -1,0 +1,41 @@
+// The kinds of this world: workspaces of packages, and packages that
+// depend on each other by name, declared here so the cases depend on
+// no built-in profile.
+profile world layer=structure {
+    import "$relmap/profiles/core/profile.kdl" repeated=coalesce
+    class manifest {
+        glob "pkg.toml" "site.toml" "page.toml"
+    }
+    class config {
+        glob "fmt.toml" "lint.toml"
+    }
+    workspace pkg-ws {
+        marker "pkg.toml" toml="workspace"
+        manifests manifest
+    }
+    component pkg {
+        marker "pkg.toml" toml="package"
+        within pkg-ws
+        manifests manifest
+        identity {
+            id toml "pkg.toml" "package.name"
+        }
+        infer manifest toml "pkg.toml" "dependencies.*" kind=build
+    }
+    // A second ecosystem nested inside the first workspace's tree.
+    class page-source {
+        glob "*.page"
+    }
+    workspace site {
+        marker "site.toml" toml="workspace"
+        manifests manifest
+    }
+    component page {
+        marker "page.toml" toml="package"
+        within site
+        manifests manifest
+        identity {
+            id toml "page.toml" "package.name"
+        }
+    }
+}

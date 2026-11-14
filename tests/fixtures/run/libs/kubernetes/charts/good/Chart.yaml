@@ -1,0 +1,7 @@
+apiVersion: v2
+name: good
+description: A chart that lints
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+icon: https://example.org/icon.png

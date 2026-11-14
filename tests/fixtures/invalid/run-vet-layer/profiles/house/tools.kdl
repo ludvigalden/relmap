@@ -1,0 +1,13 @@
+// A library says which layer each configure it writes belongs to.
+profile house layer=structure {
+    import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
+
+    // no layer
+    configure rust.rustfmt {
+        timeout "2m"
+    }
+    // a layer only the map has
+    configure rust layer=repo {
+        timeout "10m"
+    }
+}

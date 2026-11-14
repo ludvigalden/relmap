@@ -1,0 +1,6 @@
+// The jvm library configured from the map: Gradle pinned.
+repo sample {
+    configure jvm.gradle {
+        pin "9.8.0"
+    }
+}

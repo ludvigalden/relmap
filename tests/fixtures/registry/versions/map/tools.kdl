@@ -1,0 +1,14 @@
+// A tool whose versions are the tags of a git repository the case
+// makes; the newest tag has no download yet.
+repo demo {
+    tool ft {
+        version "ft" "--version" match=#"ft (?<version>\S+)"#
+        versions git "file://{repo}/upstream" tag=#"^v(?<version>\d+\.\d+\.\d+(-[a-z0-9.]+)?)$"# require-asset=#true
+        default-version "1.2.0"
+        pin line ".ft-version" #"^(?<version>\S+)"#
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/ft" as="bin/ft"
+            bin ft "bin/ft"
+        }
+    }
+}

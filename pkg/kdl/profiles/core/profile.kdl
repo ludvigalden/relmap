@@ -12,6 +12,11 @@ profile core layer=core {
         tag manifest description="A package or release manifest"
         tag docs description="Prose for readers"
         tag generated description="Produced by a tool, never edited by hand"
+        tag data description="Records and samples a program reads"
+        tag asset description="Media a build ships as it is: images, fonts, audio, video"
+        // relmap gives this tag to every file of an area declared
+        // role=fixture: data kept as it is, whatever its class.
+        tag fixture parent=test description="Data of an area declared as fixture data"
     }
 
     class json-config {
@@ -36,16 +41,16 @@ profile core layer=core {
         glob "*.md"
     }
     // License texts, either spelling, plain or with an extension or a
-    // suffix after a dash; a license written as markdown is license
-    // text first.
+    // suffix after a dash, and the font license a font ships beside it;
+    // a license written as markdown is license text first.
     class license-text {
         tags docs
-        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" "COPYING" "COPYING.*"
+        glob "LICENSE" "LICENSE.*" "LICENSE-*" "LICENCE" "LICENCE.*" "LICENCE-*" "COPYING" "COPYING.*" "OFL.txt" "OFL-*.txt"
         overrides markdown
     }
     class csv-data {
         tags source
-        glob "*.csv"
+        glob "*.csv" "*.tsv"
     }
     class sql-source {
         tags code source
@@ -60,5 +65,118 @@ profile core layer=core {
     class kdlith-manifest {
         tags generated config
         glob "kdlith-manifest"
+    }
+    // Shell scripts: by extension, or, for an executable without one,
+    // by the interpreter its first line names.
+    class shell-script {
+        tags code source
+        glob "*.sh" "*.bash"
+    }
+    class shell-executable {
+        tags code source
+        content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?(?:ba|da|k)?sh\b"#
+        overrides shell-script
+    }
+    // Archives and ebooks, kept as they are: no text check reads them.
+    class ebook {
+        tags asset
+        glob "*.epub" "*.mobi" "*.azw3"
+    }
+    class archive {
+        tags asset
+        glob "*.zip" "*.tar" "*.tgz" "*.gz" "*.xz" "*.zst" "*.bz2" "*.7z"
+    }
+    // A tool's run-control file (.shellcheckrc, .npmrc and the like).
+    class rc-config {
+        tags config
+        glob ".*rc"
+    }
+    // Container build files.
+    class dockerfile {
+        tags config
+        glob "Dockerfile" "Dockerfile.*" "*.Dockerfile" "Containerfile"
+    }
+    // GitHub Actions workflows: YAML a workflow linter reads.
+    class github-workflow {
+        tags config
+        glob "*.yml" "*.yaml" {
+            in-dir ".github/workflows"
+        }
+        overrides yaml-config
+    }
+
+    // ---- the files most repositories carry beside their sources ---------
+
+    // Stylesheets are sources a build bundles and a formatter formats.
+    class stylesheet {
+        tags code source
+        glob "*.css" "*.scss" "*.sass" "*.less"
+    }
+    class xml-config {
+        tags config
+        glob "*.xml"
+    }
+    // Records a program reads, one JSON document a line.
+    class json-lines {
+        tags data
+        glob "*.jsonl" "*.ndjson"
+    }
+    // A bundler's source maps: build output beside what it bundled.
+    class source-map {
+        tags generated
+        glob "*.map"
+    }
+    // An empty file that keeps a directory in git.
+    class keep-file {
+        tags config
+        glob ".gitkeep" ".keep"
+    }
+
+    // What git and editors read for the whole tree.
+    class vcs-config {
+        tags config
+        glob ".gitignore" ".gitattributes" ".gitmodules" ".mailmap" ".git-blame-ignore-revs"
+    }
+    class editor-config {
+        tags config
+        glob ".editorconfig"
+    }
+    // The lists of paths a tool leaves out, read beside its
+    // configuration.
+    class ignore-list {
+        tags config
+        glob ".dockerignore" ".prettierignore" ".eslintignore" ".stylelintignore" ".npmignore" ".vercelignore" ".gcloudignore" ".vscodeignore"
+    }
+    // Prettier's configuration without an extension, JSON or YAML.
+    class prettier-config {
+        tags config
+        glob ".prettierrc"
+        overrides rc-config
+    }
+    // The versions a version manager installs, one tool a line.
+    class tool-versions {
+        tags config
+        glob ".tool-versions"
+    }
+    // GraphQL documents are sources a code generator reads; HTML is
+    // markup a site serves.
+    class graphql-source {
+        tags code source
+        glob "*.graphql" "*.gql"
+    }
+    class html-markup {
+        tags code source
+        glob "*.html" "*.htm"
+    }
+    // What a site serves for browsers and crawlers to read: a web app
+    // manifest is JSON, but no tool's configuration.
+    class site-metadata {
+        tags config
+        glob "*.webmanifest" "robots.txt" "humans.txt" "security.txt"
+    }
+    // Media is shipped as it is: no text check reads it.
+    class media {
+        tags asset
+        glob "*.png" "*.jpg" "*.jpeg" "*.gif" "*.webp" "*.avif" "*.ico" "*.bmp" "*.tif" "*.tiff" "*.svg" "*.mp4" "*.webm" "*.mov" "*.mp3" "*.wav" "*.ogg" "*.woff" "*.woff2" "*.ttf" "*.otf" "*.eot" "*.pdf"
     }
 }

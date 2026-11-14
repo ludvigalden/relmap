@@ -1,0 +1,1 @@
+echo "scripted 1.0.0 $*"

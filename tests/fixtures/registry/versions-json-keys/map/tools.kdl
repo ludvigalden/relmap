@@ -1,0 +1,18 @@
+// A tool whose versions are the keys of a JSON index, each key's value
+// its record: the digest of each download is read from it too.
+repo demo {
+    tool fk {
+        version "fk" "--version" match=#"fk (?<version>\S+)"#
+        versions METHOD "file://{repo}/index.json" keys=#true {
+            where "withdrawn" exists=#false
+        }
+        pin "PIN"
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/fk" as="bin/fk" {
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "file://{repo}/index.json" format=json path="{version}.{arch}-linux.shasum"
+            }
+            bin fk "bin/fk"
+        }
+    }
+}

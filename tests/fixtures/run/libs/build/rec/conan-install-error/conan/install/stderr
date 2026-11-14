@@ -1,0 +1,30 @@
+
+======== Input profiles ========
+Profile host:
+[settings]
+arch=x86_64
+build_type=Release
+compiler=gcc
+compiler.cppstd=gnu17
+compiler.libcxx=libstdc++11
+compiler.version=13
+os=Linux
+
+Profile build:
+[settings]
+arch=x86_64
+build_type=Release
+compiler=gcc
+compiler.cppstd=gnu17
+compiler.libcxx=libstdc++11
+compiler.version=13
+os=Linux
+
+
+======== Computing dependency graph ========
+nosuchpkg/0.0.1: Not found in local cache, looking in remotes...
+nosuchpkg/0.0.1: Checking remote: conancenter
+Connecting to remote 'conancenter' anonymously
+Graph root
+    conanfile.txt: %CWD%/conanfile.txt
+ERROR: Package 'nosuchpkg/0.0.1' not resolved: Unable to find 'nosuchpkg/0.0.1' in remotes. Required by 'cli'

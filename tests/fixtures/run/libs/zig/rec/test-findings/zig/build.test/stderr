@@ -1,0 +1,20 @@
+test
++- run test 0 pass, 1 fail (1 total)
+error: 'main.test.add' failed:
+       expected 4, found 3
+       /opt/zig/lib/std/testing.zig:93:17: 0x124ee64 in expectEqualInner__func_962 (std.zig)
+                       return error.TestExpectedEqual;
+                       ^
+       /opt/zig/lib/std/testing.zig:57:5: 0x124eeeb in expectEqual (main.zig)
+           return expectEqualInner(T, expected, actual);
+           ^
+       %CWD%/src/main.zig:8:5: 0x124ef32 in test.add (main.zig)
+           try std.testing.expectEqual(@as(i32, 4), add(1, 2));
+           ^
+failed command: /tmp/scratch/zig-cache/o/fdc1364fcff212a80bca0063ac1631c6/test --cache-dir=/tmp/scratch/zig-cache --seed=0x1a174393 --listen=-
+
+Build Summary: 1/3 steps succeeded (1 failed); 0/1 tests passed (1 failed)
+test transitive failure
++- run test 0 pass, 1 fail (1 total)
+   +- compile test debug native success 755ms MaxRSS:144M
+

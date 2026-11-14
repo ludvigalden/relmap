@@ -1,0 +1,6 @@
+@ROOT@
+--mode=check
+--lint=warn
+ws/BUILD.bazel
+ws/MODULE.bazel
+ws/pkg/BUILD

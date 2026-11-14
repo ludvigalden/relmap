@@ -1,0 +1,22 @@
+[1mBreaking Highlights[m
+  - Removed /a
+
+└─┬Paths
+  ├──[-] /a {X}
+  └──[+] /b
+
+Repeats of the same change are counted once.
+
+┌──────────────────┬───────────────┬──────────────────┐
+│ [1mDocument Element[m │ [1mTotal Changes[m │ [1mBreaking Changes[m │
+├──────────────────┼───────────────┼──────────────────┤
+│ paths            │ [1m            2[m │ [1m               1[m │
+└──────────────────┴───────────────┴──────────────────┘
+
+
+[1mDate: 11/13/26 | Commit: feat: rename the path[m
+  [1m❌  1 Breaking changes out of 2[m
+  Additions: 1
+  Removals: 1
+  Breaking Removals: [1m1[m
+

@@ -1,0 +1,10 @@
+// Nodes that stand once.
+repo tern {
+    fail-on warn
+    gate typecheck {
+        blocks lint
+    }
+    gate typecheck {
+        blocks test
+    }
+}

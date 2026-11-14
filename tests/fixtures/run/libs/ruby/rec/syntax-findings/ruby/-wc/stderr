@@ -1,0 +1,7 @@
+lib/bad.rb:2: warning: assigned but unused variable - x
+/opt/ruby/bin/ruby: lib/bad.rb:2: syntax errors found (SyntaxError)
+  1 | puts "hello"
+> 2 | x = 
+    |   ^ expected an expression after `=`
+    |     ^ unexpected end-of-input, assuming it is closing the parent top level context
+

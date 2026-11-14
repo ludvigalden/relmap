@@ -1,0 +1,230 @@
+//! The closed vocabularies of a run: task statuses, skip reasons, cause
+//! tokens and run states.
+
+use std::fmt;
+
+/// What became of one task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TaskStatus {
+    /// Ran; nothing to report.
+    Clean,
+    /// Ran; reported findings.
+    Findings,
+    /// A write form ran and changed files.
+    Changed,
+    /// The tool failed: neither a finding nor a pass.
+    Error,
+    /// Did not run; the cause says why.
+    Skipped,
+    /// Ran wider than the request and cannot vouch for it.
+    Unverified,
+}
+
+impl TaskStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TaskStatus::Clean => "clean",
+            TaskStatus::Findings => "findings",
+            TaskStatus::Changed => "changed",
+            TaskStatus::Error => "error",
+            TaskStatus::Skipped => "skipped",
+            TaskStatus::Unverified => "unverified",
+        }
+    }
+
+    /// The task ran to a verdict of its own.
+    pub fn ran(self) -> bool {
+        matches!(
+            self,
+            TaskStatus::Clean | TaskStatus::Findings | TaskStatus::Changed
+        )
+    }
+}
+
+/// Why an action in effect produced no task, or a task did not run.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SkipReason {
+    NoTargets,
+    Disabled,
+    Subsumed,
+    ConfigMissing,
+    CannotNarrow,
+    BlockedBy,
+    OptIn,
+    PrerequisiteFailed,
+    NeedsInstall,
+    ToolMissing,
+    ToolUnusable,
+    ToolPinMismatch,
+    /// The task needs the network, and the run is offline.
+    NetworkDenied,
+    /// An action on commits has no base to start its range from.
+    NoBase,
+    /// A reason an `outcome skip` rule declares.
+    Declared(String),
+}
+
+impl SkipReason {
+    pub fn as_str(&self) -> &str {
+        match self {
+            SkipReason::NoTargets => "no-targets",
+            SkipReason::Disabled => "disabled",
+            SkipReason::Subsumed => "subsumed",
+            SkipReason::ConfigMissing => "config-missing",
+            SkipReason::CannotNarrow => "cannot-narrow",
+            SkipReason::BlockedBy => "blocked-by",
+            SkipReason::OptIn => "opt-in",
+            SkipReason::PrerequisiteFailed => "prerequisite-failed",
+            SkipReason::NeedsInstall => "needs-install",
+            SkipReason::ToolMissing => "tool-missing",
+            SkipReason::ToolUnusable => "tool-unusable",
+            SkipReason::ToolPinMismatch => "tool-pin-mismatch",
+            SkipReason::NetworkDenied => "network-denied",
+            SkipReason::NoBase => "no-base",
+            SkipReason::Declared(reason) => reason,
+        }
+    }
+
+    /// A prominent skip: the result cannot vouch for the scope, so the
+    /// verdict is withheld.
+    pub fn prominent(&self) -> bool {
+        matches!(
+            self,
+            SkipReason::PrerequisiteFailed
+                | SkipReason::NeedsInstall
+                | SkipReason::ToolMissing
+                | SkipReason::ToolUnusable
+                | SkipReason::ToolPinMismatch
+                | SkipReason::NetworkDenied
+        )
+    }
+}
+
+/// Why a task is not clean, or a run not complete: one token from a
+/// closed set.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Cause {
+    /// An exit code listed neither as `ok` nor as `findings`.
+    UnexpectedExit,
+    /// A `findings` exit with nothing parsed.
+    NonzeroNoFindings,
+    /// Output the declared parser cannot read.
+    UnparseableOutput,
+    /// A test action that executed zero tests.
+    Vacuous,
+    /// Fewer or more verdicts read than the tool says it ran.
+    TestCountMismatch,
+    /// The tool reported it could not analyse what it was given.
+    Incomplete,
+    /// Killed at its time limit.
+    Timeout,
+    /// Ended by a signal.
+    Killed,
+    /// The process could not be started.
+    SpawnFailed,
+    /// Every finding lies outside the request while the exit says failure.
+    OutsideRequest,
+    /// A fixer wrote outside what it was given.
+    FixEscape,
+    /// A generator wrote outside its declared outputs.
+    GenerateEscape,
+    /// A write form exited with a failure.
+    WriterFailed,
+    /// A fixer broke a member that had passed its gate; the member was
+    /// put back.
+    FixReverted,
+    /// An `outcome error` rule matched.
+    OutcomeError,
+    /// A parser declaration cannot be used (a pattern does not compile,
+    /// a parser is not declared, an adapter produced no output).
+    ParserInvalid,
+    /// An argument names a value nothing provides.
+    UnresolvedPlaceholder,
+    /// The run was interrupted.
+    Interrupted,
+    /// The output is not all there: longer than relmap reads back, or
+    /// a stream whose spill file could not be written.
+    OutputTruncated,
+    /// Nothing was planned.
+    NoTasks,
+    /// The map cannot be planned from (exit 2): it does not read or vet,
+    /// or its declarations conflict (two formatters over one file, a
+    /// circular order, an action with no form for the verb).
+    MapInvalid,
+    /// The request itself is malformed (exit 2): an unknown action, a
+    /// kind the verb does not run, a path that cannot be honoured.
+    Usage,
+    /// A skip, with its reason.
+    Skip(SkipReason),
+}
+
+impl Cause {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Cause::UnexpectedExit => "unexpected-exit",
+            Cause::NonzeroNoFindings => "nonzero-no-findings",
+            Cause::UnparseableOutput => "unparseable-output",
+            Cause::Vacuous => "vacuous",
+            Cause::TestCountMismatch => "test-count-mismatch",
+            Cause::Incomplete => "incomplete",
+            Cause::Timeout => "timeout",
+            Cause::Killed => "killed",
+            Cause::SpawnFailed => "spawn-failed",
+            Cause::OutsideRequest => "outside-request",
+            Cause::FixEscape => "fix-escape",
+            Cause::GenerateEscape => "generate-escape",
+            Cause::WriterFailed => "writer-failed",
+            Cause::FixReverted => "fix-reverted",
+            Cause::OutcomeError => "outcome-error",
+            Cause::ParserInvalid => "parser-invalid",
+            Cause::UnresolvedPlaceholder => "unresolved-placeholder",
+            Cause::Interrupted => "interrupted",
+            Cause::OutputTruncated => "output-truncated",
+            Cause::NoTasks => "no-tasks",
+            Cause::MapInvalid => "map-invalid",
+            Cause::Usage => "usage",
+            Cause::Skip(reason) => reason.as_str(),
+        }
+    }
+}
+
+impl fmt::Display for Cause {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        out.write_str(self.as_str())
+    }
+}
+
+/// Whether the result can vouch for the scope.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum RunState {
+    /// Everything planned ran.
+    Complete,
+    /// Interrupted or timed out; what ran is reported.
+    Partial,
+    /// A tool error or prominent skip withholds the verdict.
+    Withheld,
+    /// Nothing ran.
+    Vacuous,
+}
+
+impl RunState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RunState::Complete => "complete",
+            RunState::Partial => "partial",
+            RunState::Withheld => "withheld",
+            RunState::Vacuous => "vacuous",
+        }
+    }
+}
+
+/// An action, or one group of it, that produced no task.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Skip {
+    /// `NS.A`, or `NS.A@group` when one group of the action is skipped.
+    pub id: String,
+    pub action: String,
+    pub reason: SkipReason,
+    /// One line saying what the reason rests on.
+    pub evidence: String,
+}

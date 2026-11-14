@@ -1,0 +1,4 @@
+ Documenting good v0.1.0 (@ROOT@/crates/good)
+ Documenting lint v0.1.0 (@ROOT@/crates/lint)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s
+   Generated @STORE@/v1/cache/rust.cargo/target/co-eea93029153840ca/doc/good/index.html and 1 other file

@@ -1,0 +1,32 @@
+// The core parsers: output shapes many tools share, named core.NAME
+// wherever they are read. Every run library imports this document; a
+// map that wants the parsers without the core library's checks imports
+// it alone.
+profile core layer=core {
+    import "profile.kdl" repeated=coalesce
+
+    // One path per line, as formatters list the files that differ.
+    parser paths format=lines {
+        match #"^(?<path>[^\s].*)$"#
+    }
+    // path:line[:column]: [severity:] message, as compilers print.
+    parser positions format=lines {
+        match #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?:(?<column>\d+):)?\s*(?:(?<severity>error|warning|note|info):\s*)?(?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+            map note info
+            map info info
+        }
+    }
+    // grep -nH: the path and line of each line that matched; the line
+    // itself is no message.
+    parser matched-lines format=lines {
+        match #"^(?<path>[^:]+):(?<line>\d+):"#
+    }
+    parser sarif format=sarif
+    parser junit format=junit
+    // No structured output: the exit class is the verdict and the tail
+    // of the output is the detail.
+    parser exit format=exit
+}

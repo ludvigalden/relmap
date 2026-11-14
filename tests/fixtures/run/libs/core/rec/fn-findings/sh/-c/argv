@@ -1,0 +1,23 @@
+@ROOT@
+-c
+s=0; for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '%s\n' "$f"; s=1; fi; done; exit $s
+sh
+.github/workflows/ci.yml
+.prettierrc
+.rumdl.toml
+Dockerfile
+bin/tool
+conf/bad.json
+conf/bad.toml
+conf/bad.yaml
+conf/good.json
+conf/good.toml
+conf/good.yaml
+conf/nonl.toml
+docs/bad.md
+docs/good.md
+docs/merge.md
+map/repo.kdl
+scripts/bad.sh
+scripts/good.sh
+taplo.toml

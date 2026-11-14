@@ -1,0 +1,20 @@
+// A buf module with lint and format findings, Protocol Buffers sources
+// (one that does not compile), Hurl files and a k6 script, with every
+// opt-in action of the api library enabled. The recorded tool outputs
+// the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/api/tools.kdl"
+    area "."
+    enable api.buf-breaking api.buf-generate api.protoc-compile api.hurlfmt api.hurl-test api.k6-load api.openapi-breaking
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    // What buf generate writes: a generator's outputs, no source.
+    exclude "generated code" {
+        path "protos/gen"
+    }
+    // The python plugin protoc builds in runs the protoc on the PATH.
+    configure api.buf {
+        needs api.protoc
+    }
+}

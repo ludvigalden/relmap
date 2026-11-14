@@ -1,0 +1,32 @@
+// A linter whose output a declared program translates into records.
+repo demo {
+    parser adapted format=adapter tool=demo.stub {
+        run "{tool.stub}" "adapter" {
+            env ADAPTING "1"
+        }
+    }
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/lint" "{files}" {
+            ok 0
+            findings 1
+            parse demo.adapted
+        }
+    }
+    action mute kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        label mute
+        check "stub" "replay" "replay/lint" "{files}" {
+            ok 0
+            findings 1
+            parse demo.failing
+        }
+    }
+    parser failing format=adapter tool=demo.stub {
+        run "stub" "exit" "5"
+    }
+}

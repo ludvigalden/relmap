@@ -1,0 +1,10 @@
+// A repository for the core library's dprint and shfmt formatters, with
+// both enabled. The recorded outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/core/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable core.dprint-format core.shell-format
+}

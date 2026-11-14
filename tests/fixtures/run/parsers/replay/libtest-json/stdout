@@ -1,0 +1,12 @@
+{ "type": "suite", "event": "started", "test_count": 5 }
+{ "type": "test", "event": "started", "name": "case/01-cli001-debug-removed" }
+{ "type": "test", "name": "case/01-cli001-debug-removed", "event": "ok" }
+{ "type": "test", "event": "started", "name": "case/02-cli001-diagnostics-unknown-value" }
+{ "type": "test", "name": "case/02-cli001-diagnostics-unknown-value", "event": "ok" }
+{ "type": "test", "event": "started", "name": "case/03-cli001-handler-unknown" }
+{ "type": "test", "name": "case/03-cli001-handler-unknown", "event": "ok" }
+{ "type": "test", "event": "started", "name": "case/04-cli001-export-lazy-scope" }
+{ "type": "test", "name": "case/04-cli001-export-lazy-scope", "event": "ok" }
+{ "type": "test", "event": "started", "name": "case/05-cli001-export-lazy-roots" }
+{ "type": "test", "name": "case/05-cli001-export-lazy-roots", "event": "ok" }
+{ "type": "suite", "event": "ok", "passed": 5, "failed": 0, "ignored": 0, "measured": 0, "filtered_out": 32, "exec_time": 0.095755699 }

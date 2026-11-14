@@ -1,0 +1,1 @@
+{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":"archgate","rules":[{"id":"GEN-001/no-console","shortDescription":{"text":"Sources do not call console.log"},"fullDescription":{"text":"Sources do not call console.log"},"help":{"text":"See `archgate adr show GEN-001` for the full ADR."}}]}},"results":[]}]}

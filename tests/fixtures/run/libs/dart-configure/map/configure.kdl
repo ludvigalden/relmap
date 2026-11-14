@@ -1,0 +1,7 @@
+// The dart library configured from the map: dart format leaves one file
+// alone.
+repo sample {
+    configure dart.dart-format {
+        except "dp/lib/bad.dart"
+    }
+}

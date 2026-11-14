@@ -1,0 +1,40 @@
+// The dart profile: Dart and Flutter packages, each marked by its
+// pubspec.yaml, and their sources.
+profile dart layer=ecosystem {
+    about "Dart and Flutter packages and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag dart description="Dart packages"
+    }
+
+    class dart-source {
+        tags dart code source
+        glob "*.dart"
+    }
+    class dart-test {
+        tags dart test
+        glob "*_test.dart"
+        overrides dart-source
+    }
+    class pubspec {
+        tags dart manifest
+        glob "pubspec.yaml"
+        overrides yaml-config
+    }
+    class pubspec-lock {
+        tags dart generated
+        glob "pubspec.lock"
+        overrides yaml-config
+    }
+
+    component dart-package {
+        tags dart
+        marker "pubspec.yaml"
+        contains dart-source dart-test
+        manifests pubspec pubspec-lock
+        identity {
+            id yaml "pubspec.yaml" "/name"
+        }
+    }
+}

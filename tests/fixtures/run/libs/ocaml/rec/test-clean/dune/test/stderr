@@ -1,0 +1,3 @@
+    ocamlopt test/.t.eobjs/native/dune__exe__T.{cmx,o}
+    ocamlopt test/t.exe
+           t (anonymous)

@@ -1,0 +1,4 @@
+// The standalone Spectral, over the OpenAPI document under a ruleset.
+repo sample {
+    enable api.spectral-lint
+}

@@ -1,0 +1,15 @@
+// A pnpm workspace with the files of a web tree: a site package whose
+// manifest has a typecheck script, a package that is a crate too, a
+// member that declares npm workspaces for another tool, and the
+// configuration of the workspace's hygiene tools. The recorded tool
+// outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable node.knip-check core.editorconfig-check
+}

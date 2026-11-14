@@ -1,0 +1,7 @@
+@ROOT@
+filesystem
+--json
+--no-verification
+--no-update
+--fail
+secrets/app.env

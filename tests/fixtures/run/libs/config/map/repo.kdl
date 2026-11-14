@@ -1,0 +1,13 @@
+// A CUE package with conflicting values and a file cue fmt would
+// rewrite, and Pkl modules, one that fails to evaluate and a test
+// module with a failing fact; every opt-in action of the config library
+// is enabled. The recorded tool outputs the cases replay are no part of
+// it.
+repo sample {
+    import "$relmap/profiles/config/tools.kdl"
+    area "."
+    enable config.pkl-eval config.pkl-test
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

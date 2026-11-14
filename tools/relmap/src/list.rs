@@ -68,6 +68,182 @@ pub(crate) fn selectors(root: Option<PathBuf>) -> Exit {
     Exit::Clean
 }
 
+/// `area <path> role <role> files <count>` for every file or directory
+/// an area matches.
+pub(crate) fn areas(root: Option<PathBuf>) -> Exit {
+    let index = match vet::classified(root) {
+        Ok(found) => found.index,
+        Err(exit) => return exit,
+    };
+    for (area, fixture) in index.areas() {
+        let files = index
+            .files()
+            .filter(|file| {
+                file.path == area || area == "." || file.path.starts_with(&format!("{area}/"))
+            })
+            .count();
+        let role = if fixture { "fixture" } else { "-" };
+        println!("area {area} role {role} files {files}");
+    }
+    Exit::Clean
+}
+
+/// `unit <root> kinds [<kind>...] id <id> workspaces [<kind>:<root>...]
+/// tags [<tag>...]` for every unit of the index.
+pub(crate) fn units(root: Option<PathBuf>) -> Exit {
+    let index = match vet::classified(root) {
+        Ok(found) => found.index,
+        Err(exit) => return exit,
+    };
+    for unit in index.units() {
+        let kinds: Vec<&str> = unit.kinds.iter().map(String::as_str).collect();
+        let workspaces: Vec<String> = unit
+            .workspaces
+            .iter()
+            .map(|(kind, root)| format!("{kind}:{root}"))
+            .collect();
+        let tags: Vec<&str> = unit.tags.iter().map(String::as_str).collect();
+        println!(
+            "unit {} kinds [{}] id {} workspaces [{}] tags [{}]",
+            unit.root,
+            kinds.join(" "),
+            unit.id.as_deref().unwrap_or("-"),
+            workspaces.join(" "),
+            tags.join(" ")
+        );
+    }
+    Exit::Clean
+}
+
+/// `action <name> kind <kind> state <on|disabled|opt-in> tool <tool>
+/// on <level> forms [<form>...] except [<pattern>...] timeout <limit>
+/// configured [<layer>...]` for every action the map and its libraries
+/// declare, as it stands once each configure is laid over it.
+pub(crate) fn actions(root: Option<PathBuf>) -> Exit {
+    let declared = match vet::classified(root) {
+        Ok(found) => found.declared,
+        Err(exit) => return exit,
+    };
+    for (name, _) in declared.actions() {
+        let Some(effective) = declared.action(name) else {
+            continue;
+        };
+        let state = match declared.state(name) {
+            Some(run_model::State::Disabled) => "disabled",
+            Some(run_model::State::OptIn) => "opt-in",
+            _ => "on",
+        };
+        let action = &effective.action;
+        let forms: Vec<&str> = [
+            ("check", action.check.is_some()),
+            ("fix", action.fix.is_some()),
+            ("run", action.run.is_some()),
+        ]
+        .into_iter()
+        .filter(|(_, written)| *written)
+        .map(|(form, _)| form)
+        .collect();
+        let layers: Vec<&str> = effective
+            .configured
+            .iter()
+            .map(|(layer, _)| layer.as_str())
+            .collect();
+        println!(
+            "action {name} kind {} state {state} tool {} on {} forms [{}] except [{}] timeout {} configured [{}]",
+            action.kind.member(),
+            action.tool.as_ref().map_or("-", |tool| tool.written()),
+            action.on.level.member(),
+            forms.join(" "),
+            action.except.join(" "),
+            action
+                .timeout
+                .as_ref()
+                .map_or("-", |timeout| timeout.as_str()),
+            layers.join(" ")
+        );
+    }
+    Exit::Clean
+}
+
+/// `tool <name> provide [<method>...] prune [<dir>...] configured
+/// [<layer>...]` for every tool the map and its libraries declare.
+pub(crate) fn tools(root: Option<PathBuf>) -> Exit {
+    let declared = match vet::classified(root) {
+        Ok(found) => found.declared,
+        Err(exit) => return exit,
+    };
+    for (name, _) in declared.tools() {
+        let Some(effective) = declared.tool(name) else {
+            continue;
+        };
+        let methods: Vec<&str> = effective
+            .tool
+            .providers
+            .iter()
+            .map(|provider| provider.method.member())
+            .collect();
+        let layers: Vec<&str> = effective
+            .configured
+            .iter()
+            .map(|(layer, _)| layer.as_str())
+            .collect();
+        println!(
+            "tool {name} provide [{}] prune [{}] configured [{}]",
+            methods.join(" "),
+            effective.tool.prune.join(" "),
+            layers.join(" ")
+        );
+    }
+    Exit::Clean
+}
+
+/// `target <path> files <count> dirs [<dir>...] units [<root>...]
+/// workspaces [<kind>:<root>...] inputs [<name>...]` for each named
+/// path: what a request for it selects. A path that does not exist, or
+/// that no area holds, is a usage error.
+pub(crate) fn targets(root: Option<PathBuf>, paths: &[String]) -> Exit {
+    let at = root.clone().unwrap_or_else(|| PathBuf::from("."));
+    let index = match vet::classified(root) {
+        Ok(found) => found.index,
+        Err(exit) => return exit,
+    };
+    for path in paths {
+        let targets = match index.resolve(&at, ".", path) {
+            Ok(targets) => targets,
+            Err(unresolved) => {
+                let why = match unresolved {
+                    map_model::Unresolved::Outside(path) => {
+                        format!("{path} is not a path inside the repository")
+                    }
+                    map_model::Unresolved::Missing(path) => format!("{path} does not exist"),
+                    map_model::Unresolved::NotIndexed(path) => {
+                        format!("{path} holds no file of an area")
+                    }
+                };
+                eprintln!("relmap: {why}");
+                return Exit::Usage;
+            }
+        };
+        let dirs: Vec<&str> = targets.dirs.iter().map(String::as_str).collect();
+        let units: Vec<&str> = targets.units.iter().map(String::as_str).collect();
+        let workspaces: Vec<String> = targets
+            .workspaces
+            .iter()
+            .map(|workspace| format!("{}:{}", workspace.kind, workspace.root))
+            .collect();
+        let inputs: Vec<&str> = targets.inputs.iter().map(String::as_str).collect();
+        println!(
+            "target {path} files {} dirs [{}] units [{}] workspaces [{}] inputs [{}]",
+            targets.files.len(),
+            dirs.join(" "),
+            units.join(" "),
+            workspaces.join(" "),
+            inputs.join(" ")
+        );
+    }
+    Exit::Clean
+}
+
 /// `edge <consumer> <dependency> kind <kind> from [<origin>...]` for
 /// every edge of the graph, with ` ordering <order>` where a binding
 /// orders delivery.

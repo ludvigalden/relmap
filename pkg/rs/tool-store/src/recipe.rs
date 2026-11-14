@@ -1,0 +1,2138 @@
+//! The recipe provider: normalising a recipe, keying its entry, and
+//! building the entry under its lock.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::Write as _;
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Instant;
+
+use serde_json::{Value, json};
+
+use crate::decl::{
+    DigestFormat, Recipe, Resolve, ResolveMethod, SignatureKind, Step, ToolDecl, UnpackKind,
+};
+use crate::lock::Origin;
+use crate::pin::{self, Pin};
+use crate::store::{Draft, Facts, Fail, Store, join_path, safe};
+use crate::template::Template;
+use crate::{Failure, FetchRecord, Provenance, Resolved, hash, proc, sys, values, versions};
+
+/// Names the entry key's schema; changing what a key covers changes it.
+const SCHEMA: &str = "relmap tool store v1";
+
+/// The default download command.
+const FETCHER: &[&str] = &[
+    "curl",
+    "--fail",
+    "--silent",
+    "--show-error",
+    "--location",
+    "--proto",
+    "=https,file",
+    "--proto-redir",
+    "=https",
+    "--connect-timeout",
+    "30",
+    "--retry",
+    "2",
+    "--output",
+    "{out}",
+    "{url}",
+];
+
+/// A published digest to check a download against, as planned.
+#[derive(Clone, Debug)]
+pub(crate) struct Sums {
+    pub(crate) url: String,
+    /// `sha256` or `sha512`.
+    pub(crate) algorithm: &'static str,
+    pub(crate) format: DigestFormat,
+    /// list: the name of the line.
+    pub(crate) name: String,
+    pub(crate) column: Option<u32>,
+    /// json: the path's segments.
+    pub(crate) path: Vec<String>,
+    pub(crate) sri: bool,
+}
+
+/// A signature to check a download with, as planned.
+#[derive(Clone, Debug)]
+pub(crate) struct Sig {
+    pub(crate) kind: SignatureKind,
+    pub(crate) url: String,
+    pub(crate) key: Option<String>,
+    pub(crate) keyring: Option<PathBuf>,
+    pub(crate) keyring_text: Option<String>,
+}
+
+/// A step with everything known before the build substituted.
+enum NStep {
+    Fetch {
+        url: String,
+        pinned: Option<String>,
+        /// The pinned digest came from a resolve step.
+        looked_up: bool,
+        sums: Option<Sums>,
+        signature: Option<Sig>,
+    },
+    Unpack {
+        kind: UnpackKind,
+        name: Option<String>,
+        strip: u32,
+        strip_prefix: Option<String>,
+    },
+    Run {
+        argv: Vec<Template>,
+        env: Vec<(String, Template)>,
+        cwd: Template,
+        network: bool,
+    },
+}
+
+/// An executable of a plan.
+#[derive(Clone, Debug)]
+struct PlanBin {
+    name: String,
+    /// The path, or with `glob` the pattern, relative to the prefix.
+    path: String,
+    glob: bool,
+    /// The tool whose executable runs the file.
+    via: Option<String>,
+}
+
+/// Where relmap puts the links and launchers it writes into an entry.
+const LAUNCHERS: &str = ".relmap-bin";
+
+/// A recipe ready to look up or build.
+struct Plan {
+    steps: Vec<NStep>,
+    bins: Vec<PlanBin>,
+    relocatable: bool,
+    version: Option<String>,
+    moving: bool,
+    recipe_hash: String,
+    key: String,
+    input_keyed: bool,
+    requires: Vec<Arc<Resolved>>,
+    notes: Vec<String>,
+    /// What the resolve steps looked up.
+    resolved: Vec<(String, String)>,
+    /// The declared size.
+    size: Option<u64>,
+}
+
+/// The completion marker of an entry.
+#[derive(Clone)]
+pub(crate) struct Meta {
+    pub(crate) tool: String,
+    pub(crate) version: Option<String>,
+    pub(crate) resolved: Option<String>,
+    pub(crate) platform: String,
+    pub(crate) key: String,
+    pub(crate) recipe: String,
+    /// name, path relative to the prefix, BLAKE3 of the file.
+    pub(crate) bins: Vec<(String, String, String)>,
+    pub(crate) fetches: Vec<FetchRecord>,
+    pub(crate) facts: Facts,
+    pub(crate) bytes: u64,
+    pub(crate) files: u64,
+    pub(crate) seconds: f64,
+    pub(crate) installed_at: u64,
+    pub(crate) inputs: bool,
+}
+
+impl Meta {
+    fn to_json(&self) -> Value {
+        json!({
+            "schema": SCHEMA,
+            "tool": self.tool,
+            "version": self.version,
+            "resolved": self.resolved,
+            "platform": self.platform,
+            "key": self.key,
+            "recipe": self.recipe,
+            "bins": self.bins.iter().map(|(name, path, digest)| {
+                json!({"name": name, "path": path, "blake3": digest})
+            }).collect::<Vec<_>>(),
+            "fetches": self.fetches.iter().map(|fetch| json!({
+                "url": fetch.url,
+                "from": fetch.from,
+                "digest": fetch.digest,
+                "origin": fetch.origin.name(),
+                "bytes": fetch.bytes,
+            })).collect::<Vec<_>>(),
+            "facts": self.facts,
+            "bytes": self.bytes,
+            "files": self.files,
+            "seconds": self.seconds,
+            "installed_at": self.installed_at,
+            "inputs": self.inputs,
+        })
+    }
+
+    fn from_json(value: &Value) -> Option<Self> {
+        let text = |value: &Value, key: &str| Some(value.get(key)?.as_str()?.to_owned());
+        let optional = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_owned);
+        if value.get("schema")?.as_str()? != SCHEMA {
+            return None;
+        }
+        let mut bins = Vec::new();
+        for bin in value.get("bins")?.as_array()? {
+            bins.push((text(bin, "name")?, text(bin, "path")?, text(bin, "blake3")?));
+        }
+        let mut fetches = Vec::new();
+        for fetch in value.get("fetches")?.as_array()? {
+            fetches.push(FetchRecord {
+                url: text(fetch, "url")?,
+                from: text(fetch, "from")?,
+                digest: text(fetch, "digest")?,
+                origin: match fetch.get("origin")?.as_str()? {
+                    "pinned" => Origin::Pinned,
+                    "upstream" => Origin::Upstream,
+                    "tofu" => Origin::Tofu,
+                    "signed" => Origin::Signed,
+                    _ => return None,
+                },
+                bytes: fetch.get("bytes")?.as_u64()?,
+            });
+        }
+        let mut facts = Facts::new();
+        for (name, fact) in value.get("facts")?.as_object()? {
+            facts.insert(name.clone(), fact.as_str()?.to_owned());
+        }
+        Some(Self {
+            tool: text(value, "tool")?,
+            version: optional("version"),
+            resolved: optional("resolved"),
+            platform: text(value, "platform")?,
+            key: text(value, "key")?,
+            recipe: text(value, "recipe")?,
+            bins,
+            fetches,
+            facts,
+            bytes: value.get("bytes")?.as_u64()?,
+            files: value.get("files")?.as_u64()?,
+            seconds: value.get("seconds")?.as_f64()?,
+            installed_at: value.get("installed_at")?.as_u64()?,
+            inputs: value.get("inputs")?.as_bool()?,
+        })
+    }
+
+    /// Reads a marker; `None` when it is absent or not a marker.
+    pub(crate) fn read(marker: &Path) -> Option<Self> {
+        let text = fs::read_to_string(marker).ok()?;
+        Self::from_json(&serde_json::from_str(&text).ok()?)
+    }
+
+    /// The execution-time integrity check: every declared executable
+    /// still has the content the installer left.
+    pub(crate) fn intact(&self, prefix: &Path) -> bool {
+        self.bins.iter().all(|(_, path, digest)| {
+            fs::canonicalize(prefix.join(path))
+                .and_then(|real| hash::blake3_file(&real))
+                .is_ok_and(|found| &found == digest)
+        })
+    }
+}
+
+fn install_failed(cause: impl Into<String>) -> Fail {
+    Fail::hard(Failure::InstallFailed, cause)
+}
+
+fn io_failed(what: &str, error: std::io::Error) -> Fail {
+    install_failed(format!("{what}: {error}"))
+}
+
+/// A relative path with no way out of the directory it is joined to.
+fn contained(path: &str) -> bool {
+    !path.is_empty()
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
+}
+
+/// Applies the first mirror rule that matches.
+pub(crate) fn mirrored(store: &Store, url: &str) -> String {
+    for rule in &store.opts.mirrors {
+        if rule.from.contains("://") {
+            if let Some(rest) = url.strip_prefix(&rule.from) {
+                return format!("{}{rest}", rule.to);
+            }
+        } else if let Some((scheme, rest)) = url.split_once("://") {
+            let (host, path) = match rest.find('/') {
+                Some(at) => rest.split_at(at),
+                None => (rest, ""),
+            };
+            if host == rule.from {
+                let to = rule.to.trim_end_matches('/');
+                return if to.contains("://") {
+                    format!("{to}{path}")
+                } else {
+                    format!("{scheme}://{to}{path}")
+                };
+            }
+        }
+    }
+    url.to_owned()
+}
+
+/// The name a URL's file is saved under.
+pub(crate) fn file_name(url: &str) -> String {
+    url.rsplit('/')
+        .next()
+        .map(|name| name.split(['?', '#']).next().unwrap_or(name))
+        .filter(|name| contained(name))
+        .unwrap_or("download")
+        .to_owned()
+}
+
+fn is_hex(word: &str, len: usize) -> bool {
+    word.len() == len && word.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A digest written as `ALGORITHM-BASE64`, in hexadecimal.
+fn sri_hex(text: &str, algorithm: &str) -> Option<String> {
+    let (named, encoded) = text.trim().split_once('-')?;
+    if named != algorithm {
+        return None;
+    }
+    Some(hash::hex(&hash::base64(encoded)?))
+}
+
+/// The digest a published sums document gives for a file.
+///
+/// - single: the first word of the document that is a digest.
+/// - list: the line naming the file (`<hex>  <name>`, `<hex> *<name>`,
+///   `SHA256 (<name>) = <hex>`, or with `column` the given word of the
+///   line holding the name as a word); a document of one digest and no
+///   name is read as single.
+/// - json: the text at the path, hexadecimal or `ALGORITHM-BASE64`.
+pub(crate) fn digest_in(text: &str, sums: &Sums) -> Option<String> {
+    let len = if sums.algorithm == "sha512" { 128 } else { 64 };
+    let decode = |word: &str| -> Option<String> {
+        if sums.sri {
+            sri_hex(word, sums.algorithm)
+        } else {
+            is_hex(word, len).then(|| word.to_ascii_lowercase())
+        }
+    };
+    match sums.format {
+        DigestFormat::Json => {
+            let document: Value = serde_json::from_str(text).ok()?;
+            let found = values::eval(&document, &sums.path);
+            decode(&values::text(found.first()?))
+        }
+        DigestFormat::Single => text.split_whitespace().find_map(decode),
+        DigestFormat::List => {
+            let name = sums.name.as_str();
+            let names = |word: &str| {
+                let word = word.trim_start_matches('*');
+                word == name || word.ends_with(&format!("/{name}"))
+            };
+            let mut all = Vec::new();
+            for line in text.lines() {
+                let line = line.trim();
+                let upper = sums.algorithm.to_ascii_uppercase();
+                if let Some(rest) = line.strip_prefix(&format!("{upper} (")) {
+                    if let Some((file, digest)) = rest.split_once(") = ")
+                        && names(file)
+                    {
+                        return decode(digest.trim());
+                    }
+                    continue;
+                }
+                let words: Vec<&str> = line.split_whitespace().collect();
+                if let Some(column) = sums.column {
+                    if words.iter().any(|word| names(word))
+                        && let Some(word) = words.get(column as usize - 1)
+                    {
+                        return decode(word);
+                    }
+                    continue;
+                }
+                let Some(digest) = words.iter().find_map(|word| decode(word)) else {
+                    continue;
+                };
+                if words.iter().any(|word| names(word)) {
+                    return Some(digest);
+                }
+                if words.len() == 1 {
+                    all.push(digest);
+                }
+            }
+            match all.as_slice() {
+                [only] => Some(only.clone()),
+                _ => None,
+            }
+        }
+    }
+}
+
+/// The spellings a URL is bound with.
+#[derive(Clone, Copy)]
+struct Spell<'a> {
+    os: &'a [(String, String)],
+    arch: &'a [(String, String)],
+    triple: &'a [(String, String)],
+    libc: &'a [(String, String)],
+}
+
+impl Store {
+    /// Whether a provider's condition holds for `version` on this
+    /// platform; conditions are joined by ` and `.
+    pub(crate) fn holds(&self, when: &str, version: Option<&str>) -> Result<bool, String> {
+        for condition in when.split(" and ") {
+            let condition = condition.trim();
+            let (negated, condition) = match condition.strip_prefix("not ") {
+                Some(rest) => (true, rest.trim()),
+                None => (false, condition),
+            };
+            let (what, value) = condition
+                .split_once(' ')
+                .ok_or_else(|| format!("`{condition}` is not a condition"))?;
+            let value = value.trim();
+            let held = match what {
+                "cpu" => self.cpu_features().contains(&value.to_ascii_lowercase()),
+                "os" => self.platform.os_name() == value,
+                "arch" => self.platform.arch_name() == value,
+                "libc" => self.platform.libc_name() == Some(value),
+                "distro" => self
+                    .distro
+                    .as_ref()
+                    .is_some_and(|distro| distro.full() == value || distro.id == value),
+                "file" => self.repo.join(value).exists(),
+                "version" => {
+                    let Some(version) = version else {
+                        return Ok(false);
+                    };
+                    let (op, bound) = [">=", "<=", ">", "<", "="]
+                        .iter()
+                        .find_map(|op| value.strip_prefix(op).map(|rest| (*op, rest)))
+                        .ok_or_else(|| format!("`{condition}` compares with nothing"))?;
+                    let order = versions::compare(version, bound.trim());
+                    match op {
+                        ">=" => order.is_ge(),
+                        "<=" => order.is_le(),
+                        ">" => order.is_gt(),
+                        "<" => order.is_lt(),
+                        _ => order.is_eq(),
+                    }
+                }
+                other => return Err(format!("`{other}` is not a condition")),
+            };
+            if held == negated {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Normalises the recipe and derives its key. `known` are the values
+    /// the lock recorded for this version; resolve steps look up the
+    /// rest.
+    fn plan(
+        &self,
+        decl: &ToolDecl,
+        recipe: &Recipe,
+        pin: Option<&Pin>,
+        known: &[(String, String)],
+    ) -> Result<Plan, Fail> {
+        let declaration = |cause: String| Fail::hard(Failure::Declaration, cause);
+        let version = pin.map(|pin| pin.value.clone());
+        let raw = pin
+            .and_then(|pin| pin.raw.clone())
+            .or_else(|| version.clone());
+        let parts = version.as_deref().map(versions::Parts::parse);
+        let platform = self.platform;
+        let resolved: RefCell<Vec<(String, String)>> = RefCell::new(Vec::new());
+        // `{os}`, `{arch}`, `{triple}` and `{libc}` go through the
+        // spelling maps; an os or arch map without the host's entry
+        // means the upstream has no such variant.
+        let spell = |map: &[(String, String)], canonical: &str, what: &str| {
+            if map.is_empty() {
+                return Ok(canonical.to_owned());
+            }
+            map.iter()
+                .find(|(name, _)| name == canonical)
+                .map(|(_, spelling)| spelling.clone())
+                .ok_or_else(|| format!("the recipe has no {what} variant for {canonical}"))
+        };
+        let bind = |text: &str,
+                    spelling: Spell<'_>,
+                    extra: &dyn Fn(&str) -> Option<String>,
+                    deferred: bool|
+         -> Result<Template, Fail> {
+            let missing = RefCell::new(None);
+            let lookup = |name: &str| -> Option<String> {
+                if let Some(value) = extra(name) {
+                    return Some(value);
+                }
+                let spelled = match name {
+                    "version" => return version.clone(),
+                    "version.raw" => return raw.clone(),
+                    "version.major" | "version.minor" | "version.patch" => {
+                        let index = ["version.major", "version.minor", "version.patch"]
+                            .iter()
+                            .position(|known| *known == name)?;
+                        return parts.as_ref().map(|parts| parts.number(index).to_string());
+                    }
+                    "version.pre" => return parts.as_ref().map(|parts| parts.pre.clone()),
+                    "version.build" => return parts.as_ref().map(|parts| parts.build.clone()),
+                    "platform" => return Some(platform.id()),
+                    "host.distro"
+                    | "host.distro.id"
+                    | "host.distro.version"
+                    | "host.distro.compact" => match &self.distro {
+                        Some(distro) => {
+                            return Some(match name {
+                                "host.distro" => distro.full(),
+                                "host.distro.id" => distro.id.clone(),
+                                "host.distro.version" => distro.version.clone(),
+                                _ => distro.compact(),
+                            });
+                        }
+                        None => Err("the host names no distribution in its os-release".to_owned()),
+                    },
+                    // A fetch may name a file of the repository; a step
+                    // that runs binds it when it runs.
+                    "repo" if !deferred => {
+                        return Some(self.repo.to_string_lossy().into_owned());
+                    }
+                    "os" => spell(spelling.os, platform.os_name(), "operating-system"),
+                    "arch" => spell(spelling.arch, platform.arch_name(), "architecture"),
+                    "triple" => {
+                        let keys = [platform.id(), platform.os_arch()];
+                        let written = keys
+                            .iter()
+                            .find_map(|key| {
+                                spelling.triple.iter().find(|(name, _)| {
+                                    name == key
+                                        || platform.libc_name() == Some("gnu")
+                                            && *name == format!("{key}-gnu")
+                                })
+                            })
+                            .map_or_else(|| platform.triple(), |(_, value)| value.clone());
+                        // A spelling may name the C library it is built for.
+                        if written.contains("{libc}") {
+                            match platform.libc_name() {
+                                Some(libc) => spell(spelling.libc, libc, "C library")
+                                    .map(|libc| written.replace("{libc}", &libc)),
+                                None => Ok(written.replace("{libc}", "")),
+                            }
+                        } else {
+                            Ok(written)
+                        }
+                    }
+                    "libc" => match platform.libc_name() {
+                        Some(libc) => spell(spelling.libc, libc, "C library"),
+                        None => Err(format!("{{libc}} names nothing on {}", platform.os_name())),
+                    },
+                    _ => {
+                        let name = name.strip_prefix("resolved.")?;
+                        return resolved
+                            .borrow()
+                            .iter()
+                            .find(|(known, _)| known == name)
+                            .map(|(_, value)| value.clone());
+                    }
+                };
+                match spelled {
+                    Ok(value) => Some(value),
+                    Err(cause) => {
+                        missing.replace(Some(cause));
+                        None
+                    }
+                }
+            };
+            let template = Template::parse(text).map_err(declaration)?.bind(&lookup);
+            if let Some(cause) = missing.take() {
+                return Err(Fail::soft(Failure::Missing, cause));
+            }
+            for name in template.vars() {
+                let late = matches!(name, "prefix" | "work" | "repo") || name.starts_with("tool.");
+                if name.starts_with("version") && version.is_none() {
+                    return Err(declaration(format!(
+                        "the recipe uses {{{name}}} and the tool has no pin"
+                    )));
+                }
+                if !(deferred && late) {
+                    return Err(declaration(format!(
+                        "`{text}`: unknown placeholder `{{{name}}}`"
+                    )));
+                }
+            }
+            Ok(template)
+        };
+        let none = |_: &str| None;
+        let plain = |template: Template| template.canonical().replace("{{", "{").replace("}}", "}");
+        let recipe_spelling = Spell {
+            os: &recipe.os,
+            arch: &recipe.arch,
+            triple: &[],
+            libc: &[],
+        };
+
+        let mut steps = Vec::new();
+        let mut canon = Vec::new();
+        for step in &recipe.steps {
+            match step {
+                Step::Resolve(resolve) => {
+                    let url = plain(bind(&resolve.url, recipe_spelling, &none, false)?);
+                    let mut names: Vec<&str> = resolve
+                        .values
+                        .iter()
+                        .map(|(name, _)| name.as_str())
+                        .collect();
+                    let mut captured: Vec<String> = Vec::new();
+                    if let Some(pattern) = &resolve.pattern {
+                        let regex = regex::Regex::new(pattern)
+                            .map_err(|e| declaration(format!("resolve match: {e}")))?;
+                        let groups: Vec<String> =
+                            regex.capture_names().flatten().map(str::to_owned).collect();
+                        captured = groups;
+                    }
+                    names.extend(captured.iter().map(String::as_str));
+                    let recorded: Vec<(String, String)> = names
+                        .iter()
+                        .filter_map(|name| known.iter().find(|(known, _)| known == name).cloned())
+                        .collect();
+                    let found = if !names.is_empty() && recorded.len() == names.len() {
+                        recorded
+                    } else {
+                        self.resolve_values(&decl.name, resolve, &url, &|name: &str| {
+                            bind(&format!("{{{name}}}"), recipe_spelling, &none, false)
+                                .ok()
+                                .map(plain)
+                        })?
+                    };
+                    canon.push(json!(["resolve", url, found]));
+                    resolved.borrow_mut().extend(found);
+                }
+                Step::Fetch(fetch) => {
+                    let spelling = Spell {
+                        os: if fetch.os.is_empty() {
+                            &recipe.os
+                        } else {
+                            &fetch.os
+                        },
+                        arch: if fetch.arch.is_empty() {
+                            &recipe.arch
+                        } else {
+                            &fetch.arch
+                        },
+                        triple: &fetch.triple,
+                        libc: &fetch.libc,
+                    };
+                    let template = if fetch.urls.is_empty() {
+                        fetch.url.clone()
+                    } else {
+                        match fetch.urls.iter().find(|(os, _)| os == platform.os_name()) {
+                            Some((_, url)) => url.clone(),
+                            None => {
+                                return Err(Fail::soft(
+                                    Failure::Missing,
+                                    format!(
+                                        "the recipe has no download for {}",
+                                        platform.os_name()
+                                    ),
+                                ));
+                            }
+                        }
+                    };
+                    let url = plain(bind(&template, spelling, &none, false)?);
+                    let file = file_name(&url);
+                    let with_url = |name: &str| match name {
+                        "url" => Some(url.clone()),
+                        "file" => Some(file.clone()),
+                        _ => None,
+                    };
+                    let written = [Some(platform.id()), Some(platform.os_arch()), None]
+                        .iter()
+                        .find_map(|want| {
+                            fetch.sha256.iter().find(|digest| &digest.platform == want)
+                        })
+                        .map(|digest| digest.hex.clone());
+                    // A digest a resolve step looked up is the upstream's.
+                    let (pinned, looked_up) = match written {
+                        Some(text) if text.contains('{') => {
+                            let hex = plain(bind(&text, spelling, &none, false)?);
+                            (Some(hex.to_ascii_lowercase()), true)
+                        }
+                        other => (other.map(|hex| hex.to_ascii_lowercase()), false),
+                    };
+                    if let Some(hex) = &pinned
+                        && !is_hex(hex, 64)
+                    {
+                        return Err(declaration(format!("`{hex}` is not a SHA-256")));
+                    }
+                    let source = match (&fetch.sha256_from, &fetch.sha512_from) {
+                        (Some(_), Some(_)) => {
+                            return Err(declaration(
+                                "a fetch names both sha256-from and sha512-from".to_owned(),
+                            ));
+                        }
+                        (Some(from), None) => Some(("sha256", from)),
+                        (None, Some(from)) => Some(("sha512", from)),
+                        (None, None) => None,
+                    };
+                    let sums = match source {
+                        Some((algorithm, from)) => {
+                            let name = match &from.name {
+                                Some(name) => plain(bind(name, spelling, &with_url, false)?),
+                                None => file.clone(),
+                            };
+                            let path = match &from.path {
+                                Some(path) => values::bound(path, &|name: &str| {
+                                    bind(&format!("{{{name}}}"), spelling, &with_url, false)
+                                        .ok()
+                                        .map(plain)
+                                })
+                                .map_err(declaration)?,
+                                None => Vec::new(),
+                            };
+                            if from.format == DigestFormat::Json && path.is_empty() {
+                                return Err(declaration(
+                                    "a digest read from JSON needs path=".to_owned(),
+                                ));
+                            }
+                            Some(Sums {
+                                url: plain(bind(&from.url, spelling, &with_url, false)?),
+                                algorithm,
+                                format: from.format,
+                                name,
+                                column: from.column,
+                                path,
+                                sri: from.sri,
+                            })
+                        }
+                        None => None,
+                    };
+                    let signature = match &fetch.signature {
+                        Some(signature) => Some(Sig {
+                            kind: signature.kind,
+                            url: plain(bind(&signature.url, spelling, &with_url, false)?),
+                            key: signature.key.clone(),
+                            keyring: signature.keyring.as_ref().map(|path| self.repo.join(path)),
+                            keyring_text: signature.keyring_text.clone(),
+                        }),
+                        None => None,
+                    };
+                    canon.push(json!([
+                        "fetch",
+                        url,
+                        pinned,
+                        sums.as_ref().map(|sums| json!([
+                            sums.url,
+                            sums.algorithm,
+                            format!("{:?}", sums.format),
+                            sums.name,
+                            sums.column,
+                            sums.path,
+                            sums.sri
+                        ])),
+                        signature.as_ref().map(|sig| json!([
+                            format!("{:?}", sig.kind),
+                            sig.url,
+                            sig.key,
+                            sig.keyring_text
+                                .as_ref()
+                                .map(|text| hash::blake3_text(text))
+                        ])),
+                    ]));
+                    steps.push(NStep::Fetch {
+                        url,
+                        pinned,
+                        looked_up,
+                        sums,
+                        signature,
+                    });
+                }
+                Step::Unpack(unpack) => {
+                    let inside = |what: &str,
+                                  text: &Option<String>|
+                     -> Result<Option<String>, Fail> {
+                        match text {
+                            Some(text) => {
+                                let value = plain(bind(text, recipe_spelling, &none, false)?);
+                                let value = value.trim_end_matches('/').to_owned();
+                                if !contained(&value) {
+                                    return Err(declaration(format!(
+                                        "unpack {what}=`{value}` must stay inside the archive and the prefix"
+                                    )));
+                                }
+                                Ok(Some(value))
+                            }
+                            None => Ok(None),
+                        }
+                    };
+                    let name = inside("as", &unpack.name)?;
+                    let strip_prefix = inside("strip-prefix", &unpack.strip_prefix)?;
+                    canon.push(json!([
+                        "unpack",
+                        unpack.kind.name(),
+                        name,
+                        unpack.strip,
+                        strip_prefix
+                    ]));
+                    steps.push(NStep::Unpack {
+                        kind: unpack.kind,
+                        name,
+                        strip: unpack.strip,
+                        strip_prefix,
+                    });
+                }
+                Step::Run(run) => {
+                    if run.argv.is_empty() {
+                        return Err(declaration("a run step has no command".to_owned()));
+                    }
+                    let late = |text: &str| bind(text, recipe_spelling, &none, true);
+                    let argv = run
+                        .argv
+                        .iter()
+                        .map(|arg| late(arg))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    let mut env = Vec::new();
+                    for (key, value) in &run.env {
+                        env.push((key.clone(), late(value)?));
+                    }
+                    let cwd = late(run.cwd.as_deref().unwrap_or("{work}"))?;
+                    canon.push(json!([
+                        "run",
+                        argv.iter().map(Template::canonical).collect::<Vec<_>>(),
+                        env.iter()
+                            .map(|(key, value)| json!([key, value.canonical()]))
+                            .collect::<Vec<_>>(),
+                        cwd.canonical(),
+                        run.network,
+                    ]));
+                    steps.push(NStep::Run {
+                        argv,
+                        env,
+                        cwd,
+                        network: run.network,
+                    });
+                }
+            }
+        }
+        let mut bins = Vec::new();
+        let mut wanted: Vec<String> = recipe.requires.clone();
+        for bin in &recipe.bins {
+            let path = plain(bind(&bin.path, recipe_spelling, &none, false)?);
+            if !contained(&path) {
+                return Err(declaration(format!(
+                    "bin {} `{path}` must be a path inside the prefix",
+                    bin.name
+                )));
+            }
+            if !bin.glob
+                && bin.via.is_none()
+                && Path::new(&path).file_name().and_then(|name| name.to_str()) != Some(&bin.name)
+            {
+                return Err(declaration(format!(
+                    "bin {} must be the file name of its path `{path}`",
+                    bin.name
+                )));
+            }
+            if let Some(via) = &bin.via
+                && !wanted.contains(via)
+            {
+                wanted.push(via.clone());
+            }
+            bins.push(PlanBin {
+                name: bin.name.clone(),
+                path,
+                glob: bin.glob,
+                via: bin.via.clone(),
+            });
+        }
+        if bins.is_empty() {
+            return Err(declaration("the recipe declares no bin".to_owned()));
+        }
+        let canon_bins: Vec<Value> = bins
+            .iter()
+            .map(|bin| {
+                if bin.glob || bin.via.is_some() {
+                    json!([bin.name, bin.path, bin.glob, bin.via])
+                } else {
+                    json!([bin.name, bin.path])
+                }
+            })
+            .collect();
+        let normalised = json!([recipe.relocatable, canon, canon_bins]).to_string();
+        let recipe_hash = hash::blake3_text(&normalised);
+
+        let mut requires = Vec::new();
+        let mut required_versions = Vec::new();
+        for name in &wanted {
+            let resolved = self.resolve(name).map_err(|error| {
+                Fail::soft(error.kind, format!("requires {name}: {}", error.cause))
+                    .detail(error.detail)
+            })?;
+            required_versions.push(json!([name, resolved.version]));
+            requires.push(resolved);
+        }
+        required_versions.sort_by_key(Value::to_string);
+
+        let mut notes = Vec::new();
+        let inputs = if recipe.inputs.is_empty() {
+            None
+        } else {
+            let (digest, count) =
+                hash::inputs_hash(&self.repo, &recipe.inputs, self.opts.files.as_deref())
+                    .map_err(declaration)?;
+            notes.push(format!("{count} input file(s) hashed"));
+            Some(digest)
+        };
+        let identity = json!([
+            SCHEMA,
+            decl.name,
+            version,
+            platform.id(),
+            recipe_hash,
+            required_versions,
+            inputs,
+        ]);
+        let key = hash::blake3_text(&identity.to_string())[..32].to_owned();
+        Ok(Plan {
+            steps,
+            bins,
+            relocatable: recipe.relocatable,
+            moving: pin.is_some_and(Pin::moving),
+            version,
+            recipe_hash,
+            key,
+            input_keyed: inputs.is_some(),
+            requires,
+            notes,
+            resolved: resolved.into_inner(),
+            size: recipe.size,
+        })
+    }
+
+    /// Looks a resolve step's values up.
+    fn resolve_values(
+        &self,
+        tool: &str,
+        resolve: &Resolve,
+        url: &str,
+        lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Vec<(String, String)>, Fail> {
+        let mut found = Vec::new();
+        match resolve.method {
+            ResolveMethod::Json => {
+                let document = self.document(tool, url)?;
+                for (name, path) in &resolve.values {
+                    let segments = values::bound(path, lookup)
+                        .map_err(|e| Fail::hard(Failure::Declaration, e))?;
+                    let Some(value) = values::eval(&document, &segments).into_iter().next() else {
+                        return Err(Fail::hard(
+                            Failure::NoVersion,
+                            format!("{url} holds nothing at {}", segments.join(".")),
+                        ));
+                    };
+                    found.push((name.clone(), values::text(value)));
+                }
+            }
+            ResolveMethod::Text => {
+                let text = self.text(tool, url)?;
+                let pattern = resolve.pattern.as_deref().unwrap_or(r"(?<value>\S+)");
+                let regex = regex::Regex::new(pattern)
+                    .map_err(|e| Fail::hard(Failure::Declaration, format!("resolve: {e}")))?;
+                let Some(captures) = regex.captures(&text) else {
+                    return Err(Fail::hard(
+                        Failure::NoVersion,
+                        format!("{url} does not match `{pattern}`"),
+                    ));
+                };
+                for name in regex.capture_names().flatten() {
+                    if let Some(hit) = captures.name(name) {
+                        found.push((name.to_owned(), hit.as_str().to_owned()));
+                    }
+                }
+            }
+        }
+        self.event(
+            "resolve",
+            tool,
+            &found
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
+        Ok(found)
+    }
+
+    /// The URL of the first download of a recipe for a version, for the
+    /// probe that it exists.
+    pub(crate) fn first_download(
+        &self,
+        decl: &ToolDecl,
+        recipe: &Recipe,
+        pin: &Pin,
+    ) -> Result<Option<String>, Fail> {
+        let plan = self.plan(decl, recipe, Some(pin), &[])?;
+        Ok(plan.steps.iter().find_map(|step| match step {
+            NStep::Fetch { url, .. } => Some(url.clone()),
+            _ => None,
+        }))
+    }
+
+    /// The entry directory of a plan: `(prefix, marker)`.
+    fn entry_paths(&self, tool: &str, plan: &Plan) -> (PathBuf, PathBuf) {
+        let dir = self
+            .root
+            .join("entries")
+            .join(safe(tool))
+            .join(safe(plan.version.as_deref().unwrap_or("src")))
+            .join(self.platform.id());
+        (dir.join(&plan.key), dir.join(format!("{}.ok", plan.key)))
+    }
+
+    /// The recipe provider.
+    pub(crate) fn recipe(
+        &self,
+        decl: &ToolDecl,
+        recipe: &Recipe,
+        pin: Option<&Pin>,
+    ) -> Result<Draft, Fail> {
+        let tool = decl.name.as_str();
+        if let Some(licence) = &decl.licence
+            && licence.required
+            && !self.opts.accepted_licences.iter().any(|name| name == tool)
+        {
+            return Err(Fail::hard(
+                Failure::LicenceRefused,
+                format!(
+                    "installing it needs its licence, {}{}, accepted: write accept-licence {tool} in the map",
+                    licence.name,
+                    licence
+                        .url
+                        .as_ref()
+                        .map(|url| format!(" ({url})"))
+                        .unwrap_or_default()
+                ),
+            ));
+        }
+        // Values the lock recorded for this version, reused until a
+        // refresh.
+        let known: Vec<(String, String)> = self
+            .locked(tool)
+            .filter(|_| !self.opts.refresh)
+            .filter(|entry| {
+                let version = pin.map(|pin| pin.value.as_str());
+                entry.listed.as_deref().or(entry.pin.as_deref()) == version
+                    || Some(entry.version.as_str()) == version
+            })
+            .map(|entry| entry.resolved)
+            .unwrap_or_default();
+        let plan = self.plan(decl, recipe, pin, &known)?;
+        let (prefix, marker) = self.entry_paths(tool, &plan);
+        let mut notes = plan.notes.clone();
+        let mut force = self.opts.refresh && plan.moving;
+
+        let adopt = |meta: Meta, installed: bool, mut notes: Vec<String>| -> Draft {
+            // Age for collection is time since last use, to the day.
+            if !installed
+                && let Ok(file) = File::open(&marker)
+                && file
+                    .metadata()
+                    .and_then(|meta| meta.modified())
+                    .is_ok_and(|at| at.elapsed().is_ok_and(|age| age.as_secs() > 86_400))
+            {
+                let _ = file.set_modified(std::time::SystemTime::now());
+            }
+            if plan.moving
+                && let (Some(pin), Some(resolved)) = (&plan.version, &meta.resolved)
+            {
+                notes.push(format!("moving pin {pin} resolved to {resolved}"));
+            }
+            let downloaded: u64 = meta.fetches.iter().map(|fetch| fetch.bytes).sum();
+            Draft {
+                version: meta.resolved.clone().or_else(|| plan.version.clone()),
+                provenance: Provenance::Store(plan.key.clone()),
+                // The marker says where each executable ended up: a
+                // pattern's match, a launcher.
+                bins: plan
+                    .bins
+                    .iter()
+                    .map(|bin| {
+                        let path = meta
+                            .bins
+                            .iter()
+                            .find(|(name, _, _)| *name == bin.name)
+                            .map_or(&bin.path, |(_, path, _)| path);
+                        (bin.name.clone(), prefix.join(path))
+                    })
+                    .collect(),
+                facts: meta.facts,
+                prefix: Some(prefix.clone()),
+                recipe: Some(plan.recipe_hash.clone()),
+                installed,
+                fetches: meta.fetches,
+                notes,
+                size: plan.size.or((downloaded > 0).then_some(downloaded)),
+                resolved: plan.resolved.clone(),
+            }
+        };
+
+        let present = Meta::read(&marker).filter(|_| prefix.is_dir());
+        if !force
+            && let Some(meta) = &present
+            && meta.intact(&prefix)
+        {
+            return Ok(adopt(meta.clone(), false, notes));
+        }
+        if self.opts.no_install {
+            return Err(Fail::soft(
+                Failure::Missing,
+                if present.is_some() {
+                    "the store entry is damaged (no-install)"
+                } else {
+                    "not in the store (no-install)"
+                },
+            ));
+        }
+        let locked = self.locked(tool);
+        if self.opts.frozen {
+            let pin_value = pin.map(|pin| pin.value.as_str());
+            match &locked {
+                Some(entry)
+                    if entry.recipe.as_deref() == Some(&plan.recipe_hash)
+                        && entry.pin.as_deref() == pin_value => {}
+                Some(entry) => {
+                    return Err(Fail::hard(
+                        Failure::LockMismatch,
+                        format!(
+                            "the frozen lock records {} {} from another recipe or pin; nothing was installed",
+                            entry.version, entry.provenance
+                        ),
+                    ));
+                }
+                // Not recorded: installed as usual, and left unrecorded.
+                None => {}
+            }
+        }
+        if self.opts.offline
+            && plan
+                .steps
+                .iter()
+                .any(|step| matches!(step, NStep::Run { network: true, .. }))
+        {
+            return Err(Fail::soft(
+                Failure::OfflineRefused,
+                "offline, and the recipe has an installer step that needs the network",
+            ));
+        }
+
+        let mut rebuilt = false;
+        let mut waited = false;
+        loop {
+            let lock = self
+                .lock_file(&plan.key)
+                .map_err(|e| io_failed("entry lock", e))?;
+            if !sys::lock_exclusive(&lock, false).map_err(|e| io_failed("entry lock", e))? {
+                self.say(&format!(
+                    "{tool}: waiting for another process that holds the entry lock"
+                ));
+                waited = true;
+                sys::lock_exclusive(&lock, true).map_err(|e| io_failed("entry lock", e))?;
+            }
+            let present = Meta::read(&marker).filter(|_| prefix.is_dir());
+            if !force
+                && let Some(meta) = &present
+                && meta.intact(&prefix)
+            {
+                if waited && !rebuilt {
+                    notes.push("waited for another installer".to_owned());
+                }
+                return Ok(adopt(meta.clone(), false, notes));
+            }
+            // Digests already known for this recipe's URLs: the lock's,
+            // then those the damaged entry was built from.
+            let mut known: Vec<FetchRecord> = locked
+                .as_ref()
+                .filter(|entry| entry.recipe.as_deref() == Some(&plan.recipe_hash))
+                .map(|entry| entry.fetches.clone())
+                .unwrap_or_default();
+            if !force && let Some(meta) = &present {
+                if rebuilt {
+                    let _ = fs::remove_file(&marker);
+                    let _ = sys::remove_tree(&prefix);
+                    self.event("store-corrupt", tool, &plan.key);
+                    return Err(Fail::hard(
+                        Failure::StoreCorrupt,
+                        "the entry failed its integrity check again after one rebuild",
+                    ));
+                }
+                rebuilt = true;
+                self.event("store-rebuild", tool, &plan.key);
+                notes.push("rebuilt: the entry failed its integrity check".to_owned());
+                for fetch in &meta.fetches {
+                    if !known.iter().any(|k| k.url == fetch.url) {
+                        known.push(fetch.clone());
+                    }
+                }
+            }
+            force = false;
+            let meta = self.install(decl, &plan, &prefix, &marker, &lock, &known, &mut notes)?;
+            if self.opts.fault.as_deref() == Some(&format!("corrupt-after-install:{tool}"))
+                && let Some((_, path, _)) = meta.bins.first()
+                && let Ok(real) = fs::canonicalize(prefix.join(path))
+                && let Ok(mut file) = fs::OpenOptions::new().append(true).open(real)
+            {
+                let _ = file.write_all(b"\0fault");
+            }
+            if meta.intact(&prefix) {
+                return Ok(adopt(meta, true, notes));
+            }
+            drop(lock);
+        }
+    }
+
+    /// Builds the entry. The caller holds the entry lock.
+    #[allow(clippy::too_many_arguments)]
+    fn install(
+        &self,
+        decl: &ToolDecl,
+        plan: &Plan,
+        prefix: &Path,
+        marker: &Path,
+        lock: &File,
+        known: &[FetchRecord],
+        notes: &mut Vec<String>,
+    ) -> Result<Meta, Fail> {
+        let tool = decl.name.as_str();
+        let started = Instant::now();
+        let tmp = self.root.join("tmp");
+        fs::create_dir_all(&tmp).map_err(|e| io_failed("staging", e))?;
+        // Holding the lock, whatever is left of this key is a dead
+        // installer's.
+        if let Ok(entries) = fs::read_dir(&tmp) {
+            for entry in entries.flatten() {
+                if entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with(&format!("{}.", plan.key))
+                {
+                    let _ = sys::remove_tree(&entry.path());
+                    notes.push("removed a dead installer's staging directory".to_owned());
+                }
+            }
+        }
+        let _ = fs::remove_file(marker);
+        if prefix.exists() {
+            sys::remove_tree(prefix).map_err(|e| io_failed("clearing an unmarked prefix", e))?;
+        }
+        let stage = tmp.join(format!("{}.{}", plan.key, std::process::id()));
+        let work = stage.join("work");
+        let build = if plan.relocatable {
+            stage.join("prefix")
+        } else {
+            prefix.to_path_buf()
+        };
+        self.event("install-start", tool, &plan.key);
+        let result = (|| {
+            fs::create_dir_all(&work).map_err(|e| io_failed("staging", e))?;
+            fs::create_dir_all(&build).map_err(|e| io_failed("staging", e))?;
+            let fetches = self.run_steps(decl, plan, &build, &work, lock, known, notes)?;
+            let placed_bins = self.place_bins(plan, &build)?;
+            if plan.relocatable {
+                if let Some(parent) = prefix.parent() {
+                    fs::create_dir_all(parent).map_err(|e| io_failed("entry directory", e))?;
+                }
+                fs::rename(&build, prefix).map_err(|e| io_failed("placing the entry", e))?;
+            }
+            let root = fs::canonicalize(prefix).map_err(|e| io_failed("entry", e))?;
+            let mut bins = Vec::new();
+            for (name, path) in &placed_bins {
+                let real = fs::canonicalize(prefix.join(path)).ok();
+                let Some(real) = real.filter(|real| real.starts_with(&root) && real.is_file())
+                else {
+                    return Err(install_failed(format!(
+                        "{path} does not resolve inside the entry once it is in place; \
+                         the installer wrote absolute paths (declare relocatable=#false)"
+                    )));
+                };
+                let digest = hash::blake3_file(&real).map_err(|e| io_failed(path, e))?;
+                bins.push((name.clone(), path.clone(), digest));
+            }
+            // The probe runs the installed tool from its final place,
+            // before the marker exists.
+            let placed: Vec<(String, PathBuf)> = placed_bins
+                .iter()
+                .map(|(name, path)| (name.clone(), prefix.join(path)))
+                .collect();
+            let mut extra = self.needs_dirs(decl);
+            for required in &plan.requires {
+                extra.extend(required.path_dirs());
+            }
+            let facts = self
+                .probe(decl, &placed, &extra, true)
+                .map_err(|e| install_failed(format!("the installed tool does not run: {e}")))?;
+            let resolved = facts
+                .as_ref()
+                .and_then(|facts| facts.get("version").cloned());
+            if let (Some(found), Some(pin), false) = (&resolved, &plan.version, plan.moving)
+                && !pin::satisfies(found, pin)
+            {
+                return Err(install_failed(format!(
+                    "the installed tool reports {found}, the pin wants {pin}"
+                )));
+            }
+            let (files, bytes) = sys::tree_size(prefix);
+            let meta = Meta {
+                tool: tool.to_owned(),
+                version: plan.version.clone(),
+                resolved,
+                platform: self.platform.id(),
+                key: plan.key.clone(),
+                recipe: plan.recipe_hash.clone(),
+                bins,
+                fetches,
+                facts: facts.unwrap_or_default(),
+                bytes,
+                files,
+                seconds: (started.elapsed().as_secs_f64() * 100.0).round() / 100.0,
+                installed_at: sys::now(),
+                inputs: plan.input_keyed,
+            };
+            let staged = marker.with_extension(format!("{}.tmp", std::process::id()));
+            let write = || -> std::io::Result<()> {
+                let mut file = File::create(&staged)?;
+                file.write_all(format!("{:#}\n", meta.to_json()).as_bytes())?;
+                file.sync_all()?;
+                fs::rename(&staged, marker)
+            };
+            write().map_err(|e| io_failed("completion marker", e))?;
+            self.event(
+                "install-done",
+                tool,
+                &format!("{} {bytes}B {}s", plan.key, meta.seconds),
+            );
+            Ok(meta)
+        })();
+        let _ = sys::remove_tree(&stage);
+        if result.is_err() && !marker.exists() {
+            let _ = sys::remove_tree(prefix);
+            // Leave no empty shell of an entry behind.
+            let mut dir = prefix.parent();
+            while let Some(parent) = dir {
+                if parent == self.root.join("entries") || fs::remove_dir(parent).is_err() {
+                    break;
+                }
+                dir = parent.parent();
+            }
+        }
+        result
+    }
+
+    /// Where each executable of a plan lies once the steps ran: a
+    /// pattern's one match, a launcher for a file another tool runs, a
+    /// link where a match is not called by its name. Each is made
+    /// executable.
+    fn place_bins(&self, plan: &Plan, build: &Path) -> Result<Vec<(String, String)>, Fail> {
+        let mut placed = Vec::new();
+        for bin in &plan.bins {
+            let name = &bin.name;
+            let path = if bin.glob {
+                let regex = hash::glob_regex(&bin.path).map_err(install_failed)?;
+                let mut files = std::collections::BTreeSet::new();
+                walk_files(build, build, &mut files);
+                let found: Vec<&String> =
+                    files.iter().filter(|file| regex.is_match(file)).collect();
+                match found.as_slice() {
+                    [one] => (*one).clone(),
+                    [] => {
+                        return Err(install_failed(format!(
+                            "bin {name}: no file of the entry matches `{}`",
+                            bin.path
+                        )));
+                    }
+                    many => {
+                        return Err(install_failed(format!(
+                            "bin {name}: {} files match `{}`, such as {} and {}; it must match one",
+                            many.len(),
+                            bin.path,
+                            many[0],
+                            many[1]
+                        )));
+                    }
+                }
+            } else {
+                bin.path.clone()
+            };
+            let file = build.join(&path);
+            if !file.is_file() {
+                return Err(install_failed(format!(
+                    "the recipe did not produce {name} at {path}"
+                )));
+            }
+            let dir = build.join(LAUNCHERS);
+            if let Some(via) = &bin.via {
+                let runner = plan
+                    .requires
+                    .iter()
+                    .find(|required| required.tool == *via)
+                    .and_then(|required| required.exe().cloned())
+                    .ok_or_else(|| {
+                        install_failed(format!("bin {name}: {via} has no executable"))
+                    })?;
+                fs::create_dir_all(&dir).map_err(|e| io_failed("launcher", e))?;
+                let quote = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
+                let script = format!(
+                    "#!/bin/sh\n# Written by relmap: {path} of this entry, run by {via}.\nhere=$(CDPATH= cd -- \"$(dirname -- \"$0\")/..\" && pwd)\nexec {} \"$here\"/{} \"$@\"\n",
+                    quote(&runner.to_string_lossy()),
+                    quote(&path),
+                );
+                let launcher = dir.join(name);
+                fs::write(&launcher, script).map_err(|e| io_failed("launcher", e))?;
+                sys::set_mode(&launcher, 0o755).map_err(|e| io_failed("launcher", e))?;
+                placed.push((name.clone(), format!("{LAUNCHERS}/{name}")));
+                continue;
+            }
+            // A bin is executable, whatever the archive said.
+            sys::set_mode(&file, 0o755).map_err(|e| io_failed(&path, e))?;
+            let called = Path::new(&path).file_name().and_then(|n| n.to_str()) == Some(name);
+            if called {
+                placed.push((name.clone(), path));
+            } else {
+                fs::create_dir_all(&dir).map_err(|e| io_failed("link", e))?;
+                let link = dir.join(name);
+                let _ = fs::remove_file(&link);
+                sys::symlink(&format!("../{path}"), &link).map_err(|e| io_failed("link", e))?;
+                placed.push((name.clone(), format!("{LAUNCHERS}/{name}")));
+            }
+        }
+        Ok(placed)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_steps(
+        &self,
+        decl: &ToolDecl,
+        plan: &Plan,
+        build: &Path,
+        work: &Path,
+        lock: &File,
+        known: &[FetchRecord],
+        notes: &mut Vec<String>,
+    ) -> Result<Vec<FetchRecord>, Fail> {
+        let tool = decl.name.as_str();
+        let mut dirs = Vec::new();
+        for required in &plan.requires {
+            dirs.extend(required.path_dirs());
+        }
+        let path = join_path(&dirs, &self.path);
+        let mut env: BTreeMap<String, String> = self.opts.env.clone();
+        env.insert("PATH".to_owned(), path.clone());
+        env.extend(decl.env.iter().cloned());
+        let late = |name: &str| -> Option<String> {
+            match name {
+                "prefix" => Some(build.to_string_lossy().into_owned()),
+                "work" => Some(work.to_string_lossy().into_owned()),
+                "repo" => Some(self.repo.to_string_lossy().into_owned()),
+                _ => {
+                    // A required tool by its full name, by its name in
+                    // its namespace, or by an executable it provides.
+                    let wanted = name.strip_prefix("tool.")?;
+                    let local = |tool: &str| tool.rsplit('.').next() == Some(wanted);
+                    if let Some(required) = plan
+                        .requires
+                        .iter()
+                        .find(|r| r.tool == wanted || local(&r.tool))
+                    {
+                        return Some(required.exe()?.to_string_lossy().into_owned());
+                    }
+                    plan.requires.iter().find_map(|required| {
+                        required
+                            .bins
+                            .iter()
+                            .find(|(bin, _)| bin == wanted)
+                            .map(|(_, path)| path.to_string_lossy().into_owned())
+                    })
+                }
+            }
+        };
+        let finish = |template: &Template| {
+            template
+                .finish(&late)
+                .map_err(|e| Fail::hard(Failure::Declaration, e))
+        };
+        let mut fetches = Vec::new();
+        let mut fetched: Option<PathBuf> = None;
+        for step in &plan.steps {
+            match step {
+                NStep::Fetch {
+                    url,
+                    pinned,
+                    looked_up,
+                    sums,
+                    signature,
+                } => {
+                    let (record, file) = self.fetch(
+                        tool,
+                        url,
+                        pinned.as_deref().map(|hex| (hex, *looked_up)),
+                        sums.as_ref(),
+                        // The checker is looked for where the installer
+                        // looks: the tools the recipe requires, then PATH.
+                        signature
+                            .as_ref()
+                            .map(|signature| (signature, path.as_str())),
+                        work,
+                        known,
+                        notes,
+                    )?;
+                    fetches.push(record);
+                    fetched = Some(file);
+                }
+                NStep::Unpack {
+                    kind,
+                    name,
+                    strip,
+                    strip_prefix,
+                } => {
+                    let Some(source) = &fetched else {
+                        return Err(Fail::hard(
+                            Failure::Declaration,
+                            "an unpack step has no fetch before it",
+                        ));
+                    };
+                    let how = Unpacking {
+                        kind: *kind,
+                        name: name.as_deref(),
+                        strip: *strip,
+                        strip_prefix: strip_prefix.as_deref(),
+                    };
+                    self.unpack(&how, source, build, work, &env)?;
+                }
+                NStep::Run {
+                    argv,
+                    env: step_env,
+                    cwd,
+                    ..
+                } => {
+                    let argv = argv.iter().map(&finish).collect::<Result<Vec<_>, _>>()?;
+                    let mut env = env.clone();
+                    for (key, value) in step_env {
+                        env.insert(key.clone(), finish(value)?);
+                    }
+                    let search = env.get("PATH").cloned().unwrap_or_default();
+                    let Some(exe) = sys::which(&argv[0], &search) else {
+                        return Err(install_failed(format!(
+                            "{} is not on the installer's PATH (declare the tool that has it in `requires`)",
+                            argv[0]
+                        )));
+                    };
+                    self.event("run", tool, &argv.join(" "));
+                    // The installer's standard input is the entry lock: an
+                    // empty file to read, and a descriptor that keeps the
+                    // lock held while an orphaned installer still writes.
+                    let stdin = lock.try_clone().map_err(|e| io_failed("entry lock", e))?;
+                    let mut command = Command::new(exe);
+                    command
+                        .args(&argv[1..])
+                        .env_clear()
+                        .envs(&env)
+                        .current_dir(finish(cwd)?)
+                        .stdin(Stdio::from(stdin));
+                    let done = proc::run(command, proc::limit::STEP)
+                        .map_err(|e| io_failed(&argv[0], e))?;
+                    if !done.ok() {
+                        let line: String = argv.join(" ").chars().take(160).collect();
+                        return Err(install_failed(format!("`{line}`: {}", done.status()))
+                            .detail(done.tail(1500)));
+                    }
+                }
+            }
+        }
+        Ok(fetches)
+    }
+
+    pub(crate) fn download(&self, tool: &str, url: &str, out: &Path) -> Result<(), Fail> {
+        let default: Vec<String> = FETCHER.iter().map(|&arg| arg.to_owned()).collect();
+        let argv = self.opts.fetcher.as_ref().unwrap_or(&default);
+        let argv: Vec<String> = argv
+            .iter()
+            .map(|arg| {
+                arg.replace("{url}", url)
+                    .replace("{out}", &out.to_string_lossy())
+            })
+            .collect();
+        let Some(exe) = argv.first().and_then(|name| sys::which(name, &self.path)) else {
+            return Err(install_failed(format!(
+                "the fetcher {} is not on PATH",
+                argv.first().map_or("", String::as_str)
+            )));
+        };
+        self.event("fetch", tool, url);
+        let mut command = Command::new(exe);
+        command
+            .args(&argv[1..])
+            .env_clear()
+            .envs(&self.opts.env)
+            .stdin(Stdio::null());
+        let done = proc::run(command, proc::limit::FETCH).map_err(|e| io_failed("fetcher", e))?;
+        if !done.ok() || !out.is_file() {
+            return Err(
+                install_failed(format!("fetching {url} failed: {}", done.status()))
+                    .detail(done.tail(600)),
+            );
+        }
+        Ok(())
+    }
+
+    /// Fetches and verifies one file into `work`.
+    #[allow(clippy::too_many_arguments)]
+    fn fetch(
+        &self,
+        tool: &str,
+        url: &str,
+        pinned: Option<(&str, bool)>,
+        sums: Option<&Sums>,
+        signature: Option<(&Sig, &str)>,
+        work: &Path,
+        known: &[FetchRecord],
+        notes: &mut Vec<String>,
+    ) -> Result<(FetchRecord, PathBuf), Fail> {
+        let name = file_name(url);
+        let dest = work.join(&name);
+        let from = mirrored(self, url);
+        let downloads = self.root.join("downloads");
+        fs::create_dir_all(&downloads).map_err(|e| io_failed("download cache", e))?;
+        let recorded = known.iter().find(|record| record.url == url);
+
+        // The digest to hold the file to, and where it comes from.
+        let mut want: Option<(String, Origin)> = None;
+        if let Some((hex, looked_up)) = pinned {
+            let digest = format!("sha256:{hex}");
+            if let Some(record) = recorded
+                && record.digest.starts_with("sha256:")
+                && record.digest != digest
+            {
+                return Err(Fail::hard(
+                    Failure::LockMismatch,
+                    format!(
+                        "{url}: the declaration pins {digest}, the local lock recorded {}",
+                        record.digest
+                    ),
+                ));
+            }
+            let origin = if looked_up {
+                Origin::Upstream
+            } else {
+                Origin::Pinned
+            };
+            want = Some((digest, origin));
+        } else if let Some(record) = recorded {
+            want = Some((record.digest.clone(), record.origin));
+        } else if let Some(sums) = sums {
+            if self.opts.offline {
+                return Err(Fail::soft(
+                    Failure::OfflineRefused,
+                    format!("offline, and the checksum of {url} is not known yet"),
+                ));
+            }
+            let side = work.join(format!("{name}.sums"));
+            self.download(tool, &mirrored(self, &sums.url), &side)?;
+            let text = fs::read_to_string(&side).unwrap_or_default();
+            let Some(hex) = digest_in(&text, sums) else {
+                return Err(Fail::hard(
+                    Failure::ChecksumMismatch,
+                    format!(
+                        "{} gives no {} for {}",
+                        sums.url,
+                        sums.algorithm.to_ascii_uppercase(),
+                        sums.name
+                    ),
+                ));
+            };
+            want = Some((format!("{}:{hex}", sums.algorithm), Origin::Upstream));
+        }
+
+        let record = |digest: String, origin: Origin, bytes: u64| FetchRecord {
+            url: url.to_owned(),
+            from: from.clone(),
+            digest,
+            origin,
+            bytes,
+        };
+        let digest_of = |path: &Path, algorithm: &str| -> Result<(String, u64), Fail> {
+            let found = hash::digest_file(path).map_err(|e| io_failed("hashing", e))?;
+            let hex = match algorithm {
+                "sha256" => found.sha256,
+                "sha512" => found.sha512,
+                _ => found.blake3,
+            };
+            Ok((format!("{algorithm}:{hex}"), found.bytes))
+        };
+        let algorithm = |digest: &str| digest.split(':').next().unwrap_or("blake3").to_owned();
+        let cache_path = |digest: &str| downloads.join(digest.replace(':', "-"));
+
+        if let Some((digest, origin)) = &want {
+            let cached = cache_path(digest);
+            if cached.is_file() {
+                let (found, bytes) = digest_of(&cached, &algorithm(digest))?;
+                if &found == digest {
+                    fs::copy(&cached, &dest).map_err(|e| io_failed("download cache", e))?;
+                    self.event("download-cache-hit", tool, url);
+                    return Ok((record(found, *origin, bytes), dest));
+                }
+                // A damaged cached file is fetched again, once.
+                let _ = fs::remove_file(&cached);
+                self.event("download-cache-corrupt", tool, url);
+                notes.push("a cached download was damaged; fetched again".to_owned());
+            }
+        }
+        if self.opts.offline {
+            return Err(Fail::soft(
+                Failure::OfflineRefused,
+                format!("offline, and {url} is not in the download cache"),
+            ));
+        }
+        self.download(tool, &from, &dest)?;
+        // A signature is checked when the file is first seen; once its
+        // digest is recorded, the digest is what holds it.
+        let signed = match (signature, recorded) {
+            (Some((signature, search)), None) => {
+                self.verify_signature(tool, signature, &dest, work, search)?;
+                true
+            }
+            _ => false,
+        };
+        let (digest, origin, bytes) = match want {
+            Some((digest, origin)) => {
+                let (found, bytes) = digest_of(&dest, &algorithm(&digest))?;
+                if found != digest {
+                    let _ = fs::remove_file(&dest);
+                    self.event("checksum-mismatch", tool, url);
+                    return Err(Fail::hard(
+                        Failure::ChecksumMismatch,
+                        format!(
+                            "{from}: got {found}, the {} digest is {digest}; nothing was installed",
+                            origin.name()
+                        ),
+                    ));
+                }
+                (digest, origin, bytes)
+            }
+            None if signed => {
+                let (found, bytes) = digest_of(&dest, "sha256")?;
+                (found, Origin::Signed, bytes)
+            }
+            None => {
+                let (found, bytes) = digest_of(&dest, "blake3")?;
+                (found, Origin::Tofu, bytes)
+            }
+        };
+        let cached = cache_path(&digest);
+        let staged = downloads.join(format!(".{}.{name}", std::process::id()));
+        fs::copy(&dest, &staged)
+            .and_then(|_| fs::rename(&staged, &cached))
+            .map_err(|e| io_failed("download cache", e))?;
+        Ok((record(digest, origin, bytes), dest))
+    }
+
+    /// Checks a download against its detached signature with `minisign`
+    /// and the declared key, or `gpg` and the declared keyring in a
+    /// scratch home, found on the installer's PATH.
+    fn verify_signature(
+        &self,
+        tool: &str,
+        signature: &Sig,
+        file: &Path,
+        work: &Path,
+        search: &str,
+    ) -> Result<(), Fail> {
+        let program = match signature.kind {
+            SignatureKind::Minisign => "minisign",
+            SignatureKind::Pgp => "gpg",
+        };
+        let Some(exe) = sys::which(program, search) else {
+            return Err(Fail::hard(
+                Failure::VerifierMissing,
+                format!(
+                    "{} is signed and {program} is not on PATH to check it; install {program}",
+                    file_name(&signature.url)
+                ),
+            ));
+        };
+        let sig_file = work.join(format!(
+            "{}.signature",
+            file.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        ));
+        self.download(tool, &mirrored(self, &signature.url), &sig_file)?;
+        let command = |args: &[&std::ffi::OsStr]| {
+            let mut command = Command::new(&exe);
+            command
+                .args(args)
+                .env_clear()
+                .envs(&self.opts.env)
+                .stdin(Stdio::null());
+            command
+        };
+        let invalid = |done: &proc::Captured| {
+            Fail::hard(
+                Failure::SignatureInvalid,
+                format!(
+                    "{program} does not accept the signature of {}: {}",
+                    file.display(),
+                    done.status()
+                ),
+            )
+            .detail(done.tail(600))
+        };
+        match signature.kind {
+            SignatureKind::Minisign => {
+                let Some(key) = &signature.key else {
+                    return Err(Fail::hard(
+                        Failure::Declaration,
+                        "a minisign signature needs key=",
+                    ));
+                };
+                let done = proc::run(
+                    command(&[
+                        "-V".as_ref(),
+                        "-q".as_ref(),
+                        "-m".as_ref(),
+                        file.as_os_str(),
+                        "-x".as_ref(),
+                        sig_file.as_os_str(),
+                        "-P".as_ref(),
+                        key.as_ref(),
+                    ]),
+                    proc::limit::VERIFY,
+                )
+                .map_err(|e| io_failed(program, e))?;
+                if !done.ok() {
+                    return Err(invalid(&done));
+                }
+            }
+            SignatureKind::Pgp => {
+                let home = work.join("gnupg");
+                fs::create_dir_all(&home).map_err(|e| io_failed("gpg home", e))?;
+                let _ = sys::set_mode(&home, 0o700);
+                let keyring = match (&signature.keyring_text, &signature.keyring) {
+                    (Some(text), _) => {
+                        let path = work.join("keyring.asc");
+                        fs::write(&path, text).map_err(|e| io_failed("keyring", e))?;
+                        path
+                    }
+                    (None, Some(path)) => path.clone(),
+                    (None, None) => {
+                        return Err(Fail::hard(
+                            Failure::Declaration,
+                            "a pgp signature needs keyring=",
+                        ));
+                    }
+                };
+                // The keyring is made a plain key file, which needs no
+                // agent, and the signature checked against it alone.
+                let ring = work.join("keyring.gpg");
+                let import = proc::run(
+                    command(&[
+                        "--batch".as_ref(),
+                        "--yes".as_ref(),
+                        "--homedir".as_ref(),
+                        home.as_os_str(),
+                        "--output".as_ref(),
+                        ring.as_os_str(),
+                        "--dearmor".as_ref(),
+                        keyring.as_os_str(),
+                    ]),
+                    proc::limit::VERIFY,
+                )
+                .map_err(|e| io_failed(program, e))?;
+                if !import.ok() {
+                    return Err(Fail::hard(
+                        Failure::Declaration,
+                        format!("the keyring {} does not read", keyring.display()),
+                    )
+                    .detail(import.tail(600)));
+                }
+                let done = proc::run(
+                    command(&[
+                        "--batch".as_ref(),
+                        "--homedir".as_ref(),
+                        home.as_os_str(),
+                        "--no-default-keyring".as_ref(),
+                        "--keyring".as_ref(),
+                        ring.as_os_str(),
+                        "--trust-model".as_ref(),
+                        "always".as_ref(),
+                        "--verify".as_ref(),
+                        sig_file.as_os_str(),
+                        file.as_os_str(),
+                    ]),
+                    proc::limit::VERIFY,
+                )
+                .map_err(|e| io_failed(program, e))?;
+                if !done.ok() {
+                    return Err(invalid(&done));
+                }
+            }
+        }
+        self.event("signature-verified", tool, &signature.url);
+        Ok(())
+    }
+
+    fn unpack(
+        &self,
+        how: &Unpacking<'_>,
+        source: &Path,
+        build: &Path,
+        work: &Path,
+        env: &BTreeMap<String, String>,
+    ) -> Result<(), Fail> {
+        let io = |e: std::io::Error| io_failed("unpack", e);
+        let path = env.get("PATH").cloned().unwrap_or_default();
+        let tool = |name: &str| -> Result<Command, Fail> {
+            let exe = sys::which(name, &path)
+                .ok_or_else(|| install_failed(format!("{name} is not on PATH")))?;
+            let mut command = Command::new(exe);
+            command.env_clear().envs(env).stdin(Stdio::null());
+            Ok(command)
+        };
+        let check = |done: proc::Captured, what: &str| {
+            if done.ok() {
+                Ok(())
+            } else {
+                Err(install_failed(format!("{what} failed: {}", done.status()))
+                    .detail(done.tail(600)))
+            }
+        };
+        let fetched_name = source
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let kind = match how.kind {
+            UnpackKind::Auto => UnpackKind::by_name(&fetched_name),
+            kind => kind,
+        };
+        let name = how.name;
+        match kind {
+            UnpackKind::Gunzip | UnpackKind::None | UnpackKind::Auto => {
+                let default = match kind {
+                    UnpackKind::Gunzip => fetched_name
+                        .strip_suffix(".gz")
+                        .unwrap_or(&fetched_name)
+                        .to_owned(),
+                    _ => fetched_name,
+                };
+                let target = build.join(name.unwrap_or(&default));
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent).map_err(io)?;
+                }
+                if kind == UnpackKind::Gunzip {
+                    let out = File::create(&target).map_err(io)?;
+                    let mut command = tool("gzip")?;
+                    command.arg("-dc").arg(source);
+                    // stdout goes to the file; only stderr is captured.
+                    let done =
+                        proc::run_into(command, proc::limit::UNPACK, Some(out)).map_err(io)?;
+                    if !done.ok() {
+                        return Err(install_failed(format!("gzip failed: {}", done.status()))
+                            .detail(done.tail(600)));
+                    }
+                } else {
+                    fs::copy(source, &target).map_err(io)?;
+                }
+                sys::set_mode(&target, 0o755).map_err(io)?;
+            }
+            UnpackKind::Tar
+            | UnpackKind::TarGz
+            | UnpackKind::TarXz
+            | UnpackKind::TarBz2
+            | UnpackKind::Zip
+            | UnpackKind::Pkg => {
+                let target = match name {
+                    Some(name) => build.join(name),
+                    None => build.to_path_buf(),
+                };
+                fs::create_dir_all(&target).map_err(io)?;
+                // Straight into the target when nothing is dropped and
+                // tar can drop it itself; else into a scratch directory
+                // whose wanted part is moved over.
+                let direct = how.strip_prefix.is_none()
+                    && (how.strip == 0 || kind != UnpackKind::Zip && kind != UnpackKind::Pkg);
+                let out = if direct {
+                    target.clone()
+                } else {
+                    work.join(format!("{fetched_name}.unpacked"))
+                };
+                if !direct {
+                    let _ = sys::remove_tree(&out);
+                    if kind != UnpackKind::Pkg {
+                        fs::create_dir_all(&out).map_err(io)?;
+                    }
+                }
+                match kind {
+                    UnpackKind::Zip => {
+                        let mut command = tool("unzip")?;
+                        command.arg("-q").arg("-o").arg(source).arg("-d").arg(&out);
+                        check(
+                            proc::run(command, proc::limit::UNPACK).map_err(io)?,
+                            "unzip",
+                        )?;
+                    }
+                    UnpackKind::Pkg => {
+                        // pkgutil writes the directory itself.
+                        let into = if direct {
+                            work.join("pkg.expanded")
+                        } else {
+                            out.clone()
+                        };
+                        let _ = sys::remove_tree(&into);
+                        let mut command = tool("pkgutil")?;
+                        command.arg("--expand-full").arg(source).arg(&into);
+                        check(
+                            proc::run(command, proc::limit::UNPACK).map_err(io)?,
+                            "pkgutil",
+                        )?;
+                        if direct {
+                            move_children(&into, &target).map_err(io)?;
+                        }
+                    }
+                    _ => {
+                        // tar tells gzip, xz, bzip2 and zstd apart by the
+                        // archive's content.
+                        let flag = match kind {
+                            UnpackKind::TarGz => "-xzf",
+                            UnpackKind::TarXz => "-xJf",
+                            UnpackKind::TarBz2 => "-xjf",
+                            _ => "-xf",
+                        };
+                        let mut command = tool("tar")?;
+                        command
+                            .arg(flag)
+                            .arg(source)
+                            .arg("-C")
+                            .arg(&out)
+                            .arg("--no-same-owner");
+                        if direct {
+                            command.arg(format!("--strip-components={}", how.strip));
+                        }
+                        check(proc::run(command, proc::limit::UNPACK).map_err(io)?, "tar")?;
+                    }
+                }
+                if !direct {
+                    let mut level = vec![out.clone()];
+                    if let Some(prefix) = how.strip_prefix {
+                        let inner = out.join(prefix);
+                        if !inner.is_dir() {
+                            return Err(install_failed(format!(
+                                "the archive {fetched_name} holds no directory {prefix}"
+                            )));
+                        }
+                        level = vec![inner];
+                    } else {
+                        // Members `strip` levels down move into the target.
+                        for _ in 0..how.strip {
+                            let mut next = Vec::new();
+                            for dir in &level {
+                                for entry in fs::read_dir(dir).map_err(io)?.flatten() {
+                                    if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                                        next.push(entry.path());
+                                    }
+                                }
+                            }
+                            level = next;
+                        }
+                    }
+                    for dir in &level {
+                        move_children(dir, &target).map_err(io)?;
+                    }
+                    let _ = sys::remove_tree(&out);
+                }
+            }
+        }
+        links_stay_inside(build)
+    }
+}
+
+/// How one unpack step unpacks.
+struct Unpacking<'a> {
+    kind: UnpackKind,
+    name: Option<&'a str>,
+    strip: u32,
+    strip_prefix: Option<&'a str>,
+}
+
+/// Moves every entry of `from` into `to`.
+fn move_children(from: &Path, to: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)?.flatten() {
+        let dest = to.join(entry.file_name());
+        if dest.is_dir() && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            move_children(&entry.path(), &dest)?;
+        } else {
+            fs::rename(entry.path(), dest)?;
+        }
+    }
+    Ok(())
+}
+
+/// Refuses an unpacked tree with a symbolic link that leads out of it.
+fn links_stay_inside(build: &Path) -> Result<(), Fail> {
+    let mut pending = vec![build.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                pending.push(entry.path());
+            } else if kind.is_symlink() {
+                let target = fs::read_link(entry.path()).unwrap_or_default();
+                let mut resolved = dir.clone();
+                let mut inside = true;
+                for part in target.components() {
+                    match part {
+                        Component::Normal(name) => resolved.push(name),
+                        Component::CurDir => {}
+                        Component::ParentDir => {
+                            resolved.pop();
+                        }
+                        Component::RootDir | Component::Prefix(_) => inside = false,
+                    }
+                }
+                if !inside || !resolved.starts_with(build) {
+                    return Err(install_failed(format!(
+                        "the archive has a link that leads out of the entry: {}",
+                        entry.path().display()
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every file under `dir`, relative to `base`, `/`-separated.
+fn walk_files(base: &Path, dir: &Path, out: &mut std::collections::BTreeSet<String>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() => walk_files(base, &path, out),
+            Ok(_) => {
+                if let Ok(relative) = path.strip_prefix(base) {
+                    out.insert(relative.to_string_lossy().replace('\\', "/"));
+                }
+            }
+            Err(_) => {}
+        }
+    }
+}

@@ -1,0 +1,11 @@
+// A Dart package with a file dart format would rewrite, an analysis
+// error and a failing test, with every opt-in action of the dart library
+// enabled. The recorded tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/dart/tools.kdl"
+    area "."
+    enable dart.dart-analyze dart.dart-test dart.flutter-analyze dart.flutter-test
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

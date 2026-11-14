@@ -1,0 +1,13 @@
+// Pins that are neither a version nor a way to read one.
+repo tern {
+    tool pinned {
+        version "pinned" "--version" match=#"(?<version>\S+)"#
+        // a method needs its file and its key
+        pin toml "tools.toml"
+        // no such method
+        pin xml "tools.xml" "/tools/pinned"
+        // only a line pin captures
+        pin "1.2.3" capture=version
+        provide host
+    }
+}

@@ -1,0 +1,14 @@
+// A generator whose outputs are committed.
+repo demo {
+    action gen kind=generate tool=demo.stub {
+        on repo
+        inputs "in/**"
+        outputs "out/**"
+        check "stub" "replay" "replay/own" {
+            ok 0
+            findings 1
+            parse core.paths rule="drift" severity=error message="Not what the generator writes"
+        }
+        run "stub" "gen" "out" "in/a.dat" "in/b.dat"
+    }
+}

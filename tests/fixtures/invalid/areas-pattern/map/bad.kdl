@@ -1,0 +1,5 @@
+// Area values that are no path pattern: a segment spanning directories,
+// a path from the file system root, and one that climbs.
+repo heron {
+    area "**/src" "/abs" "pkg/../docs"
+}

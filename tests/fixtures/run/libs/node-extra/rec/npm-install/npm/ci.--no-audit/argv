@@ -1,0 +1,4 @@
+%CWD%
+ci
+--no-audit
+--no-fund

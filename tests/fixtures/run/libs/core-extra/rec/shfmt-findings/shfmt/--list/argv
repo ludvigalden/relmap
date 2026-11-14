@@ -1,0 +1,5 @@
+%CWD%
+--list
+scripts/bad.sh
+scripts/broken.sh
+scripts/good.sh

@@ -1,0 +1,21 @@
+// Two terminal sessions with a one-second limit: one that outlives it,
+// and one whose leader ends at once and leaves a child in its group that
+// would write late.marker after the limit.
+repo demo {
+    action session kind=run tool=demo.stub {
+        on repo
+        interactive #true
+        timeout "1s"
+        run "stub" "slow" "30" {
+            ok 0
+        }
+    }
+    action leaver kind=run tool=demo.stub {
+        on repo
+        interactive #true
+        timeout "1s"
+        run "sh" "-c" "(sleep 3; stub write late.marker late) & exit 0" {
+            ok 0
+        }
+    }
+}

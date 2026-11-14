@@ -1,0 +1,6 @@
+# Python lint and format baseline.
+#
+# This file is generated; it is the single variant at the functional
+# root path. Keys set ruff's check and format behavior; an absent key
+# means the tool default. Per-module pyproject [tool.ruff] sections keep
+# winning in their own subtrees (nearest-config discovery).

@@ -1,8 +1,9 @@
-//! The repository map as one model, built from a linked reading of
-//! `map/`. [`classify`] adds the file tree, [`identify`] the ids,
-//! [`connect`] the dependency graph, and [`link`] the unit references.
+//! The repository map as one model, read from `map/`: [`classify`],
+//! [`identify`], [`connect`] and [`link`] add the tree, ids, graph and
+//! references; [`Index`] is the view run planning reads.
 
 mod affected;
+mod attributes;
 mod build;
 mod catalog;
 mod classify;
@@ -12,6 +13,7 @@ mod glob;
 mod graph;
 mod identity;
 mod ignored;
+mod index;
 mod infer;
 mod link;
 mod template;
@@ -21,8 +23,8 @@ mod wildmatch;
 use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
-    Apply, Artifact, Edge as EdgeDecl, Exclude, Input, Line, Severity, Suppress, Target, Unit,
-    Untracked, Workspace,
+    Apply, Area, Artifact, Edge as EdgeDecl, Exclude, Input, Line, Severity, Suppress, Target,
+    Unit, Untracked, Workspace,
 };
 
 pub use affected::{
@@ -30,15 +32,20 @@ pub use affected::{
     affected, claims, lines_reached, seed,
 };
 pub use build::build;
+pub use build::is_local;
 pub use catalog::Catalog;
 pub use classify::{Classification, Component, FileClass, Placement, Selection, classify, status};
 pub use finding::{Finding, Level, Site};
-pub use glob::matches;
+pub use glob::{matches, selects};
 pub use graph::{
     Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Reach, Reached, StopReason, Stopped, connect,
 };
-pub use identity::{Claim, Identities, PartIdentity, Source, UnitIdentity, identify};
-pub use link::{channels, link};
+pub use identity::{Claim, Identities, PartIdentity, Source, UnitIdentity, extract, identify};
+pub use index::{
+    Dir, Direction, File, Index, IndexInput, IndexUnit, IndexWorkspace, Targets, UnitEdge,
+    Unresolved,
+};
+pub use link::{areas, channels, link};
 pub use tree::Tree;
 
 /// A resolved map. Every collection is keyed and ordered by its
@@ -62,6 +69,12 @@ pub struct Model {
     applies: Vec<(Apply, Site)>,
     excludes: Vec<Exclude>,
     untracked: Vec<Untracked>,
+    /// The only places the tree is read.
+    areas: Vec<Declared<Area>>,
+    /// Ignored paths a local document lets the walk enter.
+    includes: Vec<String>,
+    /// Directory names tools create; never walked, at any depth.
+    prune: BTreeSet<String>,
     selectors: Vec<SelectorUse>,
     unknown_unit: Severity,
 }
@@ -147,6 +160,33 @@ impl Model {
     /// The delivery target named `name`.
     pub fn target(&self, name: &str) -> Option<&Target> {
         self.targets.get(name).map(|target| &target.value)
+    }
+
+    /// Each area pattern the map declares, with whether the area holds
+    /// fixture data.
+    pub fn areas(&self) -> impl Iterator<Item = (&str, bool)> {
+        self.areas.iter().flat_map(|declared| {
+            let fixture = declared.value.role.is_some();
+            declared
+                .value
+                .paths
+                .iter()
+                .map(move |path| (path.as_str(), fixture))
+        })
+    }
+
+    /// Whether a tool in effect declares that it creates directories
+    /// named `name`.
+    pub fn pruned(&self, name: &str) -> bool {
+        self.prune.contains(name)
+    }
+
+    /// Whether git's ignore rules are lifted for `path`: a local
+    /// document includes it, or a path below it.
+    pub(crate) fn included(&self, path: &str) -> bool {
+        self.includes
+            .iter()
+            .any(|include| glob::at_or_below(include, path))
     }
 
     /// The reason a file is excluded from the map, when an `exclude`

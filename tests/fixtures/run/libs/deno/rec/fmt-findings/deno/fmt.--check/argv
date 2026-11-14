@@ -1,0 +1,6 @@
+%CWD%
+fmt
+--check
+src/bad.ts
+src/good.ts
+src/x_test.ts

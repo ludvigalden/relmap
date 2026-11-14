@@ -1,0 +1,4 @@
+%CWD%
+fmt
+--check
+src/good.ts

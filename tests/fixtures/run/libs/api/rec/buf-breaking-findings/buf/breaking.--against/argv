@@ -1,0 +1,5 @@
+@ROOT@
+breaking
+--against
+@ROOT@/.git#branch=main,subdir=protos
+--error-format=json

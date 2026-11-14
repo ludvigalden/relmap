@@ -1,0 +1,30 @@
+// The gleam profile: Gleam projects, each marked by its gleam.toml, and
+// their sources.
+profile gleam layer=ecosystem {
+    about "Gleam projects and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag gleam description="Gleam projects"
+    }
+
+    class gleam-manifest {
+        tags gleam manifest
+        glob "gleam.toml"
+        overrides toml-config
+    }
+    class gleam-source {
+        tags gleam code source
+        glob "*.gleam"
+    }
+    component gleam-project {
+        tags gleam
+        marker "gleam.toml"
+        contains gleam-source
+        manifests gleam-manifest
+        identity {
+            id toml "gleam.toml" "name"
+            version toml "gleam.toml" "version" default="0.0.0"
+        }
+    }
+}

@@ -89,7 +89,7 @@ codes! {
         "selector <form> \"<pattern>\" matches no component";
     /// A file is matched by no class; the map's unknown-unit policy
     /// decides its level.
-    UNCLASSIFIED_PATH = "RELMAP-MAP005", "unclassified-path", Error,
+    UNCLASSIFIED_PATH = "RELMAP-MAP005", "unclassified-path", Warning,
         "<path> is matched by no class; declare one, or exclude the path";
     /// A file matches several classes equally, and no `overrides` orders
     /// them.
@@ -200,6 +200,10 @@ codes! {
     /// A release record is staged while its line has uncovered commits.
     STAGED_RELEASE_UNCOVERED = "RELMAP-HOOK003", "staged-release-uncovered", Error,
         "staged release <path> of line <line> cannot be committed: commit <commit> of that line is uncovered";
+    /// A file is staged with the conflict markers of the merge, rebase,
+    /// cherry-pick or revert in progress.
+    STAGED_CONFLICT_MARKERS = "RELMAP-HOOK005", "staged-conflict-markers", Error,
+        "<path> is staged with the conflict markers of the <operation> in progress; resolve them and stage it again";
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
@@ -305,6 +309,265 @@ codes! {
     /// its year: one lock per path.
     LOCK_UNDER_YEAR = "RELMAP-LOCK002", "lock-under-year-lock", Error,
         "lock <target> is not written: year lock <path> already covers <family>/<year>; regenerate <family>/<year> instead";
+    /// The map declares no area, so there is nowhere to look.
+    NO_AREAS = "RELMAP-AREA001", "no-areas", Error,
+        "the map declares no area, so no file is read; add area lines to a map document (relmap map suggest drafts them)";
+    /// An area pattern matches no file or directory.
+    AREA_MATCHES_NOTHING = "RELMAP-AREA002", "area-matches-nothing", Warning,
+        "area \"<pattern>\" matches no file or directory";
+    /// An area or include value is no path pattern.
+    INVALID_AREA = "RELMAP-AREA003", "invalid-area-pattern", Error,
+        "area \"<pattern>\" is no area pattern; write a path from the root, where * matches within one segment";
+    /// A committed map document includes an ignored path.
+    INCLUDE_OUTSIDE_LOCAL = "RELMAP-AREA004", "include-outside-local", Error,
+        "include is read only from a document under map.local/; a committed map cannot include an ignored path";
+    /// A marker or a classified file lies outside every area.
+    OUTSIDE_AREAS = "RELMAP-AREA005", "outside-areas", Error,
+        "<path> lies outside every area: <what>; add area \"<pattern>\"";
+    /// A tool's prune value is no directory name.
+    PRUNE_NOT_A_NAME = "RELMAP-AREA006", "prune-not-a-name", Error,
+        "prune \"<value>\" is no directory name; prune matches one name at any depth";
+    /// A regular expression a declaration writes does not compile.
+    INVALID_REGEX = "RELMAP-RUN001", "invalid-regex", Error,
+        "<where> is no regular expression: <reason>";
+    /// A regular expression lacks a named group its place requires, or
+    /// names a group that place does not read.
+    REGEX_GROUPS = "RELMAP-RUN002", "regex-groups", Error,
+        "<where>: <what>";
+    /// A placeholder names nothing its place can expand.
+    UNKNOWN_PLACEHOLDER = "RELMAP-RUN003", "unknown-placeholder", Error,
+        "<where> uses {<placeholder>}, which <reason>";
+    /// A `when` or `unless` names no condition.
+    UNKNOWN_CONDITION = "RELMAP-RUN004", "unknown-condition", Error,
+        "args <name> of <action> tests \"<condition>\", which is no condition";
+    /// Two format actions in effect select one file and neither, or
+    /// both, resolve a configuration for it.
+    FORMATTER_CONFLICT = "RELMAP-RUN005", "formatter-conflict", Error,
+        "<path> is formatted by both <action> and <action>; disable one, narrow one with except, or give exactly one a config it resolves";
+    /// A tool and an action of one namespace share a name.
+    TOOL_ACTION_NAME = "RELMAP-RUN006", "tool-action-same-name", Error,
+        "<name> names both a tool and an action; a configure could not tell them apart, so rename one";
+    /// A configure names no library, action or tool in effect.
+    UNKNOWN_CONFIGURE_TARGET = "RELMAP-RUN007", "unknown-configure-target", Error,
+        "configure <target> names no action, tool or library the map imports";
+    /// A configure writes a field its target does not have.
+    CONFIGURE_FIELD = "RELMAP-RUN008", "configure-field", Error,
+        "configure <target> writes <field>, which <reason>";
+    /// An action's forms do not fit its kind.
+    ACTION_FORMS = "RELMAP-RUN009", "action-forms", Error,
+        "action <action> <reason>";
+    /// A configure's layer is missing where a library writes it, or
+    /// written where the document decides it.
+    CONFIGURE_LAYER = "RELMAP-RUN010", "configure-layer", Error,
+        "configure <target> <reason>";
+    /// A pin is neither a version nor a way to read one.
+    INVALID_PIN = "RELMAP-RUN011", "invalid-pin", Error,
+        "pin of <tool> <reason>";
+    /// A parser writes a node its format does not read, or the wrong
+    /// number of values.
+    PARSER_SHAPE = "RELMAP-RUN012", "parser-shape", Error,
+        "parser <parser> <reason>";
+    /// An action's group names neither `config` nor a kind that fits
+    /// what the action runs on.
+    UNKNOWN_GROUP = "RELMAP-RUN013", "unknown-group", Error,
+        "action <action> groups by <group>, which <reason>";
+    /// A repository is named like a library it imports.
+    NAMESPACE_COLLISION = "RELMAP-RUN014", "namespace-collision", Error,
+        "the repository is named <name>, as a library it imports; their declarations would share one namespace";
+    /// A node that stands once per namespace is written again.
+    REPEATED_RUN_NODE = "RELMAP-RUN015", "repeated-run-node", Error,
+        "<node> is declared more than once<where>";
+    /// A requirement compares its value with nothing.
+    EMPTY_REQUIREMENT = "RELMAP-RUN016", "empty-requirement", Error,
+        "require \"<value>\" of <owner> states no at-least, at-most or equals";
+    /// A configure's needs name no action, or no tool, in effect.
+    UNKNOWN_NEED = "RELMAP-RUN017", "unknown-need", Error,
+        "configure <target> needs <name>, which is no <kind> the map imports";
+    /// A provider writes what its method does not read.
+    PROVIDER_SHAPE = "RELMAP-RUN018", "provider-shape", Error,
+        "provide <method> of <tool> <reason>";
+    /// A recipe that names a template gives it an argument it does not
+    /// declare, or leaves out one without a default.
+    TEMPLATE_ARGS = "RELMAP-RUN020", "template-args", Error,
+        "<provider> <reason>";
+    /// A tool's versions, default version or pin cannot be resolved as
+    /// written.
+    VERSIONS_SHAPE = "RELMAP-RUN021", "versions-shape", Error,
+        "<tool> <reason>";
+    /// An action other than a run action is declared interactive.
+    INTERACTIVE_KIND = "RELMAP-RUN022", "interactive-kind", Error,
+        "<action> is interactive, which only an action of kind run can be";
+    /// A test action's parsers cannot read a test verdict, so a run of
+    /// it could never say what it executed.
+    TEST_WITHOUT_VERDICTS = "RELMAP-RUN023", "test-without-verdicts", Error,
+        "test action <action> reads its output only with <parsers>, which read no test verdict";
+    /// A recipe's `inputs` glob selects no file of the repository, so
+    /// the store entry it keys would not change when what it builds from
+    /// does.
+    RECIPE_INPUTS_EMPTY = "RELMAP-RUN024", "recipe-inputs-empty", Error,
+        "provide recipe of <tool> keys its entry by inputs \"<glob>\", which selects no file of the repository";
+    /// `needs` and gates order the tasks of a plan in a circle.
+    TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
+        "the order of tasks is circular at <task>";
+    /// A requested path leaves the repository.
+    PATH_OUTSIDE_REPOSITORY = "RELMAP-REQ001", "path-outside-repository", Error,
+        "<path> is outside the repository";
+    /// Nothing exists at a requested path.
+    PATH_MISSING = "RELMAP-REQ002", "path-missing", Error,
+        "<path> does not exist";
+    /// A requested path lies in no declared area.
+    PATH_OUTSIDE_AREAS = "RELMAP-REQ003", "path-outside-areas", Error,
+        "<path> lies outside every declared area";
+    /// `--only`, or `run`, names no declared action.
+    UNKNOWN_ACTION = "RELMAP-REQ004", "unknown-action", Error,
+        "no action is named <name>";
+    /// The verb does not run the kind asked for, or the kind of the
+    /// action asked for.
+    KIND_NOT_RUN = "RELMAP-REQ005", "kind-not-run", Error,
+        "<verb> does not run <kind> actions";
+    /// The action asked for declares no form the verb runs.
+    NO_FORM = "RELMAP-REQ006", "no-form", Error,
+        "<action> declares no form <verb> can run";
+    /// `run` names a tool that more than one `run` action runs.
+    AMBIGUOUS_TOOL = "RELMAP-REQ007", "ambiguous-tool", Error,
+        "<tool> is a tool that several actions run (<actions>); name one";
+    /// A tool ended with an exit code its action lists neither as ok
+    /// nor as findings.
+    UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
+        "<task>: <detail>";
+    /// A tool's exit says findings and its parsers read none.
+    NONZERO_NO_FINDINGS = "RELMAP-EXE002", "nonzero-no-findings", Error,
+        "<task>: <detail>";
+    /// A tool printed what its declared parser cannot read.
+    UNPARSEABLE_OUTPUT = "RELMAP-EXE003", "unparseable-output", Error,
+        "<task>: <detail>";
+    /// A test action ran no test.
+    VACUOUS = "RELMAP-EXE004", "vacuous", Error,
+        "<task>: <detail>";
+    /// A parser read another number of verdicts than the tool says it
+    /// ran.
+    TEST_COUNT_MISMATCH = "RELMAP-EXE005", "test-count-mismatch", Error,
+        "<task>: <detail>";
+    /// A tool reported it could not analyse what it was given.
+    INCOMPLETE = "RELMAP-EXE006", "incomplete", Error,
+        "<task>: <detail>";
+    /// A task was killed at its time limit.
+    TIMEOUT = "RELMAP-EXE007", "timeout", Error,
+        "<task>: <detail>";
+    /// A tool was ended by a signal.
+    KILLED = "RELMAP-EXE008", "killed", Error,
+        "<task>: <detail>";
+    /// A task's program could not be started.
+    SPAWN_FAILED = "RELMAP-EXE009", "spawn-failed", Error,
+        "<task>: <detail>";
+    /// A tool run wider than the request failed, and nothing it found
+    /// lies inside the request.
+    OUTSIDE_REQUEST = "RELMAP-EXE010", "outside-request", Error,
+        "<task>: <detail>";
+    /// A fixer wrote outside what it was given.
+    FIX_ESCAPE = "RELMAP-EXE011", "fix-escape", Error,
+        "<task>: <detail>";
+    /// A generator wrote outside its declared outputs.
+    GENERATE_ESCAPE = "RELMAP-EXE012", "generate-escape", Error,
+        "<task>: <detail>";
+    /// A writing form ended in failure.
+    WRITER_FAILED = "RELMAP-EXE013", "writer-failed", Error,
+        "<task>: <detail>";
+    /// A fixer broke a member that had passed its gate; the member was
+    /// put back.
+    FIX_REVERTED = "RELMAP-EXE014", "fix-reverted", Error,
+        "<task>: <detail>";
+    /// An `outcome error` rule of the form matched.
+    OUTCOME_ERROR = "RELMAP-EXE015", "outcome-error", Error,
+        "<task>: <detail>";
+    /// A parser cannot be used as declared, or its adapter wrote
+    /// nothing.
+    PARSER_INVALID = "RELMAP-EXE016", "parser-invalid", Error,
+        "<task>: <detail>";
+    /// An argument names a value nothing provides for the task.
+    UNRESOLVED_PLACEHOLDER = "RELMAP-EXE017", "unresolved-placeholder", Error,
+        "<task>: <detail>";
+    /// The run was interrupted.
+    INTERRUPTED = "RELMAP-EXE018", "interrupted", Error,
+        "<task>: <detail>";
+    /// The verb planned no task.
+    NO_TASKS = "RELMAP-EXE019", "no-tasks", Error,
+        "<verb> planned no task<why>";
+    /// An action a task needs failed, was skipped or could not be
+    /// verified.
+    PREREQUISITE_FAILED = "RELMAP-EXE020", "prerequisite-failed", Error,
+        "<task>: <detail>";
+    /// What a task needs is not installed.
+    NEEDS_INSTALL = "RELMAP-EXE021", "needs-install", Error,
+        "<task>: <detail>";
+    /// A requested path exists and no action selects it.
+    NO_TARGETS = "RELMAP-EXE022", "no-targets", Error,
+        "no action selects <path>";
+    /// A task needs the network and the run is offline.
+    NETWORK_DENIED = "RELMAP-EXE023", "network-denied", Error,
+        "<task>: <detail>";
+    /// An interactive action was asked for where it cannot have the
+    /// terminal.
+    NEEDS_TERMINAL = "RELMAP-EXE024", "needs-terminal", Error,
+        "<action> is interactive: <why>";
+    /// A task's output is not all there: longer than relmap reads, or a
+    /// stream whose spill file could not be written.
+    OUTPUT_TRUNCATED = "RELMAP-EXE025", "output-truncated", Error,
+        "<task>: <detail>";
+    /// No provider has a tool.
+    TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
+        "<task>: <detail>";
+    /// A tool exists at a version its pin does not allow.
+    TOOL_PIN_MISMATCH = "RELMAP-TOOL002", "tool-pin-mismatch", Error,
+        "<task>: <detail>";
+    /// A `require` of a tool or of an action is unmet.
+    TOOL_UNUSABLE = "RELMAP-TOOL003", "tool-unusable", Error,
+        "<task>: <detail>";
+    /// Getting a tool needs the network, and the run is offline.
+    TOOL_OFFLINE_REFUSED = "RELMAP-TOOL004", "tool-offline-refused", Error,
+        "<task>: <detail>";
+    /// A tool resolves to something other than the local lock records,
+    /// and the lock is frozen.
+    TOOL_LOCK_MISMATCH = "RELMAP-TOOL005", "tool-lock-mismatch", Error,
+        "<task>: <detail>";
+    /// A fetched file does not have the digest expected of it.
+    TOOL_CHECKSUM_MISMATCH = "RELMAP-TOOL006", "tool-checksum-mismatch", Error,
+        "<task>: <detail>";
+    /// A store entry failed its integrity check again after a rebuild.
+    TOOL_STORE_CORRUPT = "RELMAP-TOOL007", "tool-store-corrupt", Error,
+        "<task>: <detail>";
+    /// A recipe step failed, or what it built does not run.
+    TOOL_INSTALL_FAILED = "RELMAP-TOOL008", "tool-install-failed", Error,
+        "<task>: <detail>";
+    /// A tool's declaration cannot be carried out as written.
+    TOOL_DECLARATION = "RELMAP-TOOL009", "tool-declaration", Error,
+        "<task>: <detail>";
+    /// The tool store cannot be opened or kept.
+    STORE_UNAVAILABLE = "RELMAP-TOOL010", "store-unavailable", Error,
+        "the tool store cannot be used: <reason>";
+    /// The local tool lock does not read.
+    TOOL_LOCK_UNREADABLE = "RELMAP-TOOL011", "tool-lock-unreadable", Error,
+        "<path> does not read as a tool lock: <reason>";
+    /// The local tool lock cannot be written.
+    TOOL_LOCK_UNWRITABLE = "RELMAP-TOOL012", "tool-lock-unwritable", Warning,
+        "the local tool lock was not written: <reason>";
+    /// Tools need each other in a circle.
+    TOOL_CYCLE = "RELMAP-TOOL013", "tool-cycle", Error,
+        "tools depend on each other: <chain>";
+    /// Installing a tool needs its licence accepted, and the map does
+    /// not accept it.
+    TOOL_LICENCE_REFUSED = "RELMAP-TOOL014", "tool-licence-refused", Error,
+        "<task>: <detail>";
+    /// A fetched file's signature does not verify.
+    TOOL_SIGNATURE_INVALID = "RELMAP-TOOL015", "tool-signature-invalid", Error,
+        "<task>: <detail>";
+    /// The program that checks a declared signature is not on PATH.
+    TOOL_VERIFIER_MISSING = "RELMAP-TOOL016", "tool-verifier-missing", Error,
+        "<task>: <detail>";
+    /// No version the tool lists satisfies its pin, or its versions
+    /// cannot be listed.
+    TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
+        "<task>: <detail>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

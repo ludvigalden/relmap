@@ -1,0 +1,14 @@
+
+
+  █ TOTAL RESULTS 
+
+    EXECUTION
+    iteration_duration...: avg=6.98µs min=6.98µs med=6.98µs max=6.98µs p(90)=6.98µs p(95)=6.98µs
+    iterations...........: 1   5141.308874/s
+
+    NETWORK
+    data_received........: 0 B 0 B/s
+    data_sent............: 0 B 0 B/s
+
+
+

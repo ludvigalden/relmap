@@ -1,0 +1,7 @@
+@ROOT@
+check
+--output-format=json
+--no-cache
+--force-exclude
+--color=never
+src/sample/__init__.py

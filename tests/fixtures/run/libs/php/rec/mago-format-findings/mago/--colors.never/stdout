@@ -1,0 +1,13 @@
+diff of 'src/t.php':
+--- original
++++ modified
+@@ -1,3 +1,7 @@
+ <?php
++
+ $a = 1;
+-function  Foo( ) { return  $b; }
++function Foo()
++{
++    return $b;
++}
+

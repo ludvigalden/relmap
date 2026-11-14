@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use map_model::{FileClass, Graph, Impact, Reach};
+use map_model::{FileClass, Impact, Reach};
 use serde_json::{Value, json};
 
 use crate::Exit;
@@ -35,7 +35,7 @@ pub(crate) fn run(root: Option<PathBuf>, impact: &str, json: bool, paths: &[Stri
     }
     let reach = mapped.graph.reach(&seeds);
     if json {
-        print_json(&mapped.graph, &reach, paths, impact);
+        print_json(&mapped, &reach, paths, impact);
     } else {
         for (unit, reached) in &reach.reached {
             println!(
@@ -83,7 +83,8 @@ fn seed(mapped: &Mapped, path: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn print_json(graph: &Graph, reach: &Reach, paths: &[String], impact: Impact) {
+fn print_json(mapped: &Mapped, reach: &Reach, paths: &[String], impact: Impact) {
+    let graph = &mapped.graph;
     let reached: Vec<Value> = reach
         .reached
         .iter()
@@ -123,8 +124,5 @@ fn print_json(graph: &Graph, reach: &Reach, paths: &[String], impact: Impact) {
         "stopped": stopped,
         "lines": lines,
     });
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&document).unwrap_or_default()
-    );
+    vet::print_json(document, Some(mapped));
 }

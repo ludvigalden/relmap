@@ -1,0 +1,12 @@
+// Two formatters select the Rust sources, and exactly one of them
+// resolves a configuration file at or above them: that one owns them.
+repo tern {
+    action other-fmt kind=format {
+        on files {
+            classes rust-source
+        }
+        config ".otherfmt.toml"
+        check "otherfmt" "--check" "{files}"
+        fix "otherfmt" "{files}"
+    }
+}

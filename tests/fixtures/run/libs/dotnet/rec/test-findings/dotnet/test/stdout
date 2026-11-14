@@ -1,0 +1,17 @@
+  Determining projects to restore...
+  Restored %CWD%/dt.csproj (in 9.61 sec).
+  dt -> %CWD%/bin/Debug/net10.0/dt.dll
+Test run for %CWD%/bin/Debug/net10.0/dt.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Failed dt.UnitTest1.Test1 [7 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1
+Actual:   2
+  Stack Trace:
+     at dt.UnitTest1.Test1() in %CWD%/UnitTest1.cs:line 6
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Failed!  - Failed:     1, Passed:     1, Skipped:     0, Total:     2, Duration: 67 ms - dt.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.

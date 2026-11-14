@@ -1,0 +1,110 @@
+// The Swift run library: the Swift toolchain (compiler, package manager,
+// swift-format and sourcekit-lsp) and xcodes, the Xcode installer for
+// macOS. A map that imports this document has its actions in effect;
+// each is named swift.NAME, here too.
+//
+// Linux toolchains are built per distribution: the recipe picks the
+// host's (Ubuntu, Debian, Fedora, Amazon Linux, RHEL UBI) and checks
+// the archive's signature against Swift's published keys, embedded
+// beside this document. A Linux toolchain is over 1 GB and needs the
+// host's libcurl, libxml2 and binutils. On macOS the toolchain comes
+// from Xcode or the swift.org package. Verified against the published
+// names of Swift 6.4.2; no toolchain was installed here (over the size
+// a run may fetch).
+profile swift layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool swift {
+        about "The Swift toolchain"
+        version "swift" "--version" match=#"Swift version (?<version>\d+\.\d+(?:\.\d+)?)"#
+        versions git "https://github.com/swiftlang/swift" tag=#"^swift-(?<version>\d+\.\d+(?:\.\d+)?)-RELEASE$"#
+        default-version "6.4.2"
+        pin line ".swift-version" #"^\s*(?<version>\d+\.\d+(?:\.\d+)?)\s*$"#
+        prune ".build" ".swiftpm"
+        provide host
+        provide recipe when="os linux" {
+            fetch "https://download.swift.org/swift-{version}-release/{host.distro.compact}{arch}/swift-{version}-RELEASE/swift-{version}-RELEASE-{host.distro}{arch}.tar.gz" {
+                arch x64="" arm64="-aarch64"
+                signature pgp "{url}.sig" keyring="$relmap/profiles/swift/keys.asc"
+            }
+            size "1.1GB"
+            unpack tar strip=1
+            bin swift "usr/bin/swift"
+            bin swiftc "usr/bin/swiftc"
+            bin sourcekit-lsp "usr/bin/sourcekit-lsp"
+        }
+        provide recipe when="os macos" {
+            fetch "https://download.swift.org/swift-{version}-release/xcode/swift-{version}-RELEASE/swift-{version}-RELEASE-osx.pkg"
+            unpack pkg
+            bin swift "**/usr/bin/swift" glob=#true
+            bin swiftc "**/usr/bin/swiftc" glob=#true
+            bin sourcekit-lsp "**/usr/bin/sourcekit-lsp" glob=#true
+        }
+    }
+    // Xcode's installer; macOS only, and it needs an Apple ID.
+    tool xcodes {
+        about "xcodes, the Xcode installer (macOS)"
+        version "xcodes" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/XcodesOrg/xcodes" require-asset=#true
+        default-version "2.2.0"
+        provide host
+        provide recipe when="os macos" {
+            fetch "https://github.com/XcodesOrg/xcodes/releases/download/{version}/xcodes.zip"
+            unpack unzip
+            bin xcodes "xcodes"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // `swift format lint`: `PATH:LINE:COLUMN: warning: [Rule] message`.
+    parser format-lint format=lines {
+        match #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+): (?<severity>error|warning): \[(?<rule>\w+)\] (?<message>.*)$"#
+        severity {
+            map error error
+            map warning error
+        }
+    }
+
+    action swift-format kind=format tool=swift.swift default=off {
+        about "Checks Swift sources with swift format"
+        on files {
+            classes swift-source
+            not-tags generated
+        }
+        check "swift" "format" "lint" "--strict" "{files}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse swift.format-lint fixable=#true
+        }
+        fix "swift" "format" "--in-place" "{files}"
+    }
+    // The package's tests, their xUnit report read once they end.
+    action swift-test kind=test tool=swift.swift {
+        about "Runs a Swift package's tests"
+        on units {
+            kinds swift-package
+        }
+        run "sh" "-c" #"swift test --xunit-output "$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/xunit.xml" {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+
+    action swift-run kind=run tool=swift.swift {
+        about "Runs swift with the arguments given after --"
+        on repo
+        run "swift"
+    }
+    action xcodes-run kind=run tool=swift.xcodes {
+        about "Runs xcodes with the arguments given after --"
+        on repo
+        run "xcodes"
+    }
+}

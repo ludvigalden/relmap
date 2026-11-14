@@ -1,0 +1,6 @@
+
+> @sample/site@ typecheck @ROOT@/apps/site
+> gen-env && tsc --noEmit
+
+src/main.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+ ELIFECYCLE  Command failed with exit code 2.

@@ -1,0 +1,29 @@
+//! The run half of a map as data, and the pure run-engine core:
+//! [`Declarations`] and [`vet`] read and check, [`plan`] makes tasks, and
+//! [`outcome`], [`gate`] and [`verdict`] judge results. Nothing here
+//! spawns a process or knows a tool.
+
+pub mod codes;
+pub mod convert;
+mod declared;
+pub mod expand;
+pub mod fix;
+pub mod gate;
+pub mod glob;
+pub mod index;
+pub mod mapped;
+pub mod model;
+pub mod outcome;
+pub mod parse;
+pub mod plan;
+pub mod record;
+pub mod render;
+pub mod scope;
+pub mod status;
+pub mod verdict;
+mod vet;
+
+pub use declared::{
+    Declarations, Declared, EffectiveAction, EffectiveTool, Layer, State, local_name, namespace_of,
+};
+pub use vet::vet;

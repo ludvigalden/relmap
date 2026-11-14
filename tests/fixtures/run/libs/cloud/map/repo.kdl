@@ -1,0 +1,11 @@
+// Packer templates: one formatted, one not, one that does not parse.
+// The recorded tool outputs the cases replay are no part of it; every
+// opt-in action of the library is in effect.
+repo sample {
+    import "$relmap/profiles/cloud/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable cloud.packer-validate
+}

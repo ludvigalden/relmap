@@ -1,0 +1,2 @@
+{"type":"task","id":"demo.hello@.","action":"demo.hello","form":"run","status":"clean","cause":null,"detail":null,"exit":0,"members":[],"widened":false,"blocked":[],"findings":0,"tests":{"passed":0,"failed":0,"skipped":0},"changed":[],"argv":["stub","echo","hello","one","two"],"provenance":{"binary":"host:%case%/bin/stub","version":"1.2.3","config":"tool defaults"}}
+{"type":"summary","counts":{"error":0,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":1,"state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[]}

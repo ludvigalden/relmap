@@ -1,0 +1,228 @@
+// The services run library: the servers and development servers a
+// repository runs, Caddy, Traefik, OpenFGA, Restate, air and dekit, and
+// the Caddyfile formatter. A map that imports this document has its
+// actions in effect; each is named services.NAME, here too.
+//
+// Every tool is runnable as it is (`relmap run services.TOOL-run --
+// ARGS`). The macOS and arm64 recipes follow the names upstream
+// publishes; only the Linux x64 ones were run here. Verified against
+// caddy 2.11.9.
+profile services layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // It builds into tmp/ beside the project by default.
+    tool air {
+        about "Air, live reload of Go applications"
+        version "air" "-v" match=#"(?<version>\d+\.\d+\.\d+), built with"#
+        versions git "https://github.com/air-verse/air" require-asset=#true
+        default-version "1.67.4"
+        prune "tmp"
+        provide host
+        provide recipe {
+            fetch "https://github.com/air-verse/air/releases/download/v{version}/air_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/air-verse/air/releases/download/v{version}/air_{version}_checksums.txt"
+            }
+            size "5MB"
+            unpack tar as="bin"
+            bin air "bin/air"
+        }
+    }
+    tool caddy {
+        about "Caddy, the web server with automatic HTTPS"
+        version "caddy" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/caddyserver/caddy" require-asset=#true
+        default-version "2.11.9"
+        provide host
+        provide recipe {
+            fetch "https://github.com/caddyserver/caddy/releases/download/v{version}/caddy_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="mac"
+                arch x64="amd64" arm64="arm64"
+                sha512-from "https://github.com/caddyserver/caddy/releases/download/v{version}/caddy_{version}_checksums.txt"
+            }
+            size "18MB"
+            unpack tar as="bin"
+            bin caddy "bin/caddy"
+        }
+    }
+    tool dekit {
+        about "dekit, a development process manager"
+        version "dekit" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/pvolok/dekit" require-asset=#true
+        default-version "0.10.3"
+        provide host
+        provide recipe {
+            fetch "https://github.com/pvolok/dekit/releases/download/v{version}/dekit-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/pvolok/dekit/releases/download/v{version}/SHA256SUMS"
+            }
+            size "3MB"
+            unpack tar as="bin"
+            bin dekit "bin/dekit"
+        }
+    }
+    tool openfga {
+        about "OpenFGA, the authorization server"
+        version "openfga" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/openfga/openfga" require-asset=#true
+        default-version "1.22.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/openfga/openfga/releases/download/v{version}/openfga_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/openfga/openfga/releases/download/v{version}/checksums.txt"
+            }
+            size "22MB"
+            unpack tar as="bin"
+            bin openfga "bin/openfga"
+        }
+    }
+    // Released with the others from one repository: one version for the three.
+    tool restate {
+        about "The Restate CLI"
+        version "restate" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/restatedev/restate" require-asset=#true
+        default-version "1.8.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/restatedev/restate/releases/download/v{version}/restate-cli-{triple}.tar.xz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/restatedev/restate/releases/download/v{version}/restate-cli-{triple}.tar.xz.sha256"
+            }
+            size "51MB"
+            unpack tar strip=1 as="bin"
+            bin restate "bin/restate"
+        }
+    }
+    tool restate-server {
+        about "The Restate server, durable execution of services"
+        version "restate-server" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/restatedev/restate" require-asset=#true
+        default-version "1.8.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/restatedev/restate/releases/download/v{version}/restate-server-{triple}.tar.xz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/restatedev/restate/releases/download/v{version}/restate-server-{triple}.tar.xz.sha256"
+            }
+            size "50MB"
+            unpack tar strip=1 as="bin"
+            bin restate-server "bin/restate-server"
+        }
+    }
+    tool restatectl {
+        about "restatectl, the administration CLI of a Restate cluster"
+        version "restatectl" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/restatedev/restate" require-asset=#true
+        default-version "1.8.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/restatedev/restate/releases/download/v{version}/restatectl-{triple}.tar.xz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/restatedev/restate/releases/download/v{version}/restatectl-{triple}.tar.xz.sha256"
+            }
+            size "6MB"
+            unpack tar strip=1 as="bin"
+            bin restatectl "bin/restatectl"
+        }
+    }
+    tool traefik {
+        about "Traefik, the reverse proxy"
+        version "traefik" "version" match=#"Version:\s+(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/traefik/traefik" require-asset=#true
+        default-version "3.7.19"
+        provide host
+        provide recipe {
+            fetch "https://github.com/traefik/traefik/releases/download/v{version}/traefik_v{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/traefik/traefik/releases/download/v{version}/traefik_v{version}_checksums.txt"
+            }
+            size "51MB"
+            unpack tar as="bin"
+            bin traefik "bin/traefik"
+        }
+    }
+
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `caddy fmt`'s log on stderr, one JSON record a line: the file and
+    // the first line that differs.
+    parser caddy-fmt format=json framing=lines {
+        where "level" equals="error"
+        message "msg"
+        match "msg" #"^(?<path>[^:]+):(?<line>\d+): (?<message>[^;]+)"#
+        rule default="format"
+        severity default=error
+        fixable "level" equals="error"
+    }
+
+    // ---- format -------------------------------------------------------------
+
+    // One Caddyfile per invocation, which is all `caddy fmt` takes; it
+    // prints the formatted text, and exits 1 when it differs.
+    action caddy-fmt kind=format tool=services.caddy {
+        about "Formats Caddyfiles with caddy fmt"
+        on files {
+            classes caddyfile
+            not-tags generated
+        }
+        member "{path}"
+        batch 1
+        check "caddy" "fmt" "{members}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse services.caddy-fmt
+        }
+        fix "caddy" "fmt" "--overwrite" "{members}"
+    }
+
+    // ---- run ----------------------------------------------------------------
+
+    action air-run kind=run tool=services.air {
+        about "Runs air with the arguments given after --"
+        on repo
+        run "air"
+    }
+    action caddy-run kind=run tool=services.caddy {
+        about "Runs caddy with the arguments given after --"
+        on repo
+        run "caddy"
+    }
+    action dekit-run kind=run tool=services.dekit {
+        about "Runs dekit with the arguments given after --"
+        on repo
+        run "dekit"
+    }
+    action openfga-run kind=run tool=services.openfga {
+        about "Runs openfga with the arguments given after --"
+        on repo
+        run "openfga"
+    }
+    action restate-run kind=run tool=services.restate {
+        about "Runs restate with the arguments given after --"
+        on repo
+        run "restate"
+    }
+    action restate-server-run kind=run tool=services.restate-server {
+        about "Runs restate-server with the arguments given after --"
+        on repo
+        run "restate-server"
+    }
+    action restatectl-run kind=run tool=services.restatectl {
+        about "Runs restatectl with the arguments given after --"
+        on repo
+        run "restatectl"
+    }
+    action traefik-run kind=run tool=services.traefik {
+        about "Runs traefik with the arguments given after --"
+        on repo
+        run "traefik"
+    }
+}

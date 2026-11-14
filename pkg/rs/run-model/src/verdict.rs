@@ -1,0 +1,190 @@
+//! The verdict of a run: counts, state, cause and exit code.
+//!
+//! Findings are de-duplicated across tasks first; every count is computed
+//! from that one list.
+
+use crate::model::Severity;
+use crate::outcome::dedup;
+use crate::record::{Counts, Finding, SummaryRecord, TaskRecord, TestCounts};
+use crate::status::{Cause, RunState, Skip, SkipReason, TaskStatus};
+
+/// The exit code of a usage error; the planner's and resolver's error
+/// values map to it, not a verdict.
+pub const EXIT_USAGE: u8 = 2;
+
+/// What a run produced.
+#[derive(Clone, Debug)]
+pub struct RunInput<'a> {
+    /// Every task reported, in plan order.
+    pub tasks: &'a [TaskRecord],
+    /// The findings of every task, in task order.
+    pub findings: Vec<Finding>,
+    /// Actions that produced no task.
+    pub skips: &'a [Skip],
+    /// Request paths no action selected.
+    pub unselected: &'a [String],
+    /// The request came from the hook: paths nothing selects are listed
+    /// and do not fail it.
+    pub hook: bool,
+    /// The run was interrupted before every task finished.
+    pub interrupted: bool,
+    /// The failure threshold; absent: any finding fails.
+    pub fail_on: Option<Severity>,
+    /// The `map.local/` documents the map was read with.
+    pub map_local: &'a [String],
+}
+
+/// The findings to report and the summary record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Verdict {
+    /// De-duplicated, sorted by path, position, rule and message;
+    /// findings without a path come last.
+    pub findings: Vec<Finding>,
+    pub summary: SummaryRecord,
+}
+
+/// Sorts findings into their reporting order.
+pub fn sort(findings: &mut [Finding]) {
+    findings.sort_by(|left, right| {
+        let key = |finding: &Finding| {
+            (
+                finding.path.is_none(),
+                finding.path.clone(),
+                finding.line,
+                finding.column,
+                finding.rule.clone(),
+                finding.message.clone(),
+                finding.action.clone(),
+            )
+        };
+        key(left).cmp(&key(right))
+    });
+}
+
+/// The exit code that follows from a state and the counts: `0` complete
+/// and nothing at or above the threshold, `1` complete with findings,
+/// `3` any other state. A task whose exit says it found something fails
+/// a complete run even when its findings lie below the threshold: the
+/// tool's own verdict is never turned green.
+pub fn exit_code(
+    state: RunState,
+    counts: &Counts,
+    fail_on: Option<Severity>,
+    failed_by_exit: bool,
+) -> u8 {
+    if state != RunState::Complete {
+        3
+    } else if counts.at_least(fail_on.unwrap_or(Severity::Hint)) > 0 || failed_by_exit {
+        1
+    } else {
+        0
+    }
+}
+
+/// Derives the verdict. Precedence of states: an interrupted run is
+/// partial; a run in which no task got past "skipped" is vacuous; a
+/// timeout makes it partial; a tool error, an unverified task, a
+/// prominent skip or (outside the hook) a request path nothing selects
+/// withholds it; otherwise it is complete. The cause is the first reason
+/// found, in task order, for the state reached.
+pub fn derive(input: RunInput<'_>) -> Verdict {
+    let mut findings = dedup(input.findings);
+    sort(&mut findings);
+    let counts = Counts::of(&findings);
+    let mut tests = TestCounts::default();
+    for task in input.tasks {
+        tests.add(task.tests);
+    }
+
+    let prominent_task = |task: &&TaskRecord| match (&task.status, &task.cause) {
+        (TaskStatus::Error | TaskStatus::Unverified, _) => true,
+        (TaskStatus::Skipped, Some(Cause::Skip(reason))) => reason.prominent(),
+        _ => false,
+    };
+    let withholding_task = input
+        .tasks
+        .iter()
+        .find(prominent_task)
+        .map(|task| task.cause.clone().unwrap_or(Cause::UnexpectedExit));
+    let withholding_skip = input
+        .skips
+        .iter()
+        .find(|skip| skip.reason.prominent())
+        .map(|skip| Cause::Skip(skip.reason.clone()));
+    // A member a gate withheld was not verified by what the gate
+    // blocked. That is no loss only when the finding that blocked it
+    // fails the run by itself at the threshold.
+    let threshold = input.fail_on.unwrap_or(Severity::Hint);
+    let withheld_member = input
+        .tasks
+        .iter()
+        .flat_map(|task| &task.blocked)
+        .any(|entry| entry.reported.is_none_or(|severity| severity < threshold))
+        .then_some(Cause::Skip(SkipReason::BlockedBy));
+    let unselected =
+        (!input.unselected.is_empty() && !input.hook).then_some(Cause::Skip(SkipReason::NoTargets));
+    let attempted = input
+        .tasks
+        .iter()
+        .any(|task| task.status != TaskStatus::Skipped);
+    // A task killed before it finished leaves the run partial, whatever
+    // ended it.
+    let cut_short = input
+        .tasks
+        .iter()
+        .find(|task| task.partial || task.cause == Some(Cause::Timeout))
+        .map(|task| task.cause.clone().unwrap_or(Cause::Timeout));
+
+    let (state, cause) = if input.interrupted {
+        (RunState::Partial, Some(Cause::Interrupted))
+    } else if !attempted {
+        let first_task = input.tasks.iter().find_map(|task| task.cause.clone());
+        let first_skip = input
+            .skips
+            .first()
+            .map(|skip| Cause::Skip(skip.reason.clone()));
+        let cause = withholding_task
+            .or(withholding_skip)
+            .or(first_task)
+            .or(unselected)
+            .or(first_skip)
+            .unwrap_or(Cause::NoTasks);
+        (RunState::Vacuous, Some(cause))
+    } else if let Some(cause) = cut_short {
+        (RunState::Partial, Some(cause))
+    } else if let Some(cause) = withholding_task
+        .or(withholding_skip)
+        .or(withheld_member)
+        .or(unselected)
+    {
+        (RunState::Withheld, Some(cause))
+    } else {
+        (RunState::Complete, None)
+    };
+    // The tasks whose own exit said failure while nothing they reported
+    // reaches the threshold.
+    let failed_by_exit: Vec<String> = input
+        .tasks
+        .iter()
+        .filter(|task| task.failed)
+        .filter(|task| {
+            !findings
+                .iter()
+                .any(|finding| finding.action == task.action && finding.severity >= threshold)
+        })
+        .map(|task| task.id.clone())
+        .collect();
+    let exit = exit_code(state, &counts, input.fail_on, !failed_by_exit.is_empty());
+    let summary = SummaryRecord {
+        counts,
+        tests,
+        tasks: input.tasks.len() as u64,
+        state,
+        cause,
+        exit,
+        skipped: input.skips.to_vec(),
+        map_local: input.map_local.to_vec(),
+        failed_by_exit,
+    };
+    Verdict { findings, summary }
+}

@@ -1,0 +1,11 @@
+// A schema and the crate kdlith generates from it, whose manifest
+// names the crate and the definition. The recorded tool outputs the
+// cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/kdl/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec"
+    }
+    enable kdl.kdlith-gen
+}

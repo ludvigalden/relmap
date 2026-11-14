@@ -1,0 +1,22 @@
+  Resolving versions
+Downloading packages
+ Downloaded 2 packages in 0.02s
+      Added gleam_stdlib v1.0.5
+      Added gleeunit v1.11.0
+  Compiling gleam_stdlib
+  Compiling gleeunit
+   Checking hello
+error: Type mismatch
+  ┌─ %CWD%/src/bad.gleam:2:16
+  │
+2 │   let x: Int = "a"
+  │                ^^^
+
+Expected type:
+
+    Int
+
+Found type:
+
+    String
+

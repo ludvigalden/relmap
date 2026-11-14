@@ -140,11 +140,7 @@ pub(crate) fn run(args: Args) -> Exit {
         }
     }
     if args.json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document(&report, &units_of, &claims))
-                .unwrap_or_default()
-        );
+        vet::print_json(document(&report, &units_of, &claims), Some(&mapped));
     } else {
         print(&report, &units_of, &claims);
     }

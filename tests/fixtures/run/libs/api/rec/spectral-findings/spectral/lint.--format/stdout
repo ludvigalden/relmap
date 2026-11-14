@@ -1,0 +1,213 @@
+{
+  "$schema": "http://json.schemastore.org/sarif-2.1.0-rtm.6.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "spectral",
+          "rules": [
+            {
+              "id": "info-contact",
+              "shortDescription": {
+                "text": "Info object must have \"contact\" object."
+              },
+              "helpUri": "https://meta.stoplight.io/docs/spectral/docs/reference/openapi-rules.md#info-contact"
+            },
+            {
+              "id": "info-description",
+              "shortDescription": {
+                "text": "Info \"description\" must be present and non-empty string."
+              },
+              "helpUri": "https://meta.stoplight.io/docs/spectral/docs/reference/openapi-rules.md#info-description"
+            },
+            {
+              "id": "operation-description",
+              "shortDescription": {
+                "text": "Operation \"description\" must be present and non-empty string."
+              },
+              "helpUri": "https://meta.stoplight.io/docs/spectral/docs/reference/openapi-rules.md#operation-description"
+            },
+            {
+              "id": "operation-operationId",
+              "shortDescription": {
+                "text": "Every operation needs an operationId."
+              },
+              "helpUri": "https://meta.stoplight.io/docs/spectral/docs/reference/openapi-rules.md#operation-operationId"
+            },
+            {
+              "id": "operation-tags",
+              "shortDescription": {
+                "text": "Operation must have non-empty \"tags\" array."
+              },
+              "helpUri": "https://meta.stoplight.io/docs/spectral/docs/reference/openapi-rules.md#operation-tags"
+            },
+            {
+              "id": "oas3-api-servers",
+              "shortDescription": {
+                "text": "OpenAPI \"servers\" must be present and non-empty array."
+              },
+              "helpUri": "https://meta.stoplight.io/docs/spectral/docs/reference/openapi-rules.md#oas3-api-servers"
+            }
+          ],
+          "version": "6.15.0",
+          "informationUri": "https://github.com/stoplightio/spectral"
+        }
+      },
+      "results": [
+        {
+          "level": "warning",
+          "message": {
+            "text": "OpenAPI \"servers\" must be present and non-empty array."
+          },
+          "ruleId": "oas3-api-servers",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "api.yaml",
+                  "index": 0
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 1,
+                  "endLine": 10,
+                  "endColumn": 26
+                }
+              }
+            }
+          ],
+          "ruleIndex": 42
+        },
+        {
+          "level": "warning",
+          "message": {
+            "text": "Info object must have \"contact\" object."
+          },
+          "ruleId": "info-contact",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "api.yaml",
+                  "index": 0
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 6,
+                  "endLine": 4,
+                  "endColumn": 15
+                }
+              }
+            }
+          ],
+          "ruleIndex": 8
+        },
+        {
+          "level": "warning",
+          "message": {
+            "text": "Info \"description\" must be present and non-empty string."
+          },
+          "ruleId": "info-description",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "api.yaml",
+                  "index": 0
+                },
+                "region": {
+                  "startLine": 2,
+                  "startColumn": 6,
+                  "endLine": 4,
+                  "endColumn": 15
+                }
+              }
+            }
+          ],
+          "ruleIndex": 9
+        },
+        {
+          "level": "warning",
+          "message": {
+            "text": "Operation \"description\" must be present and non-empty string."
+          },
+          "ruleId": "operation-description",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "api.yaml",
+                  "index": 0
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 9,
+                  "endLine": 10,
+                  "endColumn": 26
+                }
+              }
+            }
+          ],
+          "ruleIndex": 17
+        },
+        {
+          "level": "error",
+          "message": {
+            "text": "Every operation needs an operationId."
+          },
+          "ruleId": "operation-operationId",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "api.yaml",
+                  "index": 0
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 9,
+                  "endLine": 10,
+                  "endColumn": 26
+                }
+              }
+            }
+          ],
+          "ruleIndex": 18
+        },
+        {
+          "level": "warning",
+          "message": {
+            "text": "Operation must have non-empty \"tags\" array."
+          },
+          "ruleId": "operation-tags",
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "api.yaml",
+                  "index": 0
+                },
+                "region": {
+                  "startLine": 7,
+                  "startColumn": 9,
+                  "endLine": 10,
+                  "endColumn": 26
+                }
+              }
+            }
+          ],
+          "ruleIndex": 21
+        }
+      ],
+      "artifacts": [
+        {
+          "sourceLanguage": "YAML",
+          "location": {
+            "uri": "api.yaml"
+          }
+        }
+      ]
+    }
+  ]
+}

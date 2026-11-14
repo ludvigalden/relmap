@@ -1,0 +1,12 @@
+// A test of the whole repository that is attached to no unit: no gate
+// of the library speaks for it.
+repo demo {
+    action repo-test kind=test tool=demo.stub {
+        on repo
+        run "stub" "echo" "ok 1 - whole" {
+            ok 0
+            findings 1
+            parse demo.tap
+        }
+    }
+}

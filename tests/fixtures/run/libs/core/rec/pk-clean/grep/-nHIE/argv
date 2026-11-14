@@ -1,0 +1,5 @@
+@ROOT@
+-nHIE
+-e
+-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----
+docs/good.md

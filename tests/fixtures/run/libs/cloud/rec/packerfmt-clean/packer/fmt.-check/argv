@@ -1,0 +1,5 @@
+@ROOT@
+fmt
+-check
+images/good/build.pkr.hcl
+images/good/vars.pkrvars.hcl

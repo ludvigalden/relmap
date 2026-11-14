@@ -1,0 +1,7 @@
+@ROOT@
+build
+test
+--color
+off
+--summary
+all

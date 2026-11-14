@@ -1,0 +1,11 @@
+@ROOT@
+--list-different
+--no-color
+.github/workflows/ci.yml
+conf/bad.json
+conf/bad.yaml
+conf/good.json
+conf/good.yaml
+docs/bad.md
+docs/good.md
+docs/merge.md

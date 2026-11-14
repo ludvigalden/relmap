@@ -8,16 +8,19 @@ mod artifacts_kdl;
 mod edges_kdl;
 mod inputs_kdl;
 mod lines_kdl;
+mod parsers_kdl;
 mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
+mod run_kdl;
 mod workspace_kdl;
 
 use kdlith_engine::item_type;
 
 use crate::types::{
-    Apply, Artifact, Check, Class, Edge, Enable, Exclude, Facet, InferenceDef, Input, Kind, Line,
-    Policy, Rule, Suppress, Tag, Target, Tool, Unit, Untracked, Workspace,
+    AcceptLicence, Action, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge, Enable,
+    Exclude, Facet, FailOn, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line, Parser,
+    Policy, RecipeTemplate, RepoEnv, Rule, Suppress, Tag, Target, Tool, Unit, Untracked, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -45,7 +48,19 @@ item_type! {
         Check => Check,
         Kind => WorkspaceDeclaration | Component | Part,
         InferenceDef => InferenceDef,
+        Parser => Parser,
         Tool => Tool,
+        RecipeTemplate => RecipeTemplate,
+        Gate => Gate,
+        FixOrder => FixOrder,
+        Action => Action,
+        Area => Area,
+        Include => Include,
+        Disable => Disable,
+        RepoEnv => RepoEnv,
+        AcceptLicence => AcceptLicence,
+        FailOn => FailOn,
+        Configure => Configure,
     }
 }
 
@@ -65,7 +80,6 @@ impl Item {
             Self::Rule(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Tag(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Target(value) => ::core::option::Option::Some(value.name.as_str()),
-            Self::Tool(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::WorkspaceDeclaration(value) => ::core::option::Option::Some(value.name.as_str()),
             _ => ::core::option::Option::None,
         }
@@ -82,6 +96,8 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     artifacts_kdl::HANDLERS,
     rules_kdl::HANDLERS,
     profiles_kdl::HANDLERS,
+    parsers_kdl::HANDLERS,
+    run_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

@@ -1,0 +1,3 @@
+plugins:
+  - out: gen/a
+  - out: gen/b

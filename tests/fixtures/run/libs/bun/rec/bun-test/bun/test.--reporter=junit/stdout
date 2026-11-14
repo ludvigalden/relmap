@@ -1,0 +1,10 @@
+bun test v1.4.4 (38afee6c8)
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="bun test" tests="2" assertions="2" failures="1" skipped="0" time="0.004842106">
+  <testsuite name="src/x.test.ts" file="src/x.test.ts" tests="2" assertions="2" failures="1" skipped="0" time="0.001343077" hostname="host">
+    <testcase name="passes" classname="" time="0.000051" file="src/x.test.ts" line="3" assertions="1" />
+    <testcase name="fails" classname="" time="0.000224" file="src/x.test.ts" line="7" assertions="1">
+      <failure type="AssertionError" message="expect(received).toBe(expected)&#10;&#10;Expected: 2&#10;Received: 1&#10;">AssertionError: expect(received).toBe(expected)&#10;&#10;Expected: 2&#10;Received: 1&#10;&#10;      at src/x.test.ts:8:13&#10;</failure>
+    </testcase>
+  </testsuite>
+</testsuites>

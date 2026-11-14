@@ -1,0 +1,10 @@
+@ROOT@/packages/plain
+exec
+eslint
+--format
+stylish
+--no-color
+--no-warn-ignored
+eslint.config.mjs
+index.mjs
+test/triple.test.mjs

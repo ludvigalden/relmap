@@ -1,0 +1,8 @@
+      ocamlc test/.t.eobjs/byte/dune__exe__T.{cmi,cmti}
+    ocamlopt test/.t.eobjs/native/dune__exe__T.{cmx,o}
+    ocamlopt test/t.exe
+File "test/dune", line 2, characters 7-8:
+2 |  (name t))
+           ^
+           t (anonymous) (exit 1)
+1 + 1 is not 3

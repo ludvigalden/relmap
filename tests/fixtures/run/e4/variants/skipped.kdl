@@ -1,0 +1,18 @@
+// A suite whose every test is skipped: it executed none.
+repo demo {
+    parser tap-skip format=lines {
+        test #"^(?<status>ok|not ok|skip) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+            map skip skipped
+        }
+    }
+    action suite kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/skipped" "{files}" {
+            parse demo.tap-skip
+        }
+    }
+}

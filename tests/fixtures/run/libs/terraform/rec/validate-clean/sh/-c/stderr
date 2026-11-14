@@ -1,0 +1,5 @@
+Initializing provider plugins...
+- Reusing version 3.2.4 of hashicorp/null from the dependency lock file
+- Using hashicorp/null v3.2.4 from the shared cache directory
+
+Terraform has been successfully initialized!

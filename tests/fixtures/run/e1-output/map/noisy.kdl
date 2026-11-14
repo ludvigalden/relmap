@@ -1,0 +1,13 @@
+// A linter that fails as a tool and says why at length on stderr.
+repo demo {
+    action noisy kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/noisy" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

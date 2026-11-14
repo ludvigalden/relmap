@@ -7,13 +7,14 @@ mod civil;
 mod history;
 mod json;
 mod manifest;
+mod records;
 mod scratch;
 mod translate;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
-use std::time::Instant;
+use std::process::{Command, ExitCode, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use args::Options;
 use manifest::{Case, Expect, Kind};
@@ -250,6 +251,15 @@ fn run_case(
         std::fs::remove_file(&path)
             .map_err(|error| vec![format!("cannot remove {}: {error}", path.display())])?;
     }
+    for (link, target) in &case.symlinks {
+        let path = dir.join(link);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|error| vec![format!("cannot create {}: {error}", parent.display())])?;
+        }
+        std::os::unix::fs::symlink(target, &path)
+            .map_err(|error| vec![format!("cannot link {}: {error}", path.display())])?;
+    }
     let history = match &case.in_history {
         Some(head) => {
             let map =
@@ -291,30 +301,41 @@ fn run_case(
             }
         }
         Kind::Relmap | Kind::Kdlith | Kind::Program => {
+            let case_dir = root.case_dir(index);
+            // What `%tree%` and `%case%` stand for in a case's words.
+            let spelled = |word: &str| -> String {
+                word.replace("%tree%", &dir.to_string_lossy())
+                    .replace("%case%", &case_dir.to_string_lossy())
+            };
+            let command_line: Vec<String> = case.command.iter().map(|word| spelled(word)).collect();
             let (program, args) = match case.kind {
-                Kind::Relmap => (options.relmap.clone(), case.command.as_slice()),
-                Kind::Kdlith => (options.kdlith.clone(), case.command.as_slice()),
-                _ => match case.command.split_first() {
+                Kind::Relmap => (options.relmap.clone(), command_line.as_slice()),
+                Kind::Kdlith => (options.kdlith.clone(), command_line.as_slice()),
+                _ => match command_line.split_first() {
                     Some((first, rest)) => (Some(PathBuf::from(first)), rest),
-                    None => (None, case.command.as_slice()),
+                    None => (None, command_line.as_slice()),
                 },
             };
             let Some(program) = program else {
                 return Err(vec!["binary not given".to_owned()]);
             };
-            let mut command = Command::new(&program);
-            command.args(args).current_dir(&dir);
-            // git never looks above the case for a repository, so a case
-            // without one runs outside git wherever the scratch root lies.
-            command.env("GIT_CEILING_DIRECTORIES", root.case_dir(index));
-            if case.kind == Kind::Relmap {
+            let home = case_dir.join("home");
+            let tmp = case_dir.join("tmp");
+            let mut path: Option<OsString> = None;
+            if !case.path_without.is_empty() {
+                path = Some(path_without(&case.path_without).map_err(|message| vec![message])?);
+            }
+            if matches!(case.kind, Kind::Relmap | Kind::Program) {
                 // relmap reads git's ignore rules, whose global excludes
                 // file the developer's own configuration names: a case's
                 // home and config home are its own, so no case reads the
-                // developer's.
-                let home = root.case_dir(index).join("home");
-                std::fs::create_dir_all(&home)
-                    .map_err(|error| vec![format!("cannot create {}: {error}", home.display())])?;
+                // developer's. Its tool store and its scratch directories
+                // lie there too.
+                for made in [&home, &tmp] {
+                    std::fs::create_dir_all(made).map_err(|error| {
+                        vec![format!("cannot create {}: {error}", made.display())]
+                    })?;
+                }
                 if let Some(config) = &case.config_home {
                     scratch::copy_tree(
                         &options.fixtures().join(config),
@@ -323,19 +344,124 @@ fn run_case(
                     )
                     .map_err(|message| vec![message])?;
                 }
-                command.env("HOME", &home);
-                command.env("XDG_CONFIG_HOME", home.join(".config"));
-                command.env("GIT_CONFIG_NOSYSTEM", "1");
-                command.env_remove("GIT_CONFIG_GLOBAL");
+                // The stub tool and relmap itself, by name, ahead of
+                // whatever the case's PATH holds.
+                if let Some(stub) = &options.stub {
+                    let bin = case_dir.join("bin");
+                    std::fs::create_dir_all(&bin).map_err(|error| {
+                        vec![format!("cannot create {}: {error}", bin.display())]
+                    })?;
+                    for (name, target) in
+                        [("stub", Some(stub)), ("relmap", options.relmap.as_ref())]
+                    {
+                        if let Some(target) = target {
+                            std::os::unix::fs::symlink(target, bin.join(name)).map_err(
+                                |error| {
+                                    vec![format!("cannot link {name} into the case PATH: {error}")]
+                                },
+                            )?;
+                        }
+                    }
+                    let rest = path
+                        .take()
+                        .or_else(|| std::env::var_os("PATH"))
+                        .unwrap_or_default();
+                    let mut dirs = vec![bin];
+                    dirs.extend(std::env::split_paths(&rest));
+                    path =
+                        Some(std::env::join_paths(dirs).map_err(|error| {
+                            vec![format!("cannot build the case PATH: {error}")]
+                        })?);
+                }
             }
-            if history.is_some() {
-                command.envs(history::fenced_env(&root.case_dir(index)));
+            // One environment for the case's steps and its command.
+            let dress = |command: &mut Command| {
+                // git never looks above the case for a repository, so a
+                // case without one runs outside git wherever the scratch
+                // root lies.
+                command.env("GIT_CEILING_DIRECTORIES", &case_dir);
+                if matches!(case.kind, Kind::Relmap | Kind::Program) {
+                    command.env("HOME", &home);
+                    command.env("XDG_CONFIG_HOME", home.join(".config"));
+                    command.env("TMPDIR", &tmp);
+                    command.env("GIT_CONFIG_NOSYSTEM", "1");
+                    command.env_remove("GIT_CONFIG_GLOBAL");
+                    command.env_remove("XDG_CACHE_HOME");
+                    command.env_remove("RELMAP_STORE");
+                    command.env_remove("RELMAP_STORE_FAULT");
+                    command.env_remove("STUB_VERSION");
+                    for (name, value) in [
+                        ("GIT_AUTHOR_NAME", "A Fixture"),
+                        ("GIT_AUTHOR_EMAIL", "fixture@example.invalid"),
+                        ("GIT_AUTHOR_DATE", "2026-01-02T03:04:05Z"),
+                        ("GIT_COMMITTER_NAME", "A Fixture"),
+                        ("GIT_COMMITTER_EMAIL", "fixture@example.invalid"),
+                        ("GIT_COMMITTER_DATE", "2026-01-02T03:04:05Z"),
+                    ] {
+                        command.env(name, value);
+                    }
+                }
+                if history.is_some() {
+                    command.envs(history::fenced_env(&case_dir));
+                }
+                if let Some(path) = &path {
+                    command.env("PATH", path);
+                }
+                for name in &case.unset {
+                    command.env_remove(name);
+                }
+                for (name, value) in &case.env {
+                    command.env(name, spelled(value));
+                }
+            };
+            for step in &case.steps {
+                let words: Vec<String> = step.command.iter().map(|word| spelled(word)).collect();
+                let Some((first, rest)) = words.split_first() else {
+                    continue;
+                };
+                let step_program = match first.as_str() {
+                    "relmap" => options.relmap.clone(),
+                    "stub" => options.stub.clone(),
+                    other => Some(PathBuf::from(other)),
+                };
+                let Some(step_program) = step_program else {
+                    return Err(vec![format!("step {first}: the binary was not given")]);
+                };
+                let mut command = Command::new(&step_program);
+                command.args(rest).current_dir(&dir);
+                dress(&mut command);
+                let output = command
+                    .output()
+                    .map_err(|error| vec![format!("cannot run step {first}: {error}")])?;
+                if step.must_pass && !output.status.success() {
+                    return Err(vec![
+                        format!("step `{}` exited {}", words.join(" "), output.status),
+                        format!(
+                            "its stdout was: {}",
+                            String::from_utf8_lossy(&output.stdout).trim_end()
+                        ),
+                        format!(
+                            "its stderr was: {}",
+                            String::from_utf8_lossy(&output.stderr).trim_end()
+                        ),
+                    ]);
+                }
             }
-            if !case.path_without.is_empty() {
-                let path = path_without(&case.path_without).map_err(|message| vec![message])?;
-                command.env("PATH", path);
+            let mut command = Command::new(&program);
+            command.args(args);
+            command.current_dir(match &case.cwd {
+                Some(cwd) => dir.join(cwd),
+                None => dir.clone(),
+            });
+            dress(&mut command);
+            let ran = match &case.signal {
+                None => command.output(),
+                Some((signal, file)) => signalled(&mut command, signal, &dir.join(file)),
+            };
+            if let Some(seconds) = case.settle {
+                std::thread::sleep(Duration::from_secs_f64(seconds));
             }
-            let (code, stdout, stderr) = match command.output() {
+            let (code, stdout, stderr) = match ran {
                 Ok(output) => (
                     output.status.code(),
                     String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -365,7 +491,12 @@ fn run_case(
                 None => (stdout, stderr),
             };
             let fixture = options.fixtures().join(&case.fixture);
-            let problems = check_run(case, code, &stdout, &stderr, &dir, &fixture);
+            let places = records::Places {
+                tree: &dir,
+                case: &case_dir,
+                bless: options.bless,
+            };
+            let problems = check_run(case, code, (&stdout, &stderr), &dir, &fixture, &places);
             if problems.is_empty() {
                 Ok(vec![format!("exit={}", code.unwrap_or(-1))])
             } else {
@@ -373,6 +504,35 @@ fn run_case(
             }
         }
     }
+}
+
+/// Run `command`, and send it `signal` once `file` exists: how a case
+/// interrupts a run that is under way. A file that never appears sends
+/// nothing, and the command ends as it would have.
+fn signalled(command: &mut Command, signal: &str, file: &Path) -> std::io::Result<Output> {
+    let child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let pid = child.id().to_string();
+    let signal = signal.to_owned();
+    let file = file.to_path_buf();
+    let sender = std::thread::spawn(move || {
+        for _ in 0..600 {
+            if file.exists() {
+                // What the file marks has started; give it a moment to
+                // be under way.
+                std::thread::sleep(Duration::from_millis(200));
+                let _ = Command::new("kill").args(["-s", &signal, &pid]).status();
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+    let output = child.wait_with_output();
+    let _ = sender.join();
+    output
 }
 
 /// The harness's own PATH minus every entry holding one of `programs`,
@@ -389,12 +549,24 @@ fn path_without(programs: &[String]) -> Result<OsString, String> {
 fn check_run(
     case: &Case,
     code: Option<i32>,
-    stdout: &str,
-    stderr: &str,
+    (stdout, stderr): (&str, &str),
     dir: &Path,
     fixture: &Path,
+    places: &records::Places<'_>,
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    let spelled = |text: &str| -> String {
+        text.replace("%tree%", &places.tree.to_string_lossy())
+            .replace("%case%", &places.case.to_string_lossy())
+    };
+    // Where an expectation's path lies: in the composed tree, or in the
+    // case's own directory.
+    let placed = |path: &str| -> PathBuf {
+        match path.strip_prefix("%case%/") {
+            Some(inside) => places.case.join(inside),
+            None => dir.join(path),
+        }
+    };
     for expect in &case.expects {
         match expect {
             Expect::Exit(want) => {
@@ -403,22 +575,22 @@ fn check_run(
                 }
             }
             Expect::Stdout(text) => {
-                if !stdout.contains(text.as_str()) {
+                if !stdout.contains(spelled(text).as_str()) {
                     problems.push(format!("stdout lacks {text:?}"));
                 }
             }
             Expect::Stderr(text) => {
-                if !stderr.contains(text.as_str()) {
+                if !stderr.contains(spelled(text).as_str()) {
                     problems.push(format!("stderr lacks {text:?}"));
                 }
             }
             Expect::StdoutLacks(text) => {
-                if stdout.contains(text.as_str()) {
+                if stdout.contains(spelled(text).as_str()) {
                     problems.push(format!("stdout holds {text:?}"));
                 }
             }
             Expect::StderrLacks(text) => {
-                if stderr.contains(text.as_str()) {
+                if stderr.contains(spelled(text).as_str()) {
                     problems.push(format!("stderr holds {text:?}"));
                 }
             }
@@ -448,8 +620,58 @@ fn check_run(
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }
+            Expect::Records(file) => {
+                if let Err(message) = records::matches(stdout, &fixture.join(file), places) {
+                    problems.push(format!("stdout differs from {file}: {message}"));
+                }
+            }
+            Expect::FileHolds { file, text } => match std::fs::read_to_string(placed(file)) {
+                Ok(held) if held.contains(spelled(text).as_str()) => {}
+                Ok(held) => problems.push(format!(
+                    "{file} lacks {text:?}; it holds {:?}",
+                    held.trim_end()
+                )),
+                Err(error) => problems.push(format!("cannot read {file}: {error}")),
+            },
+            Expect::FileLacks { file, text } => match std::fs::read_to_string(placed(file)) {
+                Ok(held) if held.contains(spelled(text).as_str()) => {
+                    problems.push(format!("{file} holds {text:?}"));
+                }
+                Ok(_) => {}
+                Err(error) => problems.push(format!("cannot read {file}: {error}")),
+            },
+            Expect::NoFile(file) => {
+                if std::fs::symlink_metadata(placed(file)).is_ok() {
+                    problems.push(format!("{file} exists"));
+                }
+            }
+            Expect::Overlap { file, most } => match std::fs::read_to_string(placed(file)) {
+                Ok(log) => {
+                    let (mut live, mut peak) = (0usize, 0usize);
+                    for line in log.lines() {
+                        if line.starts_with("start") {
+                            live += 1;
+                            peak = peak.max(live);
+                        } else if line.starts_with("end") {
+                            live = live.saturating_sub(1);
+                        }
+                    }
+                    if peak != *most {
+                        problems.push(format!(
+                            "{file} shows {peak} at once, expected {most}; it holds {:?}",
+                            log.trim_end()
+                        ));
+                    }
+                }
+                Err(error) => problems.push(format!("cannot read {file}: {error}")),
+            },
+            Expect::NoFilesBelow(path) => {
+                if let Some(found) = first_file(&placed(path)) {
+                    problems.push(format!("{} exists", found.display()));
+                }
+            }
             Expect::Written { file, oracle } => {
-                if let Err(message) = written(&dir.join(file), &fixture.join(oracle)) {
+                if let Err(message) = written(&placed(file), &fixture.join(oracle)) {
                     problems.push(format!("{file} differs from {oracle}: {message}"));
                 }
             }
@@ -460,6 +682,21 @@ fn check_run(
         problems.push(format!("stderr was: {}", stderr.trim_end()));
     }
     problems
+}
+
+/// The first file at or below `path`, if any.
+fn first_file(path: &Path) -> Option<PathBuf> {
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.is_dir() {
+        return Some(path.to_path_buf());
+    }
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(path)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    entries.sort();
+    entries.iter().find_map(|entry| first_file(entry))
 }
 
 /// `Ok` when the file a run wrote holds the bytes `oracle` holds. A

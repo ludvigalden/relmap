@@ -1,0 +1,392 @@
+// The Kubernetes run library: the cluster clients, Helm and kustomize,
+// the GitOps CLIs and the development tools around them. A map that
+// imports this document has its actions in effect; each is named
+// kubernetes.NAME, here too.
+//
+// Charts are linted and kustomizations built offline, from the files
+// alone; every other tool talks to a cluster and is runnable as it is
+// (`relmap run kubernetes.TOOL-run -- ARGS`). The macOS and arm64
+// recipes follow the names upstream publishes; only the Linux x64 ones
+// were run here. Verified against kubectl 1.37.2, helm 4.3.2, kustomize
+// 5.8.3, and the versions each tool's default names.
+profile kubernetes layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool kubectl {
+        about "kubectl, the Kubernetes command-line client"
+        version "kubectl" "version" "--client" match=#"Client Version: v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/kubernetes/kubernetes" require-asset=#true
+        default-version "1.37.2"
+        provide host
+        provide recipe {
+            fetch "https://dl.k8s.io/release/v{version}/bin/{os}/{arch}/kubectl" as="bin/kubectl" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://dl.k8s.io/release/v{version}/bin/{os}/{arch}/kubectl.sha256"
+            }
+            size "62MB"
+            bin kubectl "bin/kubectl"
+        }
+    }
+    tool helm {
+        about "Helm, the package manager of Kubernetes charts"
+        version "helm" "version" "--short" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/helm/helm" require-asset=#true
+        default-version "4.3.2"
+        cache repositories env=HELM_CACHE_HOME scope=user
+        provide host
+        provide recipe {
+            fetch "https://get.helm.sh/helm-v{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://get.helm.sh/helm-v{version}-{os}-{arch}.tar.gz.sha256sum"
+            }
+            size "20MB"
+            unpack tar strip=1 as="bin"
+            bin helm "bin/helm"
+        }
+    }
+    // It runs helm, which comes first on its PATH.
+    tool helmfile {
+        about "helmfile, the declarative deployment of Helm charts"
+        version "helmfile" "--version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/helmfile/helmfile" require-asset=#true
+        default-version "1.8.4"
+        needs kubernetes.helm
+        provide host
+        provide recipe {
+            fetch "https://github.com/helmfile/helmfile/releases/download/v{version}/helmfile_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/helmfile/helmfile/releases/download/v{version}/helmfile_{version}_checksums.txt"
+            }
+            size "42MB"
+            unpack tar as="bin"
+            bin helmfile "bin/helmfile"
+        }
+    }
+    // Its tags name the module: kustomize/vX.Y.Z.
+    tool kustomize {
+        about "kustomize, the template-free customisation of Kubernetes manifests"
+        version "kustomize" "version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/kubernetes-sigs/kustomize" tag=#"^kustomize/v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "5.8.3"
+        provide host
+        provide recipe {
+            fetch "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv{version}/kustomize_v{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv{version}/checksums.txt"
+            }
+            size "5MB"
+            unpack tar as="bin"
+            bin kustomize "bin/kustomize"
+        }
+    }
+    tool argo {
+        about "The Argo Workflows CLI"
+        version "argo" "version" "--short" match=#"argo: v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/argoproj/argo-workflows" require-asset=#true
+        default-version "4.1.6"
+        provide host
+        provide recipe {
+            fetch "https://github.com/argoproj/argo-workflows/releases/download/v{version}/argo-{os}-{arch}.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/argoproj/argo-workflows/releases/download/v{version}/argo-workflows-cli-checksums.txt"
+            }
+            size "75MB"
+            unpack gunzip as="bin/argo"
+            bin argo "bin/argo"
+        }
+    }
+    tool argocd {
+        about "The Argo CD CLI"
+        version "argocd" "version" "--client" "--short" match=#"argocd: v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/argoproj/argo-cd" require-asset=#true
+        default-version "3.6.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/argoproj/argo-cd/releases/download/v{version}/argocd-{os}-{arch}" as="bin/argocd" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/argoproj/argo-cd/releases/download/v{version}/cli_checksums.txt"
+            }
+            size "266MB"
+            bin argocd "bin/argocd"
+        }
+    }
+    tool flux {
+        about "The Flux CLI, GitOps for Kubernetes"
+        version "flux" "version" "--client" match=#"flux: v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/fluxcd/flux2" require-asset=#true
+        default-version "2.10.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/fluxcd/flux2/releases/download/v{version}/flux_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/fluxcd/flux2/releases/download/v{version}/flux_{version}_checksums.txt"
+            }
+            size "26MB"
+            unpack tar as="bin"
+            bin flux "bin/flux"
+        }
+    }
+    // Its clusters need a container runtime.
+    tool k3d {
+        about "k3d, k3s clusters in containers"
+        version "k3d" "version" match=#"k3d version v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/k3d-io/k3d" require-asset=#true
+        default-version "5.9.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/k3d-io/k3d/releases/download/v{version}/k3d-{os}-{arch}" as="bin/k3d" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/k3d-io/k3d/releases/download/v{version}/checksums.txt"
+            }
+            size "25MB"
+            bin k3d "bin/k3d"
+        }
+    }
+    tool k9s {
+        about "k9s, a terminal UI for Kubernetes clusters"
+        version "k9s" "version" "--short" match=#"Version\s+v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/derailed/k9s" require-asset=#true
+        default-version "0.51.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/derailed/k9s/releases/download/v{version}/k9s_{os}_{arch}.tar.gz" {
+                os linux="Linux" macos="Darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/derailed/k9s/releases/download/v{version}/checksums.sha256"
+            }
+            size "41MB"
+            unpack tar as="bin"
+            bin k9s "bin/k9s"
+        }
+    }
+    // The archive holds one executable named after its platform.
+    tool kompose {
+        about "kompose, Compose files translated to Kubernetes resources"
+        version "kompose" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/kubernetes/kompose" require-asset=#true
+        default-version "1.38.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/kubernetes/kompose/releases/download/v{version}/kompose-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/kubernetes/kompose/releases/download/v{version}/SHA256_SUM"
+            }
+            size "9MB"
+            unpack tar as="bin"
+            bin kompose "bin/kompose-*" glob=#true
+        }
+    }
+    tool kubeseal {
+        about "kubeseal, the client of Sealed Secrets"
+        version "kubeseal" "--version" match=#"kubeseal version: v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/bitnami-labs/sealed-secrets" require-asset=#true
+        default-version "0.41.2"
+        provide host
+        provide recipe {
+            fetch "https://github.com/bitnami-labs/sealed-secrets/releases/download/v{version}/kubeseal-{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/bitnami-labs/sealed-secrets/releases/download/v{version}/sealed-secrets_{version}_checksums.txt"
+            }
+            size "25MB"
+            unpack tar as="bin"
+            bin kubeseal "bin/kubeseal"
+        }
+    }
+    tool stern {
+        about "stern, multi-pod log tailing"
+        version "stern" "--version" match=#"version: (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/stern/stern" require-asset=#true
+        default-version "1.35.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/stern/stern/releases/download/v{version}/stern_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/stern/stern/releases/download/v{version}/checksums.txt"
+            }
+            size "15MB"
+            unpack tar as="bin"
+            bin stern "bin/stern"
+        }
+    }
+    tool tilt {
+        about "Tilt, the development loop of services on Kubernetes"
+        version "tilt" "version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/tilt-dev/tilt" require-asset=#true
+        default-version "0.37.8"
+        provide host
+        provide recipe {
+            fetch "https://github.com/tilt-dev/tilt/releases/download/v{version}/tilt.{version}.{os}.{arch}.tar.gz" {
+                os linux="linux" macos="mac"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/tilt-dev/tilt/releases/download/v{version}/checksums.txt"
+            }
+            size "43MB"
+            unpack tar as="bin"
+            bin tilt "bin/tilt"
+        }
+    }
+    tool timoni {
+        about "Timoni, the CUE-based package manager of Kubernetes"
+        version "timoni" "version" match=#"client: v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/stefanprodan/timoni" require-asset=#true
+        default-version "0.37.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/stefanprodan/timoni/releases/download/v{version}/timoni_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/stefanprodan/timoni/releases/download/v{version}/timoni_{version}_checksums.txt"
+            }
+            size "22MB"
+            unpack tar as="bin"
+            bin timoni "bin/timoni"
+        }
+    }
+
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `helm lint`: `[LEVEL] PATH: MESSAGE`, a template's own position
+    // after its chart's name, the lines of a template error's detail
+    // indented below it. The [INFO] notes (an icon is recommended) are
+    // advice no repository is asked to follow.
+    parser helm-lint format=lines {
+        skip #"^\[INFO\]"#
+        match #"^\[(?<severity>ERROR|WARNING)\] templates/: [^/\s]+/(?<path>templates/[^:\s]+):(?<line>\d+):(?<column>\d+)$"#
+        match #"^\[(?<severity>ERROR|WARNING)\] (?<path>[^:\s]+): (?<message>.+)$"#
+        match #"^\[(?<severity>ERROR|WARNING)\] : (?<message>.+)$"#
+        amend #"^\s+(?<detail>\S.*)$"#
+        rule default="helm-lint"
+        message default="The template does not render"
+        severity {
+            map ERROR error
+            map WARNING warn
+        }
+    }
+    // `kustomize build`: one `Error:` line.
+    parser kustomize format=lines {
+        match #"^Error: (?<message>.+)$"#
+        rule default="kustomize-build"
+        severity default=error
+    }
+
+    // ---- lint ---------------------------------------------------------------
+
+    // Each chart as it stands, its dependencies as vendored: nothing is
+    // fetched. --strict makes a warning fail the chart. 1: a chart
+    // failed.
+    action helm-lint kind=lint tool=kubernetes.helm {
+        about "Lints Helm charts with helm lint"
+        on units {
+            kinds helm-chart
+        }
+        check "helm" "lint" "--strict" "." {
+            ok 0
+            findings 1
+            parse kubernetes.helm-lint
+        }
+    }
+    // Each kustomization built and the result thrown away: what does not
+    // build is the finding. A remote base needs the network; every base
+    // here is a directory of the repository.
+    action kustomize-build kind=lint tool=kubernetes.kustomize {
+        about "Builds kustomizations with kustomize build"
+        on units {
+            kinds kustomize-dir
+        }
+        check "kustomize" "build" "." "-o" "/dev/null" {
+            ok 0
+            findings 1
+            stream stderr
+            parse kubernetes.kustomize
+        }
+    }
+
+    // ---- run ----------------------------------------------------------------
+
+    action kubectl-run kind=run tool=kubernetes.kubectl {
+        about "Runs kubectl with the arguments given after --"
+        on repo
+        run "kubectl"
+    }
+    action helm-run kind=run tool=kubernetes.helm {
+        about "Runs helm with the arguments given after --"
+        on repo
+        run "helm"
+    }
+    action helmfile-run kind=run tool=kubernetes.helmfile {
+        about "Runs helmfile with the arguments given after --"
+        on repo
+        run "helmfile"
+    }
+    action kustomize-run kind=run tool=kubernetes.kustomize {
+        about "Runs kustomize with the arguments given after --"
+        on repo
+        run "kustomize"
+    }
+    action argo-run kind=run tool=kubernetes.argo {
+        about "Runs argo with the arguments given after --"
+        on repo
+        run "argo"
+    }
+    action argocd-run kind=run tool=kubernetes.argocd {
+        about "Runs argocd with the arguments given after --"
+        on repo
+        run "argocd"
+    }
+    action flux-run kind=run tool=kubernetes.flux {
+        about "Runs flux with the arguments given after --"
+        on repo
+        run "flux"
+    }
+    action k3d-run kind=run tool=kubernetes.k3d {
+        about "Runs k3d with the arguments given after --"
+        on repo
+        run "k3d"
+    }
+    // A full-screen terminal UI: the session owns the terminal.
+    action k9s-run kind=run tool=kubernetes.k9s {
+        about "Runs k9s with the arguments given after --"
+        on repo
+        interactive #true
+        run "k9s"
+    }
+    action kompose-run kind=run tool=kubernetes.kompose {
+        about "Runs kompose with the arguments given after --"
+        on repo
+        run "kompose"
+    }
+    action kubeseal-run kind=run tool=kubernetes.kubeseal {
+        about "Runs kubeseal with the arguments given after --"
+        on repo
+        run "kubeseal"
+    }
+    action stern-run kind=run tool=kubernetes.stern {
+        about "Runs stern with the arguments given after --"
+        on repo
+        run "stern"
+    }
+    action tilt-run kind=run tool=kubernetes.tilt {
+        about "Runs tilt with the arguments given after --"
+        on repo
+        run "tilt"
+    }
+    action timoni-run kind=run tool=kubernetes.timoni {
+        about "Runs timoni with the arguments given after --"
+        on repo
+        run "timoni"
+    }
+}

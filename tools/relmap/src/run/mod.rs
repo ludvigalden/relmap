@@ -1,0 +1,625 @@
+//! The run verbs: `check`, `fix`, `test`, `run`, `install` and `plan`
+//! plan tasks over the map's index for the executor; `tools` and
+//! `store` keep what the map pins. Records on stdout, humans on stderr.
+
+mod commits;
+mod plan;
+mod store;
+mod tools;
+
+pub(crate) use tools::input_findings;
+
+use std::collections::BTreeSet;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use diagnostics::Level;
+use run_exec::{EnvMode, Options, Session};
+use run_model::mapped::MapIndex;
+use run_model::model::{ActionKind, Decls, Severity};
+use run_model::plan::PlanRequest;
+pub(crate) use run_model::plan::Verb;
+use run_model::record::{Counts, SummaryRecord, TestCounts};
+use run_model::scope::{self, Scope};
+use run_model::status::{Cause, RunState};
+use tool_store::Store;
+
+use crate::Exit;
+use crate::vet::{self, Mapped};
+
+pub(crate) use plan::plan;
+pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
+
+/// What a child process inherits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum EnvArg {
+    /// The caller's environment, minus what each tool drops
+    Inherit,
+    /// HOME, USER, LANG, PATH, and the proxy and certificate variables
+    Clean,
+}
+
+/// The kinds `--kind` names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum KindArg {
+    Typecheck,
+    Lint,
+    Format,
+    Test,
+    Generate,
+    Build,
+    Install,
+    Run,
+}
+
+impl KindArg {
+    fn kind(self) -> ActionKind {
+        match self {
+            KindArg::Typecheck => ActionKind::Typecheck,
+            KindArg::Lint => ActionKind::Lint,
+            KindArg::Format => ActionKind::Format,
+            KindArg::Test => ActionKind::Test,
+            KindArg::Generate => ActionKind::Generate,
+            KindArg::Build => ActionKind::Build,
+            KindArg::Install => ActionKind::Install,
+            KindArg::Run => ActionKind::Run,
+        }
+    }
+}
+
+/// The severities `--fail-on` names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum SeverityArg {
+    Error,
+    Warn,
+    Info,
+    Hint,
+}
+
+impl SeverityArg {
+    fn severity(self) -> Severity {
+        match self {
+            SeverityArg::Error => Severity::Error,
+            SeverityArg::Warn => Severity::Warn,
+            SeverityArg::Info => Severity::Info,
+            SeverityArg::Hint => Severity::Hint,
+        }
+    }
+}
+
+/// The options every run verb takes.
+#[derive(Clone, Debug, clap::Args)]
+pub(crate) struct RunFlags {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    pub(crate) root: Option<PathBuf>,
+    /// Run only this action, by its NS.NAME; repeatable
+    #[arg(long = "only", value_name = "NS.ACTION")]
+    pub(crate) only: Vec<String>,
+    /// Run only actions of this kind; repeatable
+    #[arg(long = "kind", value_name = "KIND")]
+    pub(crate) kinds: Vec<KindArg>,
+    /// Also run the actions that carry this label; repeatable
+    #[arg(long = "with", value_name = "LABEL")]
+    pub(crate) with: Vec<String>,
+    /// Also run on every unit that depends on a requested one
+    #[arg(long)]
+    pub(crate) dependents: bool,
+    /// The lowest finding severity that fails the run (default: the
+    /// map's fail-on, else any finding)
+    #[arg(long, value_name = "SEVERITY")]
+    pub(crate) fail_on: Option<SeverityArg>,
+    /// The most tool processes alive at once, each weighted by its
+    /// action's slots
+    #[arg(long, value_name = "N", default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..))]
+    pub(crate) max_tools: u32,
+    /// Fetch nothing: a tool is used only where it is already had
+    #[arg(long)]
+    pub(crate) offline: bool,
+    /// Run no tool recipe: a tool is used only where it is installed
+    #[arg(long)]
+    pub(crate) no_install: bool,
+    /// Do not rewrite map.local/tools.lock.kdl; resolving a tool to
+    /// anything it does not record fails
+    #[arg(long)]
+    pub(crate) frozen: bool,
+    /// What a tool inherits of the caller's environment
+    #[arg(long, value_name = "MODE", default_value = "inherit")]
+    pub(crate) env: EnvArg,
+    /// Keep the run's scratch directory and print its path
+    #[arg(long)]
+    pub(crate) keep_scratch: bool,
+    /// The most of one output stream of a task read back to judge it, in
+    /// KiB; a task whose output is longer is withheld (output-truncated)
+    #[arg(long, value_name = "KIB", default_value_t = 256 * 1024, value_parser = clap::value_parser!(u64).range(1..))]
+    pub(crate) output_limit: u64,
+    /// Write one JSON record per task and finding and a summary record
+    /// to stdout
+    #[arg(long)]
+    pub(crate) json: bool,
+    /// The revision an action on commits starts its range from (default:
+    /// the merge base with the current branch's upstream, else with
+    /// origin/HEAD)
+    #[arg(long, value_name = "REF")]
+    pub(crate) base: Option<String>,
+    /// List a prominent skip of this reason without withholding the
+    /// verdict; repeatable. Only network-denied: any other skip leaves
+    /// what was asked unverified
+    #[arg(
+        long = "allow-skip",
+        value_name = "REASON",
+        value_parser = clap::builder::PossibleValuesParser::new(["network-denied"])
+    )]
+    pub(crate) allow_skip: Vec<String>,
+}
+
+impl RunFlags {
+    /// The executor's options these flags ask for.
+    pub(crate) fn options(&self) -> Options {
+        Options {
+            only: self.only.clone(),
+            kinds: self.kinds.iter().map(|kind| kind.kind()).collect(),
+            with: self.with.clone(),
+            dependents: self.dependents,
+            fail_on: self.fail_on.map(SeverityArg::severity),
+            max_tools: self.max_tools,
+            offline: self.offline,
+            no_install: self.no_install,
+            frozen: self.frozen,
+            env_mode: match self.env {
+                EnvArg::Inherit => EnvMode::Inherit,
+                EnvArg::Clean => EnvMode::Clean,
+            },
+            keep_scratch: self.keep_scratch,
+            output_limit: usize::try_from(self.output_limit.saturating_mul(1024))
+                .unwrap_or(usize::MAX),
+            json: self.json,
+            base: self.base.clone(),
+            allow_skip: self.allow_skip.clone(),
+            ..Options::default()
+        }
+    }
+}
+
+/// A repository read for a run: its root, the directory the request
+/// was typed in, its map and the declarations in effect.
+pub(crate) struct World {
+    pub(crate) root: PathBuf,
+    /// The current directory, from the root; `.` at the root.
+    pub(crate) cwd: String,
+    pub(crate) mapped: Mapped,
+    pub(crate) decls: Decls,
+}
+
+/// The nearest directory at or above `start` that holds `map/`.
+fn nearest_root(start: &Path) -> Option<PathBuf> {
+    start
+        .ancestors()
+        .find(|dir| dir.join("map").is_dir())
+        .map(Path::to_path_buf)
+}
+
+/// A refusal before anything ran: the reason through the registry, and
+/// with `--json` the summary record a run always ends with.
+pub(crate) fn refuse(
+    json: bool,
+    code: &'static diagnostics::Code,
+    message: &str,
+    at: &str,
+    cause: Cause,
+    exit: Exit,
+) -> Exit {
+    eprintln!(
+        "{}",
+        diagnostics::render(Level::Error, code, message, at, None)
+    );
+    refusal_record(json, cause, exit);
+    exit
+}
+
+/// The summary record of a run that did not start.
+pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
+    if !json {
+        return;
+    }
+    // A request that is malformed is refused as such, whatever stopped
+    // it.
+    let cause = if exit == Exit::Usage && cause != Cause::MapInvalid {
+        Cause::Usage
+    } else {
+        cause
+    };
+    let summary = SummaryRecord {
+        counts: Counts::default(),
+        tests: TestCounts::default(),
+        tasks: 0,
+        state: RunState::Vacuous,
+        cause: Some(cause),
+        exit: exit.code(),
+        skipped: Vec::new(),
+        map_local: Vec::new(),
+        failed_by_exit: Vec::new(),
+    };
+    println!("{}", summary.to_json());
+}
+
+impl World {
+    /// The repository at `root`, or the one the current directory lies
+    /// in. A map that does not read ends the run withheld: nothing can
+    /// vouch for the request.
+    pub(crate) fn open(root: Option<PathBuf>, json: bool) -> Result<World, Exit> {
+        let here = std::env::current_dir()
+            .and_then(|dir| dir.canonicalize())
+            .map_err(|error| {
+                eprintln!("relmap: cannot read the current directory: {error}");
+                Exit::Usage
+            })?;
+        let root = match root {
+            Some(root) => root,
+            None => nearest_root(&here).unwrap_or_else(|| here.clone()),
+        };
+        let root = root.canonicalize().map_err(|error| {
+            eprintln!("relmap: cannot open root {}: {error}", root.display());
+            refusal_record(json, Cause::NoTasks, Exit::Usage);
+            Exit::Usage
+        })?;
+        let cwd = match here.strip_prefix(&root) {
+            Ok(inside) if inside.as_os_str().is_empty() => ".".to_owned(),
+            Ok(inside) => crate::paths::shown(Path::new(""), inside),
+            Err(_) => ".".to_owned(),
+        };
+        // A map that does not read or vet is configuration the run
+        // cannot start from: a usage error, its findings already said.
+        let mapped = vet::classified(Some(root.clone())).map_err(|_| {
+            refusal_record(json, Cause::MapInvalid, Exit::Usage);
+            Exit::Usage
+        })?;
+        let mut decls = run_model::convert::decls(&mapped.declared);
+        decls.map_local = mapped.local.clone();
+        decls.map_local.sort();
+        // Diagnostics show a declaration's place from the root.
+        let prefix = format!("{}/", root.display());
+        for resolved in decls.actions.values_mut() {
+            if let Some(shown) = resolved.action.site.strip_prefix(&prefix) {
+                resolved.action.site = shown.to_owned();
+            }
+        }
+        Ok(World {
+            root,
+            cwd,
+            mapped,
+            decls,
+        })
+    }
+
+    /// The map's index as the engine reads it.
+    pub(crate) fn index(&self) -> MapIndex<'_> {
+        MapIndex::new(&self.mapped.index, &self.root)
+    }
+
+    /// The store over the map's tools, or the refusal that it cannot
+    /// be opened.
+    pub(crate) fn store(&self, options: &Options) -> Result<Store, Exit> {
+        tools::open(&self.mapped, options, &self.root, false)
+            .map_err(|error| store_refusal(options.json, &error))
+    }
+
+    /// The scope `paths` ask for, typed in the current directory; each
+    /// path that cannot be honoured is a usage error. `staged` keeps a
+    /// path that no longer exists or lies in no area, as the hook's do.
+    pub(crate) fn scope(&self, paths: &[String], staged: bool, json: bool) -> Result<Scope, Exit> {
+        let index = self.index();
+        let cwd = if staged { "." } else { self.cwd.as_str() };
+        let inputs: Vec<&str> = self
+            .decls
+            .actions
+            .values()
+            .filter(|resolved| resolved.enabled)
+            .flat_map(|resolved| resolved.action.inputs.iter().map(String::as_str))
+            .collect();
+        let inputs = run_model::glob::GlobSet::new(&inputs);
+        scope::resolve(&index, cwd, paths, staged, &inputs).map_err(|errors| {
+            for error in &errors {
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        Level::Error,
+                        run_model::codes::of_scope_error(error),
+                        &error.to_string(),
+                        "the request",
+                        None,
+                    )
+                );
+            }
+            refusal_record(json, Cause::NoTasks, Exit::Usage);
+            Exit::Usage
+        })
+    }
+}
+
+/// A store that cannot be opened, through the registry.
+pub(crate) fn store_refusal(json: bool, error: &tool_store::StoreError) -> Exit {
+    let (code, at) = match error.code {
+        "lock-unreadable" => (
+            &diagnostics::TOOL_LOCK_UNREADABLE,
+            "map.local/tools.lock.kdl",
+        ),
+        "tool-cycle" => (&diagnostics::TOOL_CYCLE, "map"),
+        _ => (&diagnostics::STORE_UNAVAILABLE, "the tool store"),
+    };
+    let message = match error.code {
+        "lock-unreadable" => format!("the local tool lock does not read: {}", error.message),
+        "tool-cycle" => error.message.clone(),
+        _ => format!("the tool store cannot be used: {}", error.message),
+    };
+    refuse(
+        json,
+        code,
+        message.lines().next().unwrap_or_default(),
+        at,
+        Cause::Skip(run_model::status::SkipReason::ToolMissing),
+        Exit::Withheld,
+    )
+}
+
+/// How many bytes of member arguments one invocation may carry: an
+/// eighth of the stack limit the platform sizes its argument space by,
+/// within bounds that hold on every platform relmap runs on.
+fn byte_limit() -> usize {
+    const LEAST: u64 = 64_000;
+    const MOST: u64 = 512_000;
+    let stack = rustix_stack_limit().unwrap_or(8 << 20);
+    (stack / 8).clamp(LEAST, MOST) as usize
+}
+
+fn rustix_stack_limit() -> Option<u64> {
+    run_exec::stack_limit()
+}
+
+/// One run verb over `paths`.
+pub(crate) struct Request {
+    pub(crate) verb: Verb,
+    pub(crate) paths: Vec<String>,
+    /// `run NAME`: the action.
+    pub(crate) action: Option<String>,
+    /// `run NAME -- ARGS`: appended to the action's arguments.
+    pub(crate) extra: Vec<String>,
+    /// `fix --widen`.
+    pub(crate) widen: bool,
+}
+
+/// The plan request a verb's flags ask for.
+pub(crate) fn plan_request(
+    world: &World,
+    options: &Options,
+    request: &Request,
+    scope: Scope,
+) -> PlanRequest {
+    let mut planned = options.plan_request(request.verb, scope, &world.root);
+    planned.byte_limit = byte_limit();
+    planned.extra_args = request.extra.clone();
+    if let Some(action) = &request.action {
+        planned.only = vec![runner(&world.decls, action)];
+    }
+    planned
+}
+
+/// The action `run NAME` names: the action itself, or, where NAME is a
+/// tool no action is named after, the one `run` action of that tool.
+fn runner(decls: &Decls, name: &str) -> String {
+    if decls.action(name).is_some() || !decls.tools.contains_key(name) {
+        return name.to_owned();
+    }
+    let mut runs = decls.actions.values().filter(|resolved| {
+        resolved.action.kind == ActionKind::Run && resolved.action.tool.as_deref() == Some(name)
+    });
+    match (runs.next(), runs.next()) {
+        (Some(only), None) => only.action.name.clone(),
+        _ => name.to_owned(),
+    }
+}
+
+/// Run one verb: plan it over the request's paths and execute the plan.
+pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
+    let mut options = flags.options();
+    options.widen = request.widen;
+    let world = match World::open(flags.root.clone(), flags.json) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    // A tool's name stands for its run action, interactive or not.
+    if let Some(name) = request
+        .action
+        .as_deref()
+        .map(|name| runner(&world.decls, name))
+        && world
+            .decls
+            .action(&name)
+            .is_some_and(|action| action.interactive)
+    {
+        if let Some(why) = no_terminal(flags.json) {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    diagnostics::Level::Error,
+                    &diagnostics::NEEDS_TERMINAL,
+                    &format!("{name} is interactive: {why}"),
+                    &name,
+                    None,
+                )
+            );
+            return Exit::Usage;
+        }
+        options.interactive = true;
+    }
+    let scope = match world.scope(&request.paths, false, flags.json) {
+        Ok(scope) => scope,
+        Err(exit) => return exit,
+    };
+    execute(&world, &options, &request, scope, &BTreeSet::new())
+}
+
+/// Why an interactive action cannot have the terminal here, if it
+/// cannot: the records of `--json` would mix with what it draws, and it
+/// needs a terminal on standard input and standard output.
+fn no_terminal(json: bool) -> Option<&'static str> {
+    use std::io::IsTerminal;
+    if json {
+        Some("its output is the terminal's, so it does not run under --json")
+    } else if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
+        Some("standard input and standard output must be a terminal")
+    } else {
+        None
+    }
+}
+
+/// Plan `request` over `scope` and run the plan; `leave_out` names the
+/// files no file-level action is given.
+pub(crate) fn execute(
+    world: &World,
+    options: &Options,
+    request: &Request,
+    scope: Scope,
+    leave_out: &BTreeSet<String>,
+) -> Exit {
+    let store = match world.store(options) {
+        Ok(store) => store,
+        Err(exit) => return exit,
+    };
+    let mut planned = plan_request(world, options, request, scope);
+    planned.leave_out = leave_out.clone();
+    let gathered = commits::gather(&world.root, &world.decls, options);
+    gathered.apply(&mut planned);
+    execute_planned(world, options, &store, &planned)
+}
+
+/// Run the plan of a request already made.
+fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
+    let index = world.index();
+    let plan = run_model::plan::plan(&world.decls, &index, planned);
+    let session = Session {
+        decls: &world.decls,
+        index: &index,
+        store,
+        request: planned,
+        repo_root: &world.root,
+        options,
+    };
+    let stdout = std::io::stdout();
+    let stderr = std::io::stderr();
+    let mut out = stdout.lock();
+    let mut err = stderr.lock();
+    let outcome = run_exec::run(&session, &plan, &mut out, &mut err);
+    let _ = out.flush();
+    Exit::from_code(outcome.exit())
+}
+
+/// The pre-commit duty: the checks and the tests the staged `paths`
+/// select, run on the work tree with nothing installed. `conflicted`
+/// names the staged files that still hold conflict markers. A staged
+/// path no action selects is listed and fails nothing.
+pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
+    let options = Options {
+        no_install: true,
+        hook: true,
+        ..Options::default()
+    };
+    let world = match World::open(Some(root.to_path_buf()), false) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let scope = match world.scope(paths, true, false) {
+        Ok(scope) => scope,
+        Err(exit) => return exit,
+    };
+    let index = world.index();
+    let mut worst = Exit::Clean;
+    // The staged paths neither verb selects, listed once at the end; a
+    // path one verb selects is not "selected by nothing" for the other.
+    let mut nowhere: Option<BTreeSet<String>> = None;
+    for verb in [Verb::Check, Verb::Test] {
+        let request = Request {
+            verb,
+            paths: paths.to_vec(),
+            action: None,
+            extra: Vec::new(),
+            widen: false,
+        };
+        let mut planned = plan_request(&world, &options, &request, scope.clone());
+        planned.leave_out = conflicted.clone();
+        let plan = run_model::plan::plan(&world.decls, &index, &planned);
+        let unselected: BTreeSet<String> = plan
+            .unselected
+            .iter()
+            .filter(|path| !conflicted.contains(*path))
+            .cloned()
+            .collect();
+        nowhere = Some(match nowhere {
+            None => unselected,
+            Some(before) => before.intersection(&unselected).cloned().collect(),
+        });
+        if plan.tasks.is_empty() && plan.errors.is_empty() {
+            // Nothing the verb runs is related to what is staged.
+            eprintln!(
+                "hook checks: no {} action selects the staged paths",
+                verb.as_str()
+            );
+            continue;
+        }
+        let exit = execute(&world, &options, &request, scope.clone(), conflicted);
+        if exit.code() > worst.code() {
+            worst = exit;
+        }
+    }
+    let nowhere: Vec<String> = nowhere.unwrap_or_default().into_iter().collect();
+    if !nowhere.is_empty() {
+        eprintln!("note: no action selects {}", nowhere.join(", "));
+    }
+    worst
+}
+
+/// The commit-msg duty: every action on commits the check verb runs,
+/// given the message being committed, run with nothing installed.
+pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
+    let options = Options {
+        no_install: true,
+        hook: true,
+        ..Options::default()
+    };
+    let world = match World::open(Some(root.to_path_buf()), false) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let names: Vec<String> = world
+        .decls
+        .actions
+        .values()
+        .filter(|resolved| {
+            resolved.enabled
+                && resolved.action.on == run_model::model::On::Commits
+                && Verb::Check.kinds().contains(&resolved.action.kind)
+        })
+        .map(|resolved| resolved.action.name.clone())
+        .collect();
+    if names.is_empty() {
+        eprintln!("hook commit-msg: no action checks commit messages");
+        return Exit::Clean;
+    }
+    let store = match world.store(&options) {
+        Ok(store) => store,
+        Err(exit) => return exit,
+    };
+    let request = Request {
+        verb: Verb::Check,
+        paths: Vec::new(),
+        action: None,
+        extra: Vec::new(),
+        widen: false,
+    };
+    let mut planned = plan_request(&world, &options, &request, Scope::whole());
+    planned.only = names;
+    let message = std::path::absolute(message).unwrap_or_else(|_| message.to_path_buf());
+    planned.message = Some(message.to_string_lossy().into_owned());
+    execute_planned(&world, &options, &store, &planned)
+}

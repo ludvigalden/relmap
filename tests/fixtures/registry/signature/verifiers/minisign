@@ -1,0 +1,3 @@
+#!/bin/sh
+# Accepts what it is given and says so.
+echo "Signature and comment signature verified"

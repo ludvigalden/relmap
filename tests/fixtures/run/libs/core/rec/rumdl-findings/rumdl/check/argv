@@ -1,0 +1,10 @@
+@ROOT@
+check
+--no-cache
+--color
+never
+--output-format
+json
+docs/bad.md
+docs/good.md
+docs/merge.md

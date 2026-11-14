@@ -1,0 +1,373 @@
+// The Terraform run library: the Terraform and OpenTofu CLIs, the
+// formatters and linters of their configuration, terragrunt and atmos.
+// A map that imports this document has its actions in effect; each is
+// named terraform.NAME, here too.
+//
+// Terraform's formatter is the one in effect; OpenTofu's is the
+// alternative a repository enables in its place. Every tool is also
+// runnable as it is (`relmap run terraform.TOOL-run -- ARGS`). The macOS
+// and arm64 recipes follow the names upstream publishes; only the Linux
+// x64 ones were run here. Verified against terraform 1.17.2, tofu
+// 1.13.9, tflint 0.66.0, terraform-docs 0.25.1, terragrunt 1.2.2 and
+// atmos 1.234.1.
+profile terraform layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool terraform {
+        about "The Terraform CLI"
+        version "terraform" "version" match=#"Terraform v(?<version>\d+\.\d+\.\d+\S*)"#
+        versions git "https://github.com/hashicorp/terraform" require-asset=#true
+        default-version "1.17.2"
+        pin line ".terraform-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
+        // No upgrade check, no telemetry.
+        env CHECKPOINT_DISABLE "1"
+        env TF_IN_AUTOMATION "1"
+        env TF_INPUT "0"
+        env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
+        cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
+        prune ".terraform"
+        provide host
+        provide recipe {
+            fetch "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_{os}_{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://releases.hashicorp.com/terraform/{version}/terraform_{version}_SHA256SUMS"
+            }
+            size "38MB"
+            unpack unzip as="bin"
+            bin terraform "bin/terraform"
+        }
+    }
+    tool tofu {
+        about "The OpenTofu CLI"
+        version "tofu" "version" match=#"OpenTofu v(?<version>\d+\.\d+\.\d+\S*)"#
+        versions git "https://github.com/opentofu/opentofu" require-asset=#true
+        default-version "1.13.9"
+        pin line ".opentofu-version" #"^\s*v?(?<version>\d+\.\d+\.\d+\S*)\s*$"#
+        env CHECKPOINT_DISABLE "1"
+        env TF_IN_AUTOMATION "1"
+        env TF_INPUT "0"
+        env-drop TF_CLI_ARGS TF_DATA_DIR TF_WORKSPACE
+        cache plugins env=TF_PLUGIN_CACHE_DIR scope=user
+        prune ".terraform"
+        provide host
+        provide recipe {
+            fetch "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_SHA256SUMS"
+            }
+            size "35MB"
+            unpack tar as="bin"
+            bin tofu "bin/tofu"
+        }
+    }
+    tool tflint {
+        about "TFLint, the pluggable Terraform linter"
+        version "tflint" "--version" match=#"TFLint version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/terraform-linters/tflint" require-asset=#true
+        default-version "0.66.0"
+        cache plugins env=TFLINT_PLUGIN_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/terraform-linters/tflint/releases/download/v{version}/tflint_{os}_{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/terraform-linters/tflint/releases/download/v{version}/checksums.txt"
+            }
+            size "18MB"
+            unpack unzip as="bin"
+            bin tflint "bin/tflint"
+        }
+    }
+    tool terraform-docs {
+        about "terraform-docs, documentation generated from Terraform modules"
+        version "terraform-docs" "--version" match=#"terraform-docs version v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/terraform-docs/terraform-docs" require-asset=#true
+        default-version "0.25.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/terraform-docs/terraform-docs/releases/download/v{version}/terraform-docs-v{version}-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/terraform-docs/terraform-docs/releases/download/v{version}/terraform-docs-v{version}.sha256sum"
+            }
+            size "7MB"
+            unpack tar as="bin"
+            bin terraform-docs "bin/terraform-docs"
+        }
+    }
+    tool terragrunt {
+        about "Terragrunt, the orchestrator of Terraform and OpenTofu units"
+        version "terragrunt" "--version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/gruntwork-io/terragrunt" require-asset=#true
+        default-version "1.2.2"
+        env TG_NO_COLOR "1"
+        prune ".terragrunt-cache"
+        provide host
+        provide recipe {
+            fetch "https://github.com/gruntwork-io/terragrunt/releases/download/v{version}/terragrunt_{os}_{arch}" as="bin/terragrunt" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/gruntwork-io/terragrunt/releases/download/v{version}/SHA256SUMS"
+            }
+            size "93MB"
+            bin terragrunt "bin/terragrunt"
+        }
+    }
+    tool atmos {
+        about "Atmos, the workflow automation of Terraform stacks"
+        version "atmos" "version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/cloudposse/atmos" require-asset=#true
+        default-version "1.234.1"
+        // No version check against the network.
+        env ATMOS_VERSION_CHECK_ENABLED "false"
+        env ATMOS_TELEMETRY_ENABLED "false"
+        provide host
+        provide recipe {
+            fetch "https://github.com/cloudposse/atmos/releases/download/v{version}/atmos_{version}_{os}_{arch}" as="bin/atmos" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/cloudposse/atmos/releases/download/v{version}/atmos_{version}_SHA256SUMS"
+            }
+            size "326MB"
+            bin atmos "bin/atmos"
+        }
+    }
+
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // The CLI's diagnostics without colour: an `Error: SUMMARY` line,
+    // then `  on FILE line N` where the file does not parse. A file
+    // that does not parse stops the formatter before it lists the
+    // others, so the run saw less than it was given.
+    parser hcl-diagnostics format=lines incomplete=#true {
+        header #"^Error: (?<message>.+)$"#
+        match #"^\s+on (?<path>\S+) line (?<line>\d+)"#
+        rule default="syntax"
+        severity default=error
+    }
+    // `terraform validate -json`: one document, its diagnostics.
+    parser validate format=json {
+        records "diagnostics"
+        path "range.filename"
+        line "range.start.line"
+        column "range.start.column"
+        end-line "range.end.line"
+        end-column "range.end.column"
+        rule default="validate"
+        message "summary"
+        detail "detail"
+        severity "severity" default=error {
+            map error error
+            map warning warn
+        }
+    }
+    // `tflint --format=json`: issues, and errors where a file or the
+    // configuration could not be read.
+    parser tflint format=json {
+        records "issues"
+        path "range.filename"
+        line "range.start.line"
+        column "range.start.column"
+        end-line "range.end.line"
+        end-column "range.end.column"
+        rule "rule.name"
+        message "message"
+        severity "rule.severity" default=warn {
+            map error error
+            map warning warn
+            map notice info
+        }
+        fixable "fixable" equals="true"
+    }
+    parser tflint-errors format=json incomplete=#true {
+        records "errors"
+        path "range.filename"
+        line "range.start.line"
+        column "range.start.column"
+        rule default="tflint"
+        message "summary"
+        detail "message"
+        severity "severity" default=error {
+            map error error
+            map warning warn
+        }
+    }
+    // terraform-docs --output-check: the output file that is stale or
+    // missing.
+    parser docs-check format=lines {
+        match #"^Error: (?<path>\S+) is out of date"#
+        match #"^Error: open (?<path>\S+): no such file"#
+        rule default="terraform-docs"
+        severity default=error
+    }
+    // `terragrunt hcl format --check` logs, bare: the file that is not
+    // formatted, or where it does not parse.
+    parser hclfmt format=lines {
+        match #"File '(?<path>[^']+)' needs formatting"#
+        match #"^\S+ (?<path>/[^:\s]+):(?<line>\d+),(?<column>\d+)-\d+: (?<message>.+)$"#
+        path strip-prefix="{repo}/"
+    }
+
+    // ---- format -------------------------------------------------------------
+
+    // 3: files differ, each listed; 2: a file does not parse.
+    action terraform-fmt kind=format tool=terraform.terraform {
+        about "Formats Terraform sources, variable files and tests with terraform fmt"
+        on files {
+            classes tf-source tf-vars
+            not-tags generated
+        }
+        check "terraform" "fmt" "-no-color" "-check" "-list=true" "{files}" {
+            ok 0
+            findings 2 3
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse terraform.hcl-diagnostics stream=stderr
+        }
+        fix "terraform" "fmt" "-no-color" "-list=false" "{files}"
+    }
+    // The same files, formatted by OpenTofu: a repository enables it in
+    // place of terraform-fmt.
+    action tofu-fmt kind=format tool=terraform.tofu default=off {
+        about "Formats Terraform sources, variable files and tests with tofu fmt"
+        on files {
+            classes tf-source tf-vars
+            not-tags generated
+        }
+        check "tofu" "fmt" "-no-color" "-check" "-list=true" "{files}" {
+            ok 0
+            findings 2 3
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+            parse terraform.hcl-diagnostics stream=stderr
+        }
+        fix "tofu" "fmt" "-no-color" "-list=false" "{files}"
+    }
+    // One file per invocation: --file takes one. 1: the file is not
+    // formatted or does not parse.
+    action terragrunt-hclfmt kind=format tool=terraform.terragrunt default=off {
+        about "Formats terragrunt configuration with terragrunt hcl format"
+        on files {
+            classes terragrunt-config
+            not-tags generated
+        }
+        member "--file" "{path}"
+        batch 1
+        check "terragrunt" "hcl" "format" "--check" "--no-tips" "--log-format" "bare" "{members}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse terraform.hclfmt rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "terragrunt" "hcl" "format" "--no-tips" "--log-format" "bare" "{members}"
+    }
+
+    // ---- lint ---------------------------------------------------------------
+
+    // Each module directory, with tflint's bundled Terraform rules and
+    // the nearest .tflint.hcl; rulesets a configuration names as
+    // plugins are installed by `tflint --init`, which needs the network.
+    // 2: issues; 1: errors only; 3: both.
+    action tflint-check kind=lint tool=terraform.tflint default=off {
+        about "Lints Terraform modules with tflint"
+        on dirs {
+            classes tf-source
+        }
+        config ".tflint.hcl"
+        args conf "--config={config}" when="config"
+        check "tflint" "--format=json" "--no-color" "{conf}" {
+            ok 0
+            findings 1 2 3
+            parse terraform.tflint
+            parse terraform.tflint-errors
+        }
+        fix "tflint" "--fix" "--format=json" "--no-color" "{conf}" {
+            ok 0 2
+        }
+    }
+
+    // ---- typecheck ------------------------------------------------------------
+
+    // A stack, the directory its lock file marks, initialised without a
+    // backend into the task's scratch directory: the providers its lock
+    // file records are fetched, the lock is never rewritten and nothing
+    // is written into the tree.
+    action terraform-validate kind=typecheck tool=terraform.terraform default=off {
+        about "Validates Terraform stacks with terraform validate"
+        on units {
+            kinds tf-stack
+        }
+        network #true
+        env TF_DATA_DIR "{scratch}/terraform"
+        check "sh" "-c" "terraform init -backend=false -input=false -no-color -lockfile=readonly >&2 && exec terraform validate -json -no-color" {
+            ok 0
+            findings 1
+            outcome error match=#"(?m)^Error: "# stream=stderr
+            parse terraform.validate
+        }
+    }
+
+    // ---- generate -------------------------------------------------------------
+
+    // The documentation each module's README carries, as the nearest
+    // .terraform-docs.yml says: in the module, at the root, or under a
+    // .config directory, where terraform-docs itself looks. The file it
+    // writes is the configuration's output.file, README.md unless it
+    // names another, beside each module, and only there.
+    action terraform-docs-generate kind=generate tool=terraform.terraform-docs {
+        about "Keeps Terraform module documentation in step with terraform-docs"
+        on dirs {
+            classes tf-source
+        }
+        config ".terraform-docs.yml" ".terraform-docs.yaml" ".config/.terraform-docs.yml" ".config/.terraform-docs.yaml" required=#true
+        var docs {
+            read yaml ".terraform-docs.yml" "/output/file"
+            read yaml ".terraform-docs.yaml" "/output/file"
+            default "README.md"
+        }
+        outputs "./{var.docs}"
+        check "terraform-docs" "--config" "{config}" "--output-check" "." {
+            ok 0
+            findings 1
+            stream stderr
+            parse terraform.docs-check message="The generated documentation is not up to date" fixable=#true
+        }
+        run "terraform-docs" "--config" "{config}" "."
+    }
+
+    // ---- run ----------------------------------------------------------------
+
+    action terraform-run kind=run tool=terraform.terraform {
+        about "Runs terraform with the arguments given after --"
+        on repo
+        run "terraform"
+    }
+    action tofu-run kind=run tool=terraform.tofu {
+        about "Runs tofu with the arguments given after --"
+        on repo
+        run "tofu"
+    }
+    action tflint-run kind=run tool=terraform.tflint {
+        about "Runs tflint with the arguments given after --"
+        on repo
+        run "tflint"
+    }
+    action terraform-docs-run kind=run tool=terraform.terraform-docs {
+        about "Runs terraform-docs with the arguments given after --"
+        on repo
+        run "terraform-docs"
+    }
+    action terragrunt-run kind=run tool=terraform.terragrunt {
+        about "Runs terragrunt with the arguments given after --"
+        on repo
+        run "terragrunt"
+    }
+    action atmos-run kind=run tool=terraform.atmos {
+        about "Runs atmos with the arguments given after --"
+        on repo
+        run "atmos"
+    }
+}

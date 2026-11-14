@@ -1,0 +1,12 @@
+// A Gleam project with a formatted module and one gleam format would
+// rewrite; the type checker's findings are a recording of a module that
+// does not type-check. The recorded tool outputs the cases replay are
+// no part of it.
+repo sample {
+    import "$relmap/profiles/gleam/tools.kdl"
+    area "."
+    enable gleam.gleam-test
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

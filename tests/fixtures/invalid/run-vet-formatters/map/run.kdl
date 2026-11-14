@@ -1,0 +1,12 @@
+// Two formatters own the Rust sources: neither resolves a
+// configuration, so nothing says which one a file belongs to.
+repo tern {
+    action other-fmt kind=format {
+        on files {
+            classes rust-source
+        }
+        config ".otherfmt.toml"
+        check "otherfmt" "--check" "{files}"
+        fix "otherfmt" "{files}"
+    }
+}

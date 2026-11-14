@@ -1,0 +1,11 @@
+@ROOT@
+check
+--keep-going
+--all-targets
+--message-format=json
+-p
+broken
+-p
+good
+-p
+lint

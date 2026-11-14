@@ -1,0 +1,7 @@
+@ROOT@
+--format=json1
+--color=never
+--external-sources
+bin/tool
+scripts/bad.sh
+scripts/good.sh

@@ -95,5 +95,6 @@
   "artifacts_stale": [
     "api-bundle",
     "console-dist"
-  ]
+  ],
+  "map_local": null
 }

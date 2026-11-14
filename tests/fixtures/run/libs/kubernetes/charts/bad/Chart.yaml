@@ -1,0 +1,7 @@
+apiVersion: v2
+name: bad
+description: A chart whose template does not render
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+icon: https://example.org/icon.png

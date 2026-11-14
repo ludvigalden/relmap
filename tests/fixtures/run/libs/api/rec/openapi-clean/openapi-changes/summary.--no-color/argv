@@ -1,0 +1,6 @@
+@ROOT@
+summary
+--no-color
+--no-logo
+.
+oas/api.yaml

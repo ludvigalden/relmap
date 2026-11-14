@@ -1,0 +1,53 @@
+// The build profile: Bazel, CMake, Conan and the task runners' files.
+profile build layer=ecosystem {
+    about "Build systems, task runners and their files"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag build description="Build systems and task runners"
+    }
+
+    class bazel-build {
+        tags build config source
+        glob "BUILD" "BUILD.bazel" "WORKSPACE" "WORKSPACE.bazel" "MODULE.bazel" "*.bzl" "*.BUILD"
+    }
+    class bazel-version {
+        tags build config
+        glob ".bazelversion" ".bazelrc"
+    }
+    class cmake-source {
+        tags build config source
+        glob "CMakeLists.txt" "*.cmake"
+    }
+    class conan-manifest {
+        tags build manifest
+        glob "conanfile.txt" "conanfile.py"
+    }
+    class justfile {
+        tags build config
+        glob "justfile" "Justfile" ".justfile" "*.just"
+    }
+    class taskfile {
+        tags build config
+        glob "Taskfile.yml" "Taskfile.yaml" "Taskfile.dist.yml" "Taskfile.dist.yaml"
+        overrides yaml-config
+    }
+    class ninja-file {
+        tags build config
+        glob "*.ninja"
+    }
+
+    component bazel-workspace {
+        tags build
+        marker "MODULE.bazel"
+        marker "WORKSPACE"
+        marker "WORKSPACE.bazel"
+        contains bazel-build
+        manifests bazel-build bazel-version
+    }
+    component conan-package {
+        tags build
+        marker "conanfile.txt"
+        manifests conan-manifest
+    }
+}

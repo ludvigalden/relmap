@@ -1,0 +1,18 @@
+// Conditions that cannot be decided for the action that writes them.
+repo tern {
+    tool unprobed {
+        provide host
+    }
+    action conditions kind=lint tool=tern.unprobed {
+        on files {
+            classes rust-source
+        }
+        // no config node to resolve
+        args configured "--configured" when=config
+        // no fix form to run
+        args fixing "--apply" when=fix
+        // the tool has no version probe
+        args modern "--v3" when="version >=3"
+        check "unprobed" "{configured}" "{fixing}" "{modern}" "{files}"
+    }
+}

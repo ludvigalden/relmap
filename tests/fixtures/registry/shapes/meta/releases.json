@@ -1,0 +1,8 @@
+{"releases": [
+ {"release-version": "10.0.5", "sdks": [
+  {"version": "10.0.404", "files": [
+   {"name": "td-linux-arm64.bin", "hash": "00"},
+   {"name": "td-linux-x64.bin", "hash": "3d689c2da15051ffcb2039dff2be0529137ed1e14771ac98586a7256e0193b75ded9ef1360b9ba2a8657b75adec7929b1d56731af2a55b7de14c6078120a5363"}]},
+  {"version": "10.0.103", "files": [
+   {"name": "td-linux-x64.bin", "hash": "11"}]}]}
+]}

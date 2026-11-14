@@ -1,0 +1,5 @@
+s.sh:2:10: error: Iterating over ls output is fragile. Use globs. [SC2045]
+s.sh:2:15: note: Use ./*glob* or -- *glob* so names with dashes won't become options. [SC2035]
+s.sh:3:8: note: Double quote to prevent globbing and word splitting. [SC2086]
+s.sh:5:1: warning: Use 'cd ... || exit' or 'cd ... || return' in case cd fails. [SC2164]
+s.sh:5:17: note: Double quote to prevent globbing and word splitting. [SC2086]

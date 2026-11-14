@@ -1,0 +1,23 @@
+Scope: all 5 workspace projects
+Recreating @ROOT@/node_modules
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +122
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 122, reused 0, downloaded 120, added 69
+Progress: resolved 122, reused 0, downloaded 122, added 122, done
+
+devDependencies:
++ @biomejs/biome 2.2.4
++ eslint 10.1.0
++ typescript 6.0.2
++ vitest 3.2.4
+
+╭ Warning ─────────────────────────────────────────────────────────────────────╮
+│                                                                              │
+│   Ignored build scripts: esbuild@0.28.2.                                     │
+│   Run "pnpm approve-builds" to pick which dependencies should be allowed     │
+│   to run scripts.                                                            │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Done in 1.8s using pnpm v10.28.0

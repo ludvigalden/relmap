@@ -1,0 +1,4 @@
+@ROOT@
+format
+--check
+app/src/hello.gleam

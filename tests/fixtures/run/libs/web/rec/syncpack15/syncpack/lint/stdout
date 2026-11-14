@@ -1,0 +1,6 @@
+= Default Version Group ========================================================
+   1x @sample/kit (local)
+      ! VERSION_IS_MISSING in apps/kit/package.json at .version (InvalidLocalVersion) (local)
+   2x left-pad
+      ✘ ^1.3.0 → 1.3.0 in apps/site/package.json at .dependencies (SemverRangeMismatch)
+✗ Issues found

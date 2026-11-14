@@ -1,0 +1,5 @@
+error: These files have not been formatted
+
+  - app/src/ugly.gleam
+
+

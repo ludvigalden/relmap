@@ -1,0 +1,5 @@
+// The same repository's second document says it again.
+repo tern {
+    fail-on error
+    fix-order lint format
+}

@@ -7,18 +7,22 @@ mod artifacts_kdl;
 mod edges_kdl;
 mod inputs_kdl;
 mod lines_kdl;
+mod parsers_kdl;
 mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
+mod run_kdl;
 mod workspace_kdl;
 
 pub use artifacts_kdl::*;
 pub use edges_kdl::*;
 pub use inputs_kdl::*;
 pub use lines_kdl::*;
+pub use parsers_kdl::*;
 pub use profiles_kdl::*;
 pub use root_kdl::*;
 pub use rules_kdl::*;
+pub use run_kdl::*;
 pub use workspace_kdl::*;
 
 /// Every type's shape, by contributing document.
@@ -31,4 +35,6 @@ pub(crate) const TYPES: &[&[::kdlith_engine::TypeShape]] = &[
     artifacts_kdl::TYPES,
     rules_kdl::TYPES,
     profiles_kdl::TYPES,
+    parsers_kdl::TYPES,
+    run_kdl::TYPES,
 ];

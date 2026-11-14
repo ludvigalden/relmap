@@ -1,0 +1,22 @@
+// The kubernetes profile: Helm charts, each marked by its Chart.yaml,
+// and kustomize directories, each marked by its kustomization. Their
+// YAML stays YAML: the classes the core profile gives it still hold.
+profile kubernetes layer=ecosystem {
+    about "Helm charts and kustomize directories"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag kubernetes description="Kubernetes manifests, charts and overlays"
+    }
+
+    component helm-chart {
+        tags kubernetes
+        marker "Chart.yaml"
+    }
+    component kustomize-dir {
+        tags kubernetes
+        marker "kustomization.yaml"
+        marker "kustomization.yml"
+        marker "Kustomization"
+    }
+}

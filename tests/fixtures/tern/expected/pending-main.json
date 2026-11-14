@@ -7,5 +7,6 @@
     "ledger-v2-schema",
     "syncd-batch-size",
     "tern-gen-theme-tokens"
-  ]
+  ],
+  "map_local": null
 }

@@ -1,0 +1,3 @@
+@ROOT@
+-c
+terraform init -backend=false -input=false -no-color -lockfile=readonly >&2 && exec terraform validate -json -no-color

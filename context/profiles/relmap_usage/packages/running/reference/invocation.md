@@ -1,14 +1,36 @@
 # Invocation
 
 relmap is one binary. Run it from the repository root holding `map/`
-and `changelog/`; every verb also accepts `--root <DIR>` to name that
-root instead (the default is the current directory). A `--root` that
-cannot be opened is a usage error: the run prints
-`relmap: cannot open root <DIR>: <reason>` and exits 2.
+and `changelog/`; every verb that reads them also accepts `--root
+<DIR>` to name that root instead. The default is the current
+directory, except for the run verbs (`check`, `fix`, `test`,
+`install`, `run`, `plan`) and `relmap tools`, which take the nearest
+directory at or above the current one that holds `map/`, so they can
+be run from anywhere inside the repository; their paths are read from
+the current directory. `relmap store` reads no repository and takes no
+`--root`. A `--root` that cannot be opened is a usage error: the run
+prints `relmap: cannot open root <DIR>: <reason>` and exits 2.
+
+## What a run reads
+
+A verb that reads the map reads the documents under `map/`, then the
+documents under `map.local/` when that directory exists (an
+uncommitted sibling holding local overrides; `map.local/tools.lock.kdl`
+is not one of them), and the files of the areas the map declares:
+nothing outside an area is read. A run that read a local document says
+so on stderr, `relmap: note: map.local/ applies: <paths>`, and a JSON
+document carries the same paths as `map_local`.
 
 ## Index options
 
-Two options are global and may sit anywhere before the subcommand:
+Two options steer the changelog index. They are written before the
+verb (`relmap --jobs 4 vet changelog`), are not listed in any verb's
+own help, and are accepted only before a verb that reads the
+changelog: `vet`, `list changelog`, `list releases`, `list refs`,
+`refs`, `affected`, `fingerprint`, `pending`, `versions`, `version`,
+`coverage`, `map` (not `map suggest`), `decide`, `explain`, `export`,
+`lock suggest` and `hook run`. Before any other verb (`check`,
+`tools`, `store`, …) either is a usage error (exit 2).
 
 | Option       | Does                                                                                                       |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
@@ -27,9 +49,16 @@ Verbs that report facts write one line per fact, sorted, and end with
 a summary line (`refs check total=27 resolved=27 unresolved=0`,
 `pending 5 changes`). Where a verb accepts `--json`, it instead
 writes one JSON document carrying every fact; the document opens with
-a `"schema"` and a `"query"` envelope naming the verb. `relmap
+a `"schema"` and a `"query"` envelope naming the verb, and a verb that
+reads the map adds `"map_local"`: `null`, or the sorted paths of the
+`map.local/` documents the map was read with (a run verb's summary and
+`plan` records hold `[]` rather than `null`). `relmap
 affected` always writes one JSON document; `relmap export` writes
-files and prints nothing on success.
+files and prints nothing on success. The run verbs are the
+exception: their human view (a table of tasks, the skips, the
+findings and a summary line) goes to stderr, and stdout carries
+records alone, one JSON record per line under `--json`
+(`reference/run_verdicts.md`).
 
 ## Exit codes
 
@@ -38,6 +67,7 @@ files and prints nothing on success.
 | 0    | the run is clean                                                                                                   |
 | 1    | findings, or a load failure (an unreadable declaration, a git command that failed, a file that must be re-created) |
 | 2    | a usage error: clap's own, or an argument naming no usable path                                                    |
+| 3    | a run verb's verdict is withheld, partial or vacuous: the result cannot vouch for what was asked                   |
 
 ## Diagnostics
 

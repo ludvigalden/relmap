@@ -1,0 +1,47 @@
+// What the pre-commit duty runs: a linter of the text files with a fix
+// form, a linter of the directories holding data files, a suite over
+// the data files, a generator whose outputs are
+// committed, and an install the suite needs. Listings have no action.
+repo demo {
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "fmt-check" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "stub" "fmt-fix" "{files}"
+    }
+    action pkg kind=lint tool=demo.stub {
+        on dirs {
+            classes data
+        }
+        check "stub" "echo" "{dirs}" {
+            ok 0
+        }
+    }
+    action suite kind=test tool=demo.stub {
+        on files {
+            classes data
+        }
+        needs demo.deps
+        run "sh" "-c" "n=0; for f; do n=$((n+1)); if grep -q BAD \"$f\"; then echo \"not ok $n - $f\"; else echo \"ok $n - $f\"; fi; done" "sh" "{files}" {
+            ok 0
+            findings 1
+            parse demo.tap
+        }
+    }
+    action deps kind=install tool=demo.stub {
+        on repo
+        check "test" "-f" "deps.lst"
+        run "stub" "write" "deps.lst" "yes"
+    }
+    action gen kind=generate tool=demo.stub {
+        on repo
+        inputs "gen/in/**"
+        outputs "gen/out/**"
+        run "stub" "gen" "gen/out" "gen/in/one.txt"
+    }
+}

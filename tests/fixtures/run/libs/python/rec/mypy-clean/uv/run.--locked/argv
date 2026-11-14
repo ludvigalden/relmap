@@ -1,0 +1,10 @@
+@ROOT@
+run
+--locked
+--no-sync
+mypy
+--output=json
+--cache-dir=/dev/null
+--no-color-output
+--no-error-summary
+.

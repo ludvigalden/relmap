@@ -212,12 +212,12 @@ pub(crate) fn run(args: Args) -> Exit {
             });
         }
     }
-    print(&rows, &root, args.json);
+    print(&rows, &root, args.json, mapped.as_ref());
     Exit::Clean
 }
 
 /// Write the rows: one JSON document, or one line per row.
-fn print(rows: &[Row], root: &Path, json: bool) {
+fn print(rows: &[Row], root: &Path, json: bool, mapped: Option<&vet::Mapped>) {
     if json {
         let mut document = Map::new();
         document.insert("schema".into(), json!(SCHEMA));
@@ -225,10 +225,7 @@ fn print(rows: &[Row], root: &Path, json: bool) {
         document.insert("note".into(), json!(NOTE));
         let results: Vec<Value> = rows.iter().map(|row| row.value(root)).collect();
         document.insert("results".into(), json!(results));
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        vet::print_json(Value::Object(document), mapped);
         return;
     }
     for row in rows {

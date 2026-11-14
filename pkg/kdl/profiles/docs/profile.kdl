@@ -1,0 +1,33 @@
+// The docs profile: prose a style linter reads, and its configuration.
+profile docs layer=ecosystem {
+    about "Prose and the configuration of its linter"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag prose description="Prose for readers"
+    }
+
+    class vale-config {
+        tags config
+        glob ".vale.ini" "_vale.ini" "vale.ini"
+    }
+    // Prose markup beside markdown, which the core profile classifies.
+    class prose-markup {
+        tags docs source prose
+        glob "*.mdx" "*.rst" "*.adoc"
+    }
+    // Typeset documents: Typst, LaTeX with its packages and
+    // bibliographies, and LilyPond music.
+    class typst-source {
+        tags docs source prose
+        glob "*.typ"
+    }
+    class latex-source {
+        tags docs source prose
+        glob "*.tex" "*.sty" "*.cls" "*.bib"
+    }
+    class lilypond-source {
+        tags docs source
+        glob "*.ly" "*.ily"
+    }
+}

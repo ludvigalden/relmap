@@ -16,10 +16,11 @@ const SCHEMA: u32 = 1;
 /// Print the identifiers of each named component and part, or of every
 /// one when none is named.
 pub(crate) fn run(root: Option<PathBuf>, json: bool, paths: &[String]) -> Exit {
-    let identities = match vet::classified(root) {
-        Ok(found) => found.identities,
+    let mapped = match vet::classified(root) {
+        Ok(found) => found,
         Err(exit) => return exit,
     };
+    let identities = &mapped.identities;
     let wanted = |path: &str| paths.is_empty() || paths.iter().any(|p| p == path);
     let units: Vec<(&str, &UnitIdentity)> = identities
         .units()
@@ -37,7 +38,7 @@ pub(crate) fn run(root: Option<PathBuf>, json: bool, paths: &[String]) -> Exit {
         return Exit::Usage;
     }
     if json {
-        print_json(&units, &parts);
+        print_json(&mapped, &units, &parts);
     } else {
         for (path, unit) in &units {
             println!("{}", unit_line(path, unit));
@@ -81,7 +82,11 @@ fn unit_line(path: &str, unit: &UnitIdentity) -> String {
     )
 }
 
-fn print_json(units: &[(&str, &UnitIdentity)], parts: &[(&str, &PartIdentity)]) {
+fn print_json(
+    mapped: &vet::Mapped,
+    units: &[(&str, &UnitIdentity)],
+    parts: &[(&str, &PartIdentity)],
+) {
     let units: Vec<Value> = units
         .iter()
         .map(|(path, unit)| {
@@ -123,8 +128,5 @@ fn print_json(units: &[(&str, &UnitIdentity)], parts: &[(&str, &PartIdentity)]) 
         "units": units,
         "parts": parts,
     });
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&document).unwrap_or_default()
-    );
+    vet::print_json(document, Some(mapped));
 }

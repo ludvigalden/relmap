@@ -1,0 +1,14 @@
+// A template given an argument it lacks, and missing one it needs.
+repo demo {
+    recipe-template plain-file {
+        arg name
+        fetch "file://{repo}/dist/{arg.name}-{version}" as="bin/{arg.name}"
+    }
+    tool tb {
+        pin "1.0.0"
+        provide recipe from=demo.plain-file {
+            arg colour "red"
+            bin tb "bin/tb"
+        }
+    }
+}

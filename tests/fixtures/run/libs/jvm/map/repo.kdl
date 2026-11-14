@@ -1,0 +1,6 @@
+// A Gradle build, with every opt-in action of the jvm library enabled.
+repo sample {
+    import "$relmap/profiles/jvm/tools.kdl"
+    area "."
+    enable jvm.gradle-test
+}

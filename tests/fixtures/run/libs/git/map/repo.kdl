@@ -1,0 +1,10 @@
+// A repository whose commit messages commitlint checks against its
+// configuration. The recorded tool outputs the cases replay are no part
+// of it.
+repo sample {
+    import "$relmap/profiles/git/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "hn-extra is not installed for this toolchain" >&2
+exit 1

@@ -10,7 +10,9 @@ pub struct Site {
 }
 
 impl Site {
-    pub(crate) fn new(path: String, position: Option<(u32, u32)>) -> Self {
+    /// A site in the document at `path`, at a 1-based line and column
+    /// when known.
+    pub fn new(path: String, position: Option<(u32, u32)>) -> Self {
         Self { path, position }
     }
 
@@ -40,7 +42,8 @@ pub struct Finding {
 }
 
 impl Finding {
-    pub(crate) fn new(code: &'static Code, message: String, site: Site) -> Self {
+    /// A finding of `code` at `site`, at the code's own level.
+    pub fn new(code: &'static Code, message: String, site: Site) -> Self {
         Self {
             site,
             code,
@@ -50,7 +53,8 @@ impl Finding {
         }
     }
 
-    pub(crate) fn with_earlier(mut self, earlier: Site) -> Self {
+    /// The finding with the earlier declaration it conflicts with.
+    pub fn with_earlier(mut self, earlier: Site) -> Self {
         self.earlier = Some(earlier);
         self
     }

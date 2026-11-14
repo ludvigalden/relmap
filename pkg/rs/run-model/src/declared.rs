@@ -1,0 +1,509 @@
+//! The run declarations of a linked reading: every tool, parser and
+//! action by its `NS.NAME`, the nodes that switch actions on and off,
+//! and the `configure` nodes, ordered by the layer each is written in.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use map_kdl::types::{
+    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate, Switch, Tool,
+};
+use map_kdl::{Item, Reading, TypedItem};
+use map_model::Site;
+
+/// The layer a `configure` is written in, lowest precedence first: a
+/// higher layer's field replaces a lower one's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Layer {
+    Core,
+    Ecosystem,
+    Structure,
+    /// A committed map document.
+    Repo,
+    /// A document under `map.local/`.
+    Local,
+}
+
+impl Layer {
+    /// The layer as a declaration spells it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Layer::Core => "core",
+            Layer::Ecosystem => "ecosystem",
+            Layer::Structure => "structure",
+            Layer::Repo => "repo",
+            Layer::Local => "local",
+        }
+    }
+}
+
+/// A declaration with where it was written.
+#[derive(Clone, Debug)]
+pub struct Declared<T> {
+    pub value: T,
+    pub site: Site,
+}
+
+/// Whether an action applies to the repository.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// In effect: its library is imported and nothing switches it off.
+    On,
+    /// The map disables it.
+    Disabled,
+    /// Declared `default=off` and not enabled by the map.
+    OptIn,
+}
+
+/// An action with every `configure` that names it, or its library,
+/// laid over it.
+#[derive(Clone, Debug)]
+pub struct EffectiveAction {
+    /// `NS.NAME`.
+    pub name: String,
+    /// The declaration, each configured field replaced or added to.
+    /// Its `needs` are the declared ones alone; see [`Self::needs`].
+    pub action: Action,
+    /// The actions planned before this one, by `NS.NAME`: the declared
+    /// ones, then the ones each `configure` adds.
+    pub needs: Vec<String>,
+    /// Each `configure` applied, lowest layer first.
+    pub configured: Vec<(Layer, Site)>,
+}
+
+/// A tool with every `configure` that names it laid over it.
+#[derive(Clone, Debug)]
+pub struct EffectiveTool {
+    /// `NS.NAME`.
+    pub name: String,
+    /// The declaration, each configured field replaced or added to.
+    /// Its `needs` are the declared ones alone; see [`Self::needs`].
+    pub tool: Tool,
+    /// The tools put before this one on a task's PATH, by `NS.NAME`.
+    pub needs: Vec<String>,
+    /// Each `configure` applied, lowest layer first.
+    pub configured: Vec<(Layer, Site)>,
+}
+
+/// The run declarations of a map and of the libraries it imports.
+#[derive(Clone, Debug, Default)]
+pub struct Declarations {
+    tools: BTreeMap<String, Declared<Tool>>,
+    templates: BTreeMap<String, Declared<RecipeTemplate>>,
+    /// The tools whose licence the map accepts.
+    accepted: Vec<Declared<String>>,
+    parsers: BTreeMap<String, Declared<Parser>>,
+    actions: BTreeMap<String, Declared<Action>>,
+    gates: Vec<Declared<Gate>>,
+    fix_orders: Vec<Declared<FixOrder>>,
+    /// In the order they apply: by layer, a whole-library configure
+    /// before one of a single declaration, then as written.
+    configures: Vec<(Layer, Declared<Configure>)>,
+    enabled: BTreeSet<String>,
+    disabled: BTreeSet<String>,
+    env: Vec<Declared<(String, String)>>,
+    fail_on: Vec<Declared<Level>>,
+    /// The namespaces declared by documents of the map itself.
+    own: BTreeSet<String>,
+    /// The namespaces declared by library documents.
+    libraries: BTreeSet<String>,
+}
+
+impl Declarations {
+    /// The run declarations a linked reading of a map holds.
+    pub fn read(reading: &Reading<Item>) -> Self {
+        let mut declared = Self::default();
+        for item in reading.items() {
+            let (value, site, own) = match item {
+                TypedItem::Record {
+                    value,
+                    site,
+                    origin,
+                    ..
+                }
+                | TypedItem::Declaration {
+                    value,
+                    site,
+                    origin,
+                    ..
+                } => (
+                    value,
+                    Site::new(
+                        origin.path.clone(),
+                        site.map(|at| (at.span.start.line, at.span.start.column)),
+                    ),
+                    !is_library(&origin.path),
+                ),
+                _ => continue,
+            };
+            let mut namespace = |name: &str| {
+                if own {
+                    declared.own.insert(name.to_owned());
+                } else {
+                    declared.libraries.insert(name.to_owned());
+                }
+            };
+            match value {
+                Item::Tool(tool) => {
+                    namespace(tool.namespace.as_str());
+                    let name = format!("{}.{}", tool.namespace, tool.name);
+                    let value = tool.clone();
+                    declared.tools.insert(name, Declared { value, site });
+                }
+                Item::RecipeTemplate(template) => {
+                    namespace(template.namespace.as_str());
+                    let name = format!("{}.{}", template.namespace, template.name);
+                    let value = template.clone();
+                    declared.templates.insert(name, Declared { value, site });
+                }
+                Item::AcceptLicence(accept) => {
+                    for tool in &accept.tools {
+                        declared.accepted.push(Declared {
+                            value: tool.written().to_owned(),
+                            site: site.clone(),
+                        });
+                    }
+                }
+                Item::Parser(parser) => {
+                    namespace(parser.namespace.as_str());
+                    let name = format!("{}.{}", parser.namespace, parser.name);
+                    let value = parser.clone();
+                    declared.parsers.insert(name, Declared { value, site });
+                }
+                Item::Action(action) => {
+                    namespace(action.namespace.as_str());
+                    let name = format!("{}.{}", action.namespace, action.name);
+                    let value = action.clone();
+                    declared.actions.insert(name, Declared { value, site });
+                }
+                Item::Gate(gate) => {
+                    namespace(gate.namespace.as_str());
+                    let value = gate.clone();
+                    declared.gates.push(Declared { value, site });
+                }
+                Item::FixOrder(order) => {
+                    namespace(order.namespace.as_str());
+                    let value = order.clone();
+                    declared.fix_orders.push(Declared { value, site });
+                }
+                Item::Configure(configure) => {
+                    namespace(configure.namespace.as_str());
+                    let layer = layer_of(configure, &site);
+                    let value = configure.clone();
+                    declared.configures.push((layer, Declared { value, site }));
+                }
+                Item::Enable(enable) => declared.enabled.extend(
+                    enable
+                        .actions
+                        .iter()
+                        .map(|action| action.written().to_owned()),
+                ),
+                Item::Disable(disable) => declared.disabled.extend(
+                    disable
+                        .actions
+                        .iter()
+                        .map(|action| action.written().to_owned()),
+                ),
+                Item::RepoEnv(env) => declared.env.push(Declared {
+                    value: (env.name.as_str().to_owned(), env.value.clone()),
+                    site,
+                }),
+                Item::FailOn(fail_on) => declared.fail_on.push(Declared {
+                    value: fail_on.severity,
+                    site,
+                }),
+                _ => {}
+            }
+        }
+        // A stable sort: within one layer and breadth, the order the
+        // documents were read in stands.
+        declared.configures.sort_by_key(|(layer, configure)| {
+            (*layer, configure.value.target.as_str().contains('.'))
+        });
+        declared
+    }
+
+    /// Every tool, by `NS.NAME`, as declared.
+    pub fn tools(&self) -> impl Iterator<Item = (&str, &Declared<Tool>)> {
+        self.tools.iter().map(|(name, tool)| (name.as_str(), tool))
+    }
+
+    /// Every recipe template, by `NS.NAME`.
+    pub fn templates(&self) -> impl Iterator<Item = (&str, &Declared<RecipeTemplate>)> {
+        self.templates
+            .iter()
+            .map(|(name, template)| (name.as_str(), template))
+    }
+
+    /// The recipe template named `NS.NAME`.
+    pub fn template(&self, name: &str) -> Option<&Declared<RecipeTemplate>> {
+        self.templates.get(name)
+    }
+
+    /// The tools whose licence the map accepts, each where it is written.
+    pub fn accepted_licences(&self) -> impl Iterator<Item = &Declared<String>> {
+        self.accepted.iter()
+    }
+
+    /// Every parser, by `NS.NAME`.
+    pub fn parsers(&self) -> impl Iterator<Item = (&str, &Declared<Parser>)> {
+        self.parsers
+            .iter()
+            .map(|(name, parser)| (name.as_str(), parser))
+    }
+
+    /// The parser named `NS.NAME`.
+    pub fn parser(&self, name: &str) -> Option<&Declared<Parser>> {
+        self.parsers.get(name)
+    }
+
+    /// Every action, by `NS.NAME`, as declared.
+    pub fn actions(&self) -> impl Iterator<Item = (&str, &Declared<Action>)> {
+        self.actions
+            .iter()
+            .map(|(name, action)| (name.as_str(), action))
+    }
+
+    /// The action named `NS.NAME`, as declared.
+    pub fn declared_action(&self, name: &str) -> Option<&Declared<Action>> {
+        self.actions.get(name)
+    }
+
+    /// The tool named `NS.NAME`, as declared.
+    pub fn declared_tool(&self, name: &str) -> Option<&Declared<Tool>> {
+        self.tools.get(name)
+    }
+
+    /// Every gate, each ordering the actions of its own namespace.
+    pub fn gates(&self) -> impl Iterator<Item = &Declared<Gate>> {
+        self.gates.iter()
+    }
+
+    /// Every fix order, each ordering the fixers of its own namespace.
+    pub fn fix_orders(&self) -> impl Iterator<Item = &Declared<FixOrder>> {
+        self.fix_orders.iter()
+    }
+
+    /// Every `configure`, in the order they apply, with its layer.
+    pub fn configures(&self) -> impl Iterator<Item = (Layer, &Declared<Configure>)> {
+        self.configures
+            .iter()
+            .map(|(layer, configure)| (*layer, configure))
+    }
+
+    /// The variables the map sets for every task, in the order written;
+    /// a later one of the same name stands.
+    pub fn env(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.env
+            .iter()
+            .map(|env| (env.value.0.as_str(), env.value.1.as_str()))
+    }
+
+    /// The lowest finding severity that fails a run, when the map sets
+    /// one; each place it is written.
+    pub fn fail_on(&self) -> impl Iterator<Item = &Declared<Level>> {
+        self.fail_on.iter()
+    }
+
+    /// The namespaces the map's own documents declare in: the
+    /// repository's name, when it declares anything.
+    pub fn own_namespaces(&self) -> impl Iterator<Item = &str> {
+        self.own.iter().map(String::as_str)
+    }
+
+    /// The namespaces of the libraries the map imports.
+    pub fn library_namespaces(&self) -> impl Iterator<Item = &str> {
+        self.libraries.iter().map(String::as_str)
+    }
+
+    /// Whether the action `NS.NAME` applies: `disable` wins over
+    /// `enable`, and an action declared `default=off` applies only
+    /// where the map enables it.
+    pub fn state(&self, name: &str) -> Option<State> {
+        let action = self.actions.get(name)?;
+        Some(if self.disabled.contains(name) {
+            State::Disabled
+        } else if action.value.default == Switch::Off && !self.enabled.contains(name) {
+            State::OptIn
+        } else {
+            State::On
+        })
+    }
+
+    /// The action `NS.NAME` with every `configure` laid over it, lowest
+    /// layer first: one of its whole library, then one of the action.
+    /// `except` and `env` add to the action's and `needs` to its
+    /// prerequisites; every other field written replaces the action's,
+    /// a form (`check`, `fix`, `run`) as a whole.
+    pub fn action(&self, name: &str) -> Option<EffectiveAction> {
+        let declared = self.actions.get(name)?;
+        let mut effective = EffectiveAction {
+            name: name.to_owned(),
+            needs: declared
+                .value
+                .needs
+                .iter()
+                .map(|need| need.written().to_owned())
+                .collect(),
+            action: declared.value.clone(),
+            configured: Vec::new(),
+        };
+        let library = namespace_of(name);
+        for (layer, configure) in &self.configures {
+            let target = configure.value.target.as_str();
+            if target != name && target != library {
+                continue;
+            }
+            lay_over_action(&mut effective, &configure.value);
+            effective.configured.push((*layer, configure.site.clone()));
+        }
+        Some(effective)
+    }
+
+    /// The tool `NS.NAME` with every `configure` that names it laid
+    /// over it, lowest layer first. `env` adds to the tool's, `prune`
+    /// to its directories and `needs` to the tools before it on PATH;
+    /// every other field written replaces the tool's.
+    pub fn tool(&self, name: &str) -> Option<EffectiveTool> {
+        let declared = self.tools.get(name)?;
+        let mut effective = EffectiveTool {
+            name: name.to_owned(),
+            needs: declared
+                .value
+                .needs
+                .iter()
+                .map(|need| need.written().to_owned())
+                .collect(),
+            tool: declared.value.clone(),
+            configured: Vec::new(),
+        };
+        // A name both a tool and an action hold is the action's.
+        if self.actions.contains_key(name) {
+            return Some(effective);
+        }
+        for (layer, configure) in &self.configures {
+            if configure.value.target.as_str() != name {
+                continue;
+            }
+            lay_over_tool(&mut effective, &configure.value);
+            effective.configured.push((*layer, configure.site.clone()));
+        }
+        Some(effective)
+    }
+}
+
+/// The namespace of `NS.NAME`; the whole text when it holds no dot.
+pub fn namespace_of(name: &str) -> &str {
+    name.split_once('.')
+        .map_or(name, |(namespace, _)| namespace)
+}
+
+/// The name of `NS.NAME` within its namespace.
+pub fn local_name(name: &str) -> &str {
+    name.split_once('.').map_or(name, |(_, local)| local)
+}
+
+/// Whether the document at `path`, as a reading shows it, belongs to a
+/// library and not to the map: it was reached through a named source,
+/// or lies under neither `map/` nor `map.local/`.
+pub(crate) fn is_library(path: &str) -> bool {
+    path.starts_with('$')
+        || !(path.starts_with("map/") || path.contains("/map/") || map_model::is_local(path))
+}
+
+/// The layer a `configure` belongs to: `local` under `map.local/`,
+/// `repo` in any other document of the map, and the one a library
+/// document writes.
+fn layer_of(configure: &Configure, site: &Site) -> Layer {
+    if map_model::is_local(site.path()) {
+        return Layer::Local;
+    }
+    if !is_library(site.path()) {
+        return Layer::Repo;
+    }
+    match configure.layer {
+        Some(ConfigureLayer::Core) => Layer::Core,
+        Some(ConfigureLayer::Structure) => Layer::Structure,
+        // A library that writes no layer, or one above its own kind,
+        // is reported when the map is vetted; it is read as the
+        // highest layer a library has.
+        _ => Layer::Ecosystem,
+    }
+}
+
+fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
+    let action = &mut effective.action;
+    for pattern in configure.except.iter().flatten() {
+        if !action.except.contains(pattern) {
+            action.except.push(pattern.clone());
+        }
+    }
+    for (name, value) in configure.env.iter().flatten() {
+        action.env.insert(name.clone(), value.clone());
+    }
+    for need in configure.needs.iter().flatten() {
+        if !effective.needs.iter().any(|held| held == need.as_str()) {
+            effective.needs.push(need.as_str().to_owned());
+        }
+    }
+    macro_rules! replace {
+        ($($field:ident),*) => {
+            $(if let Some(value) = &configure.$field {
+                action.$field = value.clone();
+            })*
+        };
+    }
+    macro_rules! replace_optional {
+        ($($field:ident),*) => {
+            $(if configure.$field.is_some() {
+                action.$field = configure.$field.clone();
+            })*
+        };
+    }
+    replace!(
+        member, vars, exclusive, attach, inputs, outputs, labels, args, requires
+    );
+    replace_optional!(
+        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd
+    );
+}
+
+fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
+    let tool = &mut effective.tool;
+    for (name, value) in configure.env.iter().flatten() {
+        tool.env.insert(name.clone(), value.clone());
+    }
+    for name in configure.prune.iter().flatten() {
+        if !tool.prune.contains(name) {
+            tool.prune.push(name.clone());
+        }
+    }
+    for need in configure.needs.iter().flatten() {
+        if !effective.needs.iter().any(|held| held == need.as_str()) {
+            effective.needs.push(need.as_str().to_owned());
+        }
+    }
+    if configure.version.is_some() {
+        tool.version = configure.version.clone();
+    }
+    if let Some(value) = &configure.env_drop {
+        tool.env_drop = value.clone();
+    }
+    if let Some(value) = &configure.pins {
+        tool.pins = value.clone();
+    }
+    if let Some(value) = &configure.requires {
+        tool.requires = value.clone();
+    }
+    if let Some(value) = &configure.caches {
+        tool.caches = value.clone();
+    }
+    if let Some(value) = &configure.providers {
+        tool.providers = value.clone();
+    }
+    if configure.versions.is_some() {
+        tool.versions = configure.versions.clone();
+    }
+    if configure.default_version.is_some() {
+        tool.default_version = configure.default_version.clone();
+    }
+}

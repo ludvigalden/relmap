@@ -1,0 +1,3 @@
+bad.py:1:8: error[import-not-found] Cannot resolve imported module `nosuchmod`
+bad.py:5:12: error[invalid-explicit-return] Return type does not match returned value: expected `str`, found `int`
+Found 2 diagnostics

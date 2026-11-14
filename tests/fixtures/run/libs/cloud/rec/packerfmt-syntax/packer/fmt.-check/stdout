@@ -1,0 +1,9 @@
+Error: encountered an error while formatting images/broken/build.pkr.hcl
+
+1 error occurred:
+	* images/broken/build.pkr.hcl:3,1-2: Missing item separator; Expected a comma
+to mark the beginning of the next item.
+
+
+
+

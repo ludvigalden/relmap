@@ -1,0 +1,7 @@
+// prune names one directory, at any depth: a path is not a name.
+repo heron {
+    tool builder {
+        prune "out/cache"
+        provide host
+    }
+}

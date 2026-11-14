@@ -1,0 +1,125 @@
+// The Gleam run library: the formatter, the type checker and the test
+// runner of the gleam binary. A map that imports this document has its
+// actions in effect; each is named gleam.NAME, here too.
+//
+// gleam check and gleam test resolve the project's Hex dependencies
+// first, so they need the network until build/packages holds them. For
+// the Erlang target both compile the dependencies with the host's
+// escript, and gleam test runs on the target's runtime (Erlang or a
+// JavaScript runtime); this library provides neither. The macOS and
+// arm64 recipes follow the same published names; only the Linux x64 one
+// was run here. Verified against gleam 1.19.2.
+profile gleam layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool gleam {
+        about "The Gleam compiler, build tool and formatter"
+        version "gleam" "--version" match=#"gleam (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/gleam-lang/gleam" require-asset=#true
+        default-version "1.19.2"
+        prune "build"
+        provide host
+        provide recipe {
+            fetch "https://github.com/gleam-lang/gleam/releases/download/v{version}/gleam-v{version}-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/gleam-lang/gleam/releases/download/v{version}/gleam-v{version}-{triple}.tar.gz.sha256"
+            }
+            unpack tar
+            bin gleam "gleam"
+        }
+    }
+
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `gleam format --check`: a heading, then `  - PATH` for each file
+    // that differs, on stderr.
+    parser unformatted format=lines {
+        match #"^\s*- (?<path>\S.*\.gleam)$"#
+    }
+    // gleam's diagnostics: `error: TITLE` then a location line
+    // `┌─ PATH:LINE:COLUMN`.
+    parser diagnostics format=lines {
+        header #"^(?<severity>error|warning): (?<message>.+)$"#
+        match #"^\s*┌─ (?<path>[^:]+):(?<line>\d+):(?<column>\d+)$"#
+        path strip-prefix="{repo}/"
+        rule default="gleam"
+        severity {
+            map error error
+            map warning warn
+        }
+    }
+
+    // gleeunit's report: a dot per passing test, then each failure as
+    // `assert PATH:LINE` with `test: NAME` and `info: MESSAGE`, and a
+    // closing count. Passing tests are not named: the closing tally
+    // stands for them, and `0 passed, no failures` ran nothing. The
+    // tally is the total the verdicts read are checked against.
+    parser gleeunit format=lines {
+        test #"^\s*(?<status>test): (?<name>\S+)$"# {
+            map test failed
+        }
+        test #"^(?<count>\d+) (?<status>passed), (?:no failures|\d+ failures?)$"# {
+            map passed passed
+        }
+        total #"^(?<passed>\d+) passed, (?:no failures|(?<failed>\d+) failures?)$"#
+        match #"^(?<rule>assert|let assert|panic|todo) (?<path>[^\s:]+):(?<line>\d+)$"#
+        amend #"^\s*info: (?<message>.*)$"#
+        severity default=error
+    }
+
+    // ---- format, check and test -------------------------------------------
+
+    action gleam-format kind=format tool=gleam.gleam {
+        about "Formats Gleam sources with gleam format"
+        on files {
+            classes gleam-source
+            not-tags generated
+        }
+        check "gleam" "format" "--check" "{files}" {
+            ok 0
+            findings 1
+            stream both
+            parse gleam.unformatted rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "gleam" "format" "{files}"
+    }
+    action gleam-check kind=typecheck tool=gleam.gleam {
+        about "Type-checks a Gleam project with gleam check"
+        on units {
+            kinds gleam-project
+        }
+        network #true
+        check "gleam" "check" {
+            ok 0
+            findings 1
+            stream stderr
+            parse gleam.diagnostics
+        }
+    }
+    action gleam-test kind=test tool=gleam.gleam default=off {
+        about "Runs a Gleam project's tests"
+        on units {
+            kinds gleam-project
+        }
+        network #true
+        run "gleam" "test" {
+            ok 0
+            findings 1
+            stream both
+            parse gleam.diagnostics
+            parse gleam.gleeunit
+        }
+    }
+
+    action gleam-run kind=run tool=gleam.gleam {
+        about "Runs gleam with the arguments given after --"
+        on repo
+        run "gleam"
+    }
+}

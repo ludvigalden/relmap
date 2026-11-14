@@ -1,0 +1,685 @@
+# Built-in run libraries
+
+relmap embeds a run library for each ecosystem it maps, beside the
+profiles: `profiles/NAME/tools.kdl`, imported as
+`$relmap/profiles/NAME/tools.kdl`. Importing one puts its actions in
+effect, except those declared `default=off`, which a map switches on
+with `enable NS.NAME`; `disable`, `configure` and the rest of
+`reference/run_declarations.md` apply to them as to a repository's
+own. `relmap list actions` and `relmap list tools` show each as it
+stands in a repository.
+
+```kdl
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    area "pkg" "tools" "*.md"
+    enable core.shell-lint core.prettier-format
+    configure rust.cargo { pin "1.94.1" }
+}
+```
+
+Every library records, in a comment, the versions its flags, exit
+codes and output shapes were verified against; a tool is pinned where
+its output decides the verdict, and the pin is what a recipe installs
+into the tool store when the host has another version (see
+`relmap tools`). A library with a `typecheck` action gates its own
+actions: a member with an error of that kind is not formatted, linted
+or tested (`gate typecheck { blocks format lint test }`; go's gate is
+at `level=info`; node's leaves formatting out, which needs no types). The libraries with fixers or generators order them
+`fix-order generate lint format`, core `fix-order lint format`; build,
+bun, docs, git, github, interactive, jvm, security and utilities
+declare neither a gate nor an order, and cloud, containers,
+kubernetes, services, sql and terraform an order alone.
+
+## core
+
+`core/parsers.kdl` holds the parsers every library reads output with:
+`core.paths` (one path per line), `core.positions`
+(`path:line[:column]: [severity:] message`), `core.matched-lines`
+(`grep -nH`: a path and a line), `core.sarif`, `core.junit` and
+`core.exit`. A map that wants the parsers alone imports that document.
+
+`core/tools.kdl` adds checks for the file classes of every repository,
+the tool `core.python3` (the host's CPython, which the recipes of
+tools published on PyPI build a virtual environment with), and the
+tool `core.minisign` (minisign 0.12, from its release archives,
+their digests checked against the project's own signing key): a recipe
+whose download carries a `signature minisign` may `requires
+core.minisign` to have the store provide the checker.
+The hygiene checks need nothing but POSIX tools from the host (`grep`,
+`sh`, `find`) and are in effect wherever the document is imported. The
+others are opt-in, each with a pinned tool and a recipe: prettier
+installs with the host's npm, yamllint into a virtual environment of
+the host's Python, the rest from their release archives. The
+formatters among them run only where their configuration file is
+found at or above a file, which is also what makes them its owner.
+
+| Action                              | Kind   | Selects                                                                          | Default | Labels | Notes                                                                                                               |
+| ----------------------------------- | ------ | -------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------- |
+| `core.trailing-whitespace`          | lint   | files tagged source, config, docs, test or manifest, not generated, but markdown | on      | -      | grep; fix form                                                                                                      |
+| `core.markdown-trailing-whitespace` | lint   | `*.md`, `*.mdx`, `*.markdown`, not generated                                     | on      | -      | grep; two trailing spaces are a line break and stay; one, three or more, or a line of blanks are findings; fix form |
+| `core.conflict-markers`             | lint   | files tagged source, config, docs, test or manifest                              | on      | -      | grep                                                                                                                |
+| `core.private-keys`                 | lint   | every file                                                                       | on      | -      | grep; PEM private key armour                                                                                        |
+| `core.final-newline`                | lint   | as trailing-whitespace                                                           | on      | -      | sh; fix form                                                                                                        |
+| `core.large-files`                  | lint   | every file                                                                       | on      | -      | find; over 1 MiB, a warning; `args size "-size" "+500k"` sets another                                               |
+| `core.prettier-format`              | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, not generated       | off     | -      | prettier 3.8.1; one task per configuration, which is required; fix form                                             |
+| `core.taplo-format`                 | format | `*.toml`, not generated                                                          | off     | -      | taplo 0.10.0; `taplo.toml` or `.taplo.toml` required; fix form                                                      |
+| `core.markdown-lint`                | lint   | `markdown`, not generated                                                        | off     | -      | rumdl 0.3.4; `.rumdl.toml` or `rumdl.toml` required; fix form                                                       |
+| `core.yaml-lint`                    | lint   | `yaml-config`, not generated                                                     | off     | -      | yamllint 1.38.0; its default rules with 120-column lines where the repository has no configuration                  |
+| `core.shell-lint`                   | lint   | `shell-script`, `shell-executable`, not generated                                | off     | -      | shellcheck 0.11.0                                                                                                   |
+| `core.dockerfile-lint`              | lint   | `dockerfile`                                                                     | off     | -      | hadolint 2.14.0                                                                                                     |
+| `core.workflow-lint`                | lint   | `github-workflow`                                                                | off     | -      | actionlint 1.7.7; every finding an error                                                                            |
+| `core.dprint-format`                | format | every file, not generated                                                        | off     | -      | dprint 0.64.3; `dprint.json` (or `.dprint.json`, `.jsonc`) required; needs the network; fix form                    |
+| `core.shell-format`                 | format | `shell-script`, `shell-executable`, not generated                                | off     | -      | shfmt 3.14.1; reads `.editorconfig`; fix form                                                                       |
+| `core.editorconfig-check`           | lint   | files tagged source, config, docs, test or manifest, not generated               | off     | -      | editorconfig-checker 4.0.2; `.editorconfig` required; its own exclusions still apply; fix form                      |
+
+Every core tool with a recipe also says where its versions are listed
+and the version it installs when no pin applies, so a repository can
+pin another (`configure core.shfmt { pin "^3" }`). dprint fetches the
+plugins its configuration names on first use, into a per-user cache;
+its tasks need the network.
+
+The core profile classifies what these select: `shell-script`
+(`*.sh`, `*.bash`), `shell-executable` (a file whose first line runs a
+POSIX shell), `dockerfile` (`Dockerfile`, `Dockerfile.*`,
+`*.Dockerfile`, `Containerfile`) and `github-workflow` (YAML under
+`.github/workflows`). It also gives the files a repository's tree
+carries beside its sources a class, so none is left unclassified:
+`vcs-config` (`.gitignore`, `.gitattributes`, `.gitmodules`,
+`.mailmap`, `.git-blame-ignore-revs`), `editor-config`
+(`.editorconfig`), `ignore-list` (`.dockerignore`, `.prettierignore`
+and the other ignore lists tools read), `prettier-config`
+(`.prettierrc`), `tool-versions`, `stylesheet` (`*.css`, `*.scss`,
+`*.sass`, `*.less`), `graphql-source` (`*.graphql`, `*.gql`),
+`html-markup`, `site-metadata` (`*.webmanifest`, `robots.txt`,
+`humans.txt`, `security.txt`), `xml-config`, `keep-file` (`.gitkeep`,
+`.keep`), and, under tags no hygiene check selects, `media` (images,
+fonts, audio, video and PDF, tagged `asset`), `json-lines`
+(`*.jsonl`, `*.ndjson`, tagged `data`) and `source-map` (`*.map`,
+generated). The taplo formatter is handed the configuration it resolved
+(`--config`), so a map may name one kept elsewhere:
+`configure core.taplo-format { config ".config/taplo.toml" }`.
+It also classifies `archive` (`*.zip`, `*.tar`, `*.gz` and the like)
+and `ebook` (`*.epub`, `*.mobi`, `*.azw3`), both tagged `asset`,
+tab-separated data as `csv-data`, and `rc-config`, a tool's run-control
+file (`.*rc`, which `prettier-config` overrides for `.prettierrc`). The docs
+profile classifies typeset documents: `typst-source` (`*.typ`),
+`latex-source` (`*.tex`, `*.sty`, `*.cls`, `*.bib`) and
+`lilypond-source` (`*.ly`, `*.ily`).
+
+The whitespace, final-newline and conflict-marker checks pass by every
+file of an area declared `role=fixture` (the `fixture` tag), so a
+fixer never rewrites a test's input.
+
+## rust
+
+The tool `rust.cargo` is pinned by `rust-toolchain.toml`
+(`toolchain.channel`) or a `rust-toolchain` file; a toolchain the host
+lacks is installed into the store with the host's rustup (`rust.rustup`),
+and no probe installs one by itself. A host toolchain counts only
+where its rustfmt and cargo-clippy run. Where the host has no rustup,
+`rust.rustup` is installed from its release (`rustup-init`, run by the
+name rustup). Stable releases are listed from the Rust tags, so a
+range or `latest` resolves to a release; a channel (`stable` is the
+newest release, `beta`, `nightly`, `nightly-DATE`) is handed to rustup
+as written. Each checkout has its own target
+directory outside the tree, and `target` is never walked. cargo's
+tasks share that directory, so they run one at a time (the exclusive
+key `cargo-build-dir`).
+
+| Action           | Kind      | Selects                                                | Default | Labels | Notes                                                                |
+| ---------------- | --------- | ------------------------------------------------------ | ------- | ------ | -------------------------------------------------------------------- |
+| `rust.rustfmt`   | format    | `rust-source` files, not generated, one task per crate | on      | -      | the crate's edition; fix form                                        |
+| `rust.check`     | typecheck | `rust-crate` units, one task per workspace             | on      | -      | `--keep-going`, all targets; subsumed by clippy                      |
+| `rust.clippy`    | lint      | `rust-crate` units, one task per workspace             | on      | -      | subsumes `rust.check` and gates in its place; fix form               |
+| `rust.doc`       | lint      | `rust-crate` units, one task per workspace             | on      | `doc`  | runs with `--with doc` or when named                                 |
+| `rust.lockfile`  | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -      | check `cargo metadata --locked`; run `cargo update --workspace`      |
+| `rust.test`      | test      | `rust-crate` units, one task per workspace             | on      | -      | libtest's totals cross-checked                                       |
+| `rust.build`     | build     | `rust-crate` units, one task per workspace             | on      | -      | runs when named or needed; each executable as `{capture.build.NAME}` |
+| `rust.cargo-run` | run       | the repository                                         | on      | -      | `relmap run rust.cargo-run -- ARGS`                                  |
+
+## go
+
+The tool `go.go` is pinned by the `toolchain` line of `go.mod`, else
+its `go` line, and runs with `GOTOOLCHAIN=local`, so the go that runs
+is the one resolved; a missing toolchain is installed from the Go
+module proxy's toolchain archive. `go.golangci-lint` needs `go.go`
+first on its PATH, as do `go.mockery` and `go.staticcheck`. go, golangci-lint,
+gofumpt, mockery and staticcheck list their versions from their tags
+and install a default version where nothing pins one. A package directory is a target: tools are handed
+explicit `./DIR` patterns. The go profile classifies generated sources
+(`go-generated`) by their `// Code generated … DO NOT EDIT.` line,
+generated test files such as mocks among them. The
+go gate is at `level=info`: a package the toolchain cannot load is
+withheld even when the reason is no error.
+
+| Action                | Kind      | Selects                                                                          | Default | Labels | Notes                                                                                                   |
+| --------------------- | --------- | -------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------- |
+| `go.gofmt`            | format    | `go-source`, `go-test` files, not generated, outside `testdata`                  | on      | -      | fix form                                                                                                |
+| `go.gofumpt-format`   | format    | as gofmt, one task per module                                                    | off     | -      | gofumpt 0.9.1; subsumes `go.gofmt`; fix form                                                            |
+| `go.build`            | typecheck | directories of `go-source`, `go-test`, `go-generated` files, one task per module | on      | -      | `go list -e -export -test`; dependents reported                                                         |
+| `go.vet`              | lint      | as build                                                                         | on      | -      |                                                                                                         |
+| `go.golangci`         | lint      | as build, at most 64 directories a task                                          | on      | -      | golangci-lint 2.15.0; skipped where built with an older Go than the module's; fix form                  |
+| `go.mod-tidy`         | lint      | `go-module-manifest`, `go-lock` files, one task per module                       | on      | -      | `go mod tidy -diff`; fix form                                                                           |
+| `go.test`             | test      | directories of `go-test` files, one task per module                              | on      | -      | `go test -json -vet=off`                                                                                |
+| `go.staticcheck-lint` | lint      | as build                                                                         | off     | -      | staticcheck 2026.2.2; `staticcheck.conf` read by the tool                                               |
+| `go.mockery-generate` | generate  | `go-module` units with a mockery configuration, which is required                | on      | -      | mockery 3.9.1; compared in a scratch copy; outputs are the configuration's `filename` (`mocks_test.go`) |
+| `go.go-run`           | run       | the repository                                                                   | on      | -      | `relmap run go.go-run -- ARGS`: the resolved go with the arguments given                                |
+
+## node
+
+`node.node` is pinned by `.nvmrc`, `.node-version` (a major or minor
+version alone, `v24`, names its newest release) or an exact
+`engines.node` (its versions from the Node.js release index, `lts` the
+newest long-term release; a version file naming a major or minor
+version, `24` or `v24`, is the newest release of it, and `lts/*` the
+newest long-term one), `node.pnpm`, `node.npm`, `node.yarn` and
+`node.nub` by `packageManager`, and `node.biome` by the version of
+`@biomejs/biome` the lockfile resolved (`pnpm-lock.yaml`,
+`package-lock.json`), else the version in `package.json` or the pnpm
+catalog, else the schema version `biome.json` names
+(`https://biomejs.dev/schemas/2.5.15/schema.json`, or `latest`);
+`node.oxlint`, `node.knip` and `node.syncpack` by their dependency or
+catalog entry; each has a release recipe (knip and syncpack install
+with npm into the store). npm, Yarn (1.x
+from `yarn`, later from `@yarnpkg/cli-dist`) and upm install from the
+npm registry, checked against its integrity, and run with the resolved
+node; pnpm from 11 on comes as an archive. `node.install` (pnpm) runs
+only where `pnpm-lock.yaml` is, `node.npm-install` where
+`package-lock.json` is (the `npm-lock` class), `node.yarn-install`
+where `yarn.lock` is. A pnpm workspace that keeps its lockfile out of
+git is installed with `--no-frozen-lockfile`, as its own `pnpm install`
+resolves it. Dependencies
+are a precondition: only `relmap install` runs `node.install`,
+`node.npm-install` and `node.yarn-install`; the actions that need
+dependencies name all three, whichever locks a package, and are
+skipped (`needs-install`) until its probe holds. A package that does
+not type-check is not linted or tested; its formatting needs no types
+and runs. pnpm reads no `package.json` `workspaces`: a package inside a
+pnpm workspace that declares them for another tool is a member, not a
+workspace of its own. The node profile classifies `.nvmrc` and
+`.node-version` (`node-version-file`), `.npmrc`, `.yarnrc` and
+`.pnpmfile.cjs` (`npm-config`) and Biome's GritQL plugins (`*.grit`,
+`biome-plugin`).
+
+| Action               | Kind      | Selects                                                                                             | Default | Labels | Notes                                                                                                                                                                                                |
+| -------------------- | --------- | --------------------------------------------------------------------------------------------------- | ------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `node.install`       | install   | `node-workspace` workspaces with a `pnpm-lock.yaml` or `pnpm-workspace.yaml`                        | on      | -      | `pnpm install --frozen-lockfile`, `--no-frozen-lockfile` where no lockfile is; the probe holds when pnpm's copy of the lockfile is no older than the lockfile and pnpm's own dependency check passes |
+| `node.tsc`           | typecheck | `node-package` units, one task per `tsconfig.json`, which is required                               | on      | -      | `pnpm run typecheck` where the `package.json` beside the `tsconfig.json` has that script, else `tsc --noEmit`; needs the install                                                                     |
+| `node.biome-format`  | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet`, `graphql-source` files, not generated | on      | -      | Biome 2.2.4 unless pinned; `biome.json` or `biome.jsonc` required; a configuration Biome refuses is a tool error; fix form                                                                           |
+| `node.biome-lint`    | lint      | as biome-format                                                                                     | on      | -      | `biome check` without the formatter: the linter and the assist (imports out of order); fix form                                                                                                      |
+| `node.eslint`        | lint      | `es-source` files, not generated, one task per package                                              | off     | -      | the package's ESLint; a flat configuration required; needs the install; fix form                                                                                                                     |
+| `node.vitest`        | test      | `node-package` units, one task per `vitest.config.*`, which is required                             | on      | -      | from the configuration's directory; read as JUnit; a run of no test file is no test; skipped where no package depends on vitest; needs the install                                                   |
+| `node.node-test`     | test      | `node-package` units                                                                                | off     | -      | `node --test`, read as TAP                                                                                                                                                                           |
+| `node.oxlint-lint`   | lint      | `es-source` files, not generated                                                                    | off     | -      | oxlint 1.93.0; `.oxlintrc.json` where there is one; fix form                                                                                                                                         |
+| `node.npm-install`   | install   | `node-package` units, one task per `package-lock.json`, which is required                           | on      | -      | `npm ci`; probed with `npm ls`; needs the network                                                                                                                                                    |
+| `node.yarn-install`  | install   | `node-package` units, one task per `yarn.lock`, which is required                                   | on      | -      | `yarn install --immutable`; needs the network                                                                                                                                                        |
+| `node.knip-check`    | lint      | `package-manifest` files, one task per knip configuration, which is required                        | off     | -      | knip 6.45.1; read as SARIF; the whole project however narrow the request; needs `node.install`; fix form                                                                                             |
+| `node.syncpack-lint` | lint      | `package-manifest` files, one task per syncpack configuration, which is required                    | on      | -      | syncpack 15.3.3 unless pinned (13 read too); each instance out of line a finding, its notes warnings; fix form                                                                                       |
+| `node.TOOL-run`      | run       | the repository                                                                                      | on      | -      | `node-run`, `npm-run`, `pnpm-run`, `yarn-run`, `upm-run`, `nub-run`: the tool with the arguments given                                                                                               |
+
+## python
+
+The python profile maps a project by its `pyproject.toml`
+(`python-project`), with `python-source`, `python-script` (an
+executable without the extension whose first line runs Python, which
+ruff reads as a source), `python-test`
+(`test_*.py`, `*_test.py`, `conftest.py`), `python-manifest` and
+`python-lock` (`uv.lock`), and `.python-version` (`python-version-file`). `python.ruff` is pinned with a release
+recipe; `python.uv` comes from the host or its release.
+`python.python` is CPython as python-build-standalone builds it (pinned
+by `.python-version`, a minor version meaning its newest release), and
+black, ty, pixi, poetry and rye each have a recipe; black and poetry
+fall back to a virtual environment of that Python where no executable
+is published. `poetry.lock` and `pixi.lock` are `python-lock` files. mypy and
+pytest run in the project's own environment, which only
+`relmap install` syncs.
+
+| Action                  | Kind      | Selects                                             | Default | Labels | Notes                                                                                                                                       |
+| ----------------------- | --------- | --------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `python.install`        | install   | `python-project` units with a `uv.lock`             | on      | -      | `uv sync --locked`; probed with `uv sync --check`                                                                                           |
+| `python.ruff-check`     | lint      | `python-source`, `python-test` files, not generated | on      | -      | ruff 0.16.9; severity by rule code; fix form                                                                                                |
+| `python.ruff-format`    | format    | as ruff-check, and `markdown`                       | on      | -      | the Python blocks of markdown too, as `ruff format .` does; fix form                                                                        |
+| `python.mypy`           | typecheck | `python-project` units                              | off     | -      | in the project's environment; needs `python.install`                                                                                        |
+| `python.pytest`         | test      | `python-project` units                              | on      | -      | in the project's environment, read as JUnit; needs `python.install`; a project where pytest collects no test is a `no-tests-collected` skip |
+| `python.black-format`   | format    | as ruff-check                                       | off     | -      | black 26.10.1; subsumes `python.ruff-format`; fix form                                                                                      |
+| `python.ty-check`       | typecheck | `python-project` units                              | off     | -      | ty 0.0.103                                                                                                                                  |
+| `python.poetry-install` | install   | `python-project` units with a `poetry.lock`         | on      | -      | `poetry sync`; probed with `poetry check --lock`; needs the network                                                                         |
+| `python.pixi-install`   | install   | `pixi.toml`, `pixi.lock`, one task per `pixi.lock`  | on      | -      | `pixi install --locked`; needs the network                                                                                                  |
+| `python.TOOL-run`       | run       | the repository                                      | on      | -      | `python-run`, `uv-run`, `pixi-run`, `poetry-run`, `rye-run`                                                                                 |
+
+## kdl
+
+The kdl profile classifies what kdlith generates from a KDL schema:
+each crate's `kdlith-manifest` and the Rust sources whose first line
+says `// generated by kdlith; do not edit.`
+(`kdlith-generated-rust`, in place of `rust-source`), both tagged
+generated, so no formatter or linter rewrites them. `kdl.kdlith`
+publishes no release: it is the executable `KDLITH_BIN` names, else
+the host's, else the store builds it with the host's cargo at the git
+revision the repository's `Cargo.toml` pins its kdlith crates at.
+`kdl.kdlith-run` runs it with the arguments given.
+
+| Action           | Kind     | Selects                                 | Default | Labels | Notes                                                                                                                                                                                                                                                                                                        |
+| ---------------- | -------- | --------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kdl.kdlith-gen` | generate | directories holding a `kdlith-manifest` | off     | -      | kdlith 0.3.1; `gen schema --check` from the root, the crate and definition read from the manifest; the schema `schemas/DEFINITION/DEFINITION.kdl` and `--kdlith-workspace` unless the map replaces the `schema` and `packaging` argument groups; each differing file a fixable finding; run form regenerates |
+
+## Runnable tools
+
+Every tool of the libraries below has a `run` action, `NS.TOOL-run`,
+that runs it with the arguments given after `--`, from the repository
+root: `relmap run zig.zig -- version` names the tool, and `relmap run`
+takes a tool's name for its one `run` action. Such a task's output is
+shown as it comes (on stderr under `--json`) and it reads the caller's
+input. Each tool lists its versions and has a `default-version`, the
+version its recipe installs when nothing pins one; pins read from the
+tool's own version files come first. The recipes cover Linux and macOS
+on x64 and arm64 where the project publishes builds; a digest is
+checked wherever one is published.
+
+## zig
+
+`zig.zig` lists its versions from the keys of ziglang.org's download
+index, which also holds each archive's digest; it is pinned by
+`.zig-version`, `.zigversion` or `minimum_zig_version` in
+`build.zig.zon`. `zig.zls`, the language server, is runnable only. The
+zig profile maps a package by its `build.zig` (`zig-package`), with
+`zig-source` (`*.zig`) and `zig-manifest` (`build.zig.zon`).
+
+| Action         | Kind   | Selects                                     | Default | Labels | Notes                                                                        |
+| -------------- | ------ | ------------------------------------------- | ------- | ------ | ---------------------------------------------------------------------------- |
+| `zig.zig-fmt`  | format | `zig-source`, `zig-manifest`, not generated | on      | -      | zig 0.17.1; a file that does not parse is a `syntax` finding; fix form       |
+| `zig.zig-test` | test   | `zig-package` units                         | on      | -      | the build's `test` step; its cache in the task's scratch, so nothing replays |
+
+## wasm
+
+`wasm.wasmtime` (50.0.1) and `wasm.grain` (0.7.2, x64 builds only) are
+runnable; the profile classifies `grain-source` (`*.gr`).
+
+| Action              | Kind   | Selects        | Default | Labels | Notes                                                                           |
+| ------------------- | ------ | -------------- | ------- | ------ | ------------------------------------------------------------------------------- |
+| `wasm.grain-format` | format | `grain-source` | off     | -      | grain format has no check mode: each file is compared with its output; fix form |
+
+## gleam
+
+The gleam profile maps a project by its `gleam.toml` (`gleam-project`)
+with `gleam-source` files. Checking and testing resolve the project's
+Hex packages, so they need the network; for the Erlang target they also
+need the host's Erlang (escript), which no library provides.
+
+| Action               | Kind      | Selects               | Default | Labels | Notes                                                                                   |
+| -------------------- | --------- | --------------------- | ------- | ------ | --------------------------------------------------------------------------------------- |
+| `gleam.gleam-format` | format    | `gleam-source`        | on      | -      | gleam 1.19.2; fix form                                                                  |
+| `gleam.gleam-check`  | typecheck | `gleam-project` units | on      | -      | network; gates the others                                                               |
+| `gleam.gleam-test`   | test      | `gleam-project` units | off     | -      | network; the target's runtime; failed tests by name, passed ones from the closing tally |
+
+## config
+
+CUE (`cue-source`, `*.cue`) and Pkl (`pkl-source`, `*.pkl` and
+`PklProject`; `pkl-test`, `*_test.pkl`).
+
+| Action            | Kind   | Selects                           | Default | Labels | Notes                                    |
+| ----------------- | ------ | --------------------------------- | ------- | ------ | ---------------------------------------- |
+| `config.cue-vet`  | lint   | directories of `cue-source` files | on      | -      | cue 0.17.1; each package, unified        |
+| `config.cue-fmt`  | format | `cue-source`                      | on      | -      | fix form                                 |
+| `config.pkl-eval` | lint   | `pkl-source`                      | off     | -      | pkl 0.33.0; the errors evaluation raises |
+| `config.pkl-test` | test   | `pkl-test`                        | off     | -      | read as JUnit                            |
+
+## docs
+
+| Action           | Kind | Selects                                   | Default | Labels | Notes                                                                               |
+| ---------------- | ---- | ----------------------------------------- | ------- | ------ | ----------------------------------------------------------------------------------- |
+| `docs.vale-lint` | lint | `markdown`, `prose-markup`, not generated | on      | -      | Vale 3.27.0; one task per `.vale.ini`, `_vale.ini` or `vale.ini`, which is required |
+
+## git
+
+`git.commitlint`, `git.lefthook`, `git.hk` and `git.git-issue` are
+runnable; relmap calls no hook manager.
+
+| Action            | Kind | Selects                                                     | Default | Labels | Notes                                                                                           |
+| ----------------- | ---- | ----------------------------------------------------------- | ------- | ------ | ----------------------------------------------------------------------------------------------- |
+| `git.commit-lint` | lint | each commit of the range, and the commit-msg hook's message | on      | -      | commitlint 0.12.0; `.commitlint.yaml` (or `.yml`, `commitlint.yaml`, `commitlint.yml`) required |
+
+## api
+
+The api profile maps a buf module by its `buf.yaml` (`buf-module`) and
+classifies `proto-source`, `buf-config`, OpenAPI documents by their
+version key (`openapi-spec`, `openapi-spec-json`), `hurl-file` and
+`k6-script` (a script that imports k6), and FlatBuffers schemas
+(`flatbuffers-schema`, `*.fbs`). `api.wiretap` and `api.k6-load` are
+runnable only, as are `api.flatc` (flatc, pinned by the
+`github.com/google/flatbuffers` requirement of `go.mod`; Linux builds
+are x64 only), `api.protoc-gen-go` (pinned by the
+`google.golang.org/protobuf` requirement of `go.mod`; a buf.gen.yaml
+that names it as a local plugin needs `configure api.buf { needs
+api.protoc-gen-go }`) and `api.spectral` (Spectral's standalone build,
+pinned by the `@stoplight/spectral-cli` version the lockfile resolved).
+
+| Action                 | Kind     | Selects                                                                                                 | Default | Labels | Notes                                                                                                                                      |
+| ---------------------- | -------- | ------------------------------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `api.buf-lint`         | lint     | `buf-module` units                                                                                      | on      | -      | buf 1.75.0; JSON annotations                                                                                                               |
+| `api.buf-format`       | format   | `buf-module` units                                                                                      | on      | -      | the diff's files; fix form                                                                                                                 |
+| `api.buf-breaking`     | lint     | `buf-module` units                                                                                      | off     | -      | against the repository's `main` branch                                                                                                     |
+| `api.buf-generate`     | generate | `buf-module` units with a `buf.gen.yaml`                                                                | off     | -      | network; the plugins' `out` directories are its outputs                                                                                    |
+| `api.protoc-compile`   | lint     | `proto-source`, not generated                                                                           | off     | -      | protoc 36.2; compiles to a descriptor set it discards                                                                                      |
+| `api.hurlfmt`          | format   | `hurl-file`                                                                                             | off     | -      | hurl 8.1.0; fix form                                                                                                                       |
+| `api.hurl-test`        | test     | `hurl-file`                                                                                             | off     | -      | network; read as JUnit                                                                                                                     |
+| `api.k6-load`          | run      | `k6-script`, one a task                                                                                 | on      | -      | k6 2.4.0; network; by name only (a load run counts no test); a crossed threshold is a finding                                              |
+| `api.openapi-breaking` | lint     | OpenAPI documents, one a task                                                                           | off     | -      | openapi-changes 0.4.1; breaking changes over the history                                                                                   |
+| `api.spectral-lint`    | lint     | OpenAPI documents, not generated, one task per `.spectral.yaml` (or `.yml`, `.json`), which is required | off     | -      | Spectral 6.15.0 unless pinned; read as SARIF; the rulesets it bundles, so a repository that overrides them runs its own installed Spectral |
+
+## build
+
+Bazel (`bazel-build` files; a `bazel-workspace` unit per `MODULE.bazel`, `WORKSPACE` or `WORKSPACE.bazel`),
+CMake (`cmake-source`), Conan (`conan-manifest`; a `conan-package` per
+`conanfile.txt`), `justfile`, `taskfile` and `ninja-file`. cmake, ninja,
+conan, just, task, mage, moon, rattler-build, sccache and wizer are
+runnable; bazel's output base lives in the user's cache.
+
+| Action                  | Kind    | Selects                      | Default | Labels | Notes                                                   |
+| ----------------------- | ------- | ---------------------------- | ------- | ------ | ------------------------------------------------------- |
+| `build.buildifier-lint` | lint    | `bazel-build`, not generated | on      | -      | buildifier 10.2.0; reformat and lint warnings; fix form |
+| `build.bazel-build`     | build   | `bazel-workspace` units      | off     | -      | bazel 9.3.2; network; one at a time per workspace       |
+| `build.bazel-test`      | test    | `bazel-workspace` units      | off     | -      | network; the test logs' JUnit                           |
+| `build.conan-install`   | install | `conan-package` units        | off     | -      | conan 2.34.0; network; `--build=missing`                |
+
+## php
+
+A static PHP CLI build (`php.php`, pinned by `.php-version`), Composer
+run by it through a launcher (`php.composer`), and Mago. The php
+profile maps a package by its `composer.json` (`composer-package`) with
+`php-source`. Mago runs only where a `mago.toml` is found.
+
+| Action                 | Kind      | Selects                                         | Default | Labels | Notes                                                               |
+| ---------------------- | --------- | ----------------------------------------------- | ------- | ------ | ------------------------------------------------------------------- |
+| `php.php-lint`         | lint      | `php-source`, not generated                     | on      | -      | php 8.5.8; `php -l`                                                 |
+| `php.mago-lint`        | lint      | `php-source`, per `mago.toml`                   | on      | -      | mago 1.59.0; read as SARIF; fix form                                |
+| `php.mago-format`      | format    | `php-source`, per `mago.toml`                   | on      | -      | fix form                                                            |
+| `php.mago-analyze`     | typecheck | `composer-package` units                        | off     | -      | `mago.toml` required; read as SARIF; gates the others where enabled |
+| `php.composer-install` | install   | `composer-package` units with a `composer.lock` | on      | -      | network; the dry run says whether anything is missing               |
+
+## ruby
+
+A portable Ruby build with gem, bundle, irb and rake, pinned by
+`.ruby-version`; the profile maps a bundle by its `Gemfile`
+(`ruby-bundle`) with `ruby-source`.
+
+| Action                | Kind    | Selects                                   | Default | Labels | Notes                               |
+| --------------------- | ------- | ----------------------------------------- | ------- | ------ | ----------------------------------- |
+| `ruby.ruby-syntax`    | lint    | `ruby-source`, one file a task            | off     | -      | ruby 4.0.9; `ruby -wc`              |
+| `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock` | on      | -      | network; probed with `bundle check` |
+
+## jvm
+
+`jvm.java` (Temurin through the foojay discovery API, pinned by
+`.java-version` or `.sdkmanrc`), `jvm.openjdk` (the same builds through
+Adoptium's API), `jvm.kotlin` and `jvm.gradle`, which run on
+`jvm.java`. The profile maps a Gradle build by its settings script
+(`gradle-project`, `gradle-project-groovy`).
+
+| Action            | Kind | Selects       | Default | Labels | Notes                                |
+| ----------------- | ---- | ------------- | ------- | ------ | ------------------------------------ |
+| `jvm.gradle-test` | test | Gradle builds | off     | -      | gradle 9.9.1; network; read as JUnit |
+
+## dart
+
+The Dart SDK (versions listed from the release archive) and the Flutter
+SDK (stable releases, Linux x64 and macOS). The profile maps a package
+by its `pubspec.yaml` (`dart-package`); the Flutter actions run where a
+Flutter project's `.metadata` is.
+
+| Action                 | Kind    | Selects                                    | Default | Labels | Notes                                                    |
+| ---------------------- | ------- | ------------------------------------------ | ------- | ------ | -------------------------------------------------------- |
+| `dart.dart-format`     | format  | `dart-source`, `dart-test`                 | on      | -      | Dart 3.14.0; fix form                                    |
+| `dart.dart-analyze`    | lint    | `dart-package` units                       | off     | -      | one JSON document; needs `dart.pub-get`                  |
+| `dart.dart-test`       | test    | `dart-package` units                       | off     | -      | JSON events; needs `dart.pub-get`                        |
+| `dart.flutter-analyze` | lint    | Flutter projects                           | off     | -      | `--no-pub`                                               |
+| `dart.flutter-test`    | test    | Flutter projects                           | off     | -      | `--machine` events                                       |
+| `dart.pub-get`         | install | `dart-package` units with a `pubspec.lock` | on      | -      | network; probed by the package configuration being newer |
+
+## dotnet
+
+The .NET SDK, pinned by `global.json`, its archive checked against the
+SHA-512 of the release metadata. A project is its project file
+(`dotnet-project-file`), handed to each command.
+
+| Action                  | Kind    | Selects                   | Default | Labels | Notes                                                                                                   |
+| ----------------------- | ------- | ------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------- |
+| `dotnet.dotnet-format`  | format  | project files, one a task | off     | -      | .NET SDK 10.0.404; MSBuild diagnostics; fix form                                                        |
+| `dotnet.dotnet-test`    | test    | project files, one a task | off     | -      | network; failed tests by name, passed and skipped from the summary's tallies, checked against its total |
+| `dotnet.dotnet-restore` | install | project files, one a task | on      | -      | network; `--locked-mode`                                                                                |
+
+## ocaml
+
+OCaml with dune, built by opam into the store (a C compiler and make
+on the host; minutes), pinned by `.ocaml-version`. The profile maps a
+project by its `dune-project` (`dune-project`). opam and dune are
+runnable as `ocaml.opam-run` and `ocaml.dune-run`.
+
+| Action            | Kind   | Selects              | Default | Labels | Notes                                      |
+| ----------------- | ------ | -------------------- | ------- | ------ | ------------------------------------------ |
+| `ocaml.dune-test` | test   | `dune-project` units | on      | -      | OCaml 5.5.2; `--force`, so nothing replays |
+| `ocaml.dune-fmt`  | format | `dune-project` units | off     | -      | needs ocamlformat in the project; fix form |
+
+## swift
+
+The Swift toolchain, pinned by `.swift-version`: on Linux the host
+distribution's build, its signature checked with the keys embedded as
+`profiles/swift/keys.asc`; xcodes on macOS. The profile maps a package
+by its `Package.swift` (`swift-package`).
+
+| Action               | Kind   | Selects               | Default | Labels | Notes                                  |
+| -------------------- | ------ | --------------------- | ------- | ------ | -------------------------------------- |
+| `swift.swift-test`   | test   | `swift-package` units | on      | -      | the xUnit report, read as JUnit        |
+| `swift.swift-format` | format | `swift-source`        | off     | -      | `swift format lint --strict`; fix form |
+
+## github
+
+`github/tools.kdl` declares act, which runs a repository's workflows
+locally, and gh, GitHub's command line, each from its release with the
+checksum list it publishes. Workflows are the core profile's
+`github-workflow` class, and their linter is `core.workflow-lint`. gh
+runs with its update notice and prompts off; it needs the network and
+a token for anything beyond its version, and act a container runtime
+to run a job.
+
+| Action            | Kind | Selects                 | Default | Labels | Notes                                                             |
+| ----------------- | ---- | ----------------------- | ------- | ------ | ----------------------------------------------------------------- |
+| `github.act-list` | lint | `github-workflow` files | off     | -      | act 0.2.97; `act --list` reads every workflow, runs no job        |
+| `github.act-run`  | run  | the repository          | on      | -      | `relmap run github.act-run -- ARGS`                               |
+| `github.gh-run`   | run  | the repository          | on      | -      | gh 2.104.0; `relmap run github.gh-run -- ARGS`; needs the network |
+
+## bun
+
+`bun/tools.kdl` declares Bun, pinned by `.bun-version` or
+`packageManager`, from its release with the checksum list it
+publishes, over the node profile's packages. On an x64 CPU without
+AVX2 the recipe takes Bun's baseline build (`when="arch x64 and not
+cpu avx2"`).
+
+| Action            | Kind    | Selects                                                 | Default | Labels | Notes                                              |
+| ----------------- | ------- | ------------------------------------------------------- | ------- | ------ | -------------------------------------------------- |
+| `bun.bun-test`    | test    | `node-package` units                                    | off     | -      | Bun 1.4.4; JUnit written to standard output        |
+| `bun.bun-install` | install | `node-package` units, one task per `bun.lock`, required | on      | -      | `bun install --frozen-lockfile`; needs the network |
+| `bun.bun-run`     | run     | the repository                                          | on      | -      | `relmap run bun.bun-run -- ARGS`                   |
+
+## cloudflare
+
+`cloudflare/tools.kdl` declares wrangler, the Workers command line,
+pinned by its `wrangler` dependency or a pnpm catalog's entry for it,
+installed with the host's npm into the store and run by the host's
+node. wrangler, and the local Workers runtime a framework's tooling
+starts through it, keep their state in `.wrangler` beside a worker's
+configuration: the tool prunes that name, so it is never walked and
+nothing a generator writes there is an escape. The profile classifies
+`wrangler.jsonc` and `wrangler.toml` (`wrangler-config`), and
+`_headers` and `_redirects` (`static-routing`).
+
+| Action                    | Kind | Selects        | Default | Labels | Notes                                                                   |
+| ------------------------- | ---- | -------------- | ------- | ------ | ----------------------------------------------------------------------- |
+| `cloudflare.wrangler-run` | run  | the repository | on      | -      | wrangler 4.151.1; `relmap run cloudflare.wrangler-run -- dev --cwd DIR` |
+
+## deno
+
+The deno profile maps a project by its `deno.json` or `deno.jsonc`
+(`deno-project`), over the node profile's sources, with `deno-config`
+and `deno-lock`. `deno/tools.kdl` declares Deno, pinned by `.dvmrc`,
+from its release with the digest beside it (from 2.0.1), and its tools;
+the formatter and linter run only where a `deno.json` is, which is
+what makes Deno the owner of a project's sources. Deno runs with its
+update check and prompts off; the type checker gates the rest.
+
+| Action            | Kind      | Selects                                                     | Default | Labels | Notes                                       |
+| ----------------- | --------- | ----------------------------------------------------------- | ------- | ------ | ------------------------------------------- |
+| `deno.deno-fmt`   | format    | `es-source`, `markdown`, `json-config` files, not generated | on      | -      | Deno 2.9.8; `deno.json` required; fix form  |
+| `deno.deno-lint`  | lint      | `es-source` files, not generated                            | on      | -      | `deno.json` required; fix form              |
+| `deno.deno-check` | typecheck | `deno-project` units                                        | off     | -      | needs the network                           |
+| `deno.deno-test`  | test      | `deno-project` units                                        | on      | -      | JUnit on standard output; needs the network |
+| `deno.deno-run`   | run       | the repository                                              | on      | -      | `relmap run deno.deno-run -- ARGS`          |
+
+## utilities
+
+`utilities/tools.kdl` declares command-line tools a repository uses
+beside its build, each from its release, at a default version and with
+the checksums its project publishes (the first download is recorded
+where it publishes none): direnv, dotenvx, fzf, geoipupdate, gojq,
+gum, hyperfine, jira, jq, mise, sp, watchexec, xurl and yq. Each has
+one action, `utilities.TOOL-run`, which runs it with the arguments
+given (`echo '{"a":1}' | relmap run utilities.jq-run -- .a`); the
+runners of geoipupdate, jira, sp and xurl need the network, and those
+tools an account. fzf and gum read the terminal, so their runners are
+`interactive #true`.
+
+## interactive
+
+`interactive/tools.kdl` declares terminal tools at a default version:
+claude-code (`claude`, from its per-platform npm package; it needs an
+account beyond its version), bottom (`btm`), gitui, hunk, jnv, neovim
+(`nvim`), nu and zellij, each with an `interactive.TOOL-run` runner.
+The full-screen tools' runners are `interactive #true`: run from a
+terminal, the tool owns it until it ends. nu's runner is not, so a
+script can run `nu -c` through it.
+
+## terraform
+
+The terraform profile classifies `tf-source` (`*.tf`), `tf-vars`
+(`*.tfvars`, `*.tftest.hcl`), `terragrunt-config` (`terragrunt.hcl`,
+`terragrunt.stack.hcl`, `*.terragrunt.hcl`), `tf-tool-config` (the
+version files and `.tflint.hcl`) and `tf-lock`; a directory holding a
+`.terraform.lock.hcl` is a `tf-stack`. `terraform.terraform` is pinned
+by `.terraform-version` and `terraform.tofu` by `.opentofu-version`;
+every tool lists its versions from its git tags and has a release
+recipe whose digest is read from the published sums. `.terraform` and
+`.terragrunt-cache` are never walked. Each tool is also runnable as it
+is, `relmap run terraform.TOOL-run -- ARGS`, for terraform, tofu,
+tflint, terraform-docs, terragrunt and atmos.
+
+| Action                              | Kind      | Selects                                     | Default | Labels | Notes                                                                                                                                                                           |
+| ----------------------------------- | --------- | ------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `terraform.terraform-fmt`           | format    | `tf-source`, `tf-vars` files, not generated | on      | -      | terraform 1.17.2; a file that does not parse is a finding and the task incomplete; fix form                                                                                     |
+| `terraform.tofu-fmt`                | format    | as terraform-fmt                            | off     | -      | tofu 1.13.9; enabled in place of terraform-fmt; fix form                                                                                                                        |
+| `terraform.terragrunt-hclfmt`       | format    | `terragrunt-config` files, one per task     | off     | -      | terragrunt 1.2.2; fix form                                                                                                                                                      |
+| `terraform.tflint-check`            | lint      | directories of `tf-source` files            | off     | -      | tflint 0.66.0 and its bundled rules; the nearest `.tflint.hcl`; fix form                                                                                                        |
+| `terraform.terraform-validate`      | typecheck | `tf-stack` units                            | off     | -      | needs the network: initialised without a backend into the task's scratch directory, the lock read-only                                                                          |
+| `terraform.terraform-docs-generate` | generate  | directories of `tf-source` files            | on      | -      | terraform-docs 0.25.1; only below a `.terraform-docs.yml` (or `.config/`), which is required; owns the file its `output.file` names, `README.md` by default, beside each module |
+
+## kubernetes
+
+The kubernetes profile marks a Helm chart by its `Chart.yaml`
+(`helm-chart`) and a kustomize directory by its `kustomization.yaml`,
+`kustomization.yml` or `Kustomization` (`kustomize-dir`); their YAML
+keeps the core classes. The library declares kubectl, helm, helmfile
+(which needs helm), kustomize, argo, argocd, flux, k3d, k9s, kompose,
+kubeseal, stern, tilt and timoni, each with its versions, a default
+version and release recipes with published digests; each is runnable
+as `relmap run kubernetes.TOOL-run -- ARGS`, k9s's as an `interactive`
+session on the terminal. Only the two checks below
+read the repository alone; the rest talk to a cluster.
+
+| Action                       | Kind | Selects               | Default | Labels | Notes                                                                                |
+| ---------------------------- | ---- | --------------------- | ------- | ------ | ------------------------------------------------------------------------------------ |
+| `kubernetes.helm-lint`       | lint | `helm-chart` units    | on      | -      | helm 4.3.2, `--strict`; `[INFO]` advice is no finding                                |
+| `kubernetes.kustomize-build` | lint | `kustomize-dir` units | on      | -      | kustomize 5.8.3; what does not build is the finding; a remote base needs the network |
+
+## security
+
+The security profile classifies files SOPS encrypted
+(`sops-encrypted-yaml`, `sops-encrypted-json`: `*.enc.yaml`,
+`*.sops.yaml` and the like, tagged generated, so no formatter rewrites
+them) and the scanners' ignore lists (`scanner-ignore`: `.gitleaksignore`,
+`.betterleaksignore`, `.trivyignore`). The library
+declares archgate, betterleaks (gitleaks' successor; its 2.x command
+line, release candidates for now), cosign, gitleaks, infisical
+(released from the platform's repository until 0.41) and
+infisical-cli, mkcert, sops, trivy and trufflehog, each with its versions, a default version and
+release recipes (mkcert publishes no digest: the first download is
+recorded); each is runnable as `relmap run security.TOOL-run -- ARGS`.
+
+| Action                       | Kind | Selects                                             | Default | Labels | Notes                                                                                                          |
+| ---------------------------- | ---- | --------------------------------------------------- | ------- | ------ | -------------------------------------------------------------------------------------------------------------- |
+| `security.archgate-check`    | lint | files, not generated, below a `.archgate` directory | on      | -      | archgate 0.61.0; one task per `.archgate`, which is required; read as SARIF                                    |
+| `security.gitleaks-check`    | lint | every file                                          | off     | -      | gitleaks 8.30.1; redacted; the nearest `.gitleaks.toml`                                                        |
+| `security.betterleaks-check` | lint | every file                                          | off     | -      | betterleaks 2.0.0-rc.7; redacted, no provider asked; the nearest `.betterleaks.toml`, or the one the map names |
+| `security.trufflehog-check`  | lint | every file                                          | off     | -      | trufflehog 3.99.9; nothing verified with a provider; an unverified secret is a warning                         |
+| `security.trivy-fs`          | lint | the repository                                      | off     | -      | trivy 0.76.2; vulnerabilities, misconfigurations and secrets; needs the network; SARIF                         |
+
+## sql
+
+The sql profile marks a sqlc project by its `sqlc.yaml`, `sqlc.yml` or
+`sqlc.json` (`sqlc-project`) and an Atlas project by its `atlas.hcl`
+(`atlas-project`), and classifies `atlas-config`, `atlas-sum` and
+`sqruff-config` (`.sqruff`); SQL sources are the core `sql-source`. The
+library declares atlas (the community build), dbmate, migrate, sqlc and
+sqruff, each with its versions, a default version and release recipes
+(dbmate and sqlc publish no digest: the first download is recorded);
+each is runnable as `relmap run sql.TOOL-run -- ARGS`.
+
+| Action                   | Kind     | Selects                           | Default | Labels | Notes                                                                                                                      |
+| ------------------------ | -------- | --------------------------------- | ------- | ------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `sql.sqlc-generate`      | generate | `sqlc-project` units              | on      | -      | sqlc 1.31.1; check `sqlc diff`, run `sqlc generate`; owns the output directories its configuration names, beside it        |
+| `sql.sqlc-vet`           | lint     | `sqlc-project` units              | on      | -      | queries compiled against the schema, and the configuration's vet rules                                                     |
+| `sql.sqruff-lint`        | lint     | `sql-source` files, not generated | on      | -      | sqruff 0.44.0; one task per `.sqruff`, which is required; its JSON report read by entries; parse errors reported; fix form |
+| `sql.atlas-migrate-lint` | lint     | `atlas-project` units             | off     | -      | atlas 1.3.0; the newest migration on the first environment `atlas.hcl` declares; its dev database must be at hand          |
+
+## services
+
+The services profile classifies `caddyfile` (`Caddyfile`,
+`Caddyfile.*`, `*.caddyfile`) and air's `.air.toml` (`air-config`). The
+library declares air, caddy, dekit, openfga, restate, restate-server,
+restatectl and traefik, each with its versions, a default version and
+release recipes with published digests (Caddy's are SHA-512); each is
+runnable as `relmap run services.TOOL-run -- ARGS`, which is how a
+server is started.
+
+| Action               | Kind   | Selects                                        | Default | Labels | Notes                  |
+| -------------------- | ------ | ---------------------------------------------- | ------- | ------ | ---------------------- |
+| `services.caddy-fmt` | format | `caddyfile` files, not generated, one per task | on      | -      | caddy 2.11.9; fix form |
+
+## cloud
+
+The cloud profile classifies Packer templates and variable files
+(`packer-template`: `*.pkr.hcl`, `*.pkrvars.hcl`; `packer-template-json`:
+`*.pkr.json`). The library declares awscli (version 2, its archive's
+PGP signature checked against the key the library carries; laid out by
+the archive's own installer), azure-cli (a virtual environment of the
+host's Python 3.10 or later, `cloud.python3`), flyctl, gcloud (the
+current release of its channel; it runs on the host's Python), octopus
+and packer, each with its versions and a default version; each is
+runnable as `relmap run cloud.TOOL-run -- ARGS`, the CLIs needing
+credentials for anything past their version.
+
+| Action                  | Kind      | Selects                                | Default | Labels | Notes                                                                             |
+| ----------------------- | --------- | -------------------------------------- | ------- | ------ | --------------------------------------------------------------------------------- |
+| `cloud.packer-fmt`      | format    | `packer-template` files, not generated | on      | -      | packer 1.16.2; a template that does not parse makes the task incomplete; fix form |
+| `cloud.packer-validate` | typecheck | directories of Packer templates        | off     | -      | `-syntax-only`: a full validation needs the plugins `packer init` fetches         |
+
+## containers
+
+The containers profile classifies `Earthfile` (`earthfile`) and marks
+a Dagger module by its `dagger.json` (`dagger-module`). The library
+declares dagger and earthly, each with its versions, a default version
+and release recipes with published digests (Earthly's are a
+clearsigned list, whose lines are read); neither has a check, and each
+is runnable as `relmap run containers.TOOL-run -- ARGS`, which needs a
+container runtime on the host.

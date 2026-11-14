@@ -1,0 +1,37 @@
+// Reports keyed by file name: findings read from an object's entries,
+// the key a field of each record; a report nested under a key; and a
+// parser that names both records and entries.
+repo demo {
+    parser by-file format=json {
+        entries
+        path "key"
+        line "value.line"
+        rule "value.code"
+        message "value.text"
+        severity default=warn
+    }
+    parser nested format=json {
+        entries "report.files"
+        path "key"
+        message "value"
+        severity default=error
+    }
+    action keyed kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "cat" "out/keyed.json" {
+            ok 0
+            findings 1
+            parse demo.by-file
+        }
+    }
+    action nested kind=lint tool=demo.stub {
+        on repo
+        check "stub" "cat" "out/nested.json" {
+            ok 0
+            findings 1
+            parse demo.nested
+        }
+    }
+}

@@ -1,0 +1,23 @@
+[
+ {
+  "version": "v23.0.0",
+  "lts": false
+ },
+ {
+  "version": "v22.1.0",
+  "lts": "Jod"
+ },
+ {
+  "version": "v21.0.0-rc.1",
+  "lts": false
+ },
+ {
+  "version": "v20.5.0",
+  "lts": "Iron"
+ },
+ {
+  "version": "v19.0.0",
+  "lts": false,
+  "withdrawn": true
+ }
+]

@@ -20,13 +20,16 @@ repo demo {
     import "$relmap/profiles/terraform/profile.kdl"
     import "$relmap/profiles/content-site/profile.kdl"
     import "$relmap/profiles/go/profile.kdl"
-    import "$relmap/profiles/rust/tools.kdl" as=rust
-    import "$relmap/profiles/node/tools.kdl" as=node
+    import "$relmap/profiles/rust/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+
+    area "pkg" "tools" "site" "*.md" "*.toml"
+    area "examples" role=fixture
 
     apply content-site {
         at "site"
     }
-    enable rust.rustfmt node.biome
+    disable node.biome-format
 
     policy {
         version-authority changelog
@@ -64,11 +67,13 @@ repo demo {
 Paths starting `$relmap/` reach the built-in profile library embedded in
 the binary; every other path is relative to the repository root.
 
-- `as=NAME` puts the import's declarations behind a namespace, the way
-  the tools documents above land as `rust.rustfmt` and `node.biome`;
 - `repeated=reject|coalesce|instantiate` decides what happens when the
   same document arrives more than once (several ecosystem profiles each
-  import the core profile with `repeated=coalesce`).
+  import the core profile with `repeated=coalesce`). Documents are read
+  in byte order of their paths, so when two map documents import one
+  library, each import after the first says `repeated=coalesce`;
+- `as=NAME` is accepted and changes nothing: what a library declares
+  is named after its profile (`rust.rustfmt`), however it is imported.
 
 References a document does not declare must resolve through an import:
 a tag or inference named nowhere fails `relmap vet map` with
@@ -80,11 +85,111 @@ A structure profile selects the directories its component markers match.
 `apply PROFILE { at PATH ... }` extends a profile to directories its
 markers would not select.
 
-## Enabling tools
+## Areas
 
-`enable` names tools by their namespaced name, such as
-`rust.rustfmt`. relmap records which files and units a tool covers; it
-never runs the tool.
+A map says where relmap looks. `area "PATTERN"…` names files and
+directories from the repository root; `*` matches within one path
+segment, and `.` is the whole repository. A map with no area reads
+nothing, and every verb that reads files fails with `RELMAP-AREA001`;
+`relmap map suggest` drafts the lines.
+
+- A directory an area matches is walked in full, less what the
+  sections below leave out. A file it matches is taken as it is.
+  Nothing outside an area is read: a new file or package under an area
+  needs no edit, and a stray directory beside one is never seen.
+- A unit is a directory holding a kind's marker, inside an area or at
+  an ancestor of one: with `area "pkg"`, the `go.mod` or the workspace
+  `Cargo.toml` at the root still makes the root module and the
+  workspace, though no area holds the file itself. Such a marker, and
+  the manifests its kind reads beside it, are the only things read
+  above an area.
+- A file belongs to the nearest unit of each kind at or above it: a
+  source file of a node package inside a crate inside a root Go module
+  belongs to all three.
+- `area "PATTERN"… role=fixture` declares a tree that holds real
+  markers but is data (example projects, a fixture corpus): its files
+  are classified like any other, and its markers make no unit; a file
+  of it no class claims is no warning, as data needs no class. Every
+  file of it carries the `fixture` tag in the run verbs, so an action
+  can pass such data by (`not-tags fixture`); the core library's
+  whitespace, final-newline and conflict-marker checks do. A fixer
+  never keeps what it writes into fixture data: `relmap fix` puts such a
+  file back, as it does a file outside the request, and says so. Where
+  areas nest, the deepest one decides.
+- A pattern that matches no file or directory is a warning
+  (`RELMAP-AREA002`); a value that is no path pattern (`**`, a leading
+  `/`, a `..` segment) is `RELMAP-AREA003`.
+
+Never walked, inside any area:
+
+- what git ignores, what the map excludes or declares untracked (the
+  next sections);
+- a directory named by a `prune` of a tool the map or an imported
+  library declares, at any depth (`target`, `node_modules`);
+- another repository's work tree: a directory holding its own `.git`
+  stops the walk, unless an area names that directory itself;
+- symbolic links, which are neither followed nor listed.
+
+`relmap map suggest` walks the whole repository once, with those
+exclusions, and prints the `area` lines that hold every classified
+file and every marker: each top-level directory holding one, then the
+root files, a whole extension (`"*.md"`) where several files share it
+and every one is wanted; `area "."` when that is everything. On a
+line of its own, `role=fixture`, come the fixture areas the map
+declares and every outermost directory named as test inputs
+conventionally are (`fixtures`, `__fixtures__`, `testdata`,
+`test-data`, `test_data`, `__snapshots__`, or a name ending in
+`-fixtures` or `_fixtures` that is no unit itself, as a harness crate
+named so is). Then the lines the map
+lacks:
+
+- `import` for the core run library, and for each ecosystem found
+  outside fixture data: by a marker of one of its kinds, or by its
+  classes claiming a file no class of the map claims. That is the
+  profile's `tools.kdl` where one of its actions would run on what was
+  found, else its `profile.kdl`, which classifies the files and runs
+  nothing (a Typst document, a Ruby script beside no `Gemfile`);
+- `enable` for each opt-in action of those libraries whose
+  configuration file lies at or above a file it selects (`rumdl.toml`
+  for `core.markdown-lint`, a `.shellcheckrc` beside the scripts for
+  `core.shell-lint`).
+
+A repository with no map yet (no document under `map/`) gets the same
+as one first document: it is surveyed with every built-in profile, and
+a `repo` node named after the directory holds the imports, then the
+areas and enables. A class read from one directory alone (`in-dir`,
+such as a site's `pages`) counts only through a unit of its profile.
+Write the draft to a file outside `map/` first: an empty document under
+`map/` is a map.
+`relmap map suggest --check` writes nothing and fails
+(`RELMAP-AREA005`) when a classified file or a marker lies outside
+every declared area; it is the step for CI.
+
+## Local documents
+
+`map.local/` is an uncommitted sibling of `map/`. Its `.kdl` documents
+are map documents with the same `repo NAME` root; they are read after
+the committed ones, for every verb, and add to them: an `exclude`, an
+`area`, an `env`, a `disable`, a `configure` (which is laid over every
+committed layer; see `reference/run_declarations.md`). Each run that
+reads one says so on stderr, and every JSON document a verb writes
+carries `map_local`, the paths of the local documents read (`null`
+when there is none; `[]` in a run verb's summary and `plan` records). `map.local/tools.lock.kdl` is the local record of
+resolved tools and is never read as a map document.
+
+Only a local document may let the walk into a path git ignores:
+`include "PATH"…` lifts the ignore rules for that path (and for the
+directories above it), so a tool that is developed on one machine and
+never committed can be mapped there. Inside the included directory
+the ignore rules, the exclusions and the prunes apply as everywhere.
+In a committed document `include` is `RELMAP-AREA004`.
+
+## Run declarations
+
+`enable`, `disable`, `configure`, `env`, `accept-licence`, `fail-on`,
+`tool`, `recipe-template`, `parser`, `action`, `gate` and `fix-order`
+declare what the repository checks, fixes, tests and runs;
+`reference/run_declarations.md` is their reference.
 
 ## Policy
 
@@ -93,8 +198,9 @@ never runs the tool.
 - `version-authority changelog|manifest` — whether release records set
   versions and manifests are checked against them (the default), or
   manifests set versions release records must agree with;
-- `unknown-unit error|warn|ignore` — the severity when a declaration
-  names a unit the map does not hold;
+- `unknown-unit error|warn|ignore` — the severity `vet map` gives a
+  file in an area that no class claims (default `warn`; `error` makes
+  `vet map`, and the pre-commit hook that runs it, fail on one);
 - `part-edges KIND...` — the part kinds whose edges cross component
   boundaries; by default edges are component-level only.
 
@@ -110,13 +216,29 @@ on those files:
 
 - `glob PATTERN...` — patterns expanded against the tree; a child
   `in-dir "DIR"` scopes them below one directory;
+- `content REGEX` — an expression the head of the file (its first
+  2 KiB, read as text) must match for the class to claim it, so
+  "generated, as its first line says" is a class:
+  `content #"\A// Code generated .* DO NOT EDIT\."#`. With globs, both
+  must hold; a class of `content` alone tests every file;
 - `tags TAG...` — tags the matched files carry;
 - `set KEY VALUE` — attributes, keyed and repeatable;
 - `overrides CLASS` — the class displaced on matched files.
 
-Every mapped file must be matched by a class: a file no class claims
-fails `relmap vet map` with `RELMAP-MAP005`, naming the path to
-declare a class for or exclude.
+A file that `.gitattributes` marks `linguist-generated` (set, or
+`=true`) carries the `generated` tag whatever its class, as GitHub
+reads the attribute: every `.gitattributes` from the root down to the
+file's directory is read from disk, a deeper file after a shallower
+one and the last matching line deciding, so `-linguist-generated`
+or `linguist-generated=false` takes it back. The actions that pass
+over generated files (`not-tags generated`) pass over these.
+
+A file in an area that no class claims (outside fixture data) is
+listed by `relmap vet map` alone, as the warning `RELMAP-MAP005`,
+naming the path to declare a
+class for or exclude; `policy { unknown-unit error }` makes it an error,
+`unknown-unit ignore` silences it. Every other verb reads the file as a
+file of no class and goes on.
 
 ## Exclusions and untracked paths
 
@@ -137,10 +259,14 @@ paths out of the map entirely. The two forms match differently:
 declares paths that are mapped but never committed, such as generator
 output.
 
+Both apply inside areas: an area never brings back what an `exclude`
+or an `untracked` leaves out.
+
 ## Ignored files
 
-The map describes the files git would show, so the walk leaves out
-every path git's ignore rules exclude. Those files are never classified,
+Inside its areas the map describes the files git would show, so the
+walk leaves out every path git's ignore rules exclude; the ignore
+rules win over an area. Those files are never classified,
 and a map never needs to name a local or ignored directory. The rules
 are read from disk with git's semantics, and the walk works the same
 without git installed and outside a repository:

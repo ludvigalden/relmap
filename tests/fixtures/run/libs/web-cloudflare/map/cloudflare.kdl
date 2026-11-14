@@ -1,0 +1,4 @@
+// The Cloudflare run library beside the node one.
+repo sample {
+    import "$relmap/profiles/cloudflare/tools.kdl"
+}

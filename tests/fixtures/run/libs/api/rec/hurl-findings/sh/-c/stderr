@@ -1,0 +1,23 @@
+error: HTTP connection
+  --> hurl/t.hurl:1:5
+   |
+ 1 | GET http://127.0.0.1:9/x
+   |     ^^^^^^^^^^^^^^^^^^^^ (7) Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server
+   |
+
+Failure hurl/t.hurl (0 request(s) in 0 ms)
+error: HTTP connection
+  --> hurl/ugly.hurl:1:7
+   |
+ 1 | GET   http://127.0.0.1:9/y
+   |       ^^^^^^^^^^^^^^^^^^^^ (7) Failed to connect to 127.0.0.1 port 9 after 0 ms: Couldn't connect to server
+   |
+
+Failure hurl/ugly.hurl (0 request(s) in 0 ms)
+--------------------------------------------------------------------------------
+Executed files:    2
+Executed requests: 0 (0.0/s)
+Succeeded files:   0 (0.0%)
+Failed files:      2 (100.0%)
+Duration:          0 ms (0h:0m:0s:0ms)
+

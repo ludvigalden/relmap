@@ -1,0 +1,28 @@
+// The dotnet profile: .NET projects and solutions and their sources. A
+// project is its project file: the actions are handed the file itself.
+profile dotnet layer=ecosystem {
+    about ".NET projects and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag dotnet description=".NET projects"
+    }
+
+    class dotnet-source {
+        tags dotnet code source
+        glob "*.cs" "*.fs" "*.vb" "*.razor"
+    }
+    class dotnet-project-file {
+        tags dotnet manifest
+        glob "*.csproj" "*.fsproj" "*.vbproj"
+    }
+    class dotnet-solution {
+        tags dotnet manifest
+        glob "*.sln" "*.slnx" "global.json" "Directory.Build.props" "Directory.Packages.props"
+    }
+    class dotnet-lock {
+        tags dotnet generated
+        glob "packages.lock.json"
+        overrides json-config
+    }
+}

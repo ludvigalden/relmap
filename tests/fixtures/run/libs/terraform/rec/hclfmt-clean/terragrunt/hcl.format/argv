@@ -1,0 +1,9 @@
+@ROOT@
+hcl
+format
+--check
+--no-tips
+--log-format
+bare
+--file
+live/ok/terragrunt.hcl

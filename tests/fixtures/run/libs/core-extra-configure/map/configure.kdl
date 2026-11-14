@@ -1,0 +1,11 @@
+// A repository's configure laid over a built-in action: the check form
+// replaced as a whole, here with shfmt's indentation option.
+repo sample {
+    configure core.shell-format {
+        check "shfmt" "--list" "--indent" "4" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+    }
+}

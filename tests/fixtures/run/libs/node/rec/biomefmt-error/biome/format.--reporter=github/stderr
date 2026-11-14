@@ -1,0 +1,14 @@
+@ROOT@/biome.json:1:33 deserialize ━━━━━━━━━━
+
+  × indentStyle has an incorrect type, expected a string, but received a number.
+  
+  > 1 │ { "formatter": { "indentStyle": 7 } }
+      │                                 ^
+    2 │ 
+  
+
+configuration ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  × Biome exited because the configuration resulted in errors. Please fix them.
+  
+

@@ -1,38 +1,59 @@
 # Verbs
 
-The verb set, with each verb's own flags (`--root`, `--jobs` and
-`--trace` are accepted everywhere and not repeated). Verbs marked
-_reads git_ fail closed without a usable repository;
-`reference/presented_version.md` covers the one degradation.
+The verb set, with each verb's own flags (`--root` is accepted by every
+verb but `store`; `--jobs` and `--trace` are written before a verb that
+reads the changelog, `reference/invocation.md`; none is repeated). Verbs marked _reads git_ fail closed without a usable
+repository; `reference/presented_version.md` covers the one
+degradation.
 
 ## Census
 
-| Verb                                                              | Does                                                                                                                                                                 |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vet map` / `vet changelog`                                       | validate every document of a family against the embedded schema; optional positional files narrow the report, the whole family is still read                         |
-| `list parts` … `list refs`                                        | report what the map and changelog hold (below)                                                                                                                       |
-| `refs check`                                                      | resolve every commit ref through the rewrites and the history; reads git                                                                                             |
-| `classify [PATH]...`                                              | where each named path sits in the map: class, part, components, workspaces, inputs; every file when none is named                                                    |
-| `identity [PATH]... --json`                                       | the public identifiers of each component and part, by dimension, with the source of the one in effect                                                                |
-| `reach <PATH>... --impact <IMPACT> --json`                        | every unit a change to the paths reaches, with its effective impact, line, the path that brought it, and the edges it stopped at                                     |
-| `affected [CHANGE] / --path <PATH>...`                            | what one change means for every unit (outcome, impact, bump, next version, why), the lines' verdicts, the release set, the stale artifacts; always one JSON document |
-| `fingerprint <COMPONENT> --json`                                  | the component's buildprint: a blake3 hash over the declared changes that reach it, the edges its build reads, and its identifiers                                    |
-| `config --json`                                                   | the changelog configuration in effect, merged over the built-in core layer, with the layer each value was taken from                                                 |
-| `latest [LINE] --channel <CHANNEL> --json`                        | each line's newest release per channel and the coverage boundary, from the release records alone                                                                     |
-| `pending --line <LINE> --channel <CHANNEL> --json`                | the changes no release record includes                                                                                                                               |
-| `versions`                                                        | every version file a line declares against the changelog's latest release of that line                                                                               |
-| `version <COMPONENT> --channel --json --force`                    | the version a build presents; degrades without git                                                                                                                   |
-| `coverage --json`                                                 | every commit since each line's last sealed release no change accounts for; fails under the error policy; reads git                                                   |
-| `map [--check]`                                                   | regenerate the per-version files under `.config/generated/releases/` and the configured markdown changelog; `--check` writes nothing; reads git                      |
-| `decide --branch <BRANCH> [--remote] [--assume-covered] --json`   | for each line and channel the branch may publish on: release, none, or error; reads git and the remote's tags                                                        |
-| `explain <LINE \| COMPONENT> [VERSION] --branch --channel --json` | what is behind each decision, or behind one version file                                                                                                             |
-| `hook run <HOOK> / hook install [--print]`                        | the git hooks; `reference/hooks_and_locks.md`                                                                                                                        |
-| `export --out <DIR> [--target] ...`                               | changelog data for pipelines; `reference/exports.md`; reads no git                                                                                                   |
-| `lock --check / lock regenerate / lock suggest`                   | the changelog period locks; `reference/hooks_and_locks.md`                                                                                                           |
-| `library check <DIR>`                                             | compare the built-in schema and profile library with a source directory; any difference fails                                                                        |
+| Verb                                                                                           | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vet map` / `vet changelog`                                                                    | validate every document of a family against the embedded schema; optional positional files narrow the report, the whole family is still read                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `list parts` … `list refs`                                                                     | report what the map and changelog hold (below)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `refs check`                                                                                   | resolve every commit ref through the rewrites and the history; reads git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `classify [PATH]...`                                                                           | where each named path sits in the map: class, part, components, workspaces, inputs, the nearest unit of each kind, tags; every file when none is named                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `identity [PATH]... --json`                                                                    | the public identifiers of each component and part, by dimension, with the source of the one in effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `reach <PATH>... --impact <IMPACT> --json`                                                     | every unit a change to the paths reaches, with its effective impact, line, the path that brought it, and the edges it stopped at                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `affected [CHANGE] / --path <PATH>...`                                                         | what one change means for every unit (outcome, impact, bump, next version, why), the lines' verdicts, the release set, the stale artifacts; always one JSON document                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `fingerprint <COMPONENT> --json`                                                               | the component's buildprint: a blake3 hash over the declared changes that reach it, the edges its build reads, and its identifiers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `config --json`                                                                                | the changelog configuration in effect, merged over the built-in core layer, with the layer each value was taken from                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `latest [LINE] --channel <CHANNEL> --json`                                                     | each line's newest release per channel and the coverage boundary, from the release records alone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `pending --line <LINE> --channel <CHANNEL> --json`                                             | the changes no release record includes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `versions`                                                                                     | every version file a line declares against the changelog's latest release of that line                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `version <COMPONENT> --channel --json --force`                                                 | the version a build presents; degrades without git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `coverage --json`                                                                              | every commit since each line's last sealed release no change accounts for; fails under the error policy; reads git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `map [--check]`                                                                                | regenerate the per-version files under `.config/generated/releases/` and the configured markdown changelog; `--check` writes nothing; reads git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `decide --branch <BRANCH> [--remote] [--assume-covered] --json`                                | for each line and channel the branch may publish on: release, none, or error; reads git and the remote's tags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `explain <LINE \| COMPONENT> [VERSION] --branch --channel --json`                              | what is behind each decision, or behind one version file                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `check [PATH]...`                                                                              | type-check, lint, check the formatting and the generated files of the paths (default: everything under the current directory); writes nothing tracked; the run flags below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `fix [PATH]... [--widen]`                                                                      | the writing forms of the generators, linters and formatters of the paths, then `check` again over the same request: that second check is the verdict                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `test [PATH]...`                                                                               | the test actions of the paths, and those attached to the units the paths are part of                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `install [PATH]...`                                                                            | the `install` actions of the paths, each only where its probe says it is needed; tools are not installed here, every verb provisions the tools it uses                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `run <NS.NAME> [-- ARGS]`                                                                      | one declared action, whatever its kind, the arguments appended; a tool's name stands for its one `run` action (a tool several `run` actions run is `RELMAP-REQ007`, naming them), whose output is shown as it comes (on stderr under `--json`) and which reads the caller's input where that is piped or redirected (a terminal is an interactive action's alone; others read end of input)                                                                                                                                                                                                                                                                                         |
+| `plan <VERB> [PATH]... [--batch N] [--widen]`                                                  | the tasks `check`, `fix`, `test`, `install` or `run` would run over the paths (for `run`, the action's name), and why; the actions it would skip, and why; how many files in scope no action selects; runs no action                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `tools list / install [NS.TOOL]... / doctor / versions NS.TOOL / outdated`                     | the tools the map declares: pins and what the local lock records (with sizes), installing the named tools or every tool a whole-repository `check`, `fix`, `test` or `install` would run (a tool only a `run` action or an action that selects nothing here uses is installed when named or first used; `--offline`, `--frozen`, `--refresh` resolves `latest`, aliases and ranges again), whether each can be had and why not (installing nothing), the versions a tool lists (`--pre`), and the lock against the newest version each pin allows (exit 1 when one is behind; with `require-asset`, a version counts only once its download exists); `reference/tools_and_store.md` |
+| `store path / ls / gc / verify`                                                                | the shared tool store; `gc --older-than DAYS --keep-built N --max-size SIZE [--dry-run]` removes entries and tool caches (`cache … scope=checkout\|user`) not used for DAYS (default 30), all but the newest N entries built from a repository's own files (default 3), then the least recently used above the size, never an entry the local lock of the repository it runs in records and never a cache a running task holds (`busy cache …`); `verify` hashes every installed executable again and exits 1 on one that changed                                                                                                                                                   |
+| `hook run <HOOK> [--checks \| --no-checks] / hook install [--print] [--checks \| --no-checks]` | the four git hooks; `reference/hooks_and_locks.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `export --out <DIR> [--target] ...`                                                            | changelog data for pipelines; `reference/exports.md`; reads no git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `lock --check / lock regenerate / lock suggest`                                                | the changelog period locks; `reference/hooks_and_locks.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `map suggest [--check]`                                                                        | draft the map's `area` lines, fixture areas, library imports and opt-in enables from one walk of the whole repository (a whole `repo` document where there is no map yet); `--check` writes nothing and fails when a classified file or a marker lies outside every area                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `library check <DIR>`                                                                          | compare the built-in schema and profile library with a source directory; any difference fails                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 `list` subcommands: `parts`, `components`, `profiles`, `selectors`,
-`edges`, `changelog`, `releases`, `refs` (the last reads git).
+`edges`, `areas`, `units`, `actions`, `tools`, `targets <PATH>...`,
+`changelog`, `releases`, `refs` (the last reads git).
+
+Every verb that reads the map reads the files of its areas and nothing
+else, and fails with `RELMAP-AREA001` on a map that declares none.
+Only `vet map` reports a file no class claims; the others read past
+it. `vet map` also checks the run declarations (the `RELMAP-RUN*`
+codes). When `map.local/` holds documents, each such verb says so on
+stderr (`relmap: note: map.local/ applies: map.local/local.kdl`) and
+every JSON document carries their paths as `map_local`, which is
+`null` otherwise (`[]` in the summary and `plan` records of the run
+verbs, whose list is always a list).
 
 ## Shapes
 
@@ -56,6 +77,17 @@ A finding replaces `ok:` with `failed:` and exits 1.
     selector glob pkg/rs/* components [pkg/rs/ledger pkg/rs/report]
     $ relmap list edges
     edge apps/console pkg/es/client kind build from [manifest:node-package]
+    $ relmap list areas
+    area pkg role - files 6
+    area examples role fixture files 2
+    $ relmap list units
+    unit pkg/rs/ledger kinds [rust-crate] id tern-ledger workspaces [node-workspace:. rust-workspace:.] tags [library rust]
+    $ relmap list actions
+    action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo]
+    $ relmap list tools
+    tool rust.cargo provide [host] prune [target] configured []
+    $ relmap list targets pkg/rs/ledger
+    target pkg/rs/ledger files 7 dirs [pkg/rs/ledger pkg/rs/ledger/src pkg/rs/ledger/src/v2] units [. pkg/rs/ledger] workspaces [node-workspace:. rust-workspace:.] inputs []
     $ relmap list changelog
     document changes 2026/09/28 report-pdf-export changelog/changes/2026/09/28/report-pdf-export.kdl
     $ relmap list releases
@@ -63,14 +95,30 @@ A finding replaces `ok:` with `failed:` and exits 1.
     $ relmap list refs
     ref changelog/changes/2026/10/13/ledger-internal-cache.kdl commit dc9081… -> c2c1cf7… via replace:rc1-amend
 
+`list targets` resolves each path as a request for it would be: a
+file selects itself, a directory every file at or below it, and the
+files select the directories holding them, the nearest unit of each
+kind at or above them, their workspaces, and the inputs they are part
+of. A path that does not exist, that leaves the repository, or that
+holds no file of an area is a usage error (exit 2).
+
+`list actions` shows each action as it stands once every `configure`
+is laid over it: `state` is `on`, `disabled` (the map disables it) or
+`opt-in` (declared `default=off` and not enabled), and `configured`
+lists the layer of each configure applied, lowest first. A file in an
+area declared `role=fixture` ends its `classify` line with `role
+fixture`; one in an area that the walk left out (ignored, excluded,
+pruned, a symbolic link) is `absent`.
+
 `list refs` and `refs check` follow every commit ref through the
 rewrite records (`via direct`, `via replace:<slug>`, `via
 fallback:<slug>`), then resolve it in the repository's history;
 `refs check` ends with `refs check total=27 resolved=27 unresolved=0`.
 
-    $ relmap classify pkg/rs/ledger/src/cache.rs apps/console
-    file pkg/rs/ledger/src/cache.rs class rust-source part pkg/rs/ledger/src/cache.rs components [pkg/rs/ledger] workspaces [] inputs []
+    $ relmap classify pkg/rs/ledger/src/cache.rs apps/console scratch/notes.rs
+    file pkg/rs/ledger/src/cache.rs class rust-source part pkg/rs/ledger/src/cache.rs components [pkg/rs/ledger] workspaces [] inputs [] units [go-module:. rust-crate:pkg/rs/ledger] tags [code rust source]
     file apps/console absent
+    file scratch/notes.rs outside every area
     $ relmap identity pkg/rs/ledger
     unit pkg/rs/ledger id tern-ledger inferred claims [rust:rust-crate=tern-ledger] binaries [tern-ledger] inferred
     $ relmap reach pkg/rs/ledger/src/cache.rs
@@ -119,6 +167,38 @@ accounted for print `referenced by [<slugs>]` or `exempt <name>`.
     map: records=19 written=0 deleted=0 unchanged=19
     $ relmap map --check
     failed: map --check records=19 differ=1        # exit 1, with a GEN00x diagnostic per file
+    $ relmap map suggest
+    area "docs" "pkg" "tools" "*.md" "Cargo.toml"
+    area "examples" "pkg/rs/ledger/tests/fixtures" role=fixture
+    import "$relmap/profiles/go/tools.kdl"
+    enable core.markdown-lint
+    $ relmap map suggest --check
+    error[RELMAP-AREA005]: scratch lies outside every area: no area reaches scratch/notes.rs; add area "scratch"
+      --> scratch
+    failed: map suggest --check areas=5 outside=1
+
+With no document under `map/`, the draft is a whole first map:
+
+    $ relmap map suggest
+    // A first map, drafted from one walk of the repository: the run
+    // library of each profile its files or units take, and its areas.
+    repo demo {
+        import "$relmap/profiles/core/tools.kdl"
+        import "$relmap/profiles/node/tools.kdl"
+        import "$relmap/profiles/rust/tools.kdl"
+        area "."
+    }
+
+`map suggest` walks the whole repository once, leaving out what every
+walk leaves out (ignored, excluded and untracked paths, pruned
+directories, nested work trees, symbolic links), and prints the area
+lines holding every classified file and marker, the fixture areas, and
+the `import` and `enable` lines the map lacks for what it found
+(`reference/map_tree.md` in the authoring profile); it writes nothing.
+Run where `map/` holds no document, it prints a whole map document
+instead, the imports first.
+`--check` reports each directory no area reaches into once, with the
+count of what lies below it, and each stray file beside an area.
 
     $ relmap decide --branch beta
     decision es-runtime beta none version 1.2.0-beta.1 tag runtime-v1.2.0-beta.1 reason tag exists and identity matches
@@ -144,3 +224,90 @@ earlier run already checked.
 instead (by component key or path). Naming a line the branch publishes
 nothing on is a usage error: `relmap: line tern publishes nothing
 from branch beta`, exit 2.
+
+## The run verbs
+
+`check`, `fix`, `test`, `install`, `run` and `plan` take one set of
+flags:
+
+| Flag                   | Does                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--only NS.ACTION`     | run only this action; repeatable                                                                                                                                          |
+| `--kind KIND`          | run only actions of this kind (`typecheck`, `lint`, `format`, `test`, `generate`, `build`, `install`, `run`); repeatable; a kind the verb does not run is `RELMAP-REQ005` |
+| `--with LABEL`         | also run the actions that carry this label; repeatable                                                                                                                    |
+| `--dependents`         | also run on every unit that depends, by map edge, on a requested one                                                                                                      |
+| `--fail-on SEVERITY`   | the lowest finding severity that fails the run: `error`, `warn`, `info` or `hint` (default: the map's `fail-on`, else any finding)                                        |
+| `--max-tools N`        | the most tool processes alive at once, each weighted by its action's `slots` (default 2)                                                                                  |
+| `--offline`            | fetch nothing: a tool is used only where it is already had                                                                                                                |
+| `--no-install`         | run no tool recipe: a tool is used only where it is installed                                                                                                             |
+| `--frozen`             | do not rewrite `map.local/tools.lock.kdl`; resolving a tool it records to anything else fails (`RELMAP-TOOL005`); a tool it does not record resolves as usual             |
+| `--env inherit\|clean` | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                                                      |
+| `--keep-scratch`       | keep the run's scratch directory and print its path                                                                                                                       |
+| `--output-limit KIB`   | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                                               |
+| `--json`               | one JSON record per task and finding, then a summary record, on stdout                                                                                                    |
+| `--base REF`           | where an action `on commits` starts its range (default: the merge base with the branch's upstream, else with `origin/HEAD`)                                               |
+| `--allow-skip REASON`  | list a prominent skip of this reason without withholding the verdict; `network-denied` alone; repeatable                                                                  |
+
+`fix --widen` keeps what a fixer wider than the request writes outside
+it instead of putting it back; `plan --widen` plans `fix` so. `plan
+--batch N` hands at most N members to each invocation whatever an
+action declares, which shows whether a tool's verdict depends on what
+it is given together.
+
+The paths are files and directories, read from the current directory:
+a file selects itself, a directory every file at or below it, and the
+files select the directories, units and workspaces that hold them.
+With no path, the request is everything under the current directory.
+A path that leaves the repository (`RELMAP-REQ001`), does not exist
+(`RELMAP-REQ002`) or lies in no area that no action's `inputs` reach
+(`RELMAP-REQ003`) is a usage error; one that exists and that no action
+selects is `no-targets` (exit 3).
+
+The human view goes to stderr: one row per task with its form, status,
+member count, findings, tests and seconds, then the skips with their
+reasons, the findings, and one summary line.
+
+    $ relmap test
+    task                         form  status         n  find     tests     sec  note
+    demo.unit-tests@crates/core  run   clean          1     0       1/1     0.0
+    demo.soak                          skipped                                   opt-in: runs with --with heavy
+    9 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); tests 6 passed, 0 failed, 0 skipped; complete; exit 0
+    $ relmap run demo.nothing
+    error[RELMAP-REQ004]: no action is named demo.nothing
+      --> map
+    0 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); vacuous (usage); exit 2
+
+With `--json`, stdout carries a `task` record per task (`id`,
+`action`, `form`, `status`, `cause`, `exit`, `members`, `widened`,
+`blocked`, `findings`, `tests`, `changed`, `seconds`, `argv`,
+`provenance`), a `finding` record per finding, and a closing `summary`
+record (`counts`, `tests`, `tasks`, `state`, `cause`, `exit`,
+`skipped`, `map_local`); `reference/run_verdicts.md` says how the
+summary is reached.
+
+`plan` writes its table to stdout, one row per task with its form, why
+it is planned (`requested`, or the action that needs it), its phase,
+its member count and its command line, then the skips, and a closing
+line; under `--json`, one `task` record per task and a `plan` record.
+
+    $ relmap plan check crates/core/src/lib.txt
+    task                       form  why          phase     n  command
+    demo.types@crates/core     check requested        0     1  stub compile .  [widened]
+    demo.dirs@crates/core/src  check requested        1     1  stub echo .  [widened; after demo.types@crates/core]
+    demo.graph@.                     skipped                   cannot-narrow: the request is narrower than .
+    plan: tasks=10 skipped=4 files=1 unchecked=0
+
+A task is named `NS.ACTION@GROUP`, with `#N` after it where one group
+is split into several invocations. `[widened]` marks a task that runs
+on more than the request asks for and keeps only what lies inside it;
+`after` names the tasks it waits for (a gate or a `needs`).
+
+`plan` runs no action, installs nothing and fetches nothing. It asks
+every tool a task uses its version where the tool is to be had so (on
+the host, or already in the store), so `when="version …"` arguments are
+decided as a run would decide them, and a task whose tool or action
+`require` is unmet is listed as the `tool-unusable` skip a run would
+make. A tool that is not to be had without installing is said so in its
+tasks' notes (`… is not to be had without installing: tool-missing: …`).
+It exits 0 when the request can be planned, 2 when it cannot (cause
+`usage` or `map-invalid`).

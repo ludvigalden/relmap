@@ -1,0 +1,385 @@
+// The security run library: secret scanners, Trivy, the rules of
+// architecture decision records, and the signing, encryption and
+// secret-store CLIs. A map that imports this document has its actions
+// in effect; each is named security.NAME, here too.
+//
+// Only archgate runs by default, and only where a repository keeps its
+// rules; the scanners are opt-in, Trivy because it needs its databases
+// from the network. Every tool is runnable as it is
+// (`relmap run security.TOOL-run -- ARGS`). The macOS and arm64 recipes
+// follow the names upstream publishes; only the Linux x64 ones were run
+// here. Verified against archgate 0.61.0, gitleaks 8.30.1, trufflehog
+// 3.99.9 and trivy 0.76.2.
+profile security layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // Linux on arm64 has no build.
+    tool archgate {
+        about "Archgate, architecture decision records checked as rules"
+        version "archgate" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/archgate/cli" require-asset=#true
+        default-version "0.61.0"
+        env ARCHGATE_TELEMETRY "0"
+        provide host
+        provide recipe when="os macos" {
+            fetch "https://github.com/archgate/cli/releases/download/v{version}/archgate-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://github.com/archgate/cli/releases/download/v{version}/archgate-{os}-{arch}.tar.gz.sha256"
+            }
+            size "46MB"
+            unpack tar as="bin"
+            bin archgate "bin/archgate"
+        }
+        provide recipe when="arch x64" {
+            fetch "https://github.com/archgate/cli/releases/download/v{version}/archgate-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://github.com/archgate/cli/releases/download/v{version}/archgate-{os}-{arch}.tar.gz.sha256"
+            }
+            size "46MB"
+            unpack tar as="bin"
+            bin archgate "bin/archgate"
+        }
+    }
+    tool cosign {
+        about "cosign, the signing and verification of containers and blobs"
+        version "cosign" "version" match=#"GitVersion:\s+v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/sigstore/cosign" require-asset=#true
+        default-version "3.1.4"
+        provide host
+        provide recipe {
+            fetch "https://github.com/sigstore/cosign/releases/download/v{version}/cosign-{os}-{arch}" as="bin/cosign" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/sigstore/cosign/releases/download/v{version}/cosign_checksums.txt"
+            }
+            size "146MB"
+            bin cosign "bin/cosign"
+        }
+    }
+    tool gitleaks {
+        about "Gitleaks, the secret scanner"
+        version "gitleaks" "version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/gitleaks/gitleaks" require-asset=#true
+        default-version "8.30.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://github.com/gitleaks/gitleaks/releases/download/v{version}/gitleaks_{version}_checksums.txt"
+            }
+            size "8MB"
+            unpack tar as="bin"
+            bin gitleaks "bin/gitleaks"
+        }
+    }
+    // Released from the platform's repository until 0.41, under tags
+    // infisical-cli/vX.Y.Z; infisical-cli is the CLI's own repository since.
+    tool infisical {
+        about "The Infisical CLI, as the platform's own repository released it"
+        version "infisical" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/Infisical/infisical" tag=#"^infisical-cli/v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "0.41.90"
+        env INFISICAL_DISABLE_UPDATE_CHECK "true"
+        provide host
+        provide recipe {
+            fetch "https://github.com/Infisical/infisical/releases/download/infisical-cli%2Fv{version}/infisical_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/Infisical/infisical/releases/download/infisical-cli%2Fv{version}/checksums.txt"
+            }
+            size "34MB"
+            unpack tar as="bin"
+            bin infisical "bin/infisical"
+        }
+    }
+    tool infisical-cli {
+        about "The Infisical CLI, from its own repository"
+        version "infisical" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/Infisical/cli" require-asset=#true
+        default-version "0.45.8"
+        env INFISICAL_DISABLE_UPDATE_CHECK "true"
+        provide host
+        provide recipe {
+            fetch "https://github.com/Infisical/cli/releases/download/v{version}/cli_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/Infisical/cli/releases/download/v{version}/checksums.txt"
+            }
+            size "67MB"
+            unpack tar as="bin"
+            bin infisical "bin/infisical"
+        }
+    }
+    // Upstream publishes no digest: the first download is recorded and
+    // holds from then on.
+    tool mkcert {
+        about "mkcert, locally trusted development certificates"
+        version "mkcert" "-version" match=#"v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/FiloSottile/mkcert" require-asset=#true
+        default-version "1.4.4"
+        provide host
+        provide recipe {
+            fetch "https://github.com/FiloSottile/mkcert/releases/download/v{version}/mkcert-v{version}-{os}-{arch}" as="bin/mkcert" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            size "5MB"
+            bin mkcert "bin/mkcert"
+        }
+    }
+    tool sops {
+        about "SOPS, the editor of encrypted files"
+        version "sops" "--version" "--disable-version-check" match=#"sops (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/getsops/sops" require-asset=#true
+        default-version "3.13.3"
+        env SOPS_DISABLE_VERSION_CHECK "1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/getsops/sops/releases/download/v{version}/sops-v{version}.{os}.{arch}" as="bin/sops" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/getsops/sops/releases/download/v{version}/sops-v{version}.checksums.txt"
+            }
+            size "52MB"
+            bin sops "bin/sops"
+        }
+    }
+    tool trivy {
+        about "Trivy, the scanner of vulnerabilities, misconfigurations and secrets"
+        version "trivy" "--version" match=#"Version: (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/aquasecurity/trivy" require-asset=#true
+        default-version "0.76.2"
+        env TRIVY_DISABLE_VEX_NOTICE "true"
+        cache databases env=TRIVY_CACHE_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_{os}-{arch}.tar.gz" {
+                os linux="Linux" macos="macOS"
+                arch x64="64bit" arm64="ARM64"
+                sha256-from "https://github.com/aquasecurity/trivy/releases/download/v{version}/trivy_{version}_checksums.txt"
+            }
+            size "53MB"
+            unpack tar as="bin"
+            bin trivy "bin/trivy"
+        }
+    }
+    tool trufflehog {
+        about "TruffleHog, the secret scanner that classifies what it finds"
+        version "trufflehog" "--version" match=#"trufflehog (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/trufflesecurity/trufflehog" require-asset=#true
+        default-version "3.99.9"
+        provide host
+        provide recipe {
+            fetch "https://github.com/trufflesecurity/trufflehog/releases/download/v{version}/trufflehog_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/trufflesecurity/trufflehog/releases/download/v{version}/trufflehog_{version}_checksums.txt"
+            }
+            size "36MB"
+            unpack tar as="bin"
+            bin trufflehog "bin/trufflehog"
+        }
+    }
+
+    // ---- parsers --------------------------------------------------------
+
+    // gitleaks --report-format=json: one array of leaks, each redacted.
+    parser gitleaks format=json {
+        path "File"
+        line "StartLine"
+        column "StartColumn"
+        end-line "EndLine"
+        end-column "EndColumn"
+        rule "RuleID"
+        message "Description"
+        severity default=error
+    }
+    // trufflehog --json: one record per line, the logs on stderr. A
+    // secret the provider confirmed is an error, one not verified a
+    // warning.
+    parser trufflehog format=json framing=lines {
+        where "SourceMetadata.Data.Filesystem.file" exists=#true
+        path "SourceMetadata.Data.Filesystem.file"
+        line "SourceMetadata.Data.Filesystem.line"
+        rule "DetectorName"
+        message "DetectorDescription"
+        severity "Verified" default=warn {
+            map "true" error
+            map "false" warn
+        }
+    }
+
+    // ---- lint ---------------------------------------------------------------
+
+    // The rules of the architecture decision records under the nearest
+    // .archgate directory, over the files asked for, run from the
+    // directory that holds it. 1: violations; 2: a rule file that does
+    // not load, reported as its own finding.
+    action archgate-check kind=lint tool=security.archgate {
+        about "Checks the rules of architecture decision records with archgate"
+        on files {
+            glob "*"
+            not-tags generated
+        }
+        config ".archgate" required=#true
+        group config
+        env ARCHGATE_TELEMETRY "0"
+        check "archgate" "check" "--output" "sarif" "{files}" {
+            ok 0
+            findings 1 2
+            parse core.sarif
+        }
+    }
+    // Every file asked for, for secrets; findings are redacted and the
+    // nearest .gitleaks.toml is the configuration.
+    action gitleaks-check kind=lint tool=security.gitleaks default=off {
+        about "Finds secrets in files with gitleaks"
+        on files {
+            glob "*"
+        }
+        config ".gitleaks.toml"
+        args conf "--config={config}" when="config"
+        check "gitleaks" "dir" "--no-banner" "--redact" "--no-color" "--log-level" "error" "--report-format=json" "--report-path=-" "--exit-code=1" "{conf}" "{files}" {
+            ok 0
+            findings 1
+            parse security.gitleaks
+        }
+    }
+    // Every file asked for, for secrets TruffleHog's detectors know,
+    // without asking any provider whether they are live. 183: results.
+    action trufflehog-check kind=lint tool=security.trufflehog default=off {
+        about "Finds secrets in files with TruffleHog"
+        on files {
+            glob "*"
+        }
+        check "trufflehog" "filesystem" "--json" "--no-verification" "--no-update" "--fail" "{files}" {
+            ok 0
+            findings 183
+            parse security.trufflehog
+        }
+    }
+    // The repository's dependencies, misconfigurations and secrets
+    // against Trivy's databases, which it fetches into its cache.
+    action trivy-fs kind=lint tool=security.trivy default=off {
+        about "Scans the repository with trivy fs"
+        on repo
+        network #true
+        config "trivy.yaml"
+        args conf "--config={config}" when="config"
+        check "trivy" "fs" "--quiet" "--format" "sarif" "--exit-code" "1" "--scanners" "vuln,misconfig,secret" "{conf}" "." {
+            ok 0
+            findings 1
+            parse core.sarif
+        }
+    }
+
+    // ---- run ----------------------------------------------------------------
+
+    action archgate-run kind=run tool=security.archgate {
+        about "Runs archgate with the arguments given after --"
+        on repo
+        run "archgate"
+    }
+    action cosign-run kind=run tool=security.cosign {
+        about "Runs cosign with the arguments given after --"
+        on repo
+        run "cosign"
+    }
+    action gitleaks-run kind=run tool=security.gitleaks {
+        about "Runs gitleaks with the arguments given after --"
+        on repo
+        run "gitleaks"
+    }
+    action infisical-run kind=run tool=security.infisical {
+        about "Runs infisical with the arguments given after --"
+        on repo
+        run "infisical"
+    }
+    action infisical-cli-run kind=run tool=security.infisical-cli {
+        about "Runs infisical with the arguments given after --"
+        on repo
+        run "infisical"
+    }
+    action mkcert-run kind=run tool=security.mkcert {
+        about "Runs mkcert with the arguments given after --"
+        on repo
+        run "mkcert"
+    }
+    action sops-run kind=run tool=security.sops {
+        about "Runs sops with the arguments given after --"
+        on repo
+        run "sops"
+    }
+    action trivy-run kind=run tool=security.trivy {
+        about "Runs trivy with the arguments given after --"
+        on repo
+        run "trivy"
+    }
+    action trufflehog-run kind=run tool=security.trufflehog {
+        about "Runs trufflehog with the arguments given after --"
+        on repo
+        run "trufflehog"
+    }
+
+    // ---- betterleaks ---------------------------------------------------------
+
+    // Betterleaks, gitleaks' successor. Its 2.x command line (`fs`,
+    // `--output`) is the one used here; a 2.x configuration may require
+    // it (`minVersion`), and 2.x releases are candidates for now.
+    tool betterleaks {
+        about "Betterleaks, the secret scanner"
+        version "betterleaks" "--version" match=#"v?(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)"#
+        versions git "https://github.com/betterleaks/betterleaks" require-asset=#true
+        default-version "2.0.0-rc.7"
+        provide host
+        provide recipe {
+            fetch "https://github.com/betterleaks/betterleaks/releases/download/v{version}/betterleaks_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                sha256-from "https://github.com/betterleaks/betterleaks/releases/download/v{version}/checksums.txt"
+            }
+            unpack tar as="bin"
+            bin betterleaks "bin/betterleaks"
+        }
+    }
+    // The JSON scan report: its findings, each with where it is.
+    parser betterleaks format=json {
+        records "findings"
+        path "location.path"
+        line "location.start_line"
+        column "location.start_column"
+        end-line "location.end_line"
+        end-column "location.end_column"
+        rule "rule_id"
+        message "description"
+        severity default=error
+    }
+    // Every file asked for, as betterleaks' filesystem scan reads it,
+    // redacted, with nothing sent to a provider. The nearest
+    // .betterleaks.toml is the configuration. Each file named is a scan
+    // target of its own, which costs betterleaks some tens of
+    // milliseconds: batches let a whole tree's run in parallel.
+    action betterleaks-check kind=lint tool=security.betterleaks default=off {
+        about "Finds secrets in files with betterleaks"
+        on files {
+            glob "*"
+        }
+        batch 256
+        config ".betterleaks.toml"
+        args conf "--config" "{config}" when="config"
+        check "betterleaks" "fs" "--no-banner" "--redact" "--output" "-" "{conf}" "{files}" {
+            ok 0
+            findings 1
+            parse security.betterleaks
+        }
+    }
+    action betterleaks-run kind=run tool=security.betterleaks {
+        about "Runs betterleaks with the arguments given after --"
+        on repo
+        run "betterleaks"
+    }
+}

@@ -1,0 +1,24 @@
+// Sources an architecture decision record's rule reads, a file holding
+// secrets, a clean file and a container build with a misconfiguration.
+// The recorded tool outputs the cases replay are no part of it; every
+// opt-in action of the library is in effect.
+repo sample {
+    import "$relmap/profiles/security/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    class ts-source {
+        tags code source
+        glob "*.ts"
+    }
+    class env-file {
+        tags config
+        glob "*.env"
+    }
+    class text {
+        tags docs
+        glob "*.txt"
+    }
+    enable security.gitleaks-check security.trufflehog-check security.trivy-fs security.betterleaks-check
+}

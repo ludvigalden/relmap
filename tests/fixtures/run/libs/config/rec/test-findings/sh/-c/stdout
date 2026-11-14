@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="math_test" tests="1" failures="1">
+    <testcase classname="math_test.facts" name="math">
+        <failure message="Fact Failure">1 + 1 == 3 (file://%CWD%/pkl/math_test.pkl, line 5)
+  │   │
+  2   false</failure>
+    </testcase>
+</testsuite>

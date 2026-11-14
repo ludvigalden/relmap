@@ -1,0 +1,6 @@
+@ROOT@
+--colors
+never
+analyze
+--reporting-format
+sarif

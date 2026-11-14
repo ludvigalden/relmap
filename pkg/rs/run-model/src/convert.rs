@@ -1,0 +1,702 @@
+//! From the declarations as read to the engine's plain structs: actions
+//! with their `configure` laid over, parsers, tools, gates, fix orders,
+//! and the repository's `env` and `fail-on`.
+
+use map_kdl::types as read;
+
+use crate::declared::{Declarations, EffectiveAction, EffectiveTool, State};
+use crate::model::{
+    Action, ActionKind, ArgsGroup, Attach, Capture, Cond, Constants, Decls, Field, FieldMatch,
+    FieldSpec, Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass,
+    OutcomeRule, ParseUse, Parser, Require, ResolvedAction, Selector, Severity, Stream, TestSpec,
+    TestStatus, Tool, Var, VarRead, Where, WorkDir,
+};
+
+/// The declarations in effect for a map.
+pub fn decls(declared: &Declarations) -> Decls {
+    let mut out = Decls::default();
+    for (name, _) in declared.actions() {
+        let (Some(effective), Some(state)) = (declared.action(name), declared.state(name)) else {
+            continue;
+        };
+        out.actions.insert(
+            name.to_owned(),
+            ResolvedAction {
+                action: action(&effective, state, &site(declared, name)),
+                enabled: state == State::On,
+                disabled: state == State::Disabled,
+            },
+        );
+    }
+    for (name, declared) in declared.parsers() {
+        out.parsers
+            .insert(name.to_owned(), parser(name, &declared.value));
+    }
+    for (name, _) in declared.tools() {
+        if let Some(effective) = declared.tool(name) {
+            out.tools.insert(name.to_owned(), tool(&effective));
+        }
+    }
+    for gate in declared.gates() {
+        let gate = &gate.value;
+        out.gates.push(Gate {
+            library: gate.namespace.as_str().to_owned(),
+            kind: kind(gate.kind),
+            blocks: gate.blocks.iter().copied().map(kind).collect(),
+            level: severity(gate.level),
+            speculative: gate.speculative,
+        });
+    }
+    for order in declared.fix_orders() {
+        let order = &order.value;
+        out.fix_orders.insert(
+            order.namespace.as_str().to_owned(),
+            order.kinds.iter().copied().map(kind).collect(),
+        );
+    }
+    for (name, value) in declared.env() {
+        out.env.retain(|(known, _)| known != name);
+        out.env.push((name.to_owned(), value.to_owned()));
+    }
+    out.fail_on = declared.fail_on().last().map(|level| severity(level.value));
+    out
+}
+
+/// A file pattern as the engine matches it: one without `/` names a
+/// file at any depth, one with `/` is read from the repository root.
+pub fn file_pattern(pattern: &str) -> String {
+    if pattern.contains('/') || pattern == "." {
+        pattern.strip_prefix("./").unwrap_or(pattern).to_owned()
+    } else {
+        format!("**/{pattern}")
+    }
+}
+
+fn file_patterns(patterns: &[String]) -> Vec<String> {
+    patterns
+        .iter()
+        .map(|pattern| file_pattern(pattern))
+        .collect()
+}
+
+/// Output patterns: as [`file_pattern`], except that one starting with
+/// `./` is kept as written, to be read from the task's group directory.
+fn output_patterns(patterns: &[String]) -> Vec<String> {
+    patterns
+        .iter()
+        .map(|pattern| {
+            if pattern.starts_with("./") {
+                pattern.clone()
+            } else {
+                file_pattern(pattern)
+            }
+        })
+        .collect()
+}
+
+fn kind(kind: read::ActionKind) -> ActionKind {
+    match kind {
+        read::ActionKind::Format => ActionKind::Format,
+        read::ActionKind::Lint => ActionKind::Lint,
+        read::ActionKind::Typecheck => ActionKind::Typecheck,
+        read::ActionKind::Test => ActionKind::Test,
+        read::ActionKind::Build => ActionKind::Build,
+        read::ActionKind::Generate => ActionKind::Generate,
+        read::ActionKind::Install => ActionKind::Install,
+        read::ActionKind::Run => ActionKind::Run,
+    }
+}
+
+fn severity(level: read::Level) -> Severity {
+    match level {
+        read::Level::Error => Severity::Error,
+        read::Level::Warn => Severity::Warn,
+        read::Level::Info => Severity::Info,
+        read::Level::Hint => Severity::Hint,
+    }
+}
+
+fn stream(stream: read::Stream) -> Stream {
+    match stream {
+        read::Stream::Stdout => Stream::Stdout,
+        read::Stream::Stderr => Stream::Stderr,
+        read::Stream::Both => Stream::Both,
+    }
+}
+
+/// A duration as written (`90s`, `10m`, `1h`) in seconds.
+fn seconds(duration: &str) -> Option<u64> {
+    let (digits, unit) = duration.split_at(duration.len().checked_sub(1)?);
+    let count: u64 = digits.parse().ok()?;
+    let scale = match unit {
+        "s" => 1,
+        "m" => 60,
+        "h" => 3600,
+        _ => return None,
+    };
+    count.checked_mul(scale)
+}
+
+fn condition(condition: &str) -> Option<Cond> {
+    let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
+    let rest = rest.trim();
+    match (head, rest) {
+        ("config", "") => Some(Cond::Config),
+        ("fix", "") => Some(Cond::Fix),
+        ("narrowed", "") => Some(Cond::Narrowed),
+        ("file", path) if !path.is_empty() => Some(Cond::File(path.to_owned())),
+        ("var", name) if !name.is_empty() && !name.contains(' ') => {
+            Some(Cond::Var(name.to_owned()))
+        }
+        ("version", bound) if !bound.is_empty() => {
+            Some(Cond::Version(bound.split_whitespace().collect()))
+        }
+        _ => None,
+    }
+}
+
+fn requires(requirements: &[read::Requirement]) -> Vec<Require> {
+    requirements
+        .iter()
+        .map(|requirement| Require {
+            value: requirement.value.as_str().to_owned(),
+            at_least: requirement
+                .at_least
+                .as_ref()
+                .map(|bound| bound.as_str().to_owned()),
+            at_most: requirement
+                .at_most
+                .as_ref()
+                .map(|bound| bound.as_str().to_owned()),
+            equals: requirement
+                .equals
+                .as_ref()
+                .map(|bound| bound.as_str().to_owned()),
+            why: requirement
+                .why
+                .as_ref()
+                .map(|why| why.as_str().to_owned())
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+fn wheres(conditions: &[read::Where]) -> Vec<Where> {
+    conditions
+        .iter()
+        .map(|condition| Where {
+            path: condition.path.as_str().to_owned(),
+            equals: condition.equals.clone(),
+            differs: condition.differs.clone(),
+            exists: condition.exists,
+        })
+        .collect()
+}
+
+fn form(invocation: &read::Invocation) -> Form {
+    let mut argv = vec![invocation.program.as_str().to_owned()];
+    argv.extend(invocation.args.iter().map(|arg| arg.as_str().to_owned()));
+    let codes = |codes: &[i64]| -> Vec<i32> {
+        codes
+            .iter()
+            .filter_map(|code| i32::try_from(*code).ok())
+            .collect()
+    };
+    Form {
+        argv,
+        ok: if invocation.ok.is_empty() {
+            vec![0]
+        } else {
+            codes(&invocation.ok)
+        },
+        findings: codes(&invocation.findings),
+        stream: invocation.stream.map(stream).unwrap_or_default(),
+        parses: invocation
+            .parses
+            .iter()
+            .map(|parse| ParseUse {
+                parser: parse.parser.written().to_owned(),
+                stream: parse.stream.map(stream),
+                constants: Constants {
+                    rule: parse.rule.as_ref().map(|rule| rule.as_str().to_owned()),
+                    severity: parse.severity.map(severity),
+                    message: parse
+                        .message
+                        .as_ref()
+                        .map(|message| message.as_str().to_owned()),
+                    fixable: parse.fixable,
+                    path: parse.path.as_ref().map(|path| path.as_str().to_owned()),
+                },
+            })
+            .collect(),
+        captures: invocation
+            .captures
+            .iter()
+            .map(|capture| Capture {
+                key: capture.key.as_str().to_owned(),
+                value: capture.value.as_str().to_owned(),
+                stream: capture.stream.map(stream),
+                wheres: wheres(&capture.r#where),
+            })
+            .collect(),
+        outcomes: invocation
+            .outcomes
+            .iter()
+            .map(|outcome| OutcomeRule {
+                class: match outcome.class {
+                    read::OutcomeClass::Clean => OutcomeClass::Clean,
+                    read::OutcomeClass::Findings => OutcomeClass::Findings,
+                    read::OutcomeClass::Error => OutcomeClass::Error,
+                    read::OutcomeClass::Skip => OutcomeClass::Skip,
+                },
+                exit: outcome.exit.and_then(|code| i32::try_from(code).ok()),
+                pattern: outcome
+                    .r#match
+                    .as_ref()
+                    .map(|pattern| pattern.as_str().to_owned()),
+                stream: outcome.stream.map(stream),
+                reason: outcome
+                    .reason
+                    .as_ref()
+                    .map(|reason| reason.as_str().to_owned()),
+            })
+            .collect(),
+        network: invocation.network.unwrap_or(false),
+    }
+}
+
+/// Where a `cwd` says the tasks run.
+pub fn work_dir(text: &str) -> WorkDir {
+    match text {
+        "repo" | "." => WorkDir::Repo,
+        "group" => WorkDir::Group,
+        "unit" => WorkDir::Unit,
+        path => WorkDir::Path(
+            path.strip_prefix("./")
+                .unwrap_or(path)
+                .trim_end_matches('/')
+                .to_owned(),
+        ),
+    }
+}
+
+fn var(name: &str, declared: &read::Var) -> Var {
+    let mut reads: Vec<VarRead> = Vec::new();
+    for reader in &declared.readers {
+        let Some(method) = reader.method else {
+            continue;
+        };
+        let operand = |at: usize| reader.operands.get(at).cloned().unwrap_or_default();
+        let read = if method == read::ExtractMethod::Inherit {
+            // The workspace's manifest is the one the reader before
+            // names, read at the workspace's root.
+            let before = reads.iter().rev().find(|read| read.format != "inherit");
+            VarRead {
+                format: "inherit".to_owned(),
+                via: before.map(|read| read.format.clone()),
+                capture: None,
+                file: before.map(|read| read.file.clone()).unwrap_or_default(),
+                key: operand(0),
+                from: Some(
+                    reader
+                        .from
+                        .map_or("workspace", |from| from.member())
+                        .to_owned(),
+                ),
+            }
+        } else {
+            VarRead {
+                format: method.member().to_owned(),
+                via: None,
+                capture: reader.capture.clone(),
+                file: operand(0),
+                key: operand(1),
+                from: None,
+            }
+        };
+        reads.push(read);
+    }
+    Var {
+        name: name.to_owned(),
+        reads,
+        default: declared.default.clone(),
+    }
+}
+
+/// Where the action `name` is declared, as a diagnostic shows it.
+fn site(declared: &Declarations, name: &str) -> String {
+    let Some(action) = declared.declared_action(name) else {
+        return String::new();
+    };
+    match action.site.position() {
+        Some((line, column)) => format!("{}:{line}:{column}", action.site.path()),
+        None => action.site.path().to_owned(),
+    }
+}
+
+fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
+    let declared = &effective.action;
+    let on = match declared.on.level {
+        read::ScopeLevel::Files => On::Files,
+        read::ScopeLevel::Dirs => On::Dirs,
+        read::ScopeLevel::Units => On::Units,
+        read::ScopeLevel::Workspaces => On::Workspaces,
+        read::ScopeLevel::Repo => On::Repo,
+        read::ScopeLevel::Commits => On::Commits,
+    };
+    let written = |refs: &[read::TagRef]| -> Vec<String> {
+        refs.iter().map(|tag| tag.written().to_owned()).collect()
+    };
+    let args = |args: &[read::Arg]| -> Vec<String> {
+        args.iter().map(|arg| arg.as_str().to_owned()).collect()
+    };
+    Action {
+        name: effective.name.clone(),
+        kind: kind(declared.kind),
+        tool: declared.tool.as_ref().map(|tool| tool.written().to_owned()),
+        about: declared
+            .about
+            .as_ref()
+            .map(|about| about.as_str().to_owned())
+            .unwrap_or_default(),
+        site: site.to_owned(),
+        on,
+        select: Selector {
+            classes: declared
+                .on
+                .classes
+                .iter()
+                .map(|class| class.written().to_owned())
+                .collect(),
+            tags: written(&declared.on.tags),
+            not_tags: written(&declared.on.not_tags),
+            kinds: declared
+                .on
+                .kinds
+                .iter()
+                .map(|kind| kind.written().to_owned())
+                .collect(),
+            globs: file_patterns(&declared.on.globs),
+            range: declared
+                .on
+                .range
+                .as_ref()
+                .map(|range| range.as_str().to_owned()),
+        },
+        except: file_patterns(&declared.except),
+        group: declared.group.as_ref().map(|group| match group.as_str() {
+            "config" => Group::Config,
+            kind => Group::Kind(kind.to_owned()),
+        }),
+        member: match (declared.member.is_empty(), on) {
+            (false, _) => args(&declared.member),
+            (true, On::Repo) => Vec::new(),
+            (true, On::Commits) => vec!["{commit.sha}".to_owned()],
+            (true, _) => vec!["{path}".to_owned()],
+        },
+        batch: declared.batch.and_then(|batch| u32::try_from(batch).ok()),
+        slots: declared.slots.and_then(|slots| u32::try_from(slots).ok()),
+        narrow_skip: declared.narrow == Some(read::Narrow::Skip),
+        config: declared
+            .config
+            .as_ref()
+            .map(|config| config.names.clone())
+            .unwrap_or_default(),
+        config_required: declared
+            .config
+            .as_ref()
+            .is_some_and(|config| config.required),
+        vars: declared
+            .vars
+            .iter()
+            .map(|(name, declared)| var(name.as_str(), declared))
+            .collect(),
+        env: declared
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str().to_owned(), value.value.clone()))
+            .collect(),
+        timeout_secs: declared
+            .timeout
+            .as_ref()
+            .and_then(|timeout| seconds(timeout.as_str())),
+        exclusive: args(&declared.exclusive),
+        subsumes: declared
+            .subsumes
+            .iter()
+            .map(|subsumed| subsumed.written().to_owned())
+            .collect(),
+        needs: effective.needs.clone(),
+        requires: requires(&declared.requires),
+        attach: declared
+            .attach
+            .iter()
+            .flat_map(|attach| {
+                attach.units.iter().map(|unit| Attach {
+                    pattern: unit.trim_end_matches('/').to_owned(),
+                    deps: attach.deps,
+                })
+            })
+            .collect(),
+        inputs: file_patterns(&declared.inputs),
+        outputs: output_patterns(&declared.outputs),
+        labels: declared
+            .labels
+            .iter()
+            .map(|label| label.as_str().to_owned())
+            .collect(),
+        default_on: state != State::OptIn,
+        args: declared
+            .args
+            .iter()
+            .map(|group| ArgsGroup {
+                name: group.name.as_str().to_owned(),
+                argv: args(&group.args),
+                when: group
+                    .when
+                    .as_ref()
+                    .and_then(|when| condition(when.as_str())),
+                unless: group
+                    .unless
+                    .as_ref()
+                    .and_then(|unless| condition(unless.as_str())),
+            })
+            .collect(),
+        check: declared.check.as_ref().map(form),
+        fix: declared.fix.as_ref().map(form),
+        run: declared.run.as_ref().map(form),
+        network: declared.network.unwrap_or(false),
+        interactive: declared.interactive.unwrap_or(false),
+        cwd: declared
+            .cwd
+            .as_ref()
+            .map(|cwd| work_dir(cwd.as_str()))
+            .unwrap_or_default(),
+    }
+}
+
+fn field(source: &read::FieldSource) -> FieldSpec {
+    FieldSpec {
+        path: source
+            .path
+            .as_ref()
+            .map(|path| path.as_str().to_owned())
+            .unwrap_or_default(),
+        default: source.default.clone(),
+        maps: source
+            .values
+            .iter()
+            .map(|(from, to)| (from.clone(), to.value.clone()))
+            .collect(),
+        likes: source
+            .likes
+            .iter()
+            .map(|like| (like.regex.as_str().to_owned(), like.value.clone()))
+            .collect(),
+        prefix: source
+            .prefix
+            .as_ref()
+            .map(|prefix| prefix.as_str().to_owned()),
+        strip_prefix: source
+            .strip_prefix
+            .as_ref()
+            .map(|prefix| prefix.as_str().to_owned()),
+        ..FieldSpec::default()
+    }
+}
+
+fn status(status: read::TestStatus) -> TestStatus {
+    match status {
+        read::TestStatus::Passed => TestStatus::Passed,
+        read::TestStatus::Failed => TestStatus::Failed,
+        read::TestStatus::Skipped => TestStatus::Skipped,
+    }
+}
+
+fn parser(name: &str, declared: &read::Parser) -> Parser {
+    let format = match declared.format {
+        read::ParserFormat::Lines => Format::Lines,
+        read::ParserFormat::Json => Format::Json,
+        read::ParserFormat::Sarif => Format::Sarif,
+        read::ParserFormat::Junit => Format::Junit,
+        read::ParserFormat::Exit => Format::Exit,
+        read::ParserFormat::Adapter => Format::Adapter,
+    };
+    let mut out = Parser::new(name, format);
+    out.framing = match declared.framing {
+        Some(read::Framing::Lines) => Framing::Lines,
+        Some(read::Framing::Stream) => Framing::Stream,
+        Some(read::Framing::Document) | None => Framing::Document,
+    };
+    out.incomplete = declared.incomplete;
+    out.records = declared
+        .records
+        .as_ref()
+        .map(|records| records.as_str().to_owned());
+    out.entries = declared
+        .entries
+        .as_ref()
+        .map(|entries| entries.path.as_ref().map(|path| path.as_str().to_owned()));
+    out.wheres = wheres(&declared.r#where);
+    for rule in &declared.rules {
+        match rule {
+            read::ParseRule::Match(found) => match (format, found.operands.as_slice()) {
+                (Format::Json, [path, pattern]) => out.matches.push(FieldMatch {
+                    path: path.clone(),
+                    pattern: pattern.clone(),
+                    // A record whose text holds no position is still a
+                    // finding, by its own fields.
+                    else_record: true,
+                }),
+                (_, [pattern]) => out.lines.push(LineRule::Match(pattern.clone())),
+                _ => {}
+            },
+            read::ParseRule::Header(pattern) => out
+                .lines
+                .push(LineRule::Header(pattern.regex.as_str().to_owned())),
+            read::ParseRule::Amend(pattern) => out
+                .lines
+                .push(LineRule::Amend(pattern.regex.as_str().to_owned())),
+            read::ParseRule::Skip(pattern) => out
+                .lines
+                .push(LineRule::Skip(pattern.regex.as_str().to_owned())),
+        }
+    }
+    let fields = [
+        (Field::Path, &declared.path),
+        (Field::Line, &declared.line),
+        (Field::Column, &declared.column),
+        (Field::EndLine, &declared.end_line),
+        (Field::EndColumn, &declared.end_column),
+        (Field::Rule, &declared.rule),
+        (Field::Message, &declared.message),
+        (Field::Detail, &declared.detail),
+    ];
+    for (name, source) in fields {
+        if let Some(source) = source {
+            out.fields.push((name, field(source)));
+        }
+    }
+    if let Some(source) = &declared.severity {
+        out.fields.push((
+            Field::Severity,
+            FieldSpec {
+                path: source
+                    .path
+                    .as_ref()
+                    .map(|path| path.as_str().to_owned())
+                    .unwrap_or_default(),
+                default: source.default.map(|level| level.member().to_owned()),
+                maps: source
+                    .levels
+                    .iter()
+                    .map(|(from, to)| (from.clone(), to.level.member().to_owned()))
+                    .collect(),
+                likes: source
+                    .likes
+                    .iter()
+                    .map(|like| {
+                        (
+                            like.regex.as_str().to_owned(),
+                            like.level.member().to_owned(),
+                        )
+                    })
+                    .collect(),
+                ..FieldSpec::default()
+            },
+        ));
+    }
+    if let Some(source) = &declared.fixable {
+        out.fields.push((
+            Field::Fixable,
+            FieldSpec {
+                path: source.path.as_str().to_owned(),
+                contains: source.contains.clone(),
+                equals: source.equals.clone(),
+                exists: source.exists,
+                ..FieldSpec::default()
+            },
+        ));
+    }
+    for test in &declared.tests {
+        let maps: Vec<(String, TestStatus)> = test
+            .statuses
+            .iter()
+            .map(|(from, to)| (from.clone(), status(to.status)))
+            .collect();
+        match &test.r#match {
+            Some(pattern) => out.line_tests.push(LineTest {
+                pattern: pattern.as_str().to_owned(),
+                maps,
+            }),
+            None => out.tests.push(TestSpec {
+                key: test
+                    .key
+                    .iter()
+                    .flatten()
+                    .map(|path| path.as_str().to_owned())
+                    .collect(),
+                status: test
+                    .status
+                    .as_ref()
+                    .map(|path| path.as_str().to_owned())
+                    .unwrap_or_default(),
+                maps,
+                output: test.output.as_ref().map(|path| path.as_str().to_owned()),
+                dir: test.dir.as_ref().map(field),
+                locate: test
+                    .locate
+                    .as_ref()
+                    .map(|pattern| pattern.as_str().to_owned()),
+            }),
+        }
+    }
+    if let Some(total) = &declared.total {
+        let path =
+            |path: &Option<read::JsonPath>| path.as_ref().map(|path| path.as_str().to_owned());
+        match &total.r#match {
+            Some(pattern) => out.totals.push(pattern.as_str().to_owned()),
+            None => {
+                out.json_total = Some(JsonTotal {
+                    wheres: wheres(&total.r#where),
+                    passed: path(&total.passed),
+                    failed: path(&total.failed),
+                    skipped: path(&total.skipped),
+                    total: path(&total.total),
+                });
+            }
+        }
+    }
+    if let Some(command) = &declared.adapter {
+        out.adapter = vec![command.program.as_str().to_owned()];
+        out.adapter
+            .extend(command.args.iter().map(|arg| arg.as_str().to_owned()));
+        out.adapter_env = command
+            .env
+            .iter()
+            .map(|(name, value)| (name.as_str().to_owned(), value.value.clone()))
+            .collect();
+    }
+    out.adapter_tool = declared.tool.as_ref().map(|tool| tool.written().to_owned());
+    out
+}
+
+fn tool(effective: &EffectiveTool) -> Tool {
+    let own = crate::declared::local_name(&effective.name);
+    let mut bins: Vec<String> = Vec::new();
+    for provider in &effective.tool.providers {
+        for bin in provider.bins.keys() {
+            let bin = bin.as_str();
+            if bin != own && !bins.iter().any(|known| known == bin) {
+                bins.push(bin.to_owned());
+            }
+        }
+    }
+    Tool {
+        name: effective.name.clone(),
+        requires: requires(&effective.tool.requires),
+        needs: effective.needs.clone(),
+        bins,
+        prune: effective.tool.prune.clone(),
+    }
+}

@@ -1,0 +1,13 @@
+// The ocaml library configured from the map: dune's tests run without
+// --force, so dune may reuse the result of a test whose inputs did not
+// change.
+repo sample {
+    configure ocaml.dune-test {
+        run "dune" "test" "--root" "." "--display" "short" {
+            ok 0
+            findings 1
+            stream stderr
+            parse ocaml.dune
+        }
+    }
+}

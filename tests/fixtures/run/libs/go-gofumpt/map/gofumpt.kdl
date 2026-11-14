@@ -1,0 +1,4 @@
+// gofumpt in effect, in place of gofmt.
+repo sample {
+    enable go.gofumpt-format
+}

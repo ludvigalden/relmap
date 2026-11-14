@@ -1,0 +1,32 @@
+// Two tools with recipes that a whole-repository check, fix, test or
+// install never uses: one only a runnable action names, one only an
+// action that selects no file of this tree. Installing every tool in
+// use builds neither.
+repo demo {
+    tool runner {
+        version "runner" "--version" match=#"runner (?<version>\S+)"#
+        pin "2.0"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "runner" "2.0.0"
+            bin runner "bin/runner"
+        }
+    }
+    tool lister {
+        version "lister" "--version" match=#"lister (?<version>\S+)"#
+        pin "1.0"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "lister" "1.0.0"
+            bin lister "bin/lister"
+        }
+    }
+    action runner-run kind=run tool=demo.runner {
+        on repo
+        run "runner"
+    }
+    action listings kind=lint tool=demo.lister {
+        on files {
+            classes listing
+        }
+        check "lister" "{files}"
+    }
+}

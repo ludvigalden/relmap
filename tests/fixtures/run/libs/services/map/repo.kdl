@@ -1,0 +1,9 @@
+// Two Caddyfiles, one formatted and one not. The recorded tool outputs
+// the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/services/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

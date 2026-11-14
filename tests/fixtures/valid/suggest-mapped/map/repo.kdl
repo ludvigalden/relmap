@@ -1,0 +1,7 @@
+// The draft's tree with a map that imports the rust library and looks
+// at everything: map suggest names what the map still lacks.
+repo heron {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    area "."
+}

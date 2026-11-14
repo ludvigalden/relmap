@@ -1,0 +1,16 @@
+$TEST_TMPDIR defined, some defaults will be overridden
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: target //:a (1 packages loaded, 0 targets configured)
+Analyzing: target //:a (1 packages loaded, 0 targets configured)
+
+INFO: Analyzed target //:a (1 packages loaded, 1 target configured).
+ERROR: %CWD%/BUILD.bazel:1:8: Executing genrule //:a failed: (Exit 1): bash failed: error executing Genrule command (from genrule rule target //:a) /bin/bash -c 'source external/bazel_tools/tools/genrule/genrule-setup.sh; exit 1'
+
+Use --sandbox_debug to see verbose messages from the sandbox and retain the sandbox build root for debugging
+Target //:a failed to build
+Use --verbose_failures to see the command lines of failed build steps.
+INFO: Elapsed time: 0.827s, Critical Path: 0.03s
+INFO: 2 processes: 2 internal.
+ERROR: Build did NOT complete successfully

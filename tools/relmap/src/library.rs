@@ -22,17 +22,75 @@ macro_rules! embed {
 }
 
 const FILES: &[(&str, &str)] = embed![
+    "profiles/api/profile.kdl",
+    "profiles/api/tools.kdl",
+    "profiles/build/profile.kdl",
+    "profiles/build/tools.kdl",
+    "profiles/bun/tools.kdl",
+    "profiles/cloud/awscli.asc",
+    "profiles/cloud/profile.kdl",
+    "profiles/cloud/tools.kdl",
     "profiles/cloudflare/profile.kdl",
+    "profiles/cloudflare/tools.kdl",
+    "profiles/config/profile.kdl",
+    "profiles/config/tools.kdl",
+    "profiles/containers/profile.kdl",
+    "profiles/containers/tools.kdl",
     "profiles/content-site/profile.kdl",
     "profiles/core/changelog.kdl",
+    "profiles/core/parsers.kdl",
     "profiles/core/profile.kdl",
+    "profiles/core/tools.kdl",
+    "profiles/dart/profile.kdl",
+    "profiles/dart/tools.kdl",
+    "profiles/deno/profile.kdl",
+    "profiles/deno/tools.kdl",
+    "profiles/docs/profile.kdl",
+    "profiles/docs/tools.kdl",
+    "profiles/dotnet/profile.kdl",
+    "profiles/dotnet/tools.kdl",
+    "profiles/git/profile.kdl",
+    "profiles/git/tools.kdl",
+    "profiles/github/tools.kdl",
+    "profiles/gleam/profile.kdl",
+    "profiles/gleam/tools.kdl",
     "profiles/go/profile.kdl",
     "profiles/go/tools.kdl",
+    "profiles/interactive/tools.kdl",
+    "profiles/jvm/profile.kdl",
+    "profiles/jvm/tools.kdl",
+    "profiles/kdl/profile.kdl",
+    "profiles/kdl/tools.kdl",
+    "profiles/kubernetes/profile.kdl",
+    "profiles/kubernetes/tools.kdl",
     "profiles/node/profile.kdl",
     "profiles/node/tools.kdl",
+    "profiles/ocaml/profile.kdl",
+    "profiles/ocaml/tools.kdl",
+    "profiles/php/profile.kdl",
+    "profiles/php/tools.kdl",
+    "profiles/python/profile.kdl",
+    "profiles/python/tools.kdl",
+    "profiles/ruby/profile.kdl",
+    "profiles/ruby/tools.kdl",
     "profiles/rust/profile.kdl",
     "profiles/rust/tools.kdl",
+    "profiles/security/profile.kdl",
+    "profiles/security/tools.kdl",
+    "profiles/services/profile.kdl",
+    "profiles/services/tools.kdl",
+    "profiles/sql/profile.kdl",
+    "profiles/sql/tools.kdl",
+    "profiles/swift/keys.asc",
+    "profiles/swift/profile.kdl",
+    "profiles/swift/tools.kdl",
     "profiles/terraform/profile.kdl",
+    "profiles/terraform/tools.kdl",
+    "profiles/utilities/tools.kdl",
+    "profiles/wasm/profile.kdl",
+    "profiles/wasm/tools.kdl",
+    "profiles/zig/profile.kdl",
+    "profiles/zig/tools.kdl",
     "schemas/changelog/changes.kdl",
     "schemas/changelog/config.kdl",
     "schemas/changelog/releases.kdl",
@@ -42,11 +100,22 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/map/edges.kdl",
     "schemas/map/inputs.kdl",
     "schemas/map/lines.kdl",
+    "schemas/map/parsers.kdl",
     "schemas/map/profiles.kdl",
     "schemas/map/root.kdl",
     "schemas/map/rules.kdl",
+    "schemas/map/run.kdl",
     "schemas/map/workspace.kdl",
+    "schemas/tools/root.kdl",
 ];
+
+/// The text of an embedded file, by its path under the library.
+pub(crate) fn file(path: &str) -> Option<&'static str> {
+    FILES
+        .iter()
+        .find(|(known, _)| *known == path)
+        .map(|(_, text)| *text)
+}
 
 /// The embedded library as a named source tree.
 pub(crate) fn tree() -> SourceTree {
@@ -79,6 +148,64 @@ pub(crate) fn profiles_entry() -> Source {
     Source::new(
         "profiles.kdl",
         format!("profile relmap-library {{\n{imports}}}\n"),
+    )
+}
+
+/// The names of the built-in profiles, and whether each declares a run
+/// library beside its profile document.
+pub(crate) fn profile_names() -> Vec<(&'static str, bool)> {
+    FILES
+        .iter()
+        .filter_map(|(path, _)| path.strip_prefix("profiles/")?.strip_suffix("/profile.kdl"))
+        .map(|name| (name, file(&format!("profiles/{name}/tools.kdl")).is_some()))
+        .collect()
+}
+
+/// A map held in memory, at `path`, that imports every built-in
+/// profile and reads the whole repository: what `relmap map suggest`
+/// surveys a repository with before it has a map of its own.
+pub(crate) fn draft_map_entry(path: &str) -> Source {
+    let imports: String = profile_names()
+        .iter()
+        .map(|(name, _)| {
+            format!("    import \"${SOURCE}/profiles/{name}/profile.kdl\" repeated=coalesce\n")
+        })
+        .collect();
+    Source::new(
+        path,
+        format!("repo draft {{\n{imports}    area \".\"\n}}\n"),
+    )
+}
+
+/// The library's run library of the profile `name`, by its import
+/// path: its `tools.kdl` where it has one, else its `profile.kdl`; none
+/// for a name the library does not hold.
+pub(crate) fn library_import(name: &str) -> Option<String> {
+    ["tools.kdl", "profile.kdl"]
+        .into_iter()
+        .map(|document| format!("profiles/{name}/{document}"))
+        .find(|path| file(path).is_some())
+        .map(|path| format!("${SOURCE}/{path}"))
+}
+
+/// The import path of the profile `name`'s `profile.kdl`, where the
+/// library holds one.
+pub(crate) fn profile_import(name: &str) -> Option<String> {
+    let path = format!("profiles/{name}/profile.kdl");
+    file(&path).map(|_| format!("${SOURCE}/{path}"))
+}
+
+/// A map document held in memory, at `map/suggest.kdl`, of the
+/// repository `name`: the `imports` (import paths), each coalesced, and
+/// one area that is the whole tree.
+pub(crate) fn draft_entry(name: &str, imports: &[String]) -> Source {
+    let imports: String = imports
+        .iter()
+        .map(|path| format!("    import \"{path}\" repeated=coalesce\n"))
+        .collect();
+    Source::new(
+        "map/suggest.kdl",
+        format!("repo {name} {{\n{imports}    area \".\"\n}}\n"),
     )
 }
 

@@ -1,0 +1,3 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (@STORE@/v1/cache/rust.cargo/target/co-eea93029153840ca/debug/deps/good-c14bf229ca5c216a)
+   Doc-tests good

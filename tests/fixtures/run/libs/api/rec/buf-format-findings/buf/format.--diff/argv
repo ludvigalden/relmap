@@ -1,0 +1,4 @@
+@ROOT@
+format
+--diff
+--exit-code

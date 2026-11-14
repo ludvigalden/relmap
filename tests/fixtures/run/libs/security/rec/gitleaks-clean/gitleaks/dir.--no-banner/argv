@@ -1,0 +1,11 @@
+@ROOT@
+dir
+--no-banner
+--redact
+--no-color
+--log-level
+error
+--report-format=json
+--report-path=-
+--exit-code=1
+clean/notes.txt

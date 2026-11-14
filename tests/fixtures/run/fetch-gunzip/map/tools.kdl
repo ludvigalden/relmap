@@ -1,0 +1,22 @@
+// A tool whose recipe fetches one file of this repository.
+repo demo {
+    tool ft {
+        version "ft" "--version" match=#"ft (?<version>\S+)"#
+        pin "2.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/ft.gz"
+            unpack gunzip as="bin/ft"
+            bin ft "bin/ft"
+        }
+    }
+    action lint kind=lint tool=demo.ft {
+        on files {
+            classes text
+        }
+        check "ft" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

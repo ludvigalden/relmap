@@ -1,0 +1,10 @@
+// The library's declarations overridden by the repository: the engine
+// version a module names, and a longer time limit for its pipelines.
+repo sample {
+    configure containers.dagger {
+        pin "0.21.11"
+    }
+    configure containers.dagger-run {
+        timeout "30m"
+    }
+}

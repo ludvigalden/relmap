@@ -1,0 +1,7 @@
+repo tern {
+    import "../profiles/house/tools.kdl"
+
+    exclude "the house library is read as a library, not as files of the map" {
+        path "profiles"
+    }
+}

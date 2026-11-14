@@ -1,0 +1,52 @@
+// The python profile: Python projects, each marked by its
+// pyproject.toml, and their sources. A project's public identity comes
+// from the [project] table.
+profile python layer=ecosystem {
+    about "Python projects and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag python description="Python projects"
+    }
+
+    class python-manifest {
+        tags python manifest
+        glob "pyproject.toml"
+        overrides toml-config
+    }
+    class python-version-file {
+        tags python config
+        glob ".python-version"
+    }
+    class python-lock {
+        tags python generated
+        glob "uv.lock" "poetry.lock" "pixi.lock"
+    }
+    class python-source {
+        tags python code source
+        glob "*.py" "*.pyi"
+        overrides python-script
+    }
+    // An executable script without the extension, by the interpreter
+    // its first line names; a .py file with that line stays a source.
+    class python-script {
+        tags python code source
+        content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?python[0-9.]*\b"#
+    }
+    class python-test {
+        tags python test
+        glob "test_*.py" "*_test.py" "conftest.py"
+        overrides python-source
+    }
+
+    component python-project {
+        tags python
+        marker "pyproject.toml"
+        contains python-source python-test
+        manifests python-manifest python-lock
+        identity {
+            id toml "pyproject.toml" "project.name"
+            version toml "pyproject.toml" "project.version"
+        }
+    }
+}

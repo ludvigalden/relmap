@@ -1,0 +1,16 @@
+{
+ "master": {
+  "version": "0.16.0-dev.1",
+  "x86_64-linux": {"shasum": "f353e0f76aeb6ca51d53832bab0af584b8131032ce54d6a77a0e4337a5c07275"}
+ },
+ "0.15.2": {
+  "x86_64-linux": {"shasum": "bdbf4bff0ee338cd8360588b589b7e0ce1ae3e344d2b3f5e07ea1ad8448266b9"}
+ },
+ "0.14.1": {
+  "x86_64-linux": {"shasum": "120f7ecd22f0ea4c9392f48af778286352567ded161284bebfdadf6f76746ba1"}
+ },
+ "0.13.0": {
+  "withdrawn": true,
+  "x86_64-linux": {"shasum": "0000000000000000000000000000000000000000000000000000000000000000"}
+ }
+}

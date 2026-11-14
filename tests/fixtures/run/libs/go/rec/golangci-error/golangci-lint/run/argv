@@ -1,0 +1,7 @@
+@ROOT@
+run
+--output.json.path=stdout
+--show-stats=false
+--path-mode=abs
+--config=missing.yml
+./good

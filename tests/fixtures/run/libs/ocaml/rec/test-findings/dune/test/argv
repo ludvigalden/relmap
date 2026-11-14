@@ -1,0 +1,7 @@
+@ROOT@
+test
+--root
+.
+--display
+short
+--force

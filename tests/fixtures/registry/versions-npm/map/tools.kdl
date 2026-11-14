@@ -1,0 +1,15 @@
+// A tool listed by an npm registry; its digests are the registry's
+// integrity values.
+repo demo {
+    tool fn {
+        version "fn" "--version" match=#"fn (?<version>\S+)"#
+        versions METHOD "file://{repo}/registry/fn" keys=#true path="versions" alias-path="dist-tags"
+        pin "PIN"
+        provide recipe {
+            fetch "file://{repo}/dist/{version}/fn" as="bin/fn" {
+                sha512-from "file://{repo}/registry/fn" format=json path="versions.{version}.dist.integrity" encoding=sri
+            }
+            bin fn "bin/fn"
+        }
+    }
+}

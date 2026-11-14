@@ -20,5 +20,9 @@ lock-model = { path = "../../pkg/rs/lock-model" }
 map-model = { path = "../../pkg/rs/map-model" }
 map-kdl = { path = "../../pkg/rs/map-kdl" }
 release-model = { path = "../../pkg/rs/release-model" }
+run-exec = { path = "../../pkg/rs/run-exec" }
+run-model = { path = "../../pkg/rs/run-model" }
 serde_json = { workspace = true }
 toml = { workspace = true }
+tool-store = { path = "../../pkg/rs/tool-store" }
+tools-kdl = { path = "../../pkg/rs/tools-kdl" }

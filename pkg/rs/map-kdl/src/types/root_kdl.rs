@@ -4,7 +4,7 @@
 
 use kdlith_engine::{codec_type, enum_type, object_type, reference_type, string_type};
 
-use super::ToolRef;
+use super::{ActionRef, Regex};
 
 string_type! {
     pub struct Name;
@@ -72,7 +72,7 @@ codec_type! {
 }
 
 codec_type! {
-    pub struct NamespacedName(String);
+    pub struct QualifiedName(String);
 }
 
 object_type! {
@@ -95,7 +95,7 @@ object_type! {
     exhaustive;
     pub struct Import {
         "path" => path: String,
-        "namespace" => namespace: ::core::option::Option<Name>,
+        "alias" => alias: ::core::option::Option<Name>,
         "repeated" => repeated: ::core::option::Option<RepeatedImport>,
     }
 }
@@ -111,7 +111,7 @@ object_type! {
 object_type! {
     exhaustive;
     pub struct Enable {
-        "tools" => tools: ::std::vec::Vec<ToolRef>,
+        "actions" => actions: ::std::vec::Vec<ActionRef>,
     }
 }
 
@@ -152,6 +152,7 @@ object_type! {
         "tags" => tags: ::std::vec::Vec<TagRef>,
         "globs" => globs: ::std::vec::Vec<Glob>,
         "overrides" => overrides: ::core::option::Option<ClassRef>,
+        "content" => content: ::core::option::Option<Regex>,
         "attributes" => attributes: ::std::collections::BTreeMap<String, Attribute>,
     }
 }
@@ -218,7 +219,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ProfileLayer as ::kdlith_engine::Shaped>::SHAPE,
     <EdgeKind as ::kdlith_engine::Shaped>::SHAPE,
     <NameSpelling as ::kdlith_engine::Shaped>::SHAPE,
-    <NamespacedName as ::kdlith_engine::Shaped>::SHAPE,
+    <QualifiedName as ::kdlith_engine::Shaped>::SHAPE,
     <Repo as ::kdlith_engine::Shaped>::SHAPE,
     <Profile as ::kdlith_engine::Shaped>::SHAPE,
     <Import as ::kdlith_engine::Shaped>::SHAPE,

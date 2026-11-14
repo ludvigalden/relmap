@@ -1,9 +1,11 @@
 ---
 description: >-
-  Writing declarations for relmap: the map/ tree (workspaces, components,
-  parts, identifiers, dependencies), the changelog/ tree (dated changes,
-  releases, rewrites), the changelog configuration, the $relmap library
-  imports, and the lock files as authored inputs.
+  Writing declarations for relmap: the map/ tree (areas, workspaces,
+  components, parts, identifiers, dependencies, and the tools and
+  actions a repository runs), the built-in run libraries, the
+  changelog/ tree (dated changes, releases, rewrites), the changelog
+  configuration, the $relmap library imports, and the lock files as
+  authored inputs.
 binds_to_depth: main...
 ---
 
@@ -11,9 +13,10 @@ binds_to_depth: main...
 
 relmap reads two declaration families at a repository root:
 
-- `map/` — what the repository contains: workspaces, versionable
-  components, the parts they are built from, public identifiers, and
-  the dependency edges between them;
+- `map/` — what the repository contains: the areas relmap looks in,
+  workspaces, versionable components, the parts they are built from,
+  public identifiers, the dependency edges between them, and the
+  tools and actions that check, fix, test and run it;
 - `changelog/` — what changed: dated change records under
   `changelog/changes/YYYY/MM/DD/`, dated release records under
   `changelog/releases/YYYY/MM/DD/`, history-rewrite corrections under
@@ -33,8 +36,15 @@ change from the state of the repository's working tree or its history.
 
 Read on demand:
 
-- the map document set, repository-wide declarations, imports, tags
-  and file classes — `reference/map_tree.md`
+- the map document set, repository-wide declarations, imports, the
+  areas a map looks in, local documents, tags and file classes —
+  `reference/map_tree.md`
+- tools, parsers and actions: what a repository checks, fixes, tests
+  and runs, and how a map switches and configures what its libraries
+  declare — `reference/run_declarations.md`
+- the built-in run libraries: every action they declare, what it
+  selects and whether it is in effect by default —
+  `reference/run_libraries.md`
 - workspace and unit overrides, including public identifiers inference
   cannot derive — `reference/workspaces_units.md`
 - release lines, version files, channels and tag templates —
@@ -44,7 +54,7 @@ Read on demand:
 - build artifacts and their delivery targets —
   `reference/artifacts_targets.md`
 - writing a profile document: kinds, markers, identity extractors,
-  import inference and tools — `reference/profile_documents.md`
+  import inference and run libraries — `reference/profile_documents.md`
 - change records — `reference/change_records.md`
 - release records and per-component notes files —
   `reference/release_records.md`

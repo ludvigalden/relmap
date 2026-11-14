@@ -1,0 +1,7 @@
+@ROOT@
+docs/good.md
+-prune
+-type
+f
+-size
++1024k

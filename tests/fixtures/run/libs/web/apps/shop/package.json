@@ -1,0 +1,5 @@
+{
+  "name": "@sample/shop",
+  "private": true,
+  "workspaces": ["ext/*"]
+}

@@ -1,0 +1,17 @@
+// Three sqlc projects (in step, a query that breaks a vet rule, stale
+// generated code), SQL under a sqruff configuration, and two Atlas
+// projects whose newest migration drops a table or adds a column. The
+// recorded tool outputs the cases replay are no part of it; every
+// opt-in action of the library is in effect.
+repo sample {
+    import "$relmap/profiles/sql/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    class generated-go {
+        tags generated
+        glob "*.go"
+    }
+    enable sql.atlas-migrate-lint
+}

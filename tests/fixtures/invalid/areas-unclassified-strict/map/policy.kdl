@@ -1,0 +1,6 @@
+// The repository opts in to failing vet on a file no class claims.
+repo heron {
+    policy {
+        unknown-unit error
+    }
+}

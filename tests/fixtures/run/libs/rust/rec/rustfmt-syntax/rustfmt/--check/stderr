@@ -1,0 +1,9 @@
+error: this file contains an unclosed delimiter
+ --> @ROOT@/crates/good/src/extra.rs:1:13
+  |
+1 | pub fn x( {
+  |         - -^
+  |         | |
+  |         | unclosed delimiter
+  |         unclosed delimiter
+

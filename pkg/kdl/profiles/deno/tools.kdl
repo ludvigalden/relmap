@@ -1,0 +1,158 @@
+// The Deno run library: the runtime and its formatter, linter, type
+// checker and test runner. A map that imports this document has its
+// actions in effect; each is named deno.NAME, here too.
+//
+// Deno formats and lints only where a deno.json says so, which is what
+// makes it the owner of a project's sources. Verified on Linux x64
+// against Deno 2.9.8; the macOS and Linux arm64 recipes follow the same
+// release naming and are not run here.
+profile deno layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool deno {
+        about "The Deno runtime"
+        version "deno" "--version" match=#"deno (?<version>\d+\.\d+\.\d+)"#
+        pin line ".dvmrc" #"^\s*v?(?<version>\d+\.\d+\.\d+)\s*$"#
+        versions git "https://github.com/denoland/deno" require-asset=#true
+        default-version "2.9.8"
+        // Deno must neither look for updates nor ask for permissions.
+        env DENO_NO_UPDATE_CHECK "1"
+        env DENO_NO_PROMPT "1"
+        env NO_COLOR "1"
+        cache modules env=DENO_DIR scope=user
+        provide host
+        provide recipe when="version >= 2.0.1" {
+            fetch "https://github.com/denoland/deno/releases/download/v{version}/deno-{triple}.zip" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "{url}.sha256sum"
+            }
+            unpack unzip as="bin"
+            bin deno "bin/deno"
+        }
+        // Earlier releases publish no digest.
+        provide recipe {
+            fetch "https://github.com/denoland/deno/releases/download/v{version}/deno-{triple}.zip" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            }
+            unpack unzip as="bin"
+            bin deno "bin/deno"
+        }
+    }
+
+    // A project that does not type-check is neither formatted, linted
+    // nor tested; the type checker is opt-in, so the gate holds only
+    // where it runs.
+    gate typecheck {
+        blocks format lint test
+    }
+    fix-order generate lint format
+
+    // ---- parsers --------------------------------------------------------
+
+    // `deno fmt --check`: a diff per file, headed `from PATH:`.
+    parser fmt format=lines {
+        match #"^from (?<path>.+):$"#
+    }
+    // `deno lint --json`: one document; paths are file URLs, columns
+    // count from zero.
+    parser lint format=json {
+        records "diagnostics"
+        path "filename" strip-prefix="file://"
+        line "range.start.line"
+        column "range.start.col"
+        end-line "range.end.line"
+        end-column "range.end.col"
+        rule "code"
+        message "message"
+        detail "hint"
+    }
+    parser lint-errors format=json {
+        records "errors"
+        path "file_path" strip-prefix="file://"
+        message "message"
+    }
+    // `deno check`: a code and a level, then the source, then its place.
+    parser check format=lines {
+        match #"^(?<rule>TS\d+) \[(?<severity>ERROR|WARN)\]: (?<message>.*)$"#
+        amend #"^\s+at file://(?<path>.+):(?<line>\d+):(?<column>\d+)$"#
+        severity {
+            map ERROR error
+            map WARN warn
+        }
+    }
+
+    // ---- format, lint, typecheck, test ------------------------------------
+
+    // Verified against Deno 2.9.8: fmt --check and lint exit 1 when a
+    // file has a finding.
+    action deno-fmt kind=format tool=deno.deno {
+        about "Formats sources where a deno.json is"
+        on files {
+            classes es-source markdown json-config
+            not-tags generated
+        }
+        group config
+        config "deno.json" "deno.jsonc" required=#true
+        check "deno" "fmt" "--check" "{files}" {
+            ok 0
+            findings 1
+            stream stderr
+            parse deno.fmt rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "deno" "fmt" "{files}"
+    }
+    action deno-lint kind=lint tool=deno.deno {
+        about "Lints sources where a deno.json is"
+        on files {
+            classes es-source
+            not-tags generated
+        }
+        group config
+        config "deno.json" "deno.jsonc" required=#true
+        check "deno" "lint" "--json" "{files}" {
+            ok 0
+            findings 1
+            parse deno.lint severity=error
+            parse deno.lint-errors rule="syntax" severity=error
+        }
+        fix "deno" "lint" "--fix" "{files}" {
+            ok 0 1
+        }
+    }
+    // Remote imports are fetched on first use, so it needs the network;
+    // off unless a repository enables it.
+    action deno-check kind=typecheck tool=deno.deno default=off {
+        about "Type-checks a Deno project"
+        on units {
+            kinds deno-project
+        }
+        network #true
+        check "deno" "check" "." {
+            ok 0
+            findings 1
+            stream stderr
+            parse deno.check
+        }
+    }
+    action deno-test kind=test tool=deno.deno {
+        about "Runs a Deno project's tests"
+        on units {
+            kinds deno-project
+        }
+        network #true
+        run "deno" "test" "--reporter=junit" {
+            ok 0
+            findings 1
+            parse core.junit
+        }
+    }
+    action deno-run kind=run tool=deno.deno {
+        about "Runs the resolved deno with the arguments given"
+        on repo
+        run "deno" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

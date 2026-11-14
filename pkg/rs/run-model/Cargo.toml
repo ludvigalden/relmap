@@ -1,0 +1,15 @@
+[package]
+name = "run-model"
+version = "0.1.0"
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[dependencies]
+diagnostics = { path = "../diagnostics" }
+map-model = { path = "../map-model" }
+map-kdl = { path = "../map-kdl" }
+regex = { workspace = true }
+serde_json = { workspace = true }

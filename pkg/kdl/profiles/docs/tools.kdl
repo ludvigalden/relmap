@@ -1,0 +1,65 @@
+// The prose run library: Vale, the style linter. A map that imports this
+// document has its actions in effect; each is named docs.NAME, here too.
+//
+// Vale runs only where its configuration is found at or above a file:
+// the styles it applies are the repository's choice (`vale sync`
+// fetches the packages a configuration names; run it with
+// `relmap run docs.vale -- sync`). The macOS and arm64 recipes follow
+// the same published names; only the Linux x64 one was run here.
+// Verified against vale 3.27.0.
+profile docs layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool vale {
+        about "Vale, a linter for prose"
+        version "vale" "--version" match=#"vale version v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/errata-ai/vale" require-asset=#true
+        default-version "3.27.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/errata-ai/vale/releases/download/v{version}/vale_{version}_{os}_{arch}.tar.gz" {
+                os linux="Linux" macos="macOS"
+                arch x64="64-bit" arm64="arm64"
+                sha256-from "https://github.com/errata-ai/vale/releases/download/v{version}/vale_{version}_checksums.txt"
+            }
+            unpack tar
+            bin vale "vale"
+        }
+    }
+
+    // `PATH:LINE:COLUMN:SEVERITY:CHECK:MESSAGE`, one alert a line, as the
+    // template the action writes prints them.
+    parser alerts format=lines {
+        match #"^(?<path>[^:]+):(?<line>\d+):(?<column>\d+):(?<severity>\w+):(?<rule>[^:]+):(?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+            map suggestion info
+        }
+    }
+
+    // Vale's JSON is keyed by path, so the alerts are printed through a
+    // template of their own instead. 1: an error-level alert; 2: Vale
+    // could not run (no styles, a bad configuration).
+    action vale-lint kind=lint tool=docs.vale {
+        about "Lints prose with Vale"
+        on files {
+            classes markdown prose-markup
+            not-tags generated
+        }
+        config ".vale.ini" "_vale.ini" "vale.ini" required=#true
+        group config
+        check "sh" "-c" #"t=$0; printf '%s' "$1" > "$t" && c=$2 && shift 2 && exec vale --no-wrap --no-global --config="$c" --output="$t" "$@""# "{scratch}/alerts.tmpl" #"{{{{- range .Files}}}}{{{{- $p := .Path}}}}{{{{- range .Alerts}}}}{{{{$p}}}}:{{{{.Line}}}}:{{{{index .Span 0}}}}:{{{{.Severity}}}}:{{{{.Check}}}}:{{{{.Message}}}}{{{{"\n"}}}}{{{{end}}}}{{{{end}}}}"# "{config}" "{files}" {
+            ok 0
+            findings 1
+            parse docs.alerts
+        }
+    }
+
+    action vale-run kind=run tool=docs.vale {
+        about "Runs vale with the arguments given after --"
+        on repo
+        run "vale"
+    }
+}

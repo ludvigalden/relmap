@@ -1,0 +1,43 @@
+// The Cloudflare run library: wrangler, the Workers command line. A map
+// that imports this document has its actions in effect; each is named
+// cloudflare.NAME, here too.
+//
+// wrangler, and the local Workers runtime a framework's tooling starts
+// through it, keep their state in a .wrangler directory beside the
+// worker's configuration: never walked, and nothing a generator that
+// starts the runtime writes there is its output. Verified against
+// wrangler 4.151.1.
+profile cloudflare layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    // wrangler is an npm package with dependencies of its own (the
+    // runtime among them): installed into the store's directory with
+    // the host's npm, and run by the host's node.
+    tool wrangler {
+        about "wrangler, the Cloudflare Workers command line"
+        version "wrangler" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin line "package.json" #"^\s*"wrangler":\s*"[\^~]?(?<version>\d+\.\d+\.\d+)""#
+        pin line "pnpm-workspace.yaml" #"^\s*['"]?wrangler['"]?:\s*['"]?[\^~]?(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/wrangler" keys=#true path="versions" alias-path="dist-tags"
+        default-version "4.151.1"
+        env WRANGLER_SEND_METRICS "false"
+        prune ".wrangler"
+        provide host
+        provide recipe {
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--loglevel=error" "wrangler@{version}"
+            bin wrangler "node_modules/.bin/wrangler"
+        }
+    }
+
+    // wrangler with the arguments given after `--`, from the repository
+    // root: `relmap run cloudflare.wrangler-run -- dev --cwd apps/site`.
+    action wrangler-run kind=run tool=cloudflare.wrangler {
+        about "Runs the resolved wrangler with the arguments given"
+        on repo
+        run "wrangler" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

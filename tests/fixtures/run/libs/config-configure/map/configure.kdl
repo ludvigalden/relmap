@@ -1,0 +1,7 @@
+// The config library configured from the map, library-wide: no action
+// selects the file cue fmt would rewrite.
+repo sample {
+    configure config {
+        except "cfg/fmt.cue"
+    }
+}

@@ -1,0 +1,27 @@
+// The swift profile: Swift packages, each marked by its Package.swift,
+// and their sources.
+profile swift layer=ecosystem {
+    about "Swift packages and their sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag swift description="Swift packages"
+    }
+
+    class swift-source {
+        tags swift code source
+        glob "*.swift"
+    }
+    class swift-manifest {
+        tags swift manifest
+        glob "Package.swift" "Package.resolved" ".swift-version" ".swift-format"
+        overrides swift-source
+    }
+
+    component swift-package {
+        tags swift
+        marker "Package.swift"
+        contains swift-source
+        manifests swift-manifest
+    }
+}

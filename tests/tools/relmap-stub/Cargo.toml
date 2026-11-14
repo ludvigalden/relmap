@@ -1,0 +1,12 @@
+[package]
+name = "relmap-stub"
+version = "0.1.0"
+edition.workspace = true
+autotests = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "stub"
+path = "src/main.rs"

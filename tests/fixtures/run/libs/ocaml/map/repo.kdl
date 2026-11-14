@@ -1,0 +1,11 @@
+// A dune project with a failing test, with every opt-in action of the
+// ocaml library enabled. The recorded tool outputs the cases replay are
+// no part of it.
+repo sample {
+    import "$relmap/profiles/ocaml/tools.kdl"
+    area "."
+    enable ocaml.dune-fmt
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

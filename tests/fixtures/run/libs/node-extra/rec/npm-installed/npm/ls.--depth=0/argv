@@ -1,0 +1,4 @@
+%CWD%
+ls
+--depth=0
+--silent

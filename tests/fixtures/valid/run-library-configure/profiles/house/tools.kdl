@@ -1,0 +1,25 @@
+// A library of the repository's own organisation: it declares one
+// action and lays its house rules over the built-in Rust library.
+profile house layer=structure {
+    import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
+
+    action headers kind=lint default=off {
+        about "Checks the licence header of every source file"
+        on files {
+            tags source
+            not-tags generated
+        }
+        check "grep" "-L" "SPDX-License-Identifier" "{files}" {
+            ok 0 1
+            parse core.paths rule="licence-header" severity=warn message="File has no licence header"
+        }
+    }
+    configure rust.rustfmt layer=structure {
+        except "**/generated/**"
+        timeout "2m"
+    }
+    configure rust layer=ecosystem {
+        except "vendor/**"
+        timeout "10m"
+    }
+}

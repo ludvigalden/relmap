@@ -1,0 +1,4 @@
+Compiling https://plugins.dprint.dev/json-0.20.0.wasm
+Error formatting @ROOT@/conf/broken.json. Message: Line 2, column 1: Expected value after colon in object property
+
+Had 1 error formatting.

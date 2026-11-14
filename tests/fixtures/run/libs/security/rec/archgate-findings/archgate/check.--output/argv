@@ -1,0 +1,6 @@
+@ROOT@
+check
+--output
+sarif
+src/app.ts
+src/ok.ts

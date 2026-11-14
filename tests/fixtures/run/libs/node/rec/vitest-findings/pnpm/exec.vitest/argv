@@ -1,0 +1,6 @@
+@ROOT@/packages/lint
+exec
+vitest
+run
+--reporter=junit
+--silent

@@ -1,0 +1,15 @@
+// An action on the commits of a range: each message in a file.
+repo demo {
+    parser wip format=lines {
+        match #"^(?<message>wip\b.*)$"#
+        rule default="no-wip"
+        severity default=error
+    }
+    action messages kind=lint tool=demo.stub {
+        on commits
+        check "stub" "cat" "{commit.message-file}" {
+            ok 0
+            parse demo.wip
+        }
+    }
+}

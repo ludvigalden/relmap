@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use serde_json::{Map, json};
+use serde_json::{Map, Value, json};
 
 use crate::affected;
 use crate::vet::{self, Declared, Mapped};
@@ -64,10 +64,7 @@ pub(crate) fn run(args: Args) -> Exit {
             document.insert("line".into(), json!(line));
         }
         document.insert("changes".into(), json!(pending));
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        vet::print_json(Value::Object(document), mapped.as_ref());
     } else {
         for slug in &pending {
             println!("change {slug}");

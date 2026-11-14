@@ -1,0 +1,374 @@
+// The build run library: Bazel and its BUILD file formatter, CMake,
+// Ninja, Conan, the task runners just, Task and Mage, moon,
+// rattler-build, sccache and Wizer. A map that imports this document has
+// its actions in effect; each is named build.NAME, here too.
+//
+// Only buildifier checks anything by default; Bazel's own build and test
+// are opt-in, and every tool is runnable (`relmap run build.just --
+// …`). The macOS and arm64 recipes follow the same published names;
+// only the Linux x64 ones were run here. Verified against bazel 9.3.2,
+// buildifier 10.2.0, cmake 4.5.0, ninja 1.13.2, conan 2.34.0, just
+// 1.59.0, task 3.54.0, mage 1.17.2, moon 2.6.5, rattler-build 0.80.1,
+// sccache 0.19.0 and wizer 11.0.3.
+profile build layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool bazel {
+        about "Bazel, the build and test tool"
+        version "bazel" "--version" match=#"bazel (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/bazelbuild/bazel" tag=#"^(?<version>\d+\.\d+\.\d+(?:rc\d+)?)$"# require-asset=#true
+        default-version "9.3.2"
+        pin line ".bazelversion" #"^\s*(?<version>\d+\.\d+\.\d+)\s*$"#
+        cache output env=TEST_TMPDIR scope=user
+        prune "bazel-bin" "bazel-out" "bazel-testlogs"
+        provide host
+        provide recipe {
+            fetch "https://github.com/bazelbuild/bazel/releases/download/{version}/bazel-{version}-{os}-{arch}" as="bazel" {
+                os linux="linux" macos="darwin"
+                arch x64="x86_64" arm64="arm64"
+                sha256-from "https://github.com/bazelbuild/bazel/releases/download/{version}/bazel-{version}-{os}-{arch}.sha256"
+            }
+            size "60MB"
+            bin bazel "bazel"
+        }
+    }
+    tool buildifier {
+        about "buildifier, the formatter and linter of Bazel files"
+        version "buildifier" "--version" match=#"buildifier version: (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/bazelbuild/buildtools" require-asset=#true
+        default-version "10.2.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/bazelbuild/buildtools/releases/download/v{version}/buildifier-{os}-{arch}" as="buildifier" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            bin buildifier "buildifier"
+        }
+    }
+    tool cmake {
+        about "CMake, the build system generator"
+        version "cmake" "--version" match=#"cmake version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/Kitware/CMake" require-asset=#true
+        default-version "4.5.0"
+        provide host
+        provide recipe when="os linux" {
+            fetch "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}-linux-{arch}.tar.gz" {
+                arch x64="x86_64" arm64="aarch64"
+                sha256-from "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}-SHA-256.txt"
+            }
+            size "55MB"
+            unpack tar strip=1
+            bin cmake "bin/cmake"
+            bin ctest "bin/ctest"
+            bin cpack "bin/cpack"
+            bin ccmake "bin/ccmake"
+        }
+        // One universal archive; the tools are inside the app bundle.
+        provide recipe when="os macos" {
+            fetch "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}-macos-universal.tar.gz" {
+                sha256-from "https://github.com/Kitware/CMake/releases/download/v{version}/cmake-{version}-SHA-256.txt"
+            }
+            unpack tar strip-prefix="cmake-{version}-macos-universal/CMake.app/Contents"
+            bin cmake "bin/cmake"
+            bin ctest "bin/ctest"
+            bin cpack "bin/cpack"
+            bin ccmake "bin/ccmake"
+        }
+    }
+    tool ninja {
+        about "Ninja, a small build system"
+        version "ninja" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/ninja-build/ninja" require-asset=#true
+        default-version "1.13.2"
+        provide host
+        provide recipe {
+            fetch linux="https://github.com/ninja-build/ninja/releases/download/v{version}/ninja-linux{arch}.zip" macos="https://github.com/ninja-build/ninja/releases/download/v{version}/ninja-mac.zip" {
+                arch x64="" arm64="-aarch64"
+            }
+            unpack unzip
+            bin ninja "ninja"
+        }
+    }
+    tool conan {
+        about "Conan, the C and C++ package manager"
+        version "conan" "--version" match=#"Conan version (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/conan-io/conan" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "2.34.0"
+        cache home env=CONAN_HOME scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/conan-io/conan/releases/download/{version}/conan-{version}-{os}-{arch}.tgz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="arm64"
+            }
+            size "30MB"
+            unpack tar
+            bin conan "bin/conan"
+        }
+    }
+    tool just {
+        about "just, a command runner"
+        version "just" "--version" match=#"just (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/casey/just" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
+        default-version "1.59.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/casey/just/releases/download/{version}/just-{version}-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/casey/just/releases/download/{version}/SHA256SUMS"
+            }
+            unpack tar
+            bin just "just"
+        }
+    }
+    tool task {
+        about "Task, a task runner"
+        version "task" "--version" match=#"v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/go-task/task" require-asset=#true
+        default-version "3.54.0"
+        prune ".task"
+        provide host
+        provide recipe {
+            fetch "https://github.com/go-task/task/releases/download/v{version}/task_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/go-task/task/releases/download/v{version}/task_checksums.txt"
+            }
+            unpack tar
+            bin task "task"
+        }
+    }
+    tool mage {
+        about "Mage, a make-like build tool using Go"
+        version "mage" "-version" match=#"Mage Build Tool v?(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/magefile/mage" require-asset=#true
+        default-version "1.17.2"
+        // Magefiles are compiled with the Go toolchain on the PATH (a
+        // map that imports the go library may add needs go.go).
+        provide host
+        provide recipe {
+            fetch "https://github.com/magefile/mage/releases/download/v{version}/mage_{version}_{os}-{arch}.tar.gz" {
+                os linux="Linux" macos="macOS"
+                arch x64="64bit" arm64="ARM64"
+                sha256-from "https://github.com/magefile/mage/releases/download/v{version}/mage_{version}_checksums.txt"
+            }
+            unpack tar
+            bin mage "mage"
+        }
+    }
+    tool moon {
+        about "moon, a repository build system"
+        version "moon" "--version" match=#"moon (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/moonrepo/moon" tag=#"^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$"# require-asset=#true
+        default-version "2.6.5"
+        prune ".moon"
+        provide host
+        provide recipe when="version >= 2.0.0" {
+            fetch "https://github.com/moonrepo/moon/releases/download/v{version}/moon_cli-{triple}.tar.xz" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/moonrepo/moon/releases/download/v{version}/moon_cli-{triple}.tar.xz.sha256"
+            }
+            unpack tar strip=1
+            bin moon "moon"
+            bin moonx "moonx"
+        }
+        provide recipe when="version < 2.0.0" {
+            fetch "https://github.com/moonrepo/moon/releases/download/v{version}/moon-{triple}" as="moon" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            }
+            bin moon "moon"
+        }
+    }
+    tool rattler-build {
+        about "rattler-build, a conda package builder"
+        version "rattler-build" "--version" match=#"rattler-build (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/prefix-dev/rattler-build" require-asset=#true
+        default-version "0.80.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/prefix-dev/rattler-build/releases/download/v{version}/rattler-build-{triple}" as="rattler-build" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/prefix-dev/rattler-build/releases/download/v{version}/sha256.sum"
+            }
+            bin rattler-build "rattler-build"
+        }
+    }
+    tool sccache {
+        about "sccache, a compiler cache"
+        version "sccache" "--version" match=#"sccache (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/mozilla/sccache" require-asset=#true
+        default-version "0.19.0"
+        cache objects env=SCCACHE_DIR scope=user
+        provide host
+        provide recipe {
+            fetch "https://github.com/mozilla/sccache/releases/download/v{version}/sccache-v{version}-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/mozilla/sccache/releases/download/v{version}/sccache-v{version}-{triple}.tar.gz.sha256"
+            }
+            unpack tar strip=1
+            bin sccache "sccache"
+        }
+    }
+    // wizer prints no version of its own: the recipe writes a probe
+    // that says which one it installed, so the tool comes from the
+    // store alone.
+    tool wizer {
+        about "Wizer, the WebAssembly pre-initializer"
+        version "wizer-version" match=#"wizer (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/bytecodealliance/wizer" require-asset=#true
+        default-version "11.0.3"
+        provide recipe {
+            fetch "https://github.com/bytecodealliance/wizer/releases/download/v{version}/wizer-v{version}-{arch}-{os}.tar.xz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="aarch64"
+            }
+            unpack tar strip=1
+            run "sh" "-c" #"printf '#!/bin/sh\necho wizer %s\n' "$1" > "$0/wizer-version""# "{prefix}" "{version}"
+            bin wizer "wizer"
+            bin wizer-version "wizer-version"
+        }
+    }
+
+    // ---- parsers --------------------------------------------------------
+
+    // `buildifier --mode=check`, on stderr: `PATH # reformat` for a
+    // file that is not formatted, `PATH:LINE: CATEGORY: MESSAGE (URL)` for
+    // a lint warning.
+    parser buildifier-reformat format=lines {
+        match #"^(?<path>[^:#\s]+) # reformat$"#
+    }
+    parser buildifier-warnings format=lines {
+        match #"^(?<path>[^:\s]+):(?<line>\d+): (?<rule>[\w-]+): (?<message>.*?)(?: \((?<detail>https?://\S+)\))?$"#
+        severity default=warn
+    }
+
+    // ---- lint -------------------------------------------------------------
+
+    action buildifier-lint kind=lint tool=build.buildifier {
+        about "Checks the formatting of Bazel files and lints them"
+        on files {
+            classes bazel-build
+            not-tags generated
+        }
+        config ".buildifier.json"
+        // 4: files need reformatting or have warnings.
+        check "buildifier" "--mode=check" "--lint=warn" "{files}" {
+            ok 0
+            findings 4
+            stream stderr
+            parse build.buildifier-reformat rule="format" severity=error message="File is not formatted" fixable=#true
+            parse build.buildifier-warnings
+        }
+        fix "buildifier" "--mode=fix" "--lint=fix" "{files}"
+    }
+
+    // ---- build and test ---------------------------------------------------
+
+    action bazel-build kind=build tool=build.bazel default=off {
+        about "Builds every target of a Bazel workspace"
+        on units {
+            kinds bazel-workspace
+        }
+        network #true
+        exclusive "bazel:{group.root}"
+        run "bazel" "build" "--color=no" "--curses=no" "//..." {
+            ok 0
+            findings 1
+            stream stderr
+            parse core.exit
+        }
+    }
+    action bazel-test kind=test tool=build.bazel default=off {
+        about "Runs every test of a Bazel workspace"
+        on units {
+            kinds bazel-workspace
+        }
+        network #true
+        exclusive "bazel:{group.root}"
+        run "sh" "-c" #"bazel test --color=no --curses=no --test_output=errors //... >&2; s=$?; find -L bazel-testlogs -name test.xml -exec cat {{}} + 2>/dev/null; exit $s"# {
+            ok 0
+            findings 3 4
+            parse core.junit
+        }
+    }
+
+    // ---- install ------------------------------------------------------------
+
+    // A Conan package's dependencies, built where no binary matches.
+    action conan-install kind=install tool=build.conan default=off {
+        about "Installs a Conan package's dependencies"
+        on units {
+            kinds conan-package
+        }
+        network #true
+        run "conan" "install" "." "--build=missing" {
+            ok 0
+            parse core.exit
+        }
+    }
+
+    // ---- run --------------------------------------------------------------
+
+    action bazel-run kind=run tool=build.bazel {
+        about "Runs bazel with the arguments given after --"
+        on repo
+        run "bazel"
+    }
+    action buildifier-run kind=run tool=build.buildifier {
+        about "Runs buildifier with the arguments given after --"
+        on repo
+        run "buildifier"
+    }
+    action cmake-run kind=run tool=build.cmake {
+        about "Runs cmake with the arguments given after --"
+        on repo
+        run "cmake"
+    }
+    action ninja-run kind=run tool=build.ninja {
+        about "Runs ninja with the arguments given after --"
+        on repo
+        run "ninja"
+    }
+    action conan-run kind=run tool=build.conan {
+        about "Runs conan with the arguments given after --"
+        on repo
+        run "conan"
+    }
+    action just-run kind=run tool=build.just {
+        about "Runs just with the arguments given after --"
+        on repo
+        run "just"
+    }
+    action task-run kind=run tool=build.task {
+        about "Runs task with the arguments given after --"
+        on repo
+        run "task"
+    }
+    action mage-run kind=run tool=build.mage {
+        about "Runs mage with the arguments given after --"
+        on repo
+        run "mage"
+    }
+    action moon-run kind=run tool=build.moon {
+        about "Runs moon with the arguments given after --"
+        on repo
+        run "moon"
+    }
+    action rattler-build-run kind=run tool=build.rattler-build {
+        about "Runs rattler-build with the arguments given after --"
+        on repo
+        run "rattler-build"
+    }
+    action sccache-run kind=run tool=build.sccache {
+        about "Runs sccache with the arguments given after --"
+        on repo
+        run "sccache"
+    }
+    action wizer-run kind=run tool=build.wizer {
+        about "Runs wizer with the arguments given after --"
+        on repo
+        run "wizer"
+    }
+}

@@ -1,0 +1,4 @@
+@ROOT@
+restore
+app/app.csproj
+--locked-mode

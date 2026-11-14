@@ -1,0 +1,5 @@
+@ROOT@
+run
+--quiet
+--no-color
+k6/load.js

@@ -1,0 +1,7 @@
+error: invalid type: integer `1`, expected SemVer version
+ --> crates/good/Cargo.toml:3:11
+  |
+3 | version = 1
+  |           ^
+error: failed to load manifest for workspace member `@ROOT@/crates/good`
+referenced via `crates/*` by workspace at `@ROOT@/Cargo.toml`

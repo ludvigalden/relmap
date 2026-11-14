@@ -1,0 +1,7 @@
+// A Swift package, with every opt-in action of the swift library
+// enabled.
+repo sample {
+    import "$relmap/profiles/swift/tools.kdl"
+    area "."
+    enable swift.swift-format
+}

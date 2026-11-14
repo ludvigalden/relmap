@@ -1,0 +1,3 @@
+repo demo {
+    fix-order format lint
+}

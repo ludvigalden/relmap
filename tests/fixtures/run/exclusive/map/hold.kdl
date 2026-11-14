@@ -1,0 +1,18 @@
+// Three actions that hold one key.
+repo demo {
+    action h1 kind=lint tool=demo.stub {
+        on repo
+        exclusive "lock:{group.root}"
+        check "sh" "-c" "stub hold $HOLDLOG h1 0.4"
+    }
+    action h2 kind=lint tool=demo.stub {
+        on repo
+        exclusive "lock:{group.root}"
+        check "sh" "-c" "stub hold $HOLDLOG h2 0.4"
+    }
+    action h3 kind=lint tool=demo.stub {
+        on repo
+        exclusive "lock:{group.root}"
+        check "sh" "-c" "stub hold $HOLDLOG h3 0.4"
+    }
+}

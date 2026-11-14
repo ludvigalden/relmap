@@ -1,0 +1,12 @@
+cue version v0.17.1
+
+CUE language version v0.17.1
+
+Go version go1.26.5
+      -buildmode exe
+       -compiler gc
+       -trimpath true
+     CGO_ENABLED 0
+          GOARCH amd64
+            GOOS linux
+         GOAMD64 v1

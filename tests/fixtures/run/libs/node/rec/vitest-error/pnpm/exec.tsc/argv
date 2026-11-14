@@ -1,0 +1,8 @@
+@ROOT@/packages/good
+exec
+tsc
+--noEmit
+--pretty
+false
+-p
+.

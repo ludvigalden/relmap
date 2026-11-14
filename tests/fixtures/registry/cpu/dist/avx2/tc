@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "tc 1.0.0 avx2"

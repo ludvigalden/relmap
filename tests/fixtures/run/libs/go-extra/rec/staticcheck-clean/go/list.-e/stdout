@@ -1,0 +1,4 @@
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good"
+}

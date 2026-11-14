@@ -1,0 +1,4 @@
+@ROOT@
+--proto_path=.
+--descriptor_set_out=/dev/null
+protos/a.proto

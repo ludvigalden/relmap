@@ -1,0 +1,32 @@
+// The deno profile: Deno projects, each marked by its deno.json, over
+// the node profile's sources.
+profile deno layer=ecosystem {
+    about "Deno projects"
+    import "../node/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag deno description="Deno projects"
+    }
+
+    class deno-config {
+        tags deno config manifest
+        glob "deno.json" "deno.jsonc"
+        overrides json-config
+    }
+    class deno-lock {
+        tags deno generated
+        glob "deno.lock"
+    }
+
+    component deno-project {
+        tags deno
+        marker "deno.json"
+        marker "deno.jsonc"
+        contains es-source
+        manifests deno-config deno-lock
+        identity {
+            id json "deno.json" "/name"
+            version json "deno.json" "/version"
+        }
+    }
+}

@@ -1,0 +1,20 @@
+// A linter whose tool is not on PATH and would have to be built into
+// the store: the pre-commit duty installs nothing, so it is missing.
+repo demo {
+    tool absent {
+        version "absent-tool" "--version" match=#"absent (?<version>\S+)"#
+        provide recipe {
+            run "stub" "write" "{prefix}/bin/absent-tool" "#!/bin/sh" "echo absent 1.0"
+            run "chmod" "+x" "{prefix}/bin/absent-tool"
+            bin absent-tool "bin/absent-tool"
+        }
+    }
+    action strict kind=lint tool=demo.absent {
+        on files {
+            classes text
+        }
+        check "absent-tool" "{files}" {
+            parse core.paths
+        }
+    }
+}

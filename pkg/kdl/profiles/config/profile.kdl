@@ -1,0 +1,25 @@
+// The config profile: configuration languages that type and validate
+// data, CUE and Pkl.
+profile config layer=ecosystem {
+    about "CUE and Pkl configuration sources"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag cue description="CUE"
+        tag pkl description="Pkl"
+    }
+
+    class cue-source {
+        tags cue config source
+        glob "*.cue"
+    }
+    class pkl-source {
+        tags pkl config source
+        glob "*.pkl" "PklProject"
+    }
+    class pkl-test {
+        tags pkl test
+        glob "*_test.pkl"
+        overrides pkl-source
+    }
+}

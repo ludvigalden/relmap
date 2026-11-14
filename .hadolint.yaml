@@ -1,0 +1,8 @@
+# Dockerfile lint baseline.
+#
+# This file is generated; it is the single variant at the functional
+# path (hadolint reads only the working-directory config). The empty
+# ignored list is deliberate: hadolint requires at least one of
+# override, ignored, or trustedRegistries and rejects a comment-only
+# document, and an empty list expresses the tool defaults exactly.
+ignored: []

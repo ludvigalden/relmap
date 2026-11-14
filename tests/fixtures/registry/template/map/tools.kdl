@@ -1,0 +1,33 @@
+// A recipe declared once and filled per tool, and a script run by
+// another tool through a launcher.
+repo demo {
+    recipe-template plain-file {
+        arg name
+        arg dir default="bin"
+        fetch "file://{repo}/dist/{arg.name}-{version}" as="{arg.dir}/{arg.name}"
+    }
+    tool ta {
+        version "ta" "--version" match=#"ta (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe from=demo.plain-file {
+            arg name "ta"
+            bin ta "bin/ta"
+        }
+    }
+    tool runner {
+        version "runner" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/runner" as="bin/runner"
+            bin runner "bin/runner"
+        }
+    }
+    tool scripted {
+        version "scripted" "--version" match=#"scripted (?<version>\S+)"#
+        pin "1.0.0"
+        provide recipe {
+            fetch "file://{repo}/dist/scripted.txt" as="share/scripted.txt"
+            bin scripted "share/scripted.txt" via=demo.runner
+        }
+    }
+}

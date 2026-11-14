@@ -14,6 +14,21 @@ profile terraform layer=ecosystem {
         tags terraform code source
         glob "*.tf"
     }
+    // Variable files and the test files of `terraform test`, formatted
+    // as the sources are.
+    class tf-vars {
+        tags terraform config
+        glob "*.tfvars" "*.tftest.hcl"
+    }
+    class terragrunt-config {
+        tags terraform config
+        glob "terragrunt.hcl" "terragrunt.stack.hcl" "*.terragrunt.hcl"
+    }
+    // The files that pin a CLI version, and a linter's configuration.
+    class tf-tool-config {
+        tags terraform config
+        glob ".terraform-version" ".opentofu-version" ".tflint.hcl"
+    }
     class tf-lock {
         tags terraform generated
         glob ".terraform.lock.hcl"

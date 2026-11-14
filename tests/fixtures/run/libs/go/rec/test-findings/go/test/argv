@@ -1,0 +1,6 @@
+@ROOT@
+test
+-json
+-vet=off
+./good
+./lint

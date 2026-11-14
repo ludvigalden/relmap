@@ -1,0 +1,33 @@
+// Groups that name nothing an invocation can be grouped by.
+repo tern {
+    // no kind is named so
+    action by-nothing kind=lint {
+        on files {
+            classes rust-source
+        }
+        group rust-module
+        check "linter" "{files}"
+    }
+    // grouping by config needs a config node
+    action by-config kind=lint {
+        on files {
+            classes rust-source
+        }
+        group config
+        check "linter" "{files}"
+    }
+    // workspaces group by a workspace kind
+    action workspaces-by-unit kind=install {
+        on workspaces {
+            kinds node-workspace
+        }
+        group node-package
+        run "installer"
+    }
+    // the repository is one group
+    action repo-grouped kind=build {
+        on repo
+        group rust-workspace
+        run "builder"
+    }
+}

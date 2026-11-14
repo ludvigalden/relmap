@@ -1,0 +1,13 @@
+// Output the declared parser cannot read.
+repo demo {
+    action garbled kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/garbled" "{files}" {
+            ok 0
+            findings 1
+            parse demo.records
+        }
+    }
+}

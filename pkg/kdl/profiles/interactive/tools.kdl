@@ -1,0 +1,240 @@
+// The interactive run library: terminal tools a developer uses at a
+// pinned version, each runnable through relmap:
+// `relmap run interactive.TOOL-run -- ARGS`. They check nothing, so the
+// runners are the only actions, and they run only when named. The
+// full-screen tools' runners are interactive: the tool gets the
+// terminal for as long as it runs. nu's is not, so a script can run
+// `nu -c` through it. What it declares is named interactive.NAME, here
+// too.
+//
+// Verified on Linux x64 at the default versions below: each installed
+// from its recipe and run with --version, the interactive ones on a
+// terminal. The macOS and Linux arm64 recipes follow the same release
+// naming and are not run here.
+profile interactive layer=ecosystem {
+    import "../core/parsers.kdl" repeated=coalesce
+
+    tool claude-code {
+        about "Anthropic's agentic coding tool for the terminal; needs an account beyond --version"
+        version "claude" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://registry.npmjs.org/@anthropic-ai%2Fclaude-code" keys=#true path="versions" alias-path="dist-tags"
+        default-version "2.1.311"
+        env DISABLE_AUTOUPDATER "1"
+        env DISABLE_TELEMETRY "1"
+        provide host
+        // The package of the same name is a launcher that copies one of
+        // these per-platform native packages into place on install; the
+        // recipe takes the native package directly, checked against the
+        // registry's integrity.
+        provide recipe {
+            fetch "https://registry.npmjs.org/@anthropic-ai/claude-code-{os}-{arch}{libc}/-/claude-code-{os}-{arch}{libc}-{version}.tgz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+                libc gnu="" musl="-musl"
+                sha512-from "https://registry.npmjs.org/@anthropic-ai/claude-code-{os}-{arch}{libc}" format=json path="versions.{version}.dist.integrity" encoding=sri
+            }
+            unpack tar strip=1 as="bin"
+            bin claude "bin/claude"
+        }
+    }
+    tool bottom {
+        about "A terminal system monitor, btm"
+        version "btm" "--version" match=#"(?:btm|bottom) (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/ClementTsang/bottom" require-asset=#true
+        default-version "0.15.0"
+        provide host
+        // The project publishes no checksum: the first download is
+        // recorded in the local lock and every later one checked.
+        provide recipe {
+            fetch "https://github.com/ClementTsang/bottom/releases/download/{version}/bottom_{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            }
+            unpack tar as="bin"
+            bin btm "bin/btm"
+        }
+    }
+    tool gitui {
+        about "A terminal user interface for git"
+        version "gitui" "--version" match=#"gitui (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/gitui-org/gitui" require-asset=#true
+        default-version "0.28.1"
+        provide host
+        // The project publishes no checksum: the first download is
+        // recorded in the local lock and every later one checked.
+        // macOS has one archive per processor, under names of their own.
+        provide recipe when="os linux" {
+            fetch "https://github.com/gitui-org/gitui/releases/download/v{version}/gitui-linux-{arch}.tar.gz" {
+                arch x64="x86_64" arm64="aarch64"
+            }
+            unpack tar as="bin"
+            bin gitui "bin/gitui"
+        }
+        provide recipe when="os macos and arch arm64" {
+            fetch "https://github.com/gitui-org/gitui/releases/download/v{version}/gitui-mac.tar.gz"
+            unpack tar as="bin"
+            bin gitui "bin/gitui"
+        }
+        provide recipe when="os macos and arch x64" {
+            fetch "https://github.com/gitui-org/gitui/releases/download/v{version}/gitui-mac-x86.tar.gz"
+            unpack tar as="bin"
+            bin gitui "bin/gitui"
+        }
+    }
+    tool hunk {
+        about "A terminal diff viewer"
+        version "hunk" "--version" match=#"(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/modem-dev/hunk" require-asset=#true
+        default-version "0.25.0"
+        provide host
+        // The project publishes no checksum: the first download is
+        // recorded in the local lock and every later one checked.
+        provide recipe {
+            fetch "https://github.com/modem-dev/hunk/releases/download/v{version}/hunkdiff-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="x64" arm64="arm64"
+            }
+            unpack tar strip=1
+            bin hunk "hunk"
+        }
+    }
+    tool jnv {
+        about "An interactive JSON viewer with jq filters"
+        version "jnv" "--version" match=#"jnv (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/ynqa/jnv" require-asset=#true
+        default-version "0.7.1"
+        provide host
+        provide recipe {
+            fetch "https://github.com/ynqa/jnv/releases/download/v{version}/jnv-{triple}.tar.xz" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "{url}.sha256"
+            }
+            unpack tar strip=1 as="bin"
+            bin jnv "bin/jnv"
+        }
+    }
+    tool neovim {
+        about "The Neovim editor, nvim"
+        version "nvim" "--version" match=#"NVIM v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/neovim/neovim" require-asset=#true
+        default-version "0.12.6"
+        provide host
+        // The project publishes no checksum: the first download is
+        // recorded in the local lock and every later one checked.
+        provide recipe {
+            fetch "https://github.com/neovim/neovim/releases/download/v{version}/nvim-{os}-{arch}.tar.gz" {
+                os linux="linux" macos="macos"
+                arch x64="x86_64" arm64="arm64"
+            }
+            unpack tar strip=1
+            bin nvim "bin/nvim"
+        }
+    }
+    tool nu {
+        about "The Nushell shell"
+        version "nu" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/nushell/nushell" require-asset=#true
+        default-version "0.117.0"
+        provide host
+        provide recipe {
+            fetch "https://github.com/nushell/nushell/releases/download/{version}/nu-{version}-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-gnu" linux-arm64="aarch64-unknown-linux-gnu" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+                sha256-from "https://github.com/nushell/nushell/releases/download/{version}/SHA256SUMS" format=list name="{file}"
+            }
+            unpack tar strip=1 as="bin"
+            bin nu "bin/nu"
+        }
+    }
+    tool zellij {
+        about "A terminal workspace and multiplexer"
+        version "zellij" "--version" match=#"zellij (?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/zellij-org/zellij" require-asset=#true
+        default-version "0.46.0"
+        provide host
+        // The project publishes no checksum: the first download is
+        // recorded in the local lock and every later one checked.
+        provide recipe {
+            fetch "https://github.com/zellij-org/zellij/releases/download/v{version}/zellij-{triple}.tar.gz" {
+                triple linux-x64="x86_64-unknown-linux-musl" linux-arm64="aarch64-unknown-linux-musl" macos-x64="x86_64-apple-darwin" macos-arm64="aarch64-apple-darwin"
+            }
+            unpack tar as="bin"
+            bin zellij "bin/zellij"
+        }
+    }
+
+    // Each tool with the arguments given after `--`, from the repository
+    // root: `relmap run interactive.TOOL-run -- ARGS`.
+    // The full-screen ones are interactive: run from a terminal, they
+    // own it until they end, and they are refused under --json or
+    // where standard input or output is no terminal.
+    action claude-code-run kind=run tool=interactive.claude-code {
+        about "Runs the resolved claude-code with the arguments given"
+        on repo
+        interactive #true
+        run "claude" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action bottom-run kind=run tool=interactive.bottom {
+        about "Runs the resolved bottom with the arguments given"
+        on repo
+        interactive #true
+        run "btm" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action gitui-run kind=run tool=interactive.gitui {
+        about "Runs the resolved gitui with the arguments given"
+        on repo
+        interactive #true
+        run "gitui" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action hunk-run kind=run tool=interactive.hunk {
+        about "Runs the resolved hunk with the arguments given"
+        on repo
+        interactive #true
+        run "hunk" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action jnv-run kind=run tool=interactive.jnv {
+        about "Runs the resolved jnv with the arguments given"
+        on repo
+        interactive #true
+        run "jnv" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action neovim-run kind=run tool=interactive.neovim {
+        about "Runs the resolved neovim with the arguments given"
+        on repo
+        interactive #true
+        run "nvim" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action nu-run kind=run tool=interactive.nu {
+        about "Runs the resolved nu with the arguments given"
+        on repo
+        run "nu" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action zellij-run kind=run tool=interactive.zellij {
+        about "Runs the resolved zellij with the arguments given"
+        on repo
+        interactive #true
+        run "zellij" {
+            ok 0
+            parse core.exit
+        }
+    }
+}

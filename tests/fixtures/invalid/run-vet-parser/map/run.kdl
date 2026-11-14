@@ -1,0 +1,52 @@
+// Parser nodes whose values do not fit the parser's format.
+repo tern {
+    // a lines match is one expression
+    parser two-operands format=lines {
+        match "message" #"^(?<path>\S+)$"#
+    }
+    // a json match is a field path and an expression
+    parser one-operand format=json {
+        path "file"
+        match #"^(?<path>\S+)$"#
+    }
+    // framing belongs to json
+    parser framed-lines format=lines framing=lines {
+        match #"^(?<path>\S+)$"#
+    }
+    // an adapter has a program
+    parser adapter-without-run format=adapter
+    // a tool belongs to an adapter
+    parser lines-with-tool format=lines tool=rust.cargo {
+        match #"^(?<path>\S+)$"#
+    }
+    // in lines a field is the group of its name
+    parser lines-field-path format=lines {
+        match #"^(?<path>\S+)$"#
+        rule "code" default="lint"
+    }
+    // in json a field is read from somewhere
+    parser json-field-nowhere format=json {
+        path "file"
+        rule
+    }
+    // a lines test is an expression
+    parser lines-keyed-test format=lines {
+        test {
+            key "name"
+            status "status"
+            map ok passed
+        }
+    }
+    // a json total reads counts by path
+    parser json-total-regex format=json framing=lines {
+        path "file"
+        total #"^(?<passed>\d+) passed$"#
+    }
+    // and reads at least one
+    parser json-total-empty format=json framing=lines {
+        path "file"
+        total {
+            where "type" equals="suite"
+        }
+    }
+}

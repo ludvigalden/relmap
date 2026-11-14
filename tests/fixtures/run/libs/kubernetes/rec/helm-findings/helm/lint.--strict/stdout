@@ -1,0 +1,5 @@
+==> Linting .
+[ERROR] templates/: bad/templates/configmap.yaml:6:17
+  executing "bad/templates/configmap.yaml" at <.Values.missing.key>:
+    nil pointer evaluating interface {}.key
+

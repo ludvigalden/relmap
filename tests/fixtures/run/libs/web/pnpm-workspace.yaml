@@ -1,0 +1,6 @@
+packages:
+  - 'apps/*'
+
+catalog:
+  '@biomejs/biome': 2.5.15
+  syncpack: 15.3.3

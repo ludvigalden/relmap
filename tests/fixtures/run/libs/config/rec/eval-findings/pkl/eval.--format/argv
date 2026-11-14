@@ -1,0 +1,6 @@
+@ROOT@
+eval
+--format
+json
+pkl/bad.pkl
+pkl/good.pkl

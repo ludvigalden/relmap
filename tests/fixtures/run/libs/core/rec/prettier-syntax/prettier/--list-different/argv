@@ -1,0 +1,5 @@
+@ROOT@
+--list-different
+--no-color
+conf/bad.json
+conf/broken.json

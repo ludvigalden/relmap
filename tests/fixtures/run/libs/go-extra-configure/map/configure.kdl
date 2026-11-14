@@ -1,0 +1,11 @@
+// A repository's configure laid over a built-in action: staticcheck
+// given a check of its own choosing on the command line.
+repo sample {
+    configure go.staticcheck-lint {
+        check "staticcheck" "-f" "json" "-checks" "inherit,-SA5009" "{members}" {
+            ok 0
+            findings 1
+            parse go.staticcheck
+        }
+    }
+}
