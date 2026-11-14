@@ -1,6 +1,12 @@
-// The Cloudflare run library: wrangler, the Workers command line. A map
-// that imports this document has its actions in effect; each is named
-// cloudflare.NAME, here too.
+// The Cloudflare run library: wrangler, the Workers command line, and
+// cf, the Cloudflare command line. A map that imports this document has
+// its actions in effect; each is named cloudflare.NAME, here too.
+//
+// Both read an account token from CLOUDFLARE_API_TOKEN, or use a login
+// of their own (wrangler login, cf auth login). A task receives the
+// token only where its action declares it; cloudflare.cf-profile mints
+// a short-lived one through cf's login for a run and revokes it when
+// the run ends.
 //
 // wrangler, and the local Workers runtime a framework's tooling starts
 // through it, keep their state in a .wrangler directory beside the
@@ -23,6 +29,16 @@ profile cloudflare layer=ecosystem {
         default-version "4.151.1"
         env WRANGLER_SEND_METRICS "false"
         prune ".wrangler"
+        // Credentials: an account token and its account, or the global key
+        // and its e-mail; else the OAuth login wrangler keeps under the
+        // user's configuration directory.
+        secret-name CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL
+        login "~/.config/.wrangler/config/default.toml" {
+            hint "wrangler login"
+        }
+        login "~/Library/Preferences/.wrangler/config/default.toml" {
+            hint "wrangler login"
+        }
         provide host
         provide recipe {
             run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--loglevel=error" "wrangler@{version}"
@@ -30,12 +46,123 @@ profile cloudflare layer=ecosystem {
         }
     }
 
+    // cf, the Cloudflare command line, installed as wrangler is. Its
+    // OAuth login lives in a profile under the user's configuration
+    // directory.
+    tool cf {
+        about "cf, the Cloudflare command line"
+        version "cf" "--version" match=#"^(?<version>\d+\.\d+\.\d+\S*)"#
+        pin line "package.json" #"^\s*"cf":\s*"[\^~]?(?<version>\d+\.\d+\.\d+\S*)""#
+        versions json "https://registry.npmjs.org/cf" keys=#true path="versions" alias-path="dist-tags"
+        default-version "1.0.0-beta.32"
+        secret-name CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+        login "~/.config/cloudflare/config/default.json" {
+            hint "cf auth login"
+        }
+        login "~/Library/Preferences/cloudflare/config/default.json" {
+            hint "cf auth login"
+        }
+        provide host
+        provide recipe {
+            run "npm" "install" "--prefix" "{prefix}" "--no-audit" "--no-fund" "--loglevel=error" "cf@{version}"
+            bin cf "node_modules/.bin/cf"
+        }
+    }
+
+    // ---- credentials ----------------------------------------------------------
+
+    // An account token minted through cf's login for this run alone:
+    // it expires on its own after the time `lifetime` gives in minutes
+    // (15 unless a binding says otherwise) and is revoked when the run
+    // ends, interrupted or not. A binding gives the account and the
+    // token's policies, a JSON array as `cf accounts tokens create
+    // --policies` takes it, and may name the cf profile:
+    //
+    //     secret CLOUDFLARE_API_TOKEN {
+    //         from env
+    //         from cloudflare.cf-profile {
+    //             arg account "ACCOUNT_ID"
+    //             arg policies "[{\"effect\":\"allow\",…}]"
+    //         }
+    //     }
+    secret-source cf-profile tool=cloudflare.cf {
+        about "A short-lived account token minted through the cf login, revoked when the run ends"
+        network #true
+        timeout "2m"
+        env CLOUDFLARE_ACCOUNT_ID "{arg.account}"
+        run "sh" "-c" #"at=$(( $(date -u +%s) + $3 * 60 )) && expires=$(date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ) && exec cf accounts tokens create --profile "$1" --name "relmap-$2" --expires-on "$expires" --policies "$4""# "sh" "{var.profile}" "{name}" "{var.lifetime}" "{arg.policies}" {
+            format json
+            value "/value"
+            handle "/id"
+        }
+        expires "/expires_on" {
+            min-left "60s"
+        }
+        release "sh" "-c" #"read -r id && exec cf accounts tokens delete "$id" --force --profile "$1""# "sh" "{var.profile}" {
+            stdin handle
+        }
+        var profile {
+            default "default"
+        }
+        var lifetime {
+            default "15"
+        }
+    }
+
+    // ---- run ------------------------------------------------------------------
+
     // wrangler with the arguments given after `--`, from the repository
     // root: `relmap run cloudflare.wrangler-run -- dev --cwd apps/site`.
+    // The credentials it reads pass when the caller has them; wrangler's
+    // own login serves where they are not.
     action wrangler-run kind=run tool=cloudflare.wrangler {
         about "Runs the resolved wrangler with the arguments given"
         on repo
+        secret CLOUDFLARE_API_TOKEN {
+            optional #true
+        }
+        secret CLOUDFLARE_ACCOUNT_ID {
+            optional #true
+        }
+        secret CLOUDFLARE_API_KEY {
+            optional #true
+        }
+        secret CLOUDFLARE_EMAIL {
+            optional #true
+        }
         run "wrangler" {
+            ok 0
+            parse core.exit
+        }
+    }
+    // A Worker deployed from the directory of its configuration, by
+    // name only: `relmap run cloudflare.wrangler-deploy`, arguments
+    // after `--` added (`-- --env staging`). It needs the account token
+    // unless wrangler is logged in.
+    action wrangler-deploy kind=run tool=cloudflare.wrangler {
+        about "Deploys a Worker with wrangler deploy"
+        on repo
+        label remote
+        network #true
+        secret CLOUDFLARE_API_TOKEN
+        secret CLOUDFLARE_ACCOUNT_ID {
+            optional #true
+        }
+        run "wrangler" "deploy" {
+            ok 0
+            parse core.exit
+        }
+    }
+    action cf-run kind=run tool=cloudflare.cf {
+        about "Runs cf with the arguments given after --"
+        on repo
+        secret CLOUDFLARE_API_TOKEN {
+            optional #true
+        }
+        secret CLOUDFLARE_ACCOUNT_ID {
+            optional #true
+        }
+        run "cf" {
             ok 0
             parse core.exit
         }

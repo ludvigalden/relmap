@@ -243,6 +243,76 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
                 }
             }
         }
+        "split" => {
+            let name = arg(0)?;
+            let pieces: usize = args.get(1).and_then(|n| n.parse().ok()).unwrap_or(3).max(1);
+            let value = std::env::var(name).unwrap_or_default();
+            let chars: Vec<char> = value.chars().collect();
+            let size = chars.len().div_ceil(pieces).max(1);
+            let mut out = std::io::stdout();
+            let mut err = std::io::stderr();
+            for sink in [&mut out as &mut dyn std::io::Write, &mut err] {
+                let _ = write!(sink, "{name}=");
+                for piece in chars.chunks(size) {
+                    let _ = write!(sink, "{}", piece.iter().collect::<String>());
+                    let _ = sink.flush();
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let _ = writeln!(sink, " (end)");
+                let _ = sink.flush();
+            }
+        }
+        "encode" => {
+            let value = std::env::var(arg(0)?).unwrap_or_default();
+            println!("plain {value}");
+            let json: String = value
+                .chars()
+                .flat_map(|ch| match ch {
+                    '"' => vec!['\\', '"'],
+                    '\\' => vec!['\\', '\\'],
+                    '\n' => vec!['\\', 'n'],
+                    other => vec![other],
+                })
+                .collect();
+            println!("json \"{json}\"");
+            let url: String = value
+                .bytes()
+                .map(|byte| {
+                    if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+                        (byte as char).to_string()
+                    } else {
+                        format!("%{byte:02X}")
+                    }
+                })
+                .collect();
+            println!("url https://example.invalid/?token={url}&x=1");
+            let hex: String = value.bytes().map(|byte| format!("{byte:02x}")).collect();
+            println!("hex {hex}");
+            println!("base64 {}", base64(value.as_bytes()));
+            for user in ["ci", "deploy", "bot1"] {
+                println!(
+                    "basic Authorization: Basic {}",
+                    base64(format!("{user}:{value}").as_bytes())
+                );
+            }
+        }
+        "record" => {
+            for name in args {
+                if let Ok(value) = std::env::var(name) {
+                    let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+                    println!(
+                        "{{\"key\":\"{}\",\"value\":\"{}\"}}",
+                        quoted(&name.to_ascii_lowercase().replace('_', "-")),
+                        quoted(&value)
+                    );
+                }
+            }
+        }
+        "mode" => {
+            use std::os::unix::fs::PermissionsExt;
+            let meta = fs::metadata(arg(0)?).map_err(io)?;
+            println!("{:o}", meta.permissions().mode() & 0o7777);
+        }
         "hold" => {
             let (log, name) = (arg(0)?, arg(1)?);
             write_lines(log, &[format!("start {name}")], true).map_err(io)?;
@@ -415,6 +485,29 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
         other => return Err(format!("unknown command '{other}'")),
     }
     Ok(0)
+}
+
+/// Standard base64, padded: written here again, so that the fixture
+/// does not take the encoding from what it checks.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 fn main() -> ExitCode {

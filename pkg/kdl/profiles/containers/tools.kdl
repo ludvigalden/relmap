@@ -19,6 +19,8 @@ profile containers layer=ecosystem {
         default-version "0.21.11"
         env DAGGER_NO_NAG "1"
         env DO_NOT_TRACK "1"
+        // Credentials: a Dagger Cloud token.
+        secret-name DAGGER_CLOUD_TOKEN
         provide host
         provide recipe {
             fetch "https://github.com/dagger/dagger/releases/download/v{version}/dagger_v{version}_{os}_{arch}.tar.gz" {
@@ -40,6 +42,8 @@ profile containers layer=ecosystem {
         default-version "0.8.16"
         env EARTHLY_DISABLE_ANALYTICS "true"
         env DO_NOT_TRACK "1"
+        // Credentials: an Earthly token.
+        secret-name EARTHLY_TOKEN
         provide host
         provide recipe {
             fetch "https://github.com/earthly/earthly/releases/download/v{version}/earthly-{os}-{arch}" as="bin/earthly" {
@@ -59,11 +63,17 @@ profile containers layer=ecosystem {
     action dagger-run kind=run tool=containers.dagger {
         about "Runs dagger with the arguments given after --"
         on repo
+        secret DAGGER_CLOUD_TOKEN {
+            optional #true
+        }
         run "dagger"
     }
     action earthly-run kind=run tool=containers.earthly {
         about "Runs earthly with the arguments given after --"
         on repo
+        secret EARTHLY_TOKEN {
+            optional #true
+        }
         run "earthly"
     }
 }

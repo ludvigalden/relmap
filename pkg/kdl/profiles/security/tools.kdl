@@ -48,6 +48,8 @@ profile security layer=ecosystem {
         version "cosign" "version" match=#"GitVersion:\s+v(?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/sigstore/cosign" require-asset=#true
         default-version "3.1.4"
+        // Credentials: the password of a key pair.
+        secret-name COSIGN_PASSWORD
         provide host
         provide recipe {
             fetch "https://github.com/sigstore/cosign/releases/download/v{version}/cosign-{os}-{arch}" as="bin/cosign" {
@@ -84,6 +86,11 @@ profile security layer=ecosystem {
         versions git "https://github.com/Infisical/infisical" tag=#"^infisical-cli/v(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "0.41.90"
         env INFISICAL_DISABLE_UPDATE_CHECK "true"
+        // Credentials: a machine token, or the login under ~/.infisical.
+        secret-name INFISICAL_TOKEN
+        login "~/.infisical/infisical-config.json" {
+            hint "infisical login"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/Infisical/infisical/releases/download/infisical-cli%2Fv{version}/infisical_{version}_{os}_{arch}.tar.gz" {
@@ -102,6 +109,11 @@ profile security layer=ecosystem {
         versions git "https://github.com/Infisical/cli" require-asset=#true
         default-version "0.45.8"
         env INFISICAL_DISABLE_UPDATE_CHECK "true"
+        // Credentials: a machine token, or the login under ~/.infisical.
+        secret-name INFISICAL_TOKEN
+        login "~/.infisical/infisical-config.json" {
+            hint "infisical login"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/Infisical/cli/releases/download/v{version}/cli_{version}_{os}_{arch}.tar.gz" {
@@ -131,12 +143,66 @@ profile security layer=ecosystem {
             bin mkcert "bin/mkcert"
         }
     }
+    // The 1Password command line. Upstream publishes no digest: the first
+    // download is recorded and every later one compared with it.
+    tool op {
+        about "op, the 1Password command line"
+        version "op" "--version" match=#"^(?<version>\d+\.\d+\.\d+)"#
+        versions json "https://app-updates.agilebits.com/check/1/0/CLI2/en/2.0.0/N" path="version"
+        default-version "2.32.0"
+        // Credentials: a service account token, or the login op signin
+        // keeps, with the desktop app or under the configuration directory.
+        secret-name OP_SERVICE_ACCOUNT_TOKEN OP_CONNECT_TOKEN OP_SESSION
+        login "~/.config/op/config" {
+            hint "op signin"
+        }
+        provide host
+        provide recipe {
+            fetch "https://cache.agilebits.com/dist/1P/op2/pkg/v{version}/op_{os}_{arch}_v{version}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+            }
+            size "30MB"
+            unpack unzip as="bin"
+            bin op "bin/op"
+        }
+    }
+    // The HashiCorp Vault command line.
+    tool vault {
+        about "Vault, the HashiCorp secret store's command line"
+        version "vault" "version" match=#"Vault v(?<version>\d+\.\d+\.\d+)"#
+        versions git "https://github.com/hashicorp/vault" require-asset=#true
+        default-version "2.2.2"
+        // Credentials: a token, or the one vault login writes to
+        // ~/.vault-token; VAULT_ADDR names the server.
+        secret-name VAULT_TOKEN
+        login "~/.vault-token" {
+            hint "vault login"
+        }
+        provide host
+        provide recipe {
+            fetch "https://releases.hashicorp.com/vault/{version}/vault_{version}_{os}_{arch}.zip" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://releases.hashicorp.com/vault/{version}/vault_{version}_SHA256SUMS"
+            }
+            size "160MB"
+            unpack unzip as="bin"
+            bin vault "bin/vault"
+        }
+    }
     tool sops {
         about "SOPS, the editor of encrypted files"
         version "sops" "--version" "--disable-version-check" match=#"sops (?<version>\d+\.\d+\.\d+)"#
         versions git "https://github.com/getsops/sops" require-asset=#true
         default-version "3.13.3"
         env SOPS_DISABLE_VERSION_CHECK "1"
+        // Credentials: an age key in the environment, or the key file under
+        // the configuration directory.
+        secret-name SOPS_AGE_KEY
+        login "~/.config/sops/age/keys.txt" {
+            hint "age-keygen -o ~/.config/sops/age/keys.txt"
+        }
         provide host
         provide recipe {
             fetch "https://github.com/getsops/sops/releases/download/v{version}/sops-v{version}.{os}.{arch}" as="bin/sops" {
@@ -277,6 +343,41 @@ profile security layer=ecosystem {
         }
     }
 
+
+    // ---- credentials ----------------------------------------------------------
+
+    // Sources a map binds a secret's name to (secret NAME { from
+    // security.op { arg ref "op://vault/item/field" } }); each runs
+    // once per run, when the first task that needs the name starts.
+
+    // A field 1Password holds, read by its secret reference.
+    secret-source op tool=security.op {
+        about "A value 1Password holds, read by op read from a secret reference"
+        network #true
+        run "op" "read" "--no-newline" "{arg.ref}"
+    }
+    // Every value of a file SOPS encrypted, decrypted as NAME=VALUE
+    // lines: one decryption yields each name the file holds.
+    secret-source sops tool=security.sops {
+        about "The values of a SOPS-encrypted file, each under its own name"
+        run "sops" "--decrypt" "--output-type" "dotenv" "{arg.file}" {
+            format dotenv
+        }
+    }
+    // A field of a key-value secret in Vault, at the path the binding
+    // gives (arg key), under the mount and field the vars name.
+    secret-source vault tool=security.vault {
+        about "A field of a key-value secret in HashiCorp Vault"
+        network #true
+        run "vault" "kv" "get" "-mount={var.mount}" "-field={var.field}" "{arg.key}"
+        var mount {
+            default "secret"
+        }
+        var field {
+            default "value"
+        }
+    }
+
     // ---- run ----------------------------------------------------------------
 
     action archgate-run kind=run tool=security.archgate {
@@ -287,6 +388,9 @@ profile security layer=ecosystem {
     action cosign-run kind=run tool=security.cosign {
         about "Runs cosign with the arguments given after --"
         on repo
+        secret COSIGN_PASSWORD {
+            optional #true
+        }
         run "cosign"
     }
     action gitleaks-run kind=run tool=security.gitleaks {
@@ -297,11 +401,17 @@ profile security layer=ecosystem {
     action infisical-run kind=run tool=security.infisical {
         about "Runs infisical with the arguments given after --"
         on repo
+        secret INFISICAL_TOKEN {
+            optional #true
+        }
         run "infisical"
     }
     action infisical-cli-run kind=run tool=security.infisical-cli {
         about "Runs infisical with the arguments given after --"
         on repo
+        secret INFISICAL_TOKEN {
+            optional #true
+        }
         run "infisical"
     }
     action mkcert-run kind=run tool=security.mkcert {
@@ -309,9 +419,34 @@ profile security layer=ecosystem {
         on repo
         run "mkcert"
     }
+    action op-run kind=run tool=security.op {
+        about "Runs op with the arguments given after --"
+        on repo
+        secret OP_SERVICE_ACCOUNT_TOKEN {
+            optional #true
+        }
+        secret OP_CONNECT_TOKEN {
+            optional #true
+        }
+        secret OP_SESSION {
+            optional #true
+        }
+        run "op"
+    }
+    action vault-run kind=run tool=security.vault {
+        about "Runs vault with the arguments given after --"
+        on repo
+        secret VAULT_TOKEN {
+            optional #true
+        }
+        run "vault"
+    }
     action sops-run kind=run tool=security.sops {
         about "Runs sops with the arguments given after --"
         on repo
+        secret SOPS_AGE_KEY {
+            optional #true
+        }
         run "sops"
     }
     action trivy-run kind=run tool=security.trivy {

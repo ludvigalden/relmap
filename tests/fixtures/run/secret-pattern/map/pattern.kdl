@@ -1,0 +1,18 @@
+// A secret named by a pattern: a fetch receives every registry token of
+// the caller, each named after its registry; a task that declares none
+// of them sees none.
+repo demo {
+    action fetch kind=run tool=demo.stub {
+        about "Receives each registry's token"
+        on repo
+        secret "DEMO_REG_*_TOKEN" {
+            optional #true
+        }
+        run "stub" "env" "DEMO_REG_ALPHA_TOKEN" "DEMO_REG_BETA_TOKEN" "DEMO_PLAIN"
+    }
+    action other kind=run tool=demo.stub {
+        about "Declares no secret"
+        on repo
+        run "stub" "env" "DEMO_REG_ALPHA_TOKEN" "DEMO_REG_BETA_TOKEN" "DEMO_PLAIN"
+    }
+}
