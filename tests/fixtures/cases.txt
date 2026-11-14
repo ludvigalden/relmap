@@ -4225,6 +4225,34 @@ case kdlith-manifest-classifies
     exit 0
     stdout file pkg/rs/ledger/kdlith-manifest class kdlith-manifest
 
+# The root configuration git and editors read is claimed by the core
+# profile's classes, so a repository that commits it needs no class of
+# its own.
+case root-configs-are-claimed
+    kind relmap
+    fixture tern
+    layer valid/root-configs
+    rename gitignore .gitignore
+    rename gitattributes .gitattributes
+    run vet map
+    exit 0
+    errors
+    stderr-lacks RELMAP-MAP005
+
+case root-configs-classify
+    kind relmap
+    fixture tern
+    layer valid/root-configs
+    rename gitignore .gitignore
+    rename gitattributes .gitattributes
+    run classify .editorconfig .gitattributes .prettierignore .gitignore
+    exit 0
+    stdout file .editorconfig class editor-config
+    stdout file .gitattributes class vcs-config
+    stdout file .prettierignore class ignore-list
+    stdout file .gitignore class vcs-config
+    errors
+
 # Only the license names themselves: a file that merely starts with
 # the word is still matched by no class.
 case license-lookalike-is-unclassified
