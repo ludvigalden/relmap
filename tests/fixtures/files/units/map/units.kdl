@@ -1,0 +1,14 @@
+// Operations for some packages' files alone: every file takes the
+// configure's own, then each unit block its units'; the later block
+// wins where they set one value.
+repo demo {
+    configure demo.pkg-config {
+        set "/shared" #true
+        unit "pkgs/one" "./pkgs/two/" {
+            set "/only" "{unit.name}"
+        }
+        unit "pkgs/two" {
+            set "/shared" #false
+        }
+    }
+}

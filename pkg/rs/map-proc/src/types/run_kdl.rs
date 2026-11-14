@@ -5,8 +5,8 @@
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
 use super::{
-    Claim, ClassRef, Concern, ConfigKey, Extractor, FileEdit, JsonPath, KindRef, Login, Name,
-    Parser, SecretUse, TagRef, Text, Where, WorkSpec,
+    Claim, ClassRef, Concern, ConfigKey, Extractor, FileEdit, FileUnit, JsonPath, KindRef, Login,
+    Name, Parser, SecretUse, TagRef, Text, Where, WorkSpec,
 };
 
 enum_type! {
@@ -791,6 +791,7 @@ object_type! {
         "commit" => commit: ::core::option::Option<bool>,
         "header" => header: ::core::option::Option<Text>,
         "edits" => edits: ::std::vec::Vec<FileEdit>,
+        "units" => units: ::std::vec::Vec<FileUnit>,
     }
 }
 

@@ -23,6 +23,28 @@ pub struct FileLayer {
     pub layer: Option<Layer>,
     pub site: Site,
     pub edits: Vec<Edit>,
+    /// `configure … { unit "ROOT" { … } }`: the operations apply only to
+    /// the file of the unit or workspace at this root.
+    pub unit: Option<String>,
+}
+
+impl FileLayer {
+    /// Whether the operations apply to the instance at `root`.
+    pub fn applies(&self, root: &str) -> bool {
+        self.unit.as_deref().is_none_or(|unit| unit == root)
+    }
+}
+
+/// A root as a `unit` block names it, as an instance's root reads: from
+/// the repository root, without `./` or a trailing `/`, `.` for the root.
+pub fn unit_root(root: &str) -> String {
+    let trimmed = root.trim().trim_end_matches('/');
+    let trimmed = trimmed.strip_prefix("./").unwrap_or(trimmed);
+    if trimmed.is_empty() || trimmed == "." {
+        ".".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// One file per unit or workspace of the kinds named.
@@ -55,13 +77,20 @@ pub struct EffectiveFile {
     /// The map adopts the file: relmap writes it when it is not current.
     pub adopted: bool,
     pub site: Site,
+    /// The roots a `unit` block declares `absent`: no file is written,
+    /// or checked, there.
+    pub absent: BTreeSet<String>,
+    /// Every root a `unit` block names, with where: what vet checks.
+    pub unit_roots: Vec<(String, Site)>,
 }
 
 impl EffectiveFile {
-    /// Every operation, in the order they apply.
+    /// Every operation that applies to every instance, in the order they
+    /// apply.
     pub fn edits(&self) -> Vec<Edit> {
         self.layers
             .iter()
+            .filter(|layer| layer.unit.is_none())
             .flat_map(|layer| layer.edits.iter().cloned())
             .collect()
     }
@@ -196,10 +225,13 @@ impl Declarations {
                 layer: None,
                 site: declared.site.clone(),
                 edits: file.edits.iter().flat_map(edit_of).collect(),
+                unit: None,
             }],
             state: self.file_state(name).unwrap_or(State::On),
             adopted: self.adopted().any(|adopt| adopt.value == name),
             site: declared.site.clone(),
+            absent: BTreeSet::new(),
+            unit_roots: Vec::new(),
         };
         // Whether the file is committed is the committed layers' say; a
         // `map.local/` layer changes only a file they leave uncommitted
@@ -234,7 +266,36 @@ impl Declarations {
                 layer: Some(layer),
                 site: configure.site.clone(),
                 edits: value.edits.iter().flat_map(edit_of).collect(),
+                unit: None,
             });
+            // A configure's `unit` blocks apply after its own operations,
+            // each to the units it names alone.
+            for unit in &value.units {
+                let edits: Vec<Edit> = unit.edits.iter().flat_map(edit_of).collect();
+                for root in &unit.roots {
+                    let root = unit_root(root);
+                    effective
+                        .unit_roots
+                        .push((root.clone(), configure.site.clone()));
+                    match unit.absent {
+                        Some(true) => {
+                            effective.absent.insert(root.clone());
+                        }
+                        Some(false) => {
+                            effective.absent.remove(&root);
+                        }
+                        None => {}
+                    }
+                    if !edits.is_empty() {
+                        effective.layers.push(FileLayer {
+                            layer: Some(layer),
+                            site: configure.site.clone(),
+                            edits: edits.clone(),
+                            unit: Some(root),
+                        });
+                    }
+                }
+            }
         }
         effective.vars = vars.into_values().collect();
         Some(effective)
@@ -712,6 +773,7 @@ impl<'a> Context<'a> {
         owners
             .into_iter()
             .filter(|(root, _)| seen.insert(root.clone()))
+            .filter(|(root, _)| file.each.is_none() || !file.absent.contains(root))
             .filter(|(root, _)| {
                 file.each.is_none()
                     || file
@@ -1008,7 +1070,11 @@ pub fn render_with(
             version: false,
         })?,
     };
-    for layer in &file.layers {
+    for layer in file
+        .layers
+        .iter()
+        .filter(|layer| layer.applies(&instance.root))
+    {
         for edit in &layer.edits {
             file_model::apply(file.format, &mut body, edit).map_err(|message| RenderError {
                 site: layer.site.clone(),
@@ -1092,6 +1158,11 @@ pub fn vet(declared: &Declarations, context: &Context<'_>) -> Vec<Finding> {
     findings
 }
 
+/// A site as a key: where it is.
+fn site_key(site: &Site) -> String {
+    format!("{site:?}")
+}
+
 fn vet_file(
     declared: &Declarations,
     context: &Context<'_>,
@@ -1146,48 +1217,105 @@ fn vet_file(
             );
         }
     }
-    // Every operation applies, in order, to a body of the format.
-    let mut body = match file_model::build(file.format, &[]) {
-        Ok(body) => body,
-        Err(_) => return,
-    };
-    let mut ok = true;
-    for layer in &file.layers {
-        for edit in &layer.edits {
-            if let Err(why) = file_model::apply(file.format, &mut body, edit) {
-                let code = if why.contains("does not read") {
-                    &diagnostics::FILE_UNREADABLE
+    // A `unit` block names a unit or workspace the file is written for.
+    let mut unit_roots: Vec<String> = Vec::new();
+    for (root, site) in &file.unit_roots {
+        let problem = match &file.each {
+            None => Some("the file is written once, at the root; only a file declared with each is written per unit".to_owned()),
+            Some(each) => {
+                let known = if each.workspaces {
+                    context.index.workspaces().iter().any(|workspace| {
+                        &workspace.root == root
+                            && workspace.kinds.iter().any(|kind| each.kinds.contains(kind))
+                    })
                 } else {
-                    &diagnostics::FILE_OPERATION
+                    context.index.units().iter().any(|unit| {
+                        &unit.root == root
+                            && unit.kinds.iter().any(|kind| each.kinds.contains(kind))
+                    })
                 };
-                report(
-                    code,
-                    format!("{} of {name}: {why}", edit.name()),
-                    &layer.site,
-                );
-                ok = false;
+                (!known).then(|| {
+                    format!(
+                        "no {} of the kinds {} has its root there",
+                        if each.workspaces { "workspace" } else { "unit" },
+                        each.kinds.join(", ")
+                    )
+                })
+            }
+        };
+        match problem {
+            Some(problem) => report(
+                &diagnostics::FILE_UNIT,
+                format!("configure {name} unit {root:?}: {problem}"),
+                site,
+            ),
+            None => {
+                if !unit_roots.contains(root) {
+                    unit_roots.push(root.clone());
+                }
             }
         }
+    }
+    // Every operation applies, in order, to a body of the format: the
+    // operations every file takes, then those of each unit block with
+    // them.
+    let mut bodies: Vec<Body> = Vec::new();
+    let mut ok = true;
+    let mut reported: BTreeSet<(String, String)> = BTreeSet::new();
+    for unit in std::iter::once(None).chain(unit_roots.iter().map(Some)) {
+        let mut body = match file_model::build(file.format, &[]) {
+            Ok(body) => body,
+            Err(_) => return,
+        };
+        let layers = file.layers.iter().filter(|layer| match unit {
+            None => layer.unit.is_none(),
+            Some(root) => layer.applies(root),
+        });
+        for layer in layers {
+            for edit in &layer.edits {
+                if let Err(why) = file_model::apply(file.format, &mut body, edit) {
+                    let code = if why.contains("does not read") {
+                        &diagnostics::FILE_UNREADABLE
+                    } else {
+                        &diagnostics::FILE_OPERATION
+                    };
+                    let message = format!("{} of {name}: {why}", edit.name());
+                    if reported.insert((message.clone(), site_key(&layer.site))) {
+                        report(code, message, &layer.site);
+                    }
+                    ok = false;
+                }
+            }
+        }
+        bodies.push(body);
     }
     if !ok {
         return;
     }
     // Placeholders name something this file can expand.
-    let names: Vec<String> = match &body {
-        Body::Value(value) => placeholder::names_in_value(value),
-        Body::Lines(lines) => lines
-            .iter()
-            .flat_map(|line| {
-                placeholder::find_template(line)
-                    .into_iter()
-                    .map(|(_, _, name)| name.to_owned())
-            })
-            .collect(),
-        Body::Text(text) => placeholder::find_template(text)
-            .into_iter()
-            .map(|(_, _, name)| name.to_owned())
-            .collect(),
-    };
+    let mut names: Vec<String> = Vec::new();
+    for body in &bodies {
+        let found: Vec<String> = match body {
+            Body::Value(value) => placeholder::names_in_value(value),
+            Body::Lines(lines) => lines
+                .iter()
+                .flat_map(|line| {
+                    placeholder::find_template(line)
+                        .into_iter()
+                        .map(|(_, _, name)| name.to_owned())
+                })
+                .collect(),
+            Body::Text(text) => placeholder::find_template(text)
+                .into_iter()
+                .map(|(_, _, name)| name.to_owned())
+                .collect(),
+        };
+        for found in found {
+            if !names.contains(&found) {
+                names.push(found);
+            }
+        }
+    }
     let each = file.each.is_some();
     for placeholder_name in names {
         let (root, rest) = placeholder_name

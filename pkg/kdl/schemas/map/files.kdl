@@ -113,6 +113,16 @@ schema relmap-map version="0" {
         object FileLines {
             field lines "list<String>"
         }
+        // `configure NS.F { unit "ROOT"… { … } }`: operations of an
+        // `each` file that apply only to the files of the units (or
+        // workspaces) at these roots, from the repository root (`.` the
+        // root itself), after the configure's own; `absent #true`: the
+        // file is not written there, nor checked.
+        object FileUnit {
+            field roots "list<String>"
+            field absent "optional<Bool>"
+            field edits "list<FileEdit>"
+        }
         // Files a map has taken over: relmap writes them from then on.
         object Adopt {
             field files "list<QualifiedSpelling>"
@@ -245,24 +255,24 @@ schema relmap-map version="0" {
     }
 
     node content type=FileContent {
-        parents file configure
+        parents file configure unit
         field text arg=0
     }
     node merge type=FileMerge {
-        parents file configure
+        parents file configure unit
         field fragment arg=0
     }
     node set type=FileSet {
-        parents file configure
+        parents file configure unit
         field pointer arg=0
         field value arg=1
     }
     node delete type=FileDelete {
-        parents file configure
+        parents file configure unit
         field pointer arg=0
     }
     node append remove type=FileAppend {
-        parents file configure
+        parents file configure unit
         field pointer arg=0
         field values {
             from {
@@ -278,12 +288,40 @@ schema relmap-map version="0" {
         }
     }
     node lines drop-lines type=FileLines {
-        parents file configure
+        parents file configure unit
         field lines {
             from {
                 args
             }
         }
+    }
+
+    node unit type=FileUnit parent=configure {
+        field roots {
+            from {
+                args
+            }
+        }
+        field absent {
+            from {
+                child absent {
+                    argument 0
+                }
+            }
+        }
+        field edits {
+            from {
+                children content
+                children merge
+                children set
+                children delete
+                children append
+                children remove
+                children lines
+                children drop-lines
+            }
+        }
+        children absent max-occurs=1
     }
 
     node adopt role=record type=Adopt parent=repo {

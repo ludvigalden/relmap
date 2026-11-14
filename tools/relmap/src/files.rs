@@ -8,7 +8,7 @@
 //! exists and differs is left alone and reported (`RELMAP-FILE004`)
 //! until the map adopts it, disables it, or a write is forced.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -1168,79 +1168,8 @@ pub(crate) fn adoption(item: &Item) -> Result<Vec<String>, String> {
             let held = format
                 .read(existing)
                 .map_err(|why| format!("it does not read as {}: {why}", format.as_str()))?;
-            let (base, held) = if format.textual_values() {
-                (
-                    file_model::ini::normalize(base),
-                    file_model::ini::normalize(&held),
-                )
-            } else {
-                (base.clone(), held)
-            };
-            let mut difference = file_model::ops::difference(&base, &held);
-            // Appends of collections are said by the patch instead.
-            let (scalar, nested): (Vec<_>, Vec<_>) = difference
-                .appends
-                .drain(..)
-                .partition(|(_, values)| values.iter().all(|value| kdl_value(value).is_some()));
-            for (pointer, _) in nested {
-                let whole = held.pointer(&pointer).cloned().unwrap_or(Value::Null);
-                let mut patch = difference.patch.take().unwrap_or_else(Value::object);
-                let segments = file_model::value::segments(&pointer).unwrap_or_default();
-                let mut wrapped = whole;
-                for segment in segments.iter().rev() {
-                    wrapped = Value::Object(vec![(segment.clone(), wrapped)]);
-                }
-                file_model::ops::merge(&mut patch, &wrapped);
-                difference.patch = Some(patch);
-            }
-            difference.appends = scalar;
-            let mut deletes = Vec::new();
-            if let Some(patch) = &mut difference.patch {
-                take_deletes(patch, &mut Vec::new(), &mut deletes);
-                if matches!(patch, Value::Object(members) if members.is_empty()) {
-                    difference.patch = None;
-                }
-            }
-            if let Some(patch) = &difference.patch {
-                let text = fragment(format, patch)?;
-                lines.push(format!("merge {}", kdl_string(&text, "    ")));
-            }
-            for pointer in &deletes {
-                lines.push(format!("delete {}", kdl_quote(pointer)));
-            }
-            for (pointer, values) in &difference.appends {
-                let values: Vec<String> = values.iter().filter_map(kdl_value).collect();
-                lines.push(format!(
-                    "append {} {}",
-                    kdl_quote(pointer),
-                    values.join(" ")
-                ));
-            }
-            for (pointer, value) in &difference.sets {
-                lines.push(format!(
-                    "set {} {}",
-                    kdl_quote(pointer),
-                    kdl_value(value).unwrap_or_else(|| "#null".to_owned())
-                ));
-            }
-            // Proof: the operations laid over the rendering give the
-            // file's values.
-            let mut check = base.clone();
-            if let Some(patch) = &difference.patch {
-                file_model::ops::merge(&mut check, patch);
-            }
-            for pointer in &deletes {
-                file_model::ops::delete(&mut check, pointer)?;
-            }
-            for (pointer, values) in &difference.appends {
-                file_model::ops::append(&mut check, pointer, values)?;
-            }
-            for (pointer, value) in &difference.sets {
-                file_model::ops::set(&mut check, pointer, value.clone())?;
-            }
-            if !check.same(&held) {
-                return Err("the operations found do not reproduce its values".to_owned());
-            }
+            let (base, held) = comparable(format, base, &held);
+            lines.extend(value_diff(format, &base, &held)?.lines);
         }
         Body::Lines(rendered_lines)
             if matches!(format, Format::Gitignore | Format::Gitattributes) =>
@@ -1293,6 +1222,254 @@ pub(crate) fn adoption(item: &Item) -> Result<Vec<String>, String> {
     Ok(lines)
 }
 
+/// The values of a structured file as adoption compares them: those of
+/// a format whose values are text (ini) normalized.
+fn comparable(format: Format, base: &Value, held: &Value) -> (Value, Value) {
+    if format.textual_values() {
+        (
+            file_model::ini::normalize(base),
+            file_model::ini::normalize(held),
+        )
+    } else {
+        (base.clone(), held.clone())
+    }
+}
+
+/// The operations that turn `base` into `held`, as configure lines, and
+/// laid over another value: a merge patch, `delete` for members `held`
+/// lacks, `append` for array elements it adds, `set … #null` for null
+/// members.
+struct ValueDiff {
+    lines: Vec<String>,
+    patch: Option<Value>,
+    deletes: Vec<String>,
+    appends: Vec<(String, Vec<Value>)>,
+    sets: Vec<(String, Value)>,
+}
+
+impl ValueDiff {
+    /// The operations laid over `value`, in the order the lines say them.
+    fn apply(&self, value: &mut Value) -> Result<(), String> {
+        if let Some(patch) = &self.patch {
+            file_model::ops::merge(value, patch);
+        }
+        for pointer in &self.deletes {
+            file_model::ops::delete(value, pointer)?;
+        }
+        for (pointer, values) in &self.appends {
+            file_model::ops::append(value, pointer, values)?;
+        }
+        for (pointer, set) in &self.sets {
+            file_model::ops::set(value, pointer, set.clone())?;
+        }
+        Ok(())
+    }
+}
+
+/// [`ValueDiff`] of `base` and `held`, proved: laid over `base` it
+/// gives `held`'s values.
+fn value_diff(format: Format, base: &Value, held: &Value) -> Result<ValueDiff, String> {
+    let mut lines = Vec::new();
+    let mut difference = file_model::ops::difference(base, held);
+    // Appends of collections are said by the patch instead.
+    let (scalar, nested): (Vec<_>, Vec<_>) = difference
+        .appends
+        .drain(..)
+        .partition(|(_, values)| values.iter().all(|value| kdl_value(value).is_some()));
+    for (pointer, _) in nested {
+        let whole = held.pointer(&pointer).cloned().unwrap_or(Value::Null);
+        let mut patch = difference.patch.take().unwrap_or_else(Value::object);
+        let segments = file_model::value::segments(&pointer).unwrap_or_default();
+        let mut wrapped = whole;
+        for segment in segments.iter().rev() {
+            wrapped = Value::Object(vec![(segment.clone(), wrapped)]);
+        }
+        file_model::ops::merge(&mut patch, &wrapped);
+        difference.patch = Some(patch);
+    }
+    difference.appends = scalar;
+    let mut deletes = Vec::new();
+    if let Some(patch) = &mut difference.patch {
+        take_deletes(patch, &mut Vec::new(), &mut deletes);
+        if matches!(patch, Value::Object(members) if members.is_empty()) {
+            difference.patch = None;
+        }
+    }
+    if let Some(patch) = &difference.patch {
+        let text = fragment(format, patch)?;
+        lines.push(format!("merge {}", kdl_string(&text, "    ")));
+    }
+    for pointer in &deletes {
+        lines.push(format!("delete {}", kdl_quote(pointer)));
+    }
+    for (pointer, values) in &difference.appends {
+        let values: Vec<String> = values.iter().filter_map(kdl_value).collect();
+        lines.push(format!(
+            "append {} {}",
+            kdl_quote(pointer),
+            values.join(" ")
+        ));
+    }
+    for (pointer, value) in &difference.sets {
+        lines.push(format!(
+            "set {} {}",
+            kdl_quote(pointer),
+            kdl_value(value).unwrap_or_else(|| "#null".to_owned())
+        ));
+    }
+    let diff = ValueDiff {
+        lines,
+        patch: difference.patch,
+        deletes,
+        appends: difference.appends,
+        sets: difference.sets,
+    };
+    // Proof: the operations laid over the rendering give the file's
+    // values.
+    let mut check = base.clone();
+    diff.apply(&mut check)?;
+    if !check.same(held) {
+        return Err("the operations found do not reproduce its values".to_owned());
+    }
+    Ok(diff)
+}
+
+/// A structured file's format, the values the declarations give and
+/// the values it holds.
+type Compared = (Format, Value, Value);
+
+/// The configure lines that make an `each` file render every unit's
+/// file as it is: the operations most units' files share, then a
+/// `unit "ROOT"… { … }` block for each set of units whose files differ
+/// from that in the same way, and `unit "ROOT" { absent #true }` for each
+/// unit without the file. `items` are the file's instances, each
+/// rendered without its own operations' placeholders expanded.
+fn each_adoption(items: &[&Item]) -> Result<Vec<String>, String> {
+    let mut absent: Vec<String> = Vec::new();
+    let mut present: Vec<&Item> = Vec::new();
+    for item in items {
+        match (&item.existing, &item.status) {
+            (None, Status::Missing) => absent.push(item.instance.root.clone()),
+            (None, _) => {
+                return Err(format!(
+                    "{} cannot be read: {}",
+                    item.instance.path,
+                    match &item.status {
+                        Status::NotText(why) => why.clone(),
+                        _ => "it does not exist".to_owned(),
+                    }
+                ));
+            }
+            (Some(_), _) => present.push(item),
+        }
+    }
+    // Per unit: what the file holds against what the declarations give.
+    let mut units: Vec<(String, Vec<String>, Option<Compared>)> = Vec::new();
+    for item in &present {
+        let lines = adoption(item).map_err(|why| format!("{}: {why}", item.instance.path))?;
+        let values = match (&item.rendered, &item.existing) {
+            (Ok(rendered), Some(existing)) => match &rendered.body {
+                Body::Value(base) => item.file.format.read(existing).ok().map(|held| {
+                    let (base, held) = comparable(item.file.format, base, &held);
+                    (item.file.format, base, held)
+                }),
+                _ => None,
+            },
+            _ => None,
+        };
+        units.push((item.instance.root.clone(), lines, values));
+    }
+    // The operations the most units' files take, every unit's: the
+    // first such set in root order where several tie.
+    let mut counts: BTreeMap<&Vec<String>, usize> = BTreeMap::new();
+    for (_, lines, _) in &units {
+        *counts.entry(lines).or_default() += 1;
+    }
+    let shared: Option<Vec<String>> = units
+        .iter()
+        .map(|(_, lines, _)| lines)
+        .max_by(|a, b| {
+            counts[a]
+                .cmp(&counts[b])
+                // max_by keeps the last of equals: prefer the earlier.
+                .then(std::cmp::Ordering::Greater)
+        })
+        .cloned();
+    let mut out: Vec<String> = Vec::new();
+    let mut blocks: BTreeMap<Vec<String>, Vec<String>> = BTreeMap::new();
+    let all_values = units.iter().all(|(_, _, values)| values.is_some());
+    match shared {
+        // Structured files: the shared operations for every unit, and
+        // what each other unit's file differs from them by.
+        Some(shared) if all_values => {
+            let (format, top) = {
+                let (_, _, values) = units
+                    .iter()
+                    .find(|(_, lines, _)| *lines == shared)
+                    .expect("a unit has the shared lines");
+                let (format, base, held) = values.as_ref().expect("all values");
+                (*format, value_diff(*format, base, held)?)
+            };
+            out.extend(top.lines.iter().cloned());
+            for (root, lines, values) in &units {
+                if *lines == shared {
+                    continue;
+                }
+                let (_, base, held) = values.as_ref().expect("all values");
+                let mut laid = base.clone();
+                top.apply(&mut laid).map_err(|why| {
+                    format!("the shared operations do not apply at {root}: {why}")
+                })?;
+                let own = value_diff(format, &laid, held)?;
+                if !own.lines.is_empty() {
+                    blocks.entry(own.lines).or_default().push(root.clone());
+                }
+            }
+        }
+        // Line-based and text files: each unit's own operations, where
+        // it has any.
+        _ => {
+            for (root, lines, _) in &units {
+                if !lines.is_empty() {
+                    blocks.entry(lines.clone()).or_default().push(root.clone());
+                }
+            }
+        }
+    }
+    let mut ordered: Vec<(Vec<String>, Vec<String>)> = blocks
+        .into_iter()
+        .map(|(lines, roots)| (roots, lines))
+        .collect();
+    ordered.sort();
+    for (roots, lines) in ordered {
+        let quoted: Vec<String> = roots.iter().map(|root| kdl_quote(root)).collect();
+        out.push(format!("unit {} {{", quoted.join(" ")));
+        // One level deeper: every line of a multi-line string with it,
+        // so the string reads the same.
+        for line in lines {
+            let deeper: Vec<String> = line
+                .split('\n')
+                .map(|part| {
+                    if part.is_empty() {
+                        String::new()
+                    } else {
+                        format!("    {part}")
+                    }
+                })
+                .collect();
+            out.push(deeper.join("\n"));
+        }
+        out.push("}".to_owned());
+    }
+    if !absent.is_empty() {
+        let quoted: Vec<String> = absent.iter().map(|root| kdl_quote(root)).collect();
+        out.push(format!("unit {} {{", quoted.join(" ")));
+        out.push("    absent #true".to_owned());
+        out.push("}".to_owned());
+    }
+    Ok(out)
+}
+
 /// The declarations a git file holds that its rendering lacks, as map
 /// lines: a `.gitignore` line as `ignore`, a negation as `track`; a
 /// `.gitattributes` line as `attributes`. Then, as comments, the
@@ -1310,6 +1487,8 @@ fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<Stri
     let mut out = Vec::new();
     // A directory written with or without its trailing slash is the
     // same line to a reader.
+    // `/*` is the allowlist head as `/?*` is (`run_model::gitfiles::
+    // ALLOWLIST_HEAD`).
     let same = |a: &str, b: &str| {
         a == b
             || (format == Format::Gitignore
@@ -1434,21 +1613,47 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
     // stay as written: the operations found may replace them.
     let index = MapIndex::new(&mapped.index, &root);
     let context = context(&mapped, &index, &root);
-    let generated = generators::generate(&context, &item.file, &item.instance);
-    let lenient = Item {
-        rendered: owned::render_with(&context, &item.file, &item.instance, generated, true),
-        file: item.file.clone(),
-        instance: item.instance.clone(),
-        existing: item.existing.clone(),
-        present: item.present,
-        tracked: item.tracked,
-        status: item.status.clone(),
+    let leniently = |item: &Item| {
+        let generated = generators::generate(&context, &item.file, &item.instance);
+        Item {
+            rendered: owned::render_with(&context, &item.file, &item.instance, generated, true),
+            file: item.file.clone(),
+            instance: item.instance.clone(),
+            existing: item.existing.clone(),
+            present: item.present,
+            tracked: item.tracked,
+            status: item.status.clone(),
+        }
     };
+    let lenient = leniently(item);
     let item = &lenient;
-    let lines = match adoption(item) {
+    // A file written per unit is adopted as a whole: every unit's file
+    // as it is, the operations they share for all and a unit block for
+    // each that differs or has none.
+    let siblings: Vec<Item> = if item.file.each.is_some() {
+        survey
+            .items
+            .iter()
+            .filter(|other| other.file.name == item.file.name)
+            .map(leniently)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let adopted = if item.file.each.is_some() {
+        each_adoption(&siblings.iter().collect::<Vec<_>>())
+    } else {
+        adoption(item)
+    };
+    let lines = match adopted {
         Ok(lines) => lines,
         Err(why) => {
-            eprintln!("relmap: {} cannot be adopted: {why}", item.instance.path);
+            let what = if item.file.each.is_some() {
+                format!("{} (written per unit)", item.file.name)
+            } else {
+                item.instance.path.clone()
+            };
+            eprintln!("relmap: {what} cannot be adopted: {why}");
             return Exit::Findings;
         }
     };
@@ -1494,8 +1699,6 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                     };
                     let after = self::survey(&again, &root);
                     let again_item = after
-    // `/*` is the allowlist head as `/?*` is (`run_model::gitfiles::
-    // ALLOWLIST_HEAD`).
                         .items
                         .iter()
                         .find(|other| other.instance.path == item.instance.path);
@@ -1535,7 +1738,25 @@ pub(crate) fn adopt(root: Option<PathBuf>, path: &str, write: Option<PathBuf>) -
                     // The block was computed over every layer read now;
                     // it reproduces the file only where it applies after
                     // them.
-                    let current = again_item.is_some_and(|other| other.status == Status::Current);
+                    let current = if item.file.each.is_some() {
+                        // Every unit's file as it is, and none written
+                        // where a unit has none.
+                        let instances: Vec<&Item> = after
+                            .items
+                            .iter()
+                            .filter(|other| other.file.name == item.file.name)
+                            .collect();
+                        instances.len()
+                            == siblings
+                                .iter()
+                                .filter(|other| other.existing.is_some())
+                                .count()
+                            && instances
+                                .iter()
+                                .all(|other| other.status == Status::Current)
+                    } else {
+                        again_item.is_some_and(|other| other.status == Status::Current)
+                    };
                     if current {
                         println!("wrote {shown}");
                         Exit::Clean
@@ -1754,37 +1975,50 @@ pub(crate) fn suggest(root: &Path) -> Vec<String> {
         if existing.is_empty() || instances.iter().any(|instance| instance.present.len() > 1) {
             continue;
         }
-        if file.each.is_some() && existing.len() != instances.len() {
-            continue;
-        }
-        let mut blocks = Vec::new();
-        let mut reproduced = true;
-        for instance in existing {
+        let item_of = |instance: &Instance| {
             let generated = generators::generate(&context, &file, instance);
-            let item = Item {
+            let existing = (!instance.present.is_empty())
+                .then(|| file_model::read_regular(&root.join(&instance.path)))
+                .flatten();
+            Item {
                 rendered: owned::render_with(&context, &file, instance, generated, true),
-                existing: file_model::read_regular(&root.join(&instance.path)),
-                present: true,
+                present: existing.is_some(),
+                status: if existing.is_some() {
+                    Status::Stale
+                } else {
+                    Status::Missing
+                },
+                existing,
                 tracked: false,
                 file: file.clone(),
                 instance: instance.clone(),
-                status: Status::Stale,
-            };
-            match adoption(&item) {
-                Ok(lines) => blocks.push(lines),
-                Err(_) => reproduced = false,
             }
-        }
-        // A file written per unit is adopted once for all of them: only
-        // where every unit's file needs the same operations.
-        if !reproduced || blocks.windows(2).any(|pair| pair[0] != pair[1]) {
+        };
+        // A file written per unit is adopted once for all of them: the
+        // operations they share, a unit block for each that differs,
+        // and `absent` for each without the file; suggested where most
+        // units have it.
+        if file.each.is_some() && existing.len() * 2 <= instances.len() {
             continue;
         }
+        let lines = if file.each.is_some() {
+            let items: Vec<Item> = instances.iter().map(item_of).collect();
+            match each_adoption(&items.iter().collect::<Vec<_>>()) {
+                Ok(lines) => lines,
+                Err(_) => continue,
+            }
+        } else {
+            match existing
+                .first()
+                .map(|instance| adoption(&item_of(instance)))
+            {
+                Some(Ok(lines)) => lines,
+                _ => continue,
+            }
+        };
         out.push(format!("enable {name}"));
         out.push(format!("adopt {name}"));
-        if let Some(lines) = blocks.first()
-            && !lines.is_empty()
-        {
+        if !lines.is_empty() {
             out.push(format!("configure {name} {{"));
             for line in lines {
                 for part in line.lines() {
@@ -1910,10 +2144,16 @@ pub(crate) fn explain(root: Option<PathBuf>, path: &str) -> Exit {
         );
     }
     println!("  layers:");
-    for layer in &file.layers {
-        let label = match layer.layer {
-            None => "declaration".to_owned(),
-            Some(layer) => format!("configure ({})", layer.as_str()),
+    // A unit block of another unit does not apply here.
+    for layer in file
+        .layers
+        .iter()
+        .filter(|layer| layer.applies(&item.instance.root))
+    {
+        let label = match (layer.layer, &layer.unit) {
+            (None, _) => "declaration".to_owned(),
+            (Some(layer), None) => format!("configure ({})", layer.as_str()),
+            (Some(layer), Some(unit)) => format!("configure ({}) unit {unit}", layer.as_str()),
         };
         println!("    {label} at {}", site(&root, &layer.site));
         for edit in &layer.edits {
@@ -2016,7 +2256,14 @@ fn describe(edit: &file_model::Edit) -> String {
 
 /// The placeholder names a file's operations write, before expansion.
 fn placeholder_names(item: &Item) -> Vec<String> {
-    let Ok(body) = file_model::build(item.file.format, &item.file.edits()) else {
+    let edits: Vec<file_model::Edit> = item
+        .file
+        .layers
+        .iter()
+        .filter(|layer| layer.applies(&item.instance.root))
+        .flat_map(|layer| layer.edits.iter().cloned())
+        .collect();
+    let Ok(body) = file_model::build(item.file.format, &edits) else {
         return Vec::new();
     };
     let mut names: Vec<String> = match &body {

@@ -720,6 +720,10 @@ codes! {
     /// replaces and removes only regular files in the repository.
     FILE_NOT_REGULAR = "RELMAP-FILE020", "file-not-regular", Error,
         "<path> cannot be written: <reason>";
+    /// A `unit` block of a configure names no unit or workspace the file
+    /// is written for, or configures a file written once.
+    FILE_UNIT = "RELMAP-FILE021", "file-unit", Error,
+        "configure <file> unit \"<root>\": <reason>";
 
     // ---- the commit policy (RELMAP-COMMIT0xx) ------------------------------
     /// A commit subject does not follow the declared style, or is empty

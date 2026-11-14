@@ -17190,3 +17190,82 @@ case work-plan-check-refused
     run plan check --work
     exit 2
     stderr plan --work plans test only
+
+# An each file's configure may hold unit blocks: their operations apply
+# to the files of the units they name alone, after the configure's own;
+# a root is read from the repository root, `./` and a trailing `/`
+# aside. explain shows a unit's own layers and no other's.
+case files-unit-blocks
+    kind relmap
+    fixture files/base
+    layer files/units
+    run files
+    exit 0
+    file-holds pkgs/one/pkg.json "shared": true
+    file-holds pkgs/one/pkg.json "only": "one"
+    file-holds pkgs/two/pkg.json "shared": false
+    file-holds pkgs/two/pkg.json "only": "two"
+
+case files-unit-explain
+    kind relmap
+    fixture files/base
+    layer files/units
+    run files explain pkgs/one/pkg.json
+    exit 0
+    stdout configure (repo) unit pkgs/one at
+    stdout-lacks unit pkgs/two
+
+# `absent #true`: the unit has no such file; relmap neither writes nor
+# checks it there.
+case files-unit-absent
+    kind relmap
+    fixture files/base
+    layer files/units-absent
+    run files
+    exit 0
+    stdout ok: files written=8 current=0
+    no-file pkgs/two/pkg.json
+    file-holds pkgs/one/pkg.json "name": "one"
+
+# A unit block of a file written once, or of a root that is no unit of
+# the file's kinds, is RELMAP-FILE021; an operation of a unit block that
+# does not apply is RELMAP-FILE003, as any other.
+case files-unit-vet
+    kind relmap
+    fixture files/base
+    layer files/units-vet
+    run vet map
+    exit 1
+    errors RELMAP-FILE021 RELMAP-FILE021 RELMAP-FILE003
+    stderr configure demo.app unit ".": the file is written once, at the root
+    stderr configure demo.pkg-config unit "pkgs/nine": no unit of the kinds pkg has its root there
+
+# Adopting a file written per unit adopts every unit's: the operations
+# most units' files share for all, a unit block for each set of units
+# whose files differ from that alike, and `absent` where a unit has
+# none. Written, every file is current and none is added.
+case files-unit-adopt
+    kind relmap
+    fixture files/base
+    layer files/units-adopt
+    run files adopt pkgs/two/pkg.json
+    exit 0
+    stdout adopt demo.pkg-config
+    stdout configure demo.pkg-config {
+    stdout     unit "pkgs/three" {
+    stdout         append "/tags" "b"
+    stdout     unit "pkgs/four" {
+    stdout         absent #true
+    stdout-lacks unit "pkgs/one"
+    stdout-lacks unit "pkgs/two"
+
+case files-unit-adopt-write
+    kind relmap
+    fixture files/base
+    layer files/units-adopt
+    step relmap files adopt pkgs/one/pkg.json --write map/zz-adopt.kdl
+    run files --check pkgs
+    exit 0
+    stdout ok: files checked=3 differing=0
+    no-file pkgs/four/pkg.json
+    file-holds pkgs/one/pkg.json // kept by hand

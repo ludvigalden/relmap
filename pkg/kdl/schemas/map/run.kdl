@@ -726,6 +726,8 @@ schema relmap-map version="0" {
             field commit "optional<Bool>"
             field header "optional<Text>"
             field edits "list<FileEdit>"
+            // An `each` file's operations for some of its units alone.
+            field units "list<FileUnit>"
             constraints {
                 bound batch min=1 max=1000000
                 bound slots min=1 max=1024
@@ -1941,6 +1943,11 @@ schema relmap-map version="0" {
                 children remove
                 children lines
                 children drop-lines
+            }
+        }
+        field units {
+            from {
+                children unit
             }
         }
         children commit max-occurs=1

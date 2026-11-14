@@ -47,7 +47,8 @@ configure node.biome-config {
   `{unit.id}`, `{unit.name}`, `{unit.kind}`, `{workspace.root}`,
   `{workspace.kind}` and `{to-root}` (the relative path from the unit to
   the repository root) expand in its content. Its `when` conditions are
-  tested at each root.
+  tested at each root; a configure's `unit` blocks give single units
+  operations of their own, or no file (Per-unit operations, below).
 - `for NS.T` or `for NS.A`: the tool or action the file configures. The
   file is in effect only while that tool or action is, unless the map
   enables the file itself; `relmap files explain` shows the link, and
@@ -104,11 +105,38 @@ order written.
 | `lines "TEXT"…` | `lines`, `gitignore`, `gitattributes` | adds each entry the file does not hold |
 | `drop-lines "TEXT"…` | `lines`, `gitignore`, `gitattributes` | removes each equal entry |
 
+### Per-unit operations
+
+An `each` file renders every unit from the same operations; where the
+units' files differ, a `configure` holds `unit` blocks:
+
+```kdl
+configure node.tsconfig {
+    merge #"{ "include": ["src"] }"#
+    unit "apps/web" "services/api" {
+        append "/include" "gen"
+    }
+    unit "tests/tools/fixtures" {
+        absent #true
+    }
+}
+```
+
+- `unit "ROOT"… { … }`: the roots of units (or workspaces) the file is
+  written for, from the repository root (`.` the root itself; `./` and a
+  trailing `/` are read away). Its operations apply to those units'
+  files alone, after the configure's own; blocks and later configures
+  apply in the order written, layer by layer.
+- `absent #true`: the unit has no such file: relmap neither writes nor
+  checks it there (`absent #false` in a later block undoes it).
+- A `unit` block of a file written once, or naming a root that is no
+  unit or workspace of the file's kinds, is `RELMAP-FILE021`.
+
 An operation that does not fit the format, a pointer crossing a value
 that is not an object, or `append`/`remove` on something not an array is
 `RELMAP-FILE003`; a `content` or `merge` that does not read in the
 file's format is `RELMAP-FILE006`. `configure` of a file may also set
-`commit`, `header` and `var`.
+`commit`, `header` and `var`, and hold `unit` blocks (above).
 
 **`map.local/` may change only files declared `commit #false`**
 (`RELMAP-FILE014`, also for a `style` there): a committed file renders
@@ -189,7 +217,14 @@ members the file lacks, `append` for array elements it adds, `set … #null`
 for null members. `--write FILE` adds them to a map document, and checks
 that the file is then current (a block read before another `configure`
 of the same file applies first; move it after); when it is not, the
-document is put back as it was and the adoption fails. For `lines` files it
+document is put back as it was and the adoption fails. A file written per unit (`each`) is adopted as a
+whole, whichever unit's path is named: the operations most units' files
+need become the configure's own, each set of units whose files differ
+from that alike gets a `unit` block with what turns it into theirs
+(the operations relative to that unit's rendering with the shared
+ones), and each unit without the file gets `unit "ROOT" { absent #true
+}` (drop it to have relmap write one there); with `--write`, every
+unit's file must then be current and none added. For `lines` files it
 prints the `lines` the rendering lacks, or the file's text as `content`
 where `lines` cannot reproduce its bytes, and lists rendered lines the
 file lacks as comments to resolve by hand. Comments of a JSON(C) or
@@ -198,7 +233,8 @@ place.
 
 `relmap map suggest` proposes `enable` and `adopt` (and the configure
 block) for every library file not in effect whose path exists and whose
-adoption reproduces it.
+adoption reproduces it; an `each` file where most of its units have
+it, with its `unit` blocks.
 
 ## Orphans
 

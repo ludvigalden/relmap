@@ -4,6 +4,8 @@
 
 use kdlith_engine::NodeShape;
 
+const FILE_CONFIGURE_UNIT_PARENTS: &[&str] = &["file", "configure", "unit"];
+
 pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("file")
         .under(&["profile", "repo"])
@@ -11,29 +13,30 @@ pub(crate) const NODES: &[NodeShape] = &[
         .ty("File"),
     NodeShape::new("each").under(&["file"]).ty("FileEach"),
     NodeShape::new("content")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileContent"),
     NodeShape::new("merge")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileMerge"),
     NodeShape::new("set")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileSet"),
     NodeShape::new("delete")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileDelete"),
     NodeShape::new("append")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileAppend"),
     NodeShape::new("remove")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileAppend"),
     NodeShape::new("lines")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileLines"),
     NodeShape::new("drop-lines")
-        .under(&["file", "configure"])
+        .under(FILE_CONFIGURE_UNIT_PARENTS)
         .ty("FileLines"),
+    NodeShape::new("unit").under(&["configure"]).ty("FileUnit"),
     NodeShape::new("adopt")
         .under(&["repo"])
         .record()

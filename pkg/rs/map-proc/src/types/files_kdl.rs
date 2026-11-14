@@ -152,6 +152,15 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct FileUnit {
+        "roots" => roots: ::std::vec::Vec<String>,
+        "absent" => absent: ::core::option::Option<bool>,
+        "edits" => edits: ::std::vec::Vec<FileEdit>,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Adopt {
         "files" => files: ::std::vec::Vec<QualifiedSpelling>,
     }
@@ -202,6 +211,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <FileDelete as ::kdlith_engine::Shaped>::SHAPE,
     <FileAppend as ::kdlith_engine::Shaped>::SHAPE,
     <FileLines as ::kdlith_engine::Shaped>::SHAPE,
+    <FileUnit as ::kdlith_engine::Shaped>::SHAPE,
     <Adopt as ::kdlith_engine::Shaped>::SHAPE,
     <Style as ::kdlith_engine::Shaped>::SHAPE,
     <StyleClass as ::kdlith_engine::Shaped>::SHAPE,
