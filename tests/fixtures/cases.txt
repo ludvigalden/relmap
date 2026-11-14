@@ -10201,7 +10201,8 @@ case libs-web-knip
     exit 1
     records expect/knip.jsonl
 
-# node.syncpack-lint: syncpack 15's nested report, an error and a note.
+# node.syncpack-lint: syncpack 15's nested report, an error and a note,
+# on standard error, where syncpack 15 writes it.
 case libs-web-syncpack
     kind relmap
     fixture run/libs/web

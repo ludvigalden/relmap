@@ -946,7 +946,8 @@ profile node layer=ecosystem {
     }
     // syncpack reads the manifests alone, and exits 1 when anything is
     // out of line. Verified against syncpack 15.3.3 and 13.0.4; `fix`
-    // was `fix-mismatches` before 14.
+    // was `fix-mismatches` before 14. 15 writes its report to standard
+    // error, 13 to standard output.
     action syncpack-lint kind=lint tool=node.syncpack {
         about "Checks that a workspace's manifests agree on dependency versions"
         on files {
@@ -959,6 +960,7 @@ profile node layer=ecosystem {
         check "syncpack" "lint" {
             ok 0
             findings 1
+            stream both
             parse node.syncpack-errors severity=error
             parse node.syncpack-notes severity=warn
         }
