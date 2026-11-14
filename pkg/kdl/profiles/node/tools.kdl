@@ -945,26 +945,42 @@ profile node layer=ecosystem {
         match #"^\s+! (?<message>.+?) in (?<path>\S*package\.json) at (?<detail>\S+) \((?<rule>\w+)\)"#
     }
     // syncpack reads the manifests alone, and exits 1 when anything is
-    // out of line. Verified against syncpack 15.3.3 and 13.0.4; `fix`
-    // was `fix-mismatches` before 14. 15 writes its report to standard
-    // error, 13 to standard output.
+    // out of line. Verified against syncpack 15.3.3, 14.0.0 and 13.0.4;
+    // `fix` was `fix-mismatches` before 14. 15 writes its report to
+    // standard error, 13 to standard output.
+    //
+    // It reads the packages its configuration's `source`, the root
+    // manifest's `workspaces`, pnpm-workspace.yaml or lerna.json name,
+    // else `package.json` and `packages/*/package.json` alone. Where
+    // nothing names them (packages side by side with no root
+    // workspace), 14 and later are handed each manifest of the group as
+    // `--source`, so every one is read; the whole group, however narrow
+    // the request. A run that read no manifest is no clean run: 13 says
+    // `! No package.json files were found`, 14 `✗ Found 0 package.json
+    // files`, each exiting 1; 15 says `✓ No issues found` and exits 0,
+    // and prints the packages it read only at `--log-levels debug`, so
+    // it is never left to find them itself where nothing names them.
     action syncpack-lint kind=lint tool=node.syncpack {
         about "Checks that a workspace's manifests agree on dependency versions"
         on files {
             classes package-manifest
         }
         group config
+        narrow widen
+        member "--source" "{path}"
         config ".syncpackrc" ".syncpackrc.json" ".syncpackrc.yaml" ".syncpackrc.yml" ".syncpackrc.js" ".syncpackrc.cjs" ".syncpackrc.mjs" ".syncpackrc.ts" "syncpack.config.js" "syncpack.config.cjs" "syncpack.config.mjs" "syncpack.config.ts" required=#true
         args fixverb "fix" when="version >=14"
         args oldfix "fix-mismatches" unless="version >=14"
-        check "syncpack" "lint" {
+        args sources "{members}" when="version >=14 and not json package.json /workspaces and not yaml pnpm-workspace.yaml /packages and not json lerna.json /packages and not yaml {config} /source"
+        check "syncpack" "lint" "{sources}" {
             ok 0
             findings 1
             stream both
+            outcome skip exit=1 match=#"^(! No package\.json files were found|✗ Found 0 package\.json files)"# reason="no-packages: syncpack read no package.json; name them in its source, or in a workspace"
             parse node.syncpack-errors severity=error
             parse node.syncpack-notes severity=warn
         }
-        fix "syncpack" "{fixverb}" "{oldfix}"
+        fix "syncpack" "{fixverb}" "{oldfix}" "{sources}"
     }
 
     // Each tool with the arguments given after `--`, from the repository

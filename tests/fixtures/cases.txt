@@ -17010,3 +17010,80 @@ case invalid-run-condition-and
     stderr args half of tern.joined tests "config", which needs the config node the action lacks
     stderr args nothing of tern.joined tests "var edition", which names a variable the action does not declare
     stderr-lacks args both
+
+# node.syncpack-lint where no workspace names the packages: syncpack 14
+# and later are handed each manifest of the configuration's group, so
+# it reads them all and reports what is out of line.
+case libs-web-syncpack-bare
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    remove pnpm-workspace.yaml
+    env STUB_TOOLS %tree%/rec/syncpack15:%tree%/rec/syncpack15-version:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json
+    exit 1
+    stdout "argv":["syncpack","lint","--source","apps/kit/package.json","--source","apps/shop/ext/one/package.json","--source","apps/shop/package.json","--source","apps/site/package.json","--source","package.json"]
+    stdout "rule":"SemverRangeMismatch"
+
+# A request for one manifest still hands syncpack every manifest of the
+# group: a mismatch lies between packages; what is kept is what was
+# asked for.
+case libs-web-syncpack-bare-narrowed
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    remove pnpm-workspace.yaml
+    env STUB_TOOLS %tree%/rec/syncpack15:%tree%/rec/syncpack15-version:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json apps/kit/package.json
+    exit 1
+    stdout "widened":true
+    stdout "--source","apps/site/package.json"
+    stdout "rule":"InvalidLocalVersion"
+    stdout-lacks "rule":"SemverRangeMismatch"
+
+# Where the workspace names the packages, syncpack finds them itself.
+case libs-web-syncpack-workspace-plan
+    kind relmap
+    fixture run/libs/web
+    env STUB_TOOLS %tree%/rec/syncpack15:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run plan check --only node.syncpack-lint --json
+    exit 0
+    stdout "argv":["syncpack","lint"]
+
+# syncpack 13 reads no package (it says so, and exits 1): the task is a
+# skip with the reason, never clean and never a findings run; the run's
+# state is then what its other tasks make it.
+case libs-web-syncpack-13-none
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    step stub subst pnpm-workspace.yaml 15.3.3 13.0.4
+    env STUB_TOOLS %tree%/rec/syncpack13-none:%tree%/rec/syncpack13:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json
+    exit 0
+    stdout "id":"node.syncpack-lint@.","action":"node.syncpack-lint","form":"check","status":"skipped"
+    stdout no-packages: syncpack read no package.json
+    stdout "argv":["syncpack","lint"]
+    stdout-lacks "status":"clean","cause":null,"detail":null,"exit":1
+
+# syncpack 14 says `✗ Found 0 package.json files` and exits 1: a skip.
+case libs-web-syncpack-14-none
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    step stub subst pnpm-workspace.yaml 15.3.3 14.0.0
+    env STUB_TOOLS %tree%/rec/syncpack14-none:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json
+    exit 0
+    stdout "id":"node.syncpack-lint@.","action":"node.syncpack-lint","form":"check","status":"skipped"
+    stdout no-packages: syncpack read no package.json
