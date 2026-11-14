@@ -225,8 +225,9 @@ enum Command {
 #[derive(Debug, Subcommand)]
 enum HookCommand {
     /// Run one hook as git calls it: pre-commit validates and refreshes
-    /// locks and version files; commit-msg checks the message;
-    /// post-rewrite records rewrites; post-merge refreshes
+    /// locks and version files; commit-msg runs the checks on commits
+    /// against the message; post-rewrite records rewrites; post-merge
+    /// refreshes
     Run(HookRunArgs),
     /// Write the four hook scripts into git's hooks directory
     /// (core.hooksPath respected); a hook relmap did not write is never
