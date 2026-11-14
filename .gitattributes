@@ -1,0 +1,14 @@
+# Line endings and the libraries' attributes
+* text=auto eol=lf
+
+# The classes' attributes
+Cargo.lock linguist-generated
+
+# Fixture data, kept byte for byte
+/tests/fixtures/** -text
+
+# What the generators write
+/**/Cargo.lock linguist-generated
+/pkg/rs/changelog-proc/** linguist-generated
+/pkg/rs/map-proc/** linguist-generated
+/pkg/rs/tools-proc/** linguist-generated

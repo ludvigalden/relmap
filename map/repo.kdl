@@ -13,6 +13,12 @@ repo relmap {
     // the harness, the context profiles, this map, and the files of the
     // root. The fixture corpus is no area.
     area "pkg" "tools" "tests/tools" "context" "map" "*.md" "*.toml" "*.kdl" "LICENSE"
+    // The corpus is fixture data: whatever an ignore set names that it
+    // holds (a target/, a map.local/) stays committed, byte for byte.
+    area "tests/fixtures" role=fixture
+
+    // relmap writes this repository's .gitignore and .gitattributes.
+    adopt core.gitignore core.gitattributes
 
     // The corpus holds whole repositories with manifests of their own:
     // data the fixture suite copies and reads, never units of this one.
