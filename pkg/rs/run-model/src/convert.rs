@@ -7,10 +7,11 @@ use map_proc::types as read;
 
 use crate::declared::{Declarations, EffectiveAction, EffectiveTool, Layer, State};
 use crate::model::{
-    Action, ActionKind, ArgsGroup, Attach, Capture, Cond, Constants, Decls, Field, FieldMatch,
-    FieldSpec, Form, Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass,
-    OutcomeRule, ParseUse, Parser, Require, ResolvedAction, Selector, Severity, Stream, TestSpec,
-    TestStatus, Tool, Var, VarRead, Where, WorkDir,
+    Action, ActionKind, ArgsGroup, Attach, Capture, Choose, Claim, ClaimBase, ClaimForm, ClaimThen,
+    Concern, Cond, ConfigKey, Constants, Decls, Field, FieldMatch, FieldSpec, Form, Format,
+    Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass, OutcomeRule, ParseUse,
+    Parser, Prefer, Require, ResolvedAction, Selector, Severity, Signal, SignalSource, Stream,
+    SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var, VarRead, Where, WorkDir,
 };
 use crate::secret;
 
@@ -61,6 +62,57 @@ pub fn decls(declared: &Declarations) -> Decls {
         out.env.push((name.to_owned(), value.to_owned()));
     }
     out.fail_on = declared.fail_on().last().map(|level| severity(level.value));
+    for choose in declared.chooses() {
+        let value = &choose.value;
+        let none = value.actions.iter().any(|action| action == "none");
+        out.chooses.push(Choose {
+            concern: value.concern.as_str().to_owned(),
+            actions: if none {
+                Vec::new()
+            } else {
+                value.actions.clone()
+            },
+            classes: value
+                .classes
+                .iter()
+                .map(|class| class.written().to_owned())
+                .collect(),
+            local: map_model::is_local(choose.site.path()),
+            site: shown_site(&choose.site),
+        });
+    }
+    for prefer in declared.prefers() {
+        let value = &prefer.value;
+        out.prefers.push(Prefer {
+            concern: value.concern.as_str().to_owned(),
+            actions: value
+                .actions
+                .iter()
+                .map(|action| action.as_str().to_owned())
+                .collect(),
+            classes: value
+                .classes
+                .iter()
+                .map(|class| class.written().to_owned())
+                .collect(),
+            signals: value.signals.iter().filter_map(signal).collect(),
+        });
+    }
+    for source in declared.signal_sources() {
+        let value = &source.value;
+        out.signal_sources.push(SignalSource {
+            script: value.kind == read::SignalSourceKind::Script,
+            format: match value.method {
+                read::SourceMethod::Json => "json",
+                read::SourceMethod::Toml => "toml",
+                read::SourceMethod::Yaml => "yaml",
+            }
+            .to_owned(),
+            file: value.file.clone(),
+            pointers: value.pointers.clone(),
+        });
+    }
+
     out.secrets = secrets(declared);
     out.work_root = declared
         .work_root()
@@ -191,6 +243,154 @@ fn secret_source(name: &str, declared: &read::SecretSource) -> secret::SecretSou
     }
 }
 
+/// A site as diagnostics show it: `path[:line:column]`.
+fn shown_site(site: &map_model::Site) -> String {
+    match site.position() {
+        Some((line, column)) => format!("{}:{line}:{column}", site.path()),
+        None => site.path().to_owned(),
+    }
+}
+
+/// A KDL scalar as the JSON value a configuration holds.
+pub fn json_value(value: &map_proc::Value) -> serde_json::Value {
+    match value {
+        map_proc::Value::Bool(flag) => serde_json::Value::Bool(*flag),
+        map_proc::Value::Number(text) => {
+            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.clone()))
+        }
+        map_proc::Value::String(text) => serde_json::Value::String(text.clone()),
+        _ => serde_json::Value::Null,
+    }
+}
+
+/// A value as a condition writes it after `equals=`: `#true`, `#false`,
+/// `#null`, a number, a quoted string, or a bare word.
+pub fn written_value(text: &str) -> serde_json::Value {
+    match text {
+        "#true" => serde_json::Value::Bool(true),
+        "#false" => serde_json::Value::Bool(false),
+        "#null" => serde_json::Value::Null,
+        _ => serde_json::from_str::<serde_json::Value>(text)
+            .ok()
+            .filter(|value| value.is_number() || value.is_string())
+            .unwrap_or_else(|| serde_json::Value::String(text.to_owned())),
+    }
+}
+
+/// `json|toml|yaml FILE POINTER [equals=VALUE]`.
+fn value_test(format: &str, rest: &str) -> Option<ValueTest> {
+    let mut words = rest.splitn(3, ' ');
+    let file = words.next().filter(|word| !word.is_empty())?;
+    let pointer = words.next().filter(|word| !word.is_empty())?;
+    let equals = match words.next().map(str::trim) {
+        None | Some("") => None,
+        Some(tail) => Some(written_value(tail.strip_prefix("equals=")?)),
+    };
+    Some(ValueTest {
+        format: format.to_owned(),
+        file: file.to_owned(),
+        pointer: pointer.to_owned(),
+        equals,
+    })
+}
+
+fn signal(declared: &read::Signal) -> Option<Signal> {
+    // The kind is the first argument; the operands follow it.
+    let operands = &declared.operands;
+    Some(match declared.kind {
+        read::SignalKind::Config => Signal::Config,
+        read::SignalKind::Dependency => Signal::Dependency(operands.first()?.clone()),
+        read::SignalKind::Script => Signal::Script(operands.first()?.clone()),
+        read::SignalKind::File => Signal::File(operands.first()?.clone()),
+        read::SignalKind::Json | read::SignalKind::Toml | read::SignalKind::Yaml => {
+            Signal::Value(ValueTest {
+                format: match declared.kind {
+                    read::SignalKind::Json => "json",
+                    read::SignalKind::Toml => "toml",
+                    _ => "yaml",
+                }
+                .to_owned(),
+                file: operands.first()?.clone(),
+                pointer: operands.get(1)?.clone(),
+                equals: declared.equals.as_ref().map(json_value),
+            })
+        }
+    })
+}
+
+fn claim(declared: &read::Claim) -> Claim {
+    let form = match declared.form {
+        read::ClaimForm::IgnoreFile => ClaimForm::IgnoreFile,
+        read::ClaimForm::Includes => ClaimForm::Includes,
+        read::ClaimForm::Excludes => ClaimForm::Excludes,
+        read::ClaimForm::Switch => ClaimForm::Switch,
+        read::ClaimForm::Extends => ClaimForm::Extends,
+        read::ClaimForm::Probe => ClaimForm::Probe,
+    };
+    let base = |base: read::ClaimBase| match base {
+        read::ClaimBase::Repo => ClaimBase::Repo,
+        read::ClaimBase::Config => ClaimBase::Config,
+        read::ClaimBase::Group => ClaimBase::Group,
+    };
+    let mut out = Claim::new(form, declared.target.as_deref().unwrap_or_default());
+    out.at = declared.at.iter().copied().map(base).collect();
+    if out.at.is_empty() {
+        out.at = vec![ClaimBase::Config];
+    }
+    out.any = declared.order == Some(read::ClaimOrder::Any);
+    out.base = declared.base.map(base).unwrap_or(ClaimBase::Config);
+    out.file = declared.file.clone();
+    out.test = if let Some(value) = &declared.equals {
+        SwitchTest::Equals(json_value(value))
+    } else if let Some(pattern) = &declared.matches {
+        SwitchTest::Matches(pattern.as_str().to_owned())
+    } else if let Some(pattern) = &declared.lacks {
+        SwitchTest::Lacks(pattern.as_str().to_owned())
+    } else {
+        SwitchTest::Present
+    };
+    out.then = match declared.then {
+        Some(read::ClaimThen::Drop) => ClaimThen::Drop,
+        Some(read::ClaimThen::Keep) => ClaimThen::Keep,
+        _ => ClaimThen::None,
+    };
+    out.globs = file_patterns(&declared.globs);
+    out.classes = declared
+        .classes
+        .iter()
+        .map(|class| class.written().to_owned())
+        .collect();
+    out.dirs = declared.dirs;
+    out.outermost = declared.outermost;
+    out.spare_config = declared.spare_config;
+    out.probe = declared.run.as_ref().map(|run| {
+        let mut argv = vec![run.program.as_str().to_owned()];
+        argv.extend(run.args.iter().map(|arg| arg.as_str().to_owned()));
+        let mut probe = Form::new(&[]);
+        probe.argv = argv;
+        probe.parses = declared.parses.iter().map(parse_use).collect();
+        probe
+    });
+    out
+}
+
+fn parse_use(parse: &read::ParseUse) -> ParseUse {
+    ParseUse {
+        parser: parse.parser.written().to_owned(),
+        stream: parse.stream.map(stream),
+        constants: Constants {
+            rule: parse.rule.as_ref().map(|rule| rule.as_str().to_owned()),
+            severity: parse.severity.map(severity),
+            message: parse
+                .message
+                .as_ref()
+                .map(|message| message.as_str().to_owned()),
+            fixable: parse.fixable,
+            path: parse.path.as_ref().map(|path| path.as_str().to_owned()),
+        },
+    }
+}
+
 /// A file pattern as the engine matches it: one without `/` names a
 /// file at any depth, one with `/` is read from the repository root.
 pub fn file_pattern(pattern: &str) -> String {
@@ -266,7 +466,8 @@ fn seconds(duration: &str) -> Option<u64> {
     count.checked_mul(scale)
 }
 
-fn condition(condition: &str) -> Option<Cond> {
+/// A condition as `when`, `unless` and a concern write it.
+pub fn condition(condition: &str) -> Option<Cond> {
     let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
     let rest = rest.trim();
     match (head, rest) {
@@ -281,6 +482,10 @@ fn condition(condition: &str) -> Option<Cond> {
         ("version", bound) if !bound.is_empty() => {
             Some(Cond::Version(bound.split_whitespace().collect()))
         }
+        ("claim", form) if !form.is_empty() && !form.contains(' ') => {
+            Some(Cond::Claim(form.to_owned()))
+        }
+        ("json" | "toml" | "yaml", rest) => value_test(head, rest).map(Cond::Value),
         _ => None,
     }
 }
@@ -307,6 +512,10 @@ fn requires(requirements: &[read::Requirement]) -> Vec<Require> {
                 .as_ref()
                 .map(|why| why.as_str().to_owned())
                 .unwrap_or_default(),
+            when: requirement
+                .when
+                .as_ref()
+                .and_then(|when| condition(when.as_str())),
         })
         .collect()
 }
@@ -341,24 +550,7 @@ fn form(invocation: &read::Invocation) -> Form {
         },
         findings: codes(&invocation.findings),
         stream: invocation.stream.map(stream).unwrap_or_default(),
-        parses: invocation
-            .parses
-            .iter()
-            .map(|parse| ParseUse {
-                parser: parse.parser.written().to_owned(),
-                stream: parse.stream.map(stream),
-                constants: Constants {
-                    rule: parse.rule.as_ref().map(|rule| rule.as_str().to_owned()),
-                    severity: parse.severity.map(severity),
-                    message: parse
-                        .message
-                        .as_ref()
-                        .map(|message| message.as_str().to_owned()),
-                    fixable: parse.fixable,
-                    path: parse.path.as_ref().map(|path| path.as_str().to_owned()),
-                },
-            })
-            .collect(),
+        parses: invocation.parses.iter().map(parse_use).collect(),
         captures: invocation
             .captures
             .iter()
@@ -536,6 +728,36 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .config
             .as_ref()
             .is_some_and(|config| config.required),
+        config_keys: declared
+            .config_keys
+            .iter()
+            .map(|key| ConfigKey {
+                file: key.file.clone(),
+                pointer: key.pointer.clone(),
+            })
+            .collect(),
+        concerns: declared
+            .concerns
+            .iter()
+            .map(|concern| Concern {
+                name: concern.name.as_str().to_owned(),
+                when: concern
+                    .when
+                    .as_ref()
+                    .and_then(|when| condition(when.as_str())),
+                rules: concern
+                    .rules
+                    .iter()
+                    .map(|rule| rule.as_str().to_owned())
+                    .collect(),
+            })
+            .collect(),
+        claims: declared.claims.iter().map(claim).collect(),
+        covers: declared
+            .covers
+            .iter()
+            .map(|class| class.written().to_owned())
+            .collect(),
         vars: declared
             .vars
             .iter()

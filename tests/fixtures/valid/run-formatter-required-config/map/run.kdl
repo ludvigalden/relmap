@@ -1,11 +1,12 @@
 // Two formatters select the Rust sources, and the second requires a
-// configuration that nothing resolves: it formats no file, so it owns
+// configuration that nothing resolves: it formats no file, so it claims
 // none and conflicts with nothing.
 repo tern {
     action other-fmt kind=format {
         on files {
             classes rust-source
         }
+        concern format
         config ".otherfmt.toml" required=#true
         check "otherfmt" "--check" "{files}"
         fix "otherfmt" "{files}"

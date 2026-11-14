@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_model::Site;
 use map_proc::types::{
-    Action, Configure, ConfigureLayer, File, FixOrder, Gate, Level, Parser, RecipeTemplate,
-    SecretBinding, SecretSource, Style, Switch, Tool, Withhold, WorkRoot,
+    Action, Choose, Configure, ConfigureLayer, File, FixOrder, Gate, Level, Parser, Prefer,
+    RecipeTemplate, SecretBinding, SecretSource, SignalSource, Style, Switch, Tool, Withhold,
+    WorkRoot,
 };
 use map_proc::{Item, Reading, TypedItem};
 
@@ -108,6 +109,12 @@ pub struct Declarations {
     /// or one under `map.local/`.
     bindings: Vec<(Layer, Declared<SecretBinding>)>,
     withholds: Vec<Declared<Withhold>>,
+    /// The map's choices of tool, in the order read.
+    chooses: Vec<Declared<Choose>>,
+    /// Library and map preferences, in the order read.
+    prefers: Vec<Declared<Prefer>>,
+    /// Where dependency and script signals look.
+    signal_sources: Vec<Declared<SignalSource>>,
     /// The namespaces declared by documents of the map itself.
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
@@ -246,6 +253,24 @@ impl Declarations {
                     let value = withhold.clone();
                     declared.withholds.push(Declared { value, site });
                 }
+                Item::Choose(choose) => declared.chooses.push(Declared {
+                    value: choose.clone(),
+                    site,
+                }),
+                Item::Prefer(prefer) => {
+                    namespace(prefer.namespace.as_str());
+                    declared.prefers.push(Declared {
+                        value: prefer.clone(),
+                        site,
+                    });
+                }
+                Item::SignalSource(source) => {
+                    namespace(source.namespace.as_str());
+                    declared.signal_sources.push(Declared {
+                        value: source.clone(),
+                        site,
+                    });
+                }
                 Item::WorkRoot(work) => {
                     let layer = if map_model::is_local(site.path()) {
                         Layer::Local
@@ -335,6 +360,21 @@ impl Declarations {
         } else {
             State::On
         })
+    }
+
+    /// The map's `choose` records, in the order read.
+    pub fn chooses(&self) -> impl Iterator<Item = &Declared<Choose>> {
+        self.chooses.iter()
+    }
+
+    /// Every `prefer`, in the order read.
+    pub fn prefers(&self) -> impl Iterator<Item = &Declared<Prefer>> {
+        self.prefers.iter()
+    }
+
+    /// Every `signal-source`, in the order read.
+    pub fn signal_sources(&self) -> impl Iterator<Item = &Declared<SignalSource>> {
+        self.signal_sources.iter()
     }
 
     /// Every tool, by `NS.NAME`, as declared.
@@ -641,7 +681,16 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
         };
     }
     replace!(
-        member, vars, exclusive, attach, inputs, outputs, labels, args, requires
+        member,
+        vars,
+        exclusive,
+        attach,
+        inputs,
+        outputs,
+        labels,
+        args,
+        requires,
+        config_keys
     );
     replace_optional!(
         group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd, work

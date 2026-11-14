@@ -1,0 +1,348 @@
+// Tool choice: which action in effect serves a concern for a file.
+// An action that declares a concern competes with the others that
+// declare it; its claims, read from the tool's own configuration, say
+// which of the files it selects the tool would really touch. A map
+// chooses (`choose`), a library prefers (`prefer`, with the signals a
+// repository shows), and two claims nothing decides are an error.
+schema relmap-map version="0" {
+    types {
+        // How a claim reads the tool's configuration.
+        enum ClaimForm {
+            member ignore-file description="An ignore file in gitignore syntax, relative to its directory"
+            member includes description="An include list: a file is claimed when the list admits it"
+            member excludes description="An exclude list in gitignore syntax"
+            member switch description="A value that turns the tool off for every file or some classes"
+            member extends description="The configuration extends another; the claims read them merged"
+            member probe description="The tool lists what it would touch; only vet --probe runs it"
+        }
+        // Where a claim's file or patterns are read from.
+        enum ClaimBase {
+            member repo description="The repository root"
+            member config description="The directory of the action's configuration file"
+            member group description="The directory of the task's group"
+        }
+        enum ClaimOrder {
+            member last-match description="In order; a ! entry excludes and the last entry that matches decides"
+            member any description="A file is admitted when an entry matches it and no ! entry does"
+        }
+        enum ClaimThen {
+            member none description="The action claims nothing, or nothing of the classes named"
+            member drop description="The action claims none of the files of the classes or patterns named"
+            member keep description="The action claims only the files of the classes or patterns named"
+        }
+        // What a library's preference reads in the repository, strongest
+        // first.
+        enum SignalKind {
+            member config description="The action's configuration resolves for the file"
+            member dependency description="A declared dependency source names the package at or above the file"
+            member script description="A declared script source holds a command that matches"
+            member json description="A value in a JSON file at or above the file"
+            member toml description="A value in a TOML file at or above the file"
+            member yaml description="A value in a YAML file at or above the file"
+            member file description="A file exists at or above the file"
+        }
+        enum SignalSourceKind {
+            member dependency
+            member script
+        }
+        enum SourceMethod {
+            member json
+            member toml
+            member yaml
+        }
+
+        // `concern NAME { when COND; rule REGEX }`: the action serves the
+        // concern where the condition holds; findings whose rule
+        // matches belong to it.
+        object Concern {
+            field name Name
+            field when "optional<Condition>"
+            field rules "list<Regex>"
+        }
+        object Claim {
+            field form ClaimForm
+            // The ignore file's name, or the pointer into the
+            // configuration.
+            field target "optional<String>"
+            field at "list<ClaimBase>"
+            field order "optional<ClaimOrder>"
+            field base "optional<ClaimBase>"
+            // Read this file, from the base, instead of the action's
+            // configuration.
+            field file "optional<String>"
+            field equals "optional<ValueExpr>"
+            field matches "optional<Regex>"
+            field lacks "optional<Regex>"
+            field then "optional<ClaimThen>"
+            field classes "list<ClassRef>"
+            // switch: files these patterns match, beside the classes; a
+            // pattern without / names a file at any depth.
+            field globs "list<String>"
+            // includes: a ! entry that matches a directory above the file
+            // excludes it for good.
+            field dirs Bool {
+                fallback #false
+            }
+            // includes: the outermost configuration's list, read from its
+            // own directory, must admit the file as well.
+            field outermost Bool {
+                fallback #false
+            }
+            // includes: the outermost configuration file itself is never
+            // left out by the list.
+            field spare-config Bool {
+                fallback #false
+            }
+            field run "optional<Command>"
+            field parses "list<ParseUse>"
+        }
+        // A file that is the action's configuration where it holds a key.
+        object ConfigKey {
+            field file String
+            field pointer String
+        }
+        object Choose {
+            field concern Name
+            // Actions by NS.NAME, or `none`.
+            field actions "list<String>"
+            field classes "list<ClassRef>"
+        }
+        object Prefer {
+            field namespace Name
+            field concern Name
+            field actions "list<QualifiedSpelling>"
+            field classes "list<ClassRef>"
+            field signals "list<Signal>"
+        }
+        object Signal {
+            field kind SignalKind
+            field operands "list<String>"
+            field equals "optional<ValueExpr>"
+        }
+        // Where a library's dependency and script signals look.
+        object SignalSource {
+            field namespace Name
+            field kind SignalSourceKind
+            field method SourceMethod
+            field file String
+            field pointers "list<String>"
+        }
+    }
+
+    node concern type=Concern parent=action {
+        field name arg=0
+        field when {
+            from {
+                child when {
+                    argument 0
+                }
+            }
+        }
+        field rules {
+            from {
+                children rule {
+                    args
+                }
+            }
+        }
+        children when max-occurs=1
+    }
+
+    node claim type=Claim parent=action {
+        field form arg=0
+        field target arg=1
+        field at {
+            from {
+                child at {
+                    args
+                }
+            }
+        }
+        field order {
+            from {
+                child order {
+                    argument 0
+                }
+            }
+        }
+        field base {
+            from {
+                child base {
+                    argument 0
+                }
+            }
+        }
+        field file {
+            from {
+                child file {
+                    argument 0
+                }
+            }
+        }
+        field equals {
+            from {
+                child equals {
+                    argument 0
+                }
+            }
+        }
+        field matches {
+            from {
+                child matches {
+                    argument 0
+                }
+            }
+        }
+        field lacks {
+            from {
+                child lacks {
+                    argument 0
+                }
+            }
+        }
+        field then {
+            from {
+                child then {
+                    argument 0
+                }
+            }
+        }
+        field classes {
+            from {
+                children classes {
+                    args
+                }
+            }
+        }
+        field globs {
+            from {
+                children glob {
+                    args
+                }
+            }
+        }
+        field dirs {
+            from {
+                child dirs {
+                    argument 0
+                }
+            }
+        }
+        field outermost {
+            from {
+                child outermost {
+                    argument 0
+                }
+            }
+        }
+        field spare-config {
+            from {
+                child spare-config {
+                    argument 0
+                }
+            }
+        }
+        field run child=run
+        field parses {
+            from {
+                children parse
+            }
+        }
+        children at max-occurs=1
+        children order max-occurs=1
+        children base max-occurs=1
+        children file max-occurs=1
+        children equals max-occurs=1
+        children matches max-occurs=1
+        children lacks max-occurs=1
+        children then max-occurs=1
+        children dirs max-occurs=1
+        children outermost max-occurs=1
+        children spare-config max-occurs=1
+        children run max-occurs=1
+    }
+
+    node config-key type=ConfigKey {
+        parents action configure
+        field file arg=0
+        field pointer arg=1
+    }
+
+    node choose role=record type=Choose parent=repo {
+        field concern arg=0
+        field actions {
+            from {
+                args
+            }
+        }
+        field classes {
+            from {
+                children classes {
+                    args
+                }
+            }
+        }
+    }
+
+    node prefer role=record type=Prefer {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field concern arg=0
+        field actions {
+            from {
+                args
+            }
+        }
+        field classes {
+            from {
+                children classes {
+                    args
+                }
+            }
+        }
+        field signals {
+            from {
+                children signal
+            }
+        }
+        children signal min-occurs=1
+    }
+
+    node signal type=Signal parent=prefer {
+        field kind arg=0
+        field operands {
+            from {
+                args
+            }
+        }
+        field equals {
+            from {
+                child equals {
+                    argument 0
+                }
+            }
+        }
+        children equals max-occurs=1
+    }
+
+    node signal-source role=record type=SignalSource {
+        parents profile repo
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field kind arg=0
+        field method arg=1
+        field file arg=2
+        field pointers {
+            from {
+                args
+            }
+        }
+    }
+}

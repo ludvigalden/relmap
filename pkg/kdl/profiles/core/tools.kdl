@@ -186,6 +186,7 @@ profile core layer=core {
     }
     action prettier-format kind=format tool=core.prettier default=off {
         about "Formats markdown, YAML and JSON where prettier is configured"
+        concern format
         on files {
             classes markdown yaml-config json-config github-workflow
             not-tags generated
@@ -238,6 +239,7 @@ profile core layer=core {
     }
     action taplo-format kind=format tool=core.taplo default=off {
         about "Formats TOML where taplo is configured"
+        concern format
         on files {
             glob "*.toml"
             not-tags generated
@@ -599,6 +601,7 @@ profile core layer=core {
     }
     action dprint-format kind=format tool=core.dprint default=off {
         about "Formats files where dprint is configured"
+        concern format
         on files {
             glob "*"
             not-tags generated
@@ -622,6 +625,7 @@ profile core layer=core {
     // its options from .editorconfig itself.
     action shell-format kind=format tool=core.shfmt default=off {
         about "Formats shell scripts"
+        concern format
         on files {
             classes shell-script shell-executable
             not-tags generated

@@ -77,6 +77,7 @@ profile gleam layer=ecosystem {
 
     action gleam-format kind=format tool=gleam.gleam {
         about "Formats Gleam sources with gleam format"
+        concern format
         on files {
             classes gleam-source
             not-tags generated

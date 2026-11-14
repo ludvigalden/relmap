@@ -1,0 +1,2 @@
+crate/n.txt:1:1: type-mismatch: the value is no number
+crate/n.txt:1:2: style: the line is too long

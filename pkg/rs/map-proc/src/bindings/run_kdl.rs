@@ -70,7 +70,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["provide", "recipe-template"])
         .ty("Unpack"),
     NodeShape::new("run")
-        .under(&["provide", "parser", "recipe-template"])
+        .under(&["provide", "parser", "recipe-template", "claim"])
         .ty("Command"),
     NodeShape::new("bin")
         .under(&["provide", "recipe-template"])
@@ -114,7 +114,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["action", "configure"])
         .ty("Invocation"),
     NodeShape::new("parse")
-        .under(CHECK_FIX_RUN_PARENTS)
+        .under(&["check", "fix", "run", "claim"])
         .ty("ParseUse"),
     NodeShape::new("capture")
         .under(CHECK_FIX_RUN_PARENTS)

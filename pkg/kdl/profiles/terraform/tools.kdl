@@ -233,6 +233,7 @@ profile terraform layer=ecosystem {
     // 3: files differ, each listed; 2: a file does not parse.
     action terraform-fmt kind=format tool=terraform.terraform {
         about "Formats Terraform sources, variable files and tests with terraform fmt"
+        concern format
         on files {
             classes tf-source tf-vars
             not-tags generated
@@ -249,6 +250,7 @@ profile terraform layer=ecosystem {
     // place of terraform-fmt.
     action tofu-fmt kind=format tool=terraform.tofu default=off {
         about "Formats Terraform sources, variable files and tests with tofu fmt"
+        concern format
         on files {
             classes tf-source tf-vars
             not-tags generated
@@ -265,6 +267,7 @@ profile terraform layer=ecosystem {
     // formatted or does not parse.
     action terragrunt-hclfmt kind=format tool=terraform.terragrunt default=off {
         about "Formats terragrunt configuration with terragrunt hcl format"
+        concern format
         on files {
             classes terragrunt-config
             not-tags generated

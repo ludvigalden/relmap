@@ -206,6 +206,7 @@ profile cloud layer=ecosystem {
     // 3: templates differ, each listed; 1: one does not parse.
     action packer-fmt kind=format tool=cloud.packer {
         about "Formats Packer templates with packer fmt"
+        concern format
         on files {
             classes packer-template
             not-tags generated

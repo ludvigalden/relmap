@@ -79,6 +79,7 @@ profile dotnet layer=ecosystem {
 
     action dotnet-format kind=format tool=dotnet.dotnet default=off {
         about "Checks a .NET project's formatting with dotnet format"
+        concern format
         on files {
             classes dotnet-project-file
         }

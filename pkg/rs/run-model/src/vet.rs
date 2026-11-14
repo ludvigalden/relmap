@@ -1,18 +1,18 @@
 //! What the schema cannot say about run declarations: expressions that
 //! must compile and capture what their place reads, placeholders that
 //! must name something, forms that must fit a kind, a `configure` that
-//! must reach a declaration, and two formatters that must not own one
-//! file.
+//! must reach a declaration, claims and concerns that must read, and
+//! two tools that must not both claim a file for one concern.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use map_model::{Catalog, Finding, Index, Site};
 use map_proc::types::{
-    Action, ActionKind, ArgGroup, BinPath, Command, Configure, ConfigureLayer, DigestFormat,
-    FieldSource, Invocation, ParseRule, Parser, ParserFormat, Pin, ProvideMethod, Provider,
-    RecipeStep, RecipeTemplate, Requirement, Resolve, ResolveMethod, ScopeLevel, SignatureKind,
-    Tool, VersionMethod,
+    Action, ActionKind, BinPath, ClaimForm, ClaimThen, Command, Configure, ConfigureLayer,
+    DigestFormat, FieldSource, Invocation, ParseRule, Parser, ParserFormat, Pin, ProvideMethod,
+    Provider, RecipeStep, RecipeTemplate, Requirement, Resolve, ResolveMethod, ScopeLevel,
+    SignatureKind, Tool, VersionMethod,
 };
 use regex::Regex;
 
@@ -83,7 +83,8 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
     }
     vet.configures();
     vet.repeated();
-    vet.formatters(&effective);
+    vet.chooses(&effective);
+    vet.choices();
     vet.secrets(&effective);
     let mut findings = vet.findings;
     findings.sort();
@@ -1217,13 +1218,40 @@ impl Vet<'_> {
             .iter()
             .chain(action.work.iter().flat_map(|work| &work.args))
         {
-            self.condition(name, group, action, probed, site);
+            for condition in [&group.when, &group.unless].into_iter().flatten() {
+                self.condition(
+                    &format!("args {} of {name}", group.name),
+                    condition.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
         }
+        for requirement in &action.requires {
+            if let Some(when) = &requirement.when {
+                self.condition(
+                    &format!("a require of {name}"),
+                    when.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+        }
+        self.concerns(name, action, probed, site);
+        self.claims(name, action, site);
         // What an argument, an environment value and a key may name.
         let level = action.on.level;
         let mut common = plain(&["scratch", "repo", "group.root", "group.id", "base"]);
-        if action.config.is_some() {
+        if action.config.is_some() || !action.config_keys.is_empty() {
             common.insert("config".to_owned());
+        }
+        // A claim that reads files names them: `{claim.ignore-file}`.
+        for claim in &action.claims {
+            if claim.form == ClaimForm::IgnoreFile {
+                common.insert(format!("claim.{}", claim.form.member()));
+            }
         }
         let member: &[&str] = match level {
             ScopeLevel::Files => &["path", "dir"],
@@ -1794,48 +1822,203 @@ impl Vet<'_> {
         }
     }
 
+    /// A condition of `args`, `require` or `concern`, at `place`.
     fn condition(
         &mut self,
-        action: &str,
-        group: &ArgGroup,
+        place: &str,
+        condition: &str,
         declared: &Action,
         probed: bool,
         site: &Site,
     ) {
-        for condition in [&group.when, &group.unless].into_iter().flatten() {
-            let condition = condition.as_str();
-            let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
-            let problem = match (head, rest) {
-                ("config", "") => declared
-                    .config
-                    .is_none()
-                    .then_some("needs the config node the action lacks"),
-                ("fix", "") => declared
-                    .fix
-                    .is_none()
-                    .then_some("needs the fix form the action lacks"),
-                ("narrowed", "") => None,
-                ("work", "") => None,
-                ("file", path) if !path.is_empty() => None,
-                ("var", name) if !name.is_empty() && !name.contains(' ') => (!declared
-                    .vars
-                    .keys()
-                    .any(|declared| declared.as_str() == name))
-                .then_some("names a variable the action does not declare"),
-                ("version", bound) if is_version_bound(bound) => {
-                    (!probed).then_some("needs a tool with a version probe")
-                }
-                _ => Some(
-                    "is no condition; write config, fix, narrowed, work, file PATH, var NAME or version >=N",
+        let configured = declared.config.is_some() || !declared.config_keys.is_empty();
+        let (head, rest) = condition.split_once(' ').unwrap_or((condition, ""));
+        let problem = match (head, rest) {
+            ("config", "") => (!configured).then_some("needs the config node the action lacks"),
+            ("fix", "") => declared
+                .fix
+                .is_none()
+                .then_some("needs the fix form the action lacks"),
+            ("narrowed", "") => None,
+            ("work", "") => None,
+            ("file", path) if !path.is_empty() => None,
+            ("var", name) if !name.is_empty() && !name.contains(' ') => (!declared
+                .vars
+                .keys()
+                .any(|declared| declared.as_str() == name))
+            .then_some("names a variable the action does not declare"),
+            ("version", bound) if is_version_bound(bound) => {
+                (!probed).then_some("needs a tool with a version probe")
+            }
+            ("claim", form) if !form.is_empty() && !form.contains(' ') => (!declared
+                .claims
+                .iter()
+                .any(|claim| claim.form.member() == form))
+            .then_some("names a claim form the action does not declare"),
+            ("json" | "toml" | "yaml", rest)
+                if rest.split(' ').filter(|word| !word.is_empty()).count() >= 2 =>
+            {
+                (rest.starts_with("{config} ") && !configured)
+                    .then_some("reads {config}, which needs the config node the action lacks")
+            }
+            _ => Some(
+                "is no condition; write config, fix, narrowed, work, file PATH, var NAME, version >=N, claim FORM or json|toml|yaml FILE POINTER [equals=VALUE]",
+            ),
+        };
+        if let Some(problem) = problem {
+            self.report(
+                &diagnostics::UNKNOWN_CONDITION,
+                format!("{place} tests \"{condition}\", which {problem}"),
+                site,
+            );
+        }
+    }
+
+    /// An action's concerns: a condition that reads, rules that compile,
+    /// and a selection that can serve a file.
+    fn concerns(&mut self, name: &str, action: &Action, probed: bool, site: &Site) {
+        let level = action.on.level;
+        let by_file = matches!(level, ScopeLevel::Files | ScopeLevel::Dirs);
+        if !action.covers.is_empty() && by_file {
+            self.report(
+                &diagnostics::CONCERN_SHAPE,
+                format!(
+                    "concern {} of {name} takes covers, which only an action on units, workspaces or the repository reads: an action on files serves the files it selects",
+                    action
+                        .concerns
+                        .first()
+                        .map_or("-", |concern| concern.name.as_str())
                 ),
-            };
-            if let Some(problem) = problem {
+                site,
+            );
+        }
+        for concern in &action.concerns {
+            let concern_name = concern.name.as_str();
+            if !by_file && action.covers.is_empty() {
                 self.report(
-                    &diagnostics::UNKNOWN_CONDITION,
+                    &diagnostics::CONCERN_SHAPE,
                     format!(
-                        "args {} of {action} tests \"{condition}\", which {problem}",
-                        group.name
+                        "concern {concern_name} of {name} never serves a file: an action on {} names the classes of its files it serves with covers",
+                        level.member()
                     ),
+                    site,
+                );
+            }
+            if let Some(when) = &concern.when {
+                self.condition(
+                    &format!("concern {concern_name} of {name}"),
+                    when.as_str(),
+                    action,
+                    probed,
+                    site,
+                );
+            }
+            for rule in &concern.rules {
+                self.regex(
+                    rule.as_str(),
+                    &format!("rule of concern {concern_name} in {name}"),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+        }
+    }
+
+    /// Each claim states what its form reads, and nothing else.
+    fn claims(&mut self, name: &str, action: &Action, site: &Site) {
+        let configured = action.config.is_some() || !action.config_keys.is_empty();
+        for claim in &action.claims {
+            let form = claim.form;
+            let mut problems: Vec<&str> = Vec::new();
+            let only = |written: bool, forms: &[ClaimForm]| written && !forms.contains(&form);
+            if form != ClaimForm::Probe && claim.target.is_none() {
+                problems.push(if form == ClaimForm::IgnoreFile {
+                    "names no ignore file"
+                } else {
+                    "names no pointer into the configuration"
+                });
+            }
+            if form == ClaimForm::Probe && claim.target.is_some() {
+                problems.push("takes no value; its command says what it reads");
+            }
+            if form == ClaimForm::Probe && claim.run.is_none() {
+                problems.push("needs a run command the tool lists its files with");
+            }
+            if form != ClaimForm::Probe && (claim.run.is_some() || !claim.parses.is_empty()) {
+                problems.push("runs nothing; only claim probe has run and parse");
+            }
+            if only(!claim.at.is_empty(), &[ClaimForm::IgnoreFile]) {
+                problems.push("takes no at; only claim ignore-file is looked for in directories");
+            }
+            if only(
+                claim.order.is_some() || claim.dirs || claim.outermost || claim.spare_config,
+                &[ClaimForm::Includes],
+            ) {
+                problems.push(
+                    "takes no order, dirs, outermost or spare-config; only claim includes does",
+                );
+            }
+            if only(
+                claim.equals.is_some()
+                    || claim.matches.is_some()
+                    || claim.lacks.is_some()
+                    || claim.then.is_some()
+                    || !claim.classes.is_empty()
+                    || !claim.globs.is_empty(),
+                &[ClaimForm::Switch],
+            ) {
+                problems.push(
+                    "takes no equals, matches, lacks, then, classes or glob; only claim switch does",
+                );
+            }
+            if only(
+                claim.base.is_some() || claim.file.is_some(),
+                &[ClaimForm::Includes, ClaimForm::Excludes, ClaimForm::Switch],
+            ) {
+                problems.push(
+                    "takes no base or file; only includes, excludes and switch read a list or value",
+                );
+            }
+            let tests = [
+                claim.equals.is_some(),
+                claim.matches.is_some(),
+                claim.lacks.is_some(),
+            ];
+            if tests.iter().filter(|written| **written).count() > 1 {
+                problems.push("tests its value one way: equals, matches or lacks");
+            }
+            if form == ClaimForm::Switch
+                && matches!(claim.then, Some(ClaimThen::Drop | ClaimThen::Keep))
+                && claim.classes.is_empty()
+                && claim.globs.is_empty()
+            {
+                problems.push("names no classes or glob to drop or keep; write them, or then none");
+            }
+            let reads_config = matches!(
+                form,
+                ClaimForm::Includes | ClaimForm::Excludes | ClaimForm::Switch | ClaimForm::Extends
+            ) && claim.file.is_none();
+            if reads_config && !configured {
+                problems.push(
+                    "reads the action's configuration, which it does not name: write config or config-key, or file",
+                );
+            }
+            for pattern in [&claim.matches, &claim.lacks].into_iter().flatten() {
+                self.regex(
+                    pattern.as_str(),
+                    &format!("claim {} of {name}", form.member()),
+                    site,
+                    &[],
+                    &[],
+                    None,
+                );
+            }
+            for problem in problems {
+                self.report(
+                    &diagnostics::CLAIM_SHAPE,
+                    format!("claim {} of {name} {problem}", form.member()),
                     site,
                 );
             }
@@ -2045,113 +2228,126 @@ impl Vet<'_> {
         }
     }
 
-    // ---- formatters -----------------------------------------------------
+    // ---- tool choice ------------------------------------------------------
 
-    /// Two format actions in effect that select one file conflict
-    /// unless one subsumes the other or exactly one of them resolves a
-    /// configuration file for it. An action whose configuration is
-    /// required formats only the files that resolve one, so it claims no
-    /// other.
-    fn formatters(&mut self, effective: &[EffectiveAction]) {
-        let formatters: Vec<&EffectiveAction> = effective
+    /// Each `choose` names a concern an action in effect serves, and
+    /// actions the map has in effect that serve it, or `none` alone.
+    fn chooses(&mut self, effective: &[EffectiveAction]) {
+        let served: BTreeSet<&str> = effective
             .iter()
-            .filter(|action| {
-                action.action.kind == ActionKind::Format
-                    && action.action.on.level == ScopeLevel::Files
-                    && self.declared.state(&action.name) == Some(State::On)
+            .filter(|action| self.declared.state(&action.name) == Some(State::On))
+            .flat_map(|action| {
+                action
+                    .action
+                    .concerns
+                    .iter()
+                    .map(|concern| concern.name.as_str())
             })
             .collect();
-        if formatters.len() < 2 {
-            return;
-        }
-        let mut resolved: BTreeMap<(String, String), bool> = BTreeMap::new();
-        let mut conflicts: BTreeMap<(&str, &str), (String, usize)> = BTreeMap::new();
-        for file in self.index.files() {
-            let owners: Vec<&EffectiveAction> = formatters
-                .iter()
-                .copied()
-                .filter(|action| selects(&action.action, file))
-                .filter(|action| {
-                    !action
-                        .action
-                        .config
-                        .as_ref()
-                        .is_some_and(|config| config.required)
-                        || self.configured(&action.action, &file.path, &mut resolved)
-                })
-                .collect();
-            for (at, first) in owners.iter().enumerate() {
-                for second in &owners[at + 1..] {
-                    if subsumes(first, second) || subsumes(second, first) {
-                        continue;
+        for choose in self.declared.chooses() {
+            let concern = choose.value.concern.as_str();
+            let mut problems: Vec<(String, String)> = Vec::new();
+            if !served.contains(concern) {
+                problems.push((
+                    concern.to_owned(),
+                    "no action in effect serves as a concern".to_owned(),
+                ));
+            }
+            let none = choose.value.actions.iter().any(|name| name == "none");
+            if none && choose.value.actions.len() > 1 {
+                problems.push(("none".to_owned(), "cannot stand beside actions".to_owned()));
+            }
+            for name in choose.value.actions.iter().filter(|name| *name != "none") {
+                let reason = match self.declared.state(name) {
+                    None => Some("is no action the map imports".to_owned()),
+                    Some(State::On) => {
+                        let serves = effective.iter().any(|action| {
+                            action.name == *name
+                                && action
+                                    .action
+                                    .concerns
+                                    .iter()
+                                    .any(|declared| declared.name.as_str() == concern)
+                        });
+                        (!serves).then(|| format!("does not serve {concern}"))
                     }
-                    let configured = [first, second]
-                        .into_iter()
-                        .filter(|action| self.configured(&action.action, &file.path, &mut resolved))
-                        .count();
-                    if configured == 1 {
-                        continue;
-                    }
-                    let entry = conflicts
-                        .entry((first.name.as_str(), second.name.as_str()))
-                        .or_insert_with(|| (file.path.clone(), 0));
-                    entry.1 += 1;
+                    Some(_) => Some("is not in effect; enable it".to_owned()),
+                };
+                if let Some(reason) = reason {
+                    problems.push((name.clone(), reason));
                 }
             }
+            for (name, reason) in problems {
+                self.report(
+                    &diagnostics::CHOOSE_UNKNOWN,
+                    format!("choose {concern} names {name}, which {reason}"),
+                    &choose.site,
+                );
+            }
         }
-        for ((first, second), (path, count)) in conflicts {
-            let more = if count > 1 {
-                format!(" (and {} more files)", count - 1)
-            } else {
-                String::new()
-            };
-            let site = self
-                .declared
-                .declared_action(second)
-                .map(|action| action.site.clone())
-                .unwrap_or_else(|| Site::new(path.clone(), None));
+    }
+
+    /// Tool choice over the whole tree, as a check of everything would
+    /// plan it: two tools claiming one file for a concern that nothing
+    /// decides, configurations no claim can read, and classes no action
+    /// claims for a concern its actions serve.
+    fn choices(&mut self) {
+        let mut decls = crate::convert::decls(self.declared);
+        let prefix = format!("{}/", self.root.display());
+        for choose in &mut decls.chooses {
+            if let Some(shown) = choose.site.strip_prefix(&prefix) {
+                choose.site = shown.to_owned();
+            }
+        }
+        if !decls
+            .actions
+            .values()
+            .any(|resolved| resolved.enabled && !resolved.action.concerns.is_empty())
+        {
+            return;
+        }
+        let index = crate::mapped::MapIndex::new(self.index, self.root);
+        let request =
+            crate::plan::PlanRequest::new(crate::plan::Verb::Check, crate::scope::Scope::whole());
+        let plan = crate::plan::plan(&decls, &index, &request);
+        let site_of = |vet: &Self, action: &str| {
+            vet.declared
+                .declared_action(action)
+                .map(|declared| declared.site.clone())
+                .unwrap_or_else(|| Site::new("map".to_owned(), None))
+        };
+        for error in &plan.errors {
+            if let crate::plan::PlanError::ChoiceConflict { actions, .. } = error {
+                let last = actions.last().map_or("", |(name, _)| name.as_str());
+                let site = site_of(self, last);
+                self.report(&diagnostics::CHOICE_CONFLICT, error.to_string(), &site);
+            }
+        }
+        for unreadable in &plan.unreadable {
+            let concern = decls
+                .action(&unreadable.action)
+                .and_then(|action| action.concerns.first())
+                .map_or("CONCERN", |concern| concern.name.as_str());
+            let site = site_of(self, &unreadable.action);
             self.report(
-                &diagnostics::FORMATTER_CONFLICT,
+                &diagnostics::CLAIM_UNREADABLE,
                 format!(
-                    "{path}{more} is formatted by both {first} and {second}; disable one, narrow one with except, or give exactly one a config it resolves"
+                    "{} reads {}, which relmap cannot read ({}): it claims every file it selects there; add `choose {concern} {} {{ classes … }}` where another tool should serve them",
+                    unreadable.action, unreadable.config, unreadable.reason, unreadable.action
                 ),
                 &site,
             );
         }
-    }
-
-    /// Whether one of the action's configuration file names exists in a
-    /// directory at or above the file.
-    fn configured(
-        &self,
-        action: &Action,
-        path: &str,
-        resolved: &mut BTreeMap<(String, String), bool>,
-    ) -> bool {
-        let Some(config) = &action.config else {
-            return false;
-        };
-        let mut dir = parent(path);
-        loop {
-            for name in &config.names {
-                let found = *resolved
-                    .entry((dir.to_owned(), name.clone()))
-                    .or_insert_with(|| {
-                        let at = if dir == "." {
-                            self.root.join(name)
-                        } else {
-                            self.root.join(dir).join(name)
-                        };
-                        std::fs::symlink_metadata(at).is_ok_and(|meta| meta.is_file())
-                    });
-                if found {
-                    return true;
-                }
-            }
-            if dir == "." {
-                return false;
-            }
-            dir = parent(dir);
+        for (concern, class, actions) in &plan.unowned {
+            let site = site_of(self, actions.first().map_or("", String::as_str));
+            self.report(
+                &diagnostics::CONCERN_UNOWNED,
+                format!(
+                    "no action claims {class} files for {concern}: {} select(s) them and their claims leave every one out",
+                    actions.join(", ")
+                ),
+                &site,
+            );
         }
     }
 }
@@ -2290,42 +2486,6 @@ fn written(configure: &Configure) -> Vec<&'static str> {
     fields
 }
 
-/// Whether the action's selection holds the file: every term written
-/// must hold, one value of a term is enough, and no `except` pattern
-/// may match.
-fn selects(action: &Action, file: &map_model::File) -> bool {
-    let on = &action.on;
-    let class = file.class.as_deref();
-    (on.classes.is_empty()
-        || on
-            .classes
-            .iter()
-            .any(|wanted| class == Some(wanted.written())))
-        && (on.tags.is_empty() || on.tags.iter().any(|tag| file.tags.contains(tag.written())))
-        && !on
-            .not_tags
-            .iter()
-            .any(|tag| file.tags.contains(tag.written()))
-        && (on.globs.is_empty()
-            || on
-                .globs
-                .iter()
-                .any(|glob| map_model::selects(glob, &file.path)))
-        && !(on.classes.is_empty() && on.tags.is_empty() && on.globs.is_empty())
-        && !action
-            .except
-            .iter()
-            .any(|pattern| map_model::selects(pattern, &file.path))
-}
-
-fn subsumes(first: &EffectiveAction, second: &EffectiveAction) -> bool {
-    first
-        .action
-        .subsumes
-        .iter()
-        .any(|subsumed| subsumed.written() == second.name)
-}
-
 /// The facts a tool's version probe yields: the groups its expression
 /// names.
 fn facts_of(tool: &Tool) -> BTreeSet<String> {
@@ -2403,11 +2563,6 @@ fn is_json_path(text: &str) -> bool {
 fn is_version_bound(bound: &str) -> bool {
     let version = bound.trim_start_matches(['>', '<', '=']);
     version.len() < bound.len() && version.starts_with(|c: char| c.is_ascii_digit())
-}
-
-/// The directory holding `path`; `.` for a file at the root.
-fn parent(path: &str) -> &str {
-    path.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
 
 /// Whether `text` can name an environment variable.

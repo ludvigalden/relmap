@@ -103,7 +103,7 @@ pub fn of_plan_error(error: &PlanError) -> &'static Code {
         PlanError::AmbiguousTool { .. } => &diagnostics::AMBIGUOUS_TOOL,
         PlanError::KindNotRun { .. } | PlanError::KindLeftOut { .. } => &diagnostics::KIND_NOT_RUN,
         PlanError::NoForm { .. } => &diagnostics::NO_FORM,
-        PlanError::FormatterConflict { .. } => &diagnostics::FORMATTER_CONFLICT,
+        PlanError::ChoiceConflict { .. } => &diagnostics::CHOICE_CONFLICT,
         PlanError::Cycle(_) => &diagnostics::TASK_CYCLE,
     }
 }

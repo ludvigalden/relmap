@@ -10,7 +10,7 @@ degradation.
 
 | Verb                                                              | Does                                                                                                                                                                 |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vet map` / `vet changelog`                                       | validate every document of a family against the embedded schema; optional positional files narrow the report, the whole family is still read                         |
+| `vet map [--probe]` / `vet changelog`                             | validate every document of a family against the embedded schema; optional positional files narrow the report, the whole family is still read; `--probe` also runs each claim probe |
 | `list parts` … `list refs`                                        | report what the map and changelog hold (below)                                                                                                                       |
 | `refs check`                                                      | resolve every commit ref through the rewrites and the history; reads git                                                                                             |
 | `classify [PATH]...`                                              | where each named path sits in the map: class, part, components, workspaces, inputs, the nearest unit of each kind, tags; every file when none is named               |
@@ -35,7 +35,7 @@ degradation.
 | `test --work [PATH]...`                                           | the work tests under the paths (in the work root, or the repository paths they mirror; none: every one), each placed where its action's tool runs it, and nothing else; a `work` record per work test (authoring `reference/work_tests.md`) |
 | `install [PATH]...`                                               | the `install` actions of the paths, each only where its probe says it is needed; tools are not installed here, every verb provisions the tools it uses |
 | `run <NS.NAME> [-- ARGS]`                                         | one declared action, whatever its kind, the arguments appended; a tool's name stands for its one `run` action (a tool several `run` actions run is `RELMAP-REQ007`, naming them), whose output is shown as it comes (on stderr under `--json`) and which reads the caller's input where that is piped or redirected (a terminal is an interactive action's alone; others read end of input) |
-| `plan <VERB> [PATH]... [--batch N] [--widen]`                     | the tasks `check`, `fix`, `test`, `install` or `run` would run over the paths (for `run`, the action's name), and why; the actions it would skip, and why; how many files in scope no action selects; runs no action |
+| `plan <VERB> [PATH]... [--batch N] [--widen] [--explain]`         | the tasks `check`, `fix`, `test`, `install` or `run` would run over the paths (for `run`, the action's name), and why; the actions it would skip, and why; how many files in scope no action selects; runs no action |
 | `tools list / install [NS.TOOL]... / doctor / versions NS.TOOL / outdated` | the tools the map declares: pins and what the local lock records (with sizes), installing the named tools or every tool a whole-repository `check`, `fix`, `test` or `install` would run (a tool only a `run` action or an action that selects nothing here uses is installed when named or first used; `--offline`, `--frozen`, `--refresh` resolves `latest`, aliases and ranges again), whether each can be had and why not (installing nothing), the versions a tool lists (`--pre`), and the lock against the newest version each pin allows (exit 1 when one is behind; with `require-asset`, a version counts only once its download exists); `reference/tools_and_store.md` |
 | `store path / ls / gc / verify`                                   | the shared tool store; `gc --older-than DAYS --keep-built N --max-size SIZE [--dry-run]` removes entries and tool caches (`cache … scope=checkout\|user`) not used for DAYS (default 30), all but the newest N entries built from a repository's own files (default 3), then the least recently used above the size, never an entry the local lock of the repository it runs in records and never a cache a running task holds (`busy cache …`); `verify` hashes every installed executable again and exits 1 on one that changed |
 | `hook run <HOOK> [--checks \| --no-checks] / hook install [--print] [--checks \| --no-checks]` | the four git hooks; `reference/hooks_and_locks.md`                                                                                                                   |
@@ -52,7 +52,10 @@ Every verb that reads the map reads the files of its areas and nothing
 else, and fails with `RELMAP-AREA001` on a map that declares none.
 Only `vet map` reports a file no class claims; the others read past
 it. `vet map` also checks the run declarations (the `RELMAP-RUN*`
-codes). When `map.local/` holds documents, each such verb says so on
+codes), tool choice over the whole tree among them; `vet map --probe`
+then runs each action's claim probe, which asks the tool what it would
+touch, and warns where that differs from what the declared claims keep
+(`RELMAP-RUN044`). When `map.local/` holds documents, each such verb says so on
 stderr (`relmap: note: map.local/ applies: map.local/local.kdl`) and
 every JSON document carries their paths as `map_local`, which is
 `null` otherwise (`[]` in the summary and `plan` records of the run
@@ -256,7 +259,13 @@ flags:
 it instead of putting it back; `plan --widen` plans `fix` so. `plan
 --batch N` hands at most N members to each invocation whatever an
 action declares, which shows whether a tool's verdict depends on what
-it is given together.
+it is given together. `plan --explain` adds, for each file of the
+request, the claim that left it out of an action's selection and the
+file that claim read (`claim core.prettier-format leaves a.json:
+ignore-file .prettierignore (.prettierignore)`, a `claim` record under
+`--json`), and who serves each concern where several claim it, and how
+that was decided (`choice format a.json: node.biome-format over
+core.prettier-format (prefer: biome.json)`, a `choice` record).
 
 The paths are files and directories, read from the current directory:
 a file selects itself, a directory every file at or below it, and the

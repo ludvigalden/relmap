@@ -16,6 +16,7 @@ schema relmap-map version="0" {
     import "secrets.kdl"
     import "work.kdl"
     import "files.kdl"
+    import "choice.kdl"
 
     types {
         string Name {
@@ -177,6 +178,9 @@ schema relmap-map version="0" {
         children file
         children adopt
         children style
+        children choose
+        children prefer
+        children signal-source
     }
 
     node profile role=container type=Profile {
@@ -210,6 +214,8 @@ schema relmap-map version="0" {
         // owned files (files.kdl)
         children file
         children style
+        children prefer
+        children signal-source
     }
 
     node import role=source-import type=Import {

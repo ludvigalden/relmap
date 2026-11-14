@@ -5,6 +5,7 @@
 
 mod commits;
 mod plan;
+mod probe;
 mod store;
 mod tools;
 mod work;
@@ -31,6 +32,7 @@ use crate::Exit;
 use crate::vet::{self, Mapped};
 
 pub(crate) use plan::plan;
+pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
 
 /// What a child process inherits.
@@ -295,6 +297,11 @@ impl World {
         for resolved in decls.actions.values_mut() {
             if let Some(shown) = resolved.action.site.strip_prefix(&prefix) {
                 resolved.action.site = shown.to_owned();
+            }
+        }
+        for choose in &mut decls.chooses {
+            if let Some(shown) = choose.site.strip_prefix(&prefix) {
+                choose.site = shown.to_owned();
             }
         }
         Ok(World {

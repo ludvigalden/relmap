@@ -1,0 +1,3 @@
+{"type":"task","id":"demo.strict@loose","action":"demo.strict","tool":"demo.stub","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":"loose","members":["loose/a.lst"],"widened":false,"config":"loose/strict.json","vars":{"level":"1"},"argv":["stub","exit","0"],"env":[],"timeout":null,"slots":1,"exclusive":[],"needs":[],"gated_by":[],"speculative":false,"writer":false,"errors":[],"notes":[],"secrets":[]}
+{"type":"skip","id":"demo.strict@tight","action":"demo.strict","reason":"tool-unusable","evidence":"strict mode needs level 2"}
+{"type":"plan","verb":"check","tasks":1,"skipped":1,"unselected":[],"files":30,"unchecked":14,"errors":[],"cause":null,"exit":0,"map_local":[]}

@@ -63,6 +63,9 @@ pub enum SkipReason {
     CredentialsMissing,
     /// An action on commits has no base to start its range from.
     NoBase,
+    /// Tool choice gave everything the task would serve to another
+    /// action.
+    Superseded,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -85,6 +88,7 @@ impl SkipReason {
             SkipReason::NetworkDenied => "network-denied",
             SkipReason::CredentialsMissing => "credentials-missing",
             SkipReason::NoBase => "no-base",
+            SkipReason::Superseded => "superseded",
             SkipReason::Declared(reason) => reason,
         }
     }

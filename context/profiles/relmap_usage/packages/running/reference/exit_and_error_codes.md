@@ -113,7 +113,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN002  | error   | an expression lacks a named group its place reads, or names one nothing reads                                       |
 | RELMAP-RUN003  | error   | a placeholder names nothing its place expands                                                                       |
 | RELMAP-RUN004  | error   | a `when` or `unless` tests a condition the action cannot decide                                                     |
-| RELMAP-RUN005  | error   | two format actions in effect select one file and not exactly one resolves a config                                  |
+| RELMAP-RUN005  | error   | two actions in effect that serve one concern claim one file, and no `choose` or `prefer` decides; the message names each one's signals and the `choose` that settles it |
 | RELMAP-RUN006  | error   | a tool and an action, or a tool and an owned file, of one namespace share a name                                    |
 | RELMAP-RUN007  | error   | a `configure` names no action, tool, owned file or library the map imports                                          |
 | RELMAP-RUN008  | error   | a `configure` writes a field its target does not have                                                               |
@@ -137,6 +137,12 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-RUN031  | error   | a secret, a secret source or a binding cannot be carried out as written                                             |
 | RELMAP-RUN032  | error   | a dotenv file a binding reads lies in the repository and git does not ignore it                                     |
 | RELMAP-RUN033  | warning | an action check or test would run requires a secret and carries no label                                            |
+| RELMAP-RUN040  | error   | a `choose` names an action not in effect, one that does not serve the concern, a concern nothing serves, or `none` beside actions |
+| RELMAP-RUN041  | info    | a configuration a claim reads cannot be read (a `.ts` module, a parse error): its action claims every file it selects there |
+| RELMAP-RUN042  | info    | a class an action of a concern selects of which no action claims a file for that concern                            |
+| RELMAP-RUN043  | error   | a `claim` lacks what its form reads, or writes what it does not                                                     |
+| RELMAP-RUN044  | warning | `vet map --probe`: what a tool's claim probe lists differs from what its declared claims keep                       |
+| RELMAP-RUN045  | error   | a concern can serve no file: on units, workspaces or the repository without `covers`, or `covers` on files          |
 
 A request the run verbs cannot honour is refused before anything runs,
 exit 2 unless the row says otherwise:

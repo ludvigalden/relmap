@@ -104,6 +104,7 @@ const FILES: &[(&str, &str)] = embed![
     "schemas/changelog/rewrites.kdl",
     "schemas/changelog/root.kdl",
     "schemas/map/artifacts.kdl",
+    "schemas/map/choice.kdl",
     "schemas/map/edges.kdl",
     "schemas/map/files.kdl",
     "schemas/map/inputs.kdl",

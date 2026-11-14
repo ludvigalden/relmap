@@ -317,6 +317,10 @@ struct PlanArgs {
     /// per member
     #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
     batch: Option<u32>,
+    /// Also show, file by file inside the request, what each claim took
+    /// out of an action's selection and who serves each concern
+    #[arg(long)]
+    explain: bool,
     /// The verb to plan
     #[arg(value_name = "VERB")]
     verb: PlanVerb,
@@ -870,10 +874,20 @@ struct RootArgs {
 #[derive(Debug, Subcommand)]
 enum VetCommand {
     /// Validate every document under map/
-    Map(VetArgs),
+    Map(VetMapArgs),
     /// Validate every document under changelog/; named files are checked
     /// as part of the whole set, so link and duplicate checks always run
     Changelog(VetArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct VetMapArgs {
+    #[command(flatten)]
+    vet: VetArgs,
+    /// Also run each action's claim probe, which asks the tool what it
+    /// would touch, and compare that with what its declared claims keep
+    #[arg(long)]
+    probe: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -942,7 +956,13 @@ pub fn run(cli: Cli) -> Exit {
     };
     match cli.command {
         Command::Vet(VetCommand::Map(args)) => {
-            vet::run(Family::Map, args.root, &args.files, &indexing)
+            let root = args.vet.root.clone();
+            let exit = vet::run(Family::Map, args.vet.root, &args.vet.files, &indexing);
+            if args.probe && exit == Exit::Clean {
+                run::probe(root)
+            } else {
+                exit
+            }
         }
         Command::Vet(VetCommand::Changelog(args)) => {
             vet::run(Family::Changelog, args.root, &args.files, &indexing)
@@ -1167,6 +1187,7 @@ pub fn run(cli: Cli) -> Exit {
                     work: false,
                 },
                 args.batch,
+                args.explain,
             )
         }
         Command::Tools(command) => run::tools_command(command),

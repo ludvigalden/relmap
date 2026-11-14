@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use run_model::plan::{Mode, Plan, Role, Task};
+use run_model::plan::{Explained, Mode, Plan, Role, Task};
 use run_model::status::{Cause, Skip, SkipReason};
 use serde_json::json;
 
@@ -88,6 +88,70 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
         "notes": task.notes,
         "secrets": secrets(decls, task),
     })
+}
+
+/// One decision of claims or tool choice, as a record.
+fn explained_record(explained: &Explained) -> serde_json::Value {
+    match explained {
+        Explained::Claim {
+            action,
+            path,
+            claim,
+            source,
+        } => json!({
+            "type": "claim",
+            "action": action,
+            "path": path,
+            "claim": claim,
+            "source": source,
+        }),
+        Explained::Choice {
+            concern,
+            path,
+            chosen,
+            superseded,
+            by,
+            evidence,
+        } => json!({
+            "type": "choice",
+            "concern": concern,
+            "path": path,
+            "chosen": chosen,
+            "superseded": superseded,
+            "by": by,
+            "evidence": evidence,
+        }),
+    }
+}
+
+/// One decision of claims or tool choice, as a line.
+fn explained_line(explained: &Explained) -> String {
+    match explained {
+        Explained::Claim {
+            action,
+            path,
+            claim,
+            source,
+        } => format!("claim {action} leaves {path}: {claim} ({source})"),
+        Explained::Choice {
+            concern,
+            path,
+            chosen,
+            superseded,
+            by,
+            evidence,
+        } => {
+            let chosen = if chosen.is_empty() {
+                "none".to_owned()
+            } else {
+                chosen.join(" and ")
+            };
+            format!(
+                "choice {concern} {path}: {chosen} over {} ({by}: {evidence})",
+                superseded.join(", ")
+            )
+        }
+    }
 }
 
 /// What the probes found, laid over the plan: a task whose tool, or
@@ -236,7 +300,7 @@ fn table(
 
 /// Plan `request` and print the plan; `batch` overrides every action's
 /// batch size, to show whether a tool's verdict depends on it.
-pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Exit {
+pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, explain: bool) -> Exit {
     let mut options = flags.options();
     options.widen = request.widen;
     // Planning installs nothing: a tool is asked its version only where
@@ -325,6 +389,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
         for task in &plan.tasks {
             let _ = writeln!(out, "{}", task_record(&world.decls, task));
         }
+        if explain {
+            for explained in &plan.explained {
+                let _ = writeln!(out, "{}", explained_record(explained));
+            }
+        }
         for skip in &plan.skips {
             let _ = writeln!(
                 out,
@@ -360,6 +429,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>) -> Ex
             })
         );
     } else {
+        if explain {
+            for explained in &plan.explained {
+                let _ = writeln!(out, "{}", explained_line(explained));
+            }
+        }
         table(&world.decls, &plan, unchecked, in_scope, out);
     }
     // Nothing of a plan is a value; what the caller's environment holds

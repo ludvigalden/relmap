@@ -341,10 +341,11 @@ codes! {
     /// A `when` or `unless` names no condition.
     UNKNOWN_CONDITION = "RELMAP-RUN004", "unknown-condition", Error,
         "args <name> of <action> tests \"<condition>\", which is no condition";
-    /// Two format actions in effect select one file and neither, or
-    /// both, resolve a configuration for it.
-    FORMATTER_CONFLICT = "RELMAP-RUN005", "formatter-conflict", Error,
-        "<path> is formatted by both <action> and <action>; disable one, narrow one with except, or give exactly one a config it resolves";
+    /// Two actions in effect that serve one concern claim one file, and
+    /// neither the map's choice nor a library's preference decides
+    /// between them.
+    CHOICE_CONFLICT = "RELMAP-RUN005", "choice-conflict", Error,
+        "two tools claim <path> for <concern>; signals: <signals>; add `choose <concern> <action> { classes <class> }`";
     /// A tool and an action of one namespace share a name.
     TOOL_ACTION_NAME = "RELMAP-RUN006", "tool-action-same-name", Error,
         "<name> names both a tool and an action; a configure could not tell them apart, so rename one";
@@ -407,6 +408,29 @@ codes! {
     /// does.
     RECIPE_INPUTS_EMPTY = "RELMAP-RUN024", "recipe-inputs-empty", Error,
         "provide recipe of <tool> keys its entry by inputs \"<glob>\", which selects no file of the repository";
+    // ---- tool choice: RUN040-RUN049 ----
+    /// A `choose` names an action the map does not have in effect, or a
+    /// concern no action in effect serves.
+    CHOOSE_UNKNOWN = "RELMAP-RUN040", "choose-unknown", Error,
+        "choose <concern> names <name>, which <reason>";
+    /// A configuration a claim reads cannot be read, so its action
+    /// claims every file it selects there.
+    CLAIM_UNREADABLE = "RELMAP-RUN041", "claim-config-unreadable", Info,
+        "<action> reads <config>, which relmap cannot read (<reason>): it claims every file it selects there; add `choose <concern> <action> { classes … }` where another tool should serve them";
+    /// A class an action of a concern selects of which no action in
+    /// effect claims a file for that concern.
+    CONCERN_UNOWNED = "RELMAP-RUN042", "concern-class-unowned", Info,
+        "no action claims <class> files for <concern>: <actions> select(s) them and their claims leave every one out";
+    /// A claim lacks what its form reads, or writes what it does not.
+    CLAIM_SHAPE = "RELMAP-RUN043", "claim-shape", Error,
+        "claim <form> of <action> <reason>";
+    /// What a tool lists with its claim probe differs from what its
+    /// declared claims keep.
+    CLAIM_PROBE_DIFFERS = "RELMAP-RUN044", "claim-probe-differs", Warning,
+        "<action>: <what>";
+    /// An action declares a concern it can never serve a file for.
+    CONCERN_SHAPE = "RELMAP-RUN045", "concern-shape", Error,
+        "concern <concern> of <action> <reason>";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";

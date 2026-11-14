@@ -529,6 +529,27 @@ pub fn extract(
     source::read(method, text, query, false, capture)
 }
 
+/// A TOML or YAML document as a JSON value, for readers that walk the
+/// whole of it: TOML tables and arrays as objects and arrays, YAML as
+/// the first document's mappings, sequences and scalar texts.
+pub fn document(
+    method: map_proc::types::ExtractMethod,
+    text: &str,
+) -> Result<serde_json::Value, String> {
+    use map_proc::types::ExtractMethod;
+    match method {
+        ExtractMethod::Toml => {
+            let table: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+            serde_json::to_value(table).map_err(|e| e.to_string())
+        }
+        ExtractMethod::Yaml => source::yaml(text),
+        ExtractMethod::Json => {
+            serde_json::from_str(&source::strip_line_comments(text)).map_err(|e| e.to_string())
+        }
+        _ => Err("no document reader for this method".to_owned()),
+    }
+}
+
 pub(crate) mod source {
     //! Reading one value set out of a manifest by an extractor.
 

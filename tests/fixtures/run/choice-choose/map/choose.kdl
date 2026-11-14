@@ -1,0 +1,12 @@
+// The map's choices: fa formats the text files, fb the data files, and
+// tc type-checks; ln keeps the files for its lint, its type findings
+// withheld.
+repo demo {
+    choose format demo.fa {
+        classes text
+    }
+    choose format demo.fb {
+        classes data
+    }
+    choose types demo.tc
+}

@@ -64,7 +64,9 @@ group.
 
 Every action in effect that produced no task, and every task that did
 not run, is listed with a reason: `no-targets`, `disabled`,
-`subsumed`, `config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
+`subsumed`, `superseded` (tool choice gave every file the task would
+serve to another action; the evidence names it and its signals),
+`config-missing`, `cannot-narrow`, `blocked-by`, `opt-in`
 (declared `default=off`, or carrying a label not asked for with
 `--with`), `no-base` (an action on commits with no base), a reason an
 `outcome skip` rule declares, or one of the prominent reasons:

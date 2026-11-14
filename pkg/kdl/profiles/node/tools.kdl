@@ -206,6 +206,7 @@ profile node layer=ecosystem {
     // stylesheets included.
     action biome-format kind=format tool=node.biome {
         about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
+        concern format
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
             not-tags generated

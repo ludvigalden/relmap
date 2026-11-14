@@ -168,6 +168,7 @@ profile services layer=ecosystem {
     // prints the formatted text, and exits 1 when it differs.
     action caddy-fmt kind=format tool=services.caddy {
         about "Formats Caddyfiles with caddy fmt"
+        concern format
         on files {
             classes caddyfile
             not-tags generated

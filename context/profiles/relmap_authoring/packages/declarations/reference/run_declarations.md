@@ -388,12 +388,13 @@ The header: `kind=` is one of `format`, `lint`, `typecheck`, `test`,
 | `batch N`                                          | at most N members per invocation                                                                                                                                                                                                                                         |
 | `slots N`                                          | how many of the run's process slots one invocation takes                                                                                                                                                                                                                 |
 | `narrow widen\|skip`                               | under a request narrower than a group: run the group and keep what was asked for, or skip                                                                                                                                                                                |
-| `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`; a name may be a directory (`.archgate`)                                                                                                                                                 |
+| `config "FILE"… [required=#true]`                  | the nearest of these names at or above a member is its configuration, `{config}`; a name may be a directory (`.archgate`); `config-key "FILE" "POINTER"` adds a file that is one where it holds the key (Tool choice) |
+| `concern`, `covers`, `claim`                       | what the action serves in tool choice, and what of its selection the tool would touch (Tool choice) |
 | `var NAME { read METHOD …; default "VALUE" }`      | a value read from a manifest at the group's directory, or at each member's root for units and workspaces not grouped by `config`, `{var.NAME}`: `read toml\|json\|yaml "FILE" "KEY"`, `read line "FILE" REGEX [capture=GROUP]` (without `capture`, the group `value` where the expression has one, else the whole match), `read inherit "KEY" from=workspace`; the first reader that yields a value stands. A pointer with `*` (`"/plugins/*/out"`) reads every value: an argument naming the variable becomes one argument per value, an `outputs` pattern one pattern per value |
 | `env NAME "VALUE"`                                 | set for the action's tasks                                                                                                                                                                                                                                               |
 | `timeout "90s"\|"10m"\|"1h"`                       | the time limit of one invocation                                                                                                                                                                                                                                         |
 | `exclusive "KEY"…`                                 | at most one task holding a key runs at a time                                                                                                                                                                                                                            |
-| `require "VALUE" at-least= at-most= equals= why=`  | a precondition, as on a tool; may also name `{var.NAME}`                                                                                                                                                                                                                 |
+| `require "VALUE" at-least= at-most= equals= why= [when=COND]` | a precondition, as on a tool; may also name `{var.NAME}`; with `when`, it applies only where the condition holds |
 | `subsumes NS.A…`                                   | the action reports everything those do, and replaces them where both would run                                                                                                                                                                                           |
 | `needs NS.A…`                                      | actions planned before this one: their tasks on the ancestry line of this one's group, or, for an action `on repo` with `attach`, on that of a unit it is attached to                                                                                                                                                                                                                                          |
 | `attach "UNIT"… [deps=#false]`                     | (on `repo`) the units the action speaks for                                                                                                                                                                                                                              |
@@ -422,11 +423,19 @@ request is narrower than the group), `work` (the task runs work tests,
 `reference/work_tests.md`), `file PATH` (the file exists in
 the group's root), `var NAME` (the action's variable yielded a value:
 `args script "run" "typecheck" when="var script"` with `var script {
-read json "package.json" "/scripts/typecheck" }`) and `version OP N`
-with `>=`, `>`, `<=`, `<` or `=` (the tool's probed version compared).
-A condition the action cannot decide — `config` without a `config`
-node, `fix` without a fix form, `var` naming no variable of the
-action, `version` without a probed tool — is `RELMAP-RUN004`.
+read json "package.json" "/scripts/typecheck" }`), `version OP N`
+with `>=`, `>`, `<=`, `<` or `=` (the tool's probed version compared),
+`claim FORM` (a claim of that form read a file for the task) and
+`json|toml|yaml FILE POINTER [equals=VALUE]` (a value of FILE, from
+the task's directory, or of the configuration as `{config}`, merged
+with what it extends: present and neither false nor null, or equal to
+`#true`, `#false`, a number or a string). A concern's `when` and
+`require … when=` take the same conditions; a requirement applies only
+where its condition holds. A condition the action cannot decide —
+`config` or `{config}` without a `config` node, `fix` without a fix
+form, `var` naming no variable of the action, `version` without a
+probed tool, `claim` naming a form it does not declare — is
+`RELMAP-RUN004`.
 
 ### Where a task runs
 
@@ -499,7 +508,7 @@ library gives each tool that is not a checker such an action, named
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | a form's arguments                             | `{members}`; `{files}` (on files), `{dirs}` (on dirs); each `args` group by its name; and everything a value expands                                                                                                        |
 | `member`                                       | `{path}` `{dir}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` `{unit.path}` (on units), `{workspace.root}` `{workspace.path}` (on workspaces), `{commit.sha}` `{commit.message-file}` (on commits); and everything a value expands |
-| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` node; `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
+| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` or `config-key` node; `{claim.FORM}` where it declares a claim of that form (each file the claim read, one argument each); `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
 | `parse … path=`                                | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                       |
 
 `{unit.id}` is the identity the unit's kind reads, its crate or
@@ -543,7 +552,8 @@ action of that library (`RELMAP-RUN007` when it names nothing).
 - On an action: `except`, `env` and `needs` add to the action's; any
   other field written (`group`, `member`, `batch`, `slots`, `narrow`,
   `config`, `var`, `timeout`, `exclusive`, `attach`, `inputs`,
-  `outputs`, `label`, `args`, `require`, `network`, `cwd`) replaces the
+  `outputs`, `label`, `args`, `require`, `network`, `cwd`, `config-key`)
+  replaces the
   action's, a form (`check`, `fix`, `run`) as a whole. `on`, `kind`,
   `tool`, `default`, `subsumes` and `interactive` cannot be
   configured: narrow with `except`, or declare another action.
@@ -569,13 +579,120 @@ A tool's `secret-name NAME…` and `login PATH { hint … }`, an action's
 `secret-source` declarations and `withhold` patterns are the
 credential vocabulary: `reference/credentials.md` is their reference.
 
-## Formatter ownership
+## Tool choice
 
-Two format actions in effect that select the same file are an error
-naming both (`RELMAP-RUN005`), unless one `subsumes` the other or
-exactly one of them resolves a `config` file at or above the file:
-that one owns it. An action whose `config` is `required=#true`
-formats only the files that resolve one, so it claims no other.
+An action takes part in tool choice when it declares a concern; one
+without (the hygiene checks, the security scanners) never competes.
+Where two actions in effect that serve one concern claim the same
+file, one of them serves it.
+
+```kdl
+action oxlint-lint kind=lint tool=node.oxlint {
+    concern lint
+    concern typecheck {
+        when "json {config} /options/typeCheck equals=#true"
+        rule #"^typescript\(TS\d+\)$"#
+    }
+}
+action tsc kind=typecheck tool=node.pnpm {
+    on units { kinds node-package }
+    concern typecheck
+    covers es-source
+}
+```
+
+| Child | Meaning |
+| ----- | ------- |
+| `concern NAME { when COND; rule REGEX }` | the action serves the concern (`format`, `lint`, `typecheck`, `imports`, `classes`, or any name) where the condition holds for the task (absent: always); findings whose rule matches a `rule` belong to the concern. An action may serve several, each with its own condition |
+| `covers CLASS…` | (on units, workspaces or the repository) the classes of the files in its members it serves its concerns for; an action on files serves the files it selects. A concern on such an action without `covers`, or `covers` on an action on files, is `RELMAP-RUN045` |
+| `config-key "FILE" "POINTER"` | a configuration form beside `config`: FILE is the action's configuration where it holds the key (`config-key "package.json" "/prettier"`); looked for in each directory after the names |
+
+### Claims
+
+An action selects files by class, then narrows them by claims read
+from the tool's own configuration (the action's `config`, merged with
+what it extends), so that a file the tool would not touch is no
+member:
+
+```kdl
+action prettier-format kind=format tool=core.prettier {
+    concern format
+    claim ignore-file ".prettierignore" { at repo config }
+    claim ignore-file ".gitignore" { at repo config }
+    args ignore-path "--ignore-path={claim.ignore-file}" when="claim ignore-file"
+}
+action biome-format kind=format tool=node.biome {
+    concern format
+    claim extends "/extends"
+    claim includes "/files/includes" { order last-match; dirs #true }
+    claim switch "/formatter/enabled" { equals #false; then none }
+    claim includes "/formatter/includes" { order last-match; outermost #true }
+    claim switch "/graphql/formatter/enabled" { equals #false; then drop; classes graphql-source }
+}
+```
+
+| Claim | Reads |
+| ----- | ----- |
+| `claim ignore-file NAME { at repo\|config\|group… }` | the ignore file NAME in each directory named (absent: `config`), in gitignore syntax relative to its own directory; a file any of them ignores, by itself or by a directory above it, is left out. `{claim.ignore-file}` is each file read for the task, relative to its working directory, one argument each; `when="claim ignore-file"` holds where it read one |
+| `claim includes POINTER { order last-match\|any; base config\|repo; file FILE; dirs #true; outermost #true; spare-config #true }` | a list of patterns at the pointer (from `/`; `*` every element; `~1` a slash), in the configuration or in FILE; patterns are read from the base (absent: `config`), `*` within a segment, `**` across segments. `last-match` (the default): a `!` entry excludes and the last entry that matches decides, no match leaving the file out; `any`: an entry must match and no `!` entry may. `dirs`: a `!` entry that matches a directory above the file leaves it out whatever follows. `outermost`: the outermost configuration's own list, from its directory, must admit the file too. `spare-config`: the outermost configuration file itself is never left out by the list (Biome reads its root configuration whatever its lists say). No list at the pointer leaves everything |
+| `claim excludes POINTER { base …; file FILE }` | a list in gitignore syntax (`ignorePatterns`) |
+| `claim switch POINTER { equals V \| matches REGEX \| lacks REGEX; then none\|drop\|keep; classes …; glob "PATTERN"… }` | where some value at the pointer equals V (a KDL value: `#false`, `"x"`, `2`), some string there matches, or none does (absent: the pointer holds a value), `none` claims nothing, or nothing of the classes and patterns named; `drop` none of them; `keep` only them |
+| `claim extends POINTER` | the configuration extends the ones the pointer names: paths from its directory, or `"//"`, the nearest configuration above its own. The claims and `{config}` conditions read them merged: objects member by member, lists joined (what is extended first), anything else replaced |
+| `claim probe { run "PROGRAM" "ARG"…; parse NS.P… }` | the tool lists what it would touch. Only `relmap vet map --probe` runs it, over everything the action selects before its claims: each finding names a file; a command with `{path}` runs once per file, and a file it reads any record for is one the tool would touch. Where that differs from what the claims keep it is `RELMAP-RUN044` |
+
+A configuration relmap cannot read (a `.ts` or `.js` module, or one
+that does not parse) makes the action claim every file it selects
+there, and `vet` says so with the `choose` that would settle it
+(`RELMAP-RUN041`, info). A claim that writes what its form does not
+read, or lacks what it does, is `RELMAP-RUN043`. `relmap plan
+--explain` records, for each file of the request, which claim left
+it out and which file that claim read.
+
+### Choosing
+
+For each file two actions serving one concern claim:
+
+1. **The map's choice.** `choose CONCERN NS.A… { classes CLASS… }` or
+   `choose CONCERN none { classes … }`, in a map or a `map.local/`
+   document: the actions named serve the concern for files of those
+   classes (every class without `classes`), all of them where several
+   are named (a deliberate overlap), none for `none`. A choice applies
+   even where one action alone claims a file. `map.local/` outweighs
+   the map, a choice naming classes one naming none, a later one an
+   earlier one. A choice that names an action not in effect, one that
+   does not serve the concern, or a concern nothing serves is
+   `RELMAP-RUN040`.
+2. **Preferences.** `prefer CONCERN NS.A… { classes …; signal … }`,
+   in a library or the map: the actions named are supported by the
+   signals for files of those classes (every class without `classes`).
+   `signal config` (its configuration resolves for the file) outweighs
+   `signal dependency "NAME"` (a dependency source at or above the
+   file names the package), which outweighs `signal script "REGEX"` (a
+   script source holds a matching command), then `signal json|toml|yaml
+   "FILE" "POINTER" { equals V }` (FILE at or above the file;
+   `{config}` the configuration), then `signal file "PATH"`. The
+   action with the strongest signal that holds wins; candidates tied
+   on it are ordered by the first preference that names them all.
+   Where dependency and script signals look is declared too:
+   `signal-source dependency|script json|toml|yaml "FILE" "POINTER"…`
+   (dependencies: an object's keys, or the names a list of
+   requirements starts with; scripts: the string values).
+3. Otherwise it is `RELMAP-RUN005`, "two tools claim FILE for
+   CONCERN; signals: …; add `choose CONCERN NS.A { classes CLASS }`".
+
+The loser loses the file for that concern. Where it serves no other
+concern there, the file leaves its members, and a task left with none
+is a `superseded` skip whose evidence names the winner and what showed
+for it (`superseded: node.biome-format formats this (biome.json,
+dependency @biomejs/biome)`); a unit leaves a unit action when every
+file it covers did. Where the loser keeps the file for another
+concern, its findings whose rule matches the lost concern's `rule` are
+withheld (oxlint's compiler diagnostics where tsc type-checks the
+file). A class an action of a concern selects of which no action
+claims a single file is noted once by `vet` (`RELMAP-RUN042`, info).
+Ignore files take part only through the claims that read them; relmap
+never writes one from a choice. `subsumes` still replaces a whole
+action where both would run, before tool choice.
 
 ## The built-in run libraries
 

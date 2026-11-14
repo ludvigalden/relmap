@@ -150,6 +150,7 @@ profile python layer=ecosystem {
     // instead.
     action ruff-format kind=format tool=python.ruff {
         about "Formats Python sources, and the Python blocks of markdown, with ruff"
+        concern format
         on files {
             classes python-source python-script python-test markdown
             not-tags generated
@@ -377,6 +378,7 @@ profile python layer=ecosystem {
     // ruff's formatter.
     action black-format kind=format tool=python.black default=off {
         about "Formats Python sources with black"
+        concern format
         on files {
             classes python-source python-script python-test
             not-tags generated

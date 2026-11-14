@@ -168,6 +168,8 @@ profile api layer=ecosystem {
     }
     action buf-format kind=format tool=api.buf {
         about "Formats a buf module's Protocol Buffers sources"
+        concern format
+        covers proto-source
         on units {
             kinds buf-module
         }
@@ -226,6 +228,7 @@ profile api layer=ecosystem {
     }
     action hurlfmt kind=format tool=api.hurl default=off {
         about "Formats Hurl files with hurlfmt"
+        concern format
         on files {
             classes hurl-file
         }

@@ -427,6 +427,17 @@ pub fn interpret(
         }
     }
     let mut findings = dedup(findings);
+    // Findings of a concern another action serves on the file are not
+    // this task's to report; a failure they alone made is none.
+    let read = findings.len();
+    findings.retain(|finding| {
+        !task
+            .withheld
+            .iter()
+            .any(|held| held.covers(finding.path.as_deref(), finding.rule.as_deref()))
+    });
+    let failure = failure && !(findings.is_empty() && read > 0);
+    result.failure = failure;
 
     if let Some(why) = killed {
         result.partial = true;

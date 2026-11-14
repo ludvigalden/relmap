@@ -114,6 +114,7 @@ profile php layer=ecosystem {
     }
     action mago-format kind=format tool=php.mago {
         about "Formats PHP sources with mago format"
+        concern format
         on files {
             classes php-source
             not-tags generated

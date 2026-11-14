@@ -4,6 +4,7 @@
 //! each type declared once and read from bound values.
 
 mod artifacts_kdl;
+mod choice_kdl;
 mod edges_kdl;
 mod files_kdl;
 mod inputs_kdl;
@@ -18,6 +19,7 @@ mod work_kdl;
 mod workspace_kdl;
 
 pub use artifacts_kdl::*;
+pub use choice_kdl::*;
 pub use edges_kdl::*;
 pub use files_kdl::*;
 pub use inputs_kdl::*;
@@ -46,4 +48,5 @@ pub(crate) const TYPES: &[&[::kdlith_engine::TypeShape]] = &[
     secrets_kdl::TYPES,
     work_kdl::TYPES,
     files_kdl::TYPES,
+    choice_kdl::TYPES,
 ];

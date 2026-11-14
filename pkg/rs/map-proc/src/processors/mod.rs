@@ -5,6 +5,7 @@
 //! conforms to the compiled schema before reading.
 
 mod artifacts_kdl;
+mod choice_kdl;
 mod edges_kdl;
 mod files_kdl;
 mod inputs_kdl;
@@ -21,10 +22,11 @@ mod workspace_kdl;
 use kdlith_engine::item_type;
 
 use crate::types::{
-    AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Class, Configure, Disable, Edge,
-    Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, Include, InferenceDef, Input, Kind, Line,
-    Parser, Policy, RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, Style, Suppress,
-    Tag, Target, Tool, Unit, Untracked, Withhold, WorkRoot, Workspace,
+    AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Configure, Disable,
+    Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, Include, InferenceDef, Input, Kind,
+    Line, Parser, Policy, Prefer, RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource,
+    SignalSource, Style, Suppress, Tag, Target, Tool, Unit, Untracked, Withhold, WorkRoot,
+    Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -72,6 +74,9 @@ item_type! {
         File => File,
         Adopt => Adopt,
         Style => Style,
+        Choose => Choose,
+        Prefer => Prefer,
+        SignalSource => SignalSource,
     }
 }
 
@@ -112,6 +117,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     secrets_kdl::HANDLERS,
     work_kdl::HANDLERS,
     files_kdl::HANDLERS,
+    choice_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

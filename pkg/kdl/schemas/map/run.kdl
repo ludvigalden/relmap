@@ -147,9 +147,12 @@ schema relmap-map version="0" {
         // What `when` and `unless` test: a configuration file resolved,
         // the fix form running, the request narrower than the group, a
         // file present in the group's root, a variable of the action
-        // that yielded a value, or the tool's probed version compared.
+        // that yielded a value, the tool's probed version compared, a
+        // claim of the action that read a file, or a value of a JSON,
+        // TOML or YAML file (`{config}` the configuration) present or
+        // equal to a KDL value.
         string Condition {
-            pattern #"^(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*)$"#
+            pattern #"^(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)$"#
         }
         // What `provide … when=` tests, conditions joined by ` and `:
         // the version being provided compared, the platform's operating
@@ -309,6 +312,8 @@ schema relmap-map version="0" {
             field at-most "optional<Arg>"
             field equals "optional<Arg>"
             field why "optional<Text>"
+            // On an action: the requirement applies only where this holds.
+            field when "optional<Condition>"
         }
         object Cache {
             field env EnvName
@@ -496,6 +501,15 @@ schema relmap-map version="0" {
             field slots "optional<Integer>"
             field narrow "optional<Narrow>"
             field config "optional<ConfigFiles>"
+            // Files that are the configuration where they hold a key.
+            field config-keys "list<ConfigKey>"
+            // What the action serves in tool choice.
+            field concerns "list<Concern>"
+            // What of its selection the tool would really touch.
+            field claims "list<Claim>"
+            // A unit action: the classes of its units' files it serves
+            // its concerns for.
+            field covers "list<ClassRef>"
             field vars "map<Name, Var>"
             field env "map<EnvName, EnvValue>"
             field timeout "optional<Duration>"
@@ -665,6 +679,7 @@ schema relmap-map version="0" {
             field slots "optional<Integer>"
             field narrow "optional<Narrow>"
             field config "optional<ConfigFiles>"
+            field config-keys "optional<list<ConfigKey>>"
             field vars "optional<map<Name, Var>>"
             field env "optional<map<EnvName, EnvValue>>"
             field timeout "optional<Duration>"
@@ -876,6 +891,7 @@ schema relmap-map version="0" {
         field at-most property=at-most
         field equals property=equals
         field why property=why
+        field when property=when
     }
 
     node cache type=Cache {
@@ -1120,7 +1136,7 @@ schema relmap-map version="0" {
     }
 
     node run type=Command {
-        parents provide parser recipe-template
+        parents provide parser recipe-template claim
         field program arg=0
         field args {
             from {
@@ -1242,6 +1258,28 @@ schema relmap-map version="0" {
             }
         }
         field config child=config
+        field config-keys {
+            from {
+                children config-key
+            }
+        }
+        field concerns {
+            from {
+                children concern
+            }
+        }
+        field claims {
+            from {
+                children claim
+            }
+        }
+        field covers {
+            from {
+                children covers {
+                    args
+                }
+            }
+        }
         field vars {
             from {
                 entries var key="arg(0)" value=Var
@@ -1580,7 +1618,7 @@ schema relmap-map version="0" {
     }
 
     node parse type=ParseUse {
-        parents check fix run
+        parents check fix run claim
         field parser arg=0
         field stream property=stream
         field rule property=rule
@@ -1707,6 +1745,11 @@ schema relmap-map version="0" {
             }
         }
         field config child=config
+        field config-keys {
+            from {
+                children config-key
+            }
+        }
         field vars {
             from {
                 entries var key="arg(0)" value=Var

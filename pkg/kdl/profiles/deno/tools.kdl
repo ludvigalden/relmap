@@ -90,6 +90,7 @@ profile deno layer=ecosystem {
     // file has a finding.
     action deno-fmt kind=format tool=deno.deno {
         about "Formats sources where a deno.json is"
+        concern format
         on files {
             classes es-source markdown json-config
             not-tags generated

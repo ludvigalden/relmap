@@ -253,6 +253,230 @@ pub enum Cond {
     Var(String),
     /// The task runs work tests (`relmap test --work`).
     Work,
+    /// The action's claim of this form read a file for the task
+    /// (`claim ignore-file`).
+    Claim(String),
+    /// A value of a JSON, TOML or YAML file: present (and not false or
+    /// null), or equal to a value.
+    Value(ValueTest),
+}
+
+/// `json|toml|yaml FILE POINTER [equals=VALUE]`: a value read from a
+/// file of the repository. `{config}` names the action's configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValueTest {
+    /// `json`, `toml` or `yaml`.
+    pub format: String,
+    /// From the task's working directory; `{config}` the configuration.
+    pub file: String,
+    /// A pointer; `*` steps into every element or member.
+    pub pointer: String,
+    /// The value some value at the pointer must equal; absent, a value
+    /// that is neither false nor null must be there.
+    pub equals: Option<serde_json::Value>,
+}
+
+/// `concern NAME { when COND; rule REGEX }`: what an action serves in
+/// tool choice.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Concern {
+    pub name: String,
+    /// Absent: the action serves the concern wherever it runs.
+    pub when: Option<Cond>,
+    /// Findings whose rule matches one of these belong to the concern:
+    /// where the action loses the concern but keeps the file, they are
+    /// withheld.
+    pub rules: Vec<String>,
+}
+
+/// How a claim reads the tool's configuration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ClaimForm {
+    IgnoreFile,
+    Includes,
+    Excludes,
+    Switch,
+    Extends,
+    Probe,
+}
+
+impl ClaimForm {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ClaimForm::IgnoreFile => "ignore-file",
+            ClaimForm::Includes => "includes",
+            ClaimForm::Excludes => "excludes",
+            ClaimForm::Switch => "switch",
+            ClaimForm::Extends => "extends",
+            ClaimForm::Probe => "probe",
+        }
+    }
+}
+
+/// Where a claim reads from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ClaimBase {
+    Repo,
+    Config,
+    Group,
+}
+
+/// What a `claim switch` whose test holds does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaimThen {
+    /// Claims nothing, or nothing of the classes and patterns named.
+    None,
+    /// Claims none of the files of the classes and patterns named.
+    Drop,
+    /// Claims only the files of the classes and patterns named.
+    Keep,
+}
+
+/// What a `claim switch` tests at its pointer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SwitchTest {
+    /// Some value equals this.
+    Equals(serde_json::Value),
+    /// Some string value matches this expression.
+    Matches(String),
+    /// No string value matches this expression.
+    Lacks(String),
+    /// Some value is there.
+    Present,
+}
+
+/// `claim FORM …`: what of its selection the tool would really touch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Claim {
+    pub form: ClaimForm,
+    /// The ignore file's name, or the pointer into the configuration.
+    pub target: String,
+    /// ignore-file: the directories the file is looked for in.
+    pub at: Vec<ClaimBase>,
+    /// includes: `order any` (else last-match).
+    pub any: bool,
+    /// includes and excludes: what the patterns are relative to.
+    pub base: ClaimBase,
+    /// Read this file (from the base) instead of the configuration.
+    pub file: Option<String>,
+    pub test: SwitchTest,
+    /// switch: what a test that holds does.
+    pub then: ClaimThen,
+    pub classes: Vec<String>,
+    /// switch: file patterns beside the classes, as an action's `glob`.
+    pub globs: Vec<String>,
+    /// includes: a `!` entry that matches a directory above the file
+    /// excludes it for good.
+    pub dirs: bool,
+    /// includes: the outermost configuration's list must admit the file
+    /// as well.
+    pub outermost: bool,
+    /// includes: the outermost configuration file itself is never left
+    /// out by the list.
+    pub spare_config: bool,
+    /// probe: the command and its parsers.
+    pub probe: Option<Form>,
+}
+
+impl Claim {
+    pub fn new(form: ClaimForm, target: &str) -> Claim {
+        Claim {
+            form,
+            target: target.to_string(),
+            at: Vec::new(),
+            any: false,
+            base: ClaimBase::Config,
+            file: None,
+            test: SwitchTest::Present,
+            then: ClaimThen::None,
+            classes: Vec::new(),
+            globs: Vec::new(),
+            dirs: false,
+            outermost: false,
+            spare_config: false,
+            probe: None,
+        }
+    }
+
+    /// Whether the claim reads the action's configuration file.
+    pub fn reads_config(&self) -> bool {
+        matches!(
+            self.form,
+            ClaimForm::Includes | ClaimForm::Excludes | ClaimForm::Switch | ClaimForm::Extends
+        ) && self.file.is_none()
+    }
+}
+
+/// `config-key FILE POINTER`: the file is the action's configuration
+/// where it holds the key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConfigKey {
+    pub file: String,
+    pub pointer: String,
+}
+
+/// `choose CONCERN NS.A… { classes … }` in a map or local document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choose {
+    pub concern: String,
+    /// Empty for `none`.
+    pub actions: Vec<Ref>,
+    /// Empty: every class.
+    pub classes: Vec<String>,
+    /// Written under `map.local/`: it outweighs the map's.
+    pub local: bool,
+    /// Where it is written, as diagnostics show it.
+    pub site: String,
+}
+
+/// A repository signal a preference reads, strongest kind first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Signal {
+    /// The action's configuration resolves for the file.
+    Config,
+    /// A dependency source at or above the file names the package.
+    Dependency(String),
+    /// A script source at or above the file holds a matching command.
+    Script(String),
+    /// A value of a file at or above the file.
+    Value(ValueTest),
+    /// A file at or above the file.
+    File(String),
+}
+
+impl Signal {
+    /// How strong the signal is: config > dependency > script > pointer
+    /// > file.
+    pub fn strength(&self) -> u8 {
+        match self {
+            Signal::Config => 5,
+            Signal::Dependency(_) => 4,
+            Signal::Script(_) => 3,
+            Signal::Value(_) => 2,
+            Signal::File(_) => 1,
+        }
+    }
+}
+
+/// `prefer CONCERN NS.A… { classes …; signal … }`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Prefer {
+    pub concern: String,
+    pub actions: Vec<Ref>,
+    /// Empty: every class.
+    pub classes: Vec<String>,
+    pub signals: Vec<Signal>,
+}
+
+/// `signal-source dependency|script json|toml|yaml FILE POINTER…`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignalSource {
+    /// Dependency (the keys, or the names a list holds) or script (the
+    /// string values).
+    pub script: bool,
+    pub format: String,
+    pub file: String,
+    pub pointers: Vec<String>,
 }
 
 /// `args NAME "ARG"… [when=…] [unless=…]`: a named argument group, used in
@@ -433,6 +657,16 @@ pub struct Action {
     pub narrow_skip: bool,
     /// Candidate configuration file names, nearest ancestor first.
     pub config: Vec<String>,
+    /// Files that are the configuration where they hold a key; looked
+    /// for in each directory after the names.
+    pub config_keys: Vec<ConfigKey>,
+    /// What the action serves in tool choice.
+    pub concerns: Vec<Concern>,
+    /// What of its selection the tool would really touch.
+    pub claims: Vec<Claim>,
+    /// For an action on units, workspaces or the repository: the classes
+    /// of the files it serves its concerns for.
+    pub covers: Vec<String>,
     /// Absence of a configuration file is a `config-missing` skip.
     pub config_required: bool,
     pub vars: Vec<Var>,
@@ -486,6 +720,10 @@ impl Action {
             slots: None,
             narrow_skip: false,
             config: Vec::new(),
+            config_keys: Vec::new(),
+            concerns: Vec::new(),
+            claims: Vec::new(),
+            covers: Vec::new(),
             config_required: false,
             vars: Vec::new(),
             env: Vec::new(),
@@ -810,6 +1048,8 @@ pub struct Require {
     /// The value is exactly this text.
     pub equals: Option<String>,
     pub why: String,
+    /// On an action: the requirement applies only where this holds.
+    pub when: Option<Cond>,
 }
 
 /// The part of a tool declaration planning and interpretation need.
@@ -853,6 +1093,12 @@ pub struct Decls {
     pub fix_orders: BTreeMap<String, Vec<ActionKind>>,
     pub env: Vec<(String, String)>,
     pub fail_on: Option<Severity>,
+    /// The map's choices of tool.
+    pub chooses: Vec<Choose>,
+    /// Preferences, in the order read: the order breaks ties.
+    pub prefers: Vec<Prefer>,
+    /// Where dependency and script signals look.
+    pub signal_sources: Vec<SignalSource>,
     /// The `map.local/` documents the map was read with, sorted; empty
     /// when none applied.
     pub map_local: Vec<String>,

@@ -201,6 +201,7 @@ profile go layer=ecosystem {
     // means a file does not parse, reported on stderr.
     action gofmt kind=format tool=go.go {
         about "Formats Go sources"
+        concern format
         on files {
             classes go-source go-test
             not-tags generated
@@ -218,6 +219,7 @@ profile go layer=ecosystem {
     // does.
     action gofumpt-format kind=format tool=go.gofumpt default=off {
         about "Formats Go sources, more strictly than gofmt"
+        concern format
         on files {
             classes go-source go-test
             not-tags generated

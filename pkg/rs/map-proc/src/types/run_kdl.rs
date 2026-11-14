@@ -5,8 +5,8 @@
 use kdlith_engine::{enum_type, object_type, reference_type, string_type, union_type};
 
 use super::{
-    ClassRef, Extractor, FileEdit, JsonPath, KindRef, Login, Name, Parser, SecretUse, TagRef, Text,
-    Where, WorkSpec,
+    Claim, ClassRef, Concern, ConfigKey, Extractor, FileEdit, JsonPath, KindRef, Login, Name,
+    Parser, SecretUse, TagRef, Text, Where, WorkSpec,
 };
 
 enum_type! {
@@ -358,6 +358,7 @@ object_type! {
         "at-most" => at_most: ::core::option::Option<Arg>,
         "equals" => equals: ::core::option::Option<Arg>,
         "why" => why: ::core::option::Option<Text>,
+        "when" => when: ::core::option::Option<Condition>,
     }
 }
 
@@ -564,6 +565,10 @@ object_type! {
         "slots" => slots: ::core::option::Option<i64>,
         "narrow" => narrow: ::core::option::Option<Narrow>,
         "config" => config: ::core::option::Option<ConfigFiles>,
+        "config-keys" => config_keys: ::std::vec::Vec<ConfigKey>,
+        "concerns" => concerns: ::std::vec::Vec<Concern>,
+        "claims" => claims: ::std::vec::Vec<Claim>,
+        "covers" => covers: ::std::vec::Vec<ClassRef>,
         "vars" => vars: ::std::collections::BTreeMap<Name, Var>,
         "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
         "timeout" => timeout: ::core::option::Option<Duration>,
@@ -745,6 +750,7 @@ object_type! {
         "slots" => slots: ::core::option::Option<i64>,
         "narrow" => narrow: ::core::option::Option<Narrow>,
         "config" => config: ::core::option::Option<ConfigFiles>,
+        "config-keys" => config_keys: ::core::option::Option<::std::vec::Vec<ConfigKey>>,
         "vars" => vars: ::core::option::Option<::std::collections::BTreeMap<Name, Var>>,
         "env" => env: ::core::option::Option<::std::collections::BTreeMap<EnvName, EnvValue>>,
         "timeout" => timeout: ::core::option::Option<Duration>,

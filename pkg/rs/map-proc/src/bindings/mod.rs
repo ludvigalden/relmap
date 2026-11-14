@@ -4,6 +4,7 @@
 //! schema's node declarations, one table per contributing document.
 
 mod artifacts_kdl;
+mod choice_kdl;
 mod edges_kdl;
 mod files_kdl;
 mod inputs_kdl;
@@ -34,4 +35,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     secrets_kdl::NODES,
     work_kdl::NODES,
     files_kdl::NODES,
+    choice_kdl::NODES,
 ];
