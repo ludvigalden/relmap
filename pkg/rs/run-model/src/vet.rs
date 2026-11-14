@@ -961,7 +961,7 @@ impl Vet<'_> {
         }
         if let Some(command) = &parser.adapter {
             let names = Names {
-                plain: plain(&["repo", "scratch"]),
+                plain: plain(&["repo", "scratch", "relmap"]),
                 tools: parser
                     .tool
                     .as_ref()
@@ -1254,7 +1254,14 @@ impl Vet<'_> {
         self.claims(name, action, site);
         // What an argument, an environment value and a key may name.
         let level = action.on.level;
-        let mut common = plain(&["scratch", "repo", "group.root", "group.id", "base"]);
+        let mut common = plain(&[
+            "scratch",
+            "repo",
+            "relmap",
+            "group.root",
+            "group.id",
+            "base",
+        ]);
         if action.config.is_some() || !action.config_keys.is_empty() {
             common.insert("config".to_owned());
         }

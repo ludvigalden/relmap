@@ -509,11 +509,19 @@ library gives each tool that is not a checker such an action, named
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | a form's arguments                             | `{members}`; `{files}` (on files), `{dirs}` (on dirs); each `args` group by its name; and everything a value expands                                                                                                        |
 | `member`                                       | `{path}` `{dir}` (on files), `{dir}` (on dirs), `{unit.id}` `{unit.root}` `{unit.path}` (on units), `{workspace.root}` `{workspace.path}` (on workspaces), `{commit.sha}` `{commit.message-file}` (on commits); and everything a value expands |
-| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` or `config-key` node; `{claim.FORM}` where it declares a claim of that form (each file the claim read, one argument each); `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
+| a value: `env`, `exclusive`, `require`, `args` | `{scratch}` `{repo}` `{relmap}` `{group.root}` `{group.id}` `{base}`; `{config}` where the action has a `config` or `config-key` node; `{claim.FORM}` where it declares a claim of that form (each file the claim read, one argument each); `{var.NAME}`; `{tool.NAME}`; `{fact.NAME}`; `{capture.ACTION.KEY}`; on units and workspaces also the member's own values |
 | `parse … path=`                                | `{path}` `{name}` `{dir}` `{group.root}` `{group.id}`                                                                                                                                                                       |
 
 `{unit.id}` is the identity the unit's kind reads, its crate or
 package name; a directory that is units of several kinds (a crate that
+`{relmap}` is the absolute path of the relmap executable running the
+task. relmap removes its own variables (`RELMAP_*`) from every task, so
+a tool that calls relmap back (a build script that embeds what relmap
+exports) is handed the same executable through a declared variable:
+`env RELMAP_BIN "{relmap}"` in the map (for every task) or in the
+action. It also expands in the repository's `env` and in an adapter's
+command.
+
 is also a node package) has one for each, and an action is given the
 one of the kinds it selects (or groups by, for `{group.id}`).
 `{tool.NAME}` is the path of an executable: NAME is the action's tool

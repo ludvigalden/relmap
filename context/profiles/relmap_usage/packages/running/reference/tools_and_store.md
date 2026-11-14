@@ -125,7 +125,10 @@ directories of the task's tools, then of the tools they need; colour
 is off (`NO_COLOR=1`, `CLICOLOR=0`, `TERM=dumb`); `TMPDIR` is the
 task's own directory in the run's scratch; and last the map's `env`
 and the action's `env` are set, the action's winning, then the task's
-own secrets. An interactive task keeps the caller's terminal variables
+own secrets. A task that must call relmap itself is given the running
+executable by a declared variable, `env RELMAP_BIN "{relmap}"`: a
+`RELMAP_*` variable the map or the action declares is set, only the
+caller's are removed. An interactive task keeps the caller's terminal variables
 (`reference/run_verdicts.md`).
 
 Credentials are withheld. Under `--env inherit` a task does not see a

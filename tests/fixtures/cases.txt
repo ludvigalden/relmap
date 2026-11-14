@@ -16971,3 +16971,29 @@ case secrets-pattern-required-refused
     exit 1
     errors RELMAP-RUN031
     stderr declares the pattern DEMO_REG_*_TOKEN as a required secret
+
+# ==== the running relmap, syncpack's empty runs, the allowlist head, per-unit files, plan --work ====
+
+# {relmap} is the executable running the task: a map hands it to a tool
+# that calls relmap back as RELMAP_BIN, which the caller's own value of
+# that name never reaches (relmap's variables are removed), and an
+# action may run it as its program.
+case run-env-relmap-placeholder
+    kind relmap
+    fixture run/base
+    layer run/env-relmap
+    env RELMAP_BIN /somewhere/relmap
+    run check
+    exit 0
+    file-holds %case%/relmap.log relmap
+    file-lacks %case%/relmap.log /somewhere
+
+case run-env-relmap-plan
+    kind relmap
+    fixture run/base
+    layer run/env-relmap
+    run plan check --json
+    exit 0
+    stdout "RELMAP_BIN",
+    stdout-lacks {relmap}
+    stdout /relmap","--version"]

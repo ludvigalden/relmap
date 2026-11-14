@@ -177,6 +177,11 @@ impl Options {
         request.hook = self.hook;
         request.base = self.base.clone();
         request.repo_root = repo_root.to_string_lossy().into_owned();
+        // `{relmap}`: the executable running now, so that a task can
+        // call the same relmap whatever PATH holds.
+        request.relmap = std::env::current_exe()
+            .map(|exe| exe.to_string_lossy().into_owned())
+            .unwrap_or_default();
         request
     }
 

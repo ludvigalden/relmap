@@ -89,6 +89,9 @@ pub struct PlanRequest {
     /// The repository root as an absolute path, for `{repo}` and
     /// `{group.root}`.
     pub repo_root: String,
+    /// The running relmap executable as an absolute path, for
+    /// `{relmap}`; empty where it cannot be told.
+    pub relmap: String,
     /// Probed facts per tool, when the caller resolved tools before
     /// planning. Facts not given stay late-bound.
     pub facts: BTreeMap<Ref, BTreeMap<String, String>>,
@@ -155,6 +158,7 @@ impl PlanRequest {
             byte_limit: 96_000,
             batch: None,
             repo_root: String::new(),
+            relmap: String::new(),
             facts: BTreeMap::new(),
             tools: BTreeMap::new(),
             bins: BTreeMap::new(),
@@ -2497,6 +2501,7 @@ fn task_lookup(
                 Some(config) => value(relative(config, &task.cwd)),
                 None => Lookup::Unknown,
             };
+        "relmap" if !req.relmap.is_empty() => return value(req.relmap.clone()),
         }
         "scratch" => return Lookup::Late(Late::Scratch),
         "work.test-filter" | "work.test-names" | "work.files" | "work.overlay" | "work.dir"

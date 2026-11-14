@@ -424,6 +424,9 @@ fn adapters(
         "scratch".to_string(),
         dirs.scratch.to_string_lossy().into_owned(),
     );
+    if let Ok(exe) = std::env::current_exe() {
+        values.insert("relmap".to_string(), exe.to_string_lossy().into_owned());
+    }
     for (number, parse) in form.parses.iter().enumerate() {
         let Some(parser) = cx.decls.parsers.get(&parse.parser) else {
             continue;
