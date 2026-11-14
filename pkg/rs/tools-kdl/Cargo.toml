@@ -2,7 +2,7 @@
 
 [package]
 name = "tools-kdl"
-version = "0.3.1"
+version = "0.3.2"
 description = "Generated kdlith processor for the tools schema."
 license.workspace = true
 edition = "2024"

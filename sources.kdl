@@ -2,7 +2,7 @@
 // the generated readers depend on; $relmap is the built-in profile library.
 sources {
     source kdlith {
-        origin git="https://github.com/ludvigalden/kdlith" rev="9feb7e52a0dba49f1c5df766270e5113f89abe52"
+        origin git="https://github.com/ludvigalden/kdlith" rev="2086b93e93612b5c8f1755c8ce6c75e9bfcc1707"
     }
     source relmap dir="pkg/kdl"
 }

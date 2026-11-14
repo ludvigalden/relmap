@@ -2,7 +2,7 @@
 
 [package]
 name = "changelog-kdl"
-version = "0.3.1"
+version = "0.3.2"
 description = "Generated kdlith processor for the changelog schema."
 license.workspace = true
 edition = "2024"
