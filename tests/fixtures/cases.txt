@@ -17121,3 +17121,72 @@ case gitfiles-adopt-allowlist-head
     stdout-lacks ignore "/*"
     stdout-lacks rendered, not in the file: /?*
     stdout-lacks gitignore { mode denylist; }
+
+# plan test --work shows what test --work over the same paths would
+# run, running nothing: each task's work files and where they are
+# placed, the names and the filter, a template's files.
+case work-plan-overlay
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    run plan test --work --only demo.ov
+    exit 0
+    stdout demo.ov@pkg/a
+    stdout   work test .work/tests/pkg/a/x.t -> pkg/a/zz_x.t (overlay) [alpha, beta]
+    stdout   work companion .work/tests/pkg/a/data.dat -> pkg/a/zz_data.dat (overlay)
+    stdout   work filter ^(alpha|beta)$
+    stdout   work test .work/probe/tests/pkg/b/y.t -> pkg/b/zz_y.t (overlay)
+    no-file seen/overlay-a.json
+    no-file pkg/a/zz_x.t
+
+case work-plan-paths-json
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    run plan test --work --only demo.tpl --json .work/tests/pkg/a
+    exit 0
+    stdout "work":{"method":"template","test_names":["alpha","beta"],"test_filter":"^(alpha|beta)$"
+    stdout "source":".work/tests/pkg/a/x.t","mirror":"pkg/a/x.t"
+    stdout "files":["conf.txt"]
+    stdout-lacks pkg/b
+    stdout "type":"plan","verb":"test"
+
+# A work test in which no test name is found has its vacuous row in the
+# plan as in the run.
+case work-plan-vacuous
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write .work/tests/pkg/a/empty.t nothing
+    run plan test --work --only demo.ov --json
+    exit 0
+    stdout {"type":"work","path":".work/tests/pkg/a/empty.t","mirror":"pkg/a/empty.t","placed":null,"method":null,"task":null,"status":"vacuous"
+
+# It refuses what test --work refuses, and plans test alone.
+case work-plan-refusals
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step stub cp .work/tests/pkg/a/x.t .work/tests/pkg/gone/z.t
+    run plan test --work --only demo.ov
+    exit 2
+    errors RELMAP-WORK003
+    stderr .work/tests/pkg/gone/z.t mirrors pkg/gone/z.t, whose directory pkg/gone does not exist in the repository
+
+case work-plan-check-refused
+    kind relmap
+    fixture run/base
+    layer run/work
+    run plan check --work
+    exit 2
+    stderr plan --work plans test only

@@ -321,6 +321,10 @@ struct PlanArgs {
     /// out of an action's selection and who serves each concern
     #[arg(long)]
     explain: bool,
+    /// Plan test as with its --work: the work tests under the paths,
+    /// each task's placements, placed paths, test names and filter
+    #[arg(long)]
+    work: bool,
     /// The verb to plan
     #[arg(value_name = "VERB")]
     verb: PlanVerb,
@@ -1167,6 +1171,10 @@ pub fn run(cli: Cli) -> Exit {
                 PlanVerb::Install => run::Verb::Install,
                 PlanVerb::Run => run::Verb::Run,
             };
+            if args.work && verb != run::Verb::Test {
+                eprintln!("relmap: plan --work plans test only: relmap plan test --work [PATH…]");
+                return Exit::Usage;
+            }
             let mut paths = args.paths;
             let action = if verb == run::Verb::Run {
                 if paths.is_empty() {
@@ -1185,7 +1193,7 @@ pub fn run(cli: Cli) -> Exit {
                     action,
                     extra: Vec::new(),
                     widen: args.widen,
-                    work: false,
+                    work: args.work,
                 },
                 args.batch,
                 args.explain,

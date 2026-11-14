@@ -169,15 +169,16 @@ fn mirror_missing(
         .then(|| dir.to_owned())
 }
 
-/// `relmap test --work [PATH…]`: the work tests under the paths (in the
-/// work root, or repository paths they mirror), placed and run, and
-/// nothing else.
-pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
-    let options = flags.options();
-    let world = match World::open(flags.root.clone(), flags.json) {
-        Ok(world) => world,
-        Err(exit) => return exit,
-    };
+/// What `test --work [PATH…]` asks for, checked: the work tests under
+/// the paths (in the work root, or repository paths they mirror), and
+/// the scope their mirrored directories make. A refusal has been
+/// reported, as a diagnostic and (under `--json`) a record, when this
+/// fails.
+pub(crate) fn prepare(
+    flags: &RunFlags,
+    world: &World,
+    request: &Request,
+) -> Result<(Scope, WorkRequest), Exit> {
     let refuse = |code: &'static diagnostics::Code, message: String, at: &str, exit: Exit| {
         eprintln!(
             "{}",
@@ -192,12 +193,12 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         &world.mapped.catalog,
         &world.decls,
     ) else {
-        return refuse(
+        return Err(refuse(
             &diagnostics::WORK_DECLARATION,
             "the map declares no work root: write work \".work\" in the map, or import the core library, which declares it".to_owned(),
             "map",
             Exit::Usage,
-        );
+        ));
     };
     let mut paths = Vec::new();
     let mut failed = false;
@@ -243,7 +244,7 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
     }
     if failed {
         refusal_record(flags.json, Cause::Usage, Exit::Usage);
-        return Exit::Usage;
+        return Err(Exit::Usage);
     }
     // A work test bound to a directory the repository lacks binds to
     // nothing: the run is refused before anything is placed.
@@ -274,7 +275,7 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
     }
     if missing {
         refusal_record(flags.json, Cause::Usage, Exit::Usage);
-        return Exit::Usage;
+        return Err(Exit::Usage);
     }
     let mut dirs: Vec<String> = index
         .selected(&paths)
@@ -283,17 +284,33 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         .collect();
     dirs.sort();
     dirs.dedup();
-    let store = match world.store(&options) {
-        Ok(store) => store,
-        Err(exit) => return exit,
-    };
     let scope = if dirs.is_empty() || dirs.iter().any(|dir| dir == ".") {
         Scope::whole()
     } else {
         Scope { paths: dirs }
     };
+    Ok((scope, WorkRequest { index, paths }))
+}
+
+/// `relmap test --work [PATH…]`: the work tests under the paths (in the
+/// work root, or repository paths they mirror), placed and run, and
+/// nothing else.
+pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
+    let options = flags.options();
+    let world = match World::open(flags.root.clone(), flags.json) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let (scope, work) = match prepare(flags, &world, &request) {
+        Ok(prepared) => prepared,
+        Err(exit) => return exit,
+    };
+    let store = match world.store(&options) {
+        Ok(store) => store,
+        Err(exit) => return exit,
+    };
     let mut planned = plan_request(&world, &options, &request, scope);
-    planned.work = Some(WorkRequest { index, paths });
+    planned.work = Some(work);
     execute_planned(&world, &options, &store, &planned)
 }
 

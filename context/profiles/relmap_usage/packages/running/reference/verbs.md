@@ -35,7 +35,7 @@ degradation.
 | `test --work [PATH]...`                                           | the work tests under the paths (in the work root, or the repository paths they mirror; none: every one), each placed where its action's tool runs it, and nothing else; a `work` record per work test (authoring `reference/work_tests.md`) |
 | `install [PATH]...`                                               | the `install` actions of the paths, each only where its probe says it is needed; tools are not installed here, every verb provisions the tools it uses |
 | `run <NS.NAME> [-- ARGS]`                                         | one declared action, whatever its kind, the arguments appended; a tool's name stands for its one `run` action (a tool several `run` actions run is `RELMAP-REQ007`, naming them), whose output is shown as it comes (on stderr under `--json`) and which reads the caller's input where that is piped or redirected (a terminal is an interactive action's alone; others read end of input) |
-| `plan <VERB> [PATH]... [--batch N] [--widen] [--explain]`         | the tasks `check`, `fix`, `test`, `install` or `run` would run over the paths (for `run`, the action's name), and why; the actions it would skip, and why; how many files in scope no action selects; runs no action |
+| `plan <VERB> [PATH]... [--batch N] [--widen] [--explain] [--work]` | the tasks `check`, `fix`, `test`, `install` or `run` would run over the paths (for `run`, the action's name), and why; the actions it would skip, and why; how many files in scope no action selects; with `test --work`, the work tests each task places; runs no action |
 | `tools list / install [NS.TOOL]... / doctor / versions NS.TOOL / outdated` | the tools the map declares: pins and what the local lock records (with sizes), installing the named tools or every tool a whole-repository `check`, `fix`, `test` or `install` would run (a tool only a `run` action or an action that selects nothing here uses is installed when named or first used; `--offline`, `--frozen`, `--refresh` resolves `latest`, aliases and ranges again), whether each can be had and why not (installing nothing), the versions a tool lists (`--pre`), and the lock against the newest version each pin allows (exit 1 when one is behind; with `require-asset`, a version counts only once its download exists); `reference/tools_and_store.md` |
 | `store path / ls / gc / verify`                                   | the shared tool store; `gc --older-than DAYS --keep-built N --max-size SIZE [--dry-run]` removes entries and tool caches (`cache … scope=checkout\|user`) not used for DAYS (default 30), all but the newest N entries built from a repository's own files (default 3), then the least recently used above the size, never an entry the local lock of the repository it runs in records and never a cache a running task holds (`busy cache …`); `verify` hashes every installed executable again and exits 1 on one that changed |
 | `hook run <HOOK> [--checks \| --no-checks] / hook install [--print] [--checks \| --no-checks]` | the four git hooks; `reference/hooks_and_locks.md`                                                                                                                   |
@@ -324,3 +324,25 @@ make. A tool that is not to be had without installing is said so in its
 tasks' notes (`… is not to be had without installing: tool-missing: …`).
 It exits 0 when the request can be planned, 2 when it cannot (cause
 `usage` or `map-invalid`).
+
+`plan test --work [PATH]...` plans what `test --work` over the same
+paths would run, refusing what it refuses (no work root, a path that
+does not exist, a work test whose mirrored directory is missing). Under
+each task's row it lists the work files the task places, `work test
+SOURCE -> PLACED (METHOD) [NAMES]` (a companion as `work companion`),
+the files a template renders (`work file PATH`) and the filter its
+arguments are given (`work filter ^(A|B)$`); a work test no task would
+place, because no test name is found in it, has its `vacuous` row. Under
+`--json`, each `task` record carries `work` (`method`, `test_names`,
+`test_filter`, `source_dir`, `files`, and `items`: `source`, `mirror`,
+`placed`, `test`, `names`, `base`, `files`; only a task that places
+work tests carries it),
+and each vacuous work test a `work` record as `test --work` writes it.
+`--work` plans `test` only.
+
+    $ relmap plan test --work .work/tests/pkg/a
+    task           form  why          phase     n  command
+    demo.ov@pkg/a  run   requested        0     1  runner --filter ^(test_alpha)$
+      work test .work/tests/pkg/a/zz_alpha.t -> pkg/a/zz_alpha.t (overlay) [test_alpha]
+      work filter ^(test_alpha)$
+    plan: tasks=1 skipped=0 files=2 unchecked=0

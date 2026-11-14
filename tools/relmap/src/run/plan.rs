@@ -59,8 +59,63 @@ fn secrets(decls: &run_model::model::Decls, task: &Task) -> Vec<serde_json::Valu
         .collect()
 }
 
-fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Value {
+/// What a task does with work tests under `plan test --work`: how it
+/// places them, each work file with where it goes and the test names it
+/// runs, and the filter and names its arguments are given.
+fn work_record(task: &Task) -> serde_json::Value {
+    let Some(work) = task.work.as_deref() else {
+        return serde_json::Value::Null;
+    };
     json!({
+        "method": work.method.as_str(),
+        "test_names": work.test_names(),
+        "test_filter": work.test_filter(),
+        "source_dir": work.source_dir,
+        "items": work.items.iter().map(|item| json!({
+            "source": item.source,
+            "mirror": item.mirror,
+            "placed": item.placed,
+            "test": item.test,
+            "names": item.full_names(),
+            "base": item.base,
+            "files": item.files.iter().map(|(path, _)| path.clone()).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>(),
+        "files": work.files.iter().map(|(path, _)| path.clone()).collect::<Vec<_>>(),
+    })
+}
+
+/// The lines under a task's row that show its work tests: each work
+/// file and where it is placed, then the names and the filter.
+fn work_lines(task: &Task, out: &mut String) {
+    let Some(work) = task.work.as_deref() else {
+        return;
+    };
+    for item in &work.items {
+        let what = if item.test { "test" } else { "companion" };
+        let names = item.full_names();
+        let names = if names.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", names.join(", "))
+        };
+        let _ = writeln!(
+            out,
+            "  work {what} {} -> {} ({}){names}",
+            item.source,
+            item.placed,
+            work.method.as_str()
+        );
+    }
+    for (path, _) in &work.files {
+        let _ = writeln!(out, "  work file {path}");
+    }
+    if work.tests().next().is_some() {
+        let _ = writeln!(out, "  work filter {}", work.test_filter());
+    }
+}
+
+fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Value {
+    let mut record = json!({
         "type": "task",
         "id": task.id,
         "action": task.action,
@@ -87,7 +142,14 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
         "errors": task.errors.iter().map(|error| error.placeholder.clone()).collect::<Vec<_>>(),
         "notes": task.notes,
         "secrets": secrets(decls, task),
-    })
+    });
+    // Only a task that places work tests says how.
+    if task.work.is_some()
+        && let Some(object) = record.as_object_mut()
+    {
+        object.insert("work".to_owned(), work_record(task));
+    }
+    record
 }
 
 /// One decision of claims or tool choice, as a record.
@@ -274,6 +336,16 @@ fn table(
             task.members.len(),
             argv(task).join(" ")
         );
+        work_lines(task, out);
+    }
+    for row in &plan.work_rows {
+        let _ = writeln!(
+            out,
+            "  work {} {}: {}",
+            row.path,
+            row.status.as_str(),
+            row.detail.as_deref().unwrap_or_default()
+        );
     }
     for skip in &plan.skips {
         let note = if skip.evidence.is_empty() {
@@ -312,13 +384,23 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    let scope = match world.scope(&request.paths, false, flags.json) {
-        Ok(scope) => scope,
-        Err(exit) => return exit,
+    // `plan test --work`: the work tests a `test --work` over the same
+    // paths would place, each task's placements and names.
+    let (scope, work) = if request.work {
+        match super::work::prepare(flags, &world, &request) {
+            Ok((scope, work)) => (scope, Some(work)),
+            Err(exit) => return exit,
+        }
+    } else {
+        match world.scope(&request.paths, false, flags.json) {
+            Ok(scope) => (scope, None),
+            Err(exit) => return exit,
+        }
     };
     let index = world.index();
     let mut planned = plan_request(&world, &options, &request, scope);
     planned.batch = batch;
+    planned.work = work;
     let mut plan = run_model::plan::plan(&world.decls, &index, &planned);
     // Every tool a task uses is asked its version where it is to be had
     // without installing or fetching anything, so that arguments that
@@ -393,6 +475,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             for explained in &plan.explained {
                 let _ = writeln!(out, "{}", explained_record(explained));
             }
+        }
+        for row in &plan.work_rows {
+            let _ = writeln!(out, "{}", row.to_json(None));
         }
         for skip in &plan.skips {
             let _ = writeln!(

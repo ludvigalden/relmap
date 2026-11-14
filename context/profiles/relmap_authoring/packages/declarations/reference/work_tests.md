@@ -209,6 +209,10 @@ group as `work-not-compiled` (`RELMAP-WORK005`), naming the file; the
 other work tests of the group are `vacuous`, withheld by it. A
 placement that fails is `work-placement-failed` (`RELMAP-WORK006`).
 
+`relmap plan test --work [PATH]...` shows, without running anything,
+where each work test would be placed, by which task, under which names
+and filter (usage `reference/verbs.md`).
+
 ## What the built-in libraries do
 
 | Language | Placement |
