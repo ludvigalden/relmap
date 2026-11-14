@@ -266,8 +266,12 @@ fn run_case(
                 history::materialise_in(&options.git, &dir, &root.case_dir(index), head.as_deref())
                     .map_err(|message| vec![message])?;
             translate::into_tree(&dir.join("changelog"), &map).map_err(|message| vec![message])?;
-            translate::into_version_files(&dir.join(".config/generated/releases"), &map)
-                .map_err(|message| vec![message])?;
+            // Version files where they live, and where they lived before
+            // (still read, and moved by `relmap map`).
+            for at in ["changelog/versions", ".config/generated/releases"] {
+                translate::into_version_files(&dir.join(at), &map)
+                    .map_err(|message| vec![message])?;
+            }
             if let Some(remote) = &case.remote_tags {
                 history::serve_remote(
                     &options.git,

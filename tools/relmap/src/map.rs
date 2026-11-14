@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use changelog_model::{Family, Index};
 use changelog_proc::ItemKind;
 use diagnostics::{Code, Level};
-use release_model::{Inputs, PINS_DIR, Pins};
+use release_model::{Inputs, LEGACY_PINS_DIR, PINS_DIR, Pins};
 
 use crate::vet;
 use crate::{Exit, Indexing, export};
@@ -26,6 +26,9 @@ enum Drift {
     Stale,
     Missing,
     Orphaned,
+    /// Current, but at the place version files had before they moved
+    /// beside the changelog (the path it is at).
+    Moved(String),
 }
 
 pub(crate) fn run(args: Args) -> Exit {
@@ -40,7 +43,7 @@ pub(crate) fn run(args: Args) -> Exit {
     if args.check {
         return check(&plan.wanted, &plan.drift, markdown.as_ref());
     }
-    if let Err(exit) = write(&plan.root, &plan.wanted, &plan.drift) {
+    if let Err(exit) = write(&plan.root, &plan.wanted, &plan.drift, &plan.legacy) {
         return exit;
     }
     let Some(markdown) = markdown else {
@@ -120,6 +123,9 @@ pub(crate) struct Plan {
     root: PathBuf,
     wanted: BTreeMap<String, String>,
     drift: BTreeMap<String, Drift>,
+    /// Each version file still at the old place: its new path, its
+    /// path now.
+    legacy: BTreeMap<String, String>,
     /// Where the configuration keeps the markdown changelog, if it does.
     markdown: Option<String>,
 }
@@ -133,7 +139,7 @@ impl Plan {
     /// Write the stale and missing files and delete the orphans, one
     /// line each and a summary; the paths touched, from the root.
     pub(crate) fn apply(&self) -> Result<Vec<String>, Exit> {
-        write(&self.root, &self.wanted, &self.drift)
+        write(&self.root, &self.wanted, &self.drift, &self.legacy)
     }
 
     /// The configured markdown changelog rendered in memory and compared
@@ -208,7 +214,11 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
     let mut drift: BTreeMap<String, Drift> = BTreeMap::new();
     for (file, text) in &wanted {
         match present.get(file) {
-            Some(bytes) if bytes == text.as_bytes() => {}
+            Some(held) if held.bytes == text.as_bytes() => {
+                if let Some(old) = &held.legacy {
+                    drift.insert(file.clone(), Drift::Moved(old.clone()));
+                }
+            }
             Some(_) => {
                 drift.insert(file.clone(), Drift::Stale);
             }
@@ -219,7 +229,11 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
     }
     let sealed = sealed_records(&index, &root);
     let mut refused = false;
-    for file in present.keys().filter(|file| !wanted.contains_key(*file)) {
+    for (file, held) in present
+        .iter()
+        .filter(|(file, _)| !wanted.contains_key(*file))
+    {
+        let file = held.legacy.as_ref().unwrap_or(file);
         let release = release_of(&root, file);
         if let Some(release) = release.as_ref().filter(|release| sealed.contains(*release)) {
             report(
@@ -236,10 +250,15 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
     if refused {
         return Err(Exit::Findings);
     }
+    let legacy = present
+        .iter()
+        .filter_map(|(file, held)| Some((file.clone(), held.legacy.clone()?)))
+        .collect();
     Ok(Plan {
         root,
         wanted,
         drift,
+        legacy,
         markdown: settled.markdown_path().map(str::to_owned),
     })
 }
@@ -263,6 +282,12 @@ fn check(
             Drift::Orphaned => (
                 &diagnostics::ORPHANED_RELEASE_FILE,
                 format!("version file {file} is written but no release derives it"),
+            ),
+            Drift::Moved(old) => (
+                &diagnostics::STALE_RELEASE_FILE,
+                format!(
+                    "version file {old} lies where version files were kept before {PINS_DIR}/; it belongs at {file}"
+                ),
             ),
         };
         report(code, &format!("{message}; run relmap map"), file);
@@ -307,35 +332,81 @@ fn write(
     root: &Path,
     wanted: &BTreeMap<String, String>,
     drift: &BTreeMap<String, Drift>,
+    legacy: &BTreeMap<String, String>,
 ) -> Result<Vec<String>, Exit> {
     let mut written = 0usize;
     let mut deleted = 0usize;
+    let mut moved = 0usize;
     let mut touched = Vec::new();
     for (file, kind) in drift {
         let path = root.join(file);
+        // A file at the old place is written at the new one and taken
+        // from the old.
+        let old = legacy.get(file);
         let done = match kind {
             Drift::Stale | Drift::Missing => {
                 written += 1;
-                replace(&path, wanted[file].as_bytes()).map(|()| "wrote")
+                replace(&path, wanted[file].as_bytes())
+                    .and_then(|()| old.map_or(Ok(()), |old| remove(&root.join(old))))
+                    .map(|()| "wrote".to_owned())
+            }
+            Drift::Moved(old) => {
+                moved += 1;
+                replace(&path, wanted[file].as_bytes())
+                    .and_then(|()| remove(&root.join(old)))
+                    .map(|()| format!("moved {old} to"))
             }
             Drift::Orphaned => {
                 deleted += 1;
-                remove(&path).map(|()| "deleted")
+                let at = old.map_or(path, |old| root.join(old));
+                remove(&at).map(|()| "deleted".to_owned())
             }
         };
+        let shown = match (kind, old) {
+            (Drift::Orphaned, Some(old)) => old.clone(),
+            _ => file.clone(),
+        };
         match done {
-            Ok(verb) => println!("{verb} {file}"),
+            Ok(verb) => println!("{verb} {shown}"),
             Err(error) => {
-                eprintln!("relmap: cannot update {file}: {error}");
+                eprintln!("relmap: cannot update {shown}: {error}");
                 return Err(Exit::Findings);
             }
         }
-        touched.push(file.clone());
+        touched.push(shown.clone());
+        if let Some(old) = old
+            && *old != shown
+        {
+            touched.push(old.clone());
+        }
     }
+    // What is left at the old place is a copy of a file the new place
+    // holds; the old place goes once it holds nothing.
+    if let Ok(copies) = files_under(root, LEGACY_PINS_DIR) {
+        for old in copies.keys() {
+            let file = format!("{PINS_DIR}{}", &old[LEGACY_PINS_DIR.len()..]);
+            if root.join(&file).is_file() && remove(&root.join(old)).is_ok() {
+                println!("deleted {old}");
+                touched.push(old.clone());
+            }
+        }
+    }
+    let mut dir = root.join(LEGACY_PINS_DIR);
+    while dir != root && std::fs::remove_dir(&dir).is_ok() {
+        match dir.parent() {
+            Some(parent) => dir = parent.to_path_buf(),
+            None => break,
+        }
+    }
+    let moves = if moved > 0 {
+        format!(" moved={moved}")
+    } else {
+        String::new()
+    };
     println!(
-        "map: records={} written={written} deleted={deleted} unchanged={}",
+        "map: records={} written={written} deleted={deleted}{moves} unchanged={}",
         wanted.len(),
-        wanted.len() - written
+        wanted.len() - written - moved
     );
     Ok(touched)
 }
@@ -362,30 +433,70 @@ fn remove(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Every version file under the root, by its path from the root.
-fn present(root: &Path) -> Result<BTreeMap<String, Vec<u8>>, String> {
+/// One written version file.
+struct Held {
+    bytes: Vec<u8>,
+    /// Where it lies when that is the old place.
+    legacy: Option<String>,
+}
+
+/// Every version file under the root, by the path from the root it
+/// belongs at; one still at the old place says where it is. A file at
+/// both places is the new one; the old copy is an orphan of the old
+/// place, removed with it.
+fn present(root: &Path) -> Result<BTreeMap<String, Held>, String> {
+    let mut found: BTreeMap<String, Held> = files_under(root, PINS_DIR)?
+        .into_iter()
+        .map(|(file, bytes)| {
+            (
+                file,
+                Held {
+                    bytes,
+                    legacy: None,
+                },
+            )
+        })
+        .collect();
+    for (old, bytes) in files_under(root, LEGACY_PINS_DIR)? {
+        let file = format!("{PINS_DIR}{}", &old[LEGACY_PINS_DIR.len()..]);
+        if found.contains_key(&file) {
+            continue;
+        }
+        found.insert(
+            file,
+            Held {
+                bytes,
+                legacy: Some(old),
+            },
+        );
+    }
+    Ok(found)
+}
+
+/// Every version file under `at`, by its path from the root.
+fn files_under(root: &Path, at: &str) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let mut found = BTreeMap::new();
-    let dir = root.join(PINS_DIR);
+    let dir = root.join(at);
     let components = match std::fs::read_dir(&dir) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(found),
-        Err(error) => return Err(format!("cannot read {PINS_DIR}: {error}")),
+        Err(error) => return Err(format!("cannot read {at}: {error}")),
     };
     for component in components {
-        let component = component.map_err(|error| format!("cannot read {PINS_DIR}: {error}"))?;
+        let component = component.map_err(|error| format!("cannot read {at}: {error}"))?;
         if !component.path().is_dir() {
             continue;
         }
         let key = component.file_name().to_string_lossy().into_owned();
         let files = std::fs::read_dir(component.path())
-            .map_err(|error| format!("cannot read {PINS_DIR}/{key}: {error}"))?;
+            .map_err(|error| format!("cannot read {at}/{key}: {error}"))?;
         for file in files {
-            let file = file.map_err(|error| format!("cannot read {PINS_DIR}/{key}: {error}"))?;
+            let file = file.map_err(|error| format!("cannot read {at}/{key}: {error}"))?;
             let name = file.file_name().to_string_lossy().into_owned();
             if !name.ends_with(".json") {
                 continue;
             }
-            let shown = format!("{PINS_DIR}/{key}/{name}");
+            let shown = format!("{at}/{key}/{name}");
             let bytes = std::fs::read(file.path())
                 .map_err(|error| format!("cannot read {shown}: {error}"))?;
             found.insert(shown, bytes);

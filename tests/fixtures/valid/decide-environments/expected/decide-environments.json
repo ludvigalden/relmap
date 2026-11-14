@@ -34,7 +34,7 @@
       "components": [
         {
           "component": "services-notify",
-          "record": ".config/generated/releases/services-notify/1.1.0-rc.1.json",
+          "record": "changelog/versions/services-notify/1.1.0-rc.1.json",
           "identity": "blake3:0468f21dd8ee77f584ce6ea61dc80de85a78f17cb2f8f86e605dd7dc8b24ed4b",
           "publish": [
             {
@@ -71,7 +71,7 @@
       "components": [
         {
           "component": "services-api",
-          "record": ".config/generated/releases/services-api/3.0.0.json",
+          "record": "changelog/versions/services-api/3.0.0.json",
           "identity": "blake3:728c7ceec22b6d38bf28033446511332de6f9a93b5b88db1470ab0d2994ca1e3",
           "publish": [
             {
@@ -139,7 +139,7 @@
       "components": [
         {
           "component": "tools-tern",
-          "record": ".config/generated/releases/tools-tern/0.4.0-rc.2.json",
+          "record": "changelog/versions/tools-tern/0.4.0-rc.2.json",
           "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
           "publish": [
             {
@@ -158,7 +158,7 @@
         },
         {
           "component": "pkg-es-carrier-darwin-arm64",
-          "record": ".config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
+          "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
           "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
           "publish": [
             {
@@ -171,7 +171,7 @@
         },
         {
           "component": "pkg-es-carrier-linux-x64",
-          "record": ".config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
+          "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
           "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
           "publish": [
             {
@@ -184,7 +184,7 @@
         },
         {
           "component": "pkg-es-cli",
-          "record": ".config/generated/releases/pkg-es-cli/0.4.0-rc.2.json",
+          "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json",
           "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
           "publish": [
             {

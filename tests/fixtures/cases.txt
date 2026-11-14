@@ -479,9 +479,9 @@ case tern-classify-seeds
 case tern-classify-declared-classes
     kind relmap
     fixture tern
-    run classify .config/generated/releases/tools-tern/0.3.0.json Cargo.toml pnpm-lock.yaml content/docs/pages/pricing.md data/rates/eur.csv
+    run classify changelog/versions/tools-tern/0.3.0.json Cargo.toml pnpm-lock.yaml content/docs/pages/pricing.md data/rates/eur.csv
     exit 0
-    stdout file .config/generated/releases/tools-tern/0.3.0.json class release-record part - components []
+    stdout file changelog/versions/tools-tern/0.3.0.json class release-record part - components []
     stdout file Cargo.toml class rust-manifest part - components [] workspaces [.:rust-workspace]
     stdout file pnpm-lock.yaml class node-lock part - components [] workspaces [.:node-workspace]
     stdout file content/docs/pages/pricing.md class site-page part - components [content/docs]
@@ -2541,7 +2541,7 @@ case coverage-without-git
     stdout-lacks coverage verdict=
 
 # `relmap map --check` regenerates every per-version file in memory and
-# compares it byte for byte with .config/generated/releases/; the
+# compares it byte for byte with changelog/versions/; the
 # harness maps the fixture hashes in the version files to the real
 # commits, as it does the changelog's.
 case tern-map-check
@@ -2566,10 +2566,10 @@ case feature-ledger-v2-map-check
     remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
     remove changelog/changes/2026/10/17/report-csv-escape.kdl
     remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
-    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    remove changelog/versions/tools-tern/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
     in-history f00d000000000000000000000000000000000005
     run map --check
     exit 0
@@ -2585,7 +2585,7 @@ case map-check-stale-file
     run map --check
     exit 1
     errors RELMAP-GEN001
-    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
     stdout failed: map --check records=19 differ=1
 
 # A derived file that is not written fails the check, naming the file.
@@ -2593,12 +2593,12 @@ case map-check-stale-file
 case map-check-missing-file
     kind relmap
     fixture tern
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
     in-history
     run map --check
     exit 1
     errors RELMAP-GEN002
-    stderr version file .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json is derived but not written
+    stderr version file changelog/versions/pkg-es-cli/0.4.0-rc.2.json is derived but not written
     stdout failed: map --check records=19 differ=1
 
 # A written file no release derives fails the check, naming the file.
@@ -2610,7 +2610,7 @@ case map-check-orphan-file
     run map --check
     exit 1
     errors RELMAP-GEN003
-    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.9.json is written but no release derives it
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.9.json is written but no release derives it
     stdout failed: map --check records=19 differ=1
 
 # A file whose release is unsealed and gone is deleted by relmap map.
@@ -2622,7 +2622,7 @@ case map-deletes-orphan-file
     run map
     exit 0
     errors
-    stdout deleted .config/generated/releases/tools-tern/0.4.0-rc.9.json
+    stdout deleted changelog/versions/tools-tern/0.4.0-rc.9.json
     stdout map: records=19 written=0 deleted=1 unchanged=19
 
 # A file naming a sealed release that no longer derives it is never
@@ -2635,7 +2635,7 @@ case invalid-map-sealed-orphan
     run map
     exit 1
     errors RELMAP-GEN004
-    stderr version file .config/generated/releases/services-api-v1/2.7.0.json names sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    stderr version file changelog/versions/services-api-v1/2.7.0.json names sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl
     stdout-lacks deleted
 
 # Seals and deferrals are not content: sealing rc.2, moving rc.1's seal
@@ -2732,7 +2732,7 @@ case hook-post-merge-regenerates
     run hook run post-merge 0
     exit 0
     errors
-    stdout wrote .config/generated/releases/
+    stdout wrote changelog/versions/
     stdout hook post-merge: ok touched=1
 
 # Every hook needs git: without it each fails closed, naming git.
@@ -2882,7 +2882,7 @@ case decide-stale-version-file
     run decide --branch main
     exit 1
     errors RELMAP-GEN001
-    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
     stdout-lacks decision
 
 # Deploy environments: api 3.0.0 on stable goes to every environment of
@@ -2925,7 +2925,7 @@ case decide-reuse-from
     run decide --branch main
     exit 1
     stdout decision site-docs stable release 1.5.1 tag docs-v1.5.1 rebuild-at c0ffee0000000000000000000000000000000007
-    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record .config/generated/releases/site-docs/1.5.0.json
+    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record changelog/versions/site-docs/1.5.0.json
 
 # The control: 1.5.1 takes the design tokens change, so it is rebuilt at
 # another commit and nothing is reused.
@@ -3037,7 +3037,7 @@ case explain-tern-rc-text
     exit 0
     stdout explain tern rc decision release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
     stdout tag tern-v0.4.0-rc.2 absent on remote origin
-    stdout version pkg-es-cli 0.4.0-rc.2 file .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json identity blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae reason affected
+    stdout version pkg-es-cli 0.4.0-rc.2 file changelog/versions/pkg-es-cli/0.4.0-rc.2.json identity blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae reason affected
     stdout change pkg-es-cli ledger-internal-cache commits [c0ffee0000000000000000000000000000000018] via pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger
     stdout bump pkg-es-cli 0.4.0-rc.2 minor: compared with 0.3.0, the newest older stable release of line tern
     stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
@@ -3547,10 +3547,10 @@ case export-markdown-own-branch
     remove changelog/changes/2026/10/20/api-contract-pagination.kdl
     remove changelog/changes/2026/10/20/syncd-batch-size.kdl
     remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
-    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    remove changelog/versions/tools-tern/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
     path-without git
     run --trace export --branch feature/ledger-v2 --target markdown --out out
     exit 0
@@ -3572,10 +3572,10 @@ case export-markdown-off-branch
     remove changelog/changes/2026/10/20/api-contract-pagination.kdl
     remove changelog/changes/2026/10/20/syncd-batch-size.kdl
     remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
-    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    remove changelog/versions/tools-tern/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
     path-without git
     run --trace export --target markdown --out out
     exit 0
@@ -15486,3 +15486,46 @@ case files-map-suggest
     stdout "keep": false,
 
 # ==== end files: owned files ====
+
+# ==== release records: version files beside the changelog ====
+
+# A version file still where version files were kept before is read,
+# reported by map --check, and moved by relmap map.
+case map-check-legacy-version-file
+    kind relmap
+    fixture tern
+    in-history
+    step stub cp changelog/versions/tools-tern/0.3.0.json .config/generated/releases/tools-tern/0.3.0.json
+    step stub rm changelog/versions/tools-tern/0.3.0.json
+    run map --check
+    exit 1
+    errors RELMAP-GEN001
+    stderr version file .config/generated/releases/tools-tern/0.3.0.json lies where version files were kept before changelog/versions/; it belongs at changelog/versions/tools-tern/0.3.0.json
+    stdout failed: map --check records=19 differ=1
+
+case map-moves-legacy-version-file
+    kind relmap
+    fixture tern
+    in-history
+    step stub cp changelog/versions/tools-tern/0.3.0.json .config/generated/releases/tools-tern/0.3.0.json
+    step stub rm changelog/versions/tools-tern/0.3.0.json
+    run map
+    exit 0
+    stdout moved .config/generated/releases/tools-tern/0.3.0.json to changelog/versions/tools-tern/0.3.0.json
+    stdout map: records=19 written=0 deleted=0 moved=1 unchanged=18
+    no-file .config/generated/releases
+    file-holds changelog/versions/tools-tern/0.3.0.json "version": "0.3.0"
+
+case decide-reuse-legacy-version-file
+    kind relmap
+    fixture tern
+    layer valid/decide-reuse
+    in-history
+    remote-tags fixtures/tags.txt
+    step stub cp changelog/versions/site-docs/1.5.0.json .config/generated/releases/site-docs/1.5.0.json
+    step stub rm changelog/versions/site-docs/1.5.0.json
+    run decide --branch main
+    exit 1
+    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record changelog/versions/site-docs/1.5.0.json
+
+# ==== end release records ====

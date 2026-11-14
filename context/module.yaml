@@ -3,10 +3,10 @@ description: >-
   Reads map and changelog declarations at a repository root and turns
   them into release and rebuild decisions: what a declared change
   rebuilds and re-releases, which commits no declared change accounts
-  for, the per-version files under .config/generated/releases/, and
-  changelog exports for pipelines and embedding tools. From the same
-  map it provisions the repository's tools and runs its checks,
-  fixers, tests and declared programs. It never tags, publishes or
+  for, the per-version files under changelog/versions/, and changelog
+  exports for pipelines and embedding tools. From the same map it
+  provisions the repository's tools, writes the configuration files it
+  owns, and runs its checks, fixers, tests and declared programs. It never tags, publishes or
   deploys anything.
 path: github.com/ludvigalden/relmap
 name: relmap

@@ -45,7 +45,7 @@ repo demo {
     class release-record {
         tags config generated
         glob "*.json" {
-            in-dir ".config/generated/releases"
+            in-dir "changelog/versions"
         }
         overrides json-config
         set linguist-generated #true

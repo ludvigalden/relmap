@@ -164,7 +164,7 @@ enum Command {
     /// declared change accounts for, and fail when one is uncovered
     /// under the error policy; reads git
     Coverage(CoverageArgs),
-    /// Regenerate the per-version files under .config/generated/releases/
+    /// Regenerate the per-version files under changelog/versions/
     /// and the configured markdown changelog from the map, the changelog
     /// and the commit graph: write what changed, delete what no release
     /// derives; reads git. `map suggest` drafts the map's area lines
