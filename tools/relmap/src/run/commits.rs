@@ -113,3 +113,106 @@ pub(crate) fn gather(root: &Path, decls: &Decls, options: &Options) -> Gathered 
     }
     gathered
 }
+
+/// The `commits` task of `relmap check`: each commit since the base (a
+/// merge aside) checked against the policy the map declares. `None`
+/// when the map declares none; a skipped task when no base is known.
+pub(crate) fn policy_task(
+    root: &Path,
+    declared: &run_model::Declarations,
+    options: &Options,
+) -> Option<(
+    run_model::record::TaskRecord,
+    Vec<run_model::record::Finding>,
+)> {
+    use run_model::status::{Cause, SkipReason, TaskStatus};
+    let policy = run_model::commits::policy(declared)?;
+    let started = std::time::Instant::now();
+    let mut record = run_model::record::TaskRecord {
+        id: "commits".to_owned(),
+        action: "commits".to_owned(),
+        form: "check".to_owned(),
+        status: TaskStatus::Clean,
+        cause: None,
+        detail: None,
+        exit: None,
+        members: Vec::new(),
+        widened: false,
+        blocked: Vec::new(),
+        findings: 0,
+        tests: run_model::record::TestCounts::default(),
+        changed: Vec::new(),
+        seconds: 0.0,
+        argv: Vec::new(),
+        provenance: run_model::record::Provenance::default(),
+        output: None,
+        failed: false,
+        partial: false,
+        work: Vec::new(),
+    };
+    let Some(base) = base(root, options) else {
+        record.status = TaskStatus::Skipped;
+        record.cause = Some(Cause::Skip(SkipReason::NoBase));
+        record.detail = Some(
+            "no --base was given and the branch has no upstream or origin/HEAD to start from"
+                .to_owned(),
+        );
+        return Some((record, Vec::new()));
+    };
+    let range = format!("{base}..HEAD");
+    let listed = git(root, &["rev-list", "--reverse", "--no-merges", &range]).unwrap_or_default();
+    let mut findings = Vec::new();
+    let mut checked = 0;
+    for sha in listed.lines().filter(|line| !line.is_empty()) {
+        let Some(message) = git(root, &["log", "-1", "--format=%B", sha]) else {
+            continue;
+        };
+        checked += 1;
+        let short = &sha[..sha.len().min(12)];
+        let message = run_model::commits::cleaned(&message);
+        for problem in run_model::commits::check(&policy, short, &message) {
+            let mut finding = run_model::record::Finding::new("commits", None);
+            finding.rule = Some(problem.code.code().to_owned());
+            finding.severity = run_model::model::Severity::Error;
+            finding.message = problem.message;
+            findings.push(finding);
+        }
+    }
+    record.detail = Some(format!(
+        "{checked} commit(s) since {}",
+        &base[..base.len().min(12)]
+    ));
+    record.findings = findings.len() as u64;
+    if !findings.is_empty() {
+        record.status = TaskStatus::Findings;
+        record.failed = true;
+    }
+    record.seconds = started.elapsed().as_secs_f64();
+    Some((record, findings))
+}
+
+/// What the commit policy says of the message in `file`, as diagnostics
+/// on standard error; whether it holds.
+pub(crate) fn check_message_file(declared: &run_model::Declarations, file: &Path) -> bool {
+    let Some(policy) = run_model::commits::policy(declared) else {
+        return true;
+    };
+    let Ok(raw) = std::fs::read_to_string(file) else {
+        return true;
+    };
+    let message = run_model::commits::cleaned(&raw);
+    let problems = run_model::commits::check(&policy, "commit message", &message);
+    for problem in &problems {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                problem.code.level(),
+                problem.code,
+                &problem.message,
+                &file.display().to_string(),
+                None
+            )
+        );
+    }
+    problems.is_empty()
+}

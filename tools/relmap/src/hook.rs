@@ -77,6 +77,16 @@ const PRE_COMMIT: &[Duty] = &[
         changelog: false,
     },
     Duty {
+        name: "work-paths",
+        run: work_paths,
+        changelog: false,
+    },
+    Duty {
+        name: "author",
+        run: author,
+        changelog: false,
+    },
+    Duty {
         name: "staged-refs",
         run: staged_refs,
         changelog: true,
@@ -368,6 +378,87 @@ fn validate(run: &mut Run) -> Step {
         if exit != Exit::Clean {
             return Step::Stop(exit);
         }
+    }
+    Step::Next
+}
+
+/// A staged path under the work root is refused, whatever else is
+/// staged: work files are never committed, and the hook never runs
+/// them.
+fn work_paths(run: &mut Run) -> Step {
+    let staged: Vec<String> = match run.staged() {
+        Ok(staged) => staged
+            .iter()
+            .filter(|staged| !staged.deleted)
+            .map(|staged| staged.path.clone())
+            .collect(),
+        Err(exit) => return Step::Stop(exit),
+    };
+    if staged.is_empty() {
+        return Step::Next;
+    }
+    let Some(work) = vet::work_root(&run.root) else {
+        return Step::Next;
+    };
+    for path in staged.iter().filter(|path| work.holds(path)) {
+        run.refuse(
+            &diagnostics::STAGED_WORK_PATH,
+            &format!(
+                "{path} lies under the work root {}, whose files are never committed; unstage it (git restore --staged {path})",
+                work.root
+            ),
+            path,
+        );
+    }
+    Step::Next
+}
+
+/// The commit is authored as an identity `map.local/` names, where it
+/// names any: `git var GIT_AUTHOR_IDENT` against each `author` of its
+/// `commits` block.
+fn author(run: &mut Run) -> Step {
+    let Some(declared) = vet::declarations(&run.root) else {
+        return Step::Next;
+    };
+    let authors = run_model::commits::authors(&declared);
+    if authors.is_empty() {
+        return Step::Next;
+    }
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&run.root)
+        .args(["var", "GIT_AUTHOR_IDENT"])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let ident = match output {
+        Ok(output) if output.status.success() => {
+            String::from_utf8_lossy(&output.stdout).trim().to_owned()
+        }
+        _ => String::new(),
+    };
+    let (matches, name, email) = run_model::commits::author_matches(&authors, &ident);
+    if !matches {
+        let expected: Vec<String> = authors
+            .iter()
+            .map(|author| match author.emails.as_slice() {
+                [] => author.name.clone(),
+                emails => format!("{} <{}>", author.name, emails.join("|")),
+            })
+            .collect();
+        let identity = if ident.is_empty() {
+            "no identity git can tell".to_owned()
+        } else {
+            format!("{name} <{email}>")
+        };
+        run.refuse(
+            &diagnostics::COMMIT_AUTHOR,
+            &format!(
+                "the commit would be authored as {identity}, which the map's local commits block does not name ({})",
+                expected.join(", ")
+            ),
+            "map.local",
+        );
     }
     Step::Next
 }

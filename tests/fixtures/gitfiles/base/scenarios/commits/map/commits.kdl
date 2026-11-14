@@ -1,0 +1,9 @@
+// The rules every commit message follows.
+repo demo {
+    commits {
+        style conventional
+        max-subject 40
+        body #false
+        trailers #false
+    }
+}

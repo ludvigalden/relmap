@@ -1,0 +1,6 @@
+// Ignore sets switched as actions are: the editors' set turned on, the
+// secrets set turned off.
+repo demo {
+    enable core.editor
+    disable core.secrets
+}

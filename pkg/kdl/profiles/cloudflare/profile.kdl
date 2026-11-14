@@ -32,4 +32,12 @@ profile cloudflare layer=ecosystem {
         envs json "wrangler.jsonc" "/env/*"
         infer manifest json "wrangler.jsonc" "/assets/directory" kind=ships
     }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "the local runtime's state"
+        ignore ".wrangler/" ".mf/" ".miniflare/"
+    }
 }

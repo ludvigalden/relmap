@@ -207,6 +207,10 @@ codes! {
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
+    // ---- work tests (RELMAP-WORK0xx, RELMAP-HOOK006) ----
+    /// A path under the work root is staged.
+    STAGED_WORK_PATH = "RELMAP-HOOK006", "staged-work-path", Error,
+        "<path> lies under the work root <root>, whose files are never committed; unstage it (git restore --staged <path>)";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
@@ -340,16 +344,17 @@ codes! {
     /// A `when` or `unless` names no condition.
     UNKNOWN_CONDITION = "RELMAP-RUN004", "unknown-condition", Error,
         "args <name> of <action> tests \"<condition>\", which is no condition";
-    /// Two format actions in effect select one file and neither, or
-    /// both, resolve a configuration for it.
-    FORMATTER_CONFLICT = "RELMAP-RUN005", "formatter-conflict", Error,
-        "<path> is formatted by both <action> and <action>; disable one, narrow one with except, or give exactly one a config it resolves";
+    /// Two actions in effect that serve one concern claim one file, and
+    /// neither the map's choice nor a library's preference decides
+    /// between them.
+    CHOICE_CONFLICT = "RELMAP-RUN005", "choice-conflict", Error,
+        "two tools claim <path> for <concern>; signals: <signals>; add `choose <concern> <action> { classes <class> }`";
     /// A tool and an action of one namespace share a name.
     TOOL_ACTION_NAME = "RELMAP-RUN006", "tool-action-same-name", Error,
         "<name> names both a tool and an action; a configure could not tell them apart, so rename one";
     /// A configure names no library, action or tool in effect.
     UNKNOWN_CONFIGURE_TARGET = "RELMAP-RUN007", "unknown-configure-target", Error,
-        "configure <target> names no action, tool or library the map imports";
+        "configure <target> names no action, tool, owned file or library the map imports";
     /// A configure writes a field its target does not have.
     CONFIGURE_FIELD = "RELMAP-RUN008", "configure-field", Error,
         "configure <target> writes <field>, which <reason>";
@@ -406,9 +411,51 @@ codes! {
     /// does.
     RECIPE_INPUTS_EMPTY = "RELMAP-RUN024", "recipe-inputs-empty", Error,
         "provide recipe of <tool> keys its entry by inputs \"<glob>\", which selects no file of the repository";
+    // ---- tool choice: RUN040-RUN049 ----
+    /// A `choose` names an action the map does not have in effect, or a
+    /// concern no action in effect serves.
+    CHOOSE_UNKNOWN = "RELMAP-RUN040", "choose-unknown", Error,
+        "choose <concern> names <name>, which <reason>";
+    /// A configuration a claim reads cannot be read, so its action
+    /// claims every file it selects there.
+    CLAIM_UNREADABLE = "RELMAP-RUN041", "claim-config-unreadable", Info,
+        "<action> reads <config>, which relmap cannot read (<reason>): it claims every file it selects there; add `choose <concern> <action> { classes … }` where another tool should serve them";
+    /// A class an action of a concern selects of which no action in
+    /// effect claims a file for that concern.
+    CONCERN_UNOWNED = "RELMAP-RUN042", "concern-class-unowned", Info,
+        "no action claims <class> files for <concern>: <actions> select(s) them and their claims leave every one out";
+    /// A claim lacks what its form reads, or writes what it does not.
+    CLAIM_SHAPE = "RELMAP-RUN043", "claim-shape", Error,
+        "claim <form> of <action> <reason>";
+    /// What a tool lists with its claim probe differs from what its
+    /// declared claims keep.
+    CLAIM_PROBE_DIFFERS = "RELMAP-RUN044", "claim-probe-differs", Warning,
+        "<action>: <what>";
+    /// An action declares a concern it can never serve a file for.
+    CONCERN_SHAPE = "RELMAP-RUN045", "concern-shape", Error,
+        "concern <concern> of <action> <reason>";
     /// `needs` and gates order the tasks of a plan in a circle.
     TASK_CYCLE = "RELMAP-RUN019", "task-cycle", Error,
         "the order of tasks is circular at <task>";
+    // ---- credentials ----------------------------------------------------
+
+    /// A declaration would put a secret's value into a command line (a
+    /// placeholder or a shell expansion); secrets reach a task through
+    /// its environment only.
+    SECRET_IN_ARGV = "RELMAP-RUN030", "secret-in-argv", Error,
+        "<where> would put the value of <name> into a command line; a secret reaches a task through its environment only";
+    /// A secret, a secret source or a binding is written in a shape that
+    /// cannot be carried out.
+    SECRET_DECLARATION = "RELMAP-RUN031", "secret-declaration", Error,
+        "<what> <reason>";
+    /// A dotenv file a binding reads lies in the repository and git
+    /// does not ignore it: its values would be committed.
+    DOTENV_NOT_IGNORED = "RELMAP-RUN032", "dotenv-not-ignored", Error,
+        "dotenv \"<path>\" of <name> lies in the repository and git does not ignore it; ignore it or keep it outside the repository";
+    /// An action in effect that check or test would run requires a
+    /// secret and carries no label, so a plain run needs credentials.
+    SECRET_WITHOUT_LABEL = "RELMAP-RUN033", "secret-without-label", Warning,
+        "<action> requires <name> and carries no label; give it a label so that only a run that asks for it needs credentials";
     /// A requested path leaves the repository.
     PATH_OUTSIDE_REPOSITORY = "RELMAP-REQ001", "path-outside-repository", Error,
         "<path> is outside the repository";
@@ -514,6 +561,14 @@ codes! {
     /// stream whose spill file could not be written.
     OUTPUT_TRUNCATED = "RELMAP-EXE025", "output-truncated", Error,
         "<task>: <detail>";
+    /// A secret a task requires is yielded by no source, and its tool
+    /// keeps no login.
+    CREDENTIALS_MISSING = "RELMAP-EXE030", "credentials-missing", Error,
+        "<task>: <name>: tried <sources>; <hint>";
+    /// A secret source's release did not succeed: what it minted may
+    /// still be valid.
+    SECRET_RELEASE_FAILED = "RELMAP-EXE031", "secret-release-failed", Warning,
+        "<source>: the release of what it yielded for <name> failed: <reason>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";
@@ -568,6 +623,134 @@ codes! {
     /// cannot be listed.
     TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
         "<task>: <detail>";
+    /// The work root is not ignored by git.
+    WORK_ROOT_NOT_IGNORED = "RELMAP-WORK001", "work-root-not-ignored", Error,
+        "the work root <root> is not ignored by git; ignore it (the generated .gitignore does) so no work file is committed";
+    /// git tracks a file under the work root.
+    WORK_ROOT_TRACKED = "RELMAP-WORK002", "work-root-tracked", Error,
+        "<path> lies under the work root <root> and git tracks it; work files are never committed: git rm --cached <path>";
+    /// A work file mirrors a directory the repository does not have.
+    WORK_MIRROR_MISSING = "RELMAP-WORK003", "work-mirror-missing", Error,
+        "<path> mirrors <mirror>, whose directory <dir> does not exist in the repository";
+    /// A placement would shadow a file that exists.
+    WORK_PLACED_EXISTS = "RELMAP-WORK004", "work-placed-exists", Error,
+        "<task>: <detail>";
+    /// A work test does not compile.
+    WORK_NOT_COMPILED = "RELMAP-WORK005", "work-not-compiled", Error,
+        "<task>: <detail>";
+    /// A work test could not be placed: the work copy, a rendered file
+    /// or an edit failed.
+    WORK_PLACEMENT_FAILED = "RELMAP-WORK006", "work-placement-failed", Error,
+        "<task>: <detail>";
+    /// A work block or a work root declaration cannot be carried out as
+    /// written.
+    WORK_DECLARATION = "RELMAP-WORK007", "work-declaration", Error,
+        "<what>: <reason>";
+
+    // ---- owned files ------------------------------------------------------
+    /// An owned file in effect holds other values (or bytes) than the
+    /// map renders.
+    FILE_STALE = "RELMAP-FILE001", "owned-file-stale", Error,
+        "<path> is not what the map declares";
+    /// An owned file in effect does not exist.
+    FILE_MISSING = "RELMAP-FILE002", "owned-file-missing", Error,
+        "<path> is missing";
+    /// An operation does not apply: a pointer crosses a value that is
+    /// not an object, an array operation meets another kind of value,
+    /// or the operation does not fit the file's format.
+    FILE_OPERATION = "RELMAP-FILE003", "file-operation", Error,
+        "<operation> of <file>: <reason>";
+    /// A file in effect for the first time exists and differs: relmap
+    /// leaves it alone until the map adopts it, disables it, or the
+    /// write is forced.
+    FILE_TAKE_OVER = "RELMAP-FILE004", "file-take-over", Error,
+        "<path> holds content the map does not declare: adopt it (relmap files adopt <path>), disable <file>, or pass --force";
+    /// A file written per unit or workspace whose unit no longer exists.
+    FILE_ORPHAN = "RELMAP-FILE005", "file-orphan", Warning,
+        "<path> is <file> of <root>, which is no longer a unit of its kinds; relmap files --prune removes it";
+    /// A file's content, a merge fragment, or the file on disk does not
+    /// read in its format.
+    FILE_UNREADABLE = "RELMAP-FILE006", "file-unreadable", Error,
+        "<what> does not read as <format>: <reason>";
+    /// A placeholder names nothing its file expands.
+    FILE_PLACEHOLDER = "RELMAP-FILE007", "file-placeholder", Error,
+        "<file> uses {<placeholder>}, which names nothing: <reason>";
+    /// A file's `when` is no condition.
+    FILE_CONDITION = "RELMAP-FILE008", "file-condition", Error,
+        "<file> tests \"<condition>\": <reason>";
+    /// `for`, `adopt` or a command line names no file, tool or action
+    /// the map imports.
+    FILE_UNKNOWN_NAME = "RELMAP-FILE009", "file-unknown-name", Error,
+        "<name> names no <what> the map imports";
+    /// Two path alternatives of one file exist together.
+    FILE_ALTERNATIVES = "RELMAP-FILE013", "file-alternatives", Error,
+        "<path> and <path> both exist; the tool reads only one of them, so remove the other";
+    /// `map.local/` changes a committed file.
+    FILE_LOCAL_COMMITTED = "RELMAP-FILE014", "file-local-committed", Error,
+        "configure <file> in map.local/ changes a committed file, which must render the same on every machine";
+    /// `{tool.NS.T.version}` names a tool without one exact committed
+    /// pin.
+    FILE_TOOL_VERSION = "RELMAP-FILE015", "file-tool-version", Error,
+        "<file> uses {tool.<tool>.version}: <reason>";
+    /// relmap would write a file git shows modified and unstaged.
+    FILE_UNSTAGED = "RELMAP-FILE018", "file-unstaged", Error,
+        "<path> has changes git has not staged; relmap writes it only with --force";
+
+    // ---- the git files (RELMAP-FILE010…012, 016, 017, 019) ------------------
+    /// The tracked set names a path relmap keeps for this machine:
+    /// `map.local/` or the work root.
+    FILE_LOCAL_TRACKED = "RELMAP-FILE010", "file-local-tracked", Error,
+        "<path> lies in <kept>/, which relmap keeps for this machine and the generated .gitignore always ignores; it cannot be tracked";
+    /// git tracks a file the generated `.gitignore` would ignore.
+    FILE_TRACKED_IGNORED = "RELMAP-FILE011", "file-tracked-ignored", Error,
+        "git tracks <path>, which the generated .gitignore ignores (<line>); track it, or stop committing it (git rm --cached <path>)";
+    /// A map `ignore` hides a whole area.
+    FILE_IGNORE_AREA = "RELMAP-FILE012", "file-ignore-area", Error,
+        "ignore \"<pattern>\" hides the whole area <area>; drop the area, or ignore what in it is not committed";
+    /// A condition of a git declaration reads the classified tree.
+    FILE_CONDITION_TREE = "RELMAP-FILE016", "file-condition-tree", Error,
+        "a git declaration tests \"<condition>\": <reason>";
+    /// A class sets an attribute `.gitattributes` cannot carry for it.
+    FILE_CLASS_ATTRIBUTE = "RELMAP-FILE017", "file-class-attribute", Error,
+        "class <class> sets <attribute>, which <reason>";
+    /// A tracked file holds CRLF line endings in the index under a rule
+    /// that normalises them.
+    FILE_CRLF_INDEX = "RELMAP-FILE019", "file-crlf-index", Warning,
+        "<path> holds CRLF line endings in the index, which the generated .gitattributes normalises: git add --renormalize would rewrite it";
+
+    /// An owned file's path is not a regular file (a link, a device, a
+    /// pipe), or a directory on its way is a link: relmap writes,
+    /// replaces and removes only regular files in the repository.
+    FILE_NOT_REGULAR = "RELMAP-FILE020", "file-not-regular", Error,
+        "<path> cannot be written: <reason>";
+    /// A `unit` block of a configure names no unit or workspace the file
+    /// is written for, or configures a file written once.
+    FILE_UNIT = "RELMAP-FILE021", "file-unit", Error,
+        "configure <file> unit \"<root>\": <reason>";
+
+    // ---- the commit policy (RELMAP-COMMIT0xx) ------------------------------
+    /// A commit subject does not follow the declared style, or is empty
+    /// or ends in whitespace.
+    COMMIT_STYLE = "RELMAP-COMMIT001", "commit-style", Error,
+        "<commit>: the subject <reason>";
+    /// A commit subject is longer than `max-subject`.
+    COMMIT_SUBJECT_LENGTH = "RELMAP-COMMIT002", "commit-subject-length", Error,
+        "<commit>: the subject is <length> characters long; the policy allows <max>";
+    /// A commit message has a body the policy forbids.
+    COMMIT_BODY = "RELMAP-COMMIT003", "commit-body", Error,
+        "<commit>: the message has a body; the policy allows the subject alone";
+    /// A commit message ends in trailers the policy forbids.
+    COMMIT_TRAILERS = "RELMAP-COMMIT004", "commit-trailers", Error,
+        "<commit>: the message ends in trailers (<trailers>); the policy allows none";
+    /// The commit is about to be authored as an identity `map.local/`
+    /// does not name.
+    COMMIT_AUTHOR = "RELMAP-COMMIT005", "commit-author", Error,
+        "the commit would be authored as <identity>, which the map's local commits block does not name (<expected>)";
+    /// A `commits` block declares what belongs to another layer: an
+    /// author in a committed map document, or the policy under
+    /// `map.local/`; or several committed blocks.
+    COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
+        "<what>: <reason>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

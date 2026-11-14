@@ -40,7 +40,10 @@ pub use glob::{matches, selects};
 pub use graph::{
     Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Reach, Reached, StopReason, Stopped, connect,
 };
-pub use identity::{Claim, Identities, PartIdentity, Source, UnitIdentity, extract, identify};
+pub use identity::{
+    Claim, Identities, PartIdentity, Source, UnitIdentity, document, extract, identify,
+};
+pub use ignored::git_ignores;
 pub use index::{
     Dir, Direction, File, Index, IndexInput, IndexUnit, IndexWorkspace, Targets, UnitEdge,
     Unresolved,
@@ -172,6 +175,38 @@ impl Model {
                 .paths
                 .iter()
                 .map(move |path| (path.as_str(), fixture))
+        })
+    }
+
+    /// The library profiles the map names: those it imports a document
+    /// of, and those it applies.
+    pub fn named_profiles(&self) -> BTreeSet<&str> {
+        self.imported
+            .iter()
+            .map(String::as_str)
+            .chain(self.applies.iter().map(|(apply, _)| apply.profile.as_str()))
+            .collect()
+    }
+
+    /// Each area's patterns as declared, with whether it holds fixture
+    /// data and where it is declared.
+    pub fn area_declarations(&self) -> impl Iterator<Item = (&[String], bool, &Site)> {
+        self.areas.iter().map(|declared| {
+            (
+                declared.value.paths.as_slice(),
+                declared.value.role.is_some(),
+                &declared.site,
+            )
+        })
+    }
+
+    /// The paths each `untracked` declares, with its reason.
+    pub fn untracked_paths(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.untracked.iter().flat_map(|untracked| {
+            untracked
+                .under
+                .iter()
+                .map(move |path| (path.as_str(), untracked.reason.as_str()))
         })
     }
 

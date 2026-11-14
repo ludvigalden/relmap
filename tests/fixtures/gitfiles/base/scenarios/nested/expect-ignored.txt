@@ -1,0 +1,5 @@
+docs/draft.md
+docs/guide/intro-old.md
+docs/guide/sv/intro.md
+src/vendored/skip.txt
+target/debug/demo

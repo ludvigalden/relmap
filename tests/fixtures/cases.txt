@@ -479,9 +479,9 @@ case tern-classify-seeds
 case tern-classify-declared-classes
     kind relmap
     fixture tern
-    run classify .config/generated/releases/tools-tern/0.3.0.json Cargo.toml pnpm-lock.yaml content/docs/pages/pricing.md data/rates/eur.csv
+    run classify changelog/versions/tools-tern/0.3.0.json Cargo.toml pnpm-lock.yaml content/docs/pages/pricing.md data/rates/eur.csv
     exit 0
-    stdout file .config/generated/releases/tools-tern/0.3.0.json class release-record part - components []
+    stdout file changelog/versions/tools-tern/0.3.0.json class release-record part - components []
     stdout file Cargo.toml class rust-manifest part - components [] workspaces [.:rust-workspace]
     stdout file pnpm-lock.yaml class node-lock part - components [] workspaces [.:node-workspace]
     stdout file content/docs/pages/pricing.md class site-page part - components [content/docs]
@@ -608,7 +608,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=85
+    stdout ok: library check files=98
     errors
 
 # Classification controls.
@@ -2595,7 +2595,7 @@ case coverage-without-git
     stdout-lacks coverage verdict=
 
 # `relmap map --check` regenerates every per-version file in memory and
-# compares it byte for byte with .config/generated/releases/; the
+# compares it byte for byte with changelog/versions/; the
 # harness maps the fixture hashes in the version files to the real
 # commits, as it does the changelog's.
 case tern-map-check
@@ -2620,10 +2620,10 @@ case feature-ledger-v2-map-check
     remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
     remove changelog/changes/2026/10/17/report-csv-escape.kdl
     remove changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl
-    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    remove changelog/versions/tools-tern/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
     in-history f00d000000000000000000000000000000000005
     run map --check
     exit 0
@@ -2639,7 +2639,7 @@ case map-check-stale-file
     run map --check
     exit 1
     errors RELMAP-GEN001
-    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
     stdout failed: map --check records=19 differ=1
 
 # A derived file that is not written fails the check, naming the file.
@@ -2647,12 +2647,12 @@ case map-check-stale-file
 case map-check-missing-file
     kind relmap
     fixture tern
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
     in-history
     run map --check
     exit 1
     errors RELMAP-GEN002
-    stderr version file .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json is derived but not written
+    stderr version file changelog/versions/pkg-es-cli/0.4.0-rc.2.json is derived but not written
     stdout failed: map --check records=19 differ=1
 
 # A written file no release derives fails the check, naming the file.
@@ -2664,7 +2664,7 @@ case map-check-orphan-file
     run map --check
     exit 1
     errors RELMAP-GEN003
-    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.9.json is written but no release derives it
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.9.json is written but no release derives it
     stdout failed: map --check records=19 differ=1
 
 # A file whose release is unsealed and gone is deleted by relmap map.
@@ -2676,7 +2676,7 @@ case map-deletes-orphan-file
     run map
     exit 0
     errors
-    stdout deleted .config/generated/releases/tools-tern/0.4.0-rc.9.json
+    stdout deleted changelog/versions/tools-tern/0.4.0-rc.9.json
     stdout map: records=19 written=0 deleted=1 unchanged=19
 
 # A file naming a sealed release that no longer derives it is never
@@ -2689,7 +2689,7 @@ case invalid-map-sealed-orphan
     run map
     exit 1
     errors RELMAP-GEN004
-    stderr version file .config/generated/releases/services-api-v1/2.7.0.json names sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl
+    stderr version file changelog/versions/services-api-v1/2.7.0.json names sealed release changelog/releases/2026/10/05/api-2.7.0/release.kdl
     stdout-lacks deleted
 
 # Seals and deferrals are not content: sealing rc.2, moving rc.1's seal
@@ -2786,7 +2786,7 @@ case hook-post-merge-regenerates
     run hook run post-merge 0
     exit 0
     errors
-    stdout wrote .config/generated/releases/
+    stdout wrote changelog/versions/
     stdout hook post-merge: ok touched=1
 
 # Every hook needs git: without it each fails closed, naming git.
@@ -2936,7 +2936,7 @@ case decide-stale-version-file
     run decide --branch main
     exit 1
     errors RELMAP-GEN001
-    stderr version file .config/generated/releases/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
     stdout-lacks decision
 
 # Deploy environments: api 3.0.0 on stable goes to every environment of
@@ -2979,7 +2979,7 @@ case decide-reuse-from
     run decide --branch main
     exit 1
     stdout decision site-docs stable release 1.5.1 tag docs-v1.5.1 rebuild-at c0ffee0000000000000000000000000000000007
-    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record .config/generated/releases/site-docs/1.5.0.json
+    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record changelog/versions/site-docs/1.5.0.json
 
 # The control: 1.5.1 takes the design tokens change, so it is rebuilt at
 # another commit and nothing is reused.
@@ -3091,7 +3091,7 @@ case explain-tern-rc-text
     exit 0
     stdout explain tern rc decision release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
     stdout tag tern-v0.4.0-rc.2 absent on remote origin
-    stdout version pkg-es-cli 0.4.0-rc.2 file .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json identity blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae reason affected
+    stdout version pkg-es-cli 0.4.0-rc.2 file changelog/versions/pkg-es-cli/0.4.0-rc.2.json identity blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae reason affected
     stdout change pkg-es-cli ledger-internal-cache commits [c0ffee0000000000000000000000000000000018] via pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger
     stdout bump pkg-es-cli 0.4.0-rc.2 minor: compared with 0.3.0, the newest older stable release of line tern
     stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
@@ -3601,10 +3601,10 @@ case export-markdown-own-branch
     remove changelog/changes/2026/10/20/api-contract-pagination.kdl
     remove changelog/changes/2026/10/20/syncd-batch-size.kdl
     remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
-    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    remove changelog/versions/tools-tern/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
     path-without git
     run --trace export --branch feature/ledger-v2 --target markdown --out out
     exit 0
@@ -3626,10 +3626,10 @@ case export-markdown-off-branch
     remove changelog/changes/2026/10/20/api-contract-pagination.kdl
     remove changelog/changes/2026/10/20/syncd-batch-size.kdl
     remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
-    remove .config/generated/releases/tools-tern/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-cli/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
-    remove .config/generated/releases/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
+    remove changelog/versions/tools-tern/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json
+    remove changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json
     path-without git
     run --trace export --target markdown --out out
     exit 0
@@ -3824,7 +3824,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=85
+    stdout ok: library check files=98
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -4235,6 +4235,51 @@ case license-lookalike-is-unclassified
     exit 1
     errors RELMAP-MAP005
     stderr LICENSING.txt is matched by no class
+
+# ==== core classes: the configuration files the libraries write ====
+
+# yamllint reads .yamllint, a name without an extension, which the core
+# library's yamllint-config file writes first: a class of its own claims
+# it, so a repository holding it vets clean, and yamllint checks it
+# while the formatters, which know no parser by that name, leave it.
+case yamllint-config-is-claimed
+    kind relmap
+    fixture tern
+    layer valid/yamllint-config
+    run vet map
+    exit 0
+    errors
+    stderr-lacks RELMAP-MAP005
+
+case yamllint-config-classifies
+    kind relmap
+    fixture tern
+    layer valid/yamllint-config
+    run classify .yamllint
+    exit 0
+    stdout file .yamllint class yamllint-config
+
+# yamllint checks its own configuration under its configuration; the
+# formatters that take YAML leave it.
+case yamllint-config-is-linted
+    kind relmap
+    fixture run/libs/core
+    layer valid/yamllint-config
+    run plan check --only core.yaml-lint .yamllint
+    exit 0
+    stdout yamllint --format parsable -c .yamllint .yamllint
+    stdout plan: tasks=1 skipped=0 files=1 unchecked=0
+
+case yamllint-config-is-not-formatted
+    kind relmap
+    fixture run/libs/core
+    layer valid/yamllint-config
+    run plan check --only core.prettier-format .yamllint
+    exit 0
+    stdout no action selects .yamllint
+    stdout plan: tasks=0 skipped=1 files=1 unchecked=0
+
+# ==== end core classes ====
 
 # A changelog that holds only its configuration has released nothing:
 # its absent releases directory reads as no releases, so every verb
@@ -5056,8 +5101,8 @@ case invalid-run-condition
     stderr args fixing of tern.conditions tests "fix", which needs the fix form the action lacks
     stderr args modern of tern.conditions tests "version >=3", which needs a tool with a version probe
 
-# Two format actions in effect select the Rust sources and neither
-# resolves a configuration file: one finding for the pair.
+# Two format actions in effect claim the Rust sources for one concern
+# and nothing decides between them: one finding for the pair.
 case invalid-run-formatter-conflict
     kind relmap
     fixture tern
@@ -5065,11 +5110,12 @@ case invalid-run-formatter-conflict
     run vet map
     exit 1
     errors RELMAP-RUN005
-    stderr pkg/rs/ledger/src/cache.rs (and 13 more files) is formatted by both rust.rustfmt and tern.other-fmt
+    stderr two tools claim pkg/rs/ledger/src/cache.rs (and 13 more files) for format; signals: rust.rustfmt none; tern.other-fmt none; add `choose format rust.rustfmt { classes rust-source }`
     stderr --> map/run.kdl:4:5
 
-# The same two actions where exactly one resolves its configuration
-# file at the root: that one owns the files, and the map vets.
+# The same two actions where the repository prefers the one whose
+# configuration resolves at the root: it serves the files, and the map
+# vets.
 case run-formatter-owned-by-config
     kind relmap
     fixture tern
@@ -5096,8 +5142,8 @@ case invalid-run-configure
     run vet map
     exit 1
     errors RELMAP-RUN007 RELMAP-RUN007 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN008 RELMAP-RUN010 RELMAP-RUN017 RELMAP-RUN017 RELMAP-RUN017
-    stderr configure rust.nothing names no action, tool or library the map imports
-    stderr configure python names no action, tool or library the map imports
+    stderr configure rust.nothing names no action, tool, owned file or library the map imports
+    stderr configure python names no action, tool, owned file or library the map imports
     stderr configure rust.rustfmt writes pin, which an action does not have
     stderr configure rust.cargo writes check, which a tool does not have
     stderr configure go writes check, which cannot be set for every action of a library at once
@@ -6447,16 +6493,18 @@ case run-big-output-spill-lost
     stderr note: demo.big@.: output not all read: stdout:
 
 # Environment. A task inherits the caller's environment, minus the
-# variables its tool drops and relmap's own, plus the declared ones of
-# the map, the tool and the action, expanded. Colour is off, TMPDIR is a
-# directory of the task's own, and each declared cache points where its
-# scope says: per run under the scratch root, per checkout and per user
-# in the store.
+# variables its tool drops, relmap's own and the credentials its action
+# does not declare (SECRET_TOKEN, by the core pattern *_TOKEN), plus the
+# declared ones of the map, the tool and the action, expanded. Colour is
+# off, TMPDIR is a directory of the task's own, and each declared cache
+# points where its scope says: per run under the scratch root, per
+# checkout and per user in the store.
 case run-env-inherit
     kind relmap
     fixture run/base
     layer run/env
     env SECRET_TOKEN s3cret
+    env PLAIN_SETTING kept
     env RELMAP_BIN /somewhere/relmap
     env HTTPS_PROXY http://proxy:1
     env no_proxy localhost
@@ -6468,7 +6516,8 @@ case run-env-inherit
     env LANG C
     run check
     exit 0
-    file-holds %case%/env.log SECRET_TOKEN=s3cret
+    file-lacks %case%/env.log SECRET_TOKEN
+    file-holds %case%/env.log PLAIN_SETTING=kept
     file-lacks %case%/env.log RELMAP_BIN
     file-lacks %case%/env.log DROPME
     file-holds %case%/env.log DECLARED=%tree%/x
@@ -10125,8 +10174,8 @@ case libs-web-biome-selects
     stdout apps/site/src/query.graphql
     stdout-lacks routeTree.gen.ts
 
-# node.biome-lint runs biome check without its formatter, so the
-# assist's diagnostics are reported with the linter's.
+# node.biome-lint runs biome lint, the linter alone; the assist's
+# diagnostics are node.biome-assist's.
 case libs-web-biome-lint-check
     kind relmap
     fixture run/libs/web
@@ -10135,7 +10184,7 @@ case libs-web-biome-lint-check
     step stub link %case%/bin node pnpm biome sh
     run plan check --only node.biome-lint
     exit 0
-    stdout biome check --formatter-enabled=false --reporter=github
+    stdout biome lint --reporter=github
 
 # node.biome is pinned by the pnpm catalog's entry, else by the schema
 # version biome.json names.
@@ -10224,7 +10273,8 @@ case libs-web-knip
     exit 1
     records expect/knip.jsonl
 
-# node.syncpack-lint: syncpack 15's nested report, an error and a note.
+# node.syncpack-lint: syncpack 15's nested report, an error and a note,
+# on standard error, where syncpack 15 writes it.
 case libs-web-syncpack
     kind relmap
     fixture run/libs/web
@@ -14367,3 +14417,2927 @@ case libs-containers-run
     stdout "argv":["dagger","version"]
     stdout "status":"clean"
 
+
+# ==== credentials: secrets, sources, exposure, redaction ====
+
+# A task receives the secrets its action declares, from the caller's
+# environment by default. What it prints of a value is redacted in every
+# encoding, including a value written in pieces across reads, and in
+# HTTP basic credentials after any user name; a credential its action
+# does not declare (OTHER_TOKEN, by the core pattern *_TOKEN) is
+# withheld, and the run says so.
+case secrets-env-redacted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    env OTHER_TOKEN other-t0ken-value-999
+    run run demo.deploy
+    exit 0
+    stdout DEMO_ACCOUNT is not set
+    stdout OTHER_TOKEN is not set
+    stdout DEMO_API_TOKEN=*** (end)
+    stderr DEMO_API_TOKEN=*** (end)
+    stdout plain ***
+    stdout json "***"
+    stdout url https://example.invalid/?token=***&x=1
+    stdout hex ***
+    stdout base64 ***
+    stdout-lacks env-t0ken
+    stdout-lacks 656e762d74306b656e
+    stdout-lacks ZW52LXQwa2VuLXZhbHVl
+    stdout-lacks Vudi10MGtlbi12YWx1ZS0xMjM0
+    stdout-lacks dDBrZW4tdmFsdWUtMTIz
+    stderr-lacks env-t0ken
+    stderr withheld
+    stderr credential variable(s) of the caller's environment from the tasks that do not declare them
+    stderr OTHER_TOKEN
+
+# A task that declares nothing sees no credential: not a declared
+# secret, not a tool's secret-name, not a name a withhold pattern of the
+# map (DEMO_PRIVATE_*) or of the core library (*_TOKEN, *_PASSWORD)
+# matches; a plain variable passes.
+case secrets-withheld
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    env OTHER_TOKEN other-t0ken-value-999
+    env DEMO_PASSWORD hunter2-hunter2
+    env DEMO_PRIVATE_NOTE pr1vate-n0te-value
+    env PLAIN_SETTING plain-value
+    run run demo.printenv
+    exit 0
+    stdout DEMO_API_TOKEN is not set
+    stdout OTHER_TOKEN is not set
+    stdout DEMO_PASSWORD is not set
+    stdout DEMO_PRIVATE_NOTE is not set
+    stdout PLAIN_SETTING=plain-value
+    stderr DEMO_API_TOKEN, DEMO_PASSWORD, DEMO_PRIVATE_NOTE
+    stderr --env-allow NAME passes one
+
+# --env-allow passes a withheld name anyway, in either form; its value
+# is still redacted from what relmap shows.
+case secrets-env-allow
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env OTHER_TOKEN other-t0ken-value-999
+    env DEMO_PASSWORD hunter2-hunter2
+    run run --env-allow OTHER_TOKEN,DEMO_PASSWORD demo.printenv
+    exit 0
+    stdout OTHER_TOKEN=***
+    stdout DEMO_PASSWORD=***
+    stdout-lacks other-t0ken
+    stderr-lacks OTHER_TOKEN
+
+# Under --env clean a task still receives the secrets its action
+# declares, and nothing else of the caller's; --env-allow lets one more
+# through, and nothing is noted as withheld.
+case secrets-env-clean
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    env OTHER_TOKEN other-t0ken-value-999
+    env PLAIN_SETTING plain-value
+    run run --env clean demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout OTHER_TOKEN is not set
+    stdout-lacks env-t0ken
+    stderr-lacks withheld
+
+case secrets-env-clean-allow
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env PLAIN_SETTING plain-value
+    run run --env clean --env-allow PLAIN_SETTING demo.printenv
+    exit 0
+    stdout PLAIN_SETTING=plain-value
+
+# Records, findings and the human view of a check carry no value: the
+# finding a tool printed with the token in it, and what it said on
+# stderr, are redacted.
+case secrets-records-redacted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run check --with remote --only demo.audit --json
+    exit 1
+    stdout "message":"DEMO_API_TOKEN=***"
+    stdout "status":"findings"
+    stdout-lacks env-t0ken
+    stderr DEMO_API_TOKEN=***
+    stderr-lacks env-t0ken
+
+# With no token in the environment the binding's next source mints one:
+# it runs once however many tasks need it, its value is redacted, and
+# its release reads the handle on standard input when the run ends.
+case secrets-source-minted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    run check --with remote --json
+    exit 1
+    stdout "message":"DEMO_API_TOKEN=***"
+    stdout-lacks m1nted-t0ken
+    stderr-lacks m1nted-t0ken
+    file-holds mint.log minted
+    file-lacks mint.log minted\nminted
+    file-holds release.log released h-123
+
+# A source of several names yields each from one run; a multi-line
+# value reaches its task as a private file, mode 0600, removed once the
+# task ends.
+case secrets-source-dotenv-file
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/vaultfile.kdl map.local/secrets.kdl
+    run run demo.keyed
+    exit 0
+    stdout 600
+    stdout ***
+    stdout-lacks k3y-materia1
+    stdout-lacks BEGIN KEY
+
+case secrets-source-dotenv-token
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/vaultfile.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks va-ult-t0ken
+
+# map.local's binding replaces the map's list for its name: the source
+# alone, whatever the environment holds.
+case secrets-local-binding
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    step stub cp variants/local-mint.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks m1nted-t0ken
+    file-holds mint.log minted
+    file-holds release.log released h-123
+
+# A dotenv file the repository ignores is a source; the value is read
+# from it, not minted.
+case secrets-dotenv
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    rename gitignore .gitignore
+    rename env.local .env.local
+    step stub cp variants/dotenv.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN=*** (end)
+    stdout-lacks d0tenv-t0ken
+    no-file mint.log
+
+# A required secret no source yields, with no login of the tool, is a
+# prominent credentials-missing skip naming every source tried and the
+# tool's hint; an expired value is not taken, and what the source
+# minted is released all the same.
+case secrets-missing
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/expired.kdl map.local/secrets.kdl
+    run check --with remote
+    exit 3
+    errors RELMAP-EXE030
+    stderr demo.audit@.: DEMO_API_TOKEN: tried env (not set), demo.expired (the value it holds has expired); log in with `demo login`, or bind a source
+    stderr withheld (credentials-missing); exit 3
+    stderr-lacks exp1red-t0ken
+    file-holds release.log released h-old
+
+# --allow-skip credentials-missing lists it without withholding: the
+# check that needs nothing gives the verdict.
+case secrets-missing-allowed
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/expired.kdl map.local/secrets.kdl
+    run check --with remote --allow-skip credentials-missing
+    exit 0
+    errors
+    stderr credentials-missing: DEMO_API_TOKEN
+    stderr complete; exit 0
+
+# With the tool's login present a missing secret is no reason to skip:
+# the task runs without it.
+case secrets-login
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    config-home run/secrets-login
+    step stub cp variants/expired.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout DEMO_API_TOKEN= (end)
+
+# A source that needs the network is skipped offline and the next one
+# tried; the run notes it.
+case secrets-source-offline
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/remote.kdl map.local/secrets.kdl
+    run check --with remote --only demo.audit --offline
+    exit 1
+    stderr demo.remote (skipped: it needs the network and the run is offline); a later source yielded it
+    stderr-lacks r3mote-t0ken
+    file-holds mint.log minted
+
+# A release that fails is a warning, its words redacted.
+case secrets-release-failed
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/sticky.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stderr warning[RELMAP-EXE031]: demo.sticky: the release of what it yielded for DEMO_API_TOKEN failed: exit 4: cannot revoke ***
+    stdout-lacks st1cky-t0ken
+    stderr-lacks st1cky-t0ken
+
+# What a credentialed task's output gave a capture is redacted before
+# another task's argument carries it.
+case secrets-capture-redacted
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run run demo.reuse --json
+    exit 0
+    stderr captured:***
+    stdout "argv":["stub","echo","captured:***"]
+    stdout-lacks env-t0ken
+
+# Whatever route a value took into an argument (here a variable read
+# from a file that holds it), the task is not started.
+case secrets-argv-refused
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run run demo.echoes --json
+    exit 3
+    errors RELMAP-RUN030
+    stdout "cause":"secret-in-argv"
+    stdout-lacks env-t0ken
+    stderr-lacks env-t0ken
+
+# A run interrupted while a minted token is in use still releases it.
+case secrets-interrupt-release
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/interrupt.kdl map.local/secrets.kdl
+    signal TERM started.marker
+    settle 1
+    run run demo.slow-deploy
+    exit 3
+    errors RELMAP-EXE018
+    file-holds release.log released h-123
+
+# The key file of an interrupted task is removed with it.
+case secrets-interrupt-file
+    kind program
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/interrupt.kdl map.local/secrets.kdl
+    run sh scripts/interrupt.sh
+    exit 0
+    stdout exit=3
+    stdout key removed
+    stdout released h-123
+
+# --keep-scratch keeps the scratch, never a secret's file or value.
+case secrets-keep-scratch
+    kind program
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/vaultfile.kdl map.local/secrets.kdl
+    run sh scripts/keep-scratch.sh
+    exit 0
+    stdout exit=0
+    stdout key removed
+    stdout scratch clean
+    stdout scratch was kept
+
+# plan names each task's secrets and where each is looked for, never a
+# value.
+case secrets-plan-json
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    env DEMO_API_TOKEN env-t0ken-value-123456
+    run plan check --with remote --json
+    exit 0
+    stdout "secrets":[{"name":"DEMO_API_TOKEN","optional":false,"as":"env","sources":["env","demo.mint"]}]
+    stdout-lacks env-t0ken
+    no-file mint.log
+
+case secrets-plan
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    run plan check --with remote
+    exit 0
+    stdout [secret DEMO_API_TOKEN from env, demo.mint]
+
+# Every way a declaration could put a value into a command line, every
+# source or binding that cannot be carried out, a dotenv file the
+# repository would commit, and (a warning) a check that needs a secret
+# without a label.
+case secrets-vet
+    kind relmap
+    fixture run/base
+    layer run/secrets-vet
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN032
+    stderr warning[RELMAP-RUN033]: demo.unlabelled requires DEMO_KEY and carries no label
+    stderr the check form of demo.tokened expands $DEMO_API_TOKEN in a shell
+    stderr check of demo.tokened uses {env.home}, which would put the value of home into a command line
+    stderr the command of secret-source demo.leaky uses {secret.other}
+    stderr dotenv "secrets.env" of DEMO_KEY lies in the repository and git does not ignore it
+    stderr secret DEMO_API_TOKEN reads from nowhere, which names no secret source the map declares or imports
+    stderr secret DEMO_API_TOKEN reads from demo.leaky, which needs arg key
+    stderr secret DEMO_API_TOKEN gives demo.leaky arg unused, which it does not read
+    stderr secret DEMO_API_TOKEN is bound twice in the map
+    stderr secret-source demo.env is named env
+    stderr-lacks RELMAP-RUN033]: demo.tokened
+
+# The fixture's own map vets clean, its dotenv file ignored.
+case secrets-vet-clean
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    rename gitignore .gitignore
+    rename env.local .env.local
+    step stub cp variants/dotenv.kdl map.local/secrets.kdl
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RUN0
+
+# ==== work tests ====
+
+# Work tests live under the work root (.work), in binding roots that
+# mirror the repository: .work/tests/pkg/a/x.t belongs to pkg/a, and
+# .work/probe/tests/pkg/b/y.t to pkg/b. Each action of run/work places
+# them its own way and runs runner.sh, which copies what it was given
+# under seen/ and passes the tests it is named.
+
+# An overlay: the mapping (placed path to work file, canonical absolute
+# paths) under its declared key in the task's scratch, the companion
+# beside the work test placed with it; the tree untouched.
+case work-overlay
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.ov --max-tools 1 --json
+    exit 0
+    records scenarios/records/work-overlay.jsonl
+    file-holds seen/overlay-a.json {"Replace":{"%tree%/pkg/a/zz_data.dat":"%tree%/.work/tests/pkg/a/data.dat","%tree%/pkg/a/zz_x.t":"%tree%/.work/tests/pkg/a/x.t"}}
+    file-holds seen/overlay-b.json {"Replace":{"%tree%/pkg/b/zz_y.t":"%tree%/.work/probe/tests/pkg/b/y.t"}}
+    file-holds seen/dir-a.txt %tree%/.work/tests/pkg/a\n
+    file-holds seen/dir-b.txt %tree%/.work/probe/tests/pkg/b\n
+    no-file pkg/a/zz_x.t
+    no-file pkg/b/zz_y.t
+
+# An overlay never shadows a file that exists: the task is refused,
+# naming it.
+case work-overlay-placed-exists
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step stub write pkg/a/zz_x.t taken
+    run test --work --only demo.ov
+    exit 3
+    errors RELMAP-WORK004
+    stderr pkg/a/zz_x.t exists: an overlay of .work/tests/pkg/a/x.t would shadow it
+    stderr   work .work/probe/tests/pkg/b/y.t passed 1/1
+    file-holds pkg/a/zz_x.t taken
+
+# A template: the files rendered into the task's scratch, {%NAME%}
+# expanded; the tree untouched.
+case work-template
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.tpl --max-tools 1 --json
+    exit 0
+    records scenarios/records/work-template.jsonl
+    file-holds seen/conf-a.txt files=["%tree%/.work/tests/pkg/a/x.t"]\nmirror={"%tree%/.work/tests/pkg/a": "%tree%/pkg/a"}\nroot=%tree%/pkg/a\nunit=pkg/a\n
+    no-file conf.txt
+    no-file pkg/a/conf.txt
+
+# A work copy: the group's files with the work test at its placed name,
+# its companion at the path it mirrors, a line appended, JSON and TOML
+# edited, and the source's main file where it has no lib.src; the
+# tree untouched.
+case work-copy
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.cp --max-tools 1 --json
+    exit 0
+    records scenarios/records/work-copy.jsonl
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n== conf.json\n{\n  "tests": ["x"],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n== conf.toml\n[suite]\nname = "a"\nautotests = false # nothing is discovered\nprobe = "x"\ncount = 2\n\n[[test]]\nname = "real"\npath = "real.t"\n\n[[test]]\nname = "x"\npath = "x.t"\n
+    file-holds seen/copy-b.txt ./main.src\n./zz_y.t\n== main.src\nmain b\nmod y\n
+    file-lacks pkg/a/lib.src mod x
+    file-lacks pkg/b/main.src mod y
+    no-file pkg/a/zz_x.t
+    no-file pkg/a/data.dat
+
+# The second use of a work copy puts back what the first edited and
+# removes what it placed, then brings the copy up to the tree: a
+# source change is copied, a companion no longer there is gone, the
+# edit is made once.
+case work-copy-again
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step relmap test --work --only demo.cp pkg/a
+    step stub append pkg/a/lib.src more
+    step stub rm .work/tests/pkg/a/data.dat
+    step stub subst .work/tests/pkg/a/x.t beta delta
+    run test --work --only demo.cp pkg/a --json
+    exit 0
+    stdout "argv":["sh","-c","exec sh \"$RUNNER\" \"$@\"","sh","copy","alpha","delta"]
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmore\nmod x // a\n== conf.json\n{\n  "tests": ["x"],\n  "unit": "pkg/a",\n  "placed": "x.t"\n}\n
+
+# A run killed with SIGKILL while its tool runs in the work copy leaves
+# the repository untouched; the next use of the copy removes what the
+# killed run placed and puts back what it edited.
+case work-copy-killed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env MARK %tree%/killed.mark
+    step stub write seen/keep
+    step sh kill.sh demo.cp-slow
+    run test --work --only demo.cp pkg/a
+    exit 0
+    file-holds seen/copy-a.txt ./conf.json\n./conf.toml\n./data.dat\n./lib.src\n./real.t\n./zz_x.t\n== lib.src\nlib a\nmod x // a\n==
+    file-lacks seen/copy-a.txt slow
+    file-lacks pkg/a/lib.src mod
+    no-file pkg/a/slow_x.t
+    no-file pkg/a/zz_x.t
+
+# SIGKILL while an overlay's tool runs: nothing was written into the
+# tree, so nothing is left there.
+case work-overlay-killed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env MARK %tree%/killed.mark
+    signal KILL killed.mark
+    run test --work --only demo.ov-slow pkg/a
+    no-file pkg/a/zz_x.t
+    no-file pkg/a/zz_data.dat
+    no-file overlay.json
+
+# SIGKILL while a template's tool runs: the rendered files were in the
+# task's scratch, never in the tree.
+case work-template-killed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env MARK %tree%/killed.mark
+    signal KILL killed.mark
+    run test --work --only demo.tpl-slow pkg/a
+    no-file conf.txt
+    no-file pkg/a/conf.txt
+
+# SIGKILL while a work copy's tool runs: the repository is untouched.
+case work-copy-killed-tree
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env MARK %tree%/killed.mark
+    signal KILL killed.mark
+    run test --work --only demo.cp-slow pkg/a
+    no-file pkg/a/slow_x.t
+    file-lacks pkg/a/lib.src mod
+
+# Two runs that use one work copy at once: the second waits for the
+# first's lock, so their tools never overlap.
+case work-copy-concurrent
+    kind program
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env LOG %tree%/hold.log
+    run sh twice.sh
+    exit 0
+    stderr waited for another run's use of the work copy
+    overlap hold.log 1
+
+# A path in the work root selects the work tests under it; a
+# repository path selects the work tests that mirror a path under it.
+case work-select-work-path
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    run test --work --only demo.ov .work/tests
+    exit 0
+    stderr   work .work/tests/pkg/a/x.t passed 2/2
+    stderr-lacks y.t
+
+case work-select-mirrored-path
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    cwd pkg
+    run test --work --only demo.ov b
+    exit 0
+    stderr   work .work/probe/tests/pkg/b/y.t passed 1/1
+    stderr-lacks x.t
+
+case work-select-missing
+    kind relmap
+    fixture run/base
+    layer run/work
+    run test --work nowhere
+    exit 2
+    errors RELMAP-REQ002
+
+# A work test none of whose declared tests ran is vacuous, never
+# passed: its own row, and the task's verdict withheld.
+case work-vacuous
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    run test --work --only demo.mute --max-tools 1 --json
+    exit 3
+    errors RELMAP-EXE004 RELMAP-EXE004
+    records scenarios/records/work-vacuous.jsonl
+
+# A failed work test: its row, and the failure placed in the work file.
+case work-failed
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    run test --work --only demo.fails pkg/b --json
+    exit 1
+    stdout "type":"work","path":".work/probe/tests/pkg/b/y.t","mirror":"pkg/b/y.t","placed":"pkg/b/zz_y.t","method":"overlay","task":"demo.fails@pkg/b","status":"failed"
+    stdout "rule":"test-failed","severity":"error","message":"test failed: gamma","detail":null,"path":".work/probe/tests/pkg/b/y.t"
+
+# A plain test runs no work test, says how many it left out, and never
+# gives a work file to an ordinary action.
+case work-left-out
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    run test --only demo.ov --json
+    exit 0
+    stderr note: 2 work test(s) under .work left out: relmap test --work runs them
+    stdout "members":["pkg/a"]
+    stdout-lacks .work
+
+# A work test whose mirrored directory the repository lacks binds to
+# nothing: the work run is refused, and vet map reports it.
+case work-mirror-missing
+    kind relmap
+    fixture run/base
+    layer run/work
+    step stub cp .work/tests/pkg/a/x.t .work/tests/pkg/gone/z.t
+    run test --work
+    exit 2
+    errors RELMAP-WORK003
+    stderr .work/tests/pkg/gone/z.t mirrors pkg/gone/z.t, whose directory pkg/gone does not exist in the repository
+
+case work-mirror-missing-vet
+    kind relmap
+    fixture run/base
+    layer run/work
+    step stub cp .work/tests/pkg/a/x.t .work/tests/pkg/gone/z.t
+    run vet map
+    exit 1
+    errors RELMAP-WORK003
+
+# With git, vet map requires the work root ignored and none of its files
+# tracked.
+case work-root-not-ignored
+    kind relmap
+    fixture run/base
+    layer run/work
+    step git init -q -b main
+    run vet map
+    exit 1
+    errors RELMAP-WORK001
+
+case work-root-tracked
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git add -f .work/stray.txt
+    step git commit -q -m base
+    run vet map
+    exit 1
+    errors RELMAP-WORK002
+    stderr .work/stray.txt lies under the work root .work and git tracks it
+
+case work-root-clean
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step git init -q -b main
+    run vet map
+    exit 0
+    errors
+
+# The pre-commit hook refuses a commit that stages a path under the work
+# root, and never runs a work test.
+case work-hook-staged
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git add -f .work/tests/pkg/a/x.t
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-HOOK006
+    stderr .work/tests/pkg/a/x.t lies under the work root .work, whose files are never committed
+    stdout hook pre-commit: refused
+
+# A map with no work root: test --work is refused.
+case work-no-root
+    kind relmap
+    fixture run/base
+    run test --work
+    exit 2
+    errors RELMAP-WORK007
+
+# What vet map refuses in work declarations.
+case work-vet-declarations
+    kind relmap
+    fixture run/base
+    layer run/work-vet
+    run vet map
+    exit 1
+    errors RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-WORK007 RELMAP-RUN001 RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN004
+    stderr work ".scratch": the repo layer declares a work root already (at map/root.kdl); a layer declares one
+
+# The built-in libraries' work tests, each over its library's sample
+# with a layer of work tests and the real tool's output recorded.
+
+# go.test: the work test overlaid into the package it mirrors, beside
+# the package's own files; only its functions run, vetted as go test
+# vets; the failure placed in the work file; data the work test keeps
+# beside it read through RELMAP_WORK_DIR.
+case work-libs-go
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-go:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --work --only go.test --json
+    exit 1
+    records expect/work-go.jsonl
+    no-file good/zz_work_add_probe_test.go
+
+# go.test: a work test that does not build fails its group as a tool
+# error naming it.
+case work-libs-go-not-compiled
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-go-broken:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    step stub cp .work/variants/broken_probe_test.go .work/tests/good/add_probe_test.go
+    run test --work --only go.test --json
+    exit 3
+    errors RELMAP-WORK005
+    records expect/work-go-broken.jsonl
+
+# rust.test: a work copy of the workspace, an integration work test at
+# tests/zz_work_probe.rs of a crate that has no tests/ directory (the
+# copy makes it), and in-crate ones compiled through a #[path] module
+# of the module whose directory each mirrors: math/twice.rs reaches
+# math's private fn; the repository untouched.
+case work-libs-rust
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-rust:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --work --only rust.test --json
+    exit 1
+    records expect/work-rust.jsonl
+    no-file crates/good/tests/zz_work_probe.rs
+    file-lacks crates/good/src/lib.rs zz_work
+    file-lacks crates/good/src/math.rs zz_work
+    no-file crates/good/tests
+
+case work-libs-rust-not-compiled
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-rust-broken:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work/variants/inner.rs .work/tests/crates/good/src/inner.rs
+    run test --work --only rust.test --json
+    exit 3
+    errors RELMAP-WORK005
+    records expect/work-rust-broken.jsonl
+
+# node.vitest: a configuration rendered into the task's scratch runs the
+# work spec where it lies, the package's own configuration imported, an
+# import relative to the spec resolved beside it or in the directory it
+# mirrors.
+case work-libs-vitest
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-vitest:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run test --work --only node.vitest --json
+    exit 1
+    records expect/work-vitest.jsonl
+
+# python.pytest: a work copy of the project, the work test at the path
+# it mirrors, pytest given it alone.
+case work-libs-pytest
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-pytest:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --work --only python.pytest --json
+    exit 1
+    records expect/work-pytest.jsonl
+    no-file tests/test_probe.py
+# ==== files: owned files ====
+
+# files/base: owned files of every format (JSONC, TOML, YAML, INI,
+# lines, text, an .editorconfig from the style, and a JSON file per
+# package), laid over by the map's own configures, with a stub formatter
+# that indents what is written whole by four spaces where it had two.
+
+case files-vet
+    kind relmap
+    fixture files/base
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map documents=1
+
+# Nothing written yet: every file in effect is missing, and --check
+# writes nothing.
+case files-check-missing
+    kind relmap
+    fixture files/base
+    run files --check
+    exit 1
+    errors RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002
+    stderr app.json is missing
+    stderr pkgs/two/pkg.json is missing
+    stdout failed: files checked=9 differing=9
+    no-file app.json
+
+# Every format rendered: placeholders expanded (style, a var read from a
+# manifest, the tool's exact pin, the repository's name, a unit's name
+# and the path back to the root), the map's merge and append laid over
+# the library's content, the header in a format with comments, and the
+# formatter run over what was written whole.
+case files-write
+    kind relmap
+    fixture files/base
+    run files
+    exit 0
+    stdout wrote app.json
+    stdout ok: files written=9 current=0
+    stderr files: formatting what was written whole
+    written app.json scenarios/oracles/app.json
+    written settings.toml scenarios/oracles/settings.toml
+    written .lint.yaml scenarios/oracles/lint.yaml
+    written setup.ini scenarios/oracles/setup.ini
+    written .demoignore scenarios/oracles/demoignore
+    written .stamp scenarios/oracles/stamp
+    written pkgs/one/pkg.json scenarios/oracles/pkg-one.json
+    written .editorconfig scenarios/oracles/editorconfig
+    file-holds pkgs/two/pkg.json "name": "two"
+
+# Once written, every file is current.
+case files-check-after-write
+    kind relmap
+    fixture files/base
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    stdout ok: files checked=9 differing=0
+
+# Structured files are compared by value: another layout, another key
+# order and an inline table are not drift.
+case files-same-values
+    kind relmap
+    fixture files/base
+    layer files/same-values
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    stdout ok: files checked=9 differing=0
+    file-holds app.json {"name":"demo","width":90,
+
+# A file that exists and differs is not taken over: it is reported and
+# left alone, until adopted, disabled or forced.
+case files-take-over-refused
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files
+    exit 1
+    errors RELMAP-FILE004 RELMAP-FILE004
+    stderr app.json holds content the map does not declare: adopt it (relmap files adopt app.json), disable demo.app, or pass --force
+    stdout failed: files written=7 current=0
+    file-holds app.json // kept by hand
+    file-holds settings.toml keep = false
+
+case files-take-over-forced
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files --force
+    exit 0
+    errors
+    stdout edited app.json
+    stdout edited settings.toml
+    file-lacks app.json "mine"
+    file-holds settings.toml # settings, by hand
+
+# Adoption prints what makes the map render the file as it is: a merge
+# patch in the file's format, the array elements it adds, and a set for
+# a null member a patch cannot carry.
+case files-adopt-print
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files adopt app.json
+    exit 0
+    stdout adopt demo.app
+    stdout configure demo.app {
+    stdout "width": 100,
+    stdout append "/list" "c"
+    stdout set "/extra/off" #null
+
+case files-adopt-toml-print
+    kind relmap
+    fixture files/base
+    layer files/stale
+    run files adopt settings.toml
+    exit 0
+    stdout adopt demo.settings
+    stdout keep = false
+
+# Written to a map document, the adoption makes the file current, its
+# comments untouched.
+case files-adopt-write
+    kind relmap
+    fixture files/base
+    layer files/stale
+    step relmap files adopt app.json --write map/zz-adopt.kdl
+    step relmap files adopt settings.toml --write map/zz-adopt.kdl
+    run files --check
+    exit 1
+    errors RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002
+    stderr-lacks app.json
+    stderr-lacks settings.toml
+    file-holds map/zz-adopt.kdl adopt demo.app
+    file-holds app.json // kept by hand
+
+# An adopted file is edited in place when the map changes it: the value
+# replaced where it is, comments and layout kept; a TOML key added to its
+# table.
+case files-adopted-edited-in-place
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files app.json settings.toml
+    exit 0
+    stdout edited app.json
+    stdout edited settings.toml
+    file-holds app.json   // kept by hand\n  "$schema"
+    file-holds app.json "width": 120,
+    file-holds app.json "list": ["a", "b", "c"],
+    file-holds settings.toml # settings, by hand\nedition = "2024"   # the edition
+    file-holds settings.toml added = "yes"
+
+case files-diff
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files --diff --check app.json
+    exit 1
+    errors RELMAP-FILE001
+    stdout --- a/app.json
+    stdout -  "width": 100,
+    stdout +  "width": 120,
+
+# Two alternatives that both exist: the tool would read one of them.
+case files-alternatives
+    kind relmap
+    fixture files/base
+    layer files/alternatives
+    run files --check app.json
+    exit 1
+    errors RELMAP-FILE013
+    stderr app.json and app.jsonc both exist; the tool reads only one of them, so remove the other
+
+case files-explain
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files explain app.json
+    exit 0
+    stdout app.json: demo.app
+    stdout   format jsonc
+    stdout   configures demo.fmt (in effect)
+    stdout   adopted #true
+    stdout     configure (repo) at map/zz-adopt.kdl
+    stdout       set /width 120
+    stdout     {tool.demo.stub.version} = 1.2.3
+    stdout   status not current; relmap files writes it
+
+case files-explain-not-in-effect
+    kind relmap
+    fixture files/base
+    layer files/suggest
+    run files explain extra.json
+    exit 0
+    stdout extra.json: demo.extra, not in effect: declared default=off and not enabled
+
+# Every rule vet holds owned files to.
+case files-vet-errors
+    kind relmap
+    fixture files/base
+    layer files/vet-errors
+    run vet map
+    exit 1
+    errors RELMAP-FILE003 RELMAP-FILE003 RELMAP-FILE006 RELMAP-FILE007 RELMAP-FILE007 RELMAP-FILE008 RELMAP-FILE009 RELMAP-FILE009 RELMAP-RUN006 RELMAP-RUN008
+    stderr set of demo.crossing: /a/b crosses a string at /a, which is not an object
+    stderr lines of demo.wrong-op: lines does not apply to a toml file
+    stderr demo.unknown-placeholder uses {style.colour}, which names nothing
+    stderr demo.unknown-placeholder uses {unit.name}, which names nothing: it expands only in a file written per unit or workspace (each)
+    stderr demo.bad-condition tests "sometimes"
+    stderr adopt demo.no-such-file names no owned file the map imports
+    stderr demo.stub names both a tool and an owned file
+    stderr configure demo.app writes timeout, which an owned file does not have
+
+# A tool pinned to a range has no version a committed file can name.
+case files-tool-version-range
+    kind relmap
+    fixture files/base
+    layer files/version-range
+    run files --check ranged.json
+    exit 1
+    errors RELMAP-FILE015
+    stderr demo.ranged is pinned to 1.2, which is not one exact version
+
+case files-tool-version-range-vet
+    kind relmap
+    fixture files/base
+    layer files/version-range
+    run vet map
+    exit 1
+    errors RELMAP-FILE015
+
+# A library file the map leaves off is never rendered, so its tool may
+# be pinned to a range; enabled, it is held to one version.
+case files-tool-version-range-library-off
+    kind relmap
+    fixture files/base
+    layer files/version-range-library
+    run vet map
+    exit 0
+
+case files-tool-version-range-library-on
+    kind relmap
+    fixture files/base
+    layer files/version-range-library-on
+    run vet map
+    exit 1
+    errors RELMAP-FILE015
+    stderr ranged.ranged-config uses {tool.ranged.ranged.version}: ranged.ranged is pinned to latest, which is not one exact version
+
+# map.local/ changes what git does not keep, and nothing else: its
+# configure of a committed file is reported and left out; the run verbs
+# write the uncommitted file before they plan, saying so.
+case files-local-committed
+    kind relmap
+    fixture files/base
+    layer files/local
+    run vet map
+    exit 1
+    errors RELMAP-FILE014
+    stderr configure demo.settings in map.local/ changes a committed file
+
+case files-local-uncommitted-written-by-check
+    kind relmap
+    fixture files/base
+    layer files/local
+    step relmap files
+    run check
+    exit 0
+    stderr-lacks wrote .stamp
+    file-holds .stamp local 1.2.3
+    file-holds settings.toml indent = 8
+
+case files-uncommitted-written-before-plan
+    kind relmap
+    fixture files/base
+    step relmap files
+    step stub rm .stamp
+    run check
+    exit 0
+    stderr note: wrote .stamp, which the map declares and git does not keep
+    file-holds .stamp 1.2.3
+
+# The files task of check: an owned file that is not current is a
+# finding of its own task, and fails the run.
+case files-check-task
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --json
+    exit 1
+    stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
+
+case files-check-task-clean
+    kind relmap
+    fixture files/base
+    step relmap files
+    run check
+    exit 0
+    stderr files       check clean          0     0
+    stderr 9 owned file(s)
+
+# check --only or --kind runs no files task.
+case files-check-task-only
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only demo.fmt
+    exit 0
+    stderr-lacks files       check
+
+# fix writes what it may before the fixers run; the re-check is clean.
+case files-fix-writes-first
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run fix
+    exit 0
+    stderr files: wrote app.json
+    file-holds app.json "width": 120,
+
+# A write over a file git shows modified and unstaged is refused.
+case files-unstaged-refused
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    step stub subst app.json hand HAND
+    run files app.json
+    exit 1
+    errors RELMAP-FILE001 RELMAP-FILE018
+    stderr app.json has changes git has not staged; relmap writes it only with --force
+    file-lacks app.json "width": 120
+
+# A file written per package whose package is gone is reported, and
+# pruned where git tracks it unmodified.
+case files-orphan-reported
+    kind relmap
+    fixture files/base
+    layer files/orphan
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    run files --check pkgs
+    exit 1
+    stderr warning[RELMAP-FILE005]: pkgs/gone/pkg.json is demo.pkg-config of pkgs/gone, which is no longer a unit of its kinds
+
+case files-orphan-pruned
+    kind relmap
+    fixture files/base
+    layer files/orphan
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    run files --prune
+    exit 0
+    stdout removed pkgs/gone/pkg.json
+    no-file pkgs/gone/pkg.json
+
+# The pre-commit checks check owned files when a map document is staged.
+case files-hook-staged-map
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step git init -q
+    step git add -A
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    step stub append map/zz-adopt.kdl //touched
+    step git add map/zz-adopt.kdl
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-FILE001 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE002 RELMAP-FILE001
+
+# map suggest proposes enable and adopt for a library file the map does
+# not have in effect whose path exists, with the block that reproduces it.
+case files-map-suggest
+    kind relmap
+    fixture files/base
+    layer files/suggest
+    run map suggest
+    exit 0
+    stdout enable demo.extra
+    stdout adopt demo.extra
+    stdout configure demo.extra {
+    stdout "keep": false,
+
+# ==== end files: owned files ====
+
+# ==== git files: .gitignore, .gitattributes and the commit policy ====
+
+# gitfiles/base: areas, a fixture area holding target/, node_modules/ and
+# a .log, tracked paths the ignore sets would hide, the map's own ignore
+# and untracked lines, and classes with git attributes. Each case builds
+# a git repository from tracked.txt; check.sh asks git itself
+# (ls-files -ci, check-ignore) whether the written .gitignore keeps
+# every tracked file and ignores what it should, attrs.sh asks
+# check-attr.
+
+# Before anything is written, vet finds every tracked file kept by the
+# rendering and nothing in the index that would be renormalised: the
+# fixture's CRLF input is -text.
+case gitfiles-vet
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run vet map
+    exit 0
+    errors
+    stderr-lacks RELMAP-FILE011
+    stderr-lacks RELMAP-FILE019
+
+case gitfiles-write
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files
+    exit 0
+    stdout wrote .gitignore
+    stdout wrote .gitattributes
+    written .gitignore scenarios/oracles/gitignore
+    written .gitattributes scenarios/oracles/gitattributes
+
+# git agrees: no tracked file is ignored, the ignore sets, the map's
+# lines and the allowlist hide what they should, the rescues keep the
+# fixture's target/, node_modules/ and .log, the dist/ area and the
+# tracked certificate, and new files in the tracked set stay visible.
+case gitfiles-git-agrees
+    kind program
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh check.sh
+    exit 0
+    stdout git agrees with the generated .gitignore
+    stdout-lacks FAIL
+
+case gitfiles-check-after-write
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run files --check
+    exit 0
+    errors
+    stdout ok: files checked=2 differing=0
+
+# The attributes git gives: the LFS tuple, a class overriding it put
+# back to the normalisation, the map's exception, binary, a fixture -text
+# and a lockfile marked generated.
+case gitfiles-attributes
+    kind program
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh attrs.sh assets/big.bin assets/plain.bin assets/legacy.bin assets/logo.png tests/fixtures/crlf/input.txt Cargo.lock run.sh docs/guide/intro.md
+    exit 0
+    stdout assets/big.bin: filter: lfs
+    stdout assets/big.bin: text: unset
+    stdout assets/plain.bin: text: auto
+    stdout-lacks assets/plain.bin: filter
+    stdout assets/legacy.bin: text: unset
+    stdout-lacks assets/legacy.bin: filter
+    stdout assets/logo.png: binary: set
+    stdout tests/fixtures/crlf/input.txt: text: unset
+    stdout Cargo.lock: linguist-generated: set
+    stdout run.sh: eol: lf
+    stdout docs/guide/intro.md: linguist-documentation: set
+
+# Under area "." the top-level entries git reports are the tracked set.
+case gitfiles-root-area
+    kind program
+    fixture gitfiles/base
+    overlay root-area
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh check.sh
+    exit 0
+    stdout git agrees with the generated .gitignore
+    stdout-lacks FAIL
+
+case gitfiles-denylist
+    kind program
+    fixture gitfiles/base
+    overlay denylist
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh check.sh
+    exit 0
+    stdout git agrees with the generated .gitignore
+    stdout-lacks FAIL
+    file-lacks .gitignore /*
+
+# A deep area re-includes every ancestor; a hand-written .gitignore below
+# the root is read by git and left alone by relmap.
+case gitfiles-nested
+    kind program
+    fixture gitfiles/base
+    overlay nested
+    rename src/vendored/gitignore src/vendored/.gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh check.sh
+    exit 0
+    stdout git agrees with the generated .gitignore
+    stdout-lacks FAIL
+    file-holds .gitignore /docs/*\n!/docs/guide/\n/docs/guide/*\n!/docs/guide/en/
+    file-holds src/vendored/.gitignore # kept by hand\nskip.txt
+
+# A hand-written .gitignore and .gitattributes are not taken over.
+case gitfiles-take-over-refused
+    kind relmap
+    fixture gitfiles/base
+    overlay hand
+    rename gitignore .gitignore
+    rename gitattributes .gitattributes
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files
+    exit 1
+    errors RELMAP-FILE004 RELMAP-FILE004
+    stderr .gitignore holds content the map does not declare
+    file-holds .gitignore # written by hand
+    file-holds .gitattributes assets/plain.bin !filter !diff !merge
+
+case gitfiles-adopt-gitignore
+    kind relmap
+    fixture gitfiles/base
+    overlay hand
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files adopt .gitignore
+    exit 0
+    stdout adopt core.gitignore
+    stdout track "/apps"
+    stdout ignore "*.bak"
+    stdout-lacks ignore "target/"
+    stdout // rendered, not in the file: !/tests/fixtures/rs/target/
+
+case gitfiles-adopt-gitattributes
+    kind relmap
+    fixture gitfiles/base
+    overlay hand
+    rename gitattributes .gitattributes
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files adopt .gitattributes
+    exit 0
+    stdout adopt core.gitattributes
+    stdout attributes "assets/*.bin" "lfs"
+    stdout attributes "assets/plain.bin" "!filter" "!diff" "!merge"
+    stdout-lacks attributes "*"
+
+# Adoption with --write is refused when the declarations would not
+# decide every path of the tree as the hand file does: here the file
+# ignores what the map tracks. The paths are listed, and the map is
+# left as it was.
+case gitfiles-adopt-write
+    kind relmap
+    fixture gitfiles/base
+    overlay hand
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files adopt .gitignore --write map/adopted.kdl
+    exit 1
+    stderr .gitignore cannot be adopted with --write: rendered from the declarations it would decide 41 path(s) otherwise than it does, so map/adopted.kdl is left as it was:
+    stderr   map/repo.kdl: ignored by the file, kept by the rendering
+    stderr   src/debug.log: kept by the file, ignored by the rendering
+    no-file map/adopted.kdl
+    file-holds .gitignore *.bak
+    file-holds .gitignore !/apps
+
+# A tracked file the rendering would hide is an error of files --check
+# and of vet.
+case gitfiles-tracked-ignored
+    kind relmap
+    fixture gitfiles/base
+    overlay tracked-ignored
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git add -f src/kept.log
+    step git commit -q -m kept
+    try relmap files
+    run files --check
+    exit 1
+    errors RELMAP-FILE011
+    stderr git tracks src/kept.log, which the generated .gitignore ignores
+
+case gitfiles-tracked-ignored-vet
+    kind relmap
+    fixture gitfiles/base
+    overlay tracked-ignored
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step git add -f src/kept.log
+    step git commit -q -m kept
+    run vet map
+    exit 1
+    errors RELMAP-FILE011
+
+# Outside git nothing tracked can be checked, and a note says so.
+case gitfiles-no-git
+    kind relmap
+    fixture gitfiles/base
+    run files --check
+    exit 1
+    errors RELMAP-FILE002
+    stderr note: this is no git work tree
+
+case gitfiles-vet-errors
+    kind relmap
+    fixture gitfiles/base
+    overlay vet-errors
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run vet map
+    exit 1
+    errors RELMAP-FILE007 RELMAP-FILE008 RELMAP-FILE010 RELMAP-FILE010 RELMAP-FILE012 RELMAP-FILE014 RELMAP-FILE016 RELMAP-FILE017 RELMAP-FILE017 RELMAP-WORK001
+    stderr map.local/notes.txt lies in map.local/
+    stderr ignore "/src/" hides the whole area src
+    stderr class scan claims files by their content
+    stderr class oddity sets colour
+
+# A generator's outputs are marked generated, and relmap's reader of
+# linguist-generated reads them back.
+case gitfiles-generated-round-trip
+    kind relmap
+    fixture gitfiles/base
+    overlay generated
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run classify src/gen/schema.rs src/main.rs
+    exit 0
+    stdout file src/gen/schema.rs class rust-source part src/gen/schema.rs components [.] workspaces [] inputs [] units [rust-crate:.] tags [code generated rust source]
+    stdout file src/main.rs class rust-source part src/main.rs components [.] workspaces [] inputs [] units [rust-crate:.] tags [code rust source]
+    file-holds .gitattributes /src/gen/** linguist-generated
+
+# A tracked file with CRLF in the index under text=auto is listed.
+case gitfiles-crlf-listed
+    kind relmap
+    fixture gitfiles/base
+    overlay crlf
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run vet map
+    exit 0
+    stderr warning[RELMAP-FILE019]: docs/guide/windows.md holds CRLF line endings in the index
+    stderr-lacks tests/fixtures/crlf/input.txt holds CRLF
+
+# The work root is ignored by the generated .gitignore.
+case gitfiles-work-root-ignored
+    kind relmap
+    fixture gitfiles/base
+    overlay work
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run vet map
+    exit 0
+    errors
+    file-holds .gitignore /.work
+
+# A .gitignore that is a symbolic link is not written through, even
+# forced: relmap writes only regular files in the repository.
+case gitfiles-symlink-refused
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    symlink .gitignore LICENSE
+    run files --force
+    exit 1
+    errors RELMAP-FILE020
+    stderr .gitignore cannot be written: it is a symbolic link
+    file-holds LICENSE MIT
+    file-lacks LICENSE /*
+
+# Nor is a named pipe, or a device: only regular files are replaced.
+case gitfiles-fifo-refused
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step mkfifo .gitattributes
+    run files --force
+    exit 1
+    errors RELMAP-FILE020
+    stderr .gitattributes cannot be written: it is not a regular file
+
+# An ignore set declared default=off is written once enabled; a
+# disabled one is left out.
+case gitfiles-sets-switched
+    kind relmap
+    fixture gitfiles/base
+    overlay sets
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files
+    exit 0
+    file-holds .gitignore # core.editor: editors' own state
+    file-holds .gitignore \n.idea/\n.vscode/\n
+    file-lacks .gitignore core.secrets
+    file-lacks .gitignore *.pem
+
+# The generic build output set is off until a map enables it; on, it
+# hides what builds leave inside the tracked set, and no tracked file.
+case gitfiles-build-output-off
+    kind relmap
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files
+    exit 0
+    file-lacks .gitignore core.build-output
+    file-lacks .gitignore *.sqlite
+
+case gitfiles-build-output-on
+    kind program
+    fixture gitfiles/base
+    overlay build-output
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run sh probe.sh
+    exit 0
+    stdout ignored src/build/main.o
+    stdout ignored src/app.min.js
+    stdout ignored src/local.sqlite
+    stdout ignored src/notes.bak1
+    stdout kept src/build.rs
+    stdout no tracked file ignored
+    stdout-lacks FAIL
+
+# ---- the commit policy ----
+
+case commits-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+    stderr hook commit-msg: the message follows the commit policy
+
+case commits-style
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/style
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr the subject does not read TYPE(SCOPE): DESCRIPTION
+
+case commits-type
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/type
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr starts with feature, which is no conventional type
+
+case commits-long
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/long
+    exit 1
+    errors RELMAP-COMMIT002
+    stderr the subject is 47 characters long; the policy allows 40
+
+case commits-body
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/body
+    exit 1
+    errors RELMAP-COMMIT003
+
+case commits-trailers
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/trailers
+    exit 1
+    errors RELMAP-COMMIT004
+    stderr ends in trailers (Co-authored-by)
+
+# Comment lines and what follows the scissors line are no part of the
+# message; a subject git writes itself is not judged.
+case commits-verbose
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/verbose
+    exit 0
+    errors
+
+case commits-merge
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge
+    exit 0
+    errors
+
+# The check task reads each commit since the base, merges aside.
+case commits-check-task
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    step git commit -q --allow-empty -F msg/good
+    run check --base HEAD~2
+    exit 1
+    stderr 2 commit(s) since HEAD~2
+    stderr RELMAP-COMMIT001
+    stderr-lacks RELMAP-COMMIT003
+
+case commits-check-no-base
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    run check
+    exit 0
+    stderr no-base: no --base was given
+
+# The local author: a commit made as anyone else is refused.
+case commits-author-refused
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    env GIT_AUTHOR_NAME Someone
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr would be authored as Someone <fixture@example.invalid>
+
+case commits-author-matches
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 0
+    stderr-lacks RELMAP-COMMIT005
+
+case commits-vet
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-vet
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run vet map
+    exit 1
+    errors RELMAP-COMMIT006 RELMAP-COMMIT006
+    stderr an author is the identity of one machine's commits
+    stderr the rules a message follows hold for every machine
+
+# ==== end git files ====
+
+# ==== release records: version files beside the changelog ====
+
+# A version file still where version files were kept before is read,
+# reported by map --check, and moved by relmap map.
+case map-check-legacy-version-file
+    kind relmap
+    fixture tern
+    in-history
+    step stub cp changelog/versions/tools-tern/0.3.0.json .config/generated/releases/tools-tern/0.3.0.json
+    step stub rm changelog/versions/tools-tern/0.3.0.json
+    run map --check
+    exit 1
+    errors RELMAP-GEN001
+    stderr version file .config/generated/releases/tools-tern/0.3.0.json lies where version files were kept before changelog/versions/; it belongs at changelog/versions/tools-tern/0.3.0.json
+    stdout failed: map --check records=19 differ=1
+
+case map-moves-legacy-version-file
+    kind relmap
+    fixture tern
+    in-history
+    step stub cp changelog/versions/tools-tern/0.3.0.json .config/generated/releases/tools-tern/0.3.0.json
+    step stub rm changelog/versions/tools-tern/0.3.0.json
+    run map
+    exit 0
+    stdout moved .config/generated/releases/tools-tern/0.3.0.json to changelog/versions/tools-tern/0.3.0.json
+    stdout map: records=19 written=0 deleted=0 moved=1 unchanged=18
+    no-file .config/generated/releases
+    file-holds changelog/versions/tools-tern/0.3.0.json "version": "0.3.0"
+
+case decide-reuse-legacy-version-file
+    kind relmap
+    fixture tern
+    layer valid/decide-reuse
+    in-history
+    remote-tags fixtures/tags.txt
+    step stub cp changelog/versions/site-docs/1.5.0.json .config/generated/releases/site-docs/1.5.0.json
+    step stub rm changelog/versions/site-docs/1.5.0.json
+    run decide --branch main
+    exit 1
+    stdout reuse site-docs docs-bundle from 1.5.0 tag docs-v1.5.0 record changelog/versions/site-docs/1.5.0.json
+
+# ==== end release records ====
+
+
+# ==== tool choice: concerns, claims, choose and prefer ====
+#
+# run/choice: two formatters of the text and data files, each narrowed
+# by claims read from its own configuration (an include list a nested
+# configuration extends, a switch, ignore files at the root and beside
+# the configuration, gitignore excludes, a list of kinds, a key of a
+# manifest as the configuration, a module that does not read), a linter
+# that also type-checks where its configuration says so, a type checker
+# of a crate's text files, and an action with no concern. Each scenario
+# layer adds a preference or a choice.
+
+# Nothing decides between the two formatters, nor between the linter's
+# type checks and the type checker: one finding per pair and class.
+case choice-conflict-vet
+    kind relmap
+    fixture run/choice
+    run vet map
+    exit 1
+    errors RELMAP-RUN005 RELMAP-RUN005 RELMAP-RUN005
+    stderr two tools claim a.txt (and 3 more files) for format; signals: demo.fa none; demo.fb none; add `choose format demo.fa { classes text }`
+    stderr two tools claim sub/f.dat for format; signals: demo.fa none; demo.fb none; add `choose format demo.fa { classes data }`
+    stderr two tools claim crate/n.txt for types; signals: demo.ln none; demo.tc none; add `choose types demo.ln { classes text }`
+    stderr-lacks demo.hygiene
+
+# The same conflict found while planning a run: the map is invalid.
+case choice-conflict-check
+    kind relmap
+    fixture run/choice
+    run check --json
+    exit 2
+    errors RELMAP-RUN005 RELMAP-RUN005 RELMAP-RUN005
+    stdout "cause":"map-invalid","exit":2
+
+# Every claim form, file by file: what each claim left out and the file
+# it read, and who serves a concern where the map chose.
+case choice-claims-explain
+    kind relmap
+    fixture run/choice
+    layer run/choice-choose
+    run plan check --explain --json
+    exit 0
+    records expect/claims-explain.jsonl
+
+# The same as lines, beside the plan's table: the ignore files a claim
+# read are passed by path, from each group's directory.
+case choice-explain-text
+    kind relmap
+    fixture run/choice
+    layer run/choice-choose
+    run plan check --explain
+    exit 0
+    stdout claim demo.fa leaves skip.txt: ignore-file .faignore (.faignore)
+    stdout claim demo.fa leaves sub/e.dat: ignore-file .faignore (sub/.faignore)
+    stdout claim demo.fa leaves sub/c2.txt: includes /include (sub/fa.json)
+    stdout claim demo.fa leaves sub/gen/g.txt: includes /include (sub/fa.json)
+    stdout claim demo.fa leaves sub2/i.dat: switch /data (sub2/fa.json)
+    stdout claim demo.fb leaves b.dat: excludes /exclude (fb.toml)
+    stdout claim demo.fb leaves sub2/h.txt: switch /kinds/* (sub2/fbpkg.json)
+    stdout choice format a.txt: demo.fa over demo.fb (map: the map chooses it (map/choose.kdl:5:5))
+    stdout choice types crate/n.txt: demo.tc over demo.ln (map: the map chooses it (map/choose.kdl:11:5))
+    stdout stub fmt-check --ignore-path=../.faignore --ignore-path=.faignore c.txt
+    stdout findings of types on 8 file(s) withheld: another action serves types there
+
+# Without --explain, the plan says nothing of claims.
+case choice-explain-off
+    kind relmap
+    fixture run/choice
+    layer run/choice-choose
+    run plan check
+    exit 0
+    stdout-lacks claim demo.fa leaves
+
+# The repository's preference: fb wherever its configuration resolves
+# (fb.toml at the root, the fb key of sub2/fbpkg.json), fa before it
+# nowhere; fa keeps what fb's claims leave; ln type-checks the crate's
+# text, so tc is superseded with the evidence.
+case choice-prefer
+    kind relmap
+    fixture run/choice
+    layer run/choice-prefer
+    run plan check --json --explain
+    exit 0
+    records expect/prefer.jsonl
+
+# Signals by strength: a dependency outweighs a script, a value and a
+# file; a value of the configuration decides the type checks.
+case choice-signals
+    kind relmap
+    fixture run/choice
+    layer run/choice-signals
+    run plan check --json --explain
+    exit 0
+    records expect/signals.jsonl
+
+# A run under the map's choices: tc type-checks the crate's text, so
+# ln's type finding there is withheld and its style finding reported.
+case choice-choose-run
+    kind relmap
+    fixture run/choice
+    layer run/choice-choose
+    run check --json
+    exit 1
+    records expect/choose-run.jsonl
+
+# A local choice outweighs the map's.
+case choice-local
+    kind relmap
+    fixture run/choice
+    layer run/choice-local
+    run plan check --json
+    exit 0
+    records expect/local.jsonl
+
+# choose none: nobody formats the data files, which vet does not note.
+case choice-none
+    kind relmap
+    fixture run/choice
+    layer run/choice-none
+    run plan check --json
+    exit 0
+    records expect/none.jsonl
+
+case choice-none-vet
+    kind relmap
+    fixture run/choice
+    layer run/choice-none
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RUN042
+
+# Several actions chosen: both formatters run where both claim.
+case choice-overlap
+    kind relmap
+    fixture run/choice
+    layer run/choice-overlap
+    run plan check --json
+    exit 0
+    records expect/overlap.jsonl
+
+# fix writes only what the chosen formatter serves: the text files fa
+# claims, never the ones its claims leave out; the data files to fb,
+# which leaves b.dat to nobody.
+case choice-fix
+    kind relmap
+    fixture run/choice
+    layer run/choice-choose
+    run fix
+    file-holds a.txt GOOD
+    file-holds sub/c.txt GOOD
+    file-holds sub/f.dat GOOD
+    file-holds skip.txt BAD
+    file-holds sub/c2.txt BAD
+    file-holds b.dat BAD
+
+# A configuration that does not read claims everything, and a class
+# whose every file the claims leave out is noted; neither fails.
+case choice-vet-info
+    kind relmap
+    fixture run/choice
+    layer run/choice-info
+    run vet map
+    exit 0
+    errors
+    stderr info[RELMAP-RUN041]: demo.fa reads mod/fa.ts, which relmap cannot read (fa.ts is a module a runtime evaluates, which relmap does not run): it claims every file it selects there; add `choose format demo.fa { classes … }` where another tool should serve them
+    stderr info[RELMAP-RUN042]: no action claims listing files for format: demo.fc select(s) them and their claims leave every one out
+
+# Claims, concerns and choices that cannot be read as written.
+case choice-vet-invalid
+    kind relmap
+    fixture run/choice
+    layer run/choice-invalid
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-RUN004 RELMAP-RUN040 RELMAP-RUN040 RELMAP-RUN040 RELMAP-RUN040 RELMAP-RUN040 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN043 RELMAP-RUN045 RELMAP-RUN045
+    stderr choose format names demo.missing, which is no action the map imports
+    stderr choose format names none, which cannot stand beside actions
+    stderr choose styles names styles, which no action in effect serves as a concern
+    stderr choose lint names demo.hygiene, which does not serve lint
+    stderr concern format of demo.bad tests "claim nothing", which names a claim form the action does not declare
+    stderr claim switch of demo.bad tests its value one way: equals, matches or lacks
+    stderr concern format of demo.unitfmt never serves a file
+    stderr concern lint of demo.filecover takes covers
+
+# vet --probe runs the claim probe and compares: the tool lists a file
+# the claims leave out, and leaves out one they keep.
+case choice-probe
+    kind relmap
+    fixture run/choice
+    layer run/choice-probe
+    run vet map --probe
+    exit 0
+    stdout probe demo.fp tool=2 claims=2
+    stderr warning[RELMAP-RUN044]: demo.fp: the tool would touch old.lst, which its claims leave out
+    stderr warning[RELMAP-RUN044]: demo.fp: its claims keep kept.lst, which the tool would not touch
+    stdout ok: vet map --probe actions=1 differences=2
+
+# A requirement with when applies only where its condition holds.
+case choice-require-when
+    kind relmap
+    fixture run/choice
+    layer run/choice-require
+    run plan check --json --only demo.strict
+    exit 0
+    records expect/require.jsonl
+
+# core.prettier-format below a root .prettierignore: the claims read the
+# root's and the configuration directory's ignore files, which prettier
+# would not read from docs/ by itself, and pass them by path; the
+# recordings are prettier 3.10.1's own answers to that command line.
+case libs-core-prettier-ignore-plan
+    kind relmap
+    fixture run/libs/core-prettier
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run plan check --only core.prettier-format --json --explain
+    exit 0
+    records expect/plan.jsonl
+
+case libs-core-prettier-ignore-findings
+    kind relmap
+    fixture run/libs/core-prettier
+    env STUB_TOOLS %tree%/rec/findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run check --only core.prettier-format --json
+    exit 1
+    records expect/findings.jsonl
+
+case libs-core-prettier-ignore-clean
+    kind relmap
+    fixture run/libs/core-prettier
+    env STUB_TOOLS %tree%/rec/clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin prettier npm
+    run check --only core.prettier-format docs/ok.yaml --json
+    exit 0
+    records expect/clean.jsonl
+
+# node.oxfmt-format, from web/'s configuration: the root .prettierignore
+# is passed by path, which oxfmt reads relative to its own directory;
+# ignorePatterns leave vendored sources out; the recordings are oxfmt
+# 0.78.0's own answers to each command line.
+case libs-node-oxfmt-plan
+    kind relmap
+    fixture run/libs/node-oxfmt
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxfmt node
+    run plan check --only node.oxfmt-format --json --explain
+    exit 0
+    records expect/plan.jsonl
+
+# --list-different names each file that differs; exit 1.
+case libs-node-oxfmt-findings
+    kind relmap
+    fixture run/libs/node-oxfmt
+    env STUB_TOOLS %tree%/rec/findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxfmt node
+    run check --only node.oxfmt-format web/.oxfmtrc.json web/a.ts web/b.ts web/c.yaml --json
+    exit 1
+    records expect/findings.jsonl
+
+case libs-node-oxfmt-clean
+    kind relmap
+    fixture run/libs/node-oxfmt
+    env STUB_TOOLS %tree%/rec/clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxfmt node
+    run check --only node.oxfmt-format web/b.ts --json
+    exit 0
+    records expect/clean.jsonl
+
+# A file that does not parse is drawn on stderr at its position; exit 2.
+case libs-node-oxfmt-error
+    kind relmap
+    fixture run/libs/node-oxfmt
+    env STUB_TOOLS %tree%/rec/error:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxfmt node
+    run check --only node.oxfmt-format web/a.ts web/broken.ts --json
+    exit 1
+    records expect/error.jsonl
+
+# node.biome-assist: an import out of order, as Biome 2.2.4 reports it.
+case libs-node-biomeassist-findings
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomeassist-findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run check --only node.biome-assist packages/lint --json
+    exit 1
+    records expect/biomeassist-findings.jsonl
+
+case libs-node-biomeassist-clean
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/biomeassist-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run check --only node.biome-assist packages/good --json
+    exit 0
+    records expect/biomeassist-clean.jsonl
+
+# node.oxlint-lint where its configuration turns typeAware and
+# typeCheck on: it runs --type-aware --type-check with oxlint-tsgolint
+# named by OXLINT_TSGOLINT_PATH, and type-checks the package's sources
+# in tsc's place; the recordings are oxlint 1.93.0's with
+# oxlint-tsgolint 7.0.2007.
+case libs-node-typed-plan
+    kind relmap
+    fixture run/libs/node-typed
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run plan check --json
+    exit 0
+    records expect/plan.jsonl
+
+case libs-node-typed-findings
+    kind relmap
+    fixture run/libs/node-typed
+    env STUB_TOOLS %tree%/rec/findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run check --only node.oxlint-lint --json
+    exit 1
+    records expect/findings.jsonl
+
+case libs-node-typed-clean
+    kind relmap
+    fixture run/libs/node-typed
+    env STUB_TOOLS %tree%/rec/clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run check --only node.oxlint-lint src/ok.ts --json
+    exit 0
+    records expect/clean.jsonl
+
+# The map chooses tsc for type-checking: tsc runs, and oxlint's
+# compiler diagnostics on the package's sources are withheld.
+case libs-node-typed-choose-tsc
+    kind relmap
+    fixture run/libs/node-typed
+    layer run/libs/node-typed-tsc
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run plan check --json
+    exit 0
+    records expect/choose-tsc.jsonl
+
+# Type-aware mode under TypeScript 5: the requirement its when names
+# applies, and oxlint cannot be used as configured.
+case libs-node-typed-ts5
+    kind relmap
+    fixture run/libs/node-typed
+    layer run/libs/node-typed-ts5
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run plan check --only node.oxlint-lint --json
+    exit 0
+    records expect/ts5.jsonl
+
+# A configuration without typeAware or typeCheck: oxlint lints alone,
+# and oxlint-tsgolint is neither on its PATH nor resolved, though no
+# tsgolint is to be had here and nothing may be installed.
+case libs-node-typed-plain
+    kind relmap
+    fixture run/libs/node-typed
+    layer run/libs/node-typed-plain
+    env STUB_TOOLS %tree%/rec/plain:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint node pnpm
+    path-without tsgolint
+    run check --only node.oxlint-lint --no-install --json
+    exit 0
+    stderr-lacks tsgolint
+    records expect/plain.jsonl
+
+# The same without tsgolint where type-aware mode is on: the tool the
+# mode needs cannot be had, which withholds the verdict.
+case libs-node-typed-no-tsgolint
+    kind relmap
+    fixture run/libs/node-typed
+    env STUB_TOOLS %tree%/rec/findings:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint node pnpm
+    path-without tsgolint
+    run check --only node.oxlint-lint --no-install --json
+    exit 3
+    stdout node.oxlint-tsgolint
+    records expect/no-tsgolint.jsonl
+
+# ==== owned files: reading, taking over, diff ====
+
+# --diff alone prints the difference and writes nothing: a missing file
+# stays missing, a stale one keeps its content, and the run fails as
+# --check does.
+case files-diff-writes-nothing
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    run files --diff
+    exit 1
+    stdout --- a/app.json
+    stdout +  "width": 120,
+    stdout failed: files checked=9
+    stdout-lacks wrote
+    stdout-lacks edited
+    no-file setup.ini
+    no-file .editorconfig
+    file-holds app.json "width": 100,
+
+# An owned file that is not UTF-8 is not missing: relmap cannot read it,
+# so it never writes it, adopted or not, and says so as a take-over.
+case files-not-text-kept
+    kind relmap
+    fixture files/base
+    layer files/not-text
+    run files
+    exit 1
+    errors RELMAP-FILE004
+    stderr app.json holds content the map does not declare and relmap cannot read (it is not UTF-8 text): disable demo.app, or pass --force to replace it
+    stdout-lacks wrote app.json
+    file-holds app.json hand
+    file-lacks app.json width
+
+case files-not-text-check
+    kind relmap
+    fixture files/base
+    layer files/not-text
+    run files --check
+    exit 1
+    stderr app.json holds content the map does not declare and relmap cannot read (it is not UTF-8 text)
+    stderr-lacks app.json is missing
+
+# --force replaces it.
+case files-not-text-forced
+    kind relmap
+    fixture files/base
+    layer files/not-text
+    run files --force
+    exit 0
+    errors
+    file-holds app.json "width": 120
+    file-lacks app.json hand
+
+# An owned file declared not committed is still taken over as a
+# committed one where git tracks it: a run verb never writes it, and the
+# files task reports it.
+case files-uncommitted-tracked-kept
+    kind relmap
+    fixture files/base
+    step relmap files
+    step git init -q
+    step stub write .stamp hand
+    step git add -A
+    step git add -f .stamp
+    step git -c user.name=t -c user.email=t@example.org commit -qm init
+    run check
+    exit 1
+    stderr RELMAP-FILE004  .stamp holds content the map does not declare
+    stderr-lacks note: wrote .stamp
+    file-holds .stamp hand
+
+# ==== git files: without git, anchoring, adoption ====
+
+# Without git's list of tracked files a .gitignore whose tracked set
+# reads it (area ".") is not rendered: --check notes it and finds
+# nothing of it, and relmap files leaves it alone, so a tarball never
+# gets a .gitignore other than the checkout's.
+case gitfiles-no-git-root-area-check
+    kind relmap
+    fixture gitfiles/base
+    overlay root-area
+    run files --check
+    exit 1
+    errors RELMAP-FILE002
+    stderr note: this is no git work tree: .gitignore is neither checked nor written, because its rendering reads the files git tracks (a root area takes the top-level entries git tracks
+    stderr .gitattributes is missing
+    stderr-lacks .gitignore is missing
+
+case gitfiles-no-git-root-area-write
+    kind relmap
+    fixture gitfiles/base
+    overlay root-area
+    step stub write .gitignore by-hand
+    run files
+    exit 0
+    errors
+    stdout wrote .gitattributes
+    stdout-lacks .gitignore
+    file-holds .gitignore by-hand
+
+case gitfiles-no-git-root-area-absent
+    kind relmap
+    fixture gitfiles/base
+    overlay root-area
+    run files
+    exit 0
+    stdout wrote .gitattributes
+    no-file .gitignore
+
+# Every document of a YAML stream is compared: a second document after
+# the one the map declares is drift.
+case files-yaml-second-document
+    kind relmap
+    fixture files/base
+    step relmap files
+    step stub append .lint.yaml --- [1]
+    run files --check .lint.yaml
+    exit 1
+    errors RELMAP-FILE004
+
+# An integer and a float are different values: 90.0 for 90 is drift.
+case files-float-not-integer
+    kind relmap
+    fixture files/base
+    step relmap files
+    step stub subst app.json 90, 90.0,
+    run files --check app.json
+    exit 1
+    errors RELMAP-FILE004
+
+# Only git's own merge messages are passed over: a subject someone wrote
+# that starts with "Merge" is judged as any other.
+
+case commits-merge-written
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-written
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr the subject does not read TYPE(SCOPE): DESCRIPTION
+
+case commits-merge-pr
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-pr
+    exit 0
+    errors
+
+case commits-merge-remote
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-remote
+    exit 0
+    errors
+
+case commits-merge-tag
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/merge-tag
+    exit 0
+    errors
+
+# A bare name in a hand-written .gitignore matches at any depth, and so
+# does the track it is adopted as: written from the declarations, the
+# file keeps an example key below src/ as the hand file did, and git
+# agrees with every expectation.
+case gitfiles-adopt-write-bare-name
+    kind program
+    fixture gitfiles/base
+    overlay hand-bare
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files adopt .gitignore --write map/adopted.kdl
+    step relmap files
+    run sh check.sh
+    exit 0
+    stdout git agrees with the generated .gitignore
+    stdout-lacks FAIL
+    file-holds map/adopted.kdl track "*.example.pem"
+    file-holds .gitignore \n!*.example.pem\n
+
+# ==== tool choice: configuration formats ====
+
+# A configuration is read by its extension in the standard formats
+# only: a JSON5 file is not read as JSONC, so its claims are unknown and
+# the action claims every file it selects.
+case choice-json5-not-read
+    kind relmap
+    fixture run/choice
+    layer run/choice-json5
+    run vet map
+    exit 0
+    errors
+    stderr info[RELMAP-RUN041]: demo.fc reads fc.json5, which relmap cannot read (fc.json5 is JSON5, which relmap does not read (it reads JSON, JSONC, TOML and YAML))
+
+# oxlint reads .oxlintrc.json, .oxlintrc.jsonc and oxlint.config.ts or
+# .mts, never oxlintrc.json without its dot: such a file configures
+# nothing, so its typeCheck does not make oxlint type-check.
+case libs-node-oxlint-undotted-config-ignored
+    kind relmap
+    fixture run/libs/node-typed
+    rename .oxlintrc.json oxlintrc.json
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin oxlint tsgolint node pnpm
+    run plan check --only node.oxlint-lint
+    exit 0
+    stdout node.oxlint-lint@.  check requested
+    stdout-lacks --type-check
+    stdout-lacks oxlintrc.json
+
+# ==== work tests: vacuous work tests, the work copy, exact filters ====
+
+# A work test in which no test name is found runs nothing: it does not
+# vanish but has a vacuous row of its own, with the reason, and
+# withholds the verdict, in the records and in the text.
+case work-no-test-names-json
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step stub write .work/tests/pkg/a/empty.t nothing
+    run test --work --only demo.ov --max-tools 1 --json
+    exit 3
+    stdout {"type":"work","path":".work/tests/pkg/a/empty.t","mirror":"pkg/a/empty.t","placed":null,"method":null,"task":null,"status":"vacuous","tests":{"passed":0,"failed":0,"skipped":0},"detail":"no test names found: the test-names of demo.ov find none in it"}
+    stdout "state":"withheld","cause":"vacuous","exit":3
+    errors RELMAP-EXE004
+
+case work-no-test-names-text
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step stub write .work/tests/pkg/a/empty.t nothing
+    run test --work --only demo.ov --max-tools 1
+    exit 3
+    stderr   work .work/tests/pkg/a/empty.t vacuous: no test names found: the test-names of demo.ov find none in it
+    stderr withheld (vacuous)
+    errors RELMAP-EXE004
+
+# A work copy holds the group's directory and, of each directory above
+# it, only what its kinds and the action read there: a root .env,
+# a hidden .secrets/ and a stray file never reach it, and no file the
+# core.secrets set matches is copied from the group either. The copy is
+# its owner's alone (0700).
+case work-copy-reads-only-declared
+    kind relmap
+    fixture run/base
+    layer run/work-secrets
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env COPY_ALL 1
+    step stub write seen/keep
+    step stub write .env TOKEN=root-secret
+    step stub write .secrets/token root-secret
+    step stub write notes.txt notes
+    step stub write pkg/a/.env TOKEN=group-secret
+    step stub write pkg/a/deploy.pem not-a-key
+    run test --work --only demo.cp pkg/a
+    exit 0
+    file-holds seen/copy-all-a.txt ./pkg/a/lib.src\n
+    file-holds seen/copy-all-a.txt ./pkg/a/zz_x.t\n
+    file-lacks seen/copy-all-a.txt .env
+    file-lacks seen/copy-all-a.txt .secrets
+    file-lacks seen/copy-all-a.txt token
+    file-lacks seen/copy-all-a.txt notes.txt
+    file-lacks seen/copy-all-a.txt deploy.pem
+    file-lacks seen/copy-all-a.txt runner.sh
+    file-holds seen/copy-mode-a.txt 700
+
+# ==== store: caches of checkouts that are gone ====
+
+# A checkout-scoped cache records its checkout. Once the checkout is
+# gone (its map with it), `relmap store gc` removes the cache whatever
+# its age; a cache shared by the user stays until it is old.
+case store-gc-checkout-gone
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    step relmap check
+    step mv map map.away
+    run store gc
+    exit 0
+    stdout removed cache demo.stub/checkout/co-
+    stdout checkout-gone=
+    stdout-lacks removed cache demo.stub/user/shared
+    stdout caches=1 busy-caches=0
+
+# The cache of a checkout that is still there is kept until it is old.
+case store-gc-checkout-live
+    kind relmap
+    fixture run/base
+    layer run/cache-gc
+    step relmap check
+    run store gc
+    exit 0
+    stdout-lacks removed cache
+    stdout caches=0 busy-caches=0
+
+# A cache of a gone checkout that a running task holds is skipped.
+case store-gc-checkout-gone-held
+    kind relmap
+    fixture run/base
+    layer run/cache-gone
+    run check
+    exit 0
+    file-holds gc.log busy cache demo.stub/checkout/co-
+    file-holds gc.log caches=0 busy-caches=1
+
+# The work copies of a checkout that is gone are removed too; those of a
+# live checkout are kept.
+case store-gc-work-copies-checkout-gone
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step relmap test --work --only demo.cp
+    step mv map map.away
+    run store gc
+    exit 0
+    stdout removed work-copy
+    stdout checkout-gone=
+    stdout work-copies=2 busy-work-copies=0
+
+case store-gc-work-copies-checkout-live
+    kind relmap
+    fixture run/base
+    layer run/work
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write seen/keep
+    step relmap test --work --only demo.cp
+    run store gc
+    exit 0
+    stdout-lacks removed work-copy
+    stdout work-copies=0 busy-work-copies=0
+
+# rust.test runs exactly the work tests' own tests, by the full path of
+# each in its module (zz_work_STEM::NAME, an integration work test a
+# module of a test target of its own), and credits a work test only with
+# results under its module: an #[ignore]d work test named as the
+# committed tests::it_works runs nothing and is vacuous, though the
+# committed test exists and would pass.
+case work-libs-rust-exact
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-work
+    rename gitignore .gitignore
+    env STUB_TOOLS %tree%/rec/work-rust-exact:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    step stub cp .work/variants/ignored.rs .work/tests/crates/good/src/ignored.rs
+    run test --work --only rust.test --json
+    exit 3
+    records expect/work-rust-exact.jsonl
+    stdout "argv":["cargo","test","--no-fail-fast","-p","good","--","--exact","zz_work_ignored::it_works",
+    stdout {"type":"work","path":".work/tests/crates/good/src/ignored.rs","mirror":"crates/good/src/ignored.rs","placed":"crates/good/src/ignored.rs","method":"copy","task":"rust.test@.","status":"vacuous","tests":{"passed":0,"failed":0,"skipped":1}
+
+# ==== credentials: a secret named by a pattern ====
+
+# `secret "PATTERN"` gives a task every variable of the caller the
+# pattern matches (a registry's token named after the registry), each
+# redacted; a task that declares none of them has them withheld, though
+# no core pattern matches them.
+case secrets-pattern-passes-matches
+    kind relmap
+    fixture run/base
+    layer run/secret-pattern
+    env DEMO_REG_ALPHA_TOKEN alpha-t0ken-value-1
+    env DEMO_REG_BETA_TOKEN beta-t0ken-value-22
+    env DEMO_PLAIN plain-value
+    run run demo.fetch
+    exit 0
+    stdout DEMO_REG_ALPHA_TOKEN=***
+    stdout DEMO_REG_BETA_TOKEN=***
+    stdout DEMO_PLAIN=plain-value
+    stdout-lacks t0ken-value
+
+case secrets-pattern-withheld-elsewhere
+    kind relmap
+    fixture run/base
+    layer run/secret-pattern
+    env DEMO_REG_ALPHA_TOKEN alpha-t0ken-value-1
+    env DEMO_PLAIN plain-value
+    run run demo.other
+    exit 0
+    stdout DEMO_REG_ALPHA_TOKEN is not set
+    stdout DEMO_PLAIN=plain-value
+    stderr DEMO_REG_ALPHA_TOKEN
+
+# A pattern is optional by nature: declaring it required is an error.
+case secrets-pattern-required-refused
+    kind relmap
+    fixture run/base
+    layer run/secret-pattern-required
+    run vet map
+    exit 1
+    errors RELMAP-RUN031
+    stderr declares the pattern DEMO_REG_*_TOKEN as a required secret
+
+# ==== the running relmap, syncpack's empty runs, the allowlist head, per-unit files, plan --work ====
+
+# {relmap} is the executable running the task: a map hands it to a tool
+# that calls relmap back as RELMAP_BIN, which the caller's own value of
+# that name never reaches (relmap's variables are removed), and an
+# action may run it as its program.
+case run-env-relmap-placeholder
+    kind relmap
+    fixture run/base
+    layer run/env-relmap
+    env RELMAP_BIN /somewhere/relmap
+    run check
+    exit 0
+    file-holds %case%/relmap.log relmap
+    file-lacks %case%/relmap.log /somewhere
+
+case run-env-relmap-plan
+    kind relmap
+    fixture run/base
+    layer run/env-relmap
+    run plan check --json
+    exit 0
+    stdout "RELMAP_BIN",
+    stdout-lacks {relmap}
+    stdout /relmap","--version"]
+
+# `and` joins conditions and `not` negates one; vet reads each part as
+# a condition of its own.
+case invalid-run-condition-and
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-condition-and
+    run vet map
+    exit 1
+    errors RELMAP-RUN004 RELMAP-RUN004
+    stderr args half of tern.joined tests "config", which needs the config node the action lacks
+    stderr args nothing of tern.joined tests "var edition", which names a variable the action does not declare
+    stderr-lacks args both
+
+# node.syncpack-lint where no workspace names the packages: syncpack 14
+# and later are handed each manifest of the configuration's group, so
+# it reads them all and reports what is out of line.
+case libs-web-syncpack-bare
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    remove pnpm-workspace.yaml
+    env STUB_TOOLS %tree%/rec/syncpack15:%tree%/rec/syncpack15-version:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json
+    exit 1
+    stdout "argv":["syncpack","lint","--source","apps/kit/package.json","--source","apps/shop/ext/one/package.json","--source","apps/shop/package.json","--source","apps/site/package.json","--source","package.json"]
+    stdout "rule":"SemverRangeMismatch"
+
+# A request for one manifest still hands syncpack every manifest of the
+# group: a mismatch lies between packages; what is kept is what was
+# asked for.
+case libs-web-syncpack-bare-narrowed
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    remove pnpm-workspace.yaml
+    env STUB_TOOLS %tree%/rec/syncpack15:%tree%/rec/syncpack15-version:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json apps/kit/package.json
+    exit 1
+    stdout "widened":true
+    stdout "--source","apps/site/package.json"
+    stdout "rule":"InvalidLocalVersion"
+    stdout-lacks "rule":"SemverRangeMismatch"
+
+# Where the workspace names the packages, syncpack finds them itself.
+case libs-web-syncpack-workspace-plan
+    kind relmap
+    fixture run/libs/web
+    env STUB_TOOLS %tree%/rec/syncpack15:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run plan check --only node.syncpack-lint --json
+    exit 0
+    stdout "argv":["syncpack","lint"]
+
+# syncpack 13 reads no package (it says so, and exits 1): the task is a
+# skip with the reason, never clean and never a findings run; the run's
+# state is then what its other tasks make it.
+case libs-web-syncpack-13-none
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    step stub subst pnpm-workspace.yaml 15.3.3 13.0.4
+    env STUB_TOOLS %tree%/rec/syncpack13-none:%tree%/rec/syncpack13:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json
+    exit 0
+    stdout "id":"node.syncpack-lint@.","action":"node.syncpack-lint","form":"check","status":"skipped"
+    stdout no-packages: syncpack read no package.json
+    stdout "argv":["syncpack","lint"]
+    stdout-lacks "status":"clean","cause":null,"detail":null,"exit":1
+
+# syncpack 14 says `✗ Found 0 package.json files` and exits 1: a skip.
+case libs-web-syncpack-14-none
+    kind relmap
+    fixture run/libs/web
+    layer run/syncpack-none
+    step stub subst pnpm-workspace.yaml 15.3.3 14.0.0
+    env STUB_TOOLS %tree%/rec/syncpack14-none:%tree%/rec/typecheck-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm sh syncpack
+    run check --only node.syncpack-lint --json
+    exit 0
+    stdout "id":"node.syncpack-lint@.","action":"node.syncpack-lint","form":"check","status":"skipped"
+    stdout no-packages: syncpack read no package.json
+
+# The allowlist head is /?*, which ignores what /* ignores (git never
+# tests the root) but which a matcher testing the project root as the
+# empty path does not take for the whole tree; adoption reads a hand
+# file's /* as that head, so no `ignore "/*"` is proposed for it.
+case gitfiles-allowlist-head
+    kind program
+    fixture gitfiles/base
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files .gitignore
+    step stub write .hidden-top x
+    step stub write stray.txt x
+    run git status --porcelain --ignored --untracked-files=all
+    exit 0
+    file-holds .gitignore # Everything at the top is ignored but what the map tracks\n/?*\n!/
+    file-lacks .gitignore \n/*\n
+    stdout !! .hidden-top
+    stdout !! stray.txt
+
+case gitfiles-adopt-allowlist-head
+    kind relmap
+    fixture gitfiles/base
+    overlay hand
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run files adopt .gitignore
+    exit 0
+    stdout-lacks ignore "/*"
+    stdout-lacks rendered, not in the file: /?*
+    stdout-lacks gitignore { mode denylist; }
+
+# plan test --work shows what test --work over the same paths would
+# run, running nothing: each task's work files and where they are
+# placed, the names and the filter, a template's files.
+case work-plan-overlay
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    run plan test --work --only demo.ov
+    exit 0
+    stdout demo.ov@pkg/a
+    stdout   work test .work/tests/pkg/a/x.t -> pkg/a/zz_x.t (overlay) [alpha, beta]
+    stdout   work companion .work/tests/pkg/a/data.dat -> pkg/a/zz_data.dat (overlay)
+    stdout   work filter ^(alpha|beta)$
+    stdout   work test .work/probe/tests/pkg/b/y.t -> pkg/b/zz_y.t (overlay)
+    no-file seen/overlay-a.json
+    no-file pkg/a/zz_x.t
+
+case work-plan-paths-json
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    run plan test --work --only demo.tpl --json .work/tests/pkg/a
+    exit 0
+    stdout "work":{"method":"template","test_names":["alpha","beta"],"test_filter":"^(alpha|beta)$"
+    stdout "source":".work/tests/pkg/a/x.t","mirror":"pkg/a/x.t"
+    stdout "files":["conf.txt"]
+    stdout-lacks pkg/b
+    stdout "type":"plan","verb":"test"
+
+# A work test in which no test name is found has its vacuous row in the
+# plan as in the run.
+case work-plan-vacuous
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    step stub write .work/tests/pkg/a/empty.t nothing
+    run plan test --work --only demo.ov --json
+    exit 0
+    stdout {"type":"work","path":".work/tests/pkg/a/empty.t","mirror":"pkg/a/empty.t","placed":null,"method":null,"task":null,"status":"vacuous"
+
+# It refuses what test --work refuses, and plans test alone.
+case work-plan-refusals
+    kind relmap
+    fixture run/base
+    layer run/work
+    rename gitignore .gitignore
+    step stub cp .work/tests/pkg/a/x.t .work/tests/pkg/gone/z.t
+    run plan test --work --only demo.ov
+    exit 2
+    errors RELMAP-WORK003
+    stderr .work/tests/pkg/gone/z.t mirrors pkg/gone/z.t, whose directory pkg/gone does not exist in the repository
+
+case work-plan-check-refused
+    kind relmap
+    fixture run/base
+    layer run/work
+    run plan check --work
+    exit 2
+    stderr plan --work plans test only
+
+# An each file's configure may hold unit blocks: their operations apply
+# to the files of the units they name alone, after the configure's own;
+# a root is read from the repository root, `./` and a trailing `/`
+# aside. explain shows a unit's own layers and no other's.
+case files-unit-blocks
+    kind relmap
+    fixture files/base
+    layer files/units
+    run files
+    exit 0
+    file-holds pkgs/one/pkg.json "shared": true
+    file-holds pkgs/one/pkg.json "only": "one"
+    file-holds pkgs/two/pkg.json "shared": false
+    file-holds pkgs/two/pkg.json "only": "two"
+
+case files-unit-explain
+    kind relmap
+    fixture files/base
+    layer files/units
+    run files explain pkgs/one/pkg.json
+    exit 0
+    stdout configure (repo) unit pkgs/one at
+    stdout-lacks unit pkgs/two
+
+# `absent #true`: the unit has no such file; relmap neither writes nor
+# checks it there.
+case files-unit-absent
+    kind relmap
+    fixture files/base
+    layer files/units-absent
+    run files
+    exit 0
+    stdout ok: files written=8 current=0
+    no-file pkgs/two/pkg.json
+    file-holds pkgs/one/pkg.json "name": "one"
+
+# A unit block of a file written once, or of a root that is no unit of
+# the file's kinds, is RELMAP-FILE021; an operation of a unit block that
+# does not apply is RELMAP-FILE003, as any other.
+case files-unit-vet
+    kind relmap
+    fixture files/base
+    layer files/units-vet
+    run vet map
+    exit 1
+    errors RELMAP-FILE021 RELMAP-FILE021 RELMAP-FILE003
+    stderr configure demo.app unit ".": the file is written once, at the root
+    stderr configure demo.pkg-config unit "pkgs/nine": no unit of the kinds pkg has its root there
+
+# Adopting a file written per unit adopts every unit's: the operations
+# most units' files share for all, a unit block for each set of units
+# whose files differ from that alike, and `absent` where a unit has
+# none. Written, every file is current and none is added.
+case files-unit-adopt
+    kind relmap
+    fixture files/base
+    layer files/units-adopt
+    run files adopt pkgs/two/pkg.json
+    exit 0
+    stdout adopt demo.pkg-config
+    stdout configure demo.pkg-config {
+    stdout     unit "pkgs/three" {
+    stdout         append "/tags" "b"
+    stdout     unit "pkgs/four" {
+    stdout         absent #true
+    stdout-lacks unit "pkgs/one"
+    stdout-lacks unit "pkgs/two"
+
+case files-unit-adopt-write
+    kind relmap
+    fixture files/base
+    layer files/units-adopt
+    step relmap files adopt pkgs/one/pkg.json --write map/zz-adopt.kdl
+    run files --check pkgs
+    exit 0
+    stdout ok: files checked=3 differing=0
+    no-file pkgs/four/pkg.json
+    file-holds pkgs/one/pkg.json // kept by hand

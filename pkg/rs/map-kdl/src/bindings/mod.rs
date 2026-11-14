@@ -4,7 +4,10 @@
 //! schema's node declarations, one table per contributing document.
 
 mod artifacts_kdl;
+mod choice_kdl;
 mod edges_kdl;
+mod files_kdl;
+mod git_kdl;
 mod inputs_kdl;
 mod lines_kdl;
 mod parsers_kdl;
@@ -12,6 +15,8 @@ mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
+mod secrets_kdl;
+mod work_kdl;
 mod workspace_kdl;
 
 use kdlith_engine::NodeShape;
@@ -28,4 +33,9 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     profiles_kdl::NODES,
     parsers_kdl::NODES,
     run_kdl::NODES,
+    secrets_kdl::NODES,
+    work_kdl::NODES,
+    files_kdl::NODES,
+    choice_kdl::NODES,
+    git_kdl::NODES,
 ];

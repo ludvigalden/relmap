@@ -1,0 +1,15 @@
+map/repo.kdl
+Cargo.toml
+src/main.rs
+src/vendored/.gitignore
+src/vendored/keep.txt
+tools/dist/bundle.js
+docs/guide/en/intro.md
+LICENSE
+.github/workflows/ci.yml
+certs/test.pem
+check.sh
+attrs.sh
+tracked.txt
+expect-ignored.txt
+expect-kept.txt

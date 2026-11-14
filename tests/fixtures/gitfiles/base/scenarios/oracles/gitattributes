@@ -1,0 +1,19 @@
+# Line endings and the libraries' attributes
+* text=auto eol=lf
+
+# The classes' attributes
+/assets/*.bin filter=lfs diff=lfs merge=lfs -text
+pnpm-lock.yaml linguist-generated
+yarn.lock linguist-generated
+package-lock.json linguist-generated
+*.png binary
+Cargo.lock linguist-generated
+*.sh eol=lf
+/assets/plain.bin !diff !filter !merge text=auto
+
+# Fixture data, kept byte for byte
+/tests/fixtures/** -text
+
+# The map's attributes
+docs/guide/*.md linguist-documentation
+assets/legacy.bin !filter !diff !merge

@@ -1,0 +1,4 @@
+// A machine's own document may not change what the committed files say.
+repo demo {
+    track "mine.txt"
+}

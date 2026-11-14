@@ -246,15 +246,40 @@ pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
         draft: None,
         local: Vec::new(),
         shown: RefCell::new(BTreeSet::new()),
+        quiet: false,
     };
     set.settled()
 }
 
 pub(crate) use changelog_model::Declared;
 
+/// The work root the map of the repository at `root` declares, read
+/// without a word: the caller has vetted the map already. `None` when
+/// the map declares none or does not read.
+pub(crate) fn work_root(root: &Path) -> Option<run_model::work::WorkRoot> {
+    let mut set = DocumentSet::open(Family::Map, Some(root.to_path_buf()), &[]).ok()?;
+    set.quiet = true;
+    let (map, _, _) = set.read_map().ok()?;
+    let declared = Declarations::read(&map);
+    declared
+        .work_root()
+        .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests))
+}
+
+/// The run declarations of the map at `root`, read without walking the
+/// tree; `None` when they cannot be read.
+pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
+    let mut set = DocumentSet::open(Family::Map, Some(root.to_path_buf()), &[]).ok()?;
+    set.quiet = true;
+    let (map, _, _) = set.read_map().ok()?;
+    Some(Declarations::read(&map))
+}
+
 /// Everything relmap derives from a repository's map.
 pub(crate) struct Mapped {
     pub(crate) model: Model,
+    /// The library's and the map's classes and kinds.
+    pub(crate) catalog: Catalog,
     pub(crate) classified: Classification,
     pub(crate) identities: Identities,
     pub(crate) graph: Graph,
@@ -311,6 +336,7 @@ pub(crate) fn surveyed_draft(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
         entries: Vec::new(),
         local: Vec::new(),
         shown: RefCell::new(BTreeSet::new()),
+        quiet: false,
     };
     set.surveyed()
 }
@@ -394,6 +420,9 @@ struct DocumentSet {
     /// Each diagnostic already written: a second reading of the same
     /// sources repeats their notes, which are shown once.
     shown: RefCell<BTreeSet<String>>,
+    /// Write no diagnostic: the caller only wants a declaration of a map
+    /// another step has vetted and reported.
+    quiet: bool,
 }
 
 impl DocumentSet {
@@ -444,6 +473,7 @@ impl DocumentSet {
             draft: None,
             local,
             shown: RefCell::new(BTreeSet::new()),
+            quiet: false,
         })
     }
 
@@ -463,6 +493,7 @@ impl DocumentSet {
             draft: Some(document),
             local: Vec::new(),
             shown: RefCell::new(BTreeSet::new()),
+            quiet: false,
         })
     }
 
@@ -632,7 +663,7 @@ impl DocumentSet {
     /// Read the map family and build its model and the catalog its
     /// classification draws on, reporting every finding.
     fn read_map(&self) -> Result<(Reading<map_kdl::Item>, Model, Catalog), Exit> {
-        if !self.local.is_empty() {
+        if !self.local.is_empty() && !self.quiet {
             eprintln!(
                 "relmap: note: {MAP_LOCAL}/ applies: {}",
                 self.local.join(" ")
@@ -670,10 +701,19 @@ impl DocumentSet {
     /// and report every finding.
     fn classified(&self, strictness: Strictness) -> Result<Mapped, Exit> {
         let (map, model, catalog) = self.read_map()?;
-        let tree = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(|error| {
-            eprintln!("relmap: cannot walk the repository: {error}");
-            Exit::Findings
-        })?;
+        let declared = Declarations::read(&map);
+        // The work root is walked on its own: its files never join the
+        // map's index, ignored or not.
+        let work: Vec<String> = declared
+            .work_root()
+            .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &[]).root)
+            .into_iter()
+            .collect();
+        let tree = Tree::walk_excluding(&self.root, &model, &catalog.anchor_names(), &work)
+            .map_err(|error| {
+                eprintln!("relmap: cannot walk the repository: {error}");
+                Exit::Findings
+            })?;
         let areas = map_model::areas(&model, &tree);
         if areas.iter().any(|finding| finding.level() == Level::Error) {
             self.render_all(&areas);
@@ -685,7 +725,6 @@ impl DocumentSet {
         let graph = map_model::connect(&model, &catalog, &tree, &classified, &identities);
         let index =
             map_model::Index::new(&model, &catalog, &tree, &classified, &identities, &graph);
-        let declared = Declarations::read(&map);
         let mut findings = areas;
         findings.extend(
             classified
@@ -706,6 +745,13 @@ impl DocumentSet {
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,
             ));
+            findings.extend(crate::run::work_findings(
+                &declared, &model, &catalog, &index, &self.root,
+            ));
+            findings.extend(run_model::commits::vet(&declared));
+            findings.extend(crate::files::vet_findings(
+                &declared, &model, &catalog, &index, &self.root,
+            ));
         }
         findings.sort();
         self.render_all(&findings);
@@ -717,6 +763,7 @@ impl DocumentSet {
         }
         Ok(Mapped {
             model,
+            catalog,
             classified,
             identities,
             graph,
@@ -813,7 +860,7 @@ impl DocumentSet {
         })?;
         for record in &read.diagnostics {
             let rendered = relative_to(&self.root, record.clone()).render();
-            if self.shown.borrow_mut().insert(rendered.clone()) {
+            if self.shown.borrow_mut().insert(rendered.clone()) && !self.quiet {
                 eprintln!("{rendered}");
             }
         }

@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
-    Action, Configure, ConfigureLayer, FixOrder, Gate, Level, Parser, RecipeTemplate, Switch, Tool,
+    Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
+    Gitignore, Ignore, IgnoreSet, Level, Parser, Prefer, RecipeTemplate, SecretBinding,
+    SecretSource, SignalSource, Style, Switch, Tool, Track, Withhold, WorkRoot,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -102,10 +104,38 @@ pub struct Declarations {
     disabled: BTreeSet<String>,
     env: Vec<Declared<(String, String)>>,
     fail_on: Vec<Declared<Level>>,
+    secret_sources: BTreeMap<String, Declared<SecretSource>>,
+    /// Each with the layer it is written in: a committed map document,
+    /// or one under `map.local/`.
+    bindings: Vec<(Layer, Declared<SecretBinding>)>,
+    withholds: Vec<Declared<Withhold>>,
+    /// The map's choices of tool, in the order read.
+    chooses: Vec<Declared<Choose>>,
+    /// Library and map preferences, in the order read.
+    prefers: Vec<Declared<Prefer>>,
+    /// Where dependency and script signals look.
+    signal_sources: Vec<Declared<SignalSource>>,
     /// The namespaces declared by documents of the map itself.
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
     libraries: BTreeSet<String>,
+    /// Each `work` root declaration, with the layer it is written in.
+    work: Vec<(Layer, Declared<WorkRoot>)>,
+    /// Owned files, by `NS.NAME`.
+    files: BTreeMap<String, Declared<File>>,
+    /// The files the map has adopted, each where it says so.
+    adopted: Vec<Declared<String>>,
+    /// Every `style`, with the layer it is written in.
+    styles: Vec<(Layer, Declared<Style>)>,
+    /// The git files' declarations, each with the layer it is written
+    /// in: `gitignore`, `track`, `ignore`, `attributes` and `commits`,
+    /// in the order read; the ignore sets by `NS.NAME`.
+    gitignores: Vec<(Layer, Declared<Gitignore>)>,
+    tracks: Vec<(Layer, Declared<Track>)>,
+    ignores: Vec<(Layer, Declared<Ignore>)>,
+    ignore_sets: BTreeMap<String, (Layer, Declared<IgnoreSet>)>,
+    attributes: Vec<(Layer, Declared<GitAttributes>)>,
+    commits: Vec<(Layer, Declared<Commits>)>,
 }
 
 impl Declarations {
@@ -211,6 +241,114 @@ impl Declarations {
                     value: fail_on.severity,
                     site,
                 }),
+                Item::SecretSource(source) => {
+                    namespace(source.namespace.as_str());
+                    let name = format!("{}.{}", source.namespace, source.name);
+                    let value = source.clone();
+                    declared
+                        .secret_sources
+                        .insert(name, Declared { value, site });
+                }
+                Item::SecretBinding(binding) => {
+                    let layer = if map_model::is_local(site.path()) {
+                        Layer::Local
+                    } else {
+                        Layer::Repo
+                    };
+                    let value = binding.clone();
+                    declared.bindings.push((layer, Declared { value, site }));
+                }
+                Item::Withhold(withhold) => {
+                    let value = withhold.clone();
+                    declared.withholds.push(Declared { value, site });
+                }
+                Item::Choose(choose) => declared.chooses.push(Declared {
+                    value: choose.clone(),
+                    site,
+                }),
+                Item::Prefer(prefer) => {
+                    namespace(prefer.namespace.as_str());
+                    declared.prefers.push(Declared {
+                        value: prefer.clone(),
+                        site,
+                    });
+                }
+                Item::SignalSource(source) => {
+                    namespace(source.namespace.as_str());
+                    declared.signal_sources.push(Declared {
+                        value: source.clone(),
+                        site,
+                    });
+                }
+                Item::WorkRoot(work) => {
+                    let layer = if map_model::is_local(site.path()) {
+                        Layer::Local
+                    } else if own {
+                        Layer::Repo
+                    } else {
+                        Layer::Core
+                    };
+                    declared.work.push((
+                        layer,
+                        Declared {
+                            value: work.clone(),
+                            site,
+                        },
+                    ));
+                }
+                Item::File(file) => {
+                    namespace(file.namespace.as_str());
+                    let name = format!("{}.{}", file.namespace, file.name);
+                    let value = file.clone();
+                    declared.files.insert(name, Declared { value, site });
+                }
+                Item::Adopt(adopt) => {
+                    for file in &adopt.files {
+                        declared.adopted.push(Declared {
+                            value: file.as_str().to_owned(),
+                            site: site.clone(),
+                        });
+                    }
+                }
+                Item::Style(style) => {
+                    let layer = style_layer(&site, own);
+                    let value = style.clone();
+                    declared.styles.push((layer, Declared { value, site }));
+                }
+                Item::Gitignore(gitignore) => {
+                    let layer = style_layer(&site, own);
+                    let value = gitignore.clone();
+                    declared.gitignores.push((layer, Declared { value, site }));
+                }
+                Item::Track(track) => {
+                    let layer = style_layer(&site, own);
+                    let value = track.clone();
+                    declared.tracks.push((layer, Declared { value, site }));
+                }
+                Item::Ignore(ignore) => {
+                    let layer = style_layer(&site, own);
+                    let value = ignore.clone();
+                    declared.ignores.push((layer, Declared { value, site }));
+                }
+                Item::IgnoreSet(set) => {
+                    namespace(set.namespace.as_str());
+                    let layer = style_layer(&site, own);
+                    let name = format!("{}.{}", set.namespace, set.name);
+                    let value = set.clone();
+                    declared
+                        .ignore_sets
+                        .insert(name, (layer, Declared { value, site }));
+                }
+                Item::GitAttributes(attributes) => {
+                    let layer = style_layer(&site, own);
+                    let value = attributes.clone();
+                    declared.attributes.push((layer, Declared { value, site }));
+                }
+                Item::Commits(commits) => {
+                    let layer = style_layer(&site, own);
+                    let value = commits.clone();
+                    declared.commits.push((layer, Declared { value, site }));
+                }
                 _ => {}
             }
         }
@@ -219,7 +357,121 @@ impl Declarations {
         declared.configures.sort_by_key(|(layer, configure)| {
             (*layer, configure.value.target.as_str().contains('.'))
         });
+        declared.styles.sort_by_key(|(layer, _)| *layer);
+        declared.tracks.sort_by_key(|(layer, _)| *layer);
+        declared.ignores.sort_by_key(|(layer, _)| *layer);
+        declared.attributes.sort_by_key(|(layer, _)| *layer);
         declared
+    }
+
+    /// Every `gitignore` block, lowest layer first.
+    pub fn gitignores(&self) -> impl Iterator<Item = (Layer, &Declared<Gitignore>)> {
+        self.gitignores.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `track`, lowest layer first.
+    pub fn tracks(&self) -> impl Iterator<Item = (Layer, &Declared<Track>)> {
+        self.tracks.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `ignore` of the map, lowest layer first.
+    pub fn ignores(&self) -> impl Iterator<Item = (Layer, &Declared<Ignore>)> {
+        self.ignores.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every ignore set, by `NS.NAME`, with its layer.
+    pub fn ignore_sets(&self) -> impl Iterator<Item = (&str, Layer, &Declared<IgnoreSet>)> {
+        self.ignore_sets
+            .iter()
+            .map(|(name, (layer, set))| (name.as_str(), *layer, set))
+    }
+
+    /// The ignore set named `NS.NAME`.
+    pub fn ignore_set(&self, name: &str) -> Option<&Declared<IgnoreSet>> {
+        self.ignore_sets.get(name).map(|(_, set)| set)
+    }
+
+    /// Whether the ignore set `NS.NAME` applies: `disable` wins over
+    /// `enable`, and one declared `default=off` applies only where the
+    /// map enables it.
+    pub fn ignore_set_state(&self, name: &str) -> Option<State> {
+        let (_, set) = self.ignore_sets.get(name)?;
+        Some(if self.disabled.contains(name) {
+            State::Disabled
+        } else if set.value.default == Switch::Off && !self.enabled.contains(name) {
+            State::OptIn
+        } else {
+            State::On
+        })
+    }
+
+    /// Every `attributes` line, lowest layer first, in the order read.
+    pub fn git_attributes(&self) -> impl Iterator<Item = (Layer, &Declared<GitAttributes>)> {
+        self.attributes.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `commits` block, with its layer.
+    pub fn commits(&self) -> impl Iterator<Item = (Layer, &Declared<Commits>)> {
+        self.commits.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every owned file, by `NS.NAME`, as declared.
+    pub fn files(&self) -> impl Iterator<Item = (&str, &Declared<File>)> {
+        self.files.iter().map(|(name, file)| (name.as_str(), file))
+    }
+
+    /// The owned file named `NS.NAME`, as declared.
+    pub fn declared_file(&self, name: &str) -> Option<&Declared<File>> {
+        self.files.get(name)
+    }
+
+    /// Every `adopt` entry, where it is written.
+    pub fn adopted(&self) -> impl Iterator<Item = &Declared<String>> {
+        self.adopted.iter()
+    }
+
+    /// Every `style`, lowest layer first.
+    pub fn styles(&self) -> impl Iterator<Item = (Layer, &Declared<Style>)> {
+        self.styles.iter().map(|(layer, style)| (*layer, style))
+    }
+
+    /// Whether the map enables `NS.NAME` itself.
+    pub fn enables(&self, name: &str) -> bool {
+        self.enabled.contains(name)
+    }
+
+    /// Whether the map disables `NS.NAME`.
+    pub fn disables(&self, name: &str) -> bool {
+        self.disabled.contains(name)
+    }
+
+    /// Whether the owned file `NS.NAME` applies: `disable` wins over
+    /// `enable`, and a file declared `default=off` applies only where
+    /// the map enables it.
+    pub fn file_state(&self, name: &str) -> Option<State> {
+        let file = self.files.get(name)?;
+        Some(if self.disabled.contains(name) {
+            State::Disabled
+        } else if file.value.default == Switch::Off && !self.enabled.contains(name) {
+            State::OptIn
+        } else {
+            State::On
+        })
+    }
+
+    /// The map's `choose` records, in the order read.
+    pub fn chooses(&self) -> impl Iterator<Item = &Declared<Choose>> {
+        self.chooses.iter()
+    }
+
+    /// Every `prefer`, in the order read.
+    pub fn prefers(&self) -> impl Iterator<Item = &Declared<Prefer>> {
+        self.prefers.iter()
+    }
+
+    /// Every `signal-source`, in the order read.
+    pub fn signal_sources(&self) -> impl Iterator<Item = &Declared<SignalSource>> {
+        self.signal_sources.iter()
     }
 
     /// Every tool, by `NS.NAME`, as declared.
@@ -302,6 +554,46 @@ impl Declarations {
     /// one; each place it is written.
     pub fn fail_on(&self) -> impl Iterator<Item = &Declared<Level>> {
         self.fail_on.iter()
+    }
+
+    /// Every secret source, by `NS.NAME`.
+    pub fn secret_sources(&self) -> impl Iterator<Item = (&str, &Declared<SecretSource>)> {
+        self.secret_sources
+            .iter()
+            .map(|(name, source)| (name.as_str(), source))
+    }
+
+    /// The secret source named `NS.NAME`.
+    pub fn secret_source(&self, name: &str) -> Option<&Declared<SecretSource>> {
+        self.secret_sources.get(name)
+    }
+
+    /// Every binding of a secret's name to its sources, with the layer
+    /// it is written in, in the order the documents were read.
+    pub fn bindings(&self) -> impl Iterator<Item = (Layer, &Declared<SecretBinding>)> {
+        self.bindings
+            .iter()
+            .map(|(layer, binding)| (*layer, binding))
+    }
+
+    /// Every `withhold`, of the libraries and of the map.
+    pub fn withholds(&self) -> impl Iterator<Item = &Declared<Withhold>> {
+        self.withholds.iter()
+    }
+
+    /// Every `work` root declaration with its layer (a library's is
+    /// `core`), in the order read.
+    pub fn work_roots(&self) -> impl Iterator<Item = (Layer, &Declared<WorkRoot>)> {
+        self.work.iter().map(|(layer, work)| (*layer, work))
+    }
+
+    /// The `work` root in effect: the one of the highest layer, a
+    /// map's over a library's and a local document's over the map's.
+    pub fn work_root(&self) -> Option<&Declared<WorkRoot>> {
+        self.work
+            .iter()
+            .max_by_key(|(layer, _)| *layer)
+            .map(|(_, work)| work)
     }
 
     /// The namespaces the map's own documents declare in: the
@@ -410,6 +702,21 @@ pub(crate) fn is_library(path: &str) -> bool {
         || !(path.starts_with("map/") || path.contains("/map/") || map_model::is_local(path))
 }
 
+/// The layer a `style` belongs to: `local` under `map.local/`, `repo`
+/// in the map, and a library's by its namespace: `core` for the core
+/// library, `ecosystem` for any other.
+fn style_layer(site: &Site, own: bool) -> Layer {
+    if map_model::is_local(site.path()) {
+        Layer::Local
+    } else if own {
+        Layer::Repo
+    } else if site.path().contains("profiles/core/") {
+        Layer::Core
+    } else {
+        Layer::Ecosystem
+    }
+}
+
 /// The layer a `configure` belongs to: `local` under `map.local/`,
 /// `repo` in any other document of the map, and the one a library
 /// document writes.
@@ -445,6 +752,17 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
             effective.needs.push(need.as_str().to_owned());
         }
     }
+    // A secret of a name the action already receives is replaced.
+    for secret in configure.secrets.iter().flatten() {
+        match action
+            .secrets
+            .iter_mut()
+            .find(|held| held.name == secret.name)
+        {
+            Some(held) => *held = secret.clone(),
+            None => action.secrets.push(secret.clone()),
+        }
+    }
     macro_rules! replace {
         ($($field:ident),*) => {
             $(if let Some(value) = &configure.$field {
@@ -460,10 +778,19 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
         };
     }
     replace!(
-        member, vars, exclusive, attach, inputs, outputs, labels, args, requires
+        member,
+        vars,
+        exclusive,
+        attach,
+        inputs,
+        outputs,
+        labels,
+        args,
+        requires,
+        config_keys
     );
     replace_optional!(
-        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd
+        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd, work
     );
 }
 
@@ -475,6 +802,16 @@ fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     for name in configure.prune.iter().flatten() {
         if !tool.prune.contains(name) {
             tool.prune.push(name.clone());
+        }
+    }
+    for name in configure.secret_names.iter().flatten() {
+        if !tool.secret_names.contains(name) {
+            tool.secret_names.push(name.clone());
+        }
+    }
+    for login in configure.logins.iter().flatten() {
+        if !tool.logins.contains(login) {
+            tool.logins.push(login.clone());
         }
     }
     for need in configure.needs.iter().flatten() {

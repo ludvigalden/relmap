@@ -3,25 +3,31 @@
 //! [`outcome`], [`gate`] and [`verdict`] judge results. Nothing here
 //! spawns a process or knows a tool.
 
+pub mod choice;
 pub mod codes;
+pub mod commits;
 pub mod convert;
 mod declared;
 pub mod expand;
 pub mod fix;
 pub mod gate;
+pub mod gitfiles;
 pub mod glob;
 pub mod index;
 pub mod mapped;
 pub mod model;
 pub mod outcome;
+pub mod owned;
 pub mod parse;
 pub mod plan;
 pub mod record;
 pub mod render;
 pub mod scope;
+pub mod secret;
 pub mod status;
 pub mod verdict;
 mod vet;
+pub mod work;
 
 pub use declared::{
     Declarations, Declared, EffectiveAction, EffectiveTool, Layer, State, local_name, namespace_of,

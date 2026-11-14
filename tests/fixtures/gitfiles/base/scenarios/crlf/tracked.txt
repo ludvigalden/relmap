@@ -1,0 +1,11 @@
+map/repo.kdl
+Cargo.toml
+src/main.rs
+docs/guide/intro.md
+docs/guide/windows.md
+tests/fixtures/crlf/input.txt
+check.sh
+attrs.sh
+tracked.txt
+expect-ignored.txt
+expect-kept.txt

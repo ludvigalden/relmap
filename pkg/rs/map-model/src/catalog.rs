@@ -47,6 +47,8 @@ pub(crate) struct ClassDecl {
     /// An expression the head of a file must match for the class to
     /// claim it.
     pub(crate) content: Option<String>,
+    /// The attributes the class sets (`set NAME VALUE`), in name order.
+    pub(crate) attributes: Vec<(String, map_kdl::Value)>,
     pub(crate) site: Site,
 }
 
@@ -147,6 +149,56 @@ impl Catalog {
         })
     }
 
+    /// The class's globs as patterns from the root: a glob read from a
+    /// directory (`in-dir`) as `DIR/**/GLOB`. Empty for a class the map
+    /// and its libraries do not declare.
+    pub fn class_globs(&self, name: &str) -> Vec<String> {
+        let Some(class) = self.classes.get(name) else {
+            return Vec::new();
+        };
+        class
+            .globs
+            .iter()
+            .flat_map(|(patterns, dir)| {
+                patterns.iter().map(move |pattern| match dir {
+                    Some(dir) => format!("{}/**/{pattern}", dir.trim_end_matches('/')),
+                    None => pattern.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// Every class, by name: the library's and the map's.
+    pub fn class_names(&self) -> impl Iterator<Item = &str> {
+        self.classes.keys().map(String::as_str)
+    }
+
+    /// The attributes the class sets (`set NAME VALUE`), in name order.
+    pub fn class_attributes(&self, name: &str) -> &[(String, map_kdl::Value)] {
+        self.classes
+            .get(name)
+            .map(|class| class.attributes.as_slice())
+            .unwrap_or_default()
+    }
+
+    /// The class the class overrides, if it names one.
+    pub fn class_overrides(&self, name: &str) -> Option<&str> {
+        self.classes.get(name)?.overrides.as_deref()
+    }
+
+    /// Whether the class claims a file by its content as well as by a
+    /// glob.
+    pub fn class_by_content(&self, name: &str) -> bool {
+        self.classes
+            .get(name)
+            .is_some_and(|class| class.content.is_some())
+    }
+
+    /// Where the class is declared.
+    pub fn class_site(&self, name: &str) -> Option<&Site> {
+        self.classes.get(name).map(|class| &class.site)
+    }
+
     /// The library profile that declares the kind, if one does.
     pub fn kind_profile(&self, name: &str) -> Option<&str> {
         self.kinds.get(name)?.profile.as_deref()
@@ -191,6 +243,25 @@ impl Catalog {
             .values()
             .flat_map(|kind| kind.markers.iter().map(|marker| marker.file.clone()))
             .collect()
+    }
+
+    /// Every kind's name.
+    pub fn kind_names(&self) -> impl Iterator<Item = &str> {
+        self.kinds.keys().map(String::as_str)
+    }
+
+    /// The files whose presence marks a directory as a unit or
+    /// workspace of the kind `name`.
+    pub fn kind_markers(&self, name: &str) -> BTreeSet<String> {
+        self.kinds
+            .get(name)
+            .map(|kind| {
+                kind.markers
+                    .iter()
+                    .map(|marker| marker.file.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// The tags of the class `name`, each with the tags it descends
@@ -333,6 +404,11 @@ fn class_decl(class: &Class, tier: Tier, profile: Option<&str>, site: Site) -> C
             .content
             .as_ref()
             .map(|content| content.as_str().to_owned()),
+        attributes: class
+            .attributes
+            .iter()
+            .map(|(name, attribute)| (name.clone(), attribute.value.clone()))
+            .collect(),
         site,
     }
 }

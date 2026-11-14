@@ -13,6 +13,11 @@ schema map version="0" {
     import "profiles.kdl"
     import "parsers.kdl"
     import "run.kdl"
+    import "secrets.kdl"
+    import "work.kdl"
+    import "files.kdl"
+    import "choice.kdl"
+    import "git.kdl"
 
     types {
         string Name {
@@ -166,6 +171,24 @@ schema map version="0" {
         children env
         children fail-on max-occurs=1
         children include
+        children secret
+        children secret-source
+        children withhold
+        children work max-occurs=1
+        // owned files (files.kdl)
+        children file
+        children adopt
+        children style
+        children choose
+        children prefer
+        children signal-source
+        // the git files and the commit policy (git.kdl)
+        children gitignore max-occurs=1
+        children track
+        children ignore
+        children ignore-set
+        children attributes
+        children commits max-occurs=1
     }
 
     node profile role=container type=Profile {
@@ -193,6 +216,18 @@ schema map version="0" {
         children fix-order max-occurs=1
         children action
         children configure
+        children secret-source
+        children withhold
+        children work max-occurs=1
+        // owned files (files.kdl)
+        children file
+        children style
+        children prefer
+        children signal-source
+        // the git files (git.kdl)
+        children track
+        children ignore-set
+        children attributes
     }
 
     node import role=source-import type=Import {

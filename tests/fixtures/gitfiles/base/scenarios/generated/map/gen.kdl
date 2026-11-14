@@ -1,0 +1,16 @@
+// A generator whose outputs the .gitattributes marks generated, which
+// relmap's own reader of linguist-generated then reads back.
+repo demo {
+    tool stub {
+        about "The stand-in the cases run instead of a real tool"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin "1.2.3"
+        provide host
+    }
+    action schema kind=generate tool=demo.stub {
+        about "Writes the generated sources"
+        on repo
+        outputs "src/gen/**"
+        run "stub" "exit" "0"
+    }
+}

@@ -1,0 +1,8 @@
+// Who commits from this machine.
+repo demo {
+    commits {
+        author "A Fixture" {
+            email "fixture@example.invalid"
+        }
+    }
+}

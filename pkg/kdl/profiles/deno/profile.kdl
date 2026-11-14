@@ -16,6 +16,8 @@ profile deno layer=ecosystem {
     class deno-lock {
         tags deno generated
         glob "deno.lock"
+        // A lockfile is written by the package manager.
+        set linguist-generated #true
     }
 
     component deno-project {
@@ -28,5 +30,22 @@ profile deno layer=ecosystem {
             id json "deno.json" "/name"
             version json "deno.json" "/version"
         }
+    }
+
+    // ---- git: what the ecosystem never commits, what it tracks ----------
+    // An ignore set names only what the ecosystem never commits; a
+    // directory a tool merely does not walk is no ignore line.
+    ignore-set artifacts {
+        about "installed packages"
+        ignore "node_modules/"
+    }
+    track "deno.json" {
+        when "file deno.json"
+    }
+    track "deno.jsonc" {
+        when "file deno.jsonc"
+    }
+    track "deno.lock" {
+        when "file deno.json"
     }
 }

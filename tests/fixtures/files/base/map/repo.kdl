@@ -1,0 +1,111 @@
+// Owned files of every format, laid over by the map's own configures,
+// with a stub formatter that lays out what is rendered whole. Each case
+// adds or replaces files through its layer.
+repo demo {
+    import "../lib/kinds.kdl"
+    import "$relmap/profiles/core/files.kdl"
+    // The git files have cases of their own (gitfiles/base).
+    disable core.gitignore core.gitattributes
+
+    area "."
+    exclude "what the cases compare with" {
+        dir "scenarios"
+    }
+
+    tool stub {
+        about "The stand-in the cases run instead of a real tool"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        pin "1.2.3"
+        provide host
+    }
+
+    // Indents what it is given by four spaces where it had two.
+    action fmt kind=format tool=demo.stub {
+        on files {
+            classes json-config
+        }
+        batch 1
+        check "stub" "exit" "0"
+        fix "stub" "subst" "{files}" "  " "    "
+    }
+
+    style {
+        line-width 90
+        for source {
+            indent-width 8
+        }
+    }
+
+    file app format=jsonc default=off {
+        about "A JSON configuration with comments allowed"
+        path "app.json" "app.jsonc"
+        for demo.fmt
+        content #"""
+            {
+              "$schema": "https://example.org/{tool.demo.stub.version}/schema.json",
+              "width": "{style.line-width}",
+              "name": "{repo.name}",
+              "list": ["a"]
+            }
+            """#
+    }
+    enable demo.app
+    configure demo.app {
+        merge #"{ "extra": { "on": true } }"#
+        append "/list" "b"
+    }
+
+    file settings format=toml {
+        path "settings.toml"
+        var edition {
+            read toml "edition.toml" "package.edition"
+            default "2015"
+        }
+        when "not toml pyproject.toml /tool/demo"
+        content #"""
+            edition = "{var.edition}"
+            indent = "{style.source.indent-width}"
+
+            [table]
+            keep = true
+            """#
+    }
+
+    file lint format=yaml {
+        path ".lint.yaml" ".lint.yml"
+        content #"""
+            rules:
+              width: "{style.line-width}"
+              names: [one, two]
+            """#
+    }
+
+    file setup format=ini {
+        path "setup.ini"
+        content #"""
+            [main]
+            width = {style.line-width}
+            """#
+    }
+
+    file ignore format=lines {
+        path ".demoignore"
+        header "Paths the demo tool leaves alone"
+        content "build/"
+        lines "*.tmp"
+    }
+
+    file stamp format=text {
+        path ".stamp"
+        commit #false
+        content "{%tool.demo.stub.version%}\n"
+    }
+
+    file pkg-config format=json {
+        path "pkg.json"
+        each units {
+            kinds pkg
+        }
+        content #"{ "root": "{to-root}", "name": "{unit.name}", "id": "{unit.id}" }"#
+    }
+}

@@ -32,9 +32,18 @@ no area. The hook's exit is the worst of the two runs.
 | Hook           | Does                                                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
-| `commit-msg`   | runs the check actions declared `on commits` against the message file git names, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                          |
+| `commit-msg`   | checks the message file git names against the map's `commits` policy, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                       |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                      |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                     |
+
+Where `map.local/` declares `commits { author … }`, pre-commit compares
+`git var GIT_AUTHOR_IDENT` with each author and refuses a commit made as
+anyone else (`RELMAP-COMMIT005`).
+
+When a staged path is a map document, an owned file, or a file a `var`
+of an owned file reads, the pre-commit checks also check the owned
+files in effect (the `files` task of `relmap check`); a file that is
+missing, not current or not adopted refuses the commit.
 
 A repository that keeps a map and no `changelog/` has only its map
 vetted; the duties that read the changelog have nothing to do there,
@@ -43,7 +52,9 @@ tests related to the staged paths. While a merge, rebase, cherry-pick
 or revert is in progress, a staged file that still holds its conflict
 markers is given to no file-level action (a formatter would choke on
 it) and refuses the commit (`RELMAP-HOOK005`); the rest of what is
-staged is still checked.
+staged is still checked. A staged path under the work root refuses the
+commit (`RELMAP-HOOK006`), whatever `--no-checks` says; the hook never
+runs a work test.
 
 A hook writes only changelog records, per-version files and locks
 that already stand, and never commits. On success it prints what it

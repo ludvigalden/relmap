@@ -1,0 +1,8 @@
+src/lib.rs
+docs/draft.md
+docs/other/new.md
+tools/dist/extra.js
+.github/dependabot.yml
+check.sh
+LICENSE
+tests/fixtures/rs/target/debug/more

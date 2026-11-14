@@ -1,0 +1,4 @@
+# written by hand
+* text=auto eol=lf
+assets/*.bin filter=lfs diff=lfs merge=lfs -text
+assets/plain.bin !filter !diff !merge

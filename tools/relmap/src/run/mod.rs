@@ -4,10 +4,13 @@
 
 mod commits;
 mod plan;
+mod probe;
 mod store;
 mod tools;
+mod work;
 
 pub(crate) use tools::input_findings;
+pub(crate) use work::findings as work_findings;
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -28,6 +31,7 @@ use crate::Exit;
 use crate::vet::{self, Mapped};
 
 pub(crate) use plan::plan;
+pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
 
 /// What a child process inherits.
@@ -127,6 +131,12 @@ pub(crate) struct RunFlags {
     /// What a tool inherits of the caller's environment
     #[arg(long, value_name = "MODE", default_value = "inherit")]
     pub(crate) env: EnvArg,
+    /// Pass this variable of the caller's environment to every task, in
+    /// both modes: one --env clean leaves out, or a credential --env
+    /// inherit withholds from the tasks that do not declare it;
+    /// repeatable, or comma-separated
+    #[arg(long = "env-allow", value_name = "NAME", value_delimiter = ',')]
+    pub(crate) env_allow: Vec<String>,
     /// Keep the run's scratch directory and print its path
     #[arg(long)]
     pub(crate) keep_scratch: bool,
@@ -144,12 +154,12 @@ pub(crate) struct RunFlags {
     #[arg(long, value_name = "REF")]
     pub(crate) base: Option<String>,
     /// List a prominent skip of this reason without withholding the
-    /// verdict; repeatable. Only network-denied: any other skip leaves
-    /// what was asked unverified
+    /// verdict; repeatable. Only network-denied and credentials-missing:
+    /// any other skip leaves what was asked unverified
     #[arg(
         long = "allow-skip",
         value_name = "REASON",
-        value_parser = clap::builder::PossibleValuesParser::new(["network-denied"])
+        value_parser = clap::builder::PossibleValuesParser::new(["network-denied", "credentials-missing"])
     )]
     pub(crate) allow_skip: Vec<String>,
 }
@@ -177,6 +187,7 @@ impl RunFlags {
             json: self.json,
             base: self.base.clone(),
             allow_skip: self.allow_skip.clone(),
+            env_allow: self.env_allow.clone(),
             ..Options::default()
         }
     }
@@ -276,6 +287,12 @@ impl World {
             Exit::Usage
         })?;
         let mut decls = run_model::convert::decls(&mapped.declared);
+        for kind in mapped.catalog.kind_names() {
+            decls.kind_markers.insert(
+                kind.to_owned(),
+                mapped.catalog.kind_markers(kind).into_iter().collect(),
+            );
+        }
         decls.map_local = mapped.local.clone();
         decls.map_local.sort();
         // Diagnostics show a declaration's place from the root.
@@ -283,6 +300,11 @@ impl World {
         for resolved in decls.actions.values_mut() {
             if let Some(shown) = resolved.action.site.strip_prefix(&prefix) {
                 resolved.action.site = shown.to_owned();
+            }
+        }
+        for choose in &mut decls.chooses {
+            if let Some(shown) = choose.site.strip_prefix(&prefix) {
+                choose.site = shown.to_owned();
             }
         }
         Ok(World {
@@ -293,6 +315,30 @@ impl World {
         })
     }
 
+    /// A path typed in the current directory, from the root.
+    pub(crate) fn rooted(&self, path: &str) -> String {
+        let joined = if self.cwd == "." {
+            path.to_owned()
+        } else {
+            format!("{}/{path}", self.cwd)
+        };
+        let mut parts: Vec<&str> = Vec::new();
+        for part in joined.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => {
+                    parts.pop();
+                }
+                part => parts.push(part),
+            }
+        }
+        if parts.is_empty() {
+            ".".to_owned()
+        } else {
+            parts.join("/")
+        }
+    }
+
     /// The map's index as the engine reads it.
     pub(crate) fn index(&self) -> MapIndex<'_> {
         MapIndex::new(&self.mapped.index, &self.root)
@@ -301,7 +347,15 @@ impl World {
     /// The store over the map's tools, or the refusal that it cannot
     /// be opened.
     pub(crate) fn store(&self, options: &Options) -> Result<Store, Exit> {
-        tools::open(&self.mapped, options, &self.root, false)
+        // A probe or a recipe sees no credential the caller holds,
+        // unless --env-allow passes it.
+        let withholding = run_model::secret::Withholding::of(&self.decls);
+        let mut options = options.clone();
+        let allowed = options.env_allow.clone();
+        options
+            .env
+            .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
+        tools::open(&self.mapped, &options, &self.root, false)
             .map_err(|error| store_refusal(options.json, &error))
     }
 
@@ -387,6 +441,8 @@ pub(crate) struct Request {
     pub(crate) extra: Vec<String>,
     /// `fix --widen`.
     pub(crate) widen: bool,
+    /// `test --work`: the work tests under the paths, and nothing else.
+    pub(crate) work: bool,
 }
 
 /// The plan request a verb's flags ask for.
@@ -422,6 +478,9 @@ fn runner(decls: &Decls, name: &str) -> String {
 
 /// Run one verb: plan it over the request's paths and execute the plan.
 pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
+    if request.work {
+        return work::run(flags, request);
+    }
     let mut options = flags.options();
     options.widen = request.widen;
     let world = match World::open(flags.root.clone(), flags.json) {
@@ -457,7 +516,122 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         Ok(scope) => scope,
         Err(exit) => return exit,
     };
+    // Work tests run only when asked for; a plain test says how many it
+    // left out.
+    if request.verb == Verb::Test
+        && let Some(note) = work::left_out(&world)
+    {
+        options.notes.push(note);
+    }
+    // Owned files: those git does not keep are written before any verb
+    // plans; fix writes the others it may before its fixers run, and
+    // check and fix report the `files` task.
+    crate::files::prepare(&world.mapped, &world.root);
+    let from_root: Vec<String> = request
+        .paths
+        .iter()
+        .map(|path| world.rooted(path))
+        .collect();
+    if request.verb == Verb::Fix && options.only.is_empty() && options.kinds.is_empty() {
+        crate::files::fix(&world.mapped, &world.root, &from_root);
+    }
+    if matches!(request.verb, Verb::Check | Verb::Fix)
+        && options.only.is_empty()
+        && options.kinds.is_empty()
+    {
+        // Without an owned file in effect there is nothing to check,
+        // and no task.
+        let (record, findings) = files_task(&world, &from_root);
+        if record.detail.is_some() || !findings.is_empty() {
+            options.prelude.push((record, findings));
+        }
+    }
+    // The commit policy, checked over the commits since the base when
+    // the whole check runs.
+    if request.verb == Verb::Check
+        && options.only.is_empty()
+        && (options.kinds.is_empty() || options.kinds.contains(&ActionKind::Lint))
+        && let Some(task) = commits::policy_task(&world.root, &world.mapped.declared, &options)
+    {
+        options.prelude.push(task);
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
+}
+
+/// The `files` task: the owned files in effect under the request's
+/// paths, checked against what the map declares.
+fn files_task(
+    world: &World,
+    paths: &[String],
+) -> (
+    run_model::record::TaskRecord,
+    Vec<run_model::record::Finding>,
+) {
+    let started = std::time::Instant::now();
+    let (checked, problems) = crate::files::task_findings(&world.mapped, &world.root, paths);
+    let findings: Vec<run_model::record::Finding> =
+        problems.iter().map(crate::files::as_finding).collect();
+    let record = run_model::record::TaskRecord {
+        id: "files".to_owned(),
+        action: "files".to_owned(),
+        form: "check".to_owned(),
+        status: if findings.is_empty() {
+            run_model::status::TaskStatus::Clean
+        } else {
+            run_model::status::TaskStatus::Findings
+        },
+        cause: None,
+        detail: (checked > 0).then(|| format!("{checked} owned file(s)")),
+        exit: None,
+        members: Vec::new(),
+        widened: false,
+        blocked: Vec::new(),
+        findings: findings.len() as u64,
+        tests: TestCounts::default(),
+        changed: Vec::new(),
+        seconds: started.elapsed().as_secs_f64(),
+        argv: Vec::new(),
+        provenance: run_model::record::Provenance::default(),
+        output: None,
+        failed: !findings.is_empty(),
+        partial: false,
+        work: Vec::new(),
+    };
+    (record, findings)
+}
+
+/// Lays out what `relmap files` wrote whole: the format actions that
+/// select those paths today run their fix form over them.
+pub(crate) fn format_written(root: &Path, paths: &[String]) {
+    // A path no format action selects is not formatted, and fails
+    // nothing.
+    let options = Options {
+        kinds: vec![ActionKind::Format],
+        hook: true,
+        ..Options::default()
+    };
+    let Ok(world) = World::open(Some(root.to_path_buf()), false) else {
+        return;
+    };
+    let Ok(scope) = world.scope(paths, true, false) else {
+        return;
+    };
+    let request = Request {
+        verb: Verb::Fix,
+        paths: paths.to_vec(),
+        action: None,
+        extra: Vec::new(),
+        widen: false,
+        work: false,
+    };
+    let index = world.index();
+    let planned = plan_request(&world, &options, &request, scope.clone());
+    let plan = run_model::plan::plan(&world.decls, &index, &planned);
+    if plan.tasks.is_empty() {
+        return;
+    }
+    eprintln!("files: formatting what was written whole");
+    let _ = execute(&world, &options, &request, scope, &BTreeSet::new());
 }
 
 /// Why an interactive action cannot have the terminal here, if it
@@ -535,6 +709,26 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
     };
     let index = world.index();
     let mut worst = Exit::Clean;
+    // Owned files are checked when what is staged could change them: a
+    // map document, an owned file, or a file one of their variables
+    // reads.
+    let watched = crate::files::watched(&world.mapped, root);
+    if paths.iter().any(|path| {
+        path.starts_with("map/") || path.starts_with("map.local/") || watched.contains(path)
+    }) {
+        let (_, problems) = crate::files::task_findings(&world.mapped, root, &[]);
+        for problem in &problems {
+            eprintln!("{}", problem.render());
+        }
+        if problems
+            .iter()
+            .any(|problem| problem.code.level() == Level::Error)
+        {
+            worst = Exit::Findings;
+        } else {
+            eprintln!("hook checks: owned files are current");
+        }
+    }
     // The staged paths neither verb selects, listed once at the end; a
     // path one verb selects is not "selected by nothing" for the other.
     let mut nowhere: Option<BTreeSet<String>> = None;
@@ -545,6 +739,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             action: None,
             extra: Vec::new(),
             widen: false,
+            work: false,
         };
         let mut planned = plan_request(&world, &options, &request, scope.clone());
         planned.leave_out = conflicted.clone();
@@ -591,6 +786,9 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    // The map's own commit policy first: a message that breaks it is
+    // refused whatever the actions say.
+    let policy_holds = commits::check_message_file(&world.mapped.declared, message);
     let names: Vec<String> = world
         .decls
         .actions
@@ -603,8 +801,16 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         .map(|resolved| resolved.action.name.clone())
         .collect();
     if names.is_empty() {
-        eprintln!("hook commit-msg: no action checks commit messages");
-        return Exit::Clean;
+        if run_model::commits::policy(&world.mapped.declared).is_none() {
+            eprintln!("hook commit-msg: no action checks commit messages");
+        } else if policy_holds {
+            eprintln!("hook commit-msg: the message follows the commit policy");
+        }
+        return if policy_holds {
+            Exit::Clean
+        } else {
+            Exit::Findings
+        };
     }
     let store = match world.store(&options) {
         Ok(store) => store,
@@ -616,10 +822,14 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         action: None,
         extra: Vec::new(),
         widen: false,
+        work: false,
     };
     let mut planned = plan_request(&world, &options, &request, Scope::whole());
     planned.only = names;
     let message = std::path::absolute(message).unwrap_or_else(|_| message.to_path_buf());
     planned.message = Some(message.to_string_lossy().into_owned());
-    execute_planned(&world, &options, &store, &planned)
+    match execute_planned(&world, &options, &store, &planned) {
+        Exit::Clean if !policy_holds => Exit::Findings,
+        exit => exit,
+    }
 }
