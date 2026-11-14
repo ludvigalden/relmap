@@ -11,6 +11,7 @@
 profile node layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
 
     tool node {
         about "The Node.js runtime"
@@ -309,11 +310,26 @@ profile node layer=ecosystem {
         group config
         config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
         needs node.install node.npm-install node.yarn-install
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" {
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{work-config}" {
             ok 0
             findings 1
             outcome skip match=#"Command "vitest" not found"# stream=both reason="not-installed: no package here depends on vitest"
             parse core.junit
+        }
+        // ---- work tests ----
+        // A work spec runs where it lies, under a configuration rendered
+        // into the task's scratch: it imports the package's own
+        // configuration by its absolute path (no bare import, so it
+        // resolves from anywhere), keeps the package as the root, includes
+        // exactly the work specs, and resolves an import relative to a
+        // work spec from the directory it mirrors when the work root has
+        // no such file.
+        work {
+            test-names #"^\s*(?:test|it)(?:\.\w+)*\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-source
+            place template {
+                file "vitest.work.config.mjs" "import path from 'node:path'" "import base from \"{%config%}\"" "const mirror = {%work.mirror%}" "const config = typeof base === 'function' ? await base({ command: 'serve', mode: 'test' }) : base" "const work = {" "  name: 'relmap-work-mirror'," "  enforce: 'pre'," "  async resolveId(source, importer, options) {" "    if (!importer || !source.startsWith('.')) return null" "    const real = mirror[path.dirname(importer)]" "    if (!real) return null" "    const own = await this.resolve(source, importer, { ...options, skipSelf: true })" "    if (own) return own" "    return this.resolve(path.resolve(real, source), importer, { ...options, skipSelf: true })" "  }," "}" "export default {" "  ...config," "  root: \"{%group.root%}\"," "  plugins: [...(config.plugins || []), work]," "  test: { ...(config.test || {}), include: {%work.files%} }," "}"
+            }
+            args work-config "--config" "{work.dir}/vitest.work.config.mjs"
         }
     }
     // Node's own test runner, reporting TAP; off unless a repository

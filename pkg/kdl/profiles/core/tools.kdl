@@ -16,6 +16,7 @@
 profile core layer=core {
     import "profile.kdl" repeated=coalesce
     import "parsers.kdl" repeated=coalesce
+    import "work.kdl" repeated=coalesce
 
     // ---- host tools -------------------------------------------------------
 

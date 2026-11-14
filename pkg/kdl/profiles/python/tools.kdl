@@ -10,6 +10,7 @@
 profile python layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
 
     tool ruff {
         about "The Python linter and formatter"
@@ -196,13 +197,23 @@ profile python layer=ecosystem {
         }
         needs python.install
         env PYTHONPYCACHEPREFIX "{scratch}/pycache"
-        run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
+        run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{work-paths}" {
             ok 0
             findings 1
             // pytest exits 5 when it collects no test: a project
             // without tests is passed by, not an error.
             outcome skip exit=5 reason="no-tests-collected"
             parse core.junit
+        }
+        // ---- work tests ----
+        // A work test runs in a work copy of the project, at the path it
+        // mirrors, so the conftest.py files above it and imports relative
+        // to its package behave as they do for a committed test; pytest
+        // is given the work tests alone.
+        work {
+            test-names #"^\s*(?:async\s+)?def\s+(test\w*)\s*\("# class=python-test
+            place copy
+            args work-paths "{work.files}"
         }
     }
 

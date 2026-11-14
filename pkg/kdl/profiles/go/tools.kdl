@@ -10,6 +10,7 @@
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
 
     tool go {
         about "The Go toolchain"
@@ -333,13 +334,31 @@ profile go layer=ecosystem {
         group go-module
         member "./{dir}"
         // go vet is an action of its own: -vet=off keeps its findings out
-        // of the test verdict.
-        run "go" "test" "-json" "-vet=off" "{members}" {
+        // of the test verdict. A work test is vetted as go test vets.
+        args vet "-vet=off" unless="work"
+        run "go" "test" "-json" "{vet}" "{work-overlay}" "{members}" {
             ok 0
             findings 1
             parse go.test
             parse go.test-build rule="test-build-failed" severity=error message="The test binary did not build"
             parse go.test-package rule="test-package-failed" severity=error message="Test package failed"
+        }
+        // ---- work tests ----
+        // A work test is overlaid into the package directory it mirrors,
+        // beside the package's own files, which keep it in the package:
+        // unexported names, internal imports and the package's testdata
+        // are its own. The tree is untouched. Only the work tests' own
+        // functions run; go's test cache keys on the overlaid content,
+        // so an unchanged work test replays.
+        work {
+            test-names #"^func ((?:Test|Fuzz)\w*)\("# class=go-test
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_work_{work.name}"
+            }
+            args work-overlay "-overlay={work.overlay}" "-run" "{work.test-filter}"
         }
     }
 

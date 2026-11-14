@@ -8,6 +8,7 @@
 profile rust layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
+    import "../core/work.kdl" repeated=coalesce
 
     // The toolchain installer: what the cargo recipe installs a
     // toolchain with, from the host or its release.
@@ -271,11 +272,36 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        run "cargo" "test" "--no-fail-fast" "{members}" {
+        run "cargo" "test" "--no-fail-fast" "{members}" "{work-filter}" {
             ok 0
             findings 101
             stream both
             parse rust.libtest
+        }
+        // ---- work tests ----
+        // A work test runs in a work copy of the workspace, kept outside
+        // the repository with a target directory of its own: one under
+        // tests/ as an integration test of its crate, one under src/ as
+        // a module of the crate, compiled from the copy through a #[path]
+        // line appended to the crate root. Only the work tests' own
+        // functions run (libtest filters by name).
+        work {
+            var crate-root {
+                read toml "Cargo.toml" "lib.path"
+                default "src/lib.rs"
+            }
+            test-names #"#\[(?:[\w:]+::)?test\][^\n]*\n(?:\s*#\[[^\n]*\n)*\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)"# class=rust-source
+            place copy {
+                when "path tests/**"
+                name "zz_work_{work.stem}.rs"
+            }
+            place copy {
+                when "path src/**"
+                edit append-line "{var.crate-root}" "#[cfg(test)] #[path = \"{work.placed}\"] mod zz_work_{work.stem};" {
+                    else "src/main.rs"
+                }
+            }
+            args work-filter "--" "{work.test-names}"
         }
     }
 
