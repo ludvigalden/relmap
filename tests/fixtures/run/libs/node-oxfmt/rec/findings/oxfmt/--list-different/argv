@@ -1,0 +1,8 @@
+@ROOT@
+--list-different
+--no-error-on-unmatched-pattern
+--ignore-path=../.prettierignore
+.oxfmtrc.json
+a.ts
+b.ts
+c.yaml

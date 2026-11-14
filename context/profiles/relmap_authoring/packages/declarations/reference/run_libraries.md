@@ -44,6 +44,20 @@ ship the secret sources `security.op`, `security.sops`,
 `security.vault`, `cloud.gcloud-token` and `cloudflare.cf-profile`
 (`reference/credentials.md`).
 
+Every format action declares `concern format`, and the JavaScript and
+TypeScript linters and type-checkers `concern lint` or `concern
+typecheck` (`reference/run_declarations.md`, Tool choice): where two
+of them in effect claim one file, the map's `choose`, else the
+libraries' `prefer`, decides which serves it. Core prefers a formatter
+whose configuration resolves; node ranks, for formatting, Biome, then
+oxfmt, then prettier, then dprint by configuration, then by a
+dependency (`@biomejs/biome`, `oxfmt`, `prettier`) or a script that runs
+one; for linting sources oxlint, then ESLint, then Biome; for
+type-checking oxlint (where its `options.typeCheck` is on) before tsc;
+for import order Biome's assist, then oxfmt. node's dependency signals
+read `package.json` (dependencies of every kind) and the pnpm catalogs,
+its script signals `package.json` scripts.
+
 ## core
 
 `core/parsers.kdl` holds the parsers every library reads output with:
@@ -75,14 +89,14 @@ found at or above a file, which is also what makes them its owner.
 | `core.private-keys`        | lint   | every file                                                                 | on      | -      | grep; PEM private key armour                                                                       |
 | `core.final-newline`       | lint   | as trailing-whitespace                                                     | on      | -      | sh; fix form                                                                                       |
 | `core.large-files`         | lint   | every file                                                                 | on      | -      | find; over 1 MiB, a warning; `args size "-size" "+500k"` sets another           |
-| `core.prettier-format`     | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, not generated | off     | -      | prettier 3.8.1; one task per configuration, which is required; fix form                            |
+| `core.prettier-format`     | format | `markdown`, `yaml-config`, `json-config`, `github-workflow`, `stylesheet`, `graphql-source`, `html-markup`, not generated | off     | -      | prettier 3.8.1; one task per configuration, which is required: `.prettierrc*`, `prettier.config.*` (`.ts`, `.mts`, `.cts` too), or a `package.json` with a `prettier` key; claims what `.prettierignore` and `.gitignore` at the root and beside the configuration leave, and passes them with `--ignore-path`; probe `--file-info`; fix form |
 | `core.taplo-format`        | format | `*.toml`, not generated                                                    | off     | -      | taplo 0.10.0; `taplo.toml` or `.taplo.toml` required; fix form                                     |
 | `core.markdown-lint`       | lint   | `markdown`, not generated                                                  | off     | -      | rumdl 0.3.4; `.rumdl.toml` or `rumdl.toml` required; fix form                                      |
 | `core.yaml-lint`           | lint   | `yaml-config`, not generated                                               | off     | -      | yamllint 1.38.0; its default rules with 120-column lines where the repository has no configuration |
 | `core.shell-lint`          | lint   | `shell-script`, `shell-executable`, not generated                          | off     | -      | shellcheck 0.11.0                                                                                  |
 | `core.dockerfile-lint`     | lint   | `dockerfile`                                                               | off     | -      | hadolint 2.14.0                                                                                    |
 | `core.workflow-lint`       | lint   | `github-workflow`                                                          | off     | -      | actionlint 1.7.7; every finding an error                                                           |
-| `core.dprint-format`       | format | every file, not generated                                                  | off     | -      | dprint 0.64.3; `dprint.json` (or `.dprint.json`, `.jsonc`) required; needs the network; fix form   |
+| `core.dprint-format`       | format | every file, not generated                                                  | off     | -      | dprint 0.64.3; `dprint.json` (or `.dprint.json`, `.jsonc`) required; claims the file types of the plugins its configuration names (everything with the exec plugin), within its `includes` and `excludes`; needs the network; fix form   |
 | `core.shell-format`        | format | `shell-script`, `shell-executable`, not generated                          | off     | -      | shfmt 3.14.1; reads `.editorconfig`; fix form                                                      |
 | `core.editorconfig-check`  | lint   | files tagged source, config, docs, test or manifest, not generated         | off     | -      | editorconfig-checker 4.0.2; `.editorconfig` required; its own exclusions still apply; fix form     |
 
@@ -193,12 +207,16 @@ newest long-term one), `node.pnpm`, `node.npm`, `node.yarn` and
 `package-lock.json`), else the version in `package.json` or the pnpm
 catalog, else the schema version `biome.json` names
 (`https://biomejs.dev/schemas/2.5.15/schema.json`, or `latest`);
-`node.oxlint`, `node.knip` and `node.syncpack` by their dependency or
-catalog entry; each has a release recipe (knip and syncpack install
+`node.oxlint`, `node.oxfmt`, `node.oxlint-tsgolint`, `node.knip` and
+`node.syncpack` by their dependency or catalog entry; each has a release recipe (knip and syncpack install
 with npm into the store). npm, Yarn (1.x
 from `yarn`, later from `@yarnpkg/cli-dist`) and upm install from the
 npm registry, checked against its integrity, and run with the resolved
-node; pnpm from 11 on comes as an archive. `node.install` (pnpm) runs
+node; pnpm from 11 on comes as an archive. `node.oxlint-tsgolint`, the
+type-aware linter oxlint runs, prints no version: the path
+`OXLINT_TSGOLINT_PATH` holds or a `tsgolint` on PATH serves where no
+version is pinned, else its platform package is fetched from the npm
+registry; `node.oxlint` needs it on PATH. `node.install` (pnpm) runs
 only where `pnpm-lock.yaml` is, `node.npm-install` where
 `package-lock.json` is (the `npm-lock` class), `node.yarn-install`
 where `yarn.lock` is. A pnpm workspace that keeps its lockfile out of
@@ -219,13 +237,15 @@ workspace of its own. The node profile classifies `.nvmrc` and
 | Action              | Kind      | Selects                                                               | Default | Labels | Notes                                                                                                                                                   |
 | ------------------- | --------- | --------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `node.install`      | install   | `node-workspace` workspaces with a `pnpm-lock.yaml` or `pnpm-workspace.yaml` | on | -   | `pnpm install --frozen-lockfile`, `--no-frozen-lockfile` where no lockfile is; the probe holds when pnpm's copy of the lockfile is no older than the lockfile and pnpm's own dependency check passes |
-| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | `pnpm run typecheck` where the `package.json` beside the `tsconfig.json` has that script, else `tsc --noEmit`; needs the install                     |
-| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet`, `graphql-source` files, not generated | on | - | Biome 2.2.4 unless pinned; `biome.json` or `biome.jsonc` required; a configuration Biome refuses is a tool error; fix form                                                 |
-| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | `biome check` without the formatter: the linter and the assist (imports out of order); fix form                                                       |
-| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs the install; fix form                                                                     |
+| `node.tsc`          | typecheck | `node-package` units, one task per `tsconfig.json`, which is required | on      | -      | `pnpm run typecheck` where the `package.json` beside the `tsconfig.json` has that script, else `tsc --noEmit`; needs the install; type-checks its packages' `es-source` files for tool choice |
+| `node.biome-format` | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet`, `graphql-source` files, not generated | on | - | Biome 2.2.4 unless pinned; `biome.json`, `biome.jsonc`, `.biome.json` or `.biome.jsonc` required; claims what `files.includes` and `formatter.includes` (the outermost configuration's too) admit, merged over what it `extends` (`"//"` the configuration above), less what `formatter.enabled` or a language's `formatter.enabled` turns off; probe `--verbose`; a configuration Biome refuses is a tool error; fix form |
+| `node.biome-lint`   | lint      | as biome-format                                                       | on      | -      | `biome lint`, the linter alone; claims as biome-format by `linter.includes` and `linter.enabled`; fix form                                          |
+| `node.biome-assist` | lint      | as biome-format                                                       | on      | -      | `biome check` with formatter and linter off: imports and keys out of order (concern `imports`); claims by `assist.includes` and `assist.enabled`; fix form |
+| `node.eslint`       | lint      | `es-source` files, not generated, one task per package                | off     | -      | the package's ESLint; a flat configuration required; needs the install; claims every file it selects; fix form                                     |
 | `node.vitest`       | test      | `node-package` units, one task per `vitest.config.*`, which is required | on    | -      | from the configuration's directory; read as JUnit; a run of no test file is no test; skipped where no package depends on vitest; needs the install; work specs under a rendered configuration (`reference/work_tests.md`) |
 | `node.node-test`    | test      | `node-package` units                                                  | off     | -      | `node --test`, read as TAP                                                                                                                              |
-| `node.oxlint-lint`  | lint      | `es-source` files, not generated                                      | off     | -      | oxlint 1.93.0; `.oxlintrc.json` where there is one; fix form                                            |
+| `node.oxlint-lint`  | lint      | `es-source` files, not generated, one task per configuration          | off     | -      | oxlint 1.93.0; no `--config`, so nested configurations apply; `.oxlintrc.json`, `.oxlintrc.jsonc`, `oxlintrc.json`, `oxlint.config.ts`, `oxlint.config.mts`; claims what `ignorePatterns` leaves; `--type-aware` where `options.typeAware` is on (needs TypeScript 7 or later, from the catalog or `package.json`), `--type-check` where `options.typeCheck` is, which makes it serve type-checking and its `typescript(TSNNNN)` findings that concern's; runs `node.oxlint-tsgolint` (`OXLINT_TSGOLINT_PATH`); probe `--debug=files`; fix form |
+| `node.oxfmt-format` | format    | `es-source`, `package-manifest`, `json-config`, `stylesheet`, `graphql-source`, `markdown`, `yaml-config`, `github-workflow`, `toml-config`, `html-markup` files, not generated, one task per configuration | off | - | oxfmt 0.78.0 from npm, run by node; `.oxfmtrc.json`, `.oxfmtrc.jsonc`, `oxfmt.config.ts`, `oxfmt.config.mts`; `--list-different` (exit 1 differs, 2 a file that does not parse); claims what `.prettierignore` and `.gitignore` (root and beside the configuration, passed with `--ignore-path`) and `ignorePatterns` leave; serves import order where `sortImports` is set; fix form `--write` |
 | `node.npm-install`  | install   | `node-package` units, one task per `package-lock.json`, which is required | on  | -      | `npm ci`; probed with `npm ls`; needs the network                                                       |
 | `node.yarn-install` | install   | `node-package` units, one task per `yarn.lock`, which is required     | on      | -      | `yarn install --immutable`; needs the network                                                           |
 | `node.knip-check`   | lint      | `package-manifest` files, one task per knip configuration, which is required | off | -    | knip 6.45.1; read as SARIF; the whole project however narrow the request; needs `node.install`; fix form |
@@ -558,8 +578,8 @@ update check and prompts off; the type checker gates the rest.
 | Action            | Kind      | Selects                                                         | Default | Labels | Notes                                     |
 | ----------------- | --------- | --------------------------------------------------------------- | ------- | ------ | ----------------------------------------- |
 | `deno.deno-fmt`   | format    | `es-source`, `markdown`, `json-config` files, not generated     | on      | -      | Deno 2.9.8; `deno.json` required; fix form |
-| `deno.deno-lint`  | lint      | `es-source` files, not generated                                | on      | -      | `deno.json` required; fix form            |
-| `deno.deno-check` | typecheck | `deno-project` units                                            | off     | -      | needs the network                         |
+| `deno.deno-lint`  | lint      | `es-source` files, not generated                                | on      | -      | `deno.json` required; concern `lint`; fix form |
+| `deno.deno-check` | typecheck | `deno-project` units                                            | off     | -      | needs the network; type-checks its projects' `es-source` files for tool choice |
 | `deno.deno-test`  | test      | `deno-project` units                                            | on      | -      | JUnit on standard output; needs the network |
 | `deno.deno-run`   | run       | the repository                                                  | on      | -      | `relmap run deno.deno-run -- ARGS`        |
 

@@ -1,0 +1,11 @@
+// A TypeScript package whose oxlint configuration turns type-aware
+// rules and the compiler's checks on: oxlint type-checks its sources in
+// tsc's place. The recorded outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/node/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable node.oxlint-lint
+}

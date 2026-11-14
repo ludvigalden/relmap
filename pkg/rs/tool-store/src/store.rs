@@ -784,6 +784,15 @@ impl Store {
             return Ok(Vec::new());
         };
         let Some(version) = version else {
+            // A tool that prints no version, where nothing but its
+            // default names one: the version the repository leaves
+            // open is any.
+            if decl.version.is_none() && pin.source == "default" {
+                return Ok(vec![format!(
+                    "{} prints no version; the default {} is no pin",
+                    decl.name, pin.value
+                )]);
+            }
             return Err(format!(
                 "there is no version probe to check the pin {} with",
                 pin.value

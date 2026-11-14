@@ -113,6 +113,7 @@ profile deno layer=ecosystem {
         }
         group config
         config "deno.json" "deno.jsonc" required=#true
+        concern lint
         check "deno" "lint" "--json" "{files}" {
             ok 0
             findings 1
@@ -130,6 +131,8 @@ profile deno layer=ecosystem {
         on units {
             kinds deno-project
         }
+        concern typecheck
+        covers es-source
         network #true
         check "deno" "check" "." {
             ok 0

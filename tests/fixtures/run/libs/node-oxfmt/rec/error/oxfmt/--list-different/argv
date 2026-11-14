@@ -1,0 +1,6 @@
+@ROOT@
+--list-different
+--no-error-on-unmatched-pattern
+--ignore-path=../.prettierignore
+a.ts
+broken.ts

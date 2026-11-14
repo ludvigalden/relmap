@@ -1,0 +1,12 @@
+// oxfmt configured in web/, below a root .prettierignore that leaves
+// out generated sources; its own ignorePatterns leave out vendored
+// ones, and its sortImports makes it serve import order. The recorded
+// outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/node/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+    enable node.oxfmt-format
+}

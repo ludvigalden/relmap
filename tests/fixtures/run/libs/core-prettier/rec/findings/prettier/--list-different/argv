@@ -1,0 +1,9 @@
+@ROOT@
+--list-different
+--no-color
+--ignore-path=../.prettierignore
+--ignore-path=.prettierignore
+conf.yaml
+data.json
+guide.md
+ok.yaml
