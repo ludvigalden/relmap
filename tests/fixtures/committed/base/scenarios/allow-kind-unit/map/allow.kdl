@@ -1,0 +1,5 @@
+// A whole language and one unit keep their tests on purpose.
+repo demo {
+    tests allow kind=go reason="the Go packages are vendored with their tests"
+    tests allow unit="svc" reason="the service is tested by its framework's runner"
+}

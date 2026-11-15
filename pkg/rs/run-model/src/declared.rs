@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_kdl::types::{
     Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
     Gitignore, Ignore, IgnoreSet, Level, Parser, Policy, Prefer, RecipeTemplate, SecretBinding,
-    SecretSource, SignalSource, Style, Suite, Switch, TestProvider, Tool, Track, Untested,
-    Withhold, Work,
+    SecretSource, SignalSource, Style, Suite, Switch, TestProvider, TestsAllow, Tool, Track,
+    Untested, Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -148,6 +148,9 @@ pub struct Declarations {
     /// Every `policy` block, with the layer it is written in, in the
     /// order read.
     policies: Vec<(Layer, Declared<Policy>)>,
+    /// Every `tests allow` line, with the layer it is written in, in
+    /// the order read.
+    tests_allow: Vec<(Layer, Declared<TestsAllow>)>,
 }
 
 impl Declarations {
@@ -398,6 +401,11 @@ impl Declarations {
                     let layer = style_layer(&site, own);
                     let value = policy.clone();
                     declared.policies.push((layer, Declared { value, site }));
+                }
+                Item::TestsAllow(allow) => {
+                    let layer = style_layer(&site, own);
+                    let value = allow.clone();
+                    declared.tests_allow.push((layer, Declared { value, site }));
                 }
                 _ => {}
             }
@@ -673,6 +681,14 @@ impl Declarations {
     /// order read.
     pub fn policies(&self) -> impl Iterator<Item = (Layer, &Declared<Policy>)> {
         self.policies.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `tests allow` line, with the layer it is written in, in
+    /// the order read.
+    pub fn tests_allow(&self) -> impl Iterator<Item = (Layer, &Declared<TestsAllow>)> {
+        self.tests_allow
+            .iter()
+            .map(|(layer, value)| (*layer, value))
     }
 
     /// Every `enable` and `disable` entry a document under `map.local/`

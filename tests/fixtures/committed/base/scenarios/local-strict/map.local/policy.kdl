@@ -1,0 +1,6 @@
+// One machine asking for the whole list.
+repo demo {
+    policy {
+        committed-tests strict
+    }
+}

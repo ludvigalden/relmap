@@ -186,7 +186,7 @@ enum Command {
     /// Type-check, lint, check the formatting and the generated files
     /// of the named paths, or of everything under the current
     /// directory; writes nothing tracked
-    Check(RunArgs),
+    Check(CheckRunArgs),
     /// Apply what the generators, linters and formatters of the named
     /// paths can fix, then check again; the second check is the verdict
     Fix(FixArgs),
@@ -247,6 +247,21 @@ enum HookCommand {
 struct RunArgs {
     #[command(flatten)]
     flags: run::RunFlags,
+    /// The files and directories to work on, from the current
+    /// directory (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct CheckRunArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Report committed test code as the strict committed-tests policy
+    /// would, as warnings that fail nothing: what the default leaves
+    /// alone because it was there before the change
+    #[arg(long)]
+    strict_tests: bool,
     /// The files and directories to work on, from the current
     /// directory (default: everything under it)
     #[arg(value_name = "PATH")]
@@ -1141,7 +1156,7 @@ pub fn run(cli: Cli) -> Exit {
             };
             hook::install(args.root, args.print, duty)
         }
-        Command::Check(args) => run::run(
+        Command::Check(args) => run::check(
             &args.flags,
             run::Request {
                 verb: run::Verb::Check,
@@ -1152,6 +1167,7 @@ pub fn run(cli: Cli) -> Exit {
                 work: false,
                 suites: run::SuiteFlags::default(),
             },
+            args.strict_tests,
         ),
         Command::Fix(args) => run::run(
             &args.flags,

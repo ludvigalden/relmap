@@ -943,6 +943,25 @@ codes! {
     POLICY_CONFLICT = "RELMAP-TST020", "policy-conflict", Error,
         "policy <line> is written as <value> here and as <value> in another document of the same layer; keep one";
 
+    /// A `tests allow` line that is no exception as written.
+    TESTS_ALLOW_SHAPE = "RELMAP-TST021", "tests-allow-shape", Error,
+        "tests allow <what>";
+    /// A `tests allow` line names nothing the repository holds.
+    TESTS_ALLOW_UNMATCHED = "RELMAP-TST022", "tests-allow-unmatched", Error,
+        "tests allow <target> matches no file of the map; an exception that excuses nothing is removed";
+
+    // ---- what may be committed (RELMAP-POL0xx) -----------------------------
+    /// A tracked file holds test code the committed-tests policy
+    /// refuses.
+    COMMITTED_TEST = "RELMAP-POL001", "committed-test", Error,
+        "<path> <what> (<names>); <remedy>";
+    /// As many test names left an edited file as came to it.
+    COMMITTED_TEST_RENAMED = "RELMAP-POL002", "committed-test-renamed", Warning,
+        "<path>: <count> test name(s) went and as many came (<names>); taken for renamed tests, not for new ones";
+    /// git tracks a file the repository's own ignore rules ignore.
+    TRACKED_IGNORED = "RELMAP-POL003", "tracked-ignored", Error,
+        "git tracks <path>, which the repository's own ignore rules ignore; stop committing it (git rm --cached <path>), or stop ignoring it";
+
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.
     SUITE_ACTION_MISSING = "RELMAP-TST001", "suite-action-missing", Error,

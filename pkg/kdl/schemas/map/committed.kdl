@@ -1,0 +1,45 @@
+// What may be committed as a test. By convention the tests a
+// repository commits are fixtures and scenarios; test code is written
+// as work tests and stays out of the tree. `policy { committed-tests }`
+// says how much of the committed test code `relmap check` refuses, and
+// a `tests allow` line excuses some of it on purpose, with a reason
+// every check repeats.
+schema map version="0" {
+    types {
+        enum CommittedTests {
+            member changed description="Test code the change being checked adds; the default"
+            member strict description="Test code in any tracked file"
+            member allow description="Nothing: the repository does not follow the convention"
+        }
+        // What a `tests` line does; exceptions are its one verb.
+        enum TestsVerb {
+            member allow
+        }
+        // `tests allow "GLOB"… reason="…"`, `tests allow kind=KIND
+        // reason="…"` or `tests allow unit="PATH" reason="…"`: one form
+        // a line.
+        object TestsAllow {
+            field verb TestsVerb
+            // Path patterns: the narrowest form.
+            field globs "list<String>"
+            // A language, by the library that declares its classes, or
+            // a unit kind.
+            field kind "optional<Name>"
+            // One unit, by its root.
+            field unit "optional<RepoPath>"
+            field reason Text
+        }
+    }
+
+    node tests role=record type=TestsAllow parent=repo {
+        field verb arg=0
+        field globs {
+            from {
+                args
+            }
+        }
+        field kind property=kind
+        field unit property=unit
+        field reason property=reason
+    }
+}

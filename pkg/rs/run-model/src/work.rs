@@ -351,6 +351,37 @@ impl WorkSpec {
         }
         out
     }
+
+    /// The test names the block finds in a file it takes for test code:
+    /// one of a class that carries the test tag, or of a class the
+    /// block names. Nothing in any other file.
+    pub fn test_names_of(&self, class: Option<&str>, tagged: bool, text: &str) -> Vec<String> {
+        if tagged || self.names_class(class) {
+            self.names(class, text)
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+/// The test names the work blocks of `specs` find in a file of the
+/// class, once each: the one reading of a file's text that makes it a
+/// work test in a work-test directory and committed test code in the tree.
+pub fn test_names<'a>(
+    class: Option<&str>,
+    tagged: bool,
+    text: &str,
+    specs: impl IntoIterator<Item = &'a WorkSpec>,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for spec in specs {
+        for name in spec.test_names_of(class, tagged, text) {
+            if !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+    out
 }
 
 /// One file of a work-test directory.
@@ -401,10 +432,7 @@ impl WorkIndex {
     /// class that carries the test tag or one a work block names, and a
     /// test name found in it.
     pub fn is_test<'a>(file: &WorkFile, specs: impl IntoIterator<Item = &'a WorkSpec>) -> bool {
-        specs.into_iter().any(|spec| {
-            (file.test_class() || spec.names_class(file.class.as_deref()))
-                && !spec.names(file.class.as_deref(), &file.text).is_empty()
-        })
+        !test_names(file.class.as_deref(), file.test_class(), &file.text, specs).is_empty()
     }
 
     /// The first two work files that mirror one repository path: within

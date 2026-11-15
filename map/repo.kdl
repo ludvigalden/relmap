@@ -8,6 +8,12 @@ repo relmap {
     // The fixture suite is this repository's test: it holds no unit
     // tests for cargo test to run.
     disable rust.test
+    // And none may come in: test code is a work test here, never a
+    // committed file, so the whole tree is held to that and not only
+    // what a change adds.
+    policy {
+        committed-tests strict
+    }
 
     // Where relmap looks: the crates, the schemas and profile library,
     // the harness, the stress script, the context profiles, this map,

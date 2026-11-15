@@ -138,6 +138,12 @@ impl Catalog {
         self.profiles.iter().map(String::as_str)
     }
 
+    /// Whether `name` is the base profile: the library every map
+    /// builds on, which stands for no one ecosystem.
+    pub fn is_base_profile(&self, name: &str) -> bool {
+        name == BASE_PROFILE
+    }
+
     /// The library profile that declares the class, if one does.
     pub fn class_profile(&self, name: &str) -> Option<&str> {
         self.classes.get(name)?.profile.as_deref()

@@ -57,6 +57,10 @@ Read on demand:
   says about the cases of a test action, the static enumerators, the
   providers a case requires, and what `vet map` refuses of them —
   `reference/test_suites.md`
+- what may be committed as a test: the `committed-tests` policy
+  (`changed`, `strict`, `allow`), what counts as test code, what a
+  change may add, the `tests allow` exceptions and the tracked files
+  git ignores — `reference/committed_tests.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
   (normalisation, fixture data, class attributes, LFS), adoption of a

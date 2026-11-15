@@ -275,9 +275,18 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
 | RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
 
-| Code          | Level | Condition (`vet map`; a run verb goes on with the first line written)                                                       |
-| ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------- |
-| RELMAP-TST020 | error | a `policy` line of testing (`hook-tests`) is written with two values among the committed documents, or among the local ones |
+| Code          | Level | Condition (`vet map`; the line is not in effect, and a run verb goes on without it)                                                            |
+| ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST013 | error | `map.local/` declares `tests allow`, or a `committed-tests` looser than the committed map's                                                    |
+| RELMAP-TST020 | error | a `policy` line of testing (`hook-tests`, `committed-tests`) is written with two values among the committed documents, or among the local ones |
+| RELMAP-TST021 | error | a `tests allow` line names two forms or none, or a `kind` that is no library and no unit kind                                                  |
+| RELMAP-TST022 | error | a `tests allow` line matches no file of the map, or names no unit                                                                              |
+
+| Code          | Level   | Condition (the `committed-tests` task of `relmap check`, and the pre-commit hook's checks duty)                                                                                                                     |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-POL001 | error   | a tracked file holds test code the `committed-tests` policy refuses: added by the change being checked (`changed`), or anywhere (`strict`); a warning under `check --strict-tests` for what the policy leaves alone |
+| RELMAP-POL002 | warning | as many test names left an edited file as came to it: taken for renamed tests                                                                                                                                       |
+| RELMAP-POL003 | error   | git tracks a file the repository's own `.gitignore` files ignore; by the policy's mode, as `RELMAP-POL001`                                                                                                          |
 
 The test layer's discovery (`list cases`, `vet map`; `reference/test_suites.md` of the authoring profile):
 

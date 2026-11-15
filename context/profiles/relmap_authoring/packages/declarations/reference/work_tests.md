@@ -27,6 +27,9 @@ An absolute path that is not an existing directory is a usage error
 (`RELMAP-REQ033`, `work-dir-missing`), never a fallback to the
 resolver.
 
+A work test copied into the tree is committed test code, which
+`relmap check` refuses (`reference/committed_tests.md`).
+
 ## Inside a work-test directory
 
 - A path **mirrors** the repository:

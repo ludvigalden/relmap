@@ -1,0 +1,6 @@
+// The default, written.
+repo demo {
+    policy {
+        committed-tests changed
+    }
+}

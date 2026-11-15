@@ -29,6 +29,12 @@ path no action selects is listed (`note: no action selects …`) and
 does not fail it, nor does a staged path that was deleted or lies in
 no area.
 
+The checks duty also holds the commit to the map's `committed-tests`
+policy, over what is staged: test code the commit would add to a
+tracked file refuses it (`RELMAP-POL001`), and so does a staged file
+git's own ignore rules ignore (`RELMAP-POL003`). Nothing is run for
+it; the staged content is read.
+
 The hook runs no test unless the map asks for it. The map's
 `policy { hook-tests never|staged }` decides:
 

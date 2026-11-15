@@ -3,6 +3,7 @@
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
 mod commits;
+mod committed;
 mod guard;
 mod plan;
 mod probe;
@@ -491,6 +492,16 @@ fn runner(decls: &Decls, name: &str) -> String {
 
 /// Run one verb: plan it over the request's paths and execute the plan.
 pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
+    run_verb(flags, request, false)
+}
+
+/// `relmap check`; with `strict_tests`, committed test code the policy
+/// leaves alone is reported as warnings.
+pub(crate) fn check(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
+    run_verb(flags, request, strict_tests)
+}
+
+fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     if request.work {
         return work::run(flags, request);
     }
@@ -580,6 +591,38 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         && let Some(task) = commits::policy_task(&world.root, &world.mapped.declared, &options)
     {
         options.prelude.push(task);
+    }
+    // What may be committed as a test, over the change being checked:
+    // a reading of file text beside the linters, with the same reach.
+    if request.verb == Verb::Check
+        && options.only.is_empty()
+        && (options.kinds.is_empty() || options.kinds.contains(&ActionKind::Lint))
+    {
+        let started = std::time::Instant::now();
+        // A tracked file the owned-files task already said the
+        // generated .gitignore hides is not said twice.
+        let hidden: BTreeSet<String> = options
+            .prelude
+            .iter()
+            .flat_map(|(_, findings)| findings)
+            .filter(|finding| {
+                finding.rule.as_deref() == Some(diagnostics::FILE_TRACKED_IGNORED.code())
+            })
+            .filter_map(|finding| finding.path.clone())
+            .collect();
+        let base = commits::base(&world.root, &options);
+        let change = committed::Change::Tree {
+            base: base.as_deref(),
+        };
+        if let Some(report) = committed::assess(&world, change, &from_root, strict_tests, &hidden) {
+            for warning in &report.warnings {
+                eprintln!("{}", warning.render(Level::Warning));
+            }
+            options.notes.extend(report.lines.iter().cloned());
+            if let Some(task) = committed::task(&report, started.elapsed().as_secs_f64()) {
+                options.prelude.push(task);
+            }
+        }
     }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
@@ -724,7 +767,8 @@ fn execute_planned(world: &World, options: &Options, store: &Store, planned: &Pl
 /// The pre-commit duty: the checks the staged `paths` select, run on
 /// the work tree with nothing installed, and the tests they select
 /// where the map's policy says `hook-tests staged`; under `never`, the
-/// default, no test runs from the hook. `conflicted` names the staged
+/// default, no test runs from the hook. What is staged is also held to
+/// the map's committed-tests policy. `conflicted` names the staged
 /// files that still hold conflict markers. A staged path no action
 /// selects is listed and fails nothing.
 pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
@@ -761,6 +805,27 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             worst = Exit::Findings;
         } else {
             eprintln!("hook checks: owned files are current");
+        }
+    }
+    // What may be committed as a test, over what is staged.
+    if let Some(report) = committed::assess(
+        &world,
+        committed::Change::Staged,
+        &[],
+        false,
+        &BTreeSet::new(),
+    ) {
+        for warning in &report.warnings {
+            eprintln!("{}", warning.render(Level::Warning));
+        }
+        for error in &report.errors {
+            eprintln!("{}", error.render(Level::Error));
+        }
+        for line in &report.lines {
+            eprintln!("{line}");
+        }
+        if !report.errors.is_empty() {
+            worst = Exit::Findings;
         }
     }
     let hook_tests = run_model::policy::hook_tests(&world.mapped.declared).value;

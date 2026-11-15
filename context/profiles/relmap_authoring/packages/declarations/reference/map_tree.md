@@ -208,7 +208,12 @@ declare what the repository checks, fixes, tests and runs;
   the checks and no test, `staged` runs the test actions the staged
   paths select after the checks. The line is written once among the
   committed documents (two that disagree are `RELMAP-TST020`); one
-  under `map.local/` stands on that machine over it.
+  under `map.local/` stands on that machine over it;
+- `committed-tests changed|strict|allow` — how much committed test
+  code `relmap check` refuses: what the change being checked adds (the
+  default), all of it, or none. `reference/committed_tests.md` is its
+  reference, with the `tests allow` exceptions a map declares beside
+  it.
 
 ## Facets, tags and file classes
 

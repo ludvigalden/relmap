@@ -1,0 +1,6 @@
+// A second committed document that says another mode.
+repo demo {
+    policy {
+        committed-tests strict
+    }
+}

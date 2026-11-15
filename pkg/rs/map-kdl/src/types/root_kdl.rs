@@ -4,7 +4,7 @@
 
 use kdlith_engine::{codec_type, enum_type, object_type, reference_type, string_type};
 
-use super::{ActionRef, Regex};
+use super::{ActionRef, CommittedTests, Regex};
 
 string_type! {
     pub struct Name;
@@ -130,6 +130,7 @@ object_type! {
         "unknown-unit" => unknown_unit: ::core::option::Option<Severity>,
         "part-edges" => part_edges: ::core::option::Option<::std::vec::Vec<Name>>,
         "hook-tests" => hook_tests: ::core::option::Option<HookTests>,
+        "committed-tests" => committed_tests: ::core::option::Option<CommittedTests>,
     }
 }
 

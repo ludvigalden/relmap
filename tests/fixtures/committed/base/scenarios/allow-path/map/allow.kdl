@@ -1,0 +1,4 @@
+// The Go package keeps its table tests on purpose.
+repo demo {
+    tests allow "pkg/**" reason="vectors of the wire format; cheaper than a scenario for each"
+}

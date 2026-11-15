@@ -108,7 +108,10 @@ until it is tracked (`git add -f`), since only tracked files are read.
 - `vet map` and `relmap files --check` list every file git tracks that
   the rendered `.gitignore`, with the hand-written ones below the root,
   would ignore (`RELMAP-FILE011`, an error): track it, or stop
-  committing it (`git rm --cached`).
+  committing it (`git rm --cached`). Where the `.gitignore` is not
+  relmap's, `relmap check` reports the tracked files the repository's
+  own ignore files hide as `RELMAP-POL003`
+  (`reference/committed_tests.md`).
 - A map `ignore` that hides a whole area is `RELMAP-FILE012`.
 - Outside a git work tree (a tarball) the tracked-file check is skipped
   with a note. A `.gitignore` whose rendering reads the files git

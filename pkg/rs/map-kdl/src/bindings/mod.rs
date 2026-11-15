@@ -5,6 +5,7 @@
 
 mod artifacts_kdl;
 mod choice_kdl;
+mod committed_kdl;
 mod edges_kdl;
 mod files_kdl;
 mod git_kdl;
@@ -40,4 +41,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     choice_kdl::NODES,
     git_kdl::NODES,
     tests_kdl::NODES,
+    committed_kdl::NODES,
 ];
