@@ -1,5 +1,5 @@
-// A second work root of the map's own layer: one is all a layer
-// declares.
+// A work node of the map's own layer: vet.kdl writes a second, and one
+// is all a layer writes.
 repo demo {
-    work ".work"
+    work
 }

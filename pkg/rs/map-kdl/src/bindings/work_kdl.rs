@@ -8,7 +8,8 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("work")
         .under(&["repo", "profile"])
         .record()
-        .ty("WorkRoot"),
+        .ty("Work"),
+    NodeShape::new("resolve").under(&["work"]).ty("WorkResolve"),
     NodeShape::new("work")
         .under(&["action", "configure"])
         .ty("WorkSpec"),

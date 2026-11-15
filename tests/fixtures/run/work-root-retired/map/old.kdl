@@ -1,0 +1,7 @@
+// A work root as maps declared one before work-test directories were
+// named where they are run: the node takes no argument any more.
+repo demo {
+    work ".work" {
+        tests "tests" "*/tests"
+    }
+}

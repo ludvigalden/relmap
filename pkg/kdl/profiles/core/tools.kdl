@@ -16,7 +16,6 @@
 profile core layer=core {
     import "profile.kdl" repeated=coalesce
     import "parsers.kdl" repeated=coalesce
-    import "work.kdl" repeated=coalesce
     // owned files (files.kdl)
     import "files.kdl" repeated=coalesce
 

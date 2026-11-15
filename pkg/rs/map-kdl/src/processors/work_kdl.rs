@@ -3,7 +3,7 @@
 //! Handlers for the items `work.kdl` declares.
 
 use super::Item;
-use crate::types::WorkRoot;
+use crate::types::Work;
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] =
-    &[::kdlith_engine::Handler::record::<WorkRoot>()];
+    &[::kdlith_engine::Handler::record::<Work>()];

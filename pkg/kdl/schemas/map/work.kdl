@@ -1,10 +1,11 @@
-// Work tests: temporary tests kept out of committed source. A map or a
-// library declares the work root, an ignored directory whose binding
-// roots mirror the repository; a test action declares how a work test
-// is placed where its tool runs it. relmap writes nothing into the
-// tree: a placement is a mapping file the tool reads, files rendered
-// into the task's scratch, or a copy of the group kept outside the
-// repository.
+// Work tests: temporary tests kept out of committed source. relmap
+// fixes no place for them: `relmap test --work` is given a directory,
+// whose paths mirror the repository, or a work reference that the
+// resolver a map or a library declares turns into such directories. A
+// test action declares how a work test is placed where its tool runs
+// it. relmap writes nothing into the tree: a placement is a mapping
+// file the tool reads, files rendered into the task's scratch, or a
+// copy of the group kept outside the repository.
 schema map version="0" {
     types {
         // How a work test reaches the position its tool runs it from.
@@ -22,11 +23,18 @@ schema map version="0" {
             member toml description="Operations on a TOML file of the work copy"
         }
 
-        // `work "ROOT" { tests "PATTERN"… }`: the ignored directory work
-        // tests live in, and the patterns its binding roots match.
-        object WorkRoot {
-            field root RepoPath
-            field tests "list<String>"
+        // `work { resolve tool=NS.TOOL { run "ARG"… } }`: what a map or
+        // a library says of work tests as a whole.
+        object Work {
+            field resolve "optional<WorkResolve>"
+        }
+        // The tool that turns work references into work-test
+        // directories, and the arguments its executable is run with:
+        // `{ref}` stands for the references of the run, the argument
+        // that holds it repeated once for each.
+        object WorkResolve {
+            field tool ToolRef
+            field args "list<Arg>"
         }
         // The `work` block of a test action.
         object WorkSpec {
@@ -120,16 +128,22 @@ schema map version="0" {
         }
     }
 
-    node work role=record type=WorkRoot {
+    node work role=record type=Work {
         parents repo profile
-        field root arg=0
-        field tests {
+        field resolve child=resolve
+        children resolve max-occurs=1
+    }
+
+    node resolve type=WorkResolve parent=work {
+        field tool property=tool
+        field args {
             from {
-                children tests {
+                child run {
                     args
                 }
             }
         }
+        children run min-occurs=1 max-occurs=1
     }
 
     node work type=WorkSpec {

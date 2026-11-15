@@ -1,9 +1,14 @@
-// Work declarations vet refuses: a second work root in the map, a work
-// block on a lint action, place rules of the wrong shape, a condition
-// and placeholders nothing expands, an expression that does not
-// compile, and an edit that cannot be read.
+// Work declarations vet refuses: a second work node in the map, whose
+// resolver is given no reference and names a placeholder nothing
+// expands; a work block on a lint action, place rules of the wrong
+// shape, a condition and placeholders nothing expands, an expression
+// that does not compile, and an edit that cannot be read.
 repo demo {
-    work ".scratch"
+    work {
+        resolve tool=demo.stub {
+            run "work-resolve" "--store" "{store}"
+        }
+    }
 
     class vetprobe {
         tags test

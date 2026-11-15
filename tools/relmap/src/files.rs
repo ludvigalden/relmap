@@ -154,8 +154,8 @@ fn context_of<'a>(
 }
 
 /// What the git files read besides declarations: what git tracks, the
-/// areas, the untracked paths, the work root, the classes in effect that
-/// set attributes, the generators' outputs and the hand-written
+/// areas, the untracked paths, the classes in effect that set
+/// attributes, the generators' outputs and the hand-written
 /// `.gitignore` files below the root.
 fn git_inputs(
     declared: &Declarations,
@@ -235,9 +235,6 @@ fn git_inputs(
             .untracked_paths()
             .map(|(path, _)| path.to_owned())
             .collect(),
-        work_root: declared
-            .work_root()
-            .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &[]).root),
         classes,
         generated,
         nested,

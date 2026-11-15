@@ -1,11 +1,10 @@
 // What vet refuses of the git declarations.
 repo demo {
     import "$relmap/profiles/core/files.kdl"
-    import "$relmap/profiles/core/work.kdl"
 
     area "src" "Cargo.toml"
     // relmap's own state cannot be tracked.
-    track "map.local/notes.txt" ".work/keep.rs"
+    track "map.local/notes.txt"
     // The map hides the area it declares.
     ignore "/src/"
     // A condition that classifies the tree, and one with no var to read.
