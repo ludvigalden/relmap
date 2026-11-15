@@ -247,6 +247,24 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-COMMIT005 | error   | the pre-commit hook: the commit would be authored as an identity the local `commits` block does not name                                                             |
 | RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer: an `author` in `map/`, the rules in `map.local/`, or two committed blocks                                                      |
 
+| Code          | Level | Condition (`vet map`; a run verb refuses to start, exit 2)                                                                                  |
+| ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST001 | error | a suite binds an action nothing declares                                                                                                    |
+| RELMAP-TST002 | error | a suite binds an action that is not of kind `test`                                                                                          |
+| RELMAP-TST003 | error | a suite binds an action that is not `on repo`                                                                                               |
+| RELMAP-TST004 | error | two suites bind one action                                                                                                                  |
+| RELMAP-TST005 | error | a suite selects cases or groups and its action's run form names neither `{cases}` nor `{cases.file}`                                        |
+| RELMAP-TST006 | error | a suite declaration relmap cannot use as written                                                                                            |
+| RELMAP-TST007 | error | a suite whose engine runs only the whole suite declares a label, an exclusion, per-case providers or a shared state: `partition-impossible` |
+| RELMAP-TST008 | error | a provider nothing declares is named                                                                                                        |
+| RELMAP-TST009 | error | providers need one another in a circle                                                                                                      |
+| RELMAP-TST010 | error | a provider declaration relmap cannot use as written                                                                                         |
+| RELMAP-TST011 | error | an engine discovery names no inputs                                                                                                         |
+| RELMAP-TST012 | error | a suite or a `relate` names a tag no facet declares                                                                                         |
+| RELMAP-TST013 | error | `map.local/` configures or switches a suite-bound action, or declares `untested`                                                            |
+| RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
+| RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
+
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and
 exit 1. Diagnostics raised by the schema readers themselves carry

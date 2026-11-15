@@ -292,6 +292,12 @@ pub(crate) struct Mapped {
     /// Each local document read after the committed map, by its path
     /// from the root, in byte order; empty when there is none.
     pub(crate) local: Vec<String>,
+    /// The test layer: suites, providers and what needs no test. A view
+    /// beside the graph, which nothing above reads.
+    pub(crate) tests: test_model::Tests,
+    /// The test layer's findings: reported by `vet map`, and what a run
+    /// verb refuses to start over.
+    pub(crate) test_findings: Vec<Finding>,
 }
 
 /// The whole repository walked as one area and classified against the
@@ -372,6 +378,20 @@ fn map_local(mapped: Option<&Mapped>) -> serde_json::Value {
     match mapped {
         Some(mapped) if !mapped.local.is_empty() => serde_json::json!(mapped.local),
         _ => serde_json::Value::Null,
+    }
+}
+
+impl Mapped {
+    /// Write the test layer's findings to stderr; whether an error is
+    /// among them. A run verb does not start over a suite or a provider
+    /// it cannot read as declared.
+    pub(crate) fn refuses_tests(&self, root: &Path) -> bool {
+        for finding in &self.test_findings {
+            eprintln!("{}", render(root, finding));
+        }
+        self.test_findings
+            .iter()
+            .any(|finding| finding.level() == Level::Error)
     }
 }
 
@@ -740,7 +760,12 @@ impl DocumentSet {
         findings.extend_from_slice(graph.findings());
         findings.extend(map_model::link(&model, &classified, &tree));
         findings.extend(map_model::channels(&model, &channels));
+        let (tests, shapes) = test_model::read(&declared);
+        let mut test_findings =
+            test_model::vet(&declared, &catalog, &index, &self.root, &tests, &shapes);
+        test_findings.sort();
         if strictness == Strictness::Vet {
+            findings.extend(test_findings.iter().cloned());
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,
@@ -770,6 +795,8 @@ impl DocumentSet {
             index,
             declared,
             local: self.local.clone(),
+            tests,
+            test_findings,
         })
     }
 

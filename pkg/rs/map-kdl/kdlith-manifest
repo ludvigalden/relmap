@@ -22,6 +22,7 @@ src/bindings/root_kdl.rs
 src/bindings/rules_kdl.rs
 src/bindings/run_kdl.rs
 src/bindings/secrets_kdl.rs
+src/bindings/tests_kdl.rs
 src/bindings/work_kdl.rs
 src/bindings/workspace_kdl.rs
 src/compile.rs
@@ -41,6 +42,7 @@ src/processors/root_kdl.rs
 src/processors/rules_kdl.rs
 src/processors/run_kdl.rs
 src/processors/secrets_kdl.rs
+src/processors/tests_kdl.rs
 src/processors/work_kdl.rs
 src/processors/workspace_kdl.rs
 src/types/artifacts_kdl.rs
@@ -57,5 +59,6 @@ src/types/root_kdl.rs
 src/types/rules_kdl.rs
 src/types/run_kdl.rs
 src/types/secrets_kdl.rs
+src/types/tests_kdl.rs
 src/types/work_kdl.rs
 src/types/workspace_kdl.rs

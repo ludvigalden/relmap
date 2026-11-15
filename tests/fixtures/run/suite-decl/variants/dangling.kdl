@@ -1,0 +1,19 @@
+// Relations that name nothing: a mistyped directory, a file that is
+// not there and an input nothing declares.
+repo demo {
+    action far kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite far action=demo.far {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        exercises "scr" "input:rates"
+        relate "one.txt" {
+            uses "worlds/absent.txt"
+        }
+    }
+}

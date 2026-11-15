@@ -1,0 +1,26 @@
+// What a local document may not do to the test layer: declare a suite
+// or a provider, switch or configure a suite-bound action, or excuse
+// changed paths.
+repo demo {
+    provider mine {
+        kind capability
+    }
+    action spare kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite mine action=demo.spare {
+        root "cases"
+        discover static files "*.txt"
+        select case
+    }
+    disable demo.scenarios
+    configure demo.scenarios {
+        timeout "1m"
+    }
+    untested "my notes" {
+        path "cases"
+    }
+}

@@ -80,6 +80,8 @@ pub struct Catalog {
     pub(crate) inferences: BTreeMap<String, InferenceDef>,
     /// Each tag's parent tag, by tag name.
     tag_parents: BTreeMap<String, String>,
+    /// Every tag a facet declares.
+    tags: BTreeSet<String>,
 }
 
 impl Catalog {
@@ -296,6 +298,11 @@ impl Catalog {
             .is_some_and(|kind| kind.role == Role::Component)
     }
 
+    /// Whether a facet of the library or of the map declares the tag.
+    pub fn has_tag(&self, name: &str) -> bool {
+        self.tags.contains(name)
+    }
+
     /// `tags` with every tag one of them descends from.
     pub fn with_parents(&self, tags: &BTreeSet<String>) -> BTreeSet<String> {
         let mut all = BTreeSet::new();
@@ -325,6 +332,7 @@ impl Catalog {
             Item::Component(kind) => self.kind(kind, Role::Component, profile),
             Item::Part(kind) => self.kind(kind, Role::Part, profile),
             Item::Tag(tag) => {
+                self.tags.insert(tag.name.as_str().to_owned());
                 if let Some(parent) = &tag.parent {
                     self.tag_parents
                         .insert(tag.name.as_str().to_owned(), parent.written().to_owned());

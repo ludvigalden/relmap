@@ -3,6 +3,7 @@
 //! [`outcome`], [`gate`] and [`verdict`] judge results. Nothing here
 //! spawns a process or knows a tool.
 
+pub mod cases;
 pub mod choice;
 pub mod codes;
 pub mod commits;

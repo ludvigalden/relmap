@@ -92,6 +92,10 @@ A finding replaces `ok:` with `failed:` and exits 1.
     action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo]
     $ relmap list tools
     tool rust.cargo provide [host] prune [target] configured []
+    $ relmap list suites
+    suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [tests/scenarios] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole deny
+    $ relmap list providers
+    provider demo.stack kind environment needs [] platforms [] checks [clean] claims [memory:2GiB lock:stack-ports:host] states [values:same clock:solo] inputs [infra/stack/**]
     $ relmap list targets pkg/rs/ledger
     target pkg/rs/ledger files 7 dirs [pkg/rs/ledger pkg/rs/ledger/src pkg/rs/ledger/src/v2] units [. pkg/rs/ledger] workspaces [node-workspace:. rust-workspace:.] inputs []
     $ relmap list changelog
@@ -115,6 +119,13 @@ lists the layer of each configure applied, lowest first. A file in an
 area declared `role=fixture` ends its `classify` line with `role
 fixture`; one in an area that the walk left out (ignored, excluded,
 pruned, a symbolic link) is `absent`.
+
+`list suites` and `list providers` show the test layer as declared:
+a suite's `discover` is `none`, `engine`, `static:<enumerator>` or
+`hybrid:<enumerator>`, its `select` the unit with `:<max>` where one is
+set, and `excludes` the number of standing exclusions; a provider's
+`checks` are those of `probe`, `precondition` and `clean` it declares.
+Neither runs anything.
 
 `list refs` and `refs check` follow every commit ref through the
 rewrite records (`via direct`, `via replace:<slug>`, `via

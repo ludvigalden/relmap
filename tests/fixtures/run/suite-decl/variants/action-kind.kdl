@@ -1,0 +1,23 @@
+// Suites bound to a lint action and to a test action on files.
+repo demo {
+    action lint kind=lint tool=demo.stub {
+        on repo
+        check "stub" "exit" "0" {
+            ok 0
+        }
+    }
+    action each kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/scenarios" "{files}" {
+            parse demo.tap
+        }
+    }
+    suite lints action=demo.lint {
+        root "cases"
+    }
+    suite files action=demo.each {
+        root "cases"
+    }
+}

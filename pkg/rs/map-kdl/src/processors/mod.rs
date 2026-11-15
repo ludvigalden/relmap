@@ -17,6 +17,7 @@ mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
 mod secrets_kdl;
+mod tests_kdl;
 mod work_kdl;
 mod workspace_kdl;
 
@@ -26,8 +27,9 @@ use crate::types::{
     AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Commits, Configure,
     Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes, Gitignore,
     Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Line, Parser, Policy, Prefer,
-    RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, SignalSource, Style, Suppress, Tag,
-    Target, Tool, Track, Unit, Untracked, Withhold, WorkRoot, Workspace,
+    RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, SignalSource, Style, Suite,
+    Suppress, Tag, Target, TestProvider, Tool, Track, Unit, Untested, Untracked, Withhold,
+    WorkRoot, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -84,6 +86,9 @@ item_type! {
         IgnoreSet => IgnoreSet,
         GitAttributes => GitAttributes,
         Commits => Commits,
+        Suite => Suite,
+        TestProvider => TestProvider,
+        Untested => Untested,
     }
 }
 
@@ -126,6 +131,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     files_kdl::HANDLERS,
     choice_kdl::HANDLERS,
     git_kdl::HANDLERS,
+    tests_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

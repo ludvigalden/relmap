@@ -2530,6 +2530,17 @@ fn task_lookup(
                 _ => Lookup::Late(Late::InScratch("work".to_string())),
             };
         }
+        "cases.file" | "records.file" | "cases.order"
+            if decls.suite_actions.contains_key(&task.action) =>
+        {
+            return match name {
+                "cases.file" => Lookup::Late(Late::InScratch(crate::cases::CASES_FILE.to_string())),
+                "records.file" => {
+                    Lookup::Late(Late::InScratch(crate::cases::RECORDS_FILE.to_string()))
+                }
+                _ => value("sorted".to_string()),
+            };
+        }
         "base" => {
             return match &req.base {
                 Some(base) => value(base.clone()),
@@ -2822,6 +2833,10 @@ fn expand_argv(
                 out.extend(values.iter().map(|value| Arg::lit(value)));
                 continue;
             }
+        }
+        // The cases a suite-bound task is handed: one argument each.
+        if sole.as_deref() == Some("cases") && decls.suite_actions.contains_key(&task.action) {
+            continue;
         }
         let list = matches!(
             (sole.as_deref(), task.on),

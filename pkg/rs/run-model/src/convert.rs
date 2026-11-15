@@ -112,6 +112,11 @@ pub fn decls(declared: &Declarations) -> Decls {
         });
     }
 
+    for (name, _, suite) in declared.suites() {
+        out.suite_actions
+            .entry(suite.value.action.as_str().to_owned())
+            .or_insert_with(|| name.to_owned());
+    }
     out.secrets = secrets(declared);
     out.work_root = declared
         .work_root()

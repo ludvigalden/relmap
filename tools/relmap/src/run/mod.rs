@@ -286,6 +286,10 @@ impl World {
             refusal_record(json, Cause::MapInvalid, Exit::Usage);
             Exit::Usage
         })?;
+        if mapped.refuses_tests(&root) {
+            refusal_record(json, Cause::MapInvalid, Exit::Usage);
+            return Err(Exit::Usage);
+        }
         let mut decls = run_model::convert::decls(&mapped.declared);
         for kind in mapped.catalog.kind_names() {
             decls.kind_markers.insert(

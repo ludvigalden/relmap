@@ -1316,6 +1316,11 @@ impl Vet<'_> {
         if action.work.is_some() {
             common.extend(plain(run_model_work::ARG_PLACEHOLDERS));
         }
+        // A suite-bound action is handed its cases and may write its
+        // records to a file relmap names.
+        if !self.declared.suites_of(name).is_empty() {
+            common.extend(plain(crate::cases::PLACEHOLDERS));
+        }
         let value_names = Names {
             plain: common.clone(),
             vars: action
@@ -1454,7 +1459,9 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
-        if work.test_names.is_empty() {
+        // A suite-bound action takes work cases, which its suite's
+        // discovery finds: it needs no test names.
+        if work.test_names.is_empty() && self.declared.suites_of(name).is_empty() {
             shape(
                 self,
                 "it declares no test-names, so no work file is ever a work test of it".to_owned(),

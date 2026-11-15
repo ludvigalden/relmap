@@ -1,0 +1,6 @@
+// A suite bound to an action nothing declares.
+repo demo {
+    suite orphan action=demo.nowhere {
+        root "cases"
+    }
+}

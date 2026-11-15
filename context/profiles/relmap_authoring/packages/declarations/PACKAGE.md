@@ -2,7 +2,8 @@
 description: >-
   Writing declarations for relmap: the map/ tree (areas, workspaces,
   components, parts, identifiers, dependencies, and the tools and
-  actions a repository runs), the built-in run libraries, the
+  actions a repository runs, and the suites and providers of its test
+  layer), the built-in run libraries, the
   changelog/ tree (dated changes, releases, rewrites), the changelog
   configuration, the $relmap library imports, and the lock files as
   authored inputs.
@@ -51,6 +52,10 @@ Read on demand:
 - work tests: the work root, binding by mirrored path, and how a test
   action places a work test (overlay, template, work copy) —
   `reference/work_tests.md`
+- suites, providers and untested paths: the test layer, what a suite
+  says about the cases of a test action, the static enumerators, the
+  providers a case requires, and what `vet map` refuses of them —
+  `reference/test_suites.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
   (normalisation, fixture data, class attributes, LFS), adoption of a

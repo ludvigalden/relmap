@@ -1,0 +1,25 @@
+// A suite that selects cases through an action with no place for them,
+// and one that selects nothing through an action that names them.
+repo demo {
+    action plain kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" {
+            parse demo.tap
+        }
+    }
+    action handed kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "--from" "{cases.file}" {
+            parse demo.tap
+        }
+    }
+    suite plain action=demo.plain {
+        root "cases"
+        discover static files "*.txt"
+        select case
+    }
+    suite handed action=demo.handed {
+        root "cases"
+        discover static files "*.txt"
+    }
+}

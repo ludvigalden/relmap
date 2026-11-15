@@ -18,6 +18,7 @@ schema map version="0" {
     import "files.kdl"
     import "choice.kdl"
     import "git.kdl"
+    import "tests.kdl"
 
     types {
         string Name {
@@ -189,6 +190,10 @@ schema map version="0" {
         children ignore-set
         children attributes
         children commits max-occurs=1
+        // the test layer (tests.kdl)
+        children suite
+        children provider
+        children untested
     }
 
     node profile role=container type=Profile {
@@ -228,6 +233,9 @@ schema map version="0" {
         children track
         children ignore-set
         children attributes
+        // the test layer (tests.kdl)
+        children suite
+        children provider
     }
 
     node import role=source-import type=Import {

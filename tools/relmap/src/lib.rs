@@ -656,6 +656,13 @@ enum ListCommand {
     /// provided, the directories it creates, and the layers that
     /// configure it
     Tools(RootArgs),
+    /// Every suite of the test layer, with the action it binds, how its
+    /// cases are found, what its engine can be told to run, its roots,
+    /// the providers it requires and its whole-suite policy
+    Suites(RootArgs),
+    /// Every provider of the test layer, with its kind, what it needs,
+    /// its claims, its state scopes and its inputs
+    Providers(RootArgs),
     /// What each named path selects in the index: its files, the
     /// directories holding them, their units and workspaces, and the
     /// inputs they are part of
@@ -979,6 +986,8 @@ pub fn run(cli: Cli) -> Exit {
         Command::List(ListCommand::Units(args)) => list::units(args.root),
         Command::List(ListCommand::Actions(args)) => list::actions(args.root),
         Command::List(ListCommand::Tools(args)) => list::tools(args.root),
+        Command::List(ListCommand::Suites(args)) => list::suites(args.root),
+        Command::List(ListCommand::Providers(args)) => list::providers(args.root),
         Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
         Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
         Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),

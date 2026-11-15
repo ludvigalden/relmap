@@ -1,0 +1,31 @@
+// A suite whose engine runs only the whole suite, asked to tell its
+// cases apart five ways.
+repo demo {
+    action whole kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" {
+            parse demo.tap
+        }
+    }
+    suite whole action=demo.whole {
+        root "cases"
+        discover static files "*.txt"
+        select suite
+        requires stack
+        label slow {
+            reason "takes a minute"
+            cases "one.txt"
+        }
+        label alone {
+            reason "moves the clock"
+            cases "two.txt"
+            solo
+        }
+        exclude "needs a licence this host lacks" {
+            cases "two.txt"
+        }
+        relate "one.txt" {
+            requires browser
+        }
+    }
+}

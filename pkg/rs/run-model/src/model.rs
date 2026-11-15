@@ -1122,6 +1122,8 @@ pub struct Decls {
     /// it is declared: no file they match is ever copied into a work
     /// copy.
     pub secret_files: Vec<String>,
+    /// The suite bound to each suite-bound action, both by `NS.NAME`.
+    pub suite_actions: BTreeMap<Ref, Ref>,
 }
 
 impl Decls {

@@ -1,0 +1,56 @@
+// Declarations the schema admits and the test layer cannot use.
+repo demo {
+    action shaped kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action listed kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action opaque kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+    // Two static enumerators; a lines enumerator without its case
+    // expression; a marker on files; a memory claim that is no size; a
+    // lock without a scope.
+    suite shaped action=demo.shaped {
+        root "cases"
+        discover static lines "cases/list.txt"
+        discover static files "*.txt" marker="case.json"
+        select case
+        claim memory "lots"
+        claim lock "ports"
+    }
+    // An engine discovery with no command and no inputs, and a check
+    // count asked of a suite whose records carry none.
+    suite listed action=demo.listed {
+        root "cases"
+        discover engine {
+            timeout "1m"
+        }
+        select case
+        checks required
+    }
+    // Cases selected with no discovery, and a discovery with no root.
+    suite opaque action=demo.opaque {
+        select case max=4
+    }
+    // A capability that holds state and leaves residue, and a probe
+    // that names a placeholder.
+    provider tidy {
+        kind capability
+        state clock share=solo
+        probe "{repo}/bin/ready"
+        clean {
+            run "stub" "exit" "0"
+        }
+    }
+}

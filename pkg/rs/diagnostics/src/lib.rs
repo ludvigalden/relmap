@@ -751,6 +751,60 @@ codes! {
     /// `map.local/`; or several committed blocks.
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
+
+    // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
+    /// A suite binds an action no document declares.
+    SUITE_ACTION_MISSING = "RELMAP-TST001", "suite-action-missing", Error,
+        "suite <suite> binds <action>, which no document declares";
+    /// A suite binds an action that is not of kind test.
+    SUITE_ACTION_NOT_TEST = "RELMAP-TST002", "suite-action-not-test", Error,
+        "suite <suite> binds <action>, an action of kind <kind>; a suite binds a test action";
+    /// A suite binds an action that runs on files, directories, units,
+    /// workspaces or commits.
+    SUITE_ACTION_NOT_REPO = "RELMAP-TST003", "suite-action-not-repo", Error,
+        "suite <suite> binds <action>, which runs on <level>; a suite binds an action on repo";
+    /// Two suites bind one action.
+    SUITE_ACTION_SHARED = "RELMAP-TST004", "suite-action-shared", Error,
+        "suites <suite> and <suite> both bind <action>; an action is bound by at most one suite";
+    /// A suite selects cases or groups and its action's command line
+    /// has no place for them.
+    SUITE_SELECT_WITHOUT_PLACEHOLDER = "RELMAP-TST005", "suite-select-without-placeholder", Error,
+        "suite <suite> selects by <unit>, and the run form of <action> names neither {cases} nor {cases.file}";
+    /// A suite declaration the schema admits and relmap cannot use.
+    SUITE_SHAPE = "RELMAP-TST006", "suite-shape", Error,
+        "<what>: <reason>";
+    /// A declaration asks for a split of a suite's cases that its
+    /// engine, as `select` describes it, cannot be handed.
+    PARTITION_IMPOSSIBLE = "RELMAP-TST007", "partition-impossible", Error,
+        "suite <suite> selects by <unit>, and <what> needs <need>";
+    /// A suite, a `relate`, a label or a provider names a provider no
+    /// document declares.
+    PROVIDER_UNDECLARED = "RELMAP-TST008", "provider-undeclared", Error,
+        "<what> names provider <provider>, which no document declares";
+    /// Providers need one another in a circle.
+    PROVIDER_CYCLE = "RELMAP-TST009", "provider-cycle", Error,
+        "providers need one another in a circle: <chain>";
+    /// A provider declaration the schema admits and relmap cannot use.
+    TEST_PROVIDER_SHAPE = "RELMAP-TST010", "provider-shape", Error,
+        "<what>: <reason>";
+    /// An engine discovery names no input, or inputs that select no
+    /// file.
+    DISCOVER_INPUTS_EMPTY = "RELMAP-TST011", "discover-inputs-empty", Error,
+        "<what>: <reason>";
+    /// A suite or a `relate` names a tag no facet declares.
+    TAG_UNDECLARED = "RELMAP-TST012", "tag-undeclared", Error,
+        "<what> names tag <tag>, which no facet declares";
+    /// A document under `map.local/` changes what a committed suite
+    /// runs or what the test layer accepts.
+    LOCAL_OVERRIDE = "RELMAP-TST013", "local-override", Error,
+        "<what> in map.local/ <reason>";
+    /// A suite or a provider is declared under `map.local/`.
+    LOCAL_SUITE = "RELMAP-TST014", "local-suite", Error,
+        "<kind> <name> is declared in map.local/; the test layer is the same on every machine, so it belongs to a committed map document";
+    /// A declared relation names a path that is no file, directory,
+    /// unit or input of the repository.
+    RELATION_DANGLING = "RELMAP-TST015", "relation-dangling", Error,
+        "suite <suite> declares <relation> \"<path>\", which names no file, directory or input of the repository";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

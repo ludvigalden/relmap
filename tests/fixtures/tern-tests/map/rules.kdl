@@ -1,0 +1,109 @@
+// Dependency rules. A rule tests edges whose consumer matches from and
+// whose dependency matches the forbidden or allowed terms; a violation
+// is an error. The terms are the selector language, applied to units.
+repo tern {
+    rule libraries-below-tools {
+        reason "library crates never depend on tools"
+        from {
+            under "pkg/rs"
+        }
+        forbid {
+            under "tools"
+        }
+    }
+    rule pkg-es-independent {
+        reason "shared ES packages never depend on deployables"
+        from {
+            under "pkg/es"
+        }
+        forbid {
+            any {
+                under "apps"
+                under "services"
+            }
+        }
+    }
+    rule apps-via-client {
+        reason "apps reach services only through the generated client"
+        from {
+            under "apps"
+        }
+        forbid {
+            under "services"
+        }
+        via "pkg/es/client"
+        edges build runtime
+    }
+    // Built-in checks, enabled by name.
+    check undeclared-import
+    check cycles edges="build contract generates ships"
+
+    // ---- the test layer -------------------------------------------------
+    // Everything below is read beside the dependency graph: a suite over
+    // a repository-level test action attached to every component, two
+    // providers, relations by declaration, tags, a label and a work
+    // block. None of it may move an edge, a count or a decision.
+    facet topic {
+        tag ledger
+        tag rounding parent=ledger
+        tag delivery
+    }
+    provider stack {
+        kind environment
+        about "The stack one scenario run boots"
+        inputs "infra/terraform/stack/**"
+        claim lock "stack-ports" scope=host
+        state values share=same
+    }
+    provider browser {
+        kind capability
+        needs stack
+        platform linux
+        probe "true"
+    }
+    parser scenario-results format=lines {
+        test #"^(?<status>ok|FAILED) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+        }
+    }
+    action scenarios kind=test {
+        on repo
+        attach "tools/*" "services/*" "apps/*" "pkg/rs/*" "pkg/es/*" "content/docs" "."
+        inputs "fixtures/**" "data/**" "contracts/**"
+        run "tern-scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse tern.scenario-results
+        }
+        work {
+            place template {
+                file "work-cases.txt" "{%work.files%}"
+            }
+        }
+    }
+    suite scenarios action=tern.scenarios {
+        about "One case per probe file"
+        root "fixtures"
+        discover static files "*.tsv" "*.txt"
+        select case
+        requires stack
+        tags ledger
+        exercises "tools/tern" "tools/tern-gen" "tools/syncd" "services/api" "services/notify" "apps/console" "content/docs" "pkg/rs/ledger" "pkg/rs/report" "pkg/es/cli" "pkg/es/client" "pkg/es/runtime" "pkg/es/carrier-darwin-arm64" "pkg/es/carrier-linux-x64" "." "input:rates"
+        uses "data/rates/**" "contracts/openapi/api.yaml" "design/tokens.json"
+        engine "Cargo.toml" "pnpm-lock.yaml"
+        relate "history.tsv" {
+            exercises "pkg/rs/ledger"
+            requires browser
+            tags rounding delivery
+        }
+        label slow {
+            reason "replays the whole history"
+            cases "tags.txt"
+        }
+        whole allow
+    }
+    untested "prose carries no behaviour" {
+        glob "*.md"
+    }
+}

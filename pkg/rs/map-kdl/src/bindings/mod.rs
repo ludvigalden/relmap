@@ -16,6 +16,7 @@ mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
 mod secrets_kdl;
+mod tests_kdl;
 mod work_kdl;
 mod workspace_kdl;
 
@@ -38,4 +39,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     files_kdl::NODES,
     choice_kdl::NODES,
     git_kdl::NODES,
+    tests_kdl::NODES,
 ];

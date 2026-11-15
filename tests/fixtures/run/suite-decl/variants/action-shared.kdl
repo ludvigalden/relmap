@@ -1,0 +1,9 @@
+// A second suite bound to the action the first one binds.
+repo demo {
+    suite again action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}
