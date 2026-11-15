@@ -113,6 +113,13 @@ repo relmap {
             case #"^case (?<id>\S+)$"#
             dep #"^\s+(?:fixture|layer|config-home) (?<path>\S+)$"# prefix="tests/fixtures/"
         }
+        // The harness lists the same cases itself, with what each reads;
+        // it is one of the binaries the build makes.
+        discover engine {
+            run "{capture.bins.relmap-fixtures}" "--repo" "." "--list" "--format" "relmap-cases"
+            inputs "tests/fixtures/cases.txt"
+            timeout "1m"
+        }
         select case
         // The workspace manifest pins what the binaries under test are
         // built from, beside the crates the action is attached to.
