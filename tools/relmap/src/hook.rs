@@ -77,8 +77,8 @@ const PRE_COMMIT: &[Duty] = &[
         changelog: false,
     },
     Duty {
-        name: "work-paths",
-        run: work_paths,
+        name: "local-paths",
+        run: local_paths,
         changelog: false,
     },
     Duty {
@@ -199,8 +199,9 @@ struct Run<'a> {
     indexing: &'a Indexing,
     /// The arguments git passed the hook.
     args: Vec<String>,
-    /// Whether pre-commit also runs the checks and tests related to
-    /// the staged paths.
+    /// Whether pre-commit also runs the checks related to the staged
+    /// paths, and the tests where the map's policy has the hook run
+    /// them.
     checks: bool,
     /// Whether the repository keeps a changelog family; one that keeps
     /// only a map has its map vetted and its checks run, nothing else.
@@ -382,30 +383,23 @@ fn validate(run: &mut Run) -> Step {
     Step::Next
 }
 
-/// A staged path under the work root is refused, whatever else is
-/// staged: work files are never committed, and the hook never runs
-/// them.
-fn work_paths(run: &mut Run) -> Step {
+/// A staged path under `map.local/` is refused, whatever else is
+/// staged and whether or not the checks run: what one machine keeps
+/// there is never committed. Taking one out of the index stays free.
+fn local_paths(run: &mut Run) -> Step {
     let staged: Vec<String> = match run.staged() {
         Ok(staged) => staged
             .iter()
-            .filter(|staged| !staged.deleted)
+            .filter(|staged| !staged.deleted && staged.path.starts_with("map.local/"))
             .map(|staged| staged.path.clone())
             .collect(),
         Err(exit) => return Step::Stop(exit),
     };
-    if staged.is_empty() {
-        return Step::Next;
-    }
-    let Some(work) = vet::work_root(&run.root) else {
-        return Step::Next;
-    };
-    for path in staged.iter().filter(|path| work.holds(path)) {
+    for path in &staged {
         run.refuse(
-            &diagnostics::STAGED_WORK_PATH,
+            &diagnostics::STAGED_LOCAL_PATH,
             &format!(
-                "{path} lies under the work root {}, whose files are never committed; unstage it (git restore --staged {path})",
-                work.root
+                "{path} lies under map.local/, which belongs to one machine and is never committed; unstage it (git restore --staged {path})"
             ),
             path,
         );
@@ -463,9 +457,9 @@ fn author(run: &mut Run) -> Step {
     Step::Next
 }
 
-/// The checks duty (off with `--no-checks`): the checks and tests of the
-/// staged paths, on the work tree as it is; nothing is fixed. Mid merge
-/// or rebase, a staged file with conflict markers refuses the commit.
+/// The checks duty (off with `--no-checks`): checks of the staged paths on
+/// the work tree, plus tests under `hook-tests staged`; nothing is fixed.
+/// Mid merge or rebase, conflict markers refuse the commit.
 fn checks(run: &mut Run) -> Step {
     if !run.checks {
         return Step::Next;
@@ -1013,12 +1007,46 @@ fn script(which: Which, duty: ChecksDuty) -> String {
     )
 }
 
-/// `relmap hook install`: the three scripts written into git's hooks
+/// What the pre-commit hook being installed runs of the checks and the
+/// tests, and why: the map's `hook-tests` policy as it stands, which
+/// the hook reads again each time it runs.
+fn mode_statement(root: &Path, duty: ChecksDuty) -> String {
+    if duty == ChecksDuty::Off {
+        return "hook install: pre-commit runs no check and no test of the staged paths (--no-checks)"
+            .to_owned();
+    }
+    // A declaration's place is shown from the root, as a diagnostic's.
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let root = root.as_path();
+    let stated = vet::declarations(root)
+        .map(|declared| run_model::policy::hook_tests(&declared))
+        .unwrap_or(run_model::policy::Stated {
+            value: run_model::policy::HookTests::Never,
+            site: None,
+        });
+    let why = match &stated.site {
+        Some(site) => format!("{} says so", paths::shown(root, Path::new(site.path()))),
+        None => "the map's policy has no hook-tests line, and never is the default".to_owned(),
+    };
+    match stated.value {
+        run_model::policy::HookTests::Never => format!(
+            "hook install: hook-tests never: pre-commit runs the checks of the staged paths and no test ({why}); relmap test runs tests, and policy {{ hook-tests staged }} in the map has the hook run them"
+        ),
+        run_model::policy::HookTests::Staged => format!(
+            "hook install: hook-tests staged: pre-commit runs the checks of the staged paths and the tests they select ({why})"
+        ),
+    }
+}
+
+/// `relmap hook install`: the four scripts written into git's hooks
 /// directory, `core.hooksPath` respected; a hook relmap did not write
 /// refuses the whole install. With `print`, the scripts are written to
 /// stdout and nothing else is touched. `duty` says whether the
 /// pre-commit script names the checks duty (it runs unless left out).
+/// What pre-commit will run of the tests is said first, on stderr.
 pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> Exit {
+    let stated_root = root.clone().unwrap_or_else(|| PathBuf::from("."));
+    eprintln!("{}", mode_statement(&stated_root, duty));
     if print {
         for which in Which::ALL {
             println!("# {}", which.name());

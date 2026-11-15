@@ -1,0 +1,6 @@
+// A second committed document that says the opposite.
+repo demo {
+    policy {
+        hook-tests never
+    }
+}

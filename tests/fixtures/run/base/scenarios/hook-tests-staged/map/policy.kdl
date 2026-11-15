@@ -1,0 +1,6 @@
+// The pre-commit hook also runs the tests the staged paths select.
+repo demo {
+    policy {
+        hook-tests staged
+    }
+}
