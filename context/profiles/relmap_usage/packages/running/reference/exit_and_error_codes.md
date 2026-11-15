@@ -279,6 +279,17 @@ The test layer's discovery (`list cases`, `vet map`; `reference/test_suites.md` 
 | RELMAP-EXE047 | error | a case depends on a path that is not there                                      |
 | RELMAP-EXE050 | error | a file that may hold cases could not be loaded                                  |
 
+Running suites (`reference/suite_runs.md`; each withholds the verdict, exit 3):
+
+| Code          | Level | Condition                                                                                 |
+| ------------- | ----- | ----------------------------------------------------------------------------------------- |
+| RELMAP-EXE058 | error | selected cases of a suite did not run because a skip removed their batch: `batch-skipped` |
+| RELMAP-EXE061 | error | a case handed to the engine has no record: `case-missing`                                 |
+| RELMAP-EXE062 | error | the engine reported a case it was not handed: `case-unexpected`                           |
+| RELMAP-EXE063 | error | the engine reported one case more than once: `case-duplicate`                             |
+| RELMAP-EXE065 | error | the engine skipped a case it was handed: `case-skipped`                                   |
+| RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                            |
+
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and
 exit 1. Diagnostics raised by the schema readers themselves carry

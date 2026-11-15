@@ -42,6 +42,9 @@ Read on demand:
   `reference/exit_and_error_codes.md`
 - what the run verbs conclude: states, exit codes, tests, findings,
   gates and skips — `reference/run_verdicts.md`
+- running suites: batches, what an engine is handed, the
+  reconciliation of its cases, case and suite records, the evidence
+  tree and the tracked-write guard — `reference/suite_runs.md`
 - how tools are provisioned: pins, the local tool lock, `--offline`,
   `--no-install` and `--frozen`, the tool store and its upkeep, and a
   task's environment — `reference/tools_and_store.md`

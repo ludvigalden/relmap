@@ -280,6 +280,12 @@ flags:
 | `--base REF`           | where an action `on commits` starts its range (default: the merge base with the branch's upstream, else with `origin/HEAD`)                                                         |
 | `--allow-skip REASON`  | list a prominent skip of this reason without withholding the verdict; `network-denied` or `credentials-missing`; repeatable                                                         |
 
+`test` also takes `--evidence DIR` and `--no-evidence`, which say where
+a run over suites keeps its evidence tree, or that it keeps none
+(`reference/suite_runs.md`). `plan test` selects a suite's cases as a
+run would, from what is known without running anything, and shows each
+batch as a task.
+
 `fix --widen` keeps what a fixer wider than the request writes outside
 it instead of putting it back; `plan --widen` plans `fix` so. `plan
 --batch N` hands at most N members to each invocation whatever an

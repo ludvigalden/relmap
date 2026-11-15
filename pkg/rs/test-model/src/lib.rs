@@ -4,6 +4,7 @@
 //! the dependency graph: it reads the map's index and writes to nothing
 //! a release decision reads. Nothing here spawns a process.
 
+mod batch;
 pub mod cases;
 mod discovery;
 mod enumerate;
@@ -12,6 +13,7 @@ mod read;
 mod scope;
 mod vet;
 
+pub use batch::{Dispatch, partition};
 pub use discovery::{World, all_excluded, declare, validate};
 pub use enumerate::{Walked, case_matches, definition_dir, enumerate};
 pub use model::{

@@ -66,6 +66,17 @@ pub enum SkipReason {
     /// Tool choice gave everything the task would serve to another
     /// action.
     Superseded,
+    /// A suite runs only when asked for: a hook plans none.
+    Deliberate,
+    /// A provider the batch requires is not ready.
+    ProviderUnavailable,
+    /// A provider does not exist on this platform, or a claim cannot be
+    /// checked here.
+    PreconditionUnsupported,
+    /// The batch claims more memory than is available.
+    ResourceUnavailable,
+    /// A lock the batch claims is held.
+    ResourceBusy,
     /// A reason an `outcome skip` rule declares.
     Declared(String),
 }
@@ -89,6 +100,11 @@ impl SkipReason {
             SkipReason::CredentialsMissing => "credentials-missing",
             SkipReason::NoBase => "no-base",
             SkipReason::Superseded => "superseded",
+            SkipReason::Deliberate => "deliberate",
+            SkipReason::ProviderUnavailable => "provider-unavailable",
+            SkipReason::PreconditionUnsupported => "precondition-unsupported",
+            SkipReason::ResourceUnavailable => "resource-unavailable",
+            SkipReason::ResourceBusy => "resource-busy",
             SkipReason::Declared(reason) => reason,
         }
     }
@@ -105,6 +121,10 @@ impl SkipReason {
                 | SkipReason::ToolPinMismatch
                 | SkipReason::NetworkDenied
                 | SkipReason::CredentialsMissing
+                | SkipReason::ProviderUnavailable
+                | SkipReason::PreconditionUnsupported
+                | SkipReason::ResourceUnavailable
+                | SkipReason::ResourceBusy
         )
     }
 }
@@ -172,6 +192,45 @@ pub enum Cause {
     WorkCompile,
     /// A work test could not be placed.
     WorkPlacement,
+    /// A case handed to the engine has no record.
+    CaseMissing,
+    /// The engine reported a case it was not handed.
+    CaseUnexpected,
+    /// The engine reported one case more than once.
+    CaseDuplicate,
+    /// A case could not be judged.
+    CaseErrored,
+    /// The engine skipped a case it was handed.
+    CaseSkipped,
+    /// A case passed with no check executed.
+    CaseVacuous,
+    /// A standing check of a batch errored or did not run.
+    CheckNotRun,
+    /// The engine's environment could not be set up.
+    ProviderFailed,
+    /// The engine's environment was not torn down, or left residue.
+    TeardownFailed,
+    /// A precondition held before a batch and not after it.
+    PreconditionLost,
+    /// The run changed the work tree.
+    TreeModified,
+    /// The engine refused the cases it was handed.
+    SelectionRejected,
+    /// The engine's records break the case protocol.
+    ProtocolViolation,
+    /// A candidate suite's cases are unknown: the label of what kept
+    /// its discovery from being used.
+    Discovery(&'static str),
+    /// The selection could not decide every candidate case.
+    SelectionUnresolved,
+    /// A changed path nothing says how to test.
+    SeedUnattributed,
+    /// A complete selection that holds no case.
+    NothingSelected,
+    /// Selected cases whose batch an action-level skip removed.
+    BatchSkipped,
+    /// The required split of cases is one the engine cannot be handed.
+    PartitionImpossible,
     /// A skip, with its reason.
     Skip(SkipReason),
 }
@@ -205,6 +264,25 @@ impl Cause {
             Cause::WorkPlacedExists => "work-placed-exists",
             Cause::WorkCompile => "work-not-compiled",
             Cause::WorkPlacement => "work-placement-failed",
+            Cause::CaseMissing => "case-missing",
+            Cause::CaseUnexpected => "case-unexpected",
+            Cause::CaseDuplicate => "case-duplicate",
+            Cause::CaseErrored => "case-errored",
+            Cause::CaseSkipped => "case-skipped",
+            Cause::CaseVacuous => "case-vacuous",
+            Cause::CheckNotRun => "check-not-run",
+            Cause::ProviderFailed => "provider-failed",
+            Cause::TeardownFailed => "teardown-failed",
+            Cause::PreconditionLost => "precondition-lost",
+            Cause::TreeModified => "tree-modified",
+            Cause::SelectionRejected => "selection-rejected",
+            Cause::ProtocolViolation => "protocol-violation",
+            Cause::Discovery(label) => label,
+            Cause::SelectionUnresolved => "selection-unresolved",
+            Cause::SeedUnattributed => "seed-unattributed",
+            Cause::NothingSelected => "nothing-selected",
+            Cause::BatchSkipped => "batch-skipped",
+            Cause::PartitionImpossible => "partition-impossible",
             Cause::Skip(reason) => reason.as_str(),
         }
     }

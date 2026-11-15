@@ -395,6 +395,29 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             Err(exit) => return exit,
         }
     };
+    // A test plan's suites are selected from what is known without
+    // running anything: no discovery command, no probe.
+    if request.verb == super::Verb::Test
+        && !request.work
+        && let Err(exit) = super::suites::prepare(
+            &world,
+            &mut options,
+            &request,
+            &scope,
+            &request.suites,
+            true,
+        )
+    {
+        return exit;
+    }
+    if let Some(cases) = &options.cases {
+        for line in &cases.explain {
+            eprintln!("{line}");
+        }
+        for line in &cases.problems {
+            eprintln!("{line}");
+        }
+    }
     let index = world.index();
     let mut planned = plan_request(&world, &options, &request, scope);
     planned.batch = batch;

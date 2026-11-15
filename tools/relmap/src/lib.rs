@@ -262,6 +262,8 @@ struct TestArgs {
     /// them, and nothing else
     #[arg(long)]
     work: bool,
+    #[command(flatten)]
+    suites: run::SuiteFlags,
     /// The files and directories to test, from the current directory
     /// (default: everything under it)
     #[arg(value_name = "PATH")]
@@ -1141,6 +1143,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: false,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
         Command::Fix(args) => run::run(
@@ -1152,6 +1155,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: args.widen,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
         Command::Test(args) => run::run(
@@ -1163,6 +1167,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: false,
                 work: args.work,
+                suites: args.suites,
             },
         ),
         Command::Install(args) => run::run(
@@ -1174,6 +1179,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: false,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
         Command::Run(args) => run::run(
@@ -1185,6 +1191,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: args.args,
                 widen: false,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
         Command::Plan(args) => {
@@ -1218,6 +1225,7 @@ pub fn run(cli: Cli) -> Exit {
                     extra: Vec::new(),
                     widen: args.widen,
                     work: args.work,
+                    suites: run::SuiteFlags::default(),
                 },
                 args.batch,
                 args.explain,

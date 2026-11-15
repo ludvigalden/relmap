@@ -34,6 +34,22 @@ pub struct RunInput<'a> {
     pub fail_on: Option<Severity>,
     /// The `map.local/` documents the map was read with.
     pub map_local: &'a [String],
+    /// What the suites of the run add to the verdict.
+    pub cases: CaseInput,
+}
+
+/// What a run over suites adds to its verdict, beside what its tasks
+/// say themselves.
+#[derive(Clone, Debug, Default)]
+pub struct CaseInput {
+    /// Why the selection cannot vouch for the request: a candidate case
+    /// left undecided, a changed path nothing attributes, a suite whose
+    /// cases are unknown, or nothing selected at all.
+    pub selection: Option<Cause>,
+    /// A selected case no batch ran, where no task says so itself.
+    pub unrun: Option<Cause>,
+    /// The members the summary record gains, each a key and its JSON.
+    pub extra: Vec<(String, String)>,
 }
 
 /// The findings to report and the summary record.
@@ -149,6 +165,8 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         let cause = withholding_task
             .or(withholding_skip)
             .or(vacuous_work.clone())
+            .or(input.cases.selection.clone())
+            .or(input.cases.unrun.clone())
             .or(first_task)
             .or(unselected)
             .or(first_skip)
@@ -160,6 +178,8 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .or(withholding_skip)
         .or(vacuous_work)
         .or(withheld_member)
+        .or(input.cases.selection.clone())
+        .or(input.cases.unrun.clone())
         .or(unselected)
     {
         (RunState::Withheld, Some(cause))
@@ -190,6 +210,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         skipped: input.skips.to_vec(),
         map_local: input.map_local.to_vec(),
         failed_by_exit,
+        extra: input.cases.extra,
     };
     Verdict { findings, summary }
 }

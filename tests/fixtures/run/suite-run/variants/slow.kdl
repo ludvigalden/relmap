@@ -1,0 +1,16 @@
+// A second suite whose engine says it has started and then hangs.
+repo demo {
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    action zz-slow kind=test tool=demo.sh {
+        on repo
+        run "sh" "-c" "echo $$ > started.txt; exec sleep 600" {
+            parse demo.results
+        }
+    }
+    suite zz-slow action=demo.zz-slow {
+        whole allow
+    }
+}

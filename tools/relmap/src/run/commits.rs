@@ -149,6 +149,11 @@ pub(crate) fn policy_task(
         failed: false,
         partial: false,
         work: Vec::new(),
+        suite: None,
+        cases: Vec::new(),
+        case_counts: Default::default(),
+        started: 0,
+        case_errors: Vec::new(),
     };
     let Some(base) = base(root, options) else {
         record.status = TaskStatus::Skipped;

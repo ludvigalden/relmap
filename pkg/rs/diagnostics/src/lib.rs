@@ -481,6 +481,36 @@ codes! {
     /// A request names a suite the map does not declare.
     SUITE_UNKNOWN = "RELMAP-REQ008", "suite-unknown", Error,
         "no suite is named <suite>";
+    /// A request names a case its suite does not hold.
+    CASE_UNKNOWN = "RELMAP-REQ009", "case-unknown", Error,
+        "<reference> names no case: <reason>";
+    /// A request names a tag no facet declares.
+    TAG_UNKNOWN = "RELMAP-REQ010", "tag-unknown", Error,
+        "no tag is named <tag>";
+    /// A suite that runs whole only with a reason was given no source.
+    SUITE_NEEDS_SOURCE = "RELMAP-REQ011", "suite-needs-source", Error,
+        "<suite> does not run whole without a reason: name paths, --changed, --case, --tag, or --suite <suite> --whole \"REASON\"";
+    /// `--suite` names a suite that runs whole only with a reason.
+    SUITE_NEEDS_WHOLE_REASON = "RELMAP-REQ012", "suite-needs-whole-reason", Error,
+        "--suite <suite> runs every case of it, which the suite allows only with --whole \"REASON\"";
+    /// A list of changed paths cannot be read.
+    CHANGES_UNREADABLE = "RELMAP-REQ013", "changes-unreadable", Error,
+        "<source>: <reason>";
+    /// `--exclude` names a case without saying why.
+    EXCLUDE_WITHOUT_REASON = "RELMAP-REQ014", "exclude-without-reason", Error,
+        "--exclude <value> gives no reason; write it as NS.SUITE::ID=REASON";
+    /// `--confirms` names a run that cannot be confirmed.
+    CONFIRMS_UNUSABLE = "RELMAP-REQ015", "confirms-unusable", Error,
+        "--confirms <run>: <reason>";
+    /// `--solo` asks for single cases of an engine that cannot run one.
+    SOLO_UNSUPPORTED = "RELMAP-REQ016", "solo-unsupported", Error,
+        "--solo runs each case alone, and <suite> selects by <unit>";
+    /// A work case has the id of another case of its suite.
+    WORK_CASE_COLLIDES = "RELMAP-REQ017", "work-case-collides", Error,
+        "<case> at <path> has the id of <other>";
+    /// A case filter was given with `--work`.
+    WORK_FILTER_UNSUPPORTED = "RELMAP-REQ018", "work-filter-unsupported", Error,
+        "<flag> does not go with --work: a work run selects by its directories alone";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -795,6 +825,86 @@ codes! {
     /// A file that may hold cases could not be loaded.
     DISCOVERY_LOAD = "RELMAP-EXE050", "discovery-load", Error,
         "discovery of <suite>: <path>: <reason>";
+
+    // ---- selection of cases (RELMAP-EXE051…053) ----------------------------
+    /// The selection could not decide every candidate case.
+    SELECTION_UNRESOLVED = "RELMAP-EXE051", "selection-unresolved", Error,
+        "<suite>: <what> is undecided (<why>); <remedy>";
+    /// A changed path the request gave reaches no case, lies in no
+    /// suite's scope and is declared nowhere.
+    SEED_UNATTRIBUTED = "RELMAP-EXE052", "seed-unattributed", Error,
+        "<path> changed and nothing says what tests it: no case depends on it, no suite or provider names it, and no `untested` covers it";
+    /// A well-formed request whose complete selection holds no case.
+    NOTHING_SELECTED = "RELMAP-EXE053", "nothing-selected", Error,
+        "the request selects no case";
+
+    // ---- a batch that was not started (RELMAP-EXE054…059) ------------------
+    /// A provider a batch requires is not ready.
+    PROVIDER_UNAVAILABLE = "RELMAP-EXE054", "provider-unavailable", Error,
+        "<task>: provider <provider> is not ready: <reason>";
+    /// A provider a batch requires does not exist on this platform, or
+    /// a claim cannot be checked here.
+    PRECONDITION_UNSUPPORTED = "RELMAP-EXE055", "precondition-unsupported", Error,
+        "<task>: <reason>";
+    /// A batch claims more memory than the host has available.
+    RESOURCE_UNAVAILABLE = "RELMAP-EXE056", "resource-unavailable", Error,
+        "<task>: <reason>";
+    /// A lock a batch claims is held by another relmap process.
+    RESOURCE_BUSY = "RELMAP-EXE057", "resource-busy", Error,
+        "<task>: <reason>";
+    /// Selected cases whose batch an action-level skip removed.
+    BATCH_SKIPPED = "RELMAP-EXE058", "batch-skipped", Error,
+        "<suite>: <count> selected case(s) did not run: <reason>";
+    /// The split of a suite's cases that its declarations require is one
+    /// its engine cannot be handed.
+    PARTITION_UNPLANNABLE = "RELMAP-EXE059", "partition-impossible", Error,
+        "<suite>: <reason>";
+
+    // ---- a batch that ran (RELMAP-EXE060…071) ------------------------------
+    /// The engine refused the cases it was handed.
+    SELECTION_REJECTED = "RELMAP-EXE060", "selection-rejected", Error,
+        "<task>: the engine refused its selection: <reason>";
+    /// A case that was handed to the engine has no record.
+    CASE_MISSING = "RELMAP-EXE061", "case-missing", Error,
+        "<task>: <case> was handed to the engine and has no record";
+    /// The engine reported a case it was not handed.
+    CASE_UNEXPECTED = "RELMAP-EXE062", "case-unexpected", Error,
+        "<task>: the engine reported <case>, which it was not handed";
+    /// The engine reported one case more than once.
+    CASE_DUPLICATE = "RELMAP-EXE063", "case-duplicate", Error,
+        "<task>: the engine reported <case> <count> times";
+    /// A case could not be judged.
+    CASE_ERRORED = "RELMAP-EXE064", "case-errored", Error,
+        "<task>: <case> could not be judged: <reason>";
+    /// The engine skipped a case it was handed.
+    CASE_SKIPPED = "RELMAP-EXE065", "case-skipped", Error,
+        "<task>: the engine skipped <case>";
+    /// A case passed without executing a check.
+    CASE_VACUOUS = "RELMAP-EXE066", "case-vacuous", Error,
+        "<task>: <case> passed with no check executed";
+    /// A standing check of a batch errored or did not run.
+    CHECK_NOT_RUN = "RELMAP-EXE067", "check-not-run", Error,
+        "<task>: the check <check> <status>";
+    /// The engine's environment could not be set up.
+    PROVIDER_FAILED = "RELMAP-EXE068", "provider-failed", Error,
+        "<task>: <reason>";
+    /// The engine's environment was not torn down, or left residue.
+    TEARDOWN_FAILED = "RELMAP-EXE069", "teardown-failed", Error,
+        "<task>: <reason>";
+    /// A provider's precondition held before a batch and not after it.
+    PRECONDITION_LOST = "RELMAP-EXE070", "precondition-lost", Error,
+        "<task>: the precondition of <provider> no longer holds";
+    /// The run changed the work tree.
+    TREE_MODIFIED = "RELMAP-EXE071", "tree-modified", Error,
+        "the run changed the work tree: <paths>";
+
+    // ---- what the cases found (RELMAP-EXE072, 073) -------------------------
+    /// A case observed a defect in what it tests.
+    CASE_FAILED = "RELMAP-EXE072", "case-failed", Error,
+        "<case> failed";
+    /// A standing check of a batch failed.
+    CHECK_FAILED = "RELMAP-EXE073", "check-failed", Error,
+        "the check <check> failed";
 
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.

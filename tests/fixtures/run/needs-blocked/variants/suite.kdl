@@ -1,0 +1,8 @@
+// The suite action bound by a suite: the gate that blocks it now leaves
+// selected cases that did not run.
+repo demo {
+    suite gated action=demo.suite {
+        root "a"
+        discover static files "*.txt"
+    }
+}

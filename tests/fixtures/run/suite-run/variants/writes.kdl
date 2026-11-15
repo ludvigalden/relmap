@@ -1,0 +1,30 @@
+// An engine that passes every case and writes a file of the tree while
+// it runs.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine-writes.sh" "TARGET" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

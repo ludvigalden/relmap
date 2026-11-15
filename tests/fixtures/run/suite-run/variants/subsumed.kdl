@@ -1,0 +1,31 @@
+// A test action that reports everything the suite's action does: the
+// suite's batch is subsumed, and its selected cases do not run.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action scenarios kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        run "stub" "replay" "replay/engine" "{cases}" {
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+    action everything kind=test tool=demo.stub {
+        on repo
+        subsumes demo.scenarios
+        run "stub" "replay" "replay/engine" {
+            parse demo.results
+        }
+    }
+}

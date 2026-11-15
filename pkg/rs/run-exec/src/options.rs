@@ -9,6 +9,57 @@ use run_model::model::{ActionKind, Ref, Severity};
 use run_model::plan::{PlanRequest, Verb};
 use run_model::record::{Finding, TaskRecord};
 use run_model::scope::Scope;
+use run_model::status::Cause;
+
+/// What a run over suites knows before its tasks run and reports beside
+/// them: the selection made by the caller, as records and as words.
+#[derive(Clone, Debug, Default)]
+pub struct CasesContext {
+    /// One entry per candidate suite, in name order.
+    pub suites: Vec<SuiteContext>,
+    /// The records written before the tasks' own (`selection`, `seed`),
+    /// each one JSON object.
+    pub records: Vec<String>,
+    /// The selection as the human view says it, line by line.
+    pub explain: Vec<String>,
+    /// Why the selection cannot vouch for the request, if it cannot.
+    pub selection: Option<Cause>,
+    /// Each reason for that, rendered as a diagnostic.
+    pub problems: Vec<String>,
+    /// The members the summary record gains from the selection, each a
+    /// key and its JSON.
+    pub summary: Vec<(String, String)>,
+}
+
+/// One candidate suite of a run.
+#[derive(Clone, Debug, Default)]
+pub struct SuiteContext {
+    pub suite: Ref,
+    pub action: Ref,
+    /// The members of the suite's record known before the run, each a
+    /// key and its JSON: its discovery and its whole-suite flag.
+    pub record: Vec<(String, String)>,
+    pub discovered: u64,
+    pub selected: u64,
+    pub unaffected: u64,
+    pub excluded: u64,
+    pub unresolved: u64,
+    /// The suite has no discovery: nothing can show a case was not run.
+    pub opaque: bool,
+}
+
+/// A check the caller makes once every task has ended: it may add one
+/// task record with its findings.
+#[derive(Clone)]
+pub struct Postlude(
+    pub std::sync::Arc<dyn Fn() -> Option<(TaskRecord, Vec<Finding>)> + Send + Sync>,
+);
+
+impl std::fmt::Debug for Postlude {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("Postlude")
+    }
+}
 
 /// What a child process inherits (`--env`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -124,6 +175,14 @@ pub struct Options {
     /// each with its findings: reported first and counted in the
     /// verdict like any other.
     pub prelude: Vec<(TaskRecord, Vec<Finding>)>,
+    /// What each suite-bound action is to run, by the action's name.
+    pub suites: BTreeMap<Ref, run_model::cases::SuiteRun>,
+    /// The selection of a run over suites.
+    pub cases: Option<std::sync::Arc<CasesContext>>,
+    /// The evidence tree of a run over suites.
+    pub evidence: Option<std::sync::Arc<crate::evidence::Evidence>>,
+    /// Checked once every task has ended.
+    pub postlude: Option<Postlude>,
 }
 
 impl Default for Options {
@@ -160,6 +219,10 @@ impl Default for Options {
             spill_limit: 16 << 20,
             output_limit: 256 << 20,
             scratch_base: None,
+            suites: BTreeMap::new(),
+            cases: None,
+            evidence: None,
+            postlude: None,
         }
     }
 }
@@ -176,6 +239,7 @@ impl Options {
         request.offline = self.offline;
         request.hook = self.hook;
         request.base = self.base.clone();
+        request.suites = self.suites.clone();
         request.repo_root = repo_root.to_string_lossy().into_owned();
         // `{relmap}`: the executable running now, so that a task can
         // call the same relmap whatever PATH holds.

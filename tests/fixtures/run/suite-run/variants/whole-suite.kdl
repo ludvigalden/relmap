@@ -1,0 +1,25 @@
+// The same suite over an engine that runs everything and is handed
+// nothing: the cases relmap enumerated are still what it must report.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action scenarios kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        run "stub" "replay" "replay/engine" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        whole allow
+    }
+}

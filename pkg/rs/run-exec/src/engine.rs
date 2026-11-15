@@ -111,6 +111,7 @@ impl Pass<'_, '_> {
         let mut record = TaskRecord::planned(&self.tasks[at]);
         record.settle(&result);
         record.blocked = self.blocked[at].clone();
+        crate::cases::unrun(&self.tasks[at], &mut record);
         self.done[at] = Some(Finished {
             record,
             result,

@@ -1,0 +1,36 @@
+// An outcome rule that skips the run when the engine says it has no
+// licence: on a suite-bound action and on a plain one.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action scenarios kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        run "stub" "replay" "replay/unlicensed" "{cases}" {
+            ok 0
+            findings 1
+            outcome skip exit=7 reason="no-licence"
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+    action plain kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/unlicensed" {
+            ok 0
+            findings 1
+            outcome skip exit=7 reason="no-licence"
+            parse demo.results
+        }
+    }
+}

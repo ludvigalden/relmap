@@ -236,6 +236,20 @@ pub fn problems(
                 &tail,
             );
         }
+        // Each further reason a batch cannot vouch for its cases.
+        for (cause, detail) in &task.case_errors {
+            if task.cause.as_ref() == Some(cause) && task.detail.as_deref() == Some(detail) {
+                continue;
+            }
+            if let Some(code) = codes::of_cause(cause, detail) {
+                say(
+                    code,
+                    &format!("{}: {}", task.id, first_line(detail, 240)),
+                    &site(&task.action, &task.id),
+                    "",
+                );
+            }
+        }
     }
     for skip in &summary.skipped {
         if let Some(code) = codes::of_skip(&skip.reason, &skip.evidence) {
@@ -275,4 +289,79 @@ pub fn problems(
         }
     }
     said.iter().map(|line| format!("{line}\n")).collect()
+}
+
+/// One line per batch of a suite, saying what became of its cases, and
+/// one per case that did not pass.
+pub fn cases(tasks: &[TaskRecord], unrun: &[crate::cases::CaseRecord]) -> String {
+    let mut out = String::new();
+    for task in tasks {
+        let Some(suite) = &task.suite else { continue };
+        let counts = task.case_counts;
+        out.push_str(&format!(
+            "  cases {} of {suite}: {} dispatched, {} passed, {} failed, {} errored, {} skipped, {} not run\n",
+            task.id,
+            counts.dispatched.max(task.cases.len() as u64),
+            counts.passed,
+            counts.failed,
+            counts.errored,
+            counts.skipped,
+            counts.not_run
+        ));
+        for case in &task.cases {
+            if case.status == crate::cases::CaseStatus::Passed && case.selected {
+                continue;
+            }
+            let widened = if case.selected { "" } else { " (widened)" };
+            let reason = case
+                .reason
+                .as_deref()
+                .map_or(String::new(), |reason| format!(" ({reason})"));
+            out.push_str(&format!(
+                "    {} {suite}::{}{reason}{widened}\n",
+                case.status.as_str(),
+                case.case
+            ));
+        }
+    }
+    for case in unrun {
+        out.push_str(&format!(
+            "    {} {}::{} ({})\n",
+            case.status.as_str(),
+            case.suite,
+            case.case,
+            case.reason.as_deref().unwrap_or("not-run")
+        ));
+    }
+    out
+}
+
+/// The diagnostic of each suite whose selected cases did not run
+/// because a skip removed their batch: no task was made for them, or
+/// the task made was skipped.
+pub fn unrun(tasks: &[TaskRecord], unrun: &[crate::cases::CaseRecord]) -> String {
+    let mut by_suite: std::collections::BTreeMap<&str, (usize, &str)> =
+        std::collections::BTreeMap::new();
+    let skipped = tasks
+        .iter()
+        .flat_map(|task| &task.cases)
+        .filter(|case| case.reason.as_deref() == Some("batch-skipped"));
+    for case in unrun.iter().chain(skipped) {
+        let entry = by_suite
+            .entry(case.suite.as_str())
+            .or_insert((0, case.detail.as_deref().unwrap_or("its batch was skipped")));
+        entry.0 += 1;
+    }
+    by_suite
+        .into_iter()
+        .map(|(suite, (count, reason))| {
+            diagnostics::render(
+                diagnostics::Level::Error,
+                &diagnostics::BATCH_SKIPPED,
+                &format!("{suite}: {count} selected case(s) did not run: {reason}"),
+                suite,
+                None,
+            ) + "\n"
+        })
+        .collect()
 }

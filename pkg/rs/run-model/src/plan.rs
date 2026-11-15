@@ -119,6 +119,11 @@ pub struct PlanRequest {
     /// `test --work`: the work tests to place and run, in place of the
     /// scope's own targets.
     pub work: Option<crate::work::WorkRequest>,
+    /// What each suite-bound action is to run, by the action's name:
+    /// the batches the selection of its suite's cases came to. An
+    /// action bound to a suite and absent here is no candidate of the
+    /// request.
+    pub suites: BTreeMap<Ref, crate::cases::SuiteRun>,
 }
 
 /// The commit a message being committed stands for: none yet.
@@ -165,6 +170,7 @@ impl PlanRequest {
             message: None,
             unclaimed: false,
             work: None,
+            suites: BTreeMap::new(),
         }
     }
 }
@@ -282,6 +288,8 @@ pub struct Task {
     pub notes: Vec<String>,
     /// The work tests the task places, under `test --work`.
     pub work: Option<Box<crate::work::WorkTask>>,
+    /// The cases the task hands its suite's engine.
+    pub batch: Option<Box<crate::cases::Batch>>,
 }
 
 /// Findings of a concern another action serves: those whose rule
@@ -565,6 +573,7 @@ impl Cx<'_> {
             errors: Vec::new(),
             notes: Vec::new(),
             work: None,
+            batch: None,
         }
     }
 
@@ -1308,6 +1317,7 @@ impl Cx<'_> {
                     errors: Vec::new(),
                     notes: notes.clone(),
                     work: None,
+                    batch: None,
                 });
             }
         }
@@ -1492,6 +1502,15 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 evidence,
             });
         };
+        // Suites run only when asked for: a hook plans none, whatever
+        // it is configured to do.
+        if req.hook && decls.suite_actions.contains_key(name) {
+            skip(
+                SkipReason::Deliberate,
+                "a suite runs only when asked for; a hook plans none".to_string(),
+            );
+            continue;
+        }
         if !resolved.enabled {
             if resolved.disabled {
                 skip(
@@ -1526,6 +1545,41 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 SkipReason::OptIn,
                 format!("runs with --with {}", action.labels.join(" or --with ")),
             );
+            continue;
+        }
+        // A suite-bound action runs the batches its suite's selection
+        // came to, whatever paths the request names: the selection has
+        // read them already.
+        if req.verb == Verb::Test
+            && let Some(suite) = decls.suite_actions.get(name)
+        {
+            let batches = req
+                .suites
+                .get(name)
+                .map(|run| run.batches.as_slice())
+                .unwrap_or_default();
+            if batches.is_empty() {
+                skip(
+                    SkipReason::NoTargets,
+                    format!("no case of {suite} is selected"),
+                );
+                continue;
+            }
+            let made = cx.drafts(
+                action,
+                (form, mode, Role::Requested),
+                &Scope::whole(),
+                &mut plan.skips,
+                &mut hits,
+            );
+            for draft in made.into_iter().take(1) {
+                for batch in batches {
+                    drafts.push(Task {
+                        batch: Some(Box::new(batch.clone())),
+                        ..draft.clone()
+                    });
+                }
+            }
             continue;
         }
         if action.always() && !req.scope.is_whole() && !named {
@@ -1803,15 +1857,27 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     let mut tasks: Vec<Task> = Vec::new();
     let mut by_identity: BTreeMap<(String, String), Vec<Task>> = BTreeMap::new();
     for draft in drafts {
+        // A suite's batches are told apart by their key, not by a
+        // directory.
+        let group = draft
+            .batch
+            .as_ref()
+            .map_or_else(|| draft.group.clone(), |batch| batch.key.clone());
         by_identity
-            .entry((draft.action.clone(), draft.group.clone()))
+            .entry((draft.action.clone(), group))
             .or_default()
             .push(draft);
     }
     for ((action, group), parts) in by_identity {
         let mut chunks: Vec<Task> = Vec::new();
         for part in parts {
-            chunks.extend(batches(&cx, part));
+            // The selection made a suite's batches; they are not cut
+            // again.
+            if part.batch.is_some() {
+                chunks.push(part);
+            } else {
+                chunks.extend(batches(&cx, part));
+            }
         }
         let split = chunks.len() > 1;
         for (at, mut chunk) in chunks.into_iter().enumerate() {
@@ -2538,7 +2604,12 @@ fn task_lookup(
                 "records.file" => {
                     Lookup::Late(Late::InScratch(crate::cases::RECORDS_FILE.to_string()))
                 }
-                _ => value("sorted".to_string()),
+                _ => value(
+                    task.batch
+                        .as_ref()
+                        .and_then(|batch| batch.order.clone())
+                        .unwrap_or_else(|| "sorted".to_string()),
+                ),
             };
         }
         "base" => {
@@ -2836,6 +2907,9 @@ fn expand_argv(
         }
         // The cases a suite-bound task is handed: one argument each.
         if sole.as_deref() == Some("cases") && decls.suite_actions.contains_key(&task.action) {
+            if let Some(batch) = &task.batch {
+                out.extend(batch.units.iter().map(|unit| Arg::lit(unit)));
+            }
             continue;
         }
         let list = matches!(

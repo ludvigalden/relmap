@@ -103,6 +103,28 @@ impl Scope {
         self.roots.iter().any(|root| under(path, root)) || self.material_set.matches(path)
     }
 
+    /// Whether a requested path reaches the suite at all: a file of its
+    /// engine or of its material, or a directory that holds one.
+    pub fn touched(&self, index: &dyn Index, path: &str) -> bool {
+        if self.in_engine(index, path) || self.in_material(path) {
+            return true;
+        }
+        if !index.is_dir(path) {
+            return false;
+        }
+        self.roots.iter().any(|root| under(root, path))
+            || self
+                .cover
+                .iter()
+                .any(|unit| !unit.starts_with("input:") && under(unit, path))
+            || reaches(&self.material, &self.material_set, path)
+            || reaches(&self.engine, &self.engine_set, path)
+            || index
+                .files()
+                .iter()
+                .any(|file| under(&file.path, path) && self.in_engine(index, &file.path))
+    }
+
     /// Whether a dependency a case reports lies inside what the suite
     /// declares its cases may depend on.
     pub fn holds(&self, path: &str) -> bool {

@@ -3,9 +3,11 @@
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
 mod commits;
+mod guard;
 mod plan;
 mod probe;
 mod store;
+mod suites;
 mod tools;
 mod work;
 
@@ -33,6 +35,7 @@ use crate::vet::{self, Mapped};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
+pub(crate) use suites::SuiteFlags;
 
 /// What a child process inherits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -251,6 +254,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         skipped: Vec::new(),
         map_local: Vec::new(),
         failed_by_exit: Vec::new(),
+        extra: Vec::new(),
     };
     println!("{}", summary.to_json());
 }
@@ -447,6 +451,8 @@ pub(crate) struct Request {
     pub(crate) widen: bool,
     /// `test --work`: the work tests under the paths, and nothing else.
     pub(crate) work: bool,
+    /// `test`: the flags that concern suites.
+    pub(crate) suites: SuiteFlags,
 }
 
 /// The plan request a verb's flags ask for.
@@ -531,6 +537,20 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
     // plans; fix writes the others it may before its fixers run, and
     // check and fix report the `files` task.
     crate::files::prepare(&world.mapped, &world.root);
+    // A test run's suites: their cases found and selected, and the
+    // work tree recorded, before anything of the repository runs.
+    if request.verb == Verb::Test
+        && let Err(exit) = suites::prepare(
+            &world,
+            &mut options,
+            &request,
+            &scope,
+            &request.suites,
+            false,
+        )
+    {
+        return exit;
+    }
     let from_root: Vec<String> = request
         .paths
         .iter()
@@ -600,6 +620,11 @@ fn files_task(
         failed: !findings.is_empty(),
         partial: false,
         work: Vec::new(),
+        suite: None,
+        cases: Vec::new(),
+        case_counts: Default::default(),
+        started: 0,
+        case_errors: Vec::new(),
     };
     (record, findings)
 }
@@ -627,6 +652,7 @@ pub(crate) fn format_written(root: &Path, paths: &[String]) {
         extra: Vec::new(),
         widen: false,
         work: false,
+        suites: SuiteFlags::default(),
     };
     let index = world.index();
     let planned = plan_request(&world, &options, &request, scope.clone());
@@ -744,6 +770,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             extra: Vec::new(),
             widen: false,
             work: false,
+            suites: SuiteFlags::default(),
         };
         let mut planned = plan_request(&world, &options, &request, scope.clone());
         planned.leave_out = conflicted.clone();
@@ -827,6 +854,7 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         extra: Vec::new(),
         widen: false,
         work: false,
+        suites: SuiteFlags::default(),
     };
     let mut planned = plan_request(&world, &options, &request, Scope::whole());
     planned.only = names;

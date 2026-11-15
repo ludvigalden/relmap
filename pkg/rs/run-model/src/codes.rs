@@ -58,6 +58,10 @@ pub fn of_skip(reason: &SkipReason, evidence: &str) -> Option<&'static Code> {
         SkipReason::ToolPinMismatch => Some(&diagnostics::TOOL_PIN_MISMATCH),
         SkipReason::NetworkDenied => Some(&diagnostics::NETWORK_DENIED),
         SkipReason::CredentialsMissing => Some(&diagnostics::CREDENTIALS_MISSING),
+        SkipReason::ProviderUnavailable => Some(&diagnostics::PROVIDER_UNAVAILABLE),
+        SkipReason::PreconditionUnsupported => Some(&diagnostics::PRECONDITION_UNSUPPORTED),
+        SkipReason::ResourceUnavailable => Some(&diagnostics::RESOURCE_UNAVAILABLE),
+        SkipReason::ResourceBusy => Some(&diagnostics::RESOURCE_BUSY),
         _ => None,
     }
 }
@@ -89,6 +93,27 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
         Cause::WorkPlacedExists => &diagnostics::WORK_PLACED_EXISTS,
         Cause::WorkCompile => &diagnostics::WORK_NOT_COMPILED,
         Cause::WorkPlacement => &diagnostics::WORK_PLACEMENT_FAILED,
+        Cause::CaseMissing => &diagnostics::CASE_MISSING,
+        Cause::CaseUnexpected => &diagnostics::CASE_UNEXPECTED,
+        Cause::CaseDuplicate => &diagnostics::CASE_DUPLICATE,
+        Cause::CaseErrored => &diagnostics::CASE_ERRORED,
+        Cause::CaseSkipped => &diagnostics::CASE_SKIPPED,
+        Cause::CaseVacuous => &diagnostics::CASE_VACUOUS,
+        Cause::CheckNotRun => &diagnostics::CHECK_NOT_RUN,
+        Cause::ProviderFailed => &diagnostics::PROVIDER_FAILED,
+        Cause::TeardownFailed => &diagnostics::TEARDOWN_FAILED,
+        Cause::PreconditionLost => &diagnostics::PRECONDITION_LOST,
+        Cause::TreeModified => &diagnostics::TREE_MODIFIED,
+        Cause::SelectionRejected => &diagnostics::SELECTION_REJECTED,
+        Cause::ProtocolViolation => &diagnostics::PROTOCOL_VIOLATION,
+        Cause::SelectionUnresolved => &diagnostics::SELECTION_UNRESOLVED,
+        Cause::SeedUnattributed => &diagnostics::SEED_UNATTRIBUTED,
+        Cause::NothingSelected => &diagnostics::NOTHING_SELECTED,
+        Cause::BatchSkipped => &diagnostics::BATCH_SKIPPED,
+        Cause::PartitionImpossible => &diagnostics::PARTITION_UNPLANNABLE,
+        // What kept a discovery from being used is said where it is
+        // found, with its own code.
+        Cause::Discovery(_) => return None,
         // The request's own errors are said where they are found.
         Cause::Usage | Cause::MapInvalid => return None,
         Cause::Skip(SkipReason::NoTargets) => &diagnostics::NO_TARGETS,
