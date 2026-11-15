@@ -1108,7 +1108,7 @@ impl Cx<'_> {
 
     /// The task skeletons of one action over a scope, one per group and
     /// variable partition, not yet batched or expanded.
-    fn drafts(
+    pub(crate) fn drafts(
         &self,
         action: &Action,
         how: (FormName, Mode, Role),
@@ -1361,7 +1361,7 @@ pub fn gate_applies(gate: &Gate, task: &Task) -> bool {
 
 /// The form and mode a verb runs an action in; `None` when the verb has
 /// nothing to run for it.
-fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
+pub(crate) fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
     let read_form = || {
         if action.check.is_some() {
             Some((FormName::Check, Mode::Normal))
@@ -1496,6 +1496,13 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     let by_scope = work_drafts.is_none();
     if let Some(work) = work_drafts {
         drafts = work;
+        // The work cases of the run's directories, by the batches the
+        // caller made of them.
+        if let Some(request) = &req.work {
+            drafts.extend(crate::workcases::drafts(
+                &cx, request, &want, &mut plan, &mut hits,
+            ));
+        }
     }
     for (name, resolved) in decls.actions.iter().filter(|_| by_scope) {
         let action = &resolved.action;

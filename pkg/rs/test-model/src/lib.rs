@@ -18,7 +18,7 @@ mod vet;
 
 pub use batch::{Dispatch, partition};
 pub use discovery::{World, all_excluded, declare, validate};
-pub use enumerate::{Walked, case_matches, definition_dir, enumerate};
+pub use enumerate::{Walked, WorkFound, case_matches, definition_dir, enumerate, enumerate_work};
 pub use model::{
     Check, Claim, DepRule, EngineDiscovery, Enumerator, Exclusion, Label, LockScope, Provider,
     ProviderKind, Ref, Relate, Select, Share, Suite, Tests, Unit, Untested, Whole,

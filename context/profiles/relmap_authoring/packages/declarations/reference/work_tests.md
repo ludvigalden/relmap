@@ -67,6 +67,119 @@ A work-test directory git ignores is no part of the map's index: plain
 and no ordinary action is ever given one. Work tests run only under
 `--work`; no hook runs them.
 
+## Work cases of a suite
+
+A suite (`reference/test_suites.md`) takes **work cases**: cases its
+own discovery finds in a work-test directory. A work case is written in
+the suite's own case format and run by the suite's own engine, where it
+lies; it is no test code and needs no `test-names`.
+
+A suite takes work cases when all of this holds:
+
+- its bound action has a `work` block whose placement is
+  `place template`. A `place overlay` or `place copy` on a suite-bound
+  action is `RELMAP-WORK007`: the engine runs in the repository and
+  reads each case where it lies, so nothing is placed for it;
+- it has a static enumerator (`discover static …`), which is what finds
+  work cases. Engine discovery is not asked about work files;
+- it says `select case`, so the engine can be handed the work cases and
+  nothing else.
+
+| Suite discovery | A work case is                                                                                                                                                                               |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `files`         | a work file whose mirror lies under a root and matches: `DIR/cases/probe.txt` is the case `probe.txt` of a suite rooted at `cases`                                                           |
+| `dirs`          | a directory of work files whose mirror the enumerator yields: `DIR/boxes/fresh/` is the case `fresh`. The repository need not have the directory (`RELMAP-WORK003` is a rule for work tests) |
+| `markers`       | a work file whose mirror matches, named by the scalar at its key                                                                                                                             |
+| `lines "FILE"`  | each case line of a work file that lies in the directory `FILE` mirrors. A work run adds case lines beside a manifest; one file may define several cases                                     |
+
+Work cases are found before anything is planned, on every work run,
+from the directories alone: nothing of it is cached, and no committed
+run (`relmap test`, a path, `--changed`, `--suite`, `--case`) ever
+sees one. A work-test directory is ignored by git or outside the
+repository, which is why a suite's own discovery never walks it, even
+where it lies inside the suite's root.
+
+**Selection.** A work run selects every work case of the directories
+named, each with the reason `work` and its definition site, and no
+committed case. The suite's `label` and `exclude` rules, which sort
+its committed cases, are not applied: naming the directory names its
+cases. `--only` and the label of the suite's _action_ (`--with`) are
+honoured as for any work test, and what they leave out is reported
+(see "Every file is accounted for"). The cases of each work-test
+directory are a batch of their own (`NS.ACTION@.#1`, `#2`, … where
+there are several).
+
+**Identity.** A case is known by its id, whatever path defines it. A
+work case with the id of a committed case of its suite, a work file
+whose case line declares a name the manifest has, and two directories
+of one run that define the same case refuse the run before anything is
+handed to the engine (`RELMAP-REQ017`, `work-case-collides`, exit 2): a
+record of one would pass for the other. `relmap plan test --work`
+refuses the same.
+
+**What the engine is handed.** The batch, exactly as for committed
+cases: `{cases}` and `{cases.file}` hold the work cases' ids
+(`reference/suite_runs.md`). Beside it, the files the action's
+`place template` renders into `{work.dir}`:
+
+- `{%work.files%}`: the definition sites of the batch's cases, a JSON
+  array of absolute paths (a file, or the directory of a
+  directory-shaped case);
+- `{%work.mirror%}`: the mirror map, a JSON object from each directory
+  of the batch's work files to the repository directory it mirrors,
+  both absolute.
+
+The work files of a batch are its cases' definition sites, the files
+of a directory-shaped case, and as companions every other file of the
+same work-test directory that no suite claims and that is no work test
+of a test action. A case never reads another directory's files: each
+directory's batch has a map of its own.
+
+An engine takes work cases only if it does both of these:
+
+- it reads a case it is handed at its work path, found through the
+  mirror map;
+- it resolves a repository path a case names (a world, a recipe, a
+  fixture) through the mirror map first, then in the repository, so
+  that a temporary world beside a temporary case is found, and found
+  before a committed file of the same name.
+
+```kdl
+action scenarios kind=test tool=NS.TOOL {
+    on repo
+    run "engine" "run" "{mirror}" "{cases}" { … }
+    work {
+        place template {
+            file "mirror.json" "{%work.mirror%}"
+        }
+        args mirror "--mirror" "{work.dir}/mirror.json"
+    }
+}
+```
+
+**Results.** Each work case has a `case` record with
+`"origin":"work"`, reconciled as any case is: a case handed to the
+engine with no record is `not-run`, and the batch withholds
+(`case-missing`). A record is a case's only under exactly its id; one
+the engine reports under another id, a longer one that ends with it
+included, is `case-unexpected` and credits nothing. Each definition
+site has a `work` row after its batch's task record, read from the
+records of the cases it defines:
+
+| Row status | When                                                                 |
+| ---------- | -------------------------------------------------------------------- |
+| `passed`   | every case the file defines has a record of its own, and each passed |
+| `failed`   | one of them failed                                                   |
+| `error`    | one could not be judged, or some ran and others have no record       |
+| `vacuous`  | none of them ran                                                     |
+
+The row and the case's records join on the path: the row's `mirror` is
+the case's definition site. A run in a map where a suite takes work
+cases also writes the `selection` and `suite` records and the summary
+members of a suite run (`discovery.source` reads `work`), keeps an
+evidence tree unless `--no-evidence` is given, and is held to the
+tracked-write guard.
+
 ## Boundary checks
 
 Each check runs at `relmap test --work` (and `plan test --work`), on
@@ -353,19 +466,26 @@ placement that fails is `work-placement-failed` (`RELMAP-WORK006`).
 ### Every file is accounted for
 
 Each file of a work-test directory of the run is a work test a task
-runs, a companion a task places, a file at or below the directory a
-task is handed as its work tests' own (`{work.source-dir}`), or it gets
-a `work` row of its own with status `skipped` and a `reason`:
+runs, a work case (or a file of one) a batch is handed, a companion a
+task places or is handed, a file at or below the directory a task is
+handed as its work tests' own (`{work.source-dir}`), or it gets a
+`work` row of its own with status `skipped` and a `reason`. A file that
+is for a suite that takes work cases to run (a case of it, or a file
+where its cases are defined that holds none) is accounted for only by
+a batch of that suite or by the test action that runs it as its work
+test, never as another task's companion:
 
-| `reason`                | The file                                                                          |
-| ----------------------- | --------------------------------------------------------------------------------- |
-| `label`                 | is a work test of an action that runs only with a label the run does not give     |
-| `disabled`              | is a work test of an action that is off                                           |
-| `not-selected-by-only`  | is a work test of an action `--only` leaves out                                   |
-| `config-missing`        | is a work test of an action that found no configuration it requires for its group |
-| `no-work-block`         | is test code that no test action's `work` block takes                             |
-| `not-a-test`            | is neither a work test nor a companion of a task of the run                       |
-| `link-leaves-directory` | is a symbolic link that leaves the directory or resolves to nothing               |
+| `reason`                | The file                                                                                                                                                              |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`                 | is a work test of an action that runs only with a label the run does not give                                                                                         |
+| `disabled`              | is a work test of an action that is off                                                                                                                               |
+| `not-selected-by-only`  | is a work test of an action `--only` leaves out                                                                                                                       |
+| `config-missing`        | is a work test of an action that found no configuration it requires for its group                                                                                     |
+| `no-work-block`         | is test code that no test action's `work` block takes, or a case of a suite whose action has no work block that takes cases                                           |
+| `not-a-test`            | is neither a work test nor a companion of a task of the run                                                                                                           |
+| `not-a-case`            | lies where a suite that takes work cases defines its cases (under a root; beside a `lines` manifest) and the suite's discovery finds no case in it, or cannot read it |
+| `suite-takes-none`      | lies where a suite defines its cases whose action has a work block and which cannot take a work case: only its engine lists its cases, or it does not `select case`   |
+| `link-leaves-directory` | is a symbolic link that leaves the directory or resolves to nothing                                                                                                   |
 
 **Any such row withholds the verdict** (`RELMAP-EXE082`,
 `work-skipped`, exit 3): asking for a directory and not running what is
@@ -375,12 +495,14 @@ of the one closest to running it.
 
 The summary record of a work run, and of one refused before it started,
 carries `"scope":"work"` and `"work":{"dirs":N,"tests":N,"boundary":…}`:
-the directories it was over, the work tests its tasks placed, and the
-weakest standing of its directories (`unchecked`, else `checked`, else
+the directories it was over, the work tests its tasks placed (in a map
+where a suite takes work cases, also `"cases":N`, the work cases its
+batches were handed), and the weakest standing of its directories (`unchecked`, else `checked`, else
 `outside-repository`; `null` without one). The summary line ends `;
 scope: work`, and with `; work-boundary: unchecked` when a directory
 inside the repository could not be checked. A run over directories that
-hold no work test plans nothing and is `vacuous`, exit 3. A work run
+hold no work test and no work case plans nothing and is `vacuous`,
+exit 3. A work run
 supports a claim about work in progress; it does not stand in for the
 committed tests.
 

@@ -1,0 +1,27 @@
+// A suite whose cases are the `case NAME` lines of a manifest. Its
+// engine prints what replay/listed holds, whatever it is handed: the
+// cases replace that to plant what an engine might report.
+repo demo {
+    action listed kind=test tool=demo.stub {
+        on repo
+        inputs "listed/**"
+        run "stub" "replay" "replay/listed" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+        work {
+            place template {
+                file "files.json" "{%work.files%}"
+            }
+        }
+    }
+    suite listed action=demo.listed {
+        root "listed"
+        discover static lines "listed/manifest.txt" {
+            case #"^case (?<id>\S+)$"#
+        }
+        select case
+        whole allow
+    }
+}

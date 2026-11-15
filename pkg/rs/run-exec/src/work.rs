@@ -21,7 +21,7 @@ use crate::proc::Cancel;
 use crate::scratch::TaskDirs;
 
 /// What a failed placement makes of a task.
-fn refused(cause: Cause, detail: String) -> Ran {
+pub(crate) fn refused(cause: Cause, detail: String) -> Ran {
     Ran::refused(TaskResult::new(String::new()).fail(cause, detail))
 }
 
@@ -145,25 +145,8 @@ fn overlay(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &
 // ---- template ---------------------------------------------------------
 
 fn template(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
-    let repo = cx.repo.to_string_lossy().into_owned();
-    let dir = dirs.scratch.join("work");
-    if let Err(error) = fs::create_dir_all(&dir) {
-        return refused(
-            Cause::WorkPlacement,
-            format!("the template directory was not made: {error}"),
-        );
-    }
-    let shown = dir.to_string_lossy().into_owned();
-    for (name, text) in &work.files {
-        let rendered = work::render(text, &|placeholder| {
-            work::template_value(task, work, placeholder, &repo, &shown)
-        });
-        if let Err(error) = fs::write(dir.join(name), rendered) {
-            return refused(
-                Cause::WorkPlacement,
-                format!("{name} was not rendered: {error}"),
-            );
-        }
+    if let Err(detail) = rendered(cx, task, work, dirs) {
+        return refused(Cause::WorkPlacement, detail);
     }
     run_form(
         cx,
@@ -173,6 +156,31 @@ fn template(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: 
         dirs,
         cancel,
     )
+}
+
+/// Renders a template's files into the task's scratch; the error says
+/// which could not be written.
+pub(crate) fn rendered(
+    cx: &Cx<'_>,
+    task: &Task,
+    work: &WorkTask,
+    dirs: &TaskDirs,
+) -> Result<(), String> {
+    let repo = cx.repo.to_string_lossy().into_owned();
+    let dir = dirs.scratch.join("work");
+    if let Err(error) = fs::create_dir_all(&dir) {
+        return Err(format!("the template directory was not made: {error}"));
+    }
+    let shown = dir.to_string_lossy().into_owned();
+    for (name, text) in &work.files {
+        let rendered = work::render(text, &|placeholder| {
+            work::template_value(task, work, placeholder, &repo, &shown)
+        });
+        if let Err(error) = fs::write(dir.join(name), rendered) {
+            return Err(format!("{name} was not rendered: {error}"));
+        }
+    }
+    Ok(())
 }
 
 // ---- copy -------------------------------------------------------------

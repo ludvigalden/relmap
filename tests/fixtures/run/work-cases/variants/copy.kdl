@@ -1,0 +1,18 @@
+// A suite-bound action whose work block places a work copy.
+repo demo {
+    action copied kind=test tool=demo.sh {
+        on repo
+        run "sh" "tools/engine.sh" "copied" "{cases}" {
+            parse demo.results
+        }
+        work {
+            place copy
+        }
+    }
+    suite copied action=demo.copied {
+        root "plain"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

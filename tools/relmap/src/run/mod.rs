@@ -13,6 +13,7 @@ mod store;
 mod suites;
 mod tools;
 mod work;
+mod workcases;
 
 pub(crate) use tools::input_findings;
 pub(crate) use work::arguments as work_arguments;

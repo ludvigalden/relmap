@@ -235,6 +235,7 @@ into exit 0.
 | `RELMAP-REQ014` | `--exclude` without a reason                                                       |
 | `RELMAP-REQ015` | `--confirms` names a run that cannot be answered (An earlier run, answered)        |
 | `RELMAP-REQ016` | `--solo`, and a selected suite's engine cannot be handed one case                  |
+| `RELMAP-REQ017` | a work case has the id of a committed case of its suite or of another work case    |
 | `RELMAP-REQ018` | `--work` with any of these flags: a work run selects by path only                  |
 
 ### Identity
@@ -245,6 +246,17 @@ reasons. Two requests with one `selection_id` selected the same cases
 for the same reasons, in whatever order they named them. `plan_id` is a
 digest over the plan's tasks, each with its members and, for a batch,
 the units and cases it hands the engine.
+
+### Work cases
+
+`relmap test --work ARG…` is a run of its own: it selects the work
+cases of the work-test directories named, every one with the reason
+`work`, and no committed case; none of the sources and filters above
+is taken with it. The other way round, no request on this page sees a
+work case: they are found only under `--work`, from the directories
+named, and are never cached. Which files are work cases, the refusal
+of a case id that is taken (`RELMAP-REQ017`), and what the engine is
+handed beside its batch are in the authoring reference for work tests.
 
 ## What the engine is handed
 
@@ -493,7 +505,9 @@ With `--json`, beside the records of any run:
   for follow the tasks, with `batch` null;
 - one `selection` record per case that is not unaffected, before the
   tasks: `suite`, `case`, `state` (`selected`, `excluded`,
-  `unresolved`), `origin`, and `reasons` (each `kind`, `path`, `change`,
+  `unresolved`), `origin` (`committed`, or `work` for a work case, whose
+  one reason has the kind `work` and its definition site as `path`), and
+  `reasons` (each `kind`, `path`, `change`,
   `via`), or `by` and `reason`, or `why`; an entry about a path or the
   suite itself has `case` null, `subject`, `why` and `resolved`; a case
   the base knew and the head does not has the state `removed`;

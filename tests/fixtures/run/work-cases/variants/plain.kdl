@@ -1,0 +1,19 @@
+// A second suite whose action has no work block: it takes no work
+// case.
+repo demo {
+    action plain kind=test tool=demo.sh {
+        on repo
+        inputs "plain/**"
+        run "sh" "tools/engine.sh" "plain" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite plain action=demo.plain {
+        root "plain"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

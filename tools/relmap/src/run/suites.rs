@@ -1319,7 +1319,7 @@ pub(crate) fn prepare(
 
 /// Makes the evidence tree of a test run, unless the request asks for
 /// none: what was asked and of what, written before anything runs.
-fn evidence_tree(
+pub(super) fn evidence_tree(
     world: &World,
     options: &mut Options,
     request: &Request,

@@ -1,0 +1,23 @@
+// A suite whose cases are named by a key of each marker file.
+repo demo {
+    action marked kind=test tool=demo.stub {
+        on repo
+        inputs "marked/**"
+        run "stub" "replay" "replay/marked" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+        work {
+            place template {
+                file "files.json" "{%work.files%}"
+            }
+        }
+    }
+    suite marked action=demo.marked {
+        root "marked"
+        discover static markers "*.json" key="name"
+        select case
+        whole allow
+    }
+}

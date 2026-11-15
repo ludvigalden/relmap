@@ -318,3 +318,81 @@ pub fn definition_dir(case: &Case, is_dir: &dyn Fn(&str) -> bool) -> String {
 pub fn case_matches(pattern: &str, id: &str) -> bool {
     pattern == id || Glob::new(pattern).matches(id)
 }
+
+/// What a suite's enumerator finds in the mirrored tree of one
+/// work-test directory.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WorkFound {
+    /// Every case found, sorted by id and site, each with the origin
+    /// `work` and its definition site at the path it mirrors. An id
+    /// found twice is here twice: whether it may stand is the caller's
+    /// to say.
+    pub cases: Vec<Case>,
+    /// The files that hold no case and should: the mirrored path, and
+    /// what is wrong with it.
+    pub unread: Vec<(String, String)>,
+}
+
+/// The work cases of a suite in one work-test directory: its static
+/// enumerator applied to the directory's mirrored tree in place of the
+/// repository. `walked` holds the mirrored paths of the directory's
+/// files and reads a file by the path it mirrors. A `lines` enumerator
+/// reads every work file of the directory its manifest mirrors: a work
+/// run adds case lines beside a manifest, it never replaces it. A suite
+/// without a static enumerator has no work case here.
+pub fn enumerate_work(suite: &Suite, walked: &Walked<'_>) -> WorkFound {
+    let mut out = WorkFound::default();
+    let Some(enumerator) = &suite.enumerator else {
+        return out;
+    };
+    let source = format!("static:{}", enumerator.as_str());
+    let mut found: Vec<Found> = Vec::new();
+    let mut problems: Vec<Problem> = Vec::new();
+    match enumerator {
+        Enumerator::Dirs { marker, depth } => {
+            dirs(suite, walked, marker.as_deref(), *depth, &mut found);
+        }
+        Enumerator::Files { patterns, except } => {
+            files(suite, walked, patterns, except, &mut found);
+        }
+        Enumerator::Lines { file, case, deps } => {
+            let beside = parent(file);
+            for fragment in walked.files.iter().filter(|path| parent(path) == beside) {
+                if let Err(reason) = lines(walked, fragment, case, deps, &mut found) {
+                    out.unread.push((fragment.clone(), reason));
+                }
+            }
+        }
+        Enumerator::Markers { patterns, key } => {
+            markers(suite, walked, patterns, key, &mut found, &mut problems);
+        }
+    }
+    for problem in problems {
+        if let Some(subject) = problem.subject {
+            out.unread.push((subject, problem.message));
+        }
+    }
+    for case in found {
+        if let Some(fault) = id_fault(&case.id) {
+            out.unread
+                .push((case.at, format!("{:?} is no case id: {fault}", case.id)));
+            continue;
+        }
+        let mut read = Case {
+            id: case.id,
+            at: case.at,
+            line: case.line,
+            origin: Origin::Work,
+            ..Case::default()
+        };
+        for path in &case.uses {
+            read.depend(Rel::Uses, path, None, &source);
+        }
+        out.cases.push(read);
+    }
+    out.cases.sort_by(|left, right| {
+        (&left.id, &left.at, left.line).cmp(&(&right.id, &right.at, right.line))
+    });
+    out.unread.sort();
+    out
+}

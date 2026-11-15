@@ -134,6 +134,9 @@ pub struct WorkScope {
     pub dirs: usize,
     /// How many work tests its tasks placed.
     pub tests: usize,
+    /// How many work cases its batches were handed, where a suite of
+    /// the map takes work cases at all.
+    pub cases: Option<usize>,
     /// The weakest standing of its directories: unchecked before
     /// checked before outside the repository. `None` without one.
     pub boundary: Option<Boundary>,
@@ -143,8 +146,11 @@ impl WorkScope {
     /// The members the summary record gains: `"scope":"work"` and what
     /// the run was over.
     pub fn to_json(&self) -> String {
+        let cases = self
+            .cases
+            .map_or(String::new(), |cases| format!("\"cases\":{cases},"));
         format!(
-            "\"scope\":\"work\",\"work\":{{\"dirs\":{},\"tests\":{},\"boundary\":{}}}",
+            "\"scope\":\"work\",\"work\":{{\"dirs\":{},\"tests\":{},{cases}\"boundary\":{}}}",
             self.dirs,
             self.tests,
             quoted_or_null(self.boundary.map(Boundary::as_str))
@@ -453,6 +459,8 @@ impl WorkIndex {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct WorkRequest {
     pub index: WorkIndex,
+    /// The work cases the suites' discoveries find in those files.
+    pub cases: crate::workcases::WorkCases,
 }
 
 impl WorkRequest {
@@ -461,7 +469,20 @@ impl WorkRequest {
     pub fn scope(&self, tasks: &[TaskRecord]) -> WorkScope {
         WorkScope {
             dirs: self.index.dirs.len(),
-            tests: tasks.iter().map(|task| task.work.len()).sum(),
+            // A batch's rows are of its work cases' files, counted as
+            // cases.
+            tests: tasks
+                .iter()
+                .filter(|task| task.suite.is_none())
+                .map(|task| task.work.len())
+                .sum(),
+            cases: self.cases.taken.then(|| {
+                tasks
+                    .iter()
+                    .flat_map(|task| &task.cases)
+                    .filter(|case| case.origin == crate::workcases::ORIGIN)
+                    .count()
+            }),
             boundary: self
                 .index
                 .dirs
@@ -829,6 +850,14 @@ pub enum Unrun {
     /// It is no work test, and no task of the run places it as a
     /// companion.
     NotATest,
+    /// It lies where a suite's cases are defined and the suite's
+    /// discovery finds no case in it.
+    NotACase,
+    /// It lies where the cases of a suite are defined whose action has
+    /// a work block and which can take no work case: only its engine
+    /// lists its cases, or the engine cannot be handed cases one by
+    /// one.
+    SuiteTakesNone,
     /// A symbolic link that leaves its work-test directory, or resolves
     /// to no file: it is not followed.
     LinkLeavesDirectory,
@@ -843,6 +872,8 @@ impl Unrun {
             Unrun::Disabled => "disabled",
             Unrun::NoWorkBlock => "no-work-block",
             Unrun::NotATest => "not-a-test",
+            Unrun::NotACase => "not-a-case",
+            Unrun::SuiteTakesNone => "suite-takes-none",
             Unrun::LinkLeavesDirectory => "link-leaves-directory",
         }
     }
@@ -1235,7 +1266,7 @@ struct Draft {
 }
 
 /// How an action stands to a work run.
-enum Standing {
+pub(crate) enum Standing {
     /// It takes the work tests it selects.
     Runs,
     /// It would, and the request or the map leaves it out.
@@ -1245,7 +1276,7 @@ enum Standing {
     Never,
 }
 
-fn standing(
+pub(crate) fn standing(
     cx: &Cx<'_>,
     name: &str,
     resolved: &crate::model::ResolvedAction,
@@ -1803,10 +1834,18 @@ pub(crate) fn account(cx: &Cx<'_>, request: &WorkRequest, want: &[ActionKind], p
     };
     let repo = absolute(&cx.req.repo_root, ".");
     for file in &request.index.files {
-        if accounted(plan, &repo, &file.path) {
+        // A file that is a suite's to run is accounted for only by a
+        // batch of that suite: no other task's companions stand in.
+        let ran = if request.cases.runs(&file.path) {
+            crate::workcases::ran(plan, &file.path)
+        } else {
+            accounted(plan, &repo, &file.path)
+        };
+        if ran {
             continue;
         }
-        let (reason, detail) = unrun(cx, want, file);
+        let (reason, detail) = crate::workcases::unrun(cx, request, want, file)
+            .unwrap_or_else(|| unrun(cx, want, file));
         rows.push(skipped(&file.path, &file.mirror, reason, detail));
     }
     for link in &request.index.links {

@@ -90,7 +90,12 @@ fn work_lines(task: &Task, out: &mut String) {
         return;
     };
     for item in &work.items {
-        let what = if item.test { "test" } else { "companion" };
+        // A batch's work files define cases, which its suite names.
+        let what = match (item.test, task.batch.is_some()) {
+            (true, true) => "case",
+            (true, false) => "test",
+            (false, _) => "companion",
+        };
         let names = item.full_names();
         let names = if names.is_empty() {
             String::new()
@@ -108,7 +113,7 @@ fn work_lines(task: &Task, out: &mut String) {
     for (path, _) in &work.files {
         let _ = writeln!(out, "  work file {path}");
     }
-    if work.tests().next().is_some() {
+    if task.batch.is_none() && work.tests().next().is_some() {
         let _ = writeln!(out, "  work filter {}", work.test_filter());
     }
 }
@@ -431,7 +436,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     let mut sources = None;
     let (scope, work) = if request.work {
         match super::work::prepare(flags, &world, &options, None, &request) {
-            Ok((scope, work)) => (scope, Some(work)),
+            Ok(prepared) => {
+                options.suites = prepared.suites;
+                options.cases = prepared.cases.map(std::sync::Arc::new);
+                (prepared.scope, Some(prepared.work))
+            }
             Err(exit) => return exit,
         }
     } else {

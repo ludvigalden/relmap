@@ -16,6 +16,7 @@ mod secrets;
 pub mod signals;
 pub mod tree;
 mod work;
+mod workcases;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

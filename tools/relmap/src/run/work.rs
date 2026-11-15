@@ -71,6 +71,7 @@ fn refused(json: bool, cause: Cause, exit: Exit) -> Exit {
             work: Some(WorkScope {
                 dirs: 0,
                 tests: 0,
+                cases: None,
                 boundary: None,
             }),
         };
@@ -640,6 +641,17 @@ fn mirror_missing(
         .then(|| dir.to_owned())
 }
 
+/// A work run's request, checked and read.
+pub(crate) struct Prepared {
+    /// The directories the work tests mirror.
+    pub(crate) scope: Scope,
+    pub(crate) work: WorkRequest,
+    /// The batches of the work cases, by the action that runs them.
+    pub(crate) suites: std::collections::BTreeMap<String, run_model::cases::SuiteRun>,
+    /// What the run reports of its work cases, where a suite takes any.
+    pub(crate) cases: Option<run_exec::CasesContext>,
+}
+
 /// What `test --work ARG…` asks for, checked: each argument a work-test
 /// directory (an absolute path) or a work reference the resolver turns
 /// into some, every directory within its bounds, and the scope the
@@ -653,7 +665,7 @@ pub(crate) fn prepare(
     options: &Options,
     store: Option<&Store>,
     request: &Request,
-) -> Result<(Scope, WorkRequest), Exit> {
+) -> Result<Prepared, Exit> {
     let json = flags.json;
     let mut named: Vec<Named> = Vec::new();
     let mut references: Vec<String> = Vec::new();
@@ -724,6 +736,27 @@ pub(crate) fn prepare(
         &world.decls,
         dirs,
     );
+    // The work cases of the directories, found before anything is
+    // planned. A case that would pass for another refuses the run: the
+    // identity of a case is its id, whatever path defines it.
+    let found = match super::workcases::discover(world, &index, &options.only) {
+        Ok(found) => found,
+        Err(collisions) => {
+            for message in &collisions {
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        Level::Error,
+                        &diagnostics::WORK_CASE_COLLIDES,
+                        message,
+                        "the request",
+                        None
+                    )
+                );
+            }
+            return Err(refused(json, Cause::Usage, Exit::Usage));
+        }
+    };
     if let Some((first, second)) = index.collision() {
         return Err(refuse(
             json,
@@ -771,13 +804,21 @@ pub(crate) fn prepare(
     } else {
         Scope { paths: mirrored }
     };
-    Ok((scope, WorkRequest { index }))
+    Ok(Prepared {
+        scope,
+        work: WorkRequest {
+            index,
+            cases: found.cases,
+        },
+        suites: found.suites,
+        cases: found.context,
+    })
 }
 
 /// `relmap test --work ARG…`: the work tests of the directories the
 /// arguments name, placed and run, and nothing else.
 pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
-    let options = flags.options();
+    let mut options = flags.options();
     let world = match World::open(flags.root.clone(), flags.json) {
         Ok(world) => world,
         Err(exit) => return exit,
@@ -786,12 +827,41 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         Ok(store) => store,
         Err(exit) => return exit,
     };
-    let (scope, work) = match prepare(flags, &world, &options, Some(&store), &request) {
+    let prepared = match prepare(flags, &world, &options, Some(&store), &request) {
         Ok(prepared) => prepared,
         Err(exit) => return exit,
     };
-    let mut planned = plan_request(&world, &options, &request, scope);
+    options.suites = prepared.suites;
+    // A run that hands work cases to a suite's engine keeps what a
+    // suite run keeps: the evidence tree, and the check that the engine
+    // wrote nothing to the tree.
+    if let Some(cases) = prepared.cases {
+        let before = super::guard::snapshot(&world.root);
+        match super::suites::evidence_tree(&world, &mut options, &request) {
+            Ok(Some(tree)) => {
+                if let Some((_, id)) = cases.summary.iter().find(|(key, _)| key == "selection_id")
+                    && let Ok(id) = serde_json::from_str::<serde_json::Value>(id)
+                {
+                    tree.set("selection_id", id);
+                }
+                let lines = cases.records.join("\n") + "\n";
+                let _ = tree.write("selection.ndjson", lines.as_bytes());
+                let _ = tree.begin();
+                options.evidence = Some(tree);
+            }
+            Ok(None) => {}
+            Err(exit) => return exit,
+        }
+        if let Some(before) = before {
+            let root = world.root.clone();
+            options.postlude = Some(run_exec::Postlude(std::sync::Arc::new(move || {
+                super::guard::verdict(&root, &before).map(|record| (record, Vec::new()))
+            })));
+        }
+        options.cases = Some(std::sync::Arc::new(cases));
+    }
+    let mut planned = plan_request(&world, &options, &request, prepared.scope);
     // The arguments named directories, not paths of the request.
-    planned.work = Some(work);
+    planned.work = Some(prepared.work);
     execute_planned(&world, &options, &store, &planned)
 }

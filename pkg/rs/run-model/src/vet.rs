@@ -1562,6 +1562,21 @@ impl Vet<'_> {
                 "it declares no place rule, so no work test of it is ever placed".to_owned(),
             );
         }
+        // A suite's engine runs in the repository and reads each work
+        // case where it lies: nothing is placed for it, and a work copy
+        // of the whole tree is no place to run a suite.
+        if !self.declared.suites_of(name).is_empty()
+            && work
+                .places
+                .iter()
+                .any(|place| place.method != PlaceMethod::Template)
+        {
+            shape(
+                self,
+                "the action is bound to a suite, whose work cases are handed to the engine where they lie: write place template, not overlay or copy"
+                    .to_owned(),
+            );
+        }
         for group in &work.args {
             for arg in &group.args {
                 self.placeholders(

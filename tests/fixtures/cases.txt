@@ -23599,3 +23599,620 @@ case suite-engine-solo-state-keeps-the-clock-apart
     stdout "case":"a/two.case","batch":"demo.scenarios@solo","selected":true,"status":"passed"
     stdout "case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed"
     stdout "state":"complete","cause":null,"exit":0
+
+# ---- work cases: a suite takes cases from work-test directories ----
+
+# run/work-cases binds a suite of one case per file under cases to an
+# action with a work block. Under `--work`, a work file whose mirror the
+# suite's discovery enumerates is a case of the suite with origin
+# `work`: it is selected because its directory was named, handed to the
+# engine as any case is, and the file's `work` row is read from its
+# case's record. The summary counts the work cases beside the work
+# tests. Nothing committed runs, and the note kept beside the case is a
+# companion, not a file left over.
+case work-case-runs-as-a-case-of-its-suite
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/a --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"selection","suite":"demo.scenarios","case":"probe.txt","state":"selected","origin":"work","reasons":[{"kind":"work","path":".work-tests/a/cases/probe.txt","change":null,"via":[]}]}
+    stdout /scratch/work/mirror.json","probe.txt"],"suite":"demo.scenarios","cases":{"dispatched":1,"widened":0,"passed":1,"failed":0,"errored":0,"skipped":0,"not_run":0}
+    stdout {"type":"work","path":".work-tests/a/cases/probe.txt","mirror":"cases/probe.txt","placed":".work-tests/a/cases/probe.txt","method":"template","task":"demo.scenarios@.","status":"passed","tests":{"passed":1,"failed":0,"skipped":0},"detail":null,"reason":null}
+    stdout {"type":"case","suite":"demo.scenarios","case":"probe.txt","batch":"demo.scenarios@.","selected":true,"status":"passed","reason":null,"duration_ms":null,"checks":null,"origin":"work","synthesised":false}
+    stdout {"type":"suite","suite":"demo.scenarios","action":"demo.scenarios","discovery":{"mode":"static","source":"work","key":null,"engine":null,"engine_version":null,"deps":"partial"},"whole":"no","counts":{"discovered":1,"selected":1,"unaffected":0,"excluded":0,"unresolved":0,"dispatched":1,"started":0,"completed":1,"not_run":0}}
+    stdout "state":"complete","cause":null,"exit":0
+    stdout "scope":"work","work":{"dirs":1,"tests":0,"cases":1,"boundary":"unchecked"}
+    stdout-lacks "case":"one.txt"
+    stdout-lacks "origin":"committed"
+    stdout-lacks "status":"skipped"
+
+case work-case-text-view
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/a --no-evidence
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 1 (work)  selected 1  unaffected 0  excluded 0  unresolved 0
+    stderr     work .work-tests/a/cases/probe.txt
+    stderr   work .work-tests/a/cases/probe.txt passed 1/1
+    stderr cases demo.scenarios@. of demo.scenarios: 1 dispatched, 1 passed, 0 failed, 0 errored, 0 skipped, 0 not run
+    stderr complete; exit 0; scope: work
+
+# The plan shows the batch, the case's file and what is handed beside
+# it, and runs nothing.
+case work-case-plan-shows-the-batch
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run plan test --work %tree%/.work-tests/a
+    exit 0
+    stdout demo.scenarios@.  run   requested        0     1  sh tools/engine.sh cases --mirror {scratch}/work/mirror.json probe.txt
+    stdout   batch of demo.scenarios: 1 case(s), 1 selected, 0 run beside them
+    stdout   work case .work-tests/a/cases/probe.txt -> .work-tests/a/cases/probe.txt (template) [probe.txt]
+    stdout   work companion .work-tests/a/notes/why.md -> .work-tests/a/notes/why.md (template)
+    stdout   work file mirror.json
+    stdout-lacks work filter
+    no-file %case%/seen.log
+
+# The directory is checked against git as any work-test directory is.
+case work-case-directory-checked-against-git
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step git init -q -b main
+    run test --work %tree%/.work-tests/a --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"work-dir","dir":".work-tests/a","boundary":"checked","ref":null,"label":null,"requested":true}
+    stdout "scope":"work","work":{"dirs":1,"tests":0,"cases":1,"boundary":"checked"}
+
+# A work run that hands cases to an engine keeps an evidence tree, as a
+# suite run does.
+case work-case-run-keeps-evidence
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/a --json --evidence %case%/ev
+    exit 0
+    errors
+    stdout "evidence":"%case%/ev/
+
+# A directory-shaped case: the directory is the case's definition site
+# and has the row; its files are handed with it. The repository has no
+# such directory yet, and none is made.
+case work-case-directory-shaped-in-a-new-directory
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/boxes.kdl map/boxes.kdl
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/box --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"work","path":".work-tests/box/boxes/fresh","mirror":"boxes/fresh","placed":".work-tests/box/boxes/fresh","method":"template","task":"demo.boxes@.","status":"passed","tests":{"passed":1,"failed":0,"skipped":0},"detail":null,"reason":null}
+    stdout {"type":"case","suite":"demo.boxes","case":"fresh","batch":"demo.boxes@.","selected":true,"status":"passed","reason":null,"duration_ms":null,"checks":null,"origin":"work","synthesised":false}
+    stdout "work":{"dirs":1,"tests":0,"cases":1,"boundary":"unchecked"}
+    stdout-lacks "status":"skipped"
+    file-holds %case%/seen.log fresh case=%tree%/.work-tests/box/boxes/fresh/case.txt
+    no-file boxes/fresh
+
+# A `lines` suite takes the case lines of a work file beside its
+# manifest: one file, three cases, each with a record of its own.
+case work-case-lines-of-a-file-beside-the-manifest
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/listed.kdl map/listed.kdl
+    run test --work %tree%/.work-tests/lines --json --no-evidence
+    exit 0
+    errors
+    stdout "argv":["stub","replay","replay/listed","w-one","w-three","w-two"],"suite":"demo.listed"
+    stdout {"type":"work","path":".work-tests/lines/listed/extra.txt","mirror":"listed/extra.txt","placed":".work-tests/lines/listed/extra.txt","method":"template","task":"demo.listed@.","status":"passed","tests":{"passed":3,"failed":0,"skipped":0},"detail":null,"reason":null}
+    stdout "reasons":[{"kind":"work","path":".work-tests/lines/listed/extra.txt:2","change":null,"via":[]}]
+    stdout "work":{"dirs":1,"tests":0,"cases":3,"boundary":"unchecked"}
+    stdout-lacks "case":"kept"
+
+# ---- a work run selects the work cases of the directories named ----
+
+# Only the directory named: the case of another directory does not run.
+case work-case-of-a-directory-not-named-does-not-run
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/b --json --no-evidence
+    exit 0
+    errors
+    stdout "case":"local.txt","batch":"demo.scenarios@.","selected":true,"status":"passed"
+    stdout-lacks probe.txt
+    stdout-lacks "case":"one.txt"
+
+# The cases of each directory are a batch of their own.
+case work-case-directories-run-as-batches-of-their-own
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/a %tree%/.work-tests/b --json --no-evidence
+    exit 0
+    errors
+    stdout "path":".work-tests/a/cases/probe.txt","mirror":"cases/probe.txt","placed":".work-tests/a/cases/probe.txt","method":"template","task":"demo.scenarios@.#1","status":"passed"
+    stdout "path":".work-tests/b/cases/local.txt","mirror":"cases/local.txt","placed":".work-tests/b/cases/local.txt","method":"template","task":"demo.scenarios@.#2","status":"passed"
+    stdout "work":{"dirs":2,"tests":0,"cases":2,"boundary":"unchecked"}
+
+# A directory that holds no case and no work test: its file has a row,
+# and a run that ran nothing is vacuous, never a pass.
+case work-case-none-in-the-directory-is-vacuous
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp .work-tests/a/notes/why.md %case%/lone/notes/why.md
+    run test --work %case%/lone --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"neither a work test nor a companion of a task of the run","reason":"not-a-test"}
+    stdout "tasks":0,"state":"vacuous","cause":"work-skipped","exit":3
+    stdout "work":{"dirs":1,"tests":0,"cases":0,"boundary":"outside-repository"}
+
+# ---- committed runs never see a work case ----
+
+# With the work-test directories in place, a plain test run, a suite
+# named and a case named find the committed cases and nothing else.
+case work-case-unseen-by-a-plain-test-run
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "counts":{"discovered":2,"selected":2,"unaffected":0,"excluded":0,"unresolved":0,"dispatched":2,"started":0,"completed":2,"not_run":0}
+    stdout-lacks probe.txt
+    stdout-lacks "origin":"work"
+    stdout-lacks "scope":"work"
+
+case work-case-unseen-by-a-suite-named
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --suite demo.scenarios --json --no-evidence
+    exit 0
+    errors
+    stdout "argv":["sh","tools/engine.sh","cases","one.txt","two.txt"]
+    stdout-lacks probe.txt
+
+case work-case-is-no-case-to-name
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --case demo.scenarios::probe.txt --no-evidence
+    exit 2
+    errors RELMAP-REQ009
+    stderr demo.scenarios holds no case probe.txt
+
+# A work-test directory that lies inside the suite's own root, ignored:
+# a committed run discovers nothing of it, and a work run over it takes
+# its case.
+case work-case-inside-a-suite-root-unseen-by-committed-runs
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename spare/gitignore-inner .gitignore
+    step stub cp spare/hidden.txt cases/.inner/cases/hidden.txt
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "argv":["sh","tools/engine.sh","cases","one.txt","two.txt"]
+    stdout "counts":{"discovered":2,"selected":2,"unaffected":0,"excluded":0,"unresolved":0,"dispatched":2,"started":0,"completed":2,"not_run":0}
+    stdout-lacks hidden.txt
+
+case work-case-inside-a-suite-root-runs-as-work
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename spare/gitignore-inner .gitignore
+    step stub cp spare/hidden.txt cases/.inner/cases/hidden.txt
+    run test --work %tree%/cases/.inner --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"case","suite":"demo.scenarios","case":"hidden.txt","batch":"demo.scenarios@.","selected":true,"status":"passed","reason":null,"duration_ms":null,"checks":null,"origin":"work","synthesised":false}
+
+# A work case that does not read cannot disturb a committed selection:
+# with a broken marker file in an ignored directory inside the suite's
+# root, a change selects the committed case it reaches and the
+# selection is complete.
+case work-case-broken-leaves-a-change-selection-complete
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename spare/gitignore-inner .gitignore
+    step stub cp variants/marked.kdl map/marked.kdl
+    step stub cp spare/broken.json marked/.inner/marked/b.json
+    run test --paths-from changes/marked.tsv --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"case","suite":"demo.marked","case":"alpha","batch":"demo.marked@.","selected":true,"status":"passed"
+    stdout "selection":{"complete":true,"selected":1,"unresolved":[],"unattributed":[],"removed":[]}
+    stdout-lacks b.json
+
+case work-case-broken-leaves-a-path-selection-complete
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename spare/gitignore-inner .gitignore
+    step stub cp variants/marked.kdl map/marked.kdl
+    step stub cp spare/broken.json marked/.inner/marked/b.json
+    run test marked --json --no-evidence
+    exit 0
+    errors
+    stdout "selection":{"complete":true,"selected":1,"unresolved":[],"unattributed":[],"removed":[]}
+    stdout-lacks b.json
+
+# In a work run the same file is said to hold no case, and withholds.
+case work-case-broken-file-is-no-case
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/marked.kdl map/marked.kdl
+    run test --work %tree%/.work-tests/broken --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "path":".work-tests/broken/cases/fine.txt","mirror":"cases/fine.txt","placed":".work-tests/broken/cases/fine.txt","method":"template","task":"demo.scenarios@.","status":"passed"
+    stdout {"type":"work","path":".work-tests/broken/marked/b.json","mirror":"marked/b.json","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"no case of demo.marked is read from it: discovery of demo.marked: marked/b.json: EOF while parsing a value at line 2 column 0","reason":"not-a-case"}
+    stdout "state":"withheld","cause":"work-skipped","exit":3
+
+# ---- the identity of a case is its id ----
+
+# A work case with the id of a committed case of its suite refuses the
+# run before anything is handed to the engine: a record of one could
+# pass for the other.
+case work-case-collides-with-a-committed-case
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/same --json --no-evidence
+    exit 2
+    errors RELMAP-REQ017
+    stderr .work-tests/same/cases/one.txt defines the work case demo.scenarios::one.txt, which is the id of the committed case at cases/one.txt
+    stdout "tasks":0,"state":"vacuous","cause":"usage","exit":2
+    stdout "scope":"work"
+    no-file %case%/seen.log
+
+# A work file beside a manifest that declares a name the manifest has.
+case work-case-line-declares-a-committed-name
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/listed.kdl map/listed.kdl
+    run test --work %tree%/.work-tests/clash --no-evidence
+    exit 2
+    errors RELMAP-REQ017
+    stderr .work-tests/clash/listed/again.txt:1 defines the work case demo.listed::kept, which is the id of the committed case at listed/manifest.txt
+
+# Two directories of one run that hold the same case.
+case work-case-defined-in-two-directories
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/a %tree%/.work-tests/again --no-evidence
+    exit 2
+    errors RELMAP-REQ017
+    stderr .work-tests/a/cases/probe.txt and .work-tests/again/cases/probe.txt both define the work case demo.scenarios::probe.txt
+    no-file %case%/seen.log
+
+# Each alone is no collision.
+case work-case-of-the-second-directory-alone-runs
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/again --no-evidence
+    exit 0
+    errors
+
+# The plan refuses what the run would.
+case work-case-collision-refuses-the-plan
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run plan test --work %tree%/.work-tests/same
+    exit 2
+    errors RELMAP-REQ017
+
+# ---- every file is accounted for ----
+
+# A work file that would be a case of a suite whose action has no work
+# block: the other case runs, the file has its row, the verdict is
+# withheld.
+case work-case-of-a-suite-without-a-work-block
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/plain.kdl map/plain.kdl
+    run test --work %tree%/.work-tests/mixed --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "path":".work-tests/mixed/cases/m.txt","mirror":"cases/m.txt","placed":".work-tests/mixed/cases/m.txt","method":"template","task":"demo.scenarios@.","status":"passed"
+    stdout {"type":"work","path":".work-tests/mixed/plain/p.txt","mirror":"plain/p.txt","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"it is a case of demo.plain, whose action demo.plain has no work block that takes cases","reason":"no-work-block"}
+    stdout "tasks":1,"state":"withheld","cause":"work-skipped","exit":3
+
+# A work case of an action that runs only with a label: without the
+# label it is reported and withholds; with it, it runs.
+case work-case-of-an-action-under-a-label
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/slow.kdl map/slow.kdl
+    run test --work %tree%/.work-tests/slow --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082 RELMAP-EXE058
+    stdout "path":".work-tests/slow/cases/q.txt","mirror":"cases/q.txt","placed":".work-tests/slow/cases/q.txt","method":"template","task":"demo.scenarios@.","status":"passed"
+    stdout {"type":"work","path":".work-tests/slow/slow/s.txt","mirror":"slow/s.txt","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"demo.slow, which takes it, runs with --with nightly","reason":"label"}
+    stdout {"type":"case","suite":"demo.slow","case":"s.txt","batch":null,"selected":true,"status":"not-run","reason":"batch-skipped","duration_ms":null,"checks":null,"origin":"work","synthesised":true,"detail":"opt-in"}
+    stdout "state":"withheld","cause":"work-skipped","exit":3
+
+case work-case-label-given-runs
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/slow.kdl map/slow.kdl
+    run test --work %tree%/.work-tests/slow --with nightly --json --no-evidence
+    exit 0
+    errors
+    stdout "path":".work-tests/slow/slow/s.txt","mirror":"slow/s.txt","placed":".work-tests/slow/slow/s.txt","method":"template","task":"demo.slow@.","status":"passed"
+    stdout "work":{"dirs":1,"tests":0,"cases":2,"boundary":"unchecked"}
+
+# --only leaves out the suite's action: its case is reported, and the
+# suite is no part of the run.
+case work-case-left-out-by-only
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/slow.kdl map/slow.kdl
+    run test --work %tree%/.work-tests/slow --with nightly --only demo.slow --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "path":".work-tests/slow/slow/s.txt","mirror":"slow/s.txt","placed":".work-tests/slow/slow/s.txt","method":"template","task":"demo.slow@.","status":"passed"
+    stdout "status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"--only leaves out demo.scenarios, which takes it","reason":"not-selected-by-only"}
+    stdout-lacks "suite":"demo.scenarios","case":"q.txt"
+
+# A file where a suite's cases are defined in which its discovery finds
+# no case.
+case work-case-file-that-is-no-case
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/stray --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "path":".work-tests/stray/cases/ok.txt","mirror":"cases/ok.txt","placed":".work-tests/stray/cases/ok.txt","method":"template","task":"demo.scenarios@.","status":"passed"
+    stdout {"type":"work","path":".work-tests/stray/cases/readme.md","mirror":"cases/readme.md","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"it mirrors cases/readme.md, where the cases of demo.scenarios are defined, and the suite's discovery finds no case in it","reason":"not-a-case"}
+    stdout "state":"withheld","cause":"work-skipped","exit":3
+
+# A suite only its engine lists takes no work case: a file where its
+# cases are defined is said to be left.
+case work-case-of-an-engine-listed-suite-is-left
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/engine-only.kdl map/engine-only.kdl
+    run test --work %tree%/.work-tests/listing --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "path":".work-tests/listing/cases/beside.txt","mirror":"cases/beside.txt","placed":".work-tests/listing/cases/beside.txt","method":"template","task":"demo.scenarios@.","status":"passed"
+    stdout "path":".work-tests/listing/listed-by-engine/new.txt","mirror":"listed-by-engine/new.txt","placed":null,"method":null,"task":null,"status":"skipped"
+    stdout "detail":"it mirrors listed-by-engine/new.txt, where the cases of demo.by-engine are defined, and only the suite's engine lists them: work cases are found by a static enumerator","reason":"suite-takes-none"}
+
+# A suite whose engine is handed nothing cannot run work cases alone:
+# its would-be case is said to be left.
+case work-case-of-a-suite-not-selecting-by-case-is-left
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/whole.kdl map/whole.kdl
+    run test --work %tree%/.work-tests/whole --json --no-evidence
+    exit 3
+    errors RELMAP-EXE082
+    stdout "path":".work-tests/whole/cases/c.txt","mirror":"cases/c.txt","placed":".work-tests/whole/cases/c.txt","method":"template","task":"demo.scenarios@.","status":"passed"
+    stdout {"type":"work","path":".work-tests/whole/wholes/w.txt","mirror":"wholes/w.txt","placed":null,"method":null,"task":null,"status":"skipped","tests":{"passed":0,"failed":0,"skipped":0},"detail":"it is a case of demo.whole, which selects by suite: its engine cannot be handed work cases alone","reason":"suite-takes-none"}
+    stdout-lacks "suite":"demo.whole"
+
+# ---- declarations and requests ----
+
+# A suite's engine reads a work case where it lies: a work block that
+# places a copy or an overlay on a suite-bound action is refused.
+case work-case-placement-copy-refused
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/copy.kdl map/copy.kdl
+    run vet map
+    exit 1
+    errors RELMAP-WORK007
+    stderr the work block of demo.copied: the action is bound to a suite, whose work cases are handed to the engine where they lie: write place template, not overlay or copy
+
+case work-case-placement-overlay-refused
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/overlay.kdl map/overlay.kdl
+    run vet map
+    exit 1
+    errors RELMAP-WORK007
+    stderr the work block of demo.overlaid
+
+# The template placement vets, without test names.
+case work-case-placement-template-vets
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run vet map
+    exit 0
+    errors
+
+# A work run takes no case filter.
+case work-case-run-takes-no-tag-filter
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    run test --work %tree%/.work-tests/a --tag slow
+    exit 2
+    errors RELMAP-REQ018
+
+# ---- a file's row is read from its cases, by exact id ----
+
+# A work file defines three cases and the engine reports one: the two
+# others have no record, the file is not passed, the verdict withheld.
+case work-case-file-with-cases-the-engine-omits
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/listed.kdl map/listed.kdl
+    step stub cp replays/one-of-three replay/listed/stdout
+    run test --work %tree%/.work-tests/lines --json --no-evidence
+    exit 3
+    errors RELMAP-EXE061 RELMAP-EXE061
+    stdout {"type":"work","path":".work-tests/lines/listed/extra.txt","mirror":"listed/extra.txt","placed":".work-tests/lines/listed/extra.txt","method":"template","task":"demo.listed@.","status":"error","tests":{"passed":1,"failed":0,"skipped":0},"detail":"2 of the 3 case(s) it defines did not run: w-three, w-two","reason":null}
+    stdout {"type":"case","suite":"demo.listed","case":"w-two","batch":"demo.listed@.","selected":true,"status":"not-run","reason":"no-terminal-record","duration_ms":null,"checks":null,"origin":"work","synthesised":true}
+    stdout "state":"withheld","cause":"case-missing","exit":3
+
+# The engine reports a committed case whose id ends with a work case's
+# id, and not the work case: the record is not the work case's, which
+# has none.
+case work-case-not-credited-by-an-id-that-ends-with-its-own
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    step stub cp variants/listed.kdl map/listed.kdl
+    step stub cp replays/suffix-id replay/listed/stdout
+    run test --work %tree%/.work-tests/lines --json --no-evidence
+    exit 3
+    errors RELMAP-EXE062 RELMAP-EXE061
+    stderr demo.listed@.: the engine reported more/w-one, which it was not handed
+    stderr demo.listed@.: w-one was handed to the engine and has no record
+    stdout "status":"error","tests":{"passed":2,"failed":0,"skipped":0},"detail":"1 of the 3 case(s) it defines did not run: w-one","reason":null}
+    stdout {"type":"case","suite":"demo.listed","case":"w-one","batch":"demo.listed@.","selected":true,"status":"not-run","reason":"no-terminal-record","duration_ms":null,"checks":null,"origin":"work","synthesised":true}
+    stdout "state":"withheld","cause":"case-unexpected","exit":3
+    stdout-lacks "case":"more/w-one"
+
+# ---- what the engine is handed ----
+
+# A work case names a committed world by its repository path: the
+# engine finds it in the repository.
+case work-case-names-a-committed-world
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/a --no-evidence
+    exit 0
+    errors
+    file-holds %case%/seen.log probe.txt case=%tree%/.work-tests/a/cases/probe.txt world=%tree%/worlds/plain.txt
+
+# A work case with a world of its own in the same directory, under a
+# name the repository also has: the engine, which looks through the
+# mirror map first, runs it against the companion.
+case work-case-reads-its-companion-before-the-repository
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/b --no-evidence
+    exit 0
+    errors
+    file-holds %case%/seen.log local.txt case=%tree%/.work-tests/b/cases/local.txt world=%tree%/.work-tests/b/worlds/plain.txt
+
+# The same case under an engine that does not read the map for what a
+# case names: it finds the committed world, and the case fails what it
+# expects.
+case work-case-engine-ignoring-the-mirror-map-fails
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    env ENGINE_IGNORES_MIRROR 1
+    run test --work %tree%/.work-tests/b --json --no-evidence
+    exit 1
+    stdout "path":".work-tests/b/cases/local.txt","mirror":"cases/local.txt","placed":".work-tests/b/cases/local.txt","method":"template","task":"demo.scenarios@.","status":"failed","tests":{"passed":0,"failed":1,"skipped":0}
+    stdout "case":"local.txt","batch":"demo.scenarios@.","selected":true,"status":"failed"
+    file-holds %case%/seen.log local.txt case=%tree%/.work-tests/b/cases/local.txt world=%tree%/worlds/plain.txt
+
+# A case reads the files of its own directory only: one that names a
+# world another directory of the same run holds does not find it, while
+# that directory's own case does.
+case work-case-companion-of-another-directory-not-handed
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/needs %tree%/.work-tests/b2 --json --no-evidence
+    exit 1
+    stdout "path":".work-tests/needs/cases/needs.txt","mirror":"cases/needs.txt","placed":".work-tests/needs/cases/needs.txt","method":"template","task":"demo.scenarios@.#1","status":"failed"
+    stdout "path":".work-tests/b2/cases/second.txt","mirror":"cases/second.txt","placed":".work-tests/b2/cases/second.txt","method":"template","task":"demo.scenarios@.#2","status":"passed"
+    file-holds %case%/seen.log needs.txt case=%tree%/.work-tests/needs/cases/needs.txt world=%tree%/worlds/other.txt
+    file-holds %case%/seen.log second.txt case=%tree%/.work-tests/b2/cases/second.txt world=%tree%/.work-tests/b2/worlds/other.txt
+
+# A directory that is not in the run gives nothing to it.
+case work-case-companion-of-a-directory-outside-the-run
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/needs --no-evidence
+    exit 1
+    stderr   work .work-tests/needs/cases/needs.txt failed 0/1
+    file-lacks %case%/seen.log b2
+
+# Two companions of one run that mirror one path refuse it.
+case work-case-companions-mirror-one-path
+    kind relmap
+    fixture run/base
+    layer run/work-cases
+    rename gitignore .gitignore
+    env SEEN %case%/seen.log
+    run test --work %tree%/.work-tests/b %tree%/.work-tests/b-too --no-evidence
+    exit 2
+    errors RELMAP-WORK011
+    stderr .work-tests/b-too/worlds/plain.txt and .work-tests/b/worlds/plain.txt both mirror worlds/plain.txt
+    no-file %case%/seen.log
+
+# ---- end of work cases ----

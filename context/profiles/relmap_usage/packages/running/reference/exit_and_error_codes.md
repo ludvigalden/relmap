@@ -322,6 +322,7 @@ Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 | RELMAP-REQ014 | error | `--exclude` gives no reason                                                         |
 | RELMAP-REQ015 | error | `--confirms` names a run that cannot be answered: `confirms-unusable`               |
 | RELMAP-REQ016 | error | `--solo`, and a selected suite's engine takes no single case: `solo-unsupported`    |
+| RELMAP-REQ017 | error | a work case has the id of a committed case of its suite or of another work case     |
 | RELMAP-REQ018 | error | `--work` is given a case, suite, tag, covers, exclude or change flag                |
 
 What a selection leaves open (each withholds the verdict, exit 3):

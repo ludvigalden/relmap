@@ -277,7 +277,13 @@ run form names `{cases}` or `{cases.file}` (`RELMAP-TST005`); one that
 selects by `suite` names neither.
 
 A suite-bound action's `work` block needs no `test-names`: its suite's
-discovery says what a work case is.
+discovery says what a work case is. Its placement is `place template`
+(any other is `RELMAP-WORK007`), and the suite takes work cases where
+it has a static enumerator and says `select case`: under
+`relmap test --work`, a work file the enumerator yields at the path it
+mirrors is a case of the suite with the origin `work`. What the engine
+is handed, and what it must do with it, is in `reference/work_tests.md`
+("Work cases of a suite").
 
 ### What a change reaches
 

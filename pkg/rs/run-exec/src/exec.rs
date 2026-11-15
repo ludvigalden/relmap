@@ -1331,6 +1331,12 @@ pub(crate) fn execute(
         ),
         Mode::Install => install(cx, task, &dirs, cancel),
         Mode::Drift => drift(cx, task, &dirs, cancel),
+        Mode::Normal if task.work.is_some() && task.batch.is_some() => {
+            let (ran, batch, placed) = crate::workcases::run(cx, task, &dirs, cancel);
+            rows = placed;
+            reconciled = batch;
+            ran
+        }
         Mode::Normal if task.work.is_some() => {
             let (ran, placed) = crate::work::run(cx, task, &dirs, cancel);
             rows = placed;
