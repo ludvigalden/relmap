@@ -1,0 +1,118 @@
+// Work files that no task runs, one per reason: a test class for each
+// action, and work-test directories under .work-tests whose files the
+// actions take or leave. `ran` and `second` pass the test their work
+// file declares; `nightly` does only with its label, `dormant` is off,
+// `configured` finds no configuration, and `plain` has no work block.
+repo demo {
+    class probe {
+        tags test
+        glob "*.t"
+    }
+    class spec {
+        tags test
+        glob "*.spec"
+    }
+    class nightly {
+        tags test
+        glob "*.nightly"
+    }
+    class dormant {
+        tags test
+        glob "*.dormant"
+    }
+    class configured {
+        tags test
+        glob "*.conf-t"
+    }
+    class bare {
+        tags test
+        glob "*.bare"
+    }
+
+    action ran kind=test tool=demo.stub {
+        on dirs {
+            classes probe
+        }
+        run "stub" "echo" "ok 1 - alpha" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"#
+            place template {
+                file "list.txt" "{%work.files%}"
+            }
+        }
+    }
+    action second kind=test tool=demo.stub {
+        on dirs {
+            classes spec
+        }
+        run "stub" "echo" "ok 1 - beta" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"#
+            place template {
+                file "list.txt" "{%work.files%}"
+            }
+        }
+    }
+    action nightly kind=test tool=demo.stub {
+        label slow
+        on dirs {
+            classes nightly
+        }
+        run "stub" "echo" "ok 1 - gamma" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"#
+            place template {
+                file "list.txt" "{%work.files%}"
+            }
+        }
+    }
+    action dormant kind=test tool=demo.stub default=off {
+        on dirs {
+            classes dormant
+        }
+        run "stub" "echo" "ok 1 - never" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"#
+            place template {
+                file "list.txt" "{%work.files%}"
+            }
+        }
+    }
+    action configured kind=test tool=demo.stub {
+        on dirs {
+            classes configured
+        }
+        config "probe.toml" required=#true
+        run "stub" "echo" "ok 1 - never" {
+            ok 0
+            parse demo.tap
+        }
+        work {
+            test-names #"^test (\w+)"#
+            place template {
+                file "list.txt" "{%work.files%}"
+            }
+        }
+    }
+    action plain kind=test tool=demo.stub {
+        on dirs {
+            classes bare
+        }
+        run "stub" "echo" "ok 1 - committed" {
+            ok 0
+            parse demo.tap
+        }
+    }
+}

@@ -434,6 +434,7 @@ impl crate::work::WorkRow {
         out.str("status", self.status.as_str());
         out.raw("tests", &self.tests.to_json());
         out.opt_str("detail", self.detail.as_deref());
+        out.opt_str("reason", self.reason.map(crate::work::Unrun::as_str));
         out.finish()
     }
 }
@@ -460,6 +461,9 @@ pub struct SummaryRecord {
     /// Further members, each a key and its JSON, written after the
     /// others: what a run over suites adds. Empty for any other run.
     pub extra: Vec<(String, String)>,
+    /// For a work run: that it was one, and what it was over. Written
+    /// for a work run only.
+    pub work: Option<crate::work::WorkScope>,
 }
 
 impl SummaryRecord {
@@ -487,6 +491,10 @@ impl SummaryRecord {
         out.raw("map_local", &strings(&self.map_local));
         for (key, json) in &self.extra {
             out.raw(key, json);
+        }
+        if let Some(work) = &self.work {
+            out.text.push(',');
+            out.text.push_str(&work.to_json());
         }
         out.finish()
     }

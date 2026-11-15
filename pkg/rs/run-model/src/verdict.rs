@@ -25,6 +25,10 @@ pub struct RunInput<'a> {
     pub unselected: &'a [String],
     /// Work tests no task ran, each vacuous (no test name found in it).
     pub vacuous_work: usize,
+    /// Files of the run's work-test directories that nothing ran.
+    pub skipped_work: usize,
+    /// For a work run: what its summary says of it.
+    pub work: Option<crate::work::WorkScope>,
     /// The request came from the hook: paths nothing selects are listed
     /// and do not fail it.
     pub hook: bool,
@@ -143,7 +147,9 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .then_some(Cause::Skip(SkipReason::BlockedBy));
     let unselected =
         (!input.unselected.is_empty() && !input.hook).then_some(Cause::Skip(SkipReason::NoTargets));
-    let vacuous_work = (input.vacuous_work > 0).then_some(Cause::Vacuous);
+    let vacuous_work = (input.vacuous_work > 0)
+        .then_some(Cause::Vacuous)
+        .or((input.skipped_work > 0).then_some(Cause::WorkSkipped));
     let attempted = input
         .tasks
         .iter()
@@ -214,6 +220,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         map_local: input.map_local.to_vec(),
         failed_by_exit,
         extra: input.cases.extra,
+        work: input.work,
     };
     Verdict { findings, summary }
 }

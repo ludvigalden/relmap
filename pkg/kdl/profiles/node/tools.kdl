@@ -13,7 +13,6 @@
 profile node layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
-    import "../core/work.kdl" repeated=coalesce
     // owned files (files.kdl)
     import "files.kdl" repeated=coalesce
 
@@ -462,7 +461,7 @@ profile node layer=ecosystem {
         // configuration by its absolute path (no bare import, so it
         // resolves from anywhere), keeps the package as the root, includes
         // exactly the work specs, and resolves an import relative to a
-        // work spec from the directory it mirrors when the work root has
+        // work spec from the directory it mirrors when its own directory has
         // no such file.
         work {
             test-names #"^\s*(?:test|it)(?:\.\w+)*\(\s*(?:'([^']+)'|"([^"]+)"|`([^`]+)`)"# class=es-source

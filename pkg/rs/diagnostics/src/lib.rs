@@ -207,10 +207,6 @@ codes! {
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
-    // ---- work tests (RELMAP-WORK0xx, RELMAP-HOOK006) ----
-    /// A path under the work root is staged.
-    STAGED_WORK_PATH = "RELMAP-HOOK006", "staged-work-path", Error,
-        "<path> lies under the work root <root>, whose files are never committed; unstage it (git restore --staged <path>)";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
@@ -511,6 +507,21 @@ codes! {
     /// A case filter was given with `--work`.
     WORK_FILTER_UNSUPPORTED = "RELMAP-REQ018", "work-filter-unsupported", Error,
         "<flag> does not go with --work: a work run selects by its directories alone";
+    /// `--work` is given nothing to run.
+    WORK_NEEDS_ARGUMENT = "RELMAP-REQ030", "work-needs-argument", Error,
+        "--work takes an absolute path to a directory of work tests, or a work reference; relmap has no place to default to";
+    /// The resolver refused a work reference.
+    WORK_UNRESOLVED = "RELMAP-REQ031", "work-unresolved", Error,
+        "<tool> did not resolve <references>: <diagnostic>";
+    /// A work reference is given and no resolver is declared.
+    WORK_RESOLVER_UNDECLARED = "RELMAP-REQ032", "work-resolver-undeclared", Error,
+        "<references>: not an absolute path, so a work reference, and the map declares no resolver for one: write work { resolve tool=NS.TOOL { run … \"{ref}\" } }, or give --work an absolute path";
+    /// An absolute path given to `--work` is no existing directory.
+    WORK_DIR_MISSING = "RELMAP-REQ033", "work-dir-missing", Error,
+        "<path> is not an existing directory";
+    /// `--work` is given together with paths.
+    WORK_TAKES_NO_PATH = "RELMAP-REQ034", "work-takes-no-path", Error,
+        "--work runs what its own arguments name; it takes no PATH (<paths>)";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -602,6 +613,16 @@ codes! {
     /// still be valid.
     SECRET_RELEASE_FAILED = "RELMAP-EXE031", "secret-release-failed", Warning,
         "<source>: the release of what it yielded for <name> failed: <reason>";
+    /// The resolver says the store of a work reference is not on this
+    /// device.
+    WORK_UNAVAILABLE = "RELMAP-EXE080", "work-unavailable", Error,
+        "<reference> is not available here: <reason>";
+    /// The resolver's answer is not one relmap reads.
+    WORK_RESOLVE_PROTOCOL = "RELMAP-EXE081", "work-resolve-protocol", Error,
+        "<tool> answered what relmap does not read: <reason>";
+    /// A file of a work-test directory of the run was run by nothing.
+    WORK_SKIPPED = "RELMAP-EXE082", "work-skipped", Error,
+        "<path>: <reason>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";
@@ -656,12 +677,8 @@ codes! {
     /// cannot be listed.
     TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
         "<task>: <detail>";
-    /// The work root is not ignored by git.
-    WORK_ROOT_NOT_IGNORED = "RELMAP-WORK001", "work-root-not-ignored", Error,
-        "the work root <root> is not ignored by git; ignore it (the generated .gitignore does) so no work file is committed";
-    /// git tracks a file under the work root.
-    WORK_ROOT_TRACKED = "RELMAP-WORK002", "work-root-tracked", Error,
-        "<path> lies under the work root <root> and git tracks it; work files are never committed: git rm --cached <path>";
+    // ---- work tests (RELMAP-WORK003…; 001 and 002 were the checks of a
+    // declared work root and are not reused) ----
     /// A work file mirrors a directory the repository does not have.
     WORK_MIRROR_MISSING = "RELMAP-WORK003", "work-mirror-missing", Error,
         "<path> mirrors <mirror>, whose directory <dir> does not exist in the repository";
@@ -675,10 +692,23 @@ codes! {
     /// or an edit failed.
     WORK_PLACEMENT_FAILED = "RELMAP-WORK006", "work-placement-failed", Error,
         "<task>: <detail>";
-    /// A work block or a work root declaration cannot be carried out as
-    /// written.
+    /// A work block or a repository's `work` node cannot be carried out
+    /// as written.
     WORK_DECLARATION = "RELMAP-WORK007", "work-declaration", Error,
         "<what>: <reason>";
+    /// A work-test directory is the repository root or holds it.
+    WORK_DIR_ESCAPES = "RELMAP-WORK008", "work-dir-escapes", Error,
+        "<dir> is the repository root or a directory above it; a work-test directory holds work tests only";
+    /// A work-test directory inside the repository is not ignored by
+    /// git.
+    WORK_DIR_NOT_IGNORED = "RELMAP-WORK009", "work-dir-not-ignored", Error,
+        "the work-test directory <dir> lies in the repository and git does not ignore it; ignore it, or keep it outside the repository";
+    /// git tracks, or has staged, a file of a work-test directory.
+    WORK_DIR_TRACKED = "RELMAP-WORK010", "work-dir-tracked", Error,
+        "<path> lies in the work-test directory <dir> and git has it; work files are never committed: git rm --cached <path>";
+    /// Two work files of one run mirror one repository path.
+    WORK_MIRROR_COLLIDES = "RELMAP-WORK011", "work-mirror-collides", Error,
+        "<first> and <second> both mirror <mirror>; within a run a mirrored path belongs to one work file";
 
     // ---- owned files ------------------------------------------------------
     /// An owned file in effect holds other values (or bytes) than the
@@ -731,7 +761,7 @@ codes! {
 
     // ---- the git files (RELMAP-FILE010…012, 016, 017, 019) ------------------
     /// The tracked set names a path relmap keeps for this machine:
-    /// `map.local/` or the work root.
+    /// `map.local/`.
     FILE_LOCAL_TRACKED = "RELMAP-FILE010", "file-local-tracked", Error,
         "<path> lies in <kept>/, which relmap keeps for this machine and the generated .gitignore always ignores; it cannot be tracked";
     /// git tracks a file the generated `.gitignore` would ignore.

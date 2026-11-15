@@ -481,8 +481,9 @@ pub struct Plan {
     /// Configurations relmap cannot read: their action claims every file
     /// it selects.
     pub unreadable: Vec<choice::Unreadable>,
-    /// The rows of work tests no task runs: those in which no test name
-    /// was found, each vacuous. They withhold the verdict.
+    /// The rows of the work files no task runs: a work test in which no
+    /// test name was found, vacuous, and a file nothing takes, skipped
+    /// with its reason. Each withholds the verdict.
     pub work_rows: Vec<crate::work::WorkRow>,
 }
 
@@ -1906,6 +1907,9 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         expand_task(decls, index, req, task);
     }
     plan.tasks = tasks;
+    if let Some(work) = &req.work {
+        crate::work::account(&cx, work, &want, &mut plan);
+    }
     plan.skips
         .sort_by(|left, right| left.id.cmp(&right.id).then(left.reason.cmp(&right.reason)));
     plan.skips.dedup();

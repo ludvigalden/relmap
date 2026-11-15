@@ -4,7 +4,7 @@
 
 use kdlith_engine::{enum_type, object_type, union_type};
 
-use super::{Arg, ArgGroup, ClassRef, EnvName, EnvValue, Name, Regex, RepoPath, Var};
+use super::{Arg, ArgGroup, ClassRef, EnvName, EnvValue, Name, Regex, ToolRef, Var};
 
 enum_type! {
     exhaustive;
@@ -33,9 +33,16 @@ enum_type! {
 
 object_type! {
     exhaustive;
-    pub struct WorkRoot {
-        "root" => root: RepoPath,
-        "tests" => tests: ::std::vec::Vec<String>,
+    pub struct Work {
+        "resolve" => resolve: ::core::option::Option<WorkResolve>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct WorkResolve {
+        "tool" => tool: ToolRef,
+        "args" => args: ::std::vec::Vec<Arg>,
     }
 }
 
@@ -163,7 +170,8 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <PlaceMethod as ::kdlith_engine::Shaped>::SHAPE,
     <MappingFormat as ::kdlith_engine::Shaped>::SHAPE,
     <EditMethod as ::kdlith_engine::Shaped>::SHAPE,
-    <WorkRoot as ::kdlith_engine::Shaped>::SHAPE,
+    <Work as ::kdlith_engine::Shaped>::SHAPE,
+    <WorkResolve as ::kdlith_engine::Shaped>::SHAPE,
     <WorkSpec as ::kdlith_engine::Shaped>::SHAPE,
     <TestNames as ::kdlith_engine::Shaped>::SHAPE,
     <Place as ::kdlith_engine::Shaped>::SHAPE,

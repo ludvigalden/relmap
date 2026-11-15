@@ -1113,8 +1113,9 @@ pub struct Decls {
     pub map_local: Vec<String>,
     /// Secret sources, bindings and withheld names.
     pub secrets: crate::secret::Secrets,
-    /// Where work tests live; absent when nothing declares a work root.
-    pub work_root: Option<crate::work::WorkRoot>,
+    /// The tool that turns a work reference into work-test directories;
+    /// absent when nothing declares one.
+    pub work_resolver: Option<crate::work::Resolver>,
     /// The marker files each kind of unit or workspace is found by, by
     /// kind: what a work copy takes of the directories above its group.
     pub kind_markers: BTreeMap<String, Vec<String>>,

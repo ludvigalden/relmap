@@ -257,11 +257,12 @@ struct RunArgs {
 struct TestArgs {
     #[command(flatten)]
     flags: run::RunFlags,
-    /// Run the work tests under the paths (in the work root, or the
-    /// repository paths they mirror), placed where their tools run
-    /// them, and nothing else
-    #[arg(long)]
-    work: bool,
+    /// Run the work tests of the named work-test directories, placed
+    /// where their tools run them, and nothing else. Each argument is
+    /// an absolute path to a directory whose paths mirror the
+    /// repository, or a work reference the map's resolver answers
+    #[arg(long, value_name = "DIR|REF", num_args = 0..)]
+    work: Option<Vec<String>>,
     #[command(flatten)]
     suites: run::SuiteFlags,
     /// The files and directories to test, from the current directory
@@ -322,10 +323,11 @@ struct PlanArgs {
     /// out of an action's selection and who serves each concern
     #[arg(long)]
     explain: bool,
-    /// Plan test as with its --work: the work tests under the paths,
-    /// each task's placements, placed paths, test names and filter
-    #[arg(long)]
-    work: bool,
+    /// Plan test as with its --work, after the verb: the work tests
+    /// of the directories its arguments name, each task's placements,
+    /// placed paths, test names and filter
+    #[arg(long, value_name = "DIR|REF", num_args = 0..)]
+    work: Option<Vec<String>>,
     #[command(flatten)]
     select: run::SelectFlags,
     /// The verb to plan
@@ -1160,19 +1162,27 @@ pub fn run(cli: Cli) -> Exit {
                 suites: run::SuiteFlags::default(),
             },
         ),
-        Command::Test(args) if args.work && args.suites.select.any() => work_filter_refusal(),
-        Command::Test(args) => run::run(
-            &args.flags,
-            run::Request {
-                verb: run::Verb::Test,
-                paths: args.paths,
-                action: None,
-                extra: Vec::new(),
-                widen: false,
-                work: args.work,
-                suites: args.suites,
-            },
-        ),
+        Command::Test(args) if args.work.is_some() && args.suites.select.any() => {
+            work_filter_refusal()
+        }
+        Command::Test(args) => {
+            let (paths, work) = match run::work_arguments(args.flags.json, args.work, args.paths) {
+                Ok(request) => request,
+                Err(exit) => return exit,
+            };
+            run::run(
+                &args.flags,
+                run::Request {
+                    verb: run::Verb::Test,
+                    paths,
+                    action: None,
+                    extra: Vec::new(),
+                    widen: false,
+                    work,
+                    suites: args.suites,
+                },
+            )
+        }
         Command::Install(args) => run::run(
             &args.flags,
             run::Request {
@@ -1205,8 +1215,8 @@ pub fn run(cli: Cli) -> Exit {
                 PlanVerb::Install => run::Verb::Install,
                 PlanVerb::Run => run::Verb::Run,
             };
-            if args.work && verb != run::Verb::Test {
-                eprintln!("relmap: plan --work plans test only: relmap plan test --work [PATH…]");
+            if args.work.is_some() && verb != run::Verb::Test {
+                eprintln!("relmap: plan --work plans test only: relmap plan test --work ARG…");
                 return Exit::Usage;
             }
             if args.select.any() && verb != run::Verb::Test {
@@ -1215,10 +1225,14 @@ pub fn run(cli: Cli) -> Exit {
                 );
                 return Exit::Usage;
             }
-            if args.select.any() && args.work {
+            if args.select.any() && args.work.is_some() {
                 return work_filter_refusal();
             }
-            let mut paths = args.paths;
+            let (mut paths, work) =
+                match run::work_arguments(args.flags.json, args.work, args.paths) {
+                    Ok(request) => request,
+                    Err(exit) => return exit,
+                };
             let action = if verb == run::Verb::Run {
                 if paths.is_empty() {
                     eprintln!("relmap: plan run takes the action to run, by its NS.NAME");
@@ -1236,7 +1250,7 @@ pub fn run(cli: Cli) -> Exit {
                     action,
                     extra: Vec::new(),
                     widen: args.widen,
-                    work: args.work,
+                    work,
                     suites: run::SuiteFlags {
                         select: args.select,
                         ..run::SuiteFlags::default()

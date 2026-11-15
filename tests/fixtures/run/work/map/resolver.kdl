@@ -1,0 +1,16 @@
+// The resolver the work cases hand references to: the stub's
+// work-resolve, which answers from the store $STUB_WORK_STORE names.
+// `absent` is a tool no host has, for a resolver that cannot be had.
+repo demo {
+    tool absent {
+        about "A resolver nothing provides"
+        version "no-such-work-resolver" "--version" match=#"(?<version>\S+)"#
+        provide host
+    }
+
+    work {
+        resolve tool=demo.stub {
+            run "work-resolve" "{ref}"
+        }
+    }
+}

@@ -1,32 +1,519 @@
-//! Work tests from the command line: the work root walked and its files
-//! classified at the paths they mirror, `relmap test --work`, the count
-//! a plain `relmap test` leaves out, and the checks `vet map` makes of
-//! the work root.
+//! Work tests from the command line: what `--work` is given (an absolute
+//! path to a work-test directory, or a work reference the declared
+//! resolver answers), the checks each directory passes before anything
+//! runs, its files classified at the paths they mirror, and
+//! `relmap test --work` itself.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use diagnostics::Level;
-use map_model::{Finding, Site};
-use run_model::Declarations;
-use run_model::glob::{join, normalize, parent};
+use run_exec::Options;
+use run_model::glob::{join, parent};
 use run_model::model::{ActionKind, Decls};
+use run_model::record::{Counts, SummaryRecord, TestCounts};
 use run_model::scope::Scope;
-use run_model::status::Cause;
-use run_model::work::{WorkFile, WorkIndex, WorkRequest, WorkRoot, WorkSpec};
+use run_model::status::{Cause, RunState, SkipReason};
+use run_model::work::{
+    Boundary, RESOLVE_VERSION, Resolver, WorkFile, WorkIndex, WorkLink, WorkRequest, WorkScope,
+    WorkSpec, WorkTestDir,
+};
+use tool_store::Store;
 
-use super::{Request, RunFlags, World, execute_planned, plan_request, refusal_record};
+use super::{Request, RunFlags, World, execute_planned, plan_request};
 use crate::Exit;
 use map_model::{Catalog, Model};
 
 /// The most of one work file read for the test names it declares.
 const TEXT_LIMIT: u64 = 4 << 20;
 
-/// Every file under `dir` of `root`, root-relative: `.git` and the
-/// directories a tool prunes are not entered, links are not followed.
-fn walk(root: &Path, dir: &str, prune: &BTreeSet<String>, out: &mut BTreeSet<String>) {
-    let Ok(entries) = std::fs::read_dir(root.join(dir)) else {
+/// The most tracked files of one work-test directory named before the
+/// rest are counted.
+const TRACKED_SHOWN: usize = 5;
+
+/// A refusal of a work run before anything ran: the reason through the
+/// registry, and with `--json` the summary record, which says the run
+/// was a work run.
+fn refuse(
+    json: bool,
+    code: &'static diagnostics::Code,
+    message: &str,
+    at: &str,
+    cause: Cause,
+    exit: Exit,
+) -> Exit {
+    eprintln!(
+        "{}",
+        diagnostics::render(Level::Error, code, message, at, None)
+    );
+    refused(json, cause, exit)
+}
+
+/// The summary record of a work run that did not start.
+fn refused(json: bool, cause: Cause, exit: Exit) -> Exit {
+    if json {
+        let summary = SummaryRecord {
+            counts: Counts::default(),
+            tests: TestCounts::default(),
+            tasks: 0,
+            state: RunState::Vacuous,
+            cause: Some(if exit == Exit::Usage {
+                Cause::Usage
+            } else {
+                cause
+            }),
+            exit: exit.code(),
+            skipped: Vec::new(),
+            map_local: Vec::new(),
+            failed_by_exit: Vec::new(),
+            extra: Vec::new(),
+            work: Some(WorkScope {
+                dirs: 0,
+                tests: 0,
+                boundary: None,
+            }),
+        };
+        println!("{}", summary.to_json());
+    }
+    exit
+}
+
+/// What a verb's `--work` and paths make of its request: the paths as
+/// they are without `--work`; with it, its arguments, none of which may
+/// be missing and beside which no path is taken.
+pub(crate) fn arguments(
+    json: bool,
+    work: Option<Vec<String>>,
+    paths: Vec<String>,
+) -> Result<(Vec<String>, bool), Exit> {
+    let Some(arguments) = work else {
+        return Ok((paths, false));
+    };
+    if arguments.is_empty() {
+        return Err(refuse(
+            json,
+            &diagnostics::WORK_NEEDS_ARGUMENT,
+            "--work takes an absolute path to a directory of work tests, or a work reference; relmap has no place to default to",
+            "the request",
+            Cause::Usage,
+            Exit::Usage,
+        ));
+    }
+    if !paths.is_empty() {
+        return Err(refuse(
+            json,
+            &diagnostics::WORK_TAKES_NO_PATH,
+            &format!(
+                "--work runs what its own arguments name; it takes no PATH ({})",
+                paths.join(" ")
+            ),
+            "the request",
+            Cause::Usage,
+            Exit::Usage,
+        ));
+    }
+    Ok((arguments, true))
+}
+
+/// A work-test directory as the request or the resolver names it,
+/// before it is checked.
+struct Named {
+    path: PathBuf,
+    /// How it was written, for a diagnostic.
+    given: String,
+    reference: Option<String>,
+    label: Option<String>,
+    requested: bool,
+}
+
+/// Why the resolver's answer is not one relmap reads.
+fn protocol(json: bool, resolver: &Resolver, reason: &str) -> Exit {
+    refuse(
+        json,
+        &diagnostics::WORK_RESOLVE_PROTOCOL,
+        &format!(
+            "{} answered what relmap does not read: {reason}",
+            resolver.tool
+        ),
+        &resolver.site,
+        Cause::WorkResolveProtocol,
+        Exit::Withheld,
+    )
+}
+
+/// What the resolver's document says.
+struct Answer {
+    dirs: Vec<Named>,
+    /// The references whose store is elsewhere, each with its reason.
+    unavailable: Vec<(String, String)>,
+}
+
+/// The directories the resolver's document names, each checked as the
+/// contract says: absolute, an existing directory, named once.
+fn answer(document: &str) -> Result<Answer, String> {
+    let value: serde_json::Value = serde_json::from_str(document.trim())
+        .map_err(|error| format!("its output is not one JSON document ({error})"))?;
+    let Some(object) = value.as_object() else {
+        return Err("its output is not a JSON object".to_owned());
+    };
+    match object
+        .get("work_resolve")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(RESOLVE_VERSION) => {}
+        Some(other) => {
+            return Err(format!(
+                "work_resolve is {other}, and relmap reads version {RESOLVE_VERSION}"
+            ));
+        }
+        None => return Err("it names no work_resolve version".to_owned()),
+    }
+    let Some(listed) = object.get("dirs").and_then(serde_json::Value::as_array) else {
+        return Err("it holds no dirs array".to_owned());
+    };
+    let text = |entry: &serde_json::Value, key: &str| -> Result<Option<String>, String> {
+        match entry.get(key) {
+            None | Some(serde_json::Value::Null) => Ok(None),
+            Some(serde_json::Value::String(text)) => Ok(Some(text.clone())),
+            Some(_) => Err(format!("{key} of an entry is not a string")),
+        }
+    };
+    let mut dirs: Vec<Named> = Vec::new();
+    let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
+    for entry in listed {
+        let Some(dir) = text(entry, "dir")? else {
+            return Err("an entry of dirs names no dir".to_owned());
+        };
+        if !dir.starts_with('/') {
+            return Err(format!("dir {dir} is not absolute"));
+        }
+        let Ok(resolved) = std::fs::canonicalize(&dir) else {
+            return Err(format!("dir {dir} does not exist"));
+        };
+        if !resolved.is_dir() {
+            return Err(format!("dir {dir} is not a directory"));
+        }
+        if !seen.insert(resolved.clone()) {
+            return Err(format!("dir {dir} is listed twice"));
+        }
+        let requested = match entry.get("requested") {
+            None => false,
+            Some(serde_json::Value::Bool(requested)) => *requested,
+            Some(_) => return Err("requested of an entry is not a boolean".to_owned()),
+        };
+        dirs.push(Named {
+            path: resolved,
+            given: dir,
+            reference: text(entry, "ref")?,
+            label: text(entry, "label")?,
+            requested,
+        });
+    }
+    let mut unavailable = Vec::new();
+    match object.get("unavailable") {
+        None | Some(serde_json::Value::Null) => {}
+        Some(serde_json::Value::Array(entries)) => {
+            for entry in entries {
+                let Some(reference) = text(entry, "ref")? else {
+                    return Err("an entry of unavailable names no ref".to_owned());
+                };
+                let reason = text(entry, "reason")?.unwrap_or_else(|| "no reason given".to_owned());
+                unavailable.push((reference, reason));
+            }
+        }
+        Some(_) => return Err("unavailable is not an array".to_owned()),
+    }
+    Ok(Answer { dirs, unavailable })
+}
+
+/// Asks the declared resolver for the directories of `references`: one
+/// process for them all, run in the repository root with the caller's
+/// environment and the tool's own. A refusal has been reported when
+/// this fails.
+fn resolve(
+    flags: &RunFlags,
+    world: &World,
+    options: &Options,
+    store: Option<&Store>,
+    references: &[String],
+) -> Result<Vec<Named>, Exit> {
+    let json = flags.json;
+    let Some(declared) = &world.decls.work_resolver else {
+        return Err(refuse(
+            json,
+            &diagnostics::WORK_RESOLVER_UNDECLARED,
+            &format!(
+                "{}: not an absolute path, so a work reference, and the map declares no resolver for one: write work {{ resolve tool=NS.TOOL {{ run … \"{{ref}}\" }} }}, or give --work an absolute path",
+                references.join(", ")
+            ),
+            "map",
+            Cause::Usage,
+            Exit::Usage,
+        ));
+    };
+    // Diagnostics show the declaration's place from the root.
+    let resolver = &Resolver {
+        site: declared
+            .site
+            .strip_prefix(&format!("{}/", world.root.display()))
+            .unwrap_or(&declared.site)
+            .to_owned(),
+        ..declared.clone()
+    };
+    let opened;
+    let store = match store {
+        Some(store) => store,
+        None => {
+            opened = world.store(options)?;
+            &opened
+        }
+    };
+    let unusable = |unresolved: &tool_store::Unresolved| {
+        let code = run_model::codes::of_tool_failure(unresolved.kind.code())
+            .unwrap_or(&diagnostics::TOOL_MISSING);
+        refuse(
+            json,
+            code,
+            &format!(
+                "the work resolver {}: {}: {}",
+                resolver.tool,
+                unresolved.kind.code(),
+                unresolved.cause
+            ),
+            &resolver.site,
+            Cause::Skip(SkipReason::ToolMissing),
+            Exit::Withheld,
+        )
+    };
+    let resolved = store
+        .resolve(&resolver.tool)
+        .map_err(|unresolved| unusable(&unresolved))?;
+    let env = store
+        .task_env(&[resolver.tool.as_str()], None)
+        .map_err(|unresolved| unusable(&unresolved))?;
+    let program = resolved
+        .exe()
+        .cloned()
+        .unwrap_or_else(|| PathBuf::from(run_model::local_name(&resolver.tool)));
+    // The caller's environment, so that the resolver finds its store as
+    // it always does, less the credentials no tool is given undeclared.
+    let withholding = run_model::secret::Withholding::of(&world.decls);
+    let inherited = options
+        .env
+        .iter()
+        .filter(|(name, _)| options.env_allow.contains(name) || !withholding.withholds(name));
+    let mut command = Command::new(&program);
+    command
+        .args(resolver.argv(references))
+        .current_dir(&world.root)
+        .env_clear()
+        .envs(inherited)
+        .env(
+            "PATH",
+            env.path_var(options.env.get("PATH").map_or("", String::as_str)),
+        )
+        .envs(env.vars.iter().map(|(name, value)| (name, value)))
+        .stdin(Stdio::null());
+    for name in &env.drop {
+        command.env_remove(name);
+    }
+    let output = command.output().map_err(|error| {
+        protocol(
+            json,
+            resolver,
+            &format!("{} could not be started ({error})", program.display()),
+        )
+    })?;
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    match output.status.code() {
+        Some(0) => {}
+        Some(code) if stdout.trim().is_empty() => {
+            // A refusal: the resolver's own words, then relmap's.
+            let said: Vec<&str> = stderr
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .collect();
+            for line in &said {
+                eprintln!("{}: {line}", resolver.tool);
+            }
+            return Err(refuse(
+                json,
+                &diagnostics::WORK_UNRESOLVED,
+                &format!(
+                    "{} did not resolve {} (exit {code}): {}",
+                    resolver.tool,
+                    references.join(", "),
+                    said.first().copied().unwrap_or("it said nothing")
+                ),
+                "the request",
+                Cause::Usage,
+                Exit::Usage,
+            ));
+        }
+        Some(code) => {
+            return Err(protocol(
+                json,
+                resolver,
+                &format!("it exited {code} and wrote a document all the same"),
+            ));
+        }
+        None => return Err(protocol(json, resolver, "it was ended by a signal")),
+    }
+    let Answer { dirs, unavailable } =
+        answer(&stdout).map_err(|reason| protocol(json, resolver, &reason))?;
+    if !unavailable.is_empty() {
+        for (reference, reason) in &unavailable {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    Level::Error,
+                    &diagnostics::WORK_UNAVAILABLE,
+                    &format!("{reference} is not available here: {reason}"),
+                    "the request",
+                    None,
+                )
+            );
+        }
+        // Nothing runs: a part of what was asked for can pass for the
+        // whole.
+        return Err(refused(json, Cause::WorkUnavailable, Exit::Withheld));
+    }
+    Ok(dirs)
+}
+
+/// The output of `git ARGS` in `root`: `None` when git cannot answer
+/// (no git, or no repository there).
+fn git(root: &Path, args: &[&str]) -> Option<(i32, String)> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let code = output.status.code()?;
+    (code < 128).then(|| (code, String::from_utf8_lossy(&output.stdout).into_owned()))
+}
+
+/// The files of `dir`, from the root, that git has in the index or in
+/// `HEAD`.
+fn tracked(root: &Path, dir: &str) -> Vec<String> {
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let listings = [
+        git(root, &["ls-files", "-z", "--cached", "--", dir]),
+        git(
+            root,
+            &["ls-tree", "-r", "-z", "--name-only", "HEAD", "--", dir],
+        ),
+    ];
+    for (code, listed) in listings.into_iter().flatten() {
+        if code == 0 {
+            found.extend(
+                listed
+                    .split('\0')
+                    .filter(|path| !path.is_empty())
+                    .map(str::to_owned),
+            );
+        }
+    }
+    found.into_iter().collect()
+}
+
+/// A named directory checked against the repository: where it lies, and
+/// for one inside, that git ignores it and has none of its files. The
+/// errors are the refusals, each with its code and the place it names.
+fn bounded(
+    root: &Path,
+    named: Named,
+) -> Result<WorkTestDir, Vec<(&'static diagnostics::Code, String)>> {
+    let made = |dir: String, boundary: Boundary| WorkTestDir {
+        dir,
+        boundary,
+        reference: named.reference.clone(),
+        label: named.label.clone(),
+        requested: named.requested,
+    };
+    if root.starts_with(&named.path) {
+        return Err(vec![(
+            &diagnostics::WORK_DIR_ESCAPES,
+            format!(
+                "{} is the repository root or a directory above it; a work-test directory holds work tests only",
+                named.given
+            ),
+        )]);
+    }
+    let Ok(inside) = named.path.strip_prefix(root) else {
+        return Ok(made(
+            named.path.to_string_lossy().into_owned(),
+            Boundary::Outside,
+        ));
+    };
+    let dir = crate::paths::shown(Path::new(""), inside);
+    // Without git nothing can be asked: the run goes on and says so.
+    let Some((ignored, _)) = git(
+        root,
+        &["check-ignore", "-q", "--no-index", "--", &format!("{dir}/")],
+    ) else {
+        return Ok(made(dir, Boundary::Unchecked));
+    };
+    let mut refusals = Vec::new();
+    if ignored != 0 {
+        refusals.push((
+            &diagnostics::WORK_DIR_NOT_IGNORED,
+            format!(
+                "the work-test directory {dir} lies in the repository and git does not ignore it; ignore it, or keep it outside the repository"
+            ),
+        ));
+    }
+    let held = tracked(root, &dir);
+    for path in held.iter().take(TRACKED_SHOWN) {
+        refusals.push((
+            &diagnostics::WORK_DIR_TRACKED,
+            format!(
+                "{path} lies in the work-test directory {dir} and git has it; work files are never committed: git rm --cached {path}"
+            ),
+        ));
+    }
+    if held.len() > TRACKED_SHOWN {
+        refusals.push((
+            &diagnostics::WORK_DIR_TRACKED,
+            format!(
+                "{} more file(s) of the work-test directory {dir} are in git's index or HEAD",
+                held.len() - TRACKED_SHOWN
+            ),
+        ));
+    }
+    if refusals.is_empty() {
+        Ok(made(dir, Boundary::Checked))
+    } else {
+        Err(refusals)
+    }
+}
+
+/// What a walk of one work-test directory finds, each path from the
+/// directory: files, and the links not read with what each resolves to.
+#[derive(Default)]
+struct Walked {
+    files: BTreeSet<String>,
+    links: Vec<(String, String)>,
+}
+
+/// Every file under `dir` of the work-test directory at `base`: `.git`,
+/// the directories a tool prunes and the other work-test directories of
+/// the run are not entered. A link is read only where it resolves to a
+/// file inside the directory; one that leaves it is listed as not
+/// followed.
+fn walk(
+    base: &Path,
+    dir: &str,
+    prune: &BTreeSet<String>,
+    others: &BTreeSet<PathBuf>,
+    out: &mut Walked,
+) {
+    let Ok(entries) = std::fs::read_dir(base.join(dir)) else {
         return;
     };
     for entry in entries.flatten() {
@@ -36,13 +523,26 @@ fn walk(root: &Path, dir: &str, prune: &BTreeSet<String>, out: &mut BTreeSet<Str
         let path = join(dir, &name);
         match entry.file_type() {
             Ok(kind) if kind.is_dir() => {
-                if name != ".git" && !prune.contains(&name) {
-                    walk(root, &path, prune, out);
+                if name != ".git" && !prune.contains(&name) && !others.contains(&entry.path()) {
+                    walk(base, &path, prune, others, out);
                 }
             }
-            Ok(kind) if kind.is_file() || kind.is_symlink() => {
-                out.insert(path);
+            Ok(kind) if kind.is_file() => {
+                out.files.insert(path);
             }
+            Ok(kind) if kind.is_symlink() => match std::fs::canonicalize(entry.path()) {
+                Ok(target) if target.starts_with(base) => {
+                    // A link to a directory inside is not entered: its
+                    // files are listed where they lie.
+                    if target.is_file() {
+                        out.files.insert(path);
+                    }
+                }
+                Ok(target) => out
+                    .links
+                    .push((path, target.to_string_lossy().into_owned())),
+                Err(_) => out.links.push((path, "nothing".to_owned())),
+            },
             _ => {}
         }
     }
@@ -59,41 +559,30 @@ fn read_text(path: &Path) -> String {
     }
 }
 
-/// The work root of `decls` walked, whatever git ignores, each file in
-/// a binding root classified with the map's classes at the path it
-/// mirrors. `None` when no work root is declared.
-pub(crate) fn index(
+/// The work-test directories walked, whatever git ignores, each file
+/// classified with the map's classes at the path it mirrors.
+fn index(
     root: &Path,
     model: &Model,
     catalog: &Catalog,
     decls: &Decls,
-) -> Option<WorkIndex> {
-    let work = decls.work_root.clone()?;
+    dirs: Vec<WorkTestDir>,
+) -> WorkIndex {
     let prune: BTreeSet<String> = decls
         .tools
         .values()
         .flat_map(|tool| tool.prune.iter().cloned())
         .collect();
-    let mut found = BTreeSet::new();
-    if root.join(&work.root).is_dir() {
-        walk(root, &work.root, &prune, &mut found);
-    }
-    let mut bound: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
-    let mut unbound = Vec::new();
-    for path in found {
-        match work.bind(&path) {
-            Some((binding, mirror)) => bound.entry(binding).or_default().push((path, mirror)),
-            None => unbound.push(path),
-        }
-    }
+    let bases: BTreeSet<PathBuf> = dirs.iter().map(|dir| root.join(&dir.dir)).collect();
     let mut files = Vec::new();
-    for (binding, members) in bound {
-        let tree = map_model::Tree::listed(
-            &root.join(&binding),
-            members.iter().map(|(_, mirror)| mirror.clone()),
-        );
+    let mut links = Vec::new();
+    for dir in &dirs {
+        let base = root.join(&dir.dir);
+        let mut walked = Walked::default();
+        walk(&base, ".", &prune, &bases, &mut walked);
+        let tree = map_model::Tree::listed(&base, walked.files.iter().cloned());
         let classified = map_model::classify(model, catalog, &tree);
-        for (path, mirror) in members {
+        for mirror in walked.files {
             let class = classified
                 .file(&mirror)
                 .and_then(|placed| placed.class.clone());
@@ -101,23 +590,23 @@ pub(crate) fn index(
                 .as_deref()
                 .map(|class| catalog.class_tags(class).into_iter().collect())
                 .unwrap_or_default();
-            let text = read_text(&root.join(&path));
             files.push(WorkFile {
-                path,
-                binding: binding.clone(),
+                path: join(&dir.dir, &mirror),
+                dir: dir.dir.clone(),
+                text: read_text(&base.join(&mirror)),
                 mirror,
                 class,
                 tags,
-                text,
             });
         }
+        links.extend(walked.links.into_iter().map(|(mirror, target)| WorkLink {
+            path: join(&dir.dir, &mirror),
+            mirror,
+            target,
+        }));
     }
     files.sort_by(|left, right| left.path.cmp(&right.path));
-    Some(WorkIndex {
-        root: work,
-        files,
-        unbound,
-    })
+    WorkIndex { dirs, files, links }
 }
 
 /// The work blocks of the test actions in effect.
@@ -139,24 +628,6 @@ fn tests<'a>(index: &'a WorkIndex, decls: &'a Decls) -> impl Iterator<Item = &'a
         .filter(move |file| WorkIndex::is_test(file, specs.iter().copied()))
 }
 
-/// The note a plain `relmap test` ends with when the work root holds
-/// work tests it left out.
-pub(crate) fn left_out(world: &World) -> Option<String> {
-    let index = index(
-        &world.root,
-        &world.mapped.model,
-        &world.mapped.catalog,
-        &world.decls,
-    )?;
-    let count = tests(&index, &world.decls).count();
-    (count > 0).then(|| {
-        format!(
-            "{count} work test(s) under {} left out: relmap test --work runs them",
-            index.root.root
-        )
-    })
-}
-
 /// A work file whose mirrored directory the repository lacks.
 fn mirror_missing(
     root: &Path,
@@ -169,93 +640,107 @@ fn mirror_missing(
         .then(|| dir.to_owned())
 }
 
-/// What `test --work [PATH…]` asks for, checked: the work tests under
-/// the paths (in the work root, or repository paths they mirror), and
-/// the scope their mirrored directories make. A refusal has been
-/// reported, as a diagnostic and (under `--json`) a record, when this
-/// fails.
+/// What `test --work ARG…` asks for, checked: each argument a work-test
+/// directory (an absolute path) or a work reference the resolver turns
+/// into some, every directory within its bounds, and the scope the
+/// work tests' mirrored directories make. `store` is the run's store,
+/// opened here when a reference needs it and none is given. A refusal
+/// has been reported, as a diagnostic and (under `--json`) a record,
+/// when this fails.
 pub(crate) fn prepare(
     flags: &RunFlags,
     world: &World,
+    options: &Options,
+    store: Option<&Store>,
     request: &Request,
 ) -> Result<(Scope, WorkRequest), Exit> {
-    let refuse = |code: &'static diagnostics::Code, message: String, at: &str, exit: Exit| {
-        eprintln!(
-            "{}",
-            diagnostics::render(Level::Error, code, &message, at, None)
-        );
-        refusal_record(flags.json, Cause::Usage, exit);
-        exit
-    };
-    let Some(index) = index(
+    let json = flags.json;
+    let mut named: Vec<Named> = Vec::new();
+    let mut references: Vec<String> = Vec::new();
+    let mut failed = false;
+    for given in &request.paths {
+        // Only an absolute path is a directory; anything else is the
+        // resolver's to read, a relative path included.
+        if !given.starts_with('/') {
+            references.push(given.clone());
+            continue;
+        }
+        match std::fs::canonicalize(given) {
+            Ok(path) if path.is_dir() => named.push(Named {
+                path,
+                given: given.clone(),
+                reference: None,
+                label: None,
+                requested: true,
+            }),
+            _ => {
+                eprintln!(
+                    "{}",
+                    diagnostics::render(
+                        Level::Error,
+                        &diagnostics::WORK_DIR_MISSING,
+                        &format!("{given} is not an existing directory"),
+                        "the request",
+                        None
+                    )
+                );
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        return Err(refused(json, Cause::Usage, Exit::Usage));
+    }
+    if !references.is_empty() {
+        named.extend(resolve(flags, world, options, store, &references)?);
+    }
+    // A directory named twice, by its path and by a reference, is one.
+    let mut dirs: Vec<WorkTestDir> = Vec::new();
+    let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
+    for named in named {
+        if !seen.insert(named.path.clone()) {
+            continue;
+        }
+        match bounded(&world.root, named) {
+            Ok(dir) => dirs.push(dir),
+            Err(refusals) => {
+                for (code, message) in refusals {
+                    eprintln!(
+                        "{}",
+                        diagnostics::render(Level::Error, code, &message, "the request", None)
+                    );
+                }
+                failed = true;
+            }
+        }
+    }
+    if failed {
+        return Err(refused(json, Cause::Usage, Exit::Usage));
+    }
+    let index = index(
         &world.root,
         &world.mapped.model,
         &world.mapped.catalog,
         &world.decls,
-    ) else {
+        dirs,
+    );
+    if let Some((first, second)) = index.collision() {
         return Err(refuse(
-            &diagnostics::WORK_DECLARATION,
-            "the map declares no work root: write work \".work\" in the map, or import the core library, which declares it".to_owned(),
-            "map",
+            json,
+            &diagnostics::WORK_MIRROR_COLLIDES,
+            &format!(
+                "{} and {} both mirror {}; within a run a mirrored path belongs to one work file",
+                first.path, second.path, first.mirror
+            ),
+            &second.path,
+            Cause::Usage,
             Exit::Usage,
         ));
-    };
-    let mut paths = Vec::new();
-    let mut failed = false;
-    for given in &request.paths {
-        let trimmed = given.trim_end_matches('/');
-        let trimmed = if trimmed.is_empty() { "." } else { trimmed };
-        let joined = if trimmed.starts_with('/') {
-            None
-        } else {
-            normalize(&join(&world.cwd, trimmed))
-        };
-        let Some(path) = joined else {
-            eprintln!(
-                "{}",
-                diagnostics::render(
-                    Level::Error,
-                    &diagnostics::PATH_OUTSIDE_REPOSITORY,
-                    &format!("{given} is outside the repository"),
-                    "the request",
-                    None
-                )
-            );
-            failed = true;
-            continue;
-        };
-        if path != "." && std::fs::symlink_metadata(world.root.join(&path)).is_err() {
-            eprintln!(
-                "{}",
-                diagnostics::render(
-                    Level::Error,
-                    &diagnostics::PATH_MISSING,
-                    &format!("{path} does not exist"),
-                    "the request",
-                    None
-                )
-            );
-            failed = true;
-            continue;
-        }
-        if path != "." {
-            paths.push(path);
-        }
-    }
-    if failed {
-        refusal_record(flags.json, Cause::Usage, Exit::Usage);
-        return Err(Exit::Usage);
     }
     // A work test bound to a directory the repository lacks binds to
     // nothing: the run is refused before anything is placed.
-    let tested: BTreeSet<&str> = tests(&index, &world.decls)
-        .map(|file| file.path.as_str())
-        .collect();
     let mut missing = false;
-    for file in index
-        .selected(&paths)
-        .filter(|file| tested.contains(file.path.as_str()))
-    {
+    for file in tests(&index, &world.decls) {
         if let Some(dir) = mirror_missing(&world.root, &world.decls, &world.index(), file) {
             eprintln!(
                 "{}",
@@ -274,160 +759,39 @@ pub(crate) fn prepare(
         }
     }
     if missing {
-        refusal_record(flags.json, Cause::Usage, Exit::Usage);
-        return Err(Exit::Usage);
+        return Err(refused(json, Cause::Usage, Exit::Usage));
     }
-    let mut dirs: Vec<String> = index
-        .selected(&paths)
-        .filter(|file| tested.contains(file.path.as_str()))
+    let mut mirrored: Vec<String> = tests(&index, &world.decls)
         .map(|file| parent(&file.mirror).to_owned())
         .collect();
-    dirs.sort();
-    dirs.dedup();
-    let scope = if dirs.is_empty() || dirs.iter().any(|dir| dir == ".") {
+    mirrored.sort();
+    mirrored.dedup();
+    let scope = if mirrored.is_empty() || mirrored.iter().any(|dir| dir == ".") {
         Scope::whole()
     } else {
-        Scope { paths: dirs }
+        Scope { paths: mirrored }
     };
-    Ok((scope, WorkRequest { index, paths }))
+    Ok((scope, WorkRequest { index }))
 }
 
-/// `relmap test --work [PATH…]`: the work tests under the paths (in the
-/// work root, or repository paths they mirror), placed and run, and
-/// nothing else.
+/// `relmap test --work ARG…`: the work tests of the directories the
+/// arguments name, placed and run, and nothing else.
 pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
     let options = flags.options();
     let world = match World::open(flags.root.clone(), flags.json) {
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    let (scope, work) = match prepare(flags, &world, &request) {
-        Ok(prepared) => prepared,
-        Err(exit) => return exit,
-    };
     let store = match world.store(&options) {
         Ok(store) => store,
         Err(exit) => return exit,
     };
+    let (scope, work) = match prepare(flags, &world, &options, Some(&store), &request) {
+        Ok(prepared) => prepared,
+        Err(exit) => return exit,
+    };
     let mut planned = plan_request(&world, &options, &request, scope);
+    // The arguments named directories, not paths of the request.
     planned.work = Some(work);
     execute_planned(&world, &options, &store, &planned)
-}
-
-/// The output of `git ARGS` in `root`: `None` when git cannot answer
-/// (no git, or no repository there).
-fn git(root: &Path, args: &[&str]) -> Option<(i32, String)> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    let code = output.status.code()?;
-    (code < 128).then(|| (code, String::from_utf8_lossy(&output.stdout).into_owned()))
-}
-
-/// What `vet map` says of the work root: one declaration per layer
-/// (`RELMAP-WORK007`); once it exists, it must be ignored
-/// (`RELMAP-WORK001`) and hold no committed file (`RELMAP-WORK002`); each
-/// work test's mirrored directory must exist (`RELMAP-WORK003`).
-pub(crate) fn findings(
-    declared: &Declarations,
-    model: &Model,
-    catalog: &Catalog,
-    map_index: &map_model::Index,
-    root: &Path,
-) -> Vec<Finding> {
-    let mut findings = Vec::new();
-    let mut seen: BTreeMap<run_model::Layer, &Site> = BTreeMap::new();
-    for (layer, work) in declared.work_roots() {
-        if layer == run_model::Layer::Core {
-            continue;
-        }
-        if let Some(first) = seen.get(&layer) {
-            let at = Path::new(first.path()).strip_prefix(root).map_or_else(
-                |_| first.path().to_owned(),
-                |rest| rest.to_string_lossy().into_owned(),
-            );
-            findings.push(Finding::new(
-                &diagnostics::WORK_DECLARATION,
-                format!(
-                    "work \"{}\": the {} layer declares a work root already (at {at}); a layer declares one",
-                    work.value.root,
-                    layer.as_str(),
-                ),
-                work.site.clone(),
-            ));
-        } else {
-            seen.insert(layer, &work.site);
-        }
-    }
-    let Some(work) = declared.work_root() else {
-        return findings;
-    };
-    let site = work.site.clone();
-    let declared_root = WorkRoot::new(work.value.root.as_str(), &work.value.tests);
-    if root.join(&declared_root.root).exists() {
-        let probe = format!("{}/", declared_root.root);
-        if let Some((code, _)) = git(root, &["check-ignore", "-q", "--no-index", &probe])
-            && code == 1
-        {
-            findings.push(Finding::new(
-                &diagnostics::WORK_ROOT_NOT_IGNORED,
-                format!(
-                    "the work root {} is not ignored by git; ignore it (the generated .gitignore does) so no work file is committed",
-                    declared_root.root
-                ),
-                site.clone(),
-            ));
-        }
-        // Committed files: one only staged is the pre-commit hook's to
-        // refuse (RELMAP-HOOK006).
-        if let Some((0, listed)) = git(
-            root,
-            &[
-                "ls-tree",
-                "-r",
-                "-z",
-                "--name-only",
-                "HEAD",
-                "--",
-                &declared_root.root,
-            ],
-        ) {
-            for path in listed.split('\0').filter(|path| !path.is_empty()) {
-                findings.push(Finding::new(
-                    &diagnostics::WORK_ROOT_TRACKED,
-                    format!(
-                        "{path} lies under the work root {} and git tracks it; work files are never committed: git rm --cached {path}",
-                        declared_root.root
-                    ),
-                    Site::new(path.to_owned(), None),
-                ));
-            }
-        }
-    }
-    let decls = {
-        let mut decls = run_model::convert::decls(declared);
-        decls.work_root = Some(declared_root);
-        decls
-    };
-    let mapped = run_model::mapped::MapIndex::new(map_index, root);
-    if let Some(index) = index(root, model, catalog, &decls) {
-        for file in tests(&index, &decls) {
-            if let Some(dir) = mirror_missing(root, &decls, &mapped, file) {
-                findings.push(Finding::new(
-                    &diagnostics::WORK_MIRROR_MISSING,
-                    format!(
-                        "{} mirrors {}, whose directory {dir} does not exist in the repository",
-                        file.path, file.mirror
-                    ),
-                    Site::new(file.path.clone(), None),
-                ));
-            }
-        }
-    }
-    findings
 }

@@ -49,9 +49,10 @@ Read on demand:
 - credentials: the secrets an action receives, the sources a map binds
   each name to, what tasks are kept from seeing, redaction and the
   `credentials-missing` skip — `reference/credentials.md`
-- work tests: the work root, binding by mirrored path, and how a test
-  action places a work test (overlay, template, work copy) —
-  `reference/work_tests.md`
+- work tests: work-test directories and work references, the resolver
+  a map declares, binding by mirrored path, the boundary checks of a
+  run, and how a test action places a work test (overlay, template,
+  work copy) — `reference/work_tests.md`
 - suites, providers and untested paths: the test layer, what a suite
   says about the cases of a test action, the static enumerators, the
   providers a case requires, and what `vet map` refuses of them —

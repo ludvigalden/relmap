@@ -253,19 +253,6 @@ pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
 
 pub(crate) use changelog_model::Declared;
 
-/// The work root the map of the repository at `root` declares, read
-/// without a word: the caller has vetted the map already. `None` when
-/// the map declares none or does not read.
-pub(crate) fn work_root(root: &Path) -> Option<run_model::work::WorkRoot> {
-    let mut set = DocumentSet::open(Family::Map, Some(root.to_path_buf()), &[]).ok()?;
-    set.quiet = true;
-    let (map, _, _) = set.read_map().ok()?;
-    let declared = Declarations::read(&map);
-    declared
-        .work_root()
-        .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests))
-}
-
 /// The run declarations of the map at `root`, read without walking the
 /// tree; `None` when they cannot be read.
 pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
@@ -722,18 +709,10 @@ impl DocumentSet {
     fn classified(&self, strictness: Strictness) -> Result<Mapped, Exit> {
         let (map, model, catalog) = self.read_map()?;
         let declared = Declarations::read(&map);
-        // The work root is walked on its own: its files never join the
-        // map's index, ignored or not.
-        let work: Vec<String> = declared
-            .work_root()
-            .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &[]).root)
-            .into_iter()
-            .collect();
-        let tree = Tree::walk_excluding(&self.root, &model, &catalog.anchor_names(), &work)
-            .map_err(|error| {
-                eprintln!("relmap: cannot walk the repository: {error}");
-                Exit::Findings
-            })?;
+        let tree = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(|error| {
+            eprintln!("relmap: cannot walk the repository: {error}");
+            Exit::Findings
+        })?;
         let areas = map_model::areas(&model, &tree);
         if areas.iter().any(|finding| finding.level() == Level::Error) {
             self.render_all(&areas);
@@ -788,9 +767,6 @@ impl DocumentSet {
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,
-            ));
-            findings.extend(crate::run::work_findings(
-                &declared, &model, &catalog, &index, &self.root,
             ));
             findings.extend(run_model::commits::vet(&declared));
             findings.extend(crate::files::vet_findings(
@@ -905,9 +881,13 @@ impl DocumentSet {
             Exit::Findings
         })?;
         for record in &read.diagnostics {
-            let rendered = relative_to(&self.root, record.clone()).render();
+            let record = relative_to(&self.root, record.clone());
+            let rendered = record.render();
             if self.shown.borrow_mut().insert(rendered.clone()) && !self.quiet {
                 eprintln!("{rendered}");
+                if let Some(replacement) = retired_work_root(&record) {
+                    eprintln!("{replacement}");
+                }
             }
         }
         let status = ExitStatus::from_diagnostics(
@@ -957,6 +937,29 @@ fn relative_to(root: &Path, mut record: DiagnosticRecord) -> DiagnosticRecord {
 }
 
 /// `path` relative to `root` when it lies under it, else as given.
+/// What to write in place of a `work "ROOT"` node, said under the
+/// reader's own error for it: the schema no longer binds the argument,
+/// and its message does not say what took the work root's place.
+fn retired_work_root(record: &DiagnosticRecord) -> Option<String> {
+    if record.code != "KDLITH-BND005"
+        || record.message.as_deref() != Some("argument 0 of work is not bound")
+    {
+        return None;
+    }
+    let path = record.source_path.as_deref().unwrap_or("map");
+    let at = match (record.line, record.col) {
+        (Some(line), Some(col)) => format!("{path}:{line}:{col}"),
+        _ => path.to_owned(),
+    };
+    Some(diagnostics::render(
+        Level::Error,
+        &diagnostics::WORK_DECLARATION,
+        "work takes no argument: a work root (work \"ROOT\" { tests … }) is no longer declared. Name the directory of work tests where they are run, relmap test --work /ABS/DIR, or declare a resolver for work references: work { resolve tool=NS.TOOL { run … \"{ref}\" } }",
+        &at,
+        None,
+    ))
+}
+
 fn shown(root: &Path, path: &str) -> String {
     match Path::new(path).strip_prefix(root) {
         Ok(relative) => paths::shown(Path::new(""), relative),

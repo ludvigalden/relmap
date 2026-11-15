@@ -69,11 +69,12 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-HOOK003 | error   | a release record is staged while its line has uncovered commits                                                                                                                                                                    |
 | RELMAP-HOOK004 | error   | a hook file exists that relmap did not write                                                                                                                                                                                       |
 | RELMAP-HOOK005 | error   | during a merge, rebase, cherry-pick or revert, a file is staged with its conflict markers (the checks duty)                                                                                                                        |
-| RELMAP-HOOK006 | error   | a path under the work root is staged                                                                                                                                                                                               |
-| RELMAP-WORK001 | error   | the work root exists and git does not ignore it (`vet map`)                                                                                                                                                                        |
-| RELMAP-WORK002 | error   | a file under the work root is committed (`vet map`)                                                                                                                                                                                |
-| RELMAP-WORK003 | error   | a work test mirrors a directory the repository does not have (`vet map`; refuses `test --work`, exit 2)                                                                                                                            |
-| RELMAP-WORK007 | error   | a work root or a work block cannot be carried out as written: two roots in one layer, a block on an action that is no test, a place rule of the wrong shape, an edit that cannot be read; `test --work` with no work root (exit 2) |
+| RELMAP-WORK003 | error   | a work test mirrors a directory the repository does not have (refuses `test --work`, exit 2)                                                                                                                                       |
+| RELMAP-WORK007 | error   | a work block or a repository `work` node cannot be carried out as written: two nodes in a layer, a resolver `run` without `{ref}`, a block on an action that is not a test, a bad place rule or edit; a retired `work "ROOT"` node |
+| RELMAP-WORK008 | error   | a work-test directory is the repository root or a directory above it: `work-dir-escapes` (refuses `test --work`, exit 2)                                                                                                           |
+| RELMAP-WORK009 | error   | a work-test directory inside the repository is not ignored by git: `work-dir-not-ignored` (refuses `test --work`, exit 2)                                                                                                          |
+| RELMAP-WORK010 | error   | git tracks, or has staged, a file of a work-test directory: `work-dir-tracked` (refuses `test --work`, exit 2)                                                                                                                     |
+| RELMAP-WORK011 | error   | two work files of one run mirror one repository path: `work-mirror-collides` (refuses `test --work`, exit 2)                                                                                                                       |
 | RELMAP-TAG001  | error   | a remote tag's object is not in the repository, so its annotation cannot be read without a fetch relmap never makes                                                                                                                |
 | RELMAP-TAG002  | error   | a remote tag is lightweight or names no tag object, so it carries no identity annotation                                                                                                                                           |
 | RELMAP-DEC001  | error   | the commit coverage is assumed at names no commit                                                                                                                                                                                  |
@@ -157,6 +158,11 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ005 | error | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only` |
 | RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 2)                                                                          |
 | RELMAP-REQ007 | error | `relmap run` names a tool that more than one `run` action runs; the message names them                                                                     |
+| RELMAP-REQ030 | error | `--work` is given no argument: `work-needs-argument`                                                                                                       |
+| RELMAP-REQ031 | error | the resolver refused a work reference; its diagnostic is passed on: `work-unresolved`                                                                      |
+| RELMAP-REQ032 | error | a work reference is given and the map declares no resolver: `work-resolver-undeclared`                                                                     |
+| RELMAP-REQ033 | error | an absolute path given to `--work` is no existing directory: `work-dir-missing`                                                                            |
+| RELMAP-REQ034 | error | `--work` is given together with paths: `work-takes-no-path`                                                                                                |
 
 A task's cause, and a skip that withholds the verdict, are reported
 with these codes; the token after the colon is the cause or skip
@@ -195,6 +201,9 @@ the row says otherwise:
 | RELMAP-WORK004 | error   | a work test would be placed over a file that exists: `work-placed-exists`                                         |
 | RELMAP-WORK005 | error   | a work test does not compile, failing its group: `work-not-compiled`                                              |
 | RELMAP-WORK006 | error   | a work test could not be placed (the work copy, a rendered file or an edit failed): `work-placement-failed`       |
+| RELMAP-EXE080  | error   | the resolver says a work reference's store is not on this device; nothing runs: `work-unavailable`                |
+| RELMAP-EXE081  | error   | the resolver's answer is not one relmap reads; nothing runs: `work-resolve-protocol`                              |
+| RELMAP-EXE082  | error   | a file of a work-test directory was run by nothing; its `work` record says why: `work-skipped`                    |
 
 A tool that cannot be had is the skip named in its row (`tool-missing`
 where the row names none) for the tasks that need it, and fails
@@ -228,7 +237,7 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-FILE007   | error   | a placeholder names nothing its file expands                                                                                                                         |
 | RELMAP-FILE008   | error   | a file's `when` is no condition                                                                                                                                      |
 | RELMAP-FILE009   | error   | `for`, `adopt` or a command line names no file, tool or action the map imports                                                                                       |
-| RELMAP-FILE010   | error   | the tracked set (an area, a `track`) names a path in `map.local/` or the work root, which the generated `.gitignore` always ignores                                  |
+| RELMAP-FILE010   | error   | the tracked set (an area, a `track`) names a path in `map.local/`, which the generated `.gitignore` always ignores                                                   |
 | RELMAP-FILE011   | error   | git tracks a file the generated `.gitignore` would ignore (`vet map`, `files --check`)                                                                               |
 | RELMAP-FILE012   | error   | a map `ignore` hides a whole area                                                                                                                                    |
 | RELMAP-FILE013   | error   | two path alternatives of one file exist together                                                                                                                     |

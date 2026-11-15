@@ -1,12 +1,10 @@
-// Work tests over the stub: a work root of two binding roots, a test
-// class, and one test action per placement. Each action runs runner.sh
-// (the case's $RUNNER), which copies what it was given under the case's
-// $SEEN directory and passes the tests it is named.
+// Work tests over the stub: two work-test directories beside the
+// sources (.work-tests/one and .work-tests/two, each mirroring the
+// repository), a test class, and one test action per placement. Each
+// action runs runner.sh (the case's $RUNNER), which copies what it was
+// given under the case's $SEEN directory and passes the tests it is
+// named.
 repo demo {
-    work ".work" {
-        tests "tests" "*/tests"
-    }
-
     class probe {
         tags test
         glob "*.t"

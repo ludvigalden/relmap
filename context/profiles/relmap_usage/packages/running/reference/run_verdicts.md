@@ -109,8 +109,30 @@ test attributed is `vacuous`, and makes its task the tool error
 `work-not-compiled`, and the others of its group `vacuous`. A task
 whose placement failed is `work-placed-exists` or
 `work-placement-failed`. Every finding and test record names the work
-file, not where it was placed. A work run that selects no work test
-plans no task and is vacuous.
+file, not where it was placed.
+
+A work run also writes a `work-dir` record for each work-test directory
+it was given, before its tasks (`dir`, `boundary`, `ref`, `label`,
+`requested`), and its `work` records carry a `reason`, `null` for a
+work test a task ran. A file of a work-test directory that nothing ran
+has a `work` record with no task, status `skipped` and its `reason`
+(`label`, `disabled`, `not-selected-by-only`, `config-missing`,
+`no-work-block`, `not-a-test`, `link-leaves-directory`); any such
+record withholds the verdict with the cause `work-skipped`, exit 3. A
+run whose directories hold no work test plans no task and is vacuous.
+A reference the resolver lists as unavailable withholds the run with
+the cause `work-unavailable`, and an answer relmap does not read with
+`work-resolve-protocol`; in both nothing runs, and the summary is
+`vacuous`, exit 3.
+
+The summary record of a work run carries two members no other summary
+has: `"scope":"work"` and `"work":{"dirs":N,"tests":N,"boundary":…}`
+(`checked`, `unchecked`, `outside-repository`, or `null` without a
+directory). So does the summary of a work run that was refused. The
+summary line of the human view ends `; scope: work`, and `;
+work-boundary: unchecked` after it when git could not be asked about a
+directory inside the repository (authoring
+`reference/work_tests.md`).
 
 ## Findings and the threshold
 

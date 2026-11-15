@@ -114,6 +114,9 @@ pub fn of_cause(cause: &Cause, evidence: &str) -> Option<&'static Code> {
         // What kept a discovery from being used is said where it is
         // found, with its own code.
         Cause::Discovery(_) => return None,
+        Cause::WorkSkipped => &diagnostics::WORK_SKIPPED,
+        Cause::WorkUnavailable => &diagnostics::WORK_UNAVAILABLE,
+        Cause::WorkResolveProtocol => &diagnostics::WORK_RESOLVE_PROTOCOL,
         // The request's own errors are said where they are found.
         Cause::Usage | Cause::MapInvalid => return None,
         Cause::Skip(SkipReason::NoTargets) => &diagnostics::NO_TARGETS,

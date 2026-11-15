@@ -60,7 +60,8 @@ pub struct Outcome {
     pub notes: Vec<String>,
     /// Rendered warnings: a secret source's release that failed.
     pub warnings: Vec<String>,
-    /// The rows of work tests no task ran (no test name found in them).
+    /// The rows of the work files no task ran: a work test no test name
+    /// was found in, and a file of a work-test directory nothing took.
     pub work: Vec<run_model::work::WorkRow>,
     /// The records of selected cases no task was made for.
     pub unrun: Vec<run_model::cases::CaseRecord>,
@@ -115,9 +116,17 @@ fn emit_plain(
     stderr: &mut dyn Write,
 ) {
     let options = session.options;
+    let work_dirs = session
+        .request
+        .work
+        .as_ref()
+        .map_or(&[][..], |work| work.index.dirs.as_slice());
     if options.json {
         for record in options.cases.iter().flat_map(|cases| &cases.records) {
             let _ = writeln!(stdout, "{record}");
+        }
+        for dir in work_dirs {
+            let _ = writeln!(stdout, "{}", dir.to_json());
         }
         for task in &outcome.tasks {
             let _ = writeln!(stdout, "{}", task.to_json());
@@ -146,6 +155,9 @@ fn emit_plain(
     for line in options.cases.iter().flat_map(|cases| &cases.explain) {
         let _ = writeln!(stderr, "{line}");
     }
+    for dir in work_dirs {
+        let _ = writeln!(stderr, "{}", dir.line());
+    }
     if !outcome.tasks.is_empty() || !outcome.summary.skipped.is_empty() {
         let _ = write!(
             stderr,
@@ -155,13 +167,7 @@ fn emit_plain(
     }
     let _ = write!(stderr, "{}", render::cases(&outcome.tasks, &outcome.unrun));
     for row in &outcome.work {
-        let _ = writeln!(
-            stderr,
-            "  work {} {}: {}",
-            row.path,
-            row.status.as_str(),
-            row.detail.as_deref().unwrap_or_default()
-        );
+        let _ = writeln!(stderr, "{}", row.line());
     }
     if !outcome.findings.is_empty() {
         let _ = write!(stderr, "\n{}", render::findings(&outcome.findings));
@@ -173,14 +179,20 @@ fn emit_plain(
         unselected,
         options.hook,
     );
-    for row in &outcome.work {
+    // Each line goes before the ones so far: the rows are taken last
+    // first, to read in their own order.
+    for row in outcome.work.iter().rev() {
+        let (code, fallback) = match row.reason {
+            Some(_) => (&diagnostics::WORK_SKIPPED, "skipped"),
+            None => (&diagnostics::VACUOUS, "vacuous"),
+        };
         let line = diagnostics::render(
             diagnostics::Level::Error,
-            &diagnostics::VACUOUS,
+            code,
             &format!(
                 "{}: {}",
                 row.path,
-                row.detail.as_deref().unwrap_or("vacuous")
+                row.detail.as_deref().unwrap_or(fallback)
             ),
             &row.path,
             None,
@@ -239,6 +251,7 @@ fn refuse(
             map_local: session.decls.map_local.clone(),
             failed_by_exit: Vec::new(),
             extra: Vec::new(),
+            work: session.request.work.as_ref().map(|work| work.scope(&[])),
         },
         peak_slots: 0,
         scratch: None,
@@ -559,7 +572,17 @@ pub fn run(
         findings,
         skips: &skips,
         unselected: &unselected,
-        vacuous_work: plan.work_rows.len(),
+        vacuous_work: plan
+            .work_rows
+            .iter()
+            .filter(|row| row.reason.is_none())
+            .count(),
+        skipped_work: plan
+            .work_rows
+            .iter()
+            .filter(|row| row.reason.is_some())
+            .count(),
+        work: session.request.work.as_ref().map(|work| work.scope(&tasks)),
         hook: options.hook,
         interrupted: signals::interrupted(),
         fail_on: options.fail_on.or(decls.fail_on),

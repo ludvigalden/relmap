@@ -152,6 +152,12 @@ pub fn summary(summary: &SummaryRecord) -> String {
         out.push_str(&format!(" ({})", cause.as_str()));
     }
     out.push_str(&format!("; exit {}", summary.exit));
+    if let Some(work) = &summary.work {
+        out.push_str("; scope: work");
+        if work.boundary == Some(crate::work::Boundary::Unchecked) {
+            out.push_str("; work-boundary: unchecked");
+        }
+    }
     out
 }
 

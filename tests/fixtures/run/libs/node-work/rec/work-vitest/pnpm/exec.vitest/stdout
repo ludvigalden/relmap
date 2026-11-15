@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <testsuites name="vitest tests" tests="2" failures="1" errors="0" time="0.007506222">
-    <testsuite name="../../.work/tests/packages/good/src/index.probe.test.ts" timestamp="2026-11-14T00:59:37.416Z" hostname="vm" tests="2" failures="1" errors="0" skipped="0" time="0.007506222">
-        <testcase classname="../../.work/tests/packages/good/src/index.probe.test.ts" name="probe adds" time="0.001239979">
+    <testsuite name="../../.work-tests/main/packages/good/src/index.probe.test.ts" timestamp="2026-11-14T00:59:37.416Z" hostname="vm" tests="2" failures="1" errors="0" skipped="0" time="0.007506222">
+        <testcase classname="../../.work-tests/main/packages/good/src/index.probe.test.ts" name="probe adds" time="0.001239979">
         </testcase>
-        <testcase classname="../../.work/tests/packages/good/src/index.probe.test.ts" name="probe twice" time="0.005469836">
+        <testcase classname="../../.work-tests/main/packages/good/src/index.probe.test.ts" name="probe twice" time="0.005469836">
             <failure message="expected 6 to be 7 // Object.is equality" type="AssertionError">
 AssertionError: expected 6 to be 7 // Object.is equality
 
@@ -13,7 +13,7 @@ AssertionError: expected 6 to be 7 // Object.is equality
 - 7
 + 6
 
- ❯ ../../.work/tests/packages/good/src/index.probe.test.ts:10:20
+ ❯ ../../.work-tests/main/packages/good/src/index.probe.test.ts:10:20
             </failure>
         </testcase>
     </testsuite>

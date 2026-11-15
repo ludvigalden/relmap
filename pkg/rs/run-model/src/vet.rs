@@ -80,6 +80,7 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
             }
         }
     }
+    vet.work_nodes();
     vet.configures();
     vet.repeated();
     vet.chooses(&effective);
@@ -1429,6 +1430,63 @@ impl Vet<'_> {
         for (form, invocation) in forms {
             if let Some(invocation) = invocation {
                 self.invocation(name, form, invocation, &form_names, site);
+            }
+        }
+    }
+
+    /// The repository-level `work` nodes: one a layer, and a resolver
+    /// whose arguments take the work references of a run and nothing
+    /// else.
+    fn work_nodes(&mut self) {
+        let declared = self.declared;
+        let mut seen: BTreeMap<crate::Layer, &Site> = BTreeMap::new();
+        for (layer, work) in declared.works() {
+            if layer != crate::Layer::Core {
+                if let Some(first) = seen.get(&layer) {
+                    let at = Path::new(first.path()).strip_prefix(self.root).map_or_else(
+                        |_| first.path().to_owned(),
+                        |rest| rest.to_string_lossy().into_owned(),
+                    );
+                    self.report(
+                        &diagnostics::WORK_DECLARATION,
+                        format!(
+                            "work: the {} layer has a work node already (at {at}); a layer writes one",
+                            layer.as_str(),
+                        ),
+                        &work.site,
+                    );
+                } else {
+                    seen.insert(layer, &work.site);
+                }
+            }
+            let Some(resolve) = &work.value.resolve else {
+                continue;
+            };
+            let named: Vec<String> = resolve
+                .args
+                .iter()
+                .flat_map(|arg| placeholders(arg.as_str()))
+                .map(str::to_owned)
+                .collect();
+            if !named.iter().any(|name| name == "ref") {
+                self.report(
+                    &diagnostics::WORK_DECLARATION,
+                    format!(
+                        "work: the run of resolve holds no {}, so the resolver is never given a work reference",
+                        run_model_work::REF
+                    ),
+                    &work.site,
+                );
+            }
+            for name in named.iter().filter(|name| *name != "ref") {
+                self.report(
+                    &diagnostics::WORK_DECLARATION,
+                    format!(
+                        "work: the run of resolve names {{{name}}}; {} is the one placeholder it expands",
+                        run_model_work::REF
+                    ),
+                    &work.site,
+                );
             }
         }
     }

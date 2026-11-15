@@ -28,8 +28,8 @@ use crate::types::{
     Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes, Gitignore,
     Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Line, Parser, Policy, Prefer,
     RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, SignalSource, Style, Suite,
-    Suppress, Tag, Target, TestProvider, Tool, Track, Unit, Untested, Untracked, Withhold,
-    WorkRoot, Workspace,
+    Suppress, Tag, Target, TestProvider, Tool, Track, Unit, Untested, Untracked, Withhold, Work,
+    Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -73,7 +73,7 @@ item_type! {
         SecretSource => SecretSource,
         SecretBinding => SecretBinding,
         Withhold => Withhold,
-        WorkRoot => WorkRoot,
+        Work => Work,
         File => File,
         Adopt => Adopt,
         Style => Style,

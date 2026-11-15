@@ -22,8 +22,6 @@ pub struct GitInputs {
     pub areas: Vec<AreaDecl>,
     /// The paths `untracked` declares.
     pub untracked: Vec<String>,
-    /// The work root, when one is declared.
-    pub work_root: Option<String>,
     /// The classes in effect that set attributes or override a class
     /// that does.
     pub classes: Vec<ClassDecl>,
@@ -420,17 +418,10 @@ impl Context<'_> {
         (!why.is_empty()).then(|| why.join("; "))
     }
 
-    /// The paths relmap keeps for itself and never commits: `map.local/`
-    /// and the work root.
+    /// The paths relmap keeps for itself and never commits:
+    /// `map.local/`.
     pub fn local_state(&self) -> Vec<String> {
-        let mut out = vec!["map.local".to_owned()];
-        if let Some(work) = &self.git.work_root {
-            let (work, _) = clean(work);
-            if !work.is_empty() && work != "." {
-                out.push(work);
-            }
-        }
-        out
+        vec!["map.local".to_owned()]
     }
 
     /// The `gitignore { mode }` of the map: allowlist unless it says

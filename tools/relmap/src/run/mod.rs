@@ -12,7 +12,7 @@ mod tools;
 mod work;
 
 pub(crate) use tools::input_findings;
-pub(crate) use work::findings as work_findings;
+pub(crate) use work::arguments as work_arguments;
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -255,6 +255,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         map_local: Vec::new(),
         failed_by_exit: Vec::new(),
         extra: Vec::new(),
+        work: None,
     };
     println!("{}", summary.to_json());
 }
@@ -449,7 +450,9 @@ pub(crate) struct Request {
     pub(crate) extra: Vec<String>,
     /// `fix --widen`.
     pub(crate) widen: bool,
-    /// `test --work`: the work tests under the paths, and nothing else.
+    /// `test --work`: `paths` are its arguments, each a work-test
+    /// directory or a work reference; their work tests run, and nothing
+    /// else.
     pub(crate) work: bool,
     /// `test`: the flags that concern suites.
     pub(crate) suites: SuiteFlags,
@@ -539,13 +542,6 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         );
     }
     let scope = sourced.scope.clone();
-    // Work tests run only when asked for; a plain test says how many it
-    // left out.
-    if request.verb == Verb::Test
-        && let Some(note) = work::left_out(&world)
-    {
-        options.notes.push(note);
-    }
     // Owned files: those git does not keep are written before any verb
     // plans; fix writes the others it may before its fixers run, and
     // check and fix report the `files` task.

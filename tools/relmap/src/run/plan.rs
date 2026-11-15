@@ -381,13 +381,7 @@ fn table(
         work_lines(task, out);
     }
     for row in &plan.work_rows {
-        let _ = writeln!(
-            out,
-            "  work {} {}: {}",
-            row.path,
-            row.status.as_str(),
-            row.detail.as_deref().unwrap_or_default()
-        );
+        let _ = writeln!(out, "{}", row.line());
     }
     for skip in &plan.skips {
         let note = if skip.evidence.is_empty() {
@@ -426,11 +420,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    // `plan test --work`: the work tests a `test --work` over the same
-    // paths would place, each task's placements and names.
+    // `plan test --work`: the work tests a `test --work` with the same
+    // arguments would place, each task's placements and names.
     let mut sources = None;
     let (scope, work) = if request.work {
-        match super::work::prepare(flags, &world, &request) {
+        match super::work::prepare(flags, &world, &options, None, &request) {
             Ok((scope, work)) => (scope, Some(work)),
             Err(exit) => return exit,
         }
@@ -559,6 +553,10 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     };
     let mut out = String::new();
     let out = &mut out;
+    let work_dirs = planned
+        .work
+        .as_ref()
+        .map_or(&[][..], |work| work.index.dirs.as_slice());
     if flags.json {
         // The selection first: one record per case that is not
         // unaffected, one per changed path, one per candidate suite.
@@ -589,6 +587,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
                 );
                 let _ = writeln!(out, "{}", serde_json::Value::Object(record));
             }
+        }
+        for dir in work_dirs {
+            let _ = writeln!(out, "{}", dir.to_json());
         }
         for task in &plan.tasks {
             let _ = writeln!(out, "{}", task_record(&world.decls, task));
@@ -643,6 +644,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             for explained in &plan.explained {
                 let _ = writeln!(out, "{}", explained_line(explained));
             }
+        }
+        for dir in work_dirs {
+            let _ = writeln!(out, "{}", dir.line());
         }
         table(&world.decls, &plan, unchecked, in_scope, out);
     }

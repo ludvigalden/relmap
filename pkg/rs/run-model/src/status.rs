@@ -231,6 +231,13 @@ pub enum Cause {
     BatchSkipped,
     /// The required split of cases is one the engine cannot be handed.
     PartitionImpossible,
+    /// A file of a work-test directory of the run was run by nothing.
+    WorkSkipped,
+    /// The resolver says the store of a work reference is not on this
+    /// device.
+    WorkUnavailable,
+    /// The resolver's answer is not one relmap reads.
+    WorkResolveProtocol,
     /// A skip, with its reason.
     Skip(SkipReason),
 }
@@ -283,6 +290,9 @@ impl Cause {
             Cause::NothingSelected => "nothing-selected",
             Cause::BatchSkipped => "batch-skipped",
             Cause::PartitionImpossible => "partition-impossible",
+            Cause::WorkSkipped => "work-skipped",
+            Cause::WorkUnavailable => "work-unavailable",
+            Cause::WorkResolveProtocol => "work-resolve-protocol",
             Cause::Skip(reason) => reason.as_str(),
         }
     }

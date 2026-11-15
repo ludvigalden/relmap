@@ -1,4 +1,0 @@
-// The core library's work root: ignored by the generated .gitignore.
-repo demo {
-    import "$relmap/profiles/core/work.kdl"
-}

@@ -8,7 +8,7 @@ use map_kdl::types::{
     Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
     Gitignore, Ignore, IgnoreSet, Level, Parser, Prefer, RecipeTemplate, SecretBinding,
     SecretSource, SignalSource, Style, Suite, Switch, TestProvider, Tool, Track, Untested,
-    Withhold, WorkRoot,
+    Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -120,8 +120,9 @@ pub struct Declarations {
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
     libraries: BTreeSet<String>,
-    /// Each `work` root declaration, with the layer it is written in.
-    work: Vec<(Layer, Declared<WorkRoot>)>,
+    /// Each repository-level `work` node, with the layer it is written
+    /// in.
+    work: Vec<(Layer, Declared<Work>)>,
     /// Owned files, by `NS.NAME`.
     files: BTreeMap<String, Declared<File>>,
     /// The files the map has adopted, each where it says so.
@@ -300,7 +301,7 @@ impl Declarations {
                         site,
                     });
                 }
-                Item::WorkRoot(work) => {
+                Item::Work(work) => {
                     let layer = if map_model::is_local(site.path()) {
                         Layer::Local
                     } else if own {
@@ -666,15 +667,16 @@ impl Declarations {
         self.local_switches.iter()
     }
 
-    /// Every `work` root declaration with its layer (a library's is
-    /// `core`), in the order read.
-    pub fn work_roots(&self) -> impl Iterator<Item = (Layer, &Declared<WorkRoot>)> {
+    /// Every repository-level `work` node with its layer (a library's
+    /// is `core`), in the order read.
+    pub fn works(&self) -> impl Iterator<Item = (Layer, &Declared<Work>)> {
         self.work.iter().map(|(layer, work)| (*layer, work))
     }
 
-    /// The `work` root in effect: the one of the highest layer, a
-    /// map's over a library's and a local document's over the map's.
-    pub fn work_root(&self) -> Option<&Declared<WorkRoot>> {
+    /// The repository-level `work` node in effect: the one of the
+    /// highest layer, a map's over a library's and a local document's
+    /// over the map's.
+    pub fn work(&self) -> Option<&Declared<Work>> {
         self.work
             .iter()
             .max_by_key(|(layer, _)| *layer)

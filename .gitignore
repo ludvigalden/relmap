@@ -55,7 +55,6 @@ service-account*.json
 target/
 
 # relmap's local state, never committed
-/.work/
 /map.local/
 
 # The map's ignore and untracked paths
