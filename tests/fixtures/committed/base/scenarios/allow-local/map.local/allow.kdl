@@ -1,0 +1,4 @@
+// An exception nobody else can see.
+repo demo {
+    tests allow "pkg/**" reason="mine alone"
+}

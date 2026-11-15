@@ -4,7 +4,7 @@
 
 use kdlith_engine::{codec_type, enum_type, object_type, reference_type, string_type};
 
-use super::{ActionRef, Regex};
+use super::{ActionRef, CommittedTests, Regex};
 
 string_type! {
     pub struct Name;
@@ -41,6 +41,14 @@ enum_type! {
     pub enum VersionAuthority {
         "changelog" => Changelog,
         "manifest" => Manifest,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum HookTests {
+        "never" => Never,
+        "staged" => Staged,
     }
 }
 
@@ -121,6 +129,8 @@ object_type! {
         "version-authority" => version_authority: VersionAuthority,
         "unknown-unit" => unknown_unit: ::core::option::Option<Severity>,
         "part-edges" => part_edges: ::core::option::Option<::std::vec::Vec<Name>>,
+        "hook-tests" => hook_tests: ::core::option::Option<HookTests>,
+        "committed-tests" => committed_tests: ::core::option::Option<CommittedTests>,
     }
 }
 
@@ -216,6 +226,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Severity as ::kdlith_engine::Shaped>::SHAPE,
     <RepeatedImport as ::kdlith_engine::Shaped>::SHAPE,
     <VersionAuthority as ::kdlith_engine::Shaped>::SHAPE,
+    <HookTests as ::kdlith_engine::Shaped>::SHAPE,
     <ProfileLayer as ::kdlith_engine::Shaped>::SHAPE,
     <EdgeKind as ::kdlith_engine::Shaped>::SHAPE,
     <NameSpelling as ::kdlith_engine::Shaped>::SHAPE,

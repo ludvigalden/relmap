@@ -55,7 +55,6 @@ service-account*.json
 target/
 
 # relmap's local state, never committed
-/.work/
 /map.local/
 
 # The map's ignore and untracked paths
@@ -63,6 +62,9 @@ target/
 
 # Tracked paths the lines above would hide
 !/tests/fixtures/areas/pkg/rs/alpha/target/
+!/tests/fixtures/committed/base/scenarios/allow-local/map.local/
+!/tests/fixtures/committed/base/scenarios/local-loosens/map.local/
+!/tests/fixtures/committed/base/scenarios/local-strict/map.local/
 !/tests/fixtures/files/local/map.local/
 !/tests/fixtures/gitfiles/base/.DS_Store
 !/tests/fixtures/gitfiles/base/certs/real.pem
@@ -73,6 +75,7 @@ target/
 !/tests/fixtures/gitfiles/base/scenarios/vet-errors/map.local/
 !/tests/fixtures/gitfiles/base/target/
 !/tests/fixtures/gitfiles/base/tests/fixtures/rs/target/
+!/tests/fixtures/run/base/scenarios/hook-tests-local-staged/map.local/
 !/tests/fixtures/run/choice-local/map.local/
 !/tests/fixtures/run/fix-group-local/map.local/
 !/tests/fixtures/run/secrets/env.local

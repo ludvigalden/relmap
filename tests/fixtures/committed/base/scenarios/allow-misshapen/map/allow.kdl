@@ -1,0 +1,7 @@
+// Lines that are no exception as written: two forms at once, no form
+// at all, and a kind nothing declares.
+repo demo {
+    tests allow "pkg/**" kind=go reason="both a path and a language"
+    tests allow reason="names nothing"
+    tests allow kind=cobol reason="no such library"
+}

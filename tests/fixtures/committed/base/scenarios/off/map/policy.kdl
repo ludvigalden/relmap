@@ -1,0 +1,6 @@
+// The repository does not follow the convention.
+repo demo {
+    policy {
+        committed-tests allow
+    }
+}

@@ -39,9 +39,13 @@ reports joins it too, and a top-level glob is re-included as written
 (`!/*.md`): ignore rules never apply to tracked files, so this cannot
 hide anything.
 
-`map.local/` and the work root (`work`, `.work` by default) are always
-ignored and cannot be tracked (`RELMAP-FILE010`). Owned files declared
-`commit #false` are ignored.
+`map.local/` is always ignored and cannot be tracked
+(`RELMAP-FILE010`). Owned files declared `commit #false` are ignored.
+relmap knows no directory of work tests ahead of a run
+(`reference/work_tests.md`): under the allowlist a work-test directory
+inside the repository is ignored like every directory the map does not
+name, under a denylist it needs an `ignore` line of the map, and
+`relmap test --work` refuses one git does not ignore.
 
 Conditions (`when`) of `track` and of an ignore set read declarations
 and named files only: `file PATH`, `tool NS.T`, `style`, `json|toml|yaml
@@ -62,7 +66,7 @@ blank line; an empty group is left out:
    `!/tests/tools/`);
 3. the ignore sets in effect, in library order (core, ecosystem,
    structure, the map's), each its own group named `NS.NAME: about`;
-4. relmap's local state: `/map.local/` and the work root;
+4. relmap's local state: `/map.local/`;
 5. the map's `ignore` and `untracked` lines;
 6. owned files git does not keep;
 7. **rescues**: a path of the tracked set the lines above would hide (an
@@ -104,7 +108,10 @@ until it is tracked (`git add -f`), since only tracked files are read.
 - `vet map` and `relmap files --check` list every file git tracks that
   the rendered `.gitignore`, with the hand-written ones below the root,
   would ignore (`RELMAP-FILE011`, an error): track it, or stop
-  committing it (`git rm --cached`).
+  committing it (`git rm --cached`). Where the `.gitignore` is not
+  relmap's, `relmap check` reports the tracked files the repository's
+  own ignore files hide as `RELMAP-POL003`
+  (`reference/committed_tests.md`).
 - A map `ignore` that hides a whole area is `RELMAP-FILE012`.
 - Outside a git work tree (a tarball) the tracked-file check is skipped
   with a note. A `.gitignore` whose rendering reads the files git

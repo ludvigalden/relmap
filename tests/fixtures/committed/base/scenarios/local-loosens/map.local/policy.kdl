@@ -1,0 +1,6 @@
+// One machine switching the rule off for itself.
+repo demo {
+    policy {
+        committed-tests allow
+    }
+}

@@ -1,0 +1,4 @@
+// A language whose library declares no test class and no test-names.
+repo demo {
+    import "$relmap/profiles/swift/profile.kdl"
+}

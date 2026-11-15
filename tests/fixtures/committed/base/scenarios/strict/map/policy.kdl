@@ -1,0 +1,7 @@
+// The repository has moved its tests out: any committed test code is
+// refused.
+repo demo {
+    policy {
+        committed-tests strict
+    }
+}

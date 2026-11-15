@@ -1,0 +1,21 @@
+// A repository of four languages with the tests it committed before
+// the rule: a Go test file, a Python one, and a Rust source that holds
+// a test beside its code. The libraries are imported for their classes
+// and their test-names; the actions that would format or lint these
+// few files with real tools are off, so a check here is the rule
+// alone. Each case commits this tree, then makes its change from
+// variants/.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+    import "$relmap/profiles/python/profile.kdl"
+    import "$relmap/profiles/node/profile.kdl"
+    import "$relmap/profiles/go/tools.kdl"
+    import "$relmap/profiles/rust/tools.kdl"
+    import "$relmap/profiles/python/tools.kdl"
+    import "$relmap/profiles/node/tools.kdl"
+
+    area "pkg" "src" "svc" "map"
+    disable go.gofmt python.ruff-check python.ruff-format
+}

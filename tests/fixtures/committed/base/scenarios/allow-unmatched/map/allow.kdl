@@ -1,0 +1,7 @@
+// Exceptions that excuse nothing: a path no file lies under, a unit
+// the repository does not have, and a unit kind it holds none of.
+repo demo {
+    tests allow "nowhere/**" reason="a directory that was removed"
+    tests allow unit="pkg" reason="pkg holds no manifest"
+    tests allow kind=rust-crate reason="no crate is declared here"
+}

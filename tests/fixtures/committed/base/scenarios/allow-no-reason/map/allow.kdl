@@ -1,0 +1,4 @@
+// An exception that does not say why.
+repo demo {
+    tests allow "pkg/**"
+}

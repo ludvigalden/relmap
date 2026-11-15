@@ -20,14 +20,48 @@ hook install --no-checks` writes a pre-commit script that runs `relmap
 hook run --no-checks pre-commit`; `--checks` names the default
 explicitly (`relmap hook run --checks pre-commit`).
 
-Unless `--no-checks` is given, pre-commit also runs `check`, then `test`, over the
+Unless `--no-checks` is given, pre-commit also runs `check` over the
 staged paths as they stand in the working tree, through the same
 path-to-target resolution as a typed request and with nothing
 installed (`--no-install`): a tool that would have to be built into
 the store is a `tool-missing` skip, and the hook exits 3. A staged
 path no action selects is listed (`note: no action selects …`) and
 does not fail it, nor does a staged path that was deleted or lies in
-no area. The hook's exit is the worst of the two runs.
+no area.
+
+The checks duty also holds the commit to the map's `committed-tests`
+policy, over what is staged: test code the commit would add to a
+tracked file refuses it (`RELMAP-POL001`), and so does a staged file
+git's own ignore rules ignore (`RELMAP-POL003`). Nothing is run for
+it; the staged content is read.
+
+The hook runs no test unless the map asks for it. The map's
+`policy { hook-tests never|staged }` decides:
+
+- `never`, the default, written or not: the checks run and no test
+  does. Where the staged paths select test actions the hook says so in
+  one `hook checks:` line that names `relmap test`, and goes on;
+- `staged`: after the checks, `test` runs over the staged paths the
+  same way, and the hook's exit is the worst of the two runs.
+
+A line under `map.local/` stands on that machine over the committed
+one. `relmap hook install` and `relmap hook install --print` say on
+stderr, before anything is written, which mode pre-commit runs in and
+where the map says so:
+
+    $ relmap hook install
+    hook install: hook-tests never: pre-commit runs the checks of the staged paths and no test (the map's policy has no hook-tests line, and never is the default); relmap test runs tests, and policy { hook-tests staged } in the map has the hook run them
+    installed .git/hooks/pre-commit
+
+The scripts do not hold the mode: the hook reads the policy each time
+it runs.
+
+Migration: before this policy existed, pre-commit ran `check` and then
+`test` over the staged paths in every repository. A repository that
+relied on the hook running its tests writes `policy { hook-tests
+staged }` in a map document to keep that; without the line the same
+commit is now checked and not tested, and tests run when someone runs
+`relmap test`.
 
 | Hook           | Does                                                                                                                                                                                                                                                                                                           |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,14 +81,21 @@ missing, not current or not adopted refuses the commit.
 
 A repository that keeps a map and no `changelog/` has only its map
 vetted; the duties that read the changelog have nothing to do there,
-and `relmap hook run pre-commit` still runs the checks and
-tests related to the staged paths. While a merge, rebase, cherry-pick
-or revert is in progress, a staged file that still holds its conflict
+and `relmap hook run pre-commit` still runs the checks related to the
+staged paths (and their tests under `hook-tests staged`). While a
+merge, rebase, cherry-pick or revert is in progress, a staged file that still holds its conflict
 markers is given to no file-level action (a formatter would choke on
 it) and refuses the commit (`RELMAP-HOOK005`); the rest of what is
-staged is still checked. A staged path under the work root refuses the
-commit (`RELMAP-HOOK006`), whatever `--no-checks` says; the hook never
-runs a work test.
+staged is still checked. The hook never runs a work test, and has no
+duty of its own for work files: relmap knows no directory of them
+ahead of a run. What keeps them out of a commit is that a work-test
+directory inside the repository must be ignored, which
+`relmap test --work` checks each time it runs one, together with
+whatever the hook's validation of the map reports of a tracked file
+the generated `.gitignore` ignores (`RELMAP-FILE011`), where relmap
+owns that file. A staged path under `map.local/` refuses the
+commit (`RELMAP-HOOK007`), whatever `--no-checks` says; a staged
+removal of one is let through.
 
 A hook writes only changelog records, per-version files and locks
 that already stand, and never commits. On success it prints what it

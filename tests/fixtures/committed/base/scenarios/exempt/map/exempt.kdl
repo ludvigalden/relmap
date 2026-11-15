@@ -1,0 +1,36 @@
+// What is no test code by construction: a suite's cases and what they
+// use, fixture data, and what the map excludes.
+repo demo {
+    area "scenarios" "worlds" "vendor"
+    area "data" role=fixture
+    exclude "vendored sources keep the tests they came with" {
+        path "vendor"
+    }
+
+    tool stub {
+        about "The stand-in a scenario engine would be"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+    }
+    parser tap format=lines {
+        test #"^(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+    }
+    action scenarios kind=test tool=demo.stub {
+        on repo
+        inputs "scenarios/**"
+        run "stub" "echo" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        about "One case per Go file under scenarios"
+        root "scenarios"
+        discover static files "*.go"
+        select case
+        uses "worlds/**"
+        whole allow
+    }
+}
