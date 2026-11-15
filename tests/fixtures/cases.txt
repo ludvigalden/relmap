@@ -109,7 +109,9 @@
 #                      reads %tree%, the case's own directory %case%, and
 #                      the names of scratch directories and of tool
 #                      store entries lose what differs from run to run.
-#                      `relmap-fixtures --bless` writes FILE instead
+#                      `relmap-fixtures --bless` writes FILE instead,
+#                      once the case's other expectations hold: what
+#                      a failing run printed is never written down
 #   file-holds FILE TEXT
 #                      FILE of the composed tree holds TEXT after the
 #                      run; \n in TEXT is a line break

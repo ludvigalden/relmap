@@ -28,7 +28,9 @@ Options:
                    (default: the system temporary directory)
   --keep           keep the scratch root and print its path
   --bless          write what a run printed to the file a `records`
-                   expectation names, instead of comparing
+                   expectation names, instead of comparing; a case
+                   that fails another of its expectations fails, and
+                   its file is left as it was
   --list           print the selected case names and exit
   -h, --help       print this help
 

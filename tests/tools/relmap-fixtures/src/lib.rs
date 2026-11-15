@@ -571,6 +571,7 @@ fn check_run(
             None => dir.join(path),
         }
     };
+    let mut blessed: Vec<&String> = Vec::new();
     for expect in &case.expects {
         match expect {
             Expect::Exit(want) => {
@@ -624,6 +625,9 @@ fn check_run(
                     problems.push(format!("stdout differs from {file}: {message}"));
                 }
             }
+            // A blessing waits for the case's other expectations: what
+            // a failing run printed is not written down as expected.
+            Expect::Records(file) if places.bless => blessed.push(file),
             Expect::Records(file) => {
                 if let Err(message) = records::matches(stdout, &fixture.join(file), places) {
                     problems.push(format!("stdout differs from {file}: {message}"));
@@ -679,6 +683,15 @@ fn check_run(
                     problems.push(format!("{file} differs from {oracle}: {message}"));
                 }
             }
+        }
+    }
+    for file in blessed {
+        if !problems.is_empty() {
+            problems.push(format!(
+                "{file} is not blessed: the run fails the case's other expectations"
+            ));
+        } else if let Err(message) = records::matches(stdout, &fixture.join(file), places) {
+            problems.push(format!("{file} could not be blessed: {message}"));
         }
     }
     if !problems.is_empty() {
