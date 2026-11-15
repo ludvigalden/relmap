@@ -97,6 +97,8 @@ pub(crate) struct RemoteTags {
 #[derive(Debug)]
 pub(crate) struct Case {
     pub(crate) name: String,
+    /// The line of the manifest its `case NAME` stands on, from 1.
+    pub(crate) line: usize,
     pub(crate) kind: Kind,
     pub(crate) fixture: String,
     pub(crate) overlay: Option<String>,
@@ -205,6 +207,7 @@ impl Draft {
         }
         Ok(Case {
             name: self.name,
+            line: self.line,
             kind,
             fixture,
             overlay: self.overlay,
