@@ -46,6 +46,12 @@ schema map version="0" {
             member changelog description="Release records set versions; manifests are checked against them"
             member manifest description="Manifests set versions; release records must agree"
         }
+        // What the pre-commit hook's check duty runs of the tests the
+        // staged paths select.
+        enum HookTests {
+            member never description="No test: the duty runs the checks alone; the default"
+            member staged description="The test actions the staged paths select, after the checks"
+        }
         enum ProfileLayer {
             member core
             member ecosystem
@@ -102,6 +108,7 @@ schema map version="0" {
             }
             field unknown-unit "optional<Severity>"
             field part-edges "optional<list<Name>>"
+            field hook-tests "optional<HookTests>"
         }
         object Facet {
             field name Name
@@ -293,9 +300,17 @@ schema map version="0" {
                 }
             }
         }
+        field hook-tests {
+            from {
+                child hook-tests {
+                    argument 0
+                }
+            }
+        }
         children version-authority max-occurs=1
         children unknown-unit max-occurs=1
         children part-edges max-occurs=1
+        children hook-tests max-occurs=1
     }
 
     // A facet groups tags. Facets repeat across profiles and the map; a

@@ -7550,7 +7550,9 @@ case run-map-local-plan
 # The pre-commit duty (`hook run pre-commit`, on unless `--no-checks`). Each case builds
 # a git repository of its tree and commits it, then stages what it
 # tests. The staged paths are resolved as any request is and the checks
-# and tests they select run on the work tree, installing nothing.
+# they select run on the work tree, installing nothing. The cases that
+# speak of the test verb lay `hook-tests staged` over the map: without
+# it the hook runs no test.
 
 # A repository that keeps a map and no changelog: the hook vets the map
 # and runs the checks duty, and has no changelog duty to fail on.
@@ -7596,6 +7598,7 @@ case run-hook-without-changelog-clean
 case run-hook-staged-paths
     kind relmap
     fixture run/base
+    overlay hook-tests-staged
     layer run/hook
     step git init -q -b main
     step git add -A
@@ -7640,6 +7643,7 @@ case run-hook-deleted-file
 case run-hook-partially-staged
     kind relmap
     fixture run/base
+    overlay hook-tests-staged
     layer run/hook
     step git init -q -b main
     step git add -A
@@ -7658,6 +7662,7 @@ case run-hook-partially-staged
 case run-hook-unselected
     kind relmap
     fixture run/base
+    overlay hook-tests-staged
     layer run/hook
     step git init -q -b main
     step git add -A
@@ -7799,6 +7804,7 @@ case run-hook-rebase-conflict
 case run-hook-never-installs
     kind relmap
     fixture run/base
+    overlay hook-tests-staged
     layer run/hook
     remove deps.lst
     step git init -q -b main
@@ -20343,3 +20349,240 @@ case work-root-node-retired-refuses-run
     exit 2
     errors KDLITH-BND005 RELMAP-WORK007 KDLITH-BND001
     stdout "cause":"map-invalid","exit":2
+# ==== the hook-tests policy and what pre-commit never takes ====
+
+# The pre-commit hook runs no test unless the map's policy says
+# `hook-tests staged`. Each case commits the hook fixture and stages a
+# data file its suite fails on: the directory's check runs in every
+# mode, the suite only where the map asks for it.
+
+# No hook-tests line: the checks run, the failing suite does not, and
+# the hook says the staged paths select tests it left alone.
+case hook-tests-default-runs-no-test
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write data/one.dat BAD
+    step git add data/one.dat
+    run hook run pre-commit
+    exit 0
+    errors
+    stderr demo.pkg@data  check clean          1
+    stderr hook checks: the staged paths select tests, which the hook does not run (hook-tests never)
+    stderr-lacks demo.suite
+    stderr-lacks no action selects
+    stdout hook pre-commit: ok touched=0
+
+# `hook-tests never`, written, is the default.
+case hook-tests-never-runs-no-test
+    kind relmap
+    fixture run/base
+    overlay hook-tests-never
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write data/one.dat BAD
+    step git add data/one.dat
+    run hook run pre-commit
+    exit 0
+    errors
+    stderr demo.pkg@data  check clean          1
+    stderr hook checks: the staged paths select tests, which the hook does not run (hook-tests never)
+    stderr-lacks demo.suite
+    stdout hook pre-commit: ok touched=0
+
+# `hook-tests staged`: the suite runs after the checks, and its failure
+# refuses the commit.
+case hook-tests-staged-runs-the-tests
+    kind relmap
+    fixture run/base
+    overlay hook-tests-staged
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write data/one.dat BAD
+    step git add data/one.dat
+    run hook run pre-commit
+    exit 1
+    stderr demo.pkg@data  check clean          1
+    stderr demo.suite@.  run   findings       1     1       0/1
+    stderr-lacks hook-tests never
+    stdout hook pre-commit: refused
+
+# A local document's line stands on its machine over the map's default.
+case hook-tests-local-line-stands
+    kind relmap
+    fixture run/base
+    overlay hook-tests-local-staged
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git rm -q --cached map.local/policy.kdl
+    step git commit -q -m base
+    step stub write data/one.dat BAD
+    step git add data/one.dat
+    run hook run pre-commit
+    exit 1
+    stderr demo.suite@.  run   findings       1     1       0/1
+    stdout hook pre-commit: refused
+
+# Under the default a check finding still refuses the commit: only the
+# tests are left out.
+case hook-tests-default-keeps-the-checks
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write data/one.dat BAD
+    step stub write src/b.txt BAD
+    step git add data/one.dat src/b.txt
+    run hook run pre-commit
+    exit 1
+    stderr demo.lint@.    check findings       1
+    stderr-lacks demo.suite
+    stdout hook pre-commit: refused
+
+# A map with a test action and no hook-tests line vets clean: the
+# default needs no line.
+case hook-tests-unset-vets-clean
+    kind relmap
+    fixture run/base
+    layer run/hook
+    run vet map
+    exit 0
+    errors
+    stderr-lacks hook-tests
+
+# Two committed documents that say different modes: nothing says which
+# is meant.
+case hook-tests-written-twice-refused
+    kind relmap
+    fixture run/base
+    overlay hook-tests-conflict
+    layer run/hook
+    run vet map
+    exit 1
+    errors RELMAP-TST020
+    stderr policy hook-tests is written as never here and as staged in another document of the same layer
+
+# A mode the schema does not have is no map.
+case hook-tests-unknown-mode-refused
+    kind relmap
+    fixture run/base
+    overlay hook-tests-unknown
+    layer run/hook
+    run vet map
+    exit 1
+    stderr always
+
+# `hook install` says what pre-commit will run of the tests, and why,
+# before it writes a script.
+case hook-install-states-never-by-default
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    run hook install
+    exit 0
+    stderr hook install: hook-tests never: pre-commit runs the checks of the staged paths and no test (the map's policy has no hook-tests line, and never is the default)
+    stdout installed
+    file-holds .git/hooks/pre-commit exec relmap hook run pre-commit
+
+case hook-install-states-never-written
+    kind relmap
+    fixture run/base
+    overlay hook-tests-never
+    layer run/hook
+    step git init -q -b main
+    run hook install
+    exit 0
+    stderr hook install: hook-tests never: pre-commit runs the checks of the staged paths and no test (map/policy.kdl says so)
+
+case hook-install-states-staged
+    kind relmap
+    fixture run/base
+    overlay hook-tests-staged
+    layer run/hook
+    step git init -q -b main
+    run hook install
+    exit 0
+    stderr hook install: hook-tests staged: pre-commit runs the checks of the staged paths and the tests they select (map/policy.kdl says so)
+    stderr-lacks hook-tests never
+
+# The printed scripts come with the same statement, and nothing is
+# written.
+case hook-install-print-states-the-mode
+    kind relmap
+    fixture run/base
+    overlay hook-tests-staged
+    layer run/hook
+    step git init -q -b main
+    run hook install --print
+    exit 0
+    stderr hook install: hook-tests staged
+    stdout exec relmap hook run pre-commit
+    no-file .git/hooks/pre-commit
+
+# With --no-checks the duty is off, whatever the policy says.
+case hook-install-no-checks-states-no-test
+    kind relmap
+    fixture run/base
+    overlay hook-tests-staged
+    layer run/hook
+    step git init -q -b main
+    run hook install --no-checks
+    exit 0
+    stderr hook install: pre-commit runs no check and no test of the staged paths (--no-checks)
+    stderr-lacks hook-tests staged
+
+# A staged path under map.local/ refuses the commit, with the checks
+# and without them; taking a tracked one out of the index is free.
+case hook-staged-local-path-refused
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write map.local/note.txt mine
+    step git add -f map.local/note.txt
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-HOOK007
+    stderr map.local/note.txt lies under map.local/, which belongs to one machine and is never committed
+    stdout hook pre-commit: refused
+
+case hook-staged-local-path-refused-without-checks
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write map.local/note.txt mine
+    step git add -f map.local/note.txt
+    run hook run pre-commit --no-checks
+    exit 1
+    errors RELMAP-HOOK007
+    stdout hook pre-commit: refused
+
+case hook-staged-local-path-removal-passes
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step stub write map.local/note.txt mine
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git rm -q --cached map.local/note.txt
+    run hook run pre-commit
+    exit 0
+    errors
+    stdout hook pre-commit: ok touched=0

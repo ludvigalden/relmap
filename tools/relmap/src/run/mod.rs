@@ -721,10 +721,12 @@ fn execute_planned(world: &World, options: &Options, store: &Store, planned: &Pl
     Exit::from_code(outcome.exit())
 }
 
-/// The pre-commit duty: the checks and the tests the staged `paths`
-/// select, run on the work tree with nothing installed. `conflicted`
-/// names the staged files that still hold conflict markers. A staged
-/// path no action selects is listed and fails nothing.
+/// The pre-commit duty: the checks the staged `paths` select, run on
+/// the work tree with nothing installed, and the tests they select
+/// where the map's policy says `hook-tests staged`; under `never`, the
+/// default, no test runs from the hook. `conflicted` names the staged
+/// files that still hold conflict markers. A staged path no action
+/// selects is listed and fails nothing.
 pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
     let options = Options {
         no_install: true,
@@ -761,6 +763,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             eprintln!("hook checks: owned files are current");
         }
     }
+    let hook_tests = run_model::policy::hook_tests(&world.mapped.declared).value;
     // The staged paths neither verb selects, listed once at the end; a
     // path one verb selects is not "selected by nothing" for the other.
     let mut nowhere: Option<BTreeSet<String>> = None;
@@ -787,6 +790,17 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             None => unselected,
             Some(before) => before.intersection(&unselected).cloned().collect(),
         });
+        // Tests are run on purpose: the hook plans them only to tell a
+        // path a test selects from one nothing selects, unless the map
+        // has it run them.
+        if verb == Verb::Test && hook_tests == run_model::policy::HookTests::Never {
+            if !plan.tasks.is_empty() {
+                eprintln!(
+                    "hook checks: the staged paths select tests, which the hook does not run (hook-tests never); relmap test runs them"
+                );
+            }
+            continue;
+        }
         if plan.tasks.is_empty() && plan.errors.is_empty() {
             // Nothing the verb runs is related to what is staged.
             eprintln!(

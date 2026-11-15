@@ -1,0 +1,6 @@
+// One machine has its hook run the tests the staged paths select.
+repo demo {
+    policy {
+        hook-tests staged
+    }
+}

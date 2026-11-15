@@ -344,12 +344,14 @@ struct HookRunArgs {
     /// current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
-    /// Run the checks and tests related to the staged paths, on the
-    /// working tree, installing nothing (pre-commit); the default
+    /// Run the checks related to the staged paths, on the working
+    /// tree, installing nothing (pre-commit); the default. The tests
+    /// they select run too where the map's policy says hook-tests
+    /// staged
     #[arg(long, conflicts_with = "no_checks")]
     checks: bool,
-    /// Leave out the checks and tests related to the staged paths
-    /// (pre-commit)
+    /// Leave out the checks, and the tests, related to the staged
+    /// paths (pre-commit)
     #[arg(long)]
     no_checks: bool,
     /// The hook git is running
@@ -368,12 +370,13 @@ struct HookInstallArgs {
     /// Write the scripts to stdout instead; nothing is installed
     #[arg(long)]
     print: bool,
-    /// Have pre-commit run the checks and tests related to the staged
-    /// paths, as it does by default, and say so in its script
+    /// Have pre-commit run the checks related to the staged paths (and
+    /// the tests, under the map's hook-tests staged), as it does by
+    /// default, and say so in its script
     #[arg(long, conflicts_with = "no_checks")]
     checks: bool,
-    /// Have pre-commit leave out the checks and tests related to the
-    /// staged paths
+    /// Have pre-commit leave out the checks, and the tests, related to
+    /// the staged paths
     #[arg(long)]
     no_checks: bool,
 }

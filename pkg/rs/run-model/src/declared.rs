@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
     Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
-    Gitignore, Ignore, IgnoreSet, Level, Parser, Prefer, RecipeTemplate, SecretBinding,
+    Gitignore, Ignore, IgnoreSet, Level, Parser, Policy, Prefer, RecipeTemplate, SecretBinding,
     SecretSource, SignalSource, Style, Suite, Switch, TestProvider, Tool, Track, Untested,
     Withhold, Work,
 };
@@ -145,6 +145,9 @@ pub struct Declarations {
     untested: Vec<(Layer, Declared<Untested>)>,
     /// Every `enable` and `disable` entry written under `map.local/`.
     local_switches: Vec<Declared<String>>,
+    /// Every `policy` block, with the layer it is written in, in the
+    /// order read.
+    policies: Vec<(Layer, Declared<Policy>)>,
 }
 
 impl Declarations {
@@ -390,6 +393,11 @@ impl Declarations {
                     let layer = style_layer(&site, own);
                     let value = untested.clone();
                     declared.untested.push((layer, Declared { value, site }));
+                }
+                Item::Policy(policy) => {
+                    let layer = style_layer(&site, own);
+                    let value = policy.clone();
+                    declared.policies.push((layer, Declared { value, site }));
                 }
                 _ => {}
             }
@@ -659,6 +667,12 @@ impl Declarations {
     /// Every `untested` block, with the layer it is written in.
     pub fn untested(&self) -> impl Iterator<Item = (Layer, &Declared<Untested>)> {
         self.untested.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `policy` block, with the layer it is written in, in the
+    /// order read.
+    pub fn policies(&self) -> impl Iterator<Item = (Layer, &Declared<Policy>)> {
+        self.policies.iter().map(|(layer, value)| (*layer, value))
     }
 
     /// Every `enable` and `disable` entry a document under `map.local/`

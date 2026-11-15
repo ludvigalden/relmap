@@ -207,6 +207,9 @@ codes! {
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
+    /// A path under `map.local/` is staged.
+    STAGED_LOCAL_PATH = "RELMAP-HOOK007", "staged-local-path", Error,
+        "<path> lies under map.local/, which belongs to one machine and is never committed; unstage it (git restore --staged <path>)";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
@@ -935,6 +938,10 @@ codes! {
     /// A standing check of a batch failed.
     CHECK_FAILED = "RELMAP-EXE073", "check-failed", Error,
         "the check <check> failed";
+    // ---- the policy lines of testing (RELMAP-TST020…029) ------------------
+    /// One policy line is written with two values in one layer.
+    POLICY_CONFLICT = "RELMAP-TST020", "policy-conflict", Error,
+        "policy <line> is written as <value> here and as <value> in another document of the same layer; keep one";
 
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.

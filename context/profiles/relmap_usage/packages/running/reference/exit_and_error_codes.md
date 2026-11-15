@@ -69,6 +69,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-HOOK003 | error   | a release record is staged while its line has uncovered commits                                                                                                                                                                    |
 | RELMAP-HOOK004 | error   | a hook file exists that relmap did not write                                                                                                                                                                                       |
 | RELMAP-HOOK005 | error   | during a merge, rebase, cherry-pick or revert, a file is staged with its conflict markers (the checks duty)                                                                                                                        |
+| RELMAP-HOOK007 | error   | a path under `map.local/` is staged                                                                                                                                                                                                |
 | RELMAP-WORK003 | error   | a work test mirrors a directory the repository does not have (refuses `test --work`, exit 2)                                                                                                                                       |
 | RELMAP-WORK007 | error   | a work block or a repository `work` node cannot be carried out as written: two nodes in a layer, a resolver `run` without `{ref}`, a block on an action that is not a test, a bad place rule or edit; a retired `work "ROOT"` node |
 | RELMAP-WORK008 | error   | a work-test directory is the repository root or a directory above it: `work-dir-escapes` (refuses `test --work`, exit 2)                                                                                                           |
@@ -273,6 +274,10 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TST013 | error | `map.local/` configures or switches a suite-bound action, or declares `untested`                                                            |
 | RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
 | RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
+
+| Code          | Level | Condition (`vet map`; a run verb goes on with the first line written)                                                       |
+| ------------- | ----- | --------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST020 | error | a `policy` line of testing (`hook-tests`) is written with two values among the committed documents, or among the local ones |
 
 The test layer's discovery (`list cases`, `vet map`; `reference/test_suites.md` of the authoring profile):
 

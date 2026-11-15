@@ -769,6 +769,7 @@ impl DocumentSet {
                 &declared, &model, &index, &self.root,
             ));
             findings.extend(run_model::commits::vet(&declared));
+            findings.extend(run_model::policy::vet(&declared));
             findings.extend(crate::files::vet_findings(
                 &declared, &model, &catalog, &index, &self.root,
             ));

@@ -202,7 +202,13 @@ declare what the repository checks, fixes, tests and runs;
   file in an area that no class claims (default `warn`; `error` makes
   `vet map`, and the pre-commit hook that runs it, fail on one);
 - `part-edges KIND...` — the part kinds whose edges cross component
-  boundaries; by default edges are component-level only.
+  boundaries; by default edges are component-level only;
+- `hook-tests never|staged` — what the pre-commit hook's check duty
+  runs of the tests the staged paths select: `never` (the default) runs
+  the checks and no test, `staged` runs the test actions the staged
+  paths select after the checks. The line is written once among the
+  committed documents (two that disagree are `RELMAP-TST020`); one
+  under `map.local/` stands on that machine over it.
 
 ## Facets, tags and file classes
 

@@ -46,6 +46,14 @@ enum_type! {
 
 enum_type! {
     exhaustive;
+    pub enum HookTests {
+        "never" => Never,
+        "staged" => Staged,
+    }
+}
+
+enum_type! {
+    exhaustive;
     pub enum ProfileLayer {
         "core" => Core,
         "ecosystem" => Ecosystem,
@@ -121,6 +129,7 @@ object_type! {
         "version-authority" => version_authority: VersionAuthority,
         "unknown-unit" => unknown_unit: ::core::option::Option<Severity>,
         "part-edges" => part_edges: ::core::option::Option<::std::vec::Vec<Name>>,
+        "hook-tests" => hook_tests: ::core::option::Option<HookTests>,
     }
 }
 
@@ -216,6 +225,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Severity as ::kdlith_engine::Shaped>::SHAPE,
     <RepeatedImport as ::kdlith_engine::Shaped>::SHAPE,
     <VersionAuthority as ::kdlith_engine::Shaped>::SHAPE,
+    <HookTests as ::kdlith_engine::Shaped>::SHAPE,
     <ProfileLayer as ::kdlith_engine::Shaped>::SHAPE,
     <EdgeKind as ::kdlith_engine::Shaped>::SHAPE,
     <NameSpelling as ::kdlith_engine::Shaped>::SHAPE,

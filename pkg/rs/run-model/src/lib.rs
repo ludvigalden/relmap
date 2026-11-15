@@ -21,6 +21,7 @@ pub mod outcome;
 pub mod owned;
 pub mod parse;
 pub mod plan;
+pub mod policy;
 pub mod record;
 pub mod render;
 pub mod scope;

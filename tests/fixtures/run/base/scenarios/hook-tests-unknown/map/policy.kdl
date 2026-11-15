@@ -1,0 +1,6 @@
+// A mode the schema does not have.
+repo demo {
+    policy {
+        hook-tests always
+    }
+}
