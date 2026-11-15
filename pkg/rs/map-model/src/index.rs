@@ -467,8 +467,58 @@ impl Index {
         reached
     }
 
+    /// [`Self::reach`] with the starting points included, and for each
+    /// unit and input reached the chain that first reached it: the
+    /// nodes from a starting point to it, each two joined by the kind of
+    /// the edge between them. The walk is breadth first over sorted
+    /// neighbours, so a chain is a shortest one and the same on every
+    /// reading; a circle ends where it closes.
+    pub fn reach_with_witness<'a>(
+        &self,
+        from: impl IntoIterator<Item = &'a str>,
+        direction: Direction,
+        kinds: &[EdgeKind],
+    ) -> BTreeMap<String, Vec<String>> {
+        let mut reached: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut queue: std::collections::VecDeque<String> = std::collections::VecDeque::new();
+        let starts: BTreeSet<&str> = from.into_iter().collect();
+        for start in starts {
+            reached.insert(start.to_owned(), vec![start.to_owned()]);
+            queue.push_back(start.to_owned());
+        }
+        while let Some(node) = queue.pop_front() {
+            let chain = reached.get(&node).cloned().unwrap_or_default();
+            let mut next: Vec<(String, EdgeKind)> = self.neighbours_by(&node, direction, kinds);
+            next.sort_by(|left, right| left.0.cmp(&right.0));
+            for (other, kind) in next {
+                if reached.contains_key(&other) {
+                    continue;
+                }
+                let mut witness = chain.clone();
+                witness.push(kind.member().to_owned());
+                witness.push(other.clone());
+                reached.insert(other.clone(), witness);
+                queue.push_back(other);
+            }
+        }
+        reached
+    }
+
     /// The units and inputs one edge of the `kinds` away from `node`.
     fn neighbours(&self, node: &str, direction: Direction, kinds: &[EdgeKind]) -> Vec<String> {
+        self.neighbours_by(node, direction, kinds)
+            .into_iter()
+            .map(|(other, _)| other)
+            .collect()
+    }
+
+    /// [`Self::neighbours`], each with the kind of the edge to it.
+    fn neighbours_by(
+        &self,
+        node: &str,
+        direction: Direction,
+        kinds: &[EdgeKind],
+    ) -> Vec<(String, EdgeKind)> {
         if let Some(unit) = self.units.get(node) {
             let edges = match direction {
                 Direction::Dependencies => &unit.edges_out,
@@ -477,22 +527,22 @@ impl Index {
             return edges
                 .iter()
                 .filter(|edge| kinds.contains(&edge.kind))
-                .map(|edge| edge.other.clone())
+                .map(|edge| (edge.other.clone(), edge.kind))
                 .collect();
         }
         // An input's edges are held by the units at their other end.
         self.units
             .values()
-            .filter(|unit| {
+            .filter_map(|unit| {
                 let edges = match direction {
                     Direction::Dependencies => &unit.edges_in,
                     Direction::Dependents => &unit.edges_out,
                 };
                 edges
                     .iter()
-                    .any(|edge| edge.other == node && kinds.contains(&edge.kind))
+                    .find(|edge| edge.other == node && kinds.contains(&edge.kind))
+                    .map(|edge| (unit.root.clone(), edge.kind))
             })
-            .map(|unit| unit.root.clone())
             .collect()
     }
 }

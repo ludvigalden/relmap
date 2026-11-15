@@ -280,11 +280,25 @@ flags:
 | `--base REF`           | where an action `on commits` starts its range (default: the merge base with the branch's upstream, else with `origin/HEAD`)                                                         |
 | `--allow-skip REASON`  | list a prominent skip of this reason without withholding the verdict; `network-denied` or `credentials-missing`; repeatable                                                         |
 
-`test` also takes `--evidence DIR` and `--no-evidence`, which say where
-a run over suites keeps its evidence tree, or that it keeps none
-(`reference/suite_runs.md`). `plan test` selects a suite's cases as a
-run would, from what is known without running anything, and shows each
-batch as a task.
+`test` and `plan test` also take the flags that say which cases of the
+suites a request means (`reference/suite_runs.md`):
+
+| Flag                            | Does                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--changed`                     | test what the paths that differ between the base (`--base`) and the work tree reach, untracked included |
+| `--paths-from FILE`             | the same, from a listing as `git diff --name-status` prints it; `-` reads standard input                |
+| `--case NS.SUITE::ID`           | run this case; repeatable                                                                               |
+| `--suite NS.SUITE`              | run every case of this suite; repeatable                                                                |
+| `--whole "REASON"`              | why the suites named with `--suite` run whole; required by a suite that does not run whole unasked      |
+| `--tag TAG`                     | keep only the cases carrying this tag or one below it; repeatable                                       |
+| `--covers ID`                   | keep only the cases that cover this id; repeatable                                                      |
+| `--exclude NS.SUITE::ID=REASON` | leave this case out, with the reason reported; repeatable                                               |
+| `--with LABEL`                  | as above, and also run the cases under a suite label of this name                                       |
+
+`test` further takes `--evidence DIR` and `--no-evidence`, which say
+where a run over suites keeps its evidence tree, or that it keeps none.
+`plan test` selects a suite's cases as a run would, from what is known
+without running anything, and shows each batch as a task.
 
 `fix --widen` keeps what a fixer wider than the request writes outside
 it instead of putting it back; `plan --widen` plans `fix` so. `plan

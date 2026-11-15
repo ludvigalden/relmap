@@ -11,6 +11,7 @@ mod enumerate;
 pub mod model;
 mod read;
 mod scope;
+pub mod select;
 mod vet;
 
 pub use batch::{Dispatch, partition};

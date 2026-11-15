@@ -103,26 +103,40 @@ impl Scope {
         self.roots.iter().any(|root| under(path, root)) || self.material_set.matches(path)
     }
 
-    /// Whether a requested path reaches the suite at all: a file of its
-    /// engine or of its material, or a directory that holds one.
-    pub fn touched(&self, index: &dyn Index, path: &str) -> bool {
-        if self.in_engine(index, path) || self.in_material(path) {
+    /// Whether a changed path, or something below a changed directory,
+    /// is part of the engine.
+    pub fn engine_touched(&self, index: &dyn Index, path: &str) -> bool {
+        if self.in_engine(index, path) {
             return true;
         }
         if !index.is_dir(path) {
             return false;
         }
-        self.roots.iter().any(|root| under(root, path))
-            || self
-                .cover
-                .iter()
-                .any(|unit| !unit.starts_with("input:") && under(unit, path))
-            || reaches(&self.material, &self.material_set, path)
+        self.cover
+            .iter()
+            .any(|unit| !unit.starts_with("input:") && under(unit, path))
             || reaches(&self.engine, &self.engine_set, path)
             || index
                 .files()
                 .iter()
                 .any(|file| under(&file.path, path) && self.in_engine(index, &file.path))
+    }
+
+    /// Whether a changed path, or something below a changed directory,
+    /// is test material of the suite.
+    pub fn material_touched(&self, index: &dyn Index, path: &str) -> bool {
+        if self.in_material(path) {
+            return true;
+        }
+        index.is_dir(path)
+            && (self.roots.iter().any(|root| under(root, path))
+                || reaches(&self.material, &self.material_set, path))
+    }
+
+    /// Whether a requested path reaches the suite at all: a file of its
+    /// engine or of its material, or a directory that holds one.
+    pub fn touched(&self, index: &dyn Index, path: &str) -> bool {
+        self.engine_touched(index, path) || self.material_touched(index, path)
     }
 
     /// Whether a dependency a case reports lies inside what the suite

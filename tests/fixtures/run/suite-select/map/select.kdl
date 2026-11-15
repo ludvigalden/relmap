@@ -1,0 +1,86 @@
+// A suite whose five cases are told apart by what each depends on: a
+// world file, a unit reached through the graph, a provider's inputs.
+// One case is under a label and one is excluded outright. The engine
+// reports every case it is handed as passed.
+repo demo {
+    import "$relmap/profiles/rust/profile.kdl"
+
+    facet topic {
+        tag sign-in
+        tag otp parent=sign-in
+        tag billing
+    }
+
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+
+    // api is built from core, core from base; api finds plug when it
+    // runs and is only developed with aux. rt and ring need each other
+    // at run time.
+    edge "svc/api" "svc/core" kind=build
+    edge "svc/core" "svc/base" kind=build
+    edge "svc/api" "svc/plug" kind=runtime
+    edge "svc/api" "svc/aux" kind=tooling
+    edge "svc/rt" "svc/ring" kind=runtime
+    edge "svc/ring" "svc/rt" kind=runtime
+
+    provider net {
+        kind environment
+        inputs "stack/net.cfg"
+    }
+    provider stack {
+        kind environment
+        needs net
+        inputs "stack/boot.cfg"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        attach "engine"
+        inputs "cases/**" "worlds/**"
+        run "sh" "tools/engine.sh" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        about "One case per file under cases"
+        root "cases"
+        discover static files "*.case"
+        select case
+        engine "engine.lock"
+        complete "worlds/**"
+        relate "alpha.case" {
+            exercises "svc/api"
+            uses "worlds/one.yaml"
+            tags otp
+        }
+        relate "beta.case" {
+            uses "worlds/two.yaml"
+            requires stack
+            tags billing
+        }
+        relate "gamma.case" {
+            exercises "svc/rt"
+            tags sign-in
+        }
+        label slow {
+            reason "measures timing and needs a quiet host"
+            cases "slow.case"
+        }
+        exclude "needs a licence no host here holds" {
+            cases "licensed.case"
+        }
+    }
+}

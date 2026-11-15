@@ -326,6 +326,8 @@ struct PlanArgs {
     /// each task's placements, placed paths, test names and filter
     #[arg(long)]
     work: bool,
+    #[command(flatten)]
+    select: run::SelectFlags,
     /// The verb to plan
     #[arg(value_name = "VERB")]
     verb: PlanVerb,
@@ -1158,6 +1160,7 @@ pub fn run(cli: Cli) -> Exit {
                 suites: run::SuiteFlags::default(),
             },
         ),
+        Command::Test(args) if args.work && args.suites.select.any() => work_filter_refusal(),
         Command::Test(args) => run::run(
             &args.flags,
             run::Request {
@@ -1206,6 +1209,15 @@ pub fn run(cli: Cli) -> Exit {
                 eprintln!("relmap: plan --work plans test only: relmap plan test --work [PATH…]");
                 return Exit::Usage;
             }
+            if args.select.any() && verb != run::Verb::Test {
+                eprintln!(
+                    "relmap: cases, suites and changes are selected for test only: relmap plan test …"
+                );
+                return Exit::Usage;
+            }
+            if args.select.any() && args.work {
+                return work_filter_refusal();
+            }
             let mut paths = args.paths;
             let action = if verb == run::Verb::Run {
                 if paths.is_empty() {
@@ -1225,7 +1237,10 @@ pub fn run(cli: Cli) -> Exit {
                     extra: Vec::new(),
                     widen: args.widen,
                     work: args.work,
-                    suites: run::SuiteFlags::default(),
+                    suites: run::SuiteFlags {
+                        select: args.select,
+                        ..run::SuiteFlags::default()
+                    },
                 },
                 args.batch,
                 args.explain,
@@ -1254,4 +1269,20 @@ pub fn run(cli: Cli) -> Exit {
         Command::Identity(args) => identity::run(args.root, args.json, &args.paths),
         Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),
     }
+}
+
+/// A work run selects by path only: its cases are those of the
+/// directories it names.
+fn work_filter_refusal() -> Exit {
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            diagnostics::Level::Error,
+            &diagnostics::WORK_FILTER_UNSUPPORTED,
+            "--work runs the work tests under its paths and nothing else: it takes no --case, --suite, --tag, --covers, --exclude, --changed or --paths-from",
+            "the request",
+            None,
+        )
+    );
+    Exit::Usage
 }

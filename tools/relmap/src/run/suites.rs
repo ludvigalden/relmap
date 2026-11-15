@@ -1,27 +1,91 @@
 //! The suites of a test run: which are candidates of the request, what
-//! is known of their cases, which cases the request selects, and the
-//! batches those come to. What is prepared here is handed to the
-//! planner as batches and to the executor as the selection to report.
+//! is known of their cases, which cases the request selects and why,
+//! and the batches those come to. What is prepared here is handed to
+//! the planner as batches and to the executor as the selection to
+//! report.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use map_model::{Direction, EdgeKind};
 use run_exec::evidence::{self, Evidence};
 use run_exec::{CasesContext, Options, Postlude, SuiteContext};
 use run_model::cases::SuiteRun;
+use run_model::glob::under;
+use run_model::index::Index as _;
 use run_model::model::ActionKind;
-use run_model::scope::Scope;
+use run_model::scope::{Scope, ScopeError};
 use run_model::status::Cause;
-use test_model::cases::SuiteIndex;
+use test_model::cases::{SuiteIndex, split_ref};
+use test_model::select::{
+    self, Candidate, Change, Reading, Reason, Seed, Selection, State, SuiteSelection, WholeRun,
+};
 use test_model::{Dispatch, Suite};
 
-use super::{Request, World, guard};
+use super::{Request, World, commits, guard, refuse};
 use crate::Exit;
+
+/// The flags of a test request that say which cases it means.
+#[derive(Clone, Debug, Default, clap::Args)]
+pub(crate) struct SelectFlags {
+    /// Run this case, by NS.SUITE::ID; repeatable
+    #[arg(long = "case", value_name = "NS.SUITE::ID")]
+    pub(crate) cases: Vec<String>,
+    /// Run every case of this suite; a suite that does not run whole
+    /// unasked also takes --whole; repeatable
+    #[arg(long = "suite", value_name = "NS.SUITE")]
+    pub(crate) suites: Vec<String>,
+    /// Why the suites named with --suite run whole; kept in the summary
+    #[arg(long, value_name = "REASON", requires = "suites")]
+    pub(crate) whole: Option<String>,
+    /// Keep only the cases carrying this tag or one that descends from
+    /// it; repeatable
+    #[arg(long = "tag", value_name = "TAG")]
+    pub(crate) tags: Vec<String>,
+    /// Keep only the cases that cover this id; repeatable
+    #[arg(long = "covers", value_name = "ID")]
+    pub(crate) covers: Vec<String>,
+    /// Leave this case out, with the reason said; repeatable
+    #[arg(long = "exclude", value_name = "NS.SUITE::ID=REASON")]
+    pub(crate) excludes: Vec<String>,
+    /// Test what the paths that differ between the base and the work
+    /// tree reach, untracked files included (the base: --base, else the
+    /// merge base with the upstream, else with origin/HEAD)
+    #[arg(long)]
+    pub(crate) changed: bool,
+    /// Test what the changed paths listed in this file reach, one
+    /// STATUS<TAB>PATH per line as `git diff --name-status` prints
+    /// them; `-` reads standard input
+    #[arg(long = "paths-from", value_name = "FILE", conflicts_with = "changed")]
+    pub(crate) paths_from: Option<String>,
+}
+
+impl SelectFlags {
+    /// Whether the request names cases, suites or a change at all.
+    pub(crate) fn any(&self) -> bool {
+        !self.cases.is_empty()
+            || !self.suites.is_empty()
+            || self.whole.is_some()
+            || !self.tags.is_empty()
+            || !self.covers.is_empty()
+            || !self.excludes.is_empty()
+            || self.changed
+            || self.paths_from.is_some()
+    }
+
+    /// Whether a filter narrows the request.
+    fn filtered(&self) -> bool {
+        !self.tags.is_empty() || !self.covers.is_empty()
+    }
+}
 
 /// The flags of a test run that concern its suites.
 #[derive(Clone, Debug, Default, clap::Args)]
 pub(crate) struct SuiteFlags {
+    #[command(flatten)]
+    pub(crate) select: SelectFlags,
     /// Keep the run's evidence tree under this directory instead of the
     /// user's state directory
     #[arg(long, value_name = "DIR", conflicts_with = "no_evidence")]
@@ -29,6 +93,207 @@ pub(crate) struct SuiteFlags {
     /// Keep no evidence tree; the summary then says `evidence: none`
     #[arg(long)]
     pub(crate) no_evidence: bool,
+}
+
+/// What a request's paths and change source come to.
+pub(crate) struct Sourced {
+    /// The paths the planner is asked about.
+    pub(crate) scope: Scope,
+    /// The changed paths, when the request names a change source.
+    changes: Option<Vec<(Change, String)>>,
+    /// The request names a change source and nothing changed.
+    pub(crate) nothing: bool,
+}
+
+/// One line of a change listing: a status and its paths.
+fn change_line(line: &str) -> Result<Vec<(Change, String)>, String> {
+    let mut fields = line.split('\t');
+    let status = fields.next().unwrap_or_default();
+    let first = fields.next().filter(|path| !path.is_empty());
+    let second = fields.next().filter(|path| !path.is_empty());
+    let Some(first) = first else {
+        return Err(format!(
+            "`{line}` is no change: a line is STATUS<TAB>PATH, as `git diff --name-status` prints it"
+        ));
+    };
+    match (status.chars().next(), second) {
+        (Some('A'), None) => Ok(vec![(Change::Added, first.to_owned())]),
+        (Some('M' | 'T'), None) => Ok(vec![(Change::Modified, first.to_owned())]),
+        (Some('D'), None) => Ok(vec![(Change::Deleted, first.to_owned())]),
+        // A rename leaves its old path and makes its new one; a copy
+        // only makes one.
+        (Some('R'), Some(new)) => Ok(vec![
+            (Change::Deleted, first.to_owned()),
+            (Change::Added, new.to_owned()),
+        ]),
+        (Some('C'), Some(new)) => Ok(vec![(Change::Added, new.to_owned())]),
+        _ => Err(format!(
+            "`{line}` is no change: the status is A, M, T or D with one path, or R or C with the old and the new one"
+        )),
+    }
+}
+
+/// The paths that differ between the base and the work tree, untracked
+/// files included.
+fn git_changes(world: &World, options: &Options) -> Result<Vec<(Change, String)>, String> {
+    let root = &world.root;
+    let Some(base) = commits::base(root, options) else {
+        return Err(
+            "--changed needs a base: the branch has no upstream and there is no origin/HEAD; pass --base REF"
+                .to_owned(),
+        );
+    };
+    let Some(diff) = commits::git(
+        root,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "diff",
+            "--name-status",
+            "--find-renames",
+            "--relative",
+            &base,
+            "--",
+        ],
+    ) else {
+        return Err(format!("git cannot compare the work tree with {base}"));
+    };
+    let mut changes = Vec::new();
+    for line in diff.lines().filter(|line| !line.is_empty()) {
+        changes.extend(change_line(line)?);
+    }
+    let untracked = commits::git(
+        root,
+        &[
+            "-c",
+            "core.quotepath=false",
+            "ls-files",
+            "--others",
+            "--exclude-standard",
+        ],
+    )
+    .unwrap_or_default();
+    for path in untracked.lines().filter(|line| !line.is_empty()) {
+        changes.push((Change::Added, path.to_owned()));
+    }
+    Ok(changes)
+}
+
+/// The scope and the changes a test request names. Positional paths
+/// are typed in the current directory; a change listing names paths
+/// from the repository's root.
+pub(crate) fn sources(
+    world: &World,
+    options: &Options,
+    request: &Request,
+    json: bool,
+) -> Result<Sourced, Exit> {
+    let flags = &request.suites.select;
+    let typed = world.scope(&request.paths, false, json)?;
+    if !flags.changed && flags.paths_from.is_none() {
+        return Ok(Sourced {
+            scope: typed,
+            changes: None,
+            nothing: false,
+        });
+    }
+    let unreadable = |message: &str| {
+        refuse(
+            json,
+            &diagnostics::CHANGES_UNREADABLE,
+            message,
+            "the request",
+            Cause::Usage,
+            Exit::Usage,
+        )
+    };
+    let listed = match &flags.paths_from {
+        None => git_changes(world, options),
+        Some(from) => {
+            let text = if from == "-" {
+                let mut text = String::new();
+                std::io::stdin()
+                    .read_to_string(&mut text)
+                    .map(|_| text)
+                    .map_err(|error| format!("standard input does not read: {error}"))
+            } else {
+                std::fs::read_to_string(from)
+                    .map_err(|error| format!("{from} does not read: {error}"))
+            };
+            text.and_then(|text| {
+                let mut changes = Vec::new();
+                for line in text.lines().filter(|line| !line.trim().is_empty()) {
+                    changes.extend(change_line(line)?);
+                }
+                Ok(changes)
+            })
+        }
+    };
+    let listed = listed.map_err(|message| unreadable(&message))?;
+    // Each path once, from the root; one that is gone must be said to
+    // be.
+    let mut changes: BTreeMap<String, Change> = BTreeMap::new();
+    let mut errors: Vec<ScopeError> = Vec::new();
+    for (change, path) in listed {
+        let Some(path) = run_model::glob::normalize(&path) else {
+            errors.push(ScopeError::OutsideRepository(path));
+            continue;
+        };
+        let exists = std::fs::symlink_metadata(world.root.join(&path)).is_ok();
+        if !exists && change != Change::Deleted {
+            errors.push(ScopeError::Missing(path));
+            continue;
+        }
+        // A path both left and made (renamed away and back) changed.
+        changes
+            .entry(path)
+            .and_modify(|held| {
+                if *held != change {
+                    *held = Change::Modified;
+                }
+            })
+            .or_insert(change);
+    }
+    if !errors.is_empty() {
+        for error in &errors {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    diagnostics::Level::Error,
+                    run_model::codes::of_scope_error(error),
+                    &error.to_string(),
+                    "the request",
+                    None,
+                )
+            );
+        }
+        super::refusal_record(json, Cause::Usage, Exit::Usage);
+        return Err(Exit::Usage);
+    }
+    let mut paths: Vec<String> = changes.keys().cloned().collect();
+    if !request.paths.is_empty() {
+        paths.extend(typed.paths.iter().cloned());
+    }
+    paths.sort();
+    paths.dedup();
+    let nothing = paths.is_empty();
+    let scope = if nothing {
+        Scope::whole()
+    } else {
+        // As a hook's staged paths: from the root, one that is gone or
+        // lies in no area kept.
+        world.scope(&paths, true, json)?
+    };
+    Ok(Sourced {
+        scope,
+        changes: Some(
+            changes
+                .into_iter()
+                .map(|(path, change)| (change, path))
+                .collect(),
+        ),
+        nothing,
+    })
 }
 
 fn quoted(text: &str) -> String {
@@ -57,7 +322,11 @@ fn problem(code: &'static diagnostics::Code, message: &str, at: &str) -> String 
 }
 
 /// The members of a suite's record known before it runs.
-fn suite_record(suite: &Suite, index: &SuiteIndex, whole: &str) -> Vec<(String, String)> {
+fn suite_record(
+    suite: &Suite,
+    index: &SuiteIndex,
+    chosen: &SuiteSelection,
+) -> Vec<(String, String)> {
     let mut discovery = serde_json::Map::new();
     discovery.insert("mode".into(), suite.discovery().into());
     discovery.insert(
@@ -80,14 +349,102 @@ fn suite_record(suite: &Suite, index: &SuiteIndex, whole: &str) -> Vec<(String, 
     discovery.insert("engine".into(), engine);
     discovery.insert("engine_version".into(), version);
     discovery.insert("deps".into(), index.knowledge.as_str().into());
-    vec![
+    let mut record = vec![
         (
             "discovery".to_owned(),
             serde_json::Value::Object(discovery).to_string(),
         ),
-        ("whole".to_owned(), quoted(whole)),
-    ]
+        ("whole".to_owned(), quoted(chosen.whole.as_str())),
+    ];
+    if !chosen.notes.is_empty() {
+        record.push((
+            "notes".to_owned(),
+            serde_json::json!(chosen.notes).to_string(),
+        ));
+    }
+    record
 }
+
+fn reason_json(reason: &Reason) -> serde_json::Value {
+    serde_json::json!({
+        "kind": reason.kind,
+        "path": reason.path,
+        "change": reason.change.map(Change::letter),
+        "via": reason.via,
+    })
+}
+
+/// One reason as the human view says it.
+fn reason_line(reason: &Reason) -> String {
+    let path = reason.path.as_deref().unwrap_or_default();
+    match (reason.change, reason.kind) {
+        (Some(change), "requires") => format!(
+            "requires {} through {path}  changed {}",
+            reason.via.join(" "),
+            change.letter()
+        ),
+        (Some(change), kind) => {
+            let role = if reason.via.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", reason.via.join(" "))
+            };
+            format!("{kind} {path}{role}  changed {}", change.letter())
+        }
+        (None, "exercises") => {
+            // The chain: the changed unit, then an edge and the unit it
+            // leads to, up to the exercised one.
+            let mut chain = String::new();
+            let mut parts = reason.via.iter();
+            if let Some(start) = parts.next() {
+                chain.push_str(start);
+            }
+            let rest: Vec<&String> = parts.collect();
+            for pair in rest.chunks(2) {
+                if let [kind, _] = pair {
+                    chain.push_str(&format!(" ({kind})"));
+                }
+                if let [_, unit] = pair
+                    && Some(*unit) != reason.via.last()
+                {
+                    chain.push_str(&format!(" {unit}"));
+                }
+            }
+            if reason.via.len() > 1 {
+                format!("exercises {path} via {chain}")
+            } else {
+                format!("exercises {path}  changed")
+            }
+        }
+        (None, kind) => kind.to_owned(),
+    }
+}
+
+/// What resolves an undecided entry.
+fn remedy(suite: &str, why: &str, coarse: bool) -> String {
+    let whole = format!("run all of it with --suite {suite} --whole \"REASON\"");
+    match why {
+        "scope-only" if coarse => format!(
+            "only the ids of {suite} are known; run `relmap discover {suite}`, then the same request"
+        ),
+        "scope-only" => format!(
+            "no case of {suite} is known to depend on it and none is known not to; promise the path with `complete` in the suite, or {whole}"
+        ),
+        "base-unknown" => format!("it is gone and nothing recorded what depended on it; {whole}"),
+        "topology-changed" => {
+            format!("the map itself changed and nothing recorded how it read before; {whole}")
+        }
+        "opaque" => format!(
+            "the suite declares no discovery, so it is selectable only whole; {whole}, or declare `whole allow`"
+        ),
+        "not-discovered" => "its cases are unknown; fix its discovery".to_owned(),
+        _ => "fix the case or what it names".to_owned(),
+    }
+}
+
+/// The most selected cases the human view of a run spells out per
+/// suite; a plan spells out every one.
+const SPELLED: usize = 20;
 
 /// Prepares the suites of a test run: discovers what can be known of
 /// each candidate without running it, selects its cases, and puts the
@@ -97,120 +454,237 @@ pub(crate) fn prepare(
     world: &World,
     options: &mut Options,
     request: &Request,
-    scope: &Scope,
-    flags: &SuiteFlags,
+    sourced: &Sourced,
     plan_only: bool,
 ) -> Result<(), Exit> {
+    let flags = &request.suites;
+    let chosen = &flags.select;
+    let json = options.json;
+    let usage = |code: &'static diagnostics::Code, message: &str| {
+        refuse(
+            json,
+            code,
+            message,
+            "the request",
+            Cause::Usage,
+            Exit::Usage,
+        )
+    };
+    // ---- what the request names ---------------------------------------
+    let mut asked = select::Request {
+        whole: chosen.whole.clone(),
+        suites: chosen.suites.clone(),
+        tags: chosen.tags.clone(),
+        covers: chosen.covers.clone(),
+        with: options.with.clone(),
+        ..select::Request::default()
+    };
+    if chosen
+        .whole
+        .as_deref()
+        .is_some_and(|reason| reason.trim().is_empty())
+    {
+        return Err(usage(
+            &diagnostics::SUITE_NEEDS_WHOLE_REASON,
+            "--whole takes the reason the suite runs whole; it is kept in the summary",
+        ));
+    }
+    for reference in &chosen.cases {
+        let Some((suite, id)) = split_ref(reference) else {
+            return Err(usage(
+                &diagnostics::CASE_UNKNOWN,
+                &format!("{reference} names no case: a case is NS.SUITE::ID"),
+            ));
+        };
+        asked.cases.push((suite.to_owned(), id.to_owned()));
+    }
+    for exclude in &chosen.excludes {
+        // The reason follows the last `=`: an id may hold one.
+        let parsed = exclude
+            .rsplit_once('=')
+            .filter(|(_, reason)| !reason.trim().is_empty())
+            .and_then(|(reference, reason)| Some((split_ref(reference)?, reason)));
+        let Some(((suite, id), reason)) = parsed else {
+            return Err(usage(
+                &diagnostics::EXCLUDE_WITHOUT_REASON,
+                &format!(
+                    "--exclude {exclude} gives no reason: an exclusion is NS.SUITE::ID=REASON, and the reason is reported"
+                ),
+            ));
+        };
+        asked
+            .excludes
+            .push((suite.to_owned(), id.to_owned(), reason.trim().to_owned()));
+    }
     let suites = candidates(world, options);
-    if suites.is_empty() {
+    if suites.is_empty() && !chosen.any() {
         return Ok(());
     }
-    let statics = crate::tests::statics(&world.mapped, &world.root, &world.decls);
     let map_index = world.index();
-    let mut context = CasesContext::default();
-    let mut unresolved: Vec<serde_json::Value> = Vec::new();
-    let mut whole_suites: Vec<serde_json::Value> = Vec::new();
-    let mut digest = blake3::Hasher::new();
-    let byte_limit = super::byte_limit();
-    for suite in suites {
-        let index = statics.index(suite);
-        let suite_scope = test_model::Scope::of(&world.decls, &map_index, suite);
-        let reached = scope.is_whole()
-            || scope
-                .paths
-                .iter()
-                .any(|path| suite_scope.touched(&map_index, path));
-        for found in &index.problems {
-            context
-                .problems
-                .push(problem(found.fault.code(), &found.message, &suite.site));
-        }
-        let undecided = index.unresolved();
-        let mut selected: BTreeSet<String> = BTreeSet::new();
-        if reached && index.discovered() {
-            selected = index
-                .cases
-                .keys()
-                .filter(|id| !undecided.contains_key(id.as_str()))
-                .cloned()
-                .collect();
-        }
-        if reached && !index.discovered() && !suite.is_opaque() {
-            // A candidate whose cases are unknown: nothing of it can be
-            // selected, and the run cannot vouch for the request.
-            let label = index
-                .problems
-                .iter()
-                .find(|found| found.fault.of_suite())
-                .map_or("discovery-failed", |found| found.fault.code().label());
-            context.selection.get_or_insert(Cause::Discovery(label));
-        }
-        if reached {
-            for (case, why) in &undecided {
-                unresolved.push(serde_json::json!({
-                    "suite": suite.name, "case": case, "why": why,
-                }));
-                context.selection.get_or_insert(Cause::SelectionUnresolved);
+    // A path the request typed, or a changed one, is a seed; the root
+    // itself, or no path at all, asks for everything.
+    let mut seeds: BTreeMap<String, Change> = BTreeMap::new();
+    for (change, path) in sourced.changes.iter().flatten() {
+        seeds.insert(path.clone(), *change);
+    }
+    let mut typed_root = false;
+    if !request.paths.is_empty() {
+        for path in &sourced.scope.paths {
+            if sourced.changes.is_some() && seeds.contains_key(path) {
+                continue;
+            }
+            if path == "." {
+                typed_root = true;
+            } else {
+                seeds.entry(path.clone()).or_insert(Change::Modified);
             }
         }
-        let whole = if reached && scope.is_whole() {
-            "unscoped"
-        } else if reached {
-            "scope"
-        } else {
-            "no"
-        };
-        if reached && (index.discovered() || suite.is_opaque()) {
-            whole_suites.push(serde_json::json!({ "suite": suite.name, "whole": whole }));
+    }
+    asked.everything = (request.paths.is_empty() || typed_root)
+        && sourced.changes.is_none()
+        && asked.cases.is_empty()
+        && asked.suites.is_empty();
+    asked.map_changed = seeds.keys().any(|path| under(path, "map"));
+    asked.seeds = seeds
+        .into_iter()
+        .map(|(path, change)| Seed {
+            dir: map_index.is_dir(&path),
+            path,
+            change,
+        })
+        .collect();
+    // Cases named, or kept by what they carry, are all the request asks
+    // for: an action bound to no suite has none.
+    let cases_only = (request.paths.is_empty() && sourced.changes.is_none())
+        && (!asked.cases.is_empty() || !asked.suites.is_empty() || chosen.filtered());
+
+    // ---- what is known of each candidate --------------------------------
+    let statics = crate::tests::statics(&world.mapped, &world.root, &world.decls);
+    let known: Vec<(&Suite, SuiteIndex, test_model::Scope)> = suites
+        .iter()
+        .map(|suite| {
+            (
+                *suite,
+                statics.index(suite),
+                test_model::Scope::of(&world.decls, &map_index, suite),
+            )
+        })
+        .collect();
+    let held: Vec<Candidate<'_>> = known
+        .iter()
+        .map(|(suite, index, scope)| Candidate {
+            suite,
+            index,
+            scope,
+            under_request: sourced.scope.is_whole()
+                || sourced
+                    .scope
+                    .paths
+                    .iter()
+                    .any(|path| scope.touched(&map_index, path)),
+        })
+        .collect();
+    const FOLLOWED: [EdgeKind; 6] = [
+        EdgeKind::Build,
+        EdgeKind::Contract,
+        EdgeKind::Data,
+        EdgeKind::Generates,
+        EdgeKind::Ships,
+        EdgeKind::Runtime,
+    ];
+    let dependents = |units: &BTreeSet<String>| {
+        world.mapped.index.reach_with_witness(
+            units.iter().map(String::as_str),
+            Direction::Dependents,
+            &FOLLOWED,
+        )
+    };
+    let exists = |path: &str| std::fs::symlink_metadata(world.root.join(path)).is_ok();
+    let ancestors = |tag: &str| {
+        world
+            .mapped
+            .catalog
+            .with_parents(&BTreeSet::from([tag.to_owned()]))
+    };
+    let tag = |name: &str| world.mapped.catalog.has_tag(name);
+    let mut selection: Selection = select::select(
+        &asked,
+        &held,
+        &Reading {
+            tests: &world.mapped.tests,
+            index: &map_index,
+            dependents: &dependents,
+            exists: &exists,
+            ancestors: &ancestors,
+            tag: &tag,
+        },
+    );
+    if !selection.refusals.is_empty() {
+        for refusal in &selection.refusals {
+            eprintln!("{}", problem(refusal.code, &refusal.message, "the request"));
         }
-        digest.update(suite.name.as_bytes());
-        for id in &selected {
-            digest.update(b"\0");
-            digest.update(id.as_bytes());
-        }
+        super::refusal_record(json, Cause::Usage, Exit::Usage);
+        return Err(Exit::Usage);
+    }
+
+    // ---- the selection's identity -------------------------------------
+    let mut digest = blake3::Hasher::new();
+    for (chosen, (_, index, _)) in selection.suites.iter().zip(&known) {
+        let states: Vec<serde_json::Value> = chosen
+            .states
+            .iter()
+            .filter(|(_, state)| !matches!(state, State::Unaffected))
+            .map(|(id, state)| match state {
+                State::Selected(reasons) => serde_json::json!([
+                    id,
+                    "selected",
+                    reasons.iter().map(reason_json).collect::<Vec<_>>()
+                ]),
+                State::Excluded { by, reason } => serde_json::json!([id, "excluded", by, reason]),
+                State::Unresolved(why) => serde_json::json!([id, "unresolved", why]),
+                State::Unaffected => serde_json::Value::Null,
+            })
+            .collect();
+        let undecided: Vec<serde_json::Value> = chosen
+            .undecided
+            .iter()
+            .map(|entry| serde_json::json!([entry.subject, entry.why, entry.resolved_by_whole_run]))
+            .collect();
+        digest.update(
+            serde_json::json!([
+                chosen.suite,
+                index.source.map(|source| source.as_str()),
+                index.knowledge.as_str(),
+                index.cases.len(),
+                chosen.whole.as_str(),
+                chosen.opaque_run,
+                states,
+                undecided,
+            ])
+            .to_string()
+            .as_bytes(),
+        );
         digest.update(b"\n");
-        let selection = format!("blake3:{}", digest.clone().finalize().to_hex());
-        let batches = if reached {
+    }
+    let selection_id = format!("blake3:{}", digest.finalize().to_hex());
+
+    // ---- batches --------------------------------------------------------
+    let byte_limit = super::byte_limit();
+    for (chosen, (suite, index, _)) in selection.suites.iter().zip(&known) {
+        let selected = chosen.selected();
+        let batches = if chosen.opaque_run || !selected.is_empty() {
             test_model::partition(&Dispatch {
                 suite,
-                index: &index,
+                index,
                 selected: &selected,
                 byte_limit,
-                selection: &selection,
+                selection: &selection_id,
                 order: None,
+                whole_unknown: chosen.opaque_run,
             })
         } else {
             Vec::new()
         };
-        context.explain.push(format!(
-            "suite {}  discovered {} ({})  selected {}  unaffected {}  excluded 0  unresolved {}",
-            suite.name,
-            index.cases.len(),
-            index.source.map_or(
-                if suite.is_opaque() {
-                    "opaque"
-                } else {
-                    "not-discovered"
-                },
-                |source| source.as_str()
-            ),
-            selected.len(),
-            index.cases.len() - selected.len() - if reached { undecided.len() } else { 0 },
-            if reached { undecided.len() } else { 0 },
-        ));
-        context.suites.push(SuiteContext {
-            suite: suite.name.clone(),
-            action: suite.action.clone(),
-            record: suite_record(suite, &index, whole),
-            discovered: index.cases.len() as u64,
-            selected: selected.len() as u64,
-            unaffected: (index.cases.len()
-                - selected.len()
-                - if reached { undecided.len() } else { 0 }) as u64,
-            excluded: 0,
-            unresolved: if reached { undecided.len() as u64 } else { 0 },
-            opaque: suite.is_opaque(),
-        });
         options.suites.insert(
             suite.action.clone(),
             SuiteRun {
@@ -219,7 +693,257 @@ pub(crate) fn prepare(
             },
         );
     }
-    let selection_id = format!("blake3:{}", digest.finalize().to_hex());
+    options.cases_only = cases_only;
+
+    // ---- every seed accounted for ----------------------------------------
+    // A changed path a plain test action selects has a test of its own.
+    let unselected: BTreeSet<String> = {
+        let planned = super::plan_request(world, options, request, sourced.scope.clone());
+        run_model::plan::plan(&world.decls, &map_index, &planned)
+            .unselected
+            .into_iter()
+            .collect()
+    };
+    let mut context = CasesContext::default();
+    for seed in &mut selection.seeds {
+        if seed.class == "unattributed" && !unselected.contains(&seed.seed.path) {
+            seed.class = "attributed";
+        }
+        context.attributed.insert(seed.seed.path.clone());
+        context.records.push(
+            serde_json::json!({
+                "type": "seed",
+                "path": seed.seed.path,
+                "change": seed.seed.change.letter(),
+                "class": seed.class,
+                "reason": seed.reason,
+            })
+            .to_string(),
+        );
+    }
+    let unattributed: Vec<&str> = selection
+        .seeds
+        .iter()
+        .filter(|seed| seed.class == "unattributed")
+        .map(|seed| seed.seed.path.as_str())
+        .collect();
+
+    // ---- what the selection says -----------------------------------------
+    let mut unresolved: Vec<serde_json::Value> = Vec::new();
+    let mut whole_suites: Vec<serde_json::Value> = Vec::new();
+    let mut exclusions: BTreeMap<(&str, &str, &str), Vec<&str>> = BTreeMap::new();
+    let mut discovery: Option<Cause> = None;
+    let mut open = false;
+    let mut total_selected = 0;
+    let prefix = format!("{}/", world.root.display());
+    for (chosen, (suite, index, _)) in selection.suites.iter().zip(&known) {
+        // A declaration's place is shown from the root.
+        let site = suite.site.strip_prefix(&prefix).unwrap_or(&suite.site);
+        for found in &index.problems {
+            context
+                .problems
+                .push(problem(found.fault.code(), &found.message, site));
+        }
+        let coarse = index.source == Some(test_model::cases::Source::Coarse);
+        for entry in &chosen.undecided {
+            unresolved.push(serde_json::json!({
+                "suite": suite.name,
+                "case": entry.case.then_some(&entry.subject),
+                "subject": (!entry.case).then_some(&entry.subject),
+                "why": entry.why,
+                "resolved": entry.resolved_by_whole_run.then_some("resolved-by-whole-run"),
+            }));
+            if entry.resolved_by_whole_run {
+                continue;
+            }
+            open = true;
+            if entry.why == "not-discovered" {
+                let label = index
+                    .problems
+                    .iter()
+                    .find(|found| found.fault.of_suite())
+                    .map_or("discovery-failed", |found| found.fault.code().label());
+                discovery.get_or_insert(Cause::Discovery(label));
+                continue;
+            }
+            let subject = if entry.case {
+                index.reference(&entry.subject)
+            } else if entry.subject == suite.name {
+                format!("suite {}", suite.name)
+            } else {
+                format!("{} (suite {})", entry.subject, suite.name)
+            };
+            context.problems.push(problem(
+                &diagnostics::SELECTION_UNRESOLVED,
+                &format!(
+                    "{subject} is unresolved ({}): {}",
+                    entry.why,
+                    remedy(&suite.name, entry.why, coarse)
+                ),
+                site,
+            ));
+        }
+        let counted = |state: &str| chosen.count(state) as u64;
+        total_selected += chosen.count("selected") + usize::from(chosen.opaque_run);
+        if chosen.whole != WholeRun::No {
+            let reason = match &chosen.whole {
+                WholeRun::Named(reason) => reason.clone(),
+                _ => None,
+            };
+            whole_suites.push(serde_json::json!({
+                "suite": suite.name,
+                "whole": chosen.whole.as_str(),
+                "reason": reason,
+            }));
+        }
+        // The human view: the suite, then what is not unaffected.
+        let source = index.source.map_or(
+            if suite.is_opaque() {
+                "opaque"
+            } else {
+                "not-discovered"
+            },
+            |source| source.as_str(),
+        );
+        let whole = match chosen.whole {
+            WholeRun::No => String::new(),
+            _ => format!("  whole-suite: {}", chosen.whole.as_str()),
+        };
+        context.explain.push(format!(
+            "suite {}  discovered {} ({source})  selected {}  unaffected {}  excluded {}  unresolved {}{whole}",
+            suite.name,
+            index.cases.len(),
+            counted("selected"),
+            counted("unaffected"),
+            counted("excluded"),
+            counted("unresolved"),
+        ));
+        let spell = plan_only || chosen.count("selected") <= SPELLED;
+        let mut filtered: BTreeMap<&str, usize> = BTreeMap::new();
+        for (id, state) in &chosen.states {
+            let case = index.cases.get(id);
+            let origin = case.map_or("committed", |case| case.origin.as_str());
+            let mut record = serde_json::json!({
+                "type": "selection",
+                "suite": suite.name,
+                "case": id,
+                "state": state.as_str(),
+                "origin": origin,
+            });
+            match state {
+                State::Unaffected => continue,
+                State::Selected(reasons) => {
+                    record["reasons"] = reasons.iter().map(reason_json).collect();
+                    if spell {
+                        context.explain.push(format!("  selected {id}"));
+                        for reason in reasons {
+                            context.explain.push(format!("    {}", reason_line(reason)));
+                        }
+                    }
+                }
+                State::Excluded { by, reason } => {
+                    record["by"] = (*by).into();
+                    record["reason"] = reason.clone().into();
+                    exclusions
+                        .entry((suite.name.as_str(), by, reason.as_str()))
+                        .or_default()
+                        .push(id);
+                    // What a filter of this request left out is said
+                    // once, below; what a declaration or the request
+                    // names is said case by case, every time.
+                    if *by != "filter" || plan_only {
+                        context
+                            .explain
+                            .push(format!("  excluded {id}  by {by}: {reason}"));
+                    } else {
+                        *filtered.entry(reason.as_str()).or_default() += 1;
+                    }
+                }
+                State::Unresolved(why) => {
+                    record["why"] = (*why).into();
+                    context.explain.push(format!("  unresolved {id}  {why}"));
+                }
+            }
+            context.records.push(record.to_string());
+        }
+        for (reason, count) in &filtered {
+            context
+                .explain
+                .push(format!("  excluded {count} case(s)  by filter: {reason}"));
+        }
+        if !spell {
+            context.explain.push(format!(
+                "  {} selected cases, each with its reasons, are in the selection records (--json, or `relmap plan test` with the same request)",
+                chosen.count("selected")
+            ));
+        }
+        for entry in chosen.undecided.iter().filter(|entry| !entry.case) {
+            let resolved = if entry.resolved_by_whole_run {
+                "  resolved-by-whole-run"
+            } else {
+                ""
+            };
+            context.explain.push(format!(
+                "  unresolved {}  {}{resolved}",
+                entry.subject, entry.why
+            ));
+            context.records.push(
+                serde_json::json!({
+                    "type": "selection",
+                    "suite": suite.name,
+                    "case": null,
+                    "subject": entry.subject,
+                    "state": "unresolved",
+                    "why": entry.why,
+                    "resolved": entry.resolved_by_whole_run.then_some("resolved-by-whole-run"),
+                })
+                .to_string(),
+            );
+        }
+        for note in &chosen.notes {
+            context.explain.push(format!("  note {note}"));
+        }
+        context.suites.push(SuiteContext {
+            suite: suite.name.clone(),
+            action: suite.action.clone(),
+            record: suite_record(suite, index, chosen),
+            discovered: index.cases.len() as u64,
+            selected: counted("selected"),
+            unaffected: counted("unaffected"),
+            excluded: counted("excluded"),
+            unresolved: counted("unresolved"),
+            opaque: !index.discovered(),
+        });
+    }
+    for seed in &selection.seeds {
+        match (seed.class, &seed.reason) {
+            ("untested", Some(reason)) => context.explain.push(format!(
+                "seed {} {}  untested: {reason}",
+                seed.seed.change.letter(),
+                seed.seed.path
+            )),
+            ("unattributed", _) => {
+                context.explain.push(format!(
+                    "seed {} {}  unattributed",
+                    seed.seed.change.letter(),
+                    seed.seed.path
+                ));
+                context.problems.push(problem(
+                    &diagnostics::SEED_UNATTRIBUTED,
+                    &format!(
+                        "{} changed and nothing accounts for it: no case reaches it and no test selects it; name it in a suite's `engine` or a provider's `inputs`, or declare it `untested` with the reason",
+                        seed.seed.path
+                    ),
+                    "the request",
+                ));
+            }
+            _ => {}
+        }
+    }
+    context.selection = discovery
+        .or(open.then_some(Cause::SelectionUnresolved))
+        .or((!unattributed.is_empty()).then_some(Cause::SeedUnattributed));
+    context.empty = context.selection.is_none() && total_selected == 0;
     context
         .summary
         .push(("selection_id".to_owned(), quoted(&selection_id)));
@@ -227,15 +951,29 @@ pub(crate) fn prepare(
         "selection".to_owned(),
         serde_json::json!({
             "complete": context.selection.is_none(),
+            "selected": total_selected,
             "unresolved": unresolved,
-            "unattributed": [],
+            "unattributed": unattributed,
             "removed": [],
         })
         .to_string(),
     ));
-    context
-        .summary
-        .push(("exclusions".to_owned(), "[]".to_owned()));
+    let exclusions: Vec<serde_json::Value> = exclusions
+        .into_iter()
+        .map(|((suite, by, reason), cases)| {
+            serde_json::json!({
+                "suite": suite,
+                "by": by,
+                "reason": reason,
+                "count": cases.len(),
+                "cases": cases,
+            })
+        })
+        .collect();
+    context.summary.push((
+        "exclusions".to_owned(),
+        serde_json::Value::Array(exclusions).to_string(),
+    ));
     context.summary.push((
         "whole_suites".to_owned(),
         serde_json::Value::Array(whole_suites).to_string(),
@@ -269,6 +1007,14 @@ pub(crate) fn prepare(
                         "paths": request.paths,
                         "only": options.only,
                         "with": options.with,
+                        "cases": chosen.cases,
+                        "suites": chosen.suites,
+                        "whole": chosen.whole,
+                        "tags": chosen.tags,
+                        "covers": chosen.covers,
+                        "excludes": chosen.excludes,
+                        "changed": chosen.changed,
+                        "paths_from": chosen.paths_from,
                     }),
                 );
                 tree.set("relmap", env!("CARGO_PKG_VERSION").into());

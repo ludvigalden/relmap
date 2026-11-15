@@ -97,6 +97,12 @@ pub struct PlanRequest {
     /// Files left out of every file and directory selection: the hook
     /// passes the files that hold conflict markers.
     pub leave_out: BTreeSet<String>,
+    /// Requested paths the selection of a suite has accounted for: none
+    /// of them is a path nothing selects.
+    pub attributed: BTreeSet<String>,
+    /// The request names cases only: an action bound to no suite is
+    /// not planned.
+    pub cases_only: bool,
     /// `--offline`: an action that needs the network is skipped.
     pub offline: bool,
     /// The request comes from the pre-commit hook: actions on commits
@@ -162,6 +168,8 @@ impl PlanRequest {
             tools: BTreeMap::new(),
             bins: BTreeMap::new(),
             leave_out: BTreeSet::new(),
+            attributed: BTreeSet::new(),
+            cases_only: false,
             offline: false,
             hook: false,
             base: None,
@@ -1502,6 +1510,9 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 evidence,
             });
         };
+        if req.cases_only && !decls.suite_actions.contains_key(name) {
+            continue;
+        }
         // Suites run only when asked for: a hook plans none, whatever
         // it is configured to do.
         if req.hook && decls.suite_actions.contains_key(name) {
@@ -1630,7 +1641,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             .scope
             .paths
             .iter()
-            .filter(|path| !hits.contains(*path))
+            .filter(|path| !hits.contains(*path) && !req.attributed.contains(*path))
             .cloned()
             .collect();
     }

@@ -279,6 +279,26 @@ The test layer's discovery (`list cases`, `vet map`; `reference/test_suites.md` 
 | RELMAP-EXE047 | error | a case depends on a path that is not there                                      |
 | RELMAP-EXE050 | error | a file that may hold cases could not be loaded                                  |
 
+Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
+
+| Code          | Level | Condition                                                                           |
+| ------------- | ----- | ----------------------------------------------------------------------------------- |
+| RELMAP-REQ009 | error | `--case` or `--exclude` names no case                                               |
+| RELMAP-REQ010 | error | `--tag` names a tag no facet declares                                               |
+| RELMAP-REQ011 | error | no source is given and a candidate suite does not run whole unasked                 |
+| RELMAP-REQ012 | error | `--suite` names a suite that runs whole only with `--whole "REASON"`                |
+| RELMAP-REQ013 | error | the change source does not read: no base, or a listing that is missing or malformed |
+| RELMAP-REQ014 | error | `--exclude` gives no reason                                                         |
+| RELMAP-REQ018 | error | `--work` is given a case, suite, tag, covers, exclude or change flag                |
+
+What a selection leaves open (each withholds the verdict, exit 3):
+
+| Code          | Level | Condition                                                                             |
+| ------------- | ----- | ------------------------------------------------------------------------------------- |
+| RELMAP-EXE051 | error | the selection could not decide something of a candidate suite: `selection-unresolved` |
+| RELMAP-EXE052 | error | a changed path nothing accounts for: `seed-unattributed`                              |
+| RELMAP-EXE053 | error | a change source with no changed path: `nothing-selected`                              |
+
 Running suites (`reference/suite_runs.md`; each withholds the verdict, exit 3):
 
 | Code          | Level | Condition                                                                                 |

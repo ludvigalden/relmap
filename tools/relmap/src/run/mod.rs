@@ -35,7 +35,7 @@ use crate::vet::{self, Mapped};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
-pub(crate) use suites::SuiteFlags;
+pub(crate) use suites::{SelectFlags, SuiteFlags};
 
 /// What a child process inherits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -522,10 +522,23 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         }
         options.interactive = true;
     }
-    let scope = match world.scope(&request.paths, false, flags.json) {
-        Ok(scope) => scope,
+    let sourced = match suites::sources(&world, &options, &request, flags.json) {
+        Ok(sourced) => sourced,
         Err(exit) => return exit,
     };
+    if sourced.nothing {
+        // A change source and no change: the request selects nothing,
+        // and says so instead of reading as everything.
+        return refuse(
+            flags.json,
+            &diagnostics::NOTHING_SELECTED,
+            "no path differs from the base: the request selects nothing",
+            "the request",
+            Cause::NothingSelected,
+            Exit::Withheld,
+        );
+    }
+    let scope = sourced.scope.clone();
     // Work tests run only when asked for; a plain test says how many it
     // left out.
     if request.verb == Verb::Test
@@ -540,14 +553,7 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
     // A test run's suites: their cases found and selected, and the
     // work tree recorded, before anything of the repository runs.
     if request.verb == Verb::Test
-        && let Err(exit) = suites::prepare(
-            &world,
-            &mut options,
-            &request,
-            &scope,
-            &request.suites,
-            false,
-        )
+        && let Err(exit) = suites::prepare(&world, &mut options, &request, &sourced, false)
     {
         return exit;
     }

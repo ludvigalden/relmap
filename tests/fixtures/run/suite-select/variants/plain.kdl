@@ -1,0 +1,12 @@
+// A test action bound to no suite: it runs once over the crates the
+// request reaches.
+repo demo {
+    action unit kind=test tool=demo.stub {
+        on units {
+            kinds rust-crate
+        }
+        run "stub" "echo" "ok 1 - unit" {
+            parse demo.tap
+        }
+    }
+}

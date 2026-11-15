@@ -48,6 +48,8 @@ pub struct CaseInput {
     pub selection: Option<Cause>,
     /// A selected case no batch ran, where no task says so itself.
     pub unrun: Option<Cause>,
+    /// Suites were candidates and the complete selection holds no case.
+    pub empty: bool,
     /// The members the summary record gains, each a key and its JSON.
     pub extra: Vec<(String, String)>,
 }
@@ -167,6 +169,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
             .or(vacuous_work.clone())
             .or(input.cases.selection.clone())
             .or(input.cases.unrun.clone())
+            .or(input.cases.empty.then_some(Cause::NothingSelected))
             .or(first_task)
             .or(unselected)
             .or(first_skip)

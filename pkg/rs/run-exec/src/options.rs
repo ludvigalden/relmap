@@ -24,6 +24,10 @@ pub struct CasesContext {
     pub explain: Vec<String>,
     /// Why the selection cannot vouch for the request, if it cannot.
     pub selection: Option<Cause>,
+    /// The selection is complete and holds no case.
+    pub empty: bool,
+    /// The requested paths the selection accounted for.
+    pub attributed: std::collections::BTreeSet<String>,
     /// Each reason for that, rendered as a diagnostic.
     pub problems: Vec<String>,
     /// The members the summary record gains from the selection, each a
@@ -152,6 +156,9 @@ pub struct Options {
 
     /// The request came from the hook: paths nothing selects do not fail.
     pub hook: bool,
+    /// The request names cases only: an action bound to no suite has
+    /// none to run.
+    pub cases_only: bool,
     /// The caller's environment: what children inherit from.
     pub env: BTreeMap<String, String>,
     /// More names `--env clean` lets through.
@@ -206,6 +213,7 @@ impl Default for Options {
             base: None,
             allow_skip: Vec::new(),
             hook: false,
+            cases_only: false,
             prelude: Vec::new(),
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
@@ -240,6 +248,10 @@ impl Options {
         request.hook = self.hook;
         request.base = self.base.clone();
         request.suites = self.suites.clone();
+        request.cases_only = self.cases_only;
+        if let Some(cases) = &self.cases {
+            request.attributed = cases.attributed.clone();
+        }
         request.repo_root = repo_root.to_string_lossy().into_owned();
         // `{relmap}`: the executable running now, so that a task can
         // call the same relmap whatever PATH holds.

@@ -21,6 +21,8 @@ pub struct Dispatch<'a> {
     pub selection: &'a str,
     /// `sorted` or `reverse`, when the request asks for an order.
     pub order: Option<&'a str>,
+    /// The suite's cases are unknown and the request runs it whole.
+    pub whole_unknown: bool,
 }
 
 fn origin(case: &Case) -> &'static str {
@@ -48,6 +50,7 @@ pub fn partition(dispatch: &Dispatch<'_>) -> Vec<Batch> {
         byte_limit,
         selection,
         order,
+        whole_unknown,
     } = dispatch;
     let blank = || Batch {
         suite: suite.name.clone(),
@@ -63,7 +66,7 @@ pub fn partition(dispatch: &Dispatch<'_>) -> Vec<Batch> {
         selected: selected.contains(&case.id),
         origin: origin(case),
     };
-    if suite.is_opaque() {
+    if suite.is_opaque() || *whole_unknown {
         return vec![Batch {
             opaque: true,
             ..blank()

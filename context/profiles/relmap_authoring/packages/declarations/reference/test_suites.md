@@ -43,28 +43,28 @@ A suite is named `NS.NAME` in its document's namespace, as an action
 is. Suites and providers have name spaces of their own: a suite may
 share the name of the action it binds.
 
-| Child                                                            | Meaning                                                                                                                                      |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `action=NS.ACTION` (property)                                    | the action the suite's engine is run through: of kind `test`, `on repo`, bound by no other suite                                             |
-| `about "TEXT"`                                                   | what the suite holds                                                                                                                         |
-| `root "PATH"…`                                                   | where case definitions live; required once the suite discovers cases                                                                         |
-| `discover static ENUMERATOR …`                                   | relmap enumerates the cases itself (below); at most one                                                                                      |
-| `discover engine { run …; inputs …; timeout … }`                 | the engine's own command lists the cases; `inputs` names the files its listing is a function of and is required; at most one                 |
-| `select case\|group\|suite [max=N]`                              | the finest unit the engine accepts, and the most of them per invocation; default `suite` (the engine runs everything, and is handed nothing) |
-| `protocol 1`                                                     | the engine writes relmap's case records; absent, the action's declared parsers are read                                                      |
-| `exercises "PATH"…`                                              | what every case of the suite tests: a unit, a file, or `input:NAME`                                                                          |
-| `uses "GLOB"…`                                                   | test material every case reads                                                                                                               |
-| `requires PROVIDER…`                                             | providers every case needs: `NAME` in the suite's namespace, or `NS.NAME`                                                                    |
-| `tags TAG…`                                                      | tags every case carries; each is declared in a `facet`                                                                                       |
-| `engine "GLOB"…`                                                 | files that are part of the engine beside the units the action is attached to (lockfiles, toolchain pins)                                     |
-| `complete "GLOB"…`                                               | paths for which the cases' own relations are complete                                                                                        |
-| `relate "CASE-GLOB" { exercises; uses; requires; tags }`         | relations for the cases the pattern matches, where discovery cannot know them; they add to what is derived and never remove                  |
-| `label NAME { reason "TEXT"; cases "GLOB"…; requires P…; solo }` | cases that run only when the label or the case is named; `solo` gives each a batch of its own                                                |
-| `exclude "REASON" { cases "GLOB"… }`                             | cases left out of every run, with the reason                                                                                                 |
-| `whole allow\|deny`                                              | whether every case may run without a reason; default `deny`                                                                                  |
-| `checks required`                                                | a passed case reports at least one executed check; needs `protocol 1`                                                                        |
-| `claim memory "SIZE" [advisory]`                                 | what one invocation needs: `512MiB`, `2GiB`                                                                                                  |
-| `claim lock "KEY" scope=run\|checkout\|host`                     | a lock one invocation holds                                                                                                                  |
+| Child                                                            | Meaning                                                                                                                                                        |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action=NS.ACTION` (property)                                    | the action the suite's engine is run through: of kind `test`, `on repo`, bound by no other suite                                                               |
+| `about "TEXT"`                                                   | what the suite holds                                                                                                                                           |
+| `root "PATH"…`                                                   | where case definitions live; required once the suite discovers cases                                                                                           |
+| `discover static ENUMERATOR …`                                   | relmap enumerates the cases itself (below); at most one                                                                                                        |
+| `discover engine { run …; inputs …; timeout … }`                 | the engine's own command lists the cases; `inputs` names the files its listing is a function of and is required; at most one                                   |
+| `select case\|group\|suite [max=N]`                              | the finest unit the engine accepts, and the most of them per invocation; default `suite` (the engine runs everything, and is handed nothing)                   |
+| `protocol 1`                                                     | the engine writes relmap's case records; absent, the action's declared parsers are read                                                                        |
+| `exercises "PATH"…`                                              | what every case of the suite tests: a unit, a file, or `input:NAME`                                                                                            |
+| `uses "GLOB"…`                                                   | test material every case reads                                                                                                                                 |
+| `requires PROVIDER…`                                             | providers every case needs: `NAME` in the suite's namespace, or `NS.NAME`                                                                                      |
+| `tags TAG…`                                                      | tags every case carries; each is declared in a `facet`                                                                                                         |
+| `engine "GLOB"…`                                                 | files that are part of the engine beside the units the action is attached to (lockfiles, toolchain pins)                                                       |
+| `complete "GLOB"…`                                               | paths for which the cases' own relations are complete: a change there reaches only the cases that name it                                                      |
+| `relate "CASE-GLOB" { exercises; uses; requires; tags }`         | relations for the cases the pattern matches, where discovery cannot know them; they add to what is derived and never remove                                    |
+| `label NAME { reason "TEXT"; cases "GLOB"…; requires P…; solo }` | cases that run only when the label or the case is named; `solo` gives each a batch of its own                                                                  |
+| `exclude "REASON" { cases "GLOB"… }`                             | cases left out of every run, with the reason                                                                                                                   |
+| `whole allow\|deny`                                              | whether every case may run without a reason: with no source in the request, or when a change hits the suite's scope and nothing finer is known; default `deny` |
+| `checks required`                                                | a passed case reports at least one executed check; needs `protocol 1`                                                                                          |
+| `claim memory "SIZE" [advisory]`                                 | what one invocation needs: `512MiB`, `2GiB`                                                                                                                    |
+| `claim lock "KEY" scope=run\|checkout\|host`                     | a lock one invocation holds                                                                                                                                    |
 
 ### Static enumerators
 
@@ -128,6 +128,26 @@ selects by `suite` names neither.
 
 A suite-bound action's `work` block needs no `test-names`: its suite's
 discovery says what a work case is.
+
+### What a change reaches
+
+A request that names paths or a change selects cases through these
+declarations (usage profile, `reference/suite_runs.md`):
+
+- a change in a unit the action is attached to, or in a file an
+  `engine` pattern names, reaches every case;
+- a change to a path a case `uses`, to what it `exercises` or to a unit
+  that one is built from or runs with, or to the `inputs` of a provider
+  it requires, reaches that case;
+- a change to anything else under a root, the action's `inputs` or the
+  suite's `uses` reaches no case in particular. A statically discovered
+  suite cannot rule it out either, so the selection is left unresolved
+  unless a `complete` pattern promises the stated relations are all
+  there is for that path, or `whole allow` lets every case run for it.
+
+`whole deny` suits a suite that is expensive to run whole: it then runs
+whole only when asked with `--suite NS.SUITE --whole "REASON"`, and the
+reason is kept. `whole allow` suits a cheap one.
 
 ## `provider`
 

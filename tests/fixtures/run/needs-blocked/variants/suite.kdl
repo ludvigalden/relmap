@@ -4,5 +4,6 @@ repo demo {
     suite gated action=demo.suite {
         root "a"
         discover static files "*.txt"
+        whole allow
     }
 }

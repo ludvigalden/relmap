@@ -509,6 +509,7 @@ pub fn run(
             .as_ref()
             .and_then(|cases| cases.selection.clone()),
         unrun: batch_skipped.then_some(Cause::BatchSkipped),
+        empty: options.cases.as_ref().is_some_and(|cases| cases.empty),
         extra: Vec::new(),
     };
     let suites = options
@@ -518,6 +519,9 @@ pub fn run(
         .unwrap_or_default();
     if let Some(cases) = &options.cases {
         case_input.extra = summary_extra(cases, options, &tasks, &unrun);
+        case_input
+            .extra
+            .push(("plan_id".to_owned(), format!("\"{}\"", plan_id(plan))));
     }
 
     // A prominent skip the caller allows is only listed: it keeps its
@@ -668,6 +672,43 @@ fn suite_records(
             record
         })
         .collect()
+}
+
+/// The identity of a plan: a digest over its tasks in plan order, each
+/// with the members it is given and, for a batch, the units and cases
+/// it hands its engine. Two plans with one identity run the same
+/// things; where a tool was found is no part of it.
+pub fn plan_id(plan: &Plan) -> String {
+    let mut digest = blake3::Hasher::new();
+    for task in &plan.tasks {
+        let batch = task.batch.as_ref().map(|batch| {
+            serde_json::json!([
+                batch.suite,
+                batch.key,
+                batch.units,
+                batch
+                    .cases
+                    .iter()
+                    .map(|case| serde_json::json!([case.id, case.selected, case.origin]))
+                    .collect::<Vec<_>>(),
+                batch.opaque,
+                batch.order,
+            ])
+        });
+        digest.update(
+            serde_json::json!([
+                task.id,
+                task.action,
+                task.form.as_str(),
+                task.members,
+                batch
+            ])
+            .to_string()
+            .as_bytes(),
+        );
+        digest.update(b"\n");
+    }
+    format!("blake3:{}", digest.finalize().to_hex())
 }
 
 /// The members a run over suites adds to its summary: what the caller
