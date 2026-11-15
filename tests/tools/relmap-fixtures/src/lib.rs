@@ -7,6 +7,7 @@ mod civil;
 mod history;
 mod json;
 mod manifest;
+mod protocol;
 mod records;
 mod scratch;
 mod translate;
@@ -171,12 +172,23 @@ fn require_binary(flag: &str, path: Option<&Path>) -> Result<(), String> {
 }
 
 fn execute(options: &Options, cases: &[Case]) -> Exit {
+    if options.list && options.structured {
+        return protocol::list(options, cases);
+    }
     if options.list {
         for case in cases {
             println!("{}", case.name);
         }
         return Exit::Passed;
     }
+    let mut records = match options.records.as_deref().map(protocol::Records::create) {
+        Some(Ok(records)) => Some(records),
+        Some(Err(message)) => {
+            eprintln!("relmap-fixtures: {message}");
+            return Exit::Setup;
+        }
+        None => None,
+    };
     let root = match scratch::Root::create(options.scratch.as_deref()) {
         Ok(root) => root,
         Err(message) => {
@@ -186,24 +198,42 @@ fn execute(options: &Options, cases: &[Case]) -> Exit {
     };
     let mut failed = 0usize;
     for (index, case) in cases.iter().enumerate() {
+        if let Some(records) = &mut records {
+            records.start(case);
+        }
         let started = Instant::now();
         let verdict = run_case(options, &root, index, case);
         let millis = started.elapsed().as_millis();
+        if let Some(records) = &mut records {
+            records.case(case, &verdict, millis);
+        }
         match verdict {
-            Ok(detail) => {
+            Ok(Checked::Passed(detail)) => {
                 for line in detail {
                     println!("  {line}");
                 }
                 println!("ok {} ({millis}ms)", case.name);
             }
-            Err(problems) => {
+            Ok(Checked::Failed(problems)) => {
                 failed += 1;
                 println!("FAILED {} ({millis}ms)", case.name);
                 for problem in problems {
                     eprintln!("{}: {problem}", case.name);
                 }
             }
+            // To a reader of the lines a case that could not be set up
+            // is a failed one; the records keep the two apart.
+            Err(problems) => {
+                failed += 1;
+                println!("FAILED {} ({millis}ms)", case.name);
+                for problem in problems {
+                    eprintln!("{}: setup: {problem}", case.name);
+                }
+            }
         }
+    }
+    if let Some(records) = &mut records {
+        records.end(cases.len());
     }
     let kept = root.finish(options.keep);
     println!(
@@ -211,24 +241,33 @@ fn execute(options: &Options, cases: &[Case]) -> Exit {
         cases.len(),
         cases.len() - failed
     );
-    match kept {
-        Err(message) => {
+    let written = records.map_or(Ok(()), protocol::Records::finish);
+    match (kept, written) {
+        (Err(message), _) | (_, Err(message)) => {
             eprintln!("relmap-fixtures: {message}");
             Exit::Failed
         }
-        Ok(()) if failed > 0 => Exit::Failed,
-        Ok(()) => Exit::Passed,
+        _ if failed > 0 => Exit::Failed,
+        _ => Exit::Passed,
     }
 }
 
-/// Compose one case and run it; `Ok` carries detail lines worth
-/// printing, `Err` every expectation it missed.
+/// What a case that ran came to: detail lines worth printing, or every
+/// expectation it missed.
+enum Checked {
+    Passed(Vec<String>),
+    Failed(Vec<String>),
+}
+
+/// Compose one case and run it. `Err` is a case that could not be put
+/// to the test at all: its tree could not be composed, or a step before
+/// its own command failed. That is no verdict on what the case tests.
 fn run_case(
     options: &Options,
     root: &scratch::Root,
     index: usize,
     case: &Case,
-) -> Result<Vec<String>, Vec<String>> {
+) -> Result<Checked, Vec<String>> {
     let dir = root
         .compose(index, case, &options.fixtures(), &options.library())
         .map_err(|message| vec![message])?;
@@ -299,9 +338,9 @@ fn run_case(
                 .chain(report.problems)
                 .collect();
             if problems.is_empty() {
-                Ok(report.detail)
+                Ok(Checked::Passed(report.detail))
             } else {
-                Err(problems)
+                Ok(Checked::Failed(problems))
             }
         }
         Kind::Relmap | Kind::Kdlith | Kind::Program => {
@@ -502,9 +541,12 @@ fn run_case(
             };
             let problems = check_run(case, code, (&stdout, &stderr), &dir, &fixture, &places);
             if problems.is_empty() {
-                Ok(vec![format!("exit={}", code.unwrap_or(-1))])
+                Ok(Checked::Passed(vec![format!(
+                    "exit={}",
+                    code.unwrap_or(-1)
+                )]))
             } else {
-                Err(problems)
+                Ok(Checked::Failed(problems))
             }
         }
     }

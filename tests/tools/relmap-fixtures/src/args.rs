@@ -32,6 +32,15 @@ Options:
                    that fails another of its expectations fails, and
                    its file is left as it was
   --list           print the selected case names and exit
+  --format FORMAT  with --list: `relmap-cases` prints the selection as
+                   relmap's case-discovery records (protocol 1): each
+                   case with the line that defines it and the fixture,
+                   layer and config home it reads
+  --records FILE   also write the run as relmap's case records
+                   (protocol 1) to FILE, one JSON object per line, as
+                   each case ends: `passed`, `failed`, or `errored`
+                   with the reason `setup` when the case could not be
+                   composed or one of its steps failed
   -h, --help       print this help
 
 Exit status: 0 every case passed; 1 a case failed; 2 the run could not
@@ -40,7 +49,7 @@ fixture, or an empty selection).
 ";
 
 pub(crate) enum Parsed {
-    Run(Options),
+    Run(Box<Options>),
     Help,
 }
 
@@ -56,6 +65,10 @@ pub(crate) struct Options {
     pub(crate) keep: bool,
     pub(crate) bless: bool,
     pub(crate) list: bool,
+    /// `--format relmap-cases`: the listing as discovery records.
+    pub(crate) structured: bool,
+    /// `--records FILE`: where the run's case records are written.
+    pub(crate) records: Option<PathBuf>,
     pub(crate) cases: Vec<String>,
 }
 
@@ -104,12 +117,25 @@ pub(crate) fn parse(argv: Vec<OsString>) -> Result<Parsed, String> {
             "--keep" => options.keep = true,
             "--bless" => options.bless = true,
             "--list" => options.list = true,
+            "--format" => match argv.next().as_ref().and_then(|value| value.to_str()) {
+                Some("relmap-cases") => options.structured = true,
+                Some(other) => {
+                    return Err(format!(
+                        "--format {other} is not a format: relmap-cases is the one there is"
+                    ));
+                }
+                None => return Err("--format needs a value".to_owned()),
+            },
+            "--records" => options.records = Some(absolute(value("--records")?)?),
             flag if flag.starts_with('-') => return Err(format!("unknown option {flag}")),
             _ => options.cases.push(text),
         }
     }
+    if options.structured && !options.list {
+        return Err("--format goes with --list".to_owned());
+    }
     options.repo = absolute(options.repo)?;
-    Ok(Parsed::Run(options))
+    Ok(Parsed::Run(Box::new(options)))
 }
 
 /// Children run in scratch directories, so every path handed to them is
