@@ -294,6 +294,7 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 | Code          | Level   | Condition                                                                                                                                                                    |
 | ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RELMAP-TST016 | error   | a suite's exclusions cover every case it holds (`vet map`)                                                                                                                   |
+| RELMAP-TST040 | error   | an action's `memory` is no size, or says more than a size and `advisory`                                                                                                     |
 | RELMAP-REQ008 | error   | a request names a suite the map does not declare (exit 2)                                                                                                                    |
 | RELMAP-EXE040 | error   | a discovery could not be carried out: a file an enumerator reads cannot be read, or an engine's discovery command did not start, exited with a failure or outlived its limit |
 | RELMAP-EXE041 | error   | a suite holds no case                                                                                                                                                        |
@@ -319,6 +320,8 @@ Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 | RELMAP-REQ012 | error | `--suite` names a suite that runs whole only with `--whole "REASON"`                |
 | RELMAP-REQ013 | error | the change source does not read: no base, or a listing that is missing or malformed |
 | RELMAP-REQ014 | error | `--exclude` gives no reason                                                         |
+| RELMAP-REQ015 | error | `--confirms` names a run that cannot be answered: `confirms-unusable`               |
+| RELMAP-REQ016 | error | `--solo`, and a selected suite's engine takes no single case: `solo-unsupported`    |
 | RELMAP-REQ018 | error | `--work` is given a case, suite, tag, covers, exclude or change flag                |
 
 What a selection leaves open (each withholds the verdict, exit 3):
@@ -331,21 +334,26 @@ What a selection leaves open (each withholds the verdict, exit 3):
 
 Running suites (`reference/suite_runs.md`; each withholds the verdict, exit 3):
 
-| Code          | Level | Condition                                                                                                      |
-| ------------- | ----- | -------------------------------------------------------------------------------------------------------------- |
-| RELMAP-EXE058 | error | selected cases of a suite did not run because a skip removed their batch: `batch-skipped`                      |
-| RELMAP-EXE059 | error | a label or an exclusion takes part of a group of an engine that is handed whole groups: `partition-impossible` |
-| RELMAP-EXE060 | error | an engine ended with a failing exit and no record: `selection-rejected`                                        |
-| RELMAP-EXE061 | error | a case handed to the engine has no record: `case-missing`                                                      |
-| RELMAP-EXE062 | error | the engine reported a case it was not handed: `case-unexpected`                                                |
-| RELMAP-EXE063 | error | the engine reported one case more than once: `case-duplicate`                                                  |
-| RELMAP-EXE064 | error | the engine reported a case it could not judge: `case-errored`                                                  |
-| RELMAP-EXE065 | error | the engine skipped a case it was handed: `case-skipped`                                                        |
-| RELMAP-EXE066 | error | a case passed with no check executed, in a suite that requires one: `case-vacuous`                             |
-| RELMAP-EXE067 | error | a standing check of a batch errored or did not run: `check-not-run`                                            |
-| RELMAP-EXE068 | error | the setup or a reset of the engine's environment failed: `provider-failed`                                     |
-| RELMAP-EXE069 | error | the teardown of the engine's environment failed: `teardown-failed`                                             |
-| RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                                                 |
+| Code          | Level | Condition                                                                                                                                         |
+| ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE054 | error | a provider a batch depends on is not ready: `provider-unavailable`                                                                                |
+| RELMAP-EXE055 | error | this host cannot give what a batch needs at all: `precondition-unsupported`                                                                       |
+| RELMAP-EXE056 | error | a task claims more memory than is available: `resource-unavailable`                                                                               |
+| RELMAP-EXE057 | error | a lock a batch claims is held by another run: `resource-busy`                                                                                     |
+| RELMAP-EXE058 | error | selected cases of a suite did not run because a skip removed their batch: `batch-skipped`                                                         |
+| RELMAP-EXE059 | error | the engine cannot be handed the split its cases need (a label, an exclusion, a provider or a state takes part of a group): `partition-impossible` |
+| RELMAP-EXE060 | error | an engine ended with a failing exit and no record: `selection-rejected`                                                                           |
+| RELMAP-EXE061 | error | a case handed to the engine has no record: `case-missing`                                                                                         |
+| RELMAP-EXE062 | error | the engine reported a case it was not handed: `case-unexpected`                                                                                   |
+| RELMAP-EXE063 | error | the engine reported one case more than once: `case-duplicate`                                                                                     |
+| RELMAP-EXE064 | error | the engine reported a case it could not judge: `case-errored`                                                                                     |
+| RELMAP-EXE065 | error | the engine skipped a case it was handed: `case-skipped`                                                                                           |
+| RELMAP-EXE066 | error | a case passed with no check executed, in a suite that requires one: `case-vacuous`                                                                |
+| RELMAP-EXE067 | error | a standing check of a batch errored or did not run: `check-not-run`                                                                               |
+| RELMAP-EXE068 | error | the setup or a reset of the engine's environment failed: `provider-failed`                                                                        |
+| RELMAP-EXE069 | error | the teardown of the engine's environment failed, or an environment's `clean` check failed after a batch: `teardown-failed`                        |
+| RELMAP-EXE070 | error | a precondition held before a batch and not after it: `precondition-lost`                                                                          |
+| RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                                                                                    |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and

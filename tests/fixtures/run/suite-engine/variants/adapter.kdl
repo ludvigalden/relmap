@@ -41,6 +41,8 @@ repo demo {
         }
     }
     suite scenarios action=demo.scenarios {
+        // Every case runs against the stack the engine boots.
+        requires stack
         root "cases"
         discover static files "*.case"
         select case max=1

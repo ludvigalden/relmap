@@ -24,7 +24,7 @@ use test_model::select::{
 };
 use test_model::{Dispatch, Suite};
 
-use super::{Request, World, commits, guard, refuse};
+use super::{Request, World, commits, guard, providers, refuse};
 use crate::Exit;
 use crate::discovery::{self, Cache, Known};
 
@@ -61,11 +61,18 @@ pub(crate) struct SelectFlags {
     /// them; `-` reads standard input
     #[arg(long = "paths-from", value_name = "FILE", conflicts_with = "changed")]
     pub(crate) paths_from: Option<String>,
+    #[command(flatten)]
+    pub(crate) batching: super::providers::BatchFlags,
 }
 
 impl SelectFlags {
-    /// Whether the request names cases, suites or a change at all.
+    /// Whether the request says anything only a test over suites reads.
     pub(crate) fn any(&self) -> bool {
+        self.selects() || self.batching.any()
+    }
+
+    /// Whether the request names cases, suites or a change at all.
+    fn selects(&self) -> bool {
         !self.cases.is_empty()
             || !self.suites.is_empty()
             || self.whole.is_some()
@@ -94,6 +101,11 @@ pub(crate) struct SuiteFlags {
     /// Keep no evidence tree; the summary then says `evidence: none`
     #[arg(long)]
     pub(crate) no_evidence: bool,
+    /// The earlier run this one answers, by its run id: every case run
+    /// here must not have passed there; with no case named, the cases
+    /// that did not pass there are the ones run
+    #[arg(long, value_name = "RUN-ID", conflicts_with = "no_evidence")]
+    pub(crate) confirms: Option<String>,
 }
 
 /// What a request's paths and change source come to.
@@ -522,9 +534,35 @@ pub(crate) fn prepare(
             .push((suite.to_owned(), id.to_owned(), reason.trim().to_owned()));
     }
     let suites = candidates(world, options);
-    if suites.is_empty() && !chosen.any() {
+    if suites.is_empty() && !chosen.selects() && flags.confirms.is_none() {
         return Ok(());
     }
+    // A run that answers an earlier one: with nothing named, the cases
+    // that did not pass there are what it runs.
+    let confirmed = match &flags.confirms {
+        None => None,
+        Some(run) => {
+            let parent = providers::evidence_parent(flags, options);
+            let confirmed = providers::confirmed(parent.as_deref(), run)
+                .map_err(|why| usage(&diagnostics::CONFIRMS_UNUSABLE, &why))?;
+            let named = !request.paths.is_empty()
+                || sourced.changes.is_some()
+                || !asked.cases.is_empty()
+                || !asked.suites.is_empty();
+            if !named {
+                if confirmed.open.is_empty() {
+                    return Err(usage(
+                        &diagnostics::CONFIRMS_UNUSABLE,
+                        &format!(
+                            "the run {run} holds no case that did not pass: there is nothing to confirm"
+                        ),
+                    ));
+                }
+                asked.cases.extend(confirmed.open.iter().cloned());
+            }
+            Some(confirmed)
+        }
+    };
     let map_index = world.index();
     // A path the request typed, or a changed one, is a seed; the root
     // itself, or no path at all, asks for everything.
@@ -761,9 +799,69 @@ pub(crate) fn prepare(
     }
     let selection_id = format!("blake3:{}", digest.finalize().to_hex());
 
+    // ---- what the request asks of the batches ---------------------------
+    let batching = &chosen.batching;
+    let mut refused: Vec<String> = Vec::new();
+    for (chosen, (suite, _, _)) in selection.suites.iter().zip(&known) {
+        let runs = chosen.opaque_run || !chosen.selected().is_empty();
+        if let Some(confirmed) = confirmed.as_ref().filter(|_| runs) {
+            if chosen.opaque_run {
+                refused.push(format!(
+                    "{} runs whole and its cases are unknown: nothing shows which of them did not pass in the run {}",
+                    suite.name, confirmed.run
+                ));
+            }
+            for id in chosen.selected() {
+                if !confirmed.open.contains(&(suite.name.clone(), id.clone())) {
+                    refused.push(format!(
+                        "{}::{id} has no record in the run {} that says it did not pass; a run confirms only cases that did not pass in the one it answers",
+                        suite.name, confirmed.run
+                    ));
+                }
+            }
+        }
+    }
+    if !refused.is_empty() {
+        for why in &refused {
+            eprintln!(
+                "{}",
+                problem(&diagnostics::CONFIRMS_UNUSABLE, why, "the request")
+            );
+        }
+        super::refusal_record(json, Cause::Usage, Exit::Usage);
+        return Err(Exit::Usage);
+    }
+    if batching.solo {
+        let unsupported: Vec<String> = selection
+            .suites
+            .iter()
+            .zip(&known)
+            .filter(|(chosen, _)| chosen.opaque_run || !chosen.selected().is_empty())
+            .filter_map(|(chosen, (suite, _, _))| {
+                providers::solo_unsupported(suite, chosen.opaque_run)
+            })
+            .collect();
+        if !unsupported.is_empty() {
+            for why in &unsupported {
+                eprintln!(
+                    "{}",
+                    problem(
+                        &diagnostics::SOLO_UNSUPPORTED,
+                        &format!("--solo runs every case in a batch of its own, and {why}"),
+                        "the request"
+                    )
+                );
+            }
+            super::refusal_record(json, Cause::Usage, Exit::Usage);
+            return Err(Exit::Usage);
+        }
+    }
+
     // ---- batches --------------------------------------------------------
     let byte_limit = super::byte_limit();
     let mut context = CasesContext::default();
+    let mut unordered: Vec<&str> = Vec::new();
+    let mut impossible: Vec<(String, String)> = Vec::new();
     for ((chosen, (suite, index, _)), found) in selection.suites.iter().zip(&known).zip(&found) {
         let selected = chosen.selected();
         // An engine that is handed groups cannot leave out part of
@@ -806,19 +904,40 @@ pub(crate) fn prepare(
             );
             continue;
         }
-        let batches = if chosen.opaque_run || !selected.is_empty() {
+        let runs = chosen.opaque_run || !selected.is_empty();
+        // An order reaches only an engine that takes one.
+        let order = batching
+            .order
+            .filter(|_| runs)
+            .filter(|_| {
+                let takes = providers::takes_order(&world.decls, suite, index);
+                if !takes {
+                    unordered.push(&suite.name);
+                }
+                takes
+            })
+            .map(providers::OrderArg::as_str);
+        let batches = if runs {
             test_model::partition(&Dispatch {
+                tests: &world.mapped.tests,
                 suite,
                 index,
                 selected: &selected,
                 byte_limit,
                 selection: &selection_id,
-                order: None,
+                order,
                 whole_unknown: chosen.opaque_run,
+                solo: batching.solo,
             })
         } else {
             Vec::new()
         };
+        impossible.extend(
+            batches
+                .iter()
+                .filter_map(|batch| batch.needs.impossible.clone())
+                .map(|why| (suite.site.clone(), why)),
+        );
         options.suites.insert(
             suite.action.clone(),
             SuiteRun {
@@ -838,6 +957,34 @@ pub(crate) fn prepare(
             .into_iter()
             .collect()
     };
+    if let Some(order) = batching.order {
+        for suite in &unordered {
+            options.notes.push(format!(
+                "--order {}: the engine of {suite} takes no order; its cases are handed over as always",
+                order.as_str()
+            ));
+        }
+        context.summary.push((
+            "order".to_owned(),
+            serde_json::json!({ "asked": order.as_str(), "ignored_by": unordered }).to_string(),
+        ));
+    }
+    if let Some(confirmed) = &confirmed {
+        context
+            .summary
+            .push(("confirms".to_owned(), quoted(&confirmed.run)));
+    }
+    // A plan runs nothing, so nothing else says a split is impossible.
+    if plan_only {
+        let prefix = format!("{}/", world.root.display());
+        for (site, why) in &impossible {
+            context.problems.push(problem(
+                &diagnostics::PARTITION_UNPLANNABLE,
+                why,
+                site.strip_prefix(&prefix).unwrap_or(site),
+            ));
+        }
+    }
     for seed in &mut selection.seeds {
         if seed.class == "unattributed" && !unselected.contains(&seed.seed.path) {
             seed.class = "attributed";
@@ -1151,6 +1298,9 @@ pub(crate) fn prepare(
         }
         if let Some(tree) = tree {
             tree.set("selection_id", selection_id.clone().into());
+            if let Some(confirmed) = &confirmed {
+                tree.set("confirms", confirmed.run.clone().into());
+            }
             let lines: Vec<String> = context.records.clone();
             let _ = tree.write("selection.ndjson", (lines.join("\n") + "\n").as_bytes());
             let _ = tree.begin();

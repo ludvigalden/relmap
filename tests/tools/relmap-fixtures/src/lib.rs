@@ -432,6 +432,8 @@ fn run_case(
                     command.env_remove("XDG_CACHE_HOME");
                     command.env_remove("RELMAP_STORE");
                     command.env_remove("RELMAP_STORE_FAULT");
+                    command.env_remove("RELMAP_MEMINFO");
+                    command.env_remove("RELMAP_PLATFORM");
                     command.env_remove("STUB_VERSION");
                     for (name, value) in [
                         ("GIT_AUTHOR_NAME", "A Fixture"),

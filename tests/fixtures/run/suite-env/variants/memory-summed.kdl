@@ -1,0 +1,27 @@
+// The suite and the environment its cases require each claim memory;
+// one invocation needs both.
+repo demo {
+    provider stack {
+        kind environment
+        claim memory "300MiB"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        claim memory "300MiB"
+        whole allow
+    }
+}

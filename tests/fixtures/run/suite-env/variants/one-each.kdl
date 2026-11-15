@@ -1,0 +1,25 @@
+// One case per invocation: three batches depend on the one capability.
+repo demo {
+    provider net {
+        kind capability
+        probe "sh" "tools/probe.sh" "net"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case max=1
+        requires net
+        whole allow
+    }
+}

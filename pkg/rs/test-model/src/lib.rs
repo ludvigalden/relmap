@@ -10,6 +10,7 @@ mod discovery;
 mod enumerate;
 pub mod listing;
 pub mod model;
+pub mod providers;
 mod read;
 mod scope;
 pub mod select;

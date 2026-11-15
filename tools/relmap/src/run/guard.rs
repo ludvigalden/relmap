@@ -114,6 +114,7 @@ pub(crate) fn verdict(root: &Path, before: &Snapshot) -> Option<TaskRecord> {
         failed: false,
         partial: false,
         work: Vec::new(),
+        env: None,
         suite: None,
         cases: Vec::new(),
         case_counts: Default::default(),

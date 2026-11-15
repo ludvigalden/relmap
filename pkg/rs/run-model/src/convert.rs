@@ -811,6 +811,16 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .timeout
             .as_ref()
             .and_then(|timeout| seconds(timeout.as_str())),
+        grace_secs: declared
+            .grace
+            .as_ref()
+            .and_then(|grace| seconds(grace.as_str())),
+        memory: crate::providers::Memory::written(
+            &declared.memory,
+            &format!("action {}", effective.name),
+        )
+        .ok()
+        .flatten(),
         exclusive: args(&declared.exclusive),
         subsumes: declared
             .subsumes

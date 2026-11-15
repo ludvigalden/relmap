@@ -2,6 +2,7 @@
 
 relmap is one binary. Run it from the repository root holding `map/`
 and `changelog/`; every verb that reads them also accepts `--root
+
 <DIR>` to name that root instead. The default is the current
 directory, except for the run verbs (`check`, `fix`, `test`,
 `install`, `run`, `plan`) and `relmap tools`, which take the nearest

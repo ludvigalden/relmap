@@ -514,6 +514,12 @@ schema map version="0" {
             field vars "map<Name, Var>"
             field env "map<EnvName, EnvValue>"
             field timeout "optional<Duration>"
+            // How long a task's processes get between the request to
+            // end and the kill; absent, the run's own grace.
+            field grace "optional<Duration>"
+            // The memory one task needs: a size, then optionally
+            // `advisory`.
+            field memory "list<String>"
             field exclusive "list<Arg>"
             field subsumes "list<ActionRef>"
             field needs "list<ActionRef>"
@@ -1311,6 +1317,20 @@ schema map version="0" {
                 }
             }
         }
+        field grace {
+            from {
+                child grace {
+                    argument 0
+                }
+            }
+        }
+        field memory {
+            from {
+                child memory {
+                    args
+                }
+            }
+        }
         field exclusive {
             from {
                 children exclusive {
@@ -1411,6 +1431,8 @@ schema map version="0" {
         children narrow max-occurs=1
         children config max-occurs=1
         children timeout max-occurs=1
+        children grace max-occurs=1
+        children memory max-occurs=1
         children check max-occurs=1
         children fix max-occurs=1
         children run max-occurs=1

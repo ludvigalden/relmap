@@ -1,0 +1,21 @@
+// An engine that ignores the request to end, given one second between
+// the request and the kill.
+repo demo {
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        grace "1s"
+        run "sh" "-c" ": > started.txt; exec stub stubborn 60" "engine" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

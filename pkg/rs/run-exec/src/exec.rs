@@ -52,6 +52,8 @@ pub(crate) struct Cx<'a> {
     pub vault: &'a Vault<'a>,
     /// The run's evidence tree, for a run over suites.
     pub evidence: Option<&'a crate::evidence::Evidence>,
+    /// What the run knows of its providers and of the host's memory.
+    pub providers: crate::providers::State,
 }
 
 impl Cx<'_> {
@@ -389,10 +391,11 @@ fn launch(
         redact: (!redactor.is_empty()).then_some(&redactor),
         interruptible: true,
     };
+    let limits = crate::providers::limits(cx, task);
     let output = if interactive {
-        proc::run_interactive(spec, cx.limits.grace, cancel)
+        proc::run_interactive(spec, limits.grace, cancel)
     } else {
-        proc::run(spec, cx.limits, cancel)
+        proc::run(spec, limits, cancel)
     }
     .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
     if output.spilled {
@@ -1301,7 +1304,18 @@ pub(crate) fn execute(
         }
     };
     let place = (cx.repo.as_path(), cx.roots.as_slice());
-    let ran = match task.mode {
+    // What the task asks of the host: a provider that is not ready,
+    // memory that is not there or a lock that is held ends it here.
+    let mut held = crate::providers::admit(cx, task, &dirs);
+    if let Some(result) = held.refusal.take() {
+        cx.scratch.release(&dirs);
+        let mut finished = done(record, Ran::refused(result), Vec::new());
+        held.report(&mut finished.record);
+        crate::cases::unrun(task, &mut finished.record);
+        cx.journal(&finished.record);
+        return finished;
+    }
+    let mut ran = match task.mode {
         Mode::Probe => run_form(
             cx,
             task,
@@ -1342,6 +1356,7 @@ pub(crate) fn execute(
             cancel,
         ),
     };
+    held.settle(cx, task, &dirs, &mut ran);
     cx.scratch.release(&dirs);
     let mut finished = done(record, ran, rows);
     if task.batch.is_some() {
@@ -1357,6 +1372,7 @@ pub(crate) fn execute(
         }
         None => crate::cases::unrun(task, &mut finished.record),
     }
+    held.report(&mut finished.record);
     cx.journal(&finished.record);
     finished
 }

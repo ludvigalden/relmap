@@ -23,6 +23,7 @@ pub mod owned;
 pub mod parse;
 pub mod plan;
 pub mod policy;
+pub mod providers;
 pub mod record;
 pub mod records;
 pub mod render;

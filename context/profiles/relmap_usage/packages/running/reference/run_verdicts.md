@@ -190,7 +190,7 @@ Every task has a time limit: the action's `timeout`, else 5 minutes
 for `format`, 10 for `generate`, 15 for `typecheck` and `lint`, 30 for
 `test`, `build` and `install`, and an hour for `run`; a task killed
 at it says the limit and where it came from. At the limit the task's process group is
-asked to end, given 5 seconds, then killed. A task killed at it (`timeout`), or ended
+asked to end, given its action's `grace` (5 seconds unless it declares one), then killed. A task killed at it (`timeout`), or ended
 by the run's interrupt (`interrupted`), keeps what it had said by then:
 its task record and each of those findings carry `"partial": true`
 (the key is written only when true), the human view notes it, and the

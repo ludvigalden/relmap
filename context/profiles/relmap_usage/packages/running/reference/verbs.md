@@ -297,9 +297,12 @@ suites a request means (`reference/suite_runs.md`):
 | `--covers ID`                   | keep only the cases that cover this id; repeatable                                                      |
 | `--exclude NS.SUITE::ID=REASON` | leave this case out, with the reason reported; repeatable                                               |
 | `--with LABEL`                  | as above, and also run the cases under a suite label of this name                                       |
+| `--solo`                        | run every selected case in a batch of its own; refused where a suite's engine cannot be handed one case |
+| `--order sorted\|reverse`       | the order the cases of a batch are run in, for the suites whose engine takes one                        |
 
 `test` further takes `--evidence DIR` and `--no-evidence`, which say
-where a run over suites keeps its evidence tree, or that it keeps none.
+where a run over suites keeps its evidence tree, or that it keeps none,
+and `--confirms RUN-ID`, which names the earlier run this one answers.
 `plan test` selects a suite's cases as a run would, from what is known
 without running anything, and shows each batch as a task.
 

@@ -1,0 +1,26 @@
+// The capability exists on one platform only.
+repo demo {
+    provider net {
+        kind capability
+        platform linux
+        probe "sh" "tools/probe.sh" "net"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires net
+        whole allow
+    }
+}

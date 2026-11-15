@@ -149,6 +149,7 @@ pub(crate) fn policy_task(
         failed: false,
         partial: false,
         work: Vec::new(),
+        env: None,
         suite: None,
         cases: Vec::new(),
         case_counts: Default::default(),

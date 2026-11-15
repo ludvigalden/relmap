@@ -285,6 +285,9 @@ pub struct TaskRecord {
     /// The rows of the work tests the task placed, each written as a
     /// `work` record after the task's own.
     pub work: Vec<crate::work::WorkRow>,
+    /// What the task asked of the host and of its providers, and what
+    /// it found; `None` for a task that asked nothing.
+    pub env: Option<Box<crate::providers::BatchEnv>>,
     /// The suite whose cases the task ran, for a batch.
     pub suite: Option<String>,
     /// One record per case of the batch, each written as a `case`
@@ -335,6 +338,7 @@ impl TaskRecord {
             failed: false,
             partial: false,
             work: Vec::new(),
+            env: None,
             suite: task.batch.as_ref().map(|batch| batch.suite.clone()),
             cases: Vec::new(),
             case_counts: crate::cases::CaseCounts::default(),
@@ -400,6 +404,9 @@ impl TaskRecord {
             if !self.said.checks.is_empty() {
                 out.raw("checks", &self.said.checks_json());
             }
+        }
+        for (key, json) in self.env.iter().flat_map(|env| env.members()) {
+            out.raw(key, &json);
         }
         let mut provenance = Object::bare();
         provenance.opt_str("binary", self.provenance.binary.as_deref());

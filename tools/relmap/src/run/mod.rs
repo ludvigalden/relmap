@@ -8,6 +8,7 @@ mod discover;
 mod guard;
 mod plan;
 mod probe;
+mod providers;
 mod store;
 mod suites;
 mod tools;
@@ -667,6 +668,7 @@ fn files_task(
         failed: !findings.is_empty(),
         partial: false,
         work: Vec::new(),
+        env: None,
         suite: None,
         cases: Vec::new(),
         case_counts: Default::default(),

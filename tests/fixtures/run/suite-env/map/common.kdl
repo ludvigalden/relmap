@@ -1,0 +1,35 @@
+// What every case of this layer shares: the parser the engine's lines
+// are read with, the shell that runs it, and a suite whose one case
+// needs nothing of the host, so that a run shows what still runs when
+// a provider of another suite is not there.
+repo demo {
+    // ok NAME / FAILED NAME / skip NAME
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+
+    action plain kind=test tool=demo.sh {
+        on repo
+        inputs "plain/**"
+        run "sh" "tools/engine.sh" "plain" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite plain action=demo.plain {
+        about "One case that needs nothing of the host"
+        root "plain"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

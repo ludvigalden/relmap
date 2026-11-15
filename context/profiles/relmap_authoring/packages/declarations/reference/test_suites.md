@@ -63,8 +63,8 @@ share the name of the action it binds.
 | `exclude "REASON" { cases "GLOB"… }`                             | cases left out of every run, with the reason                                                                                                                   |
 | `whole allow\|deny`                                              | whether every case may run without a reason: with no source in the request, or when a change hits the suite's scope and nothing finer is known; default `deny` |
 | `checks required`                                                | a passed case reports at least one executed check; needs `protocol 1`                                                                                          |
-| `claim memory "SIZE" [advisory]`                                 | what one invocation needs: `512MiB`, `2GiB`                                                                                                                    |
-| `claim lock "KEY" scope=run\|checkout\|host`                     | a lock one invocation holds                                                                                                                                    |
+| `claim memory "SIZE" [advisory]`                                 | what one invocation needs (`512MiB`, `2GiB`), held against what the host has available; `advisory`: unchecked where the host cannot say                        |
+| `claim lock "KEY" scope=run\|checkout\|host`                     | a lock one invocation holds: among the run's tasks, the runs in this checkout, or this user's runs on the host                                                 |
 
 ### Static enumerators
 
@@ -339,7 +339,44 @@ provider browser {
 | `claim memory …`, `claim lock …`      | as on a suite                                                                                       |
 | `state NAME share=any\|same\|solo`    | `environment` only: a state scope cases share inside one invocation, and how                        |
 
-A check's command takes no placeholder.
+A check's command takes no placeholder. It is run as written from the
+repository root, with the environment a task without tools gets, and
+has 30 seconds: it answers a question and does no work. That it writes
+nothing is the declaration's promise; the tracked-write guard of a run
+is what catches one that does.
+
+What a run does with each child (usage profile,
+`reference/suite_runs.md`, Providers and claims):
+
+- `platform`: on any other platform the batches that depend on the
+  provider are not started (`precondition-unsupported`), and its probe
+  is not run.
+- `probe`: run once per run, before the first batch that depends on the
+  provider. An exit outside `ok` leaves every such batch not started
+  (`provider-unavailable`). `relmap plan test` runs none and lists it
+  as pending.
+- `needs`: a needed provider is asked before the one that needs it, and
+  a batch depends on both.
+- `precondition`: run before and after every batch that depends on the
+  provider. Failing before, the batch is not started; holding before
+  and failing after, the batch is a tool error (`precondition-lost`)
+  and its cases keep what the engine said of them.
+- `clean`: run after every batch that depends on the provider, however
+  the batch ended. Failing, the batch is a tool error
+  (`teardown-failed`), also when every case passed.
+- `claim`: counts for every batch that depends on the provider, beside
+  the suite's own.
+- `state NAME share=…`: how the cases of one batch may share the scope.
+  A case carries one token per scope it touches; one without a token
+  does not touch the scope. `any` constrains nothing: the engine
+  isolates or resets the scope per case. Under `same`, only cases with
+  an equal token share a batch. Under `solo`, a case that touches the
+  scope runs alone.
+
+A provider counts for a batch when one of the batch's cases requires
+it: a provider only a `relate` or a label names is asked only when such
+a case is selected. Cases that require different providers never share
+a batch.
 
 ## `untested`
 
@@ -373,6 +410,7 @@ no test, with the reason as the first argument.
 | `RELMAP-TST014` | a suite or a provider declared under `map.local/`                                                                                                                                                                                                      |
 | `RELMAP-TST015` | an `exercises`, `uses` or `root` written without a wildcard that names no file, directory or input                                                                                                                                                     |
 | `RELMAP-TST030` | an engine discovery whose command names a placeholder other than `{repo}`, `{relmap}` and `{scratch}`                                                                                                                                                  |
+| `RELMAP-TST040` | an action's `memory` that is no size, or says more than a size and `advisory`                                                                                                                                                                          |
 
 The test layer is the same on every machine, which is why nothing of
 it lives in `map.local/`. A run verb (`check`, `fix`, `test`,

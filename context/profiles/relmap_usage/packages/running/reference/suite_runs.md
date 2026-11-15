@@ -233,6 +233,8 @@ into exit 0.
 | `RELMAP-REQ012` | `--suite` names a `whole deny` suite without `--whole "REASON"`                    |
 | `RELMAP-REQ013` | the change source does not read: no base, a listing that is missing or malformed   |
 | `RELMAP-REQ014` | `--exclude` without a reason                                                       |
+| `RELMAP-REQ015` | `--confirms` names a run that cannot be answered (An earlier run, answered)        |
+| `RELMAP-REQ016` | `--solo`, and a selected suite's engine cannot be handed one case                  |
 | `RELMAP-REQ018` | `--work` with any of these flags: a work run selects by path only                  |
 
 ### Identity
@@ -267,6 +269,133 @@ units as JSON lines: a header `{"type":"select","protocol":1,"suite":…,
 A `select case max=N` suite gets at most `N` units per batch, and a
 selection too long for one command line is cut into several; batches of
 one suite are numbered `NS.ACTION@.#1`, `#2`, ….
+
+### Which cases share a batch
+
+Batching is decided after selection and never changes which cases are
+selected. A suite's selected cases are kept apart, in this order, by:
+
+1. what the engine can be handed (`select`, above);
+2. the providers they require: cases that require different providers
+   never share a batch;
+3. state and labels: under a provider's `state NAME share=same`, only
+   cases with an equal token for the scope share a batch; a case that
+   touches a `share=solo` scope, or lies under a label that says
+   `solo`, runs alone;
+4. `max` and the length of a command line.
+
+A batch's task is `NS.ACTION@KEY[#N]`. `KEY` is `.` for cases nothing
+keeps apart; otherwise it names what does, joined by commas: the
+providers the cases require beyond the suite's own (joined by `+`),
+`SCOPE=TOKEN` for each shared scope they touch, and `solo`. Batches of
+one suite run in the order of their keys, then of their smallest case
+id, and a batch's cases are sorted by id: the same selection always
+makes the same plan (`plan_id`).
+
+An engine that is handed whole groups cannot split one. Where a group
+holds cases that would have to be kept apart, relmap does not guess:
+the suite's batch is not started, its cases are `not-run
+(partition-impossible)` and the run is withheld (`RELMAP-EXE059`). The
+declarations that can never be honoured by an engine that runs only
+its whole suite are refused by `vet map` (`RELMAP-TST007`).
+
+`--solo` runs every selected case in a batch of its own: the way to
+see whether a case's verdict depends on what ran beside it. A selected
+suite whose engine cannot be handed one case (`select group`, `select
+suite`, no discovery) refuses the request (`RELMAP-REQ016`, exit 2).
+
+`--order sorted|reverse` asks an engine to run the cases of each batch
+in that order: `{cases.order}` carries the word, and `{cases}` and
+`{cases.file}` list the units that way. It reaches a suite whose
+engine takes an order: one relmap enumerates itself whose action names
+`{cases.order}`. A selected suite it does not reach is named in a note
+and under `ignored_by` in the summary's `order`, so a run that was not
+reversed never passes for one that was. Two runs of one selection
+under the two orders that disagree about a case show an order
+dependence; relmap reports each run as it was and compares nothing.
+
+## Providers and claims
+
+Before a batch starts, relmap asks the host for what the batch's cases
+need, in this order, and **never waits**: the first thing that is not
+there ends the batch before its engine is spawned. Its cases are
+`not-run` with the reason, the run is withheld (exit 3), and every
+other batch runs as it would have.
+
+| Asked                                   | Not there                                                                          | Code            | Cause and `not-run` reason |
+| --------------------------------------- | ---------------------------------------------------------------------------------- | --------------- | -------------------------- |
+| each provider's `platform`              | the host is another platform                                                       | `RELMAP-EXE055` | `precondition-unsupported` |
+| each provider's `probe`, once per run   | it exits outside `ok`, is not found, or does not end in 30 seconds                 | `RELMAP-EXE054` | `provider-unavailable`     |
+| each `claim lock` of the checkout, host | another run holds it; the holder is named as its lock file says                    | `RELMAP-EXE057` | `resource-busy`            |
+| each provider's `precondition`          | it does not hold                                                                   | `RELMAP-EXE054` | `provider-unavailable`     |
+| the memory claimed                      | more than the host has available                                                   | `RELMAP-EXE056` | `resource-unavailable`     |
+| the memory claimed                      | the host does not say what it has available, and a claim is not written `advisory` | `RELMAP-EXE055` | `precondition-unsupported` |
+
+Providers are asked in the order their `needs` give, a needed one
+first, and the first that is not ready is the one named; those after
+it are not asked.
+
+After the batch, however it ended (its exit, its time limit, the run's
+interrupt):
+
+| Checked                        | Failing                             | Code            | Cause               |
+| ------------------------------ | ----------------------------------- | --------------- | ------------------- |
+| each provider's `precondition` | it held before the batch, not after | `RELMAP-EXE070` | `precondition-lost` |
+| each environment's `clean`     | the environment left something      | `RELMAP-EXE069` | `teardown-failed`   |
+
+Either makes the batch a tool error and the run withheld, also when
+every case passed; the cases keep the records the engine gave them. A
+batch that already ended as an error keeps its own cause, and the
+check's finding is reported beside it.
+
+**Memory.** The claims of the suite and of every provider the batch
+depends on add up: that is what one invocation needs. What is
+available is `MemAvailable` of `/proc/meminfo`, read when the batch is
+about to start; where the host has no such figure a claim cannot be
+held, and only a batch whose claims are all `advisory` runs, recorded
+as unchecked. Where the host does say, an advisory claim is held like
+any other. Tasks that claim memory never run at once, whatever
+`--max-tools` allows, batches and the tasks of an action with a
+`memory` line alike. A task that claimed memory and was killed by
+something other than relmap ends as `killed`, and the run starts
+nothing further that claims memory (`resource-unavailable`).
+
+**Locks.** `scope=run` is a key one task of the run holds at a time, as
+an action's `exclusive` key is. `scope=checkout` and `scope=host` are
+also lock files beside the run's scratch roots, the first named from
+the repository's path and the key, the second from the key alone, each
+holding who has it (process, task, repository). A lock is held for the
+batch and let go when it ends; its file stays, empty. A relmap lock
+keeps out other relmap runs of this user that use the same scratch
+location, and nothing else: not another user, not a process that does
+not take the lock.
+
+A batch's `task` record says what was asked and found: `providers`
+(each `name`, `kind`, `ready`, `why` when not, `probe_exit`, the
+`probe` with its `argv`, `exit`, `held` and the end of its `output`,
+the `precondition` runs `before` and `after`, and `clean`), `claims`
+(each `kind`, `value`, `by`; a memory claim's `checked` and
+`available` in bytes; a lock's `scope` and, when it is held elsewhere,
+`holder`), and, for a batch that claims memory or depends on a
+precondition, `host` (`mem_available`, `swap_free`, `load1`, `cpus`; a
+member the host cannot give is null). With an evidence tree, the whole
+output of each command is kept there and its record names the file
+(`log`).
+
+## An earlier run, answered
+
+`relmap test --confirms RUN-ID` says that this run answers an earlier
+one: typically a second, deliberate run of the cases that failed, each
+alone (`--solo`). The earlier run is looked up under the evidence
+directory (`--evidence DIR`, or the default) by its `run_id`. With no
+path, change, `--case` or `--suite` in the request, the cases selected
+are the ones that run holds a record for that is not `passed`. Every
+case this run selects must be such a case; otherwise the request is
+refused (`RELMAP-REQ015`, exit 2), as it is when the run is not kept
+there, never finished, or holds no such case. The summary and
+`run.json` name the run under `confirms`. relmap never merges the two
+runs into one verdict: each stands as it was reported. `--confirms`
+cannot be combined with `--no-evidence`.
 
 ## Reconciliation
 
@@ -322,7 +451,12 @@ Every case of a batch ends in exactly one record:
 without one), `case-duplicate`, `batch-error` (an exit the form does not
 list, a signal, unreadable output), `interrupted` and `not-started` (the
 batch was killed or the run interrupted), `prerequisite-failed`,
-`provider-failed`, `partition-impossible` and `batch-skipped`.
+`provider-failed`, `batch-skipped`, and what kept a batch from
+starting (Providers and claims): `provider-unavailable`,
+`precondition-unsupported`, `resource-unavailable`, `resource-busy`,
+`partition-impossible`. A batch killed at its time limit keeps the
+cases the engine had reported by then; the others are `not-started`,
+and the run is `partial`.
 
 **A selected case that did not run is never passed over.** Whatever
 keeps a suite's action from running (the map disables it, it carries a
@@ -349,7 +483,9 @@ With `--json`, beside the records of any run:
   a capture, with its `blake3` digest; where its engine reported them,
   `providers` (each environment step: `name`, `phase`, `status`,
   `seconds`, `detail`) and `checks` (each standing check: `name`,
-  `status`, `reason`, `members`, `opt_outs`);
+  `status`, `reason`, `members`, `opt_outs`); where it asked something
+  of the host, also `providers`, `claims` and `host` (Providers and
+  claims);
 - one `case` record per case after its batch's task record: `suite`,
   `case`, `batch`, `selected`, `status`, `reason`, `duration_ms`,
   `checks`, `origin`, `synthesised` (true where relmap wrote the record),
@@ -377,7 +513,8 @@ With `--json`, beside the records of any run:
   and `standing`: `checks`, each standing check a batch reported, and
   `opt_outs`, each opt-out an engine reported with its reason, whether
   of a check over a batch (`opt_outs` of a `check` record) or of one
-  case (a `sub` entry that is `not-run` or `skipped`).
+  case (a `sub` entry that is `not-run` or `skipped`); under `--order`,
+  `order` (`asked`, `ignored_by`); under `--confirms`, `confirms`.
 
 A run no suite is a candidate of writes none of these.
 
@@ -397,7 +534,11 @@ nothing, prints every selected case with its reasons and, under each
 batch, what it hands the engine; with `--json` it writes the
 `selection`, `seed` and `suite` records, gives each batch's `task`
 record `suite` and `batch` (`units`, `opaque`, `cases`), and its `plan`
-record `plan_id` and `selection_id`.
+record `plan_id` and `selection_id`. A plan asks nothing of the host:
+under each batch it lists the providers the batch depends on with
+their probes pending, and its claims; with `--json` the batch's `task`
+record carries them as `providers` and `claims`, and `impossible` for
+a split the engine cannot be handed.
 
 ## The evidence tree
 
@@ -416,8 +557,14 @@ none, and the summary then says `"evidence":"none"`.
   journal.ndjson    every batch's task and case records as each batch ended, then the rest
   discover/<suite>/ stdout and stderr of the suite's discovery command, where it ran
   tasks/<task>/     cases.in (the selection file), stdout, stderr: all of each;
-                    records, as a protocol-speaking engine wrote them
+                    records, as a protocol-speaking engine wrote them;
+                    providers/<provider>/precondition-before, precondition-after, clean
+  providers/<name>/ probe
 ```
+
+Each provider command is kept as three files: `.json` (its `argv`, its
+`exit`, the exits that count as `ok`, whether it held), `.stdout` and
+`.stderr`.
 
 The run id is `<UTC yyyymmddThhmmssZ>-<pid>-<8 hex>`. The journal is
 flushed record by record, so a run that is killed leaves what had

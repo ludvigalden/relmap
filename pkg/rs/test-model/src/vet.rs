@@ -410,6 +410,21 @@ impl Vet<'_> {
         out
     }
 
+    /// An action's memory claim reads as one: a run that cannot tell
+    /// what a task needs must not start it as if it needed nothing.
+    fn memory(&mut self) {
+        let declared = self.declared;
+        for (name, action) in declared.actions() {
+            if let Err(why) = run_model::providers::Memory::written(&action.value.memory, name) {
+                self.report(
+                    &diagnostics::MEMORY_SHAPE,
+                    format!("action {name} declares {why}"),
+                    &action.site,
+                );
+            }
+        }
+    }
+
     /// No local document changes a suite-bound action.
     fn overrides(&mut self) {
         let declared = self.declared;
@@ -475,6 +490,7 @@ pub fn vet(
     vet.relations();
     vet.cycles();
     vet.partitions();
+    vet.memory();
     vet.overrides();
     vet.findings
 }

@@ -572,6 +572,8 @@ object_type! {
         "vars" => vars: ::std::collections::BTreeMap<Name, Var>,
         "env" => env: ::std::collections::BTreeMap<EnvName, EnvValue>,
         "timeout" => timeout: ::core::option::Option<Duration>,
+        "grace" => grace: ::core::option::Option<Duration>,
+        "memory" => memory: ::std::vec::Vec<String>,
         "exclusive" => exclusive: ::std::vec::Vec<Arg>,
         "subsumes" => subsumes: ::std::vec::Vec<ActionRef>,
         "needs" => needs: ::std::vec::Vec<ActionRef>,

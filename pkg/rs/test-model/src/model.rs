@@ -172,31 +172,7 @@ impl Claim {
     }
 }
 
-/// A size in the largest binary unit that divides it.
-pub fn shown_size(bytes: u64) -> String {
-    const UNITS: [(&str, u64); 3] = [("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)];
-    for (unit, size) in UNITS {
-        if bytes >= size && bytes.is_multiple_of(size) {
-            return format!("{}{unit}", bytes / size);
-        }
-    }
-    format!("{bytes}B")
-}
-
-/// A size written `<N>KiB`, `<N>MiB` or `<N>GiB`, in bytes.
-pub fn parse_size(text: &str) -> Option<u64> {
-    let (digits, unit) = text.split_at(text.len().checked_sub(3)?);
-    let scale: u64 = match unit {
-        "KiB" => 1 << 10,
-        "MiB" => 1 << 20,
-        "GiB" => 1 << 30,
-        _ => return None,
-    };
-    if digits.is_empty() || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse::<u64>().ok()?.checked_mul(scale)
-}
+pub use run_model::providers::{parse_size, shown_size};
 
 /// Whether an unreasoned whole-suite run may happen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

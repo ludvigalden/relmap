@@ -1,0 +1,19 @@
+// An engine that takes the order of its cases.
+repo demo {
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/order-engine.sh" "{cases.order}" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

@@ -1,0 +1,33 @@
+// One case needs a provider the others do not.
+repo demo {
+    provider net {
+        kind capability
+        probe "sh" "tools/probe.sh" "net"
+    }
+
+    provider db {
+        kind capability
+        probe "sh" "tools/probe.sh" "db"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires net
+        relate "two.txt" {
+            requires db
+        }
+        whole allow
+    }
+}

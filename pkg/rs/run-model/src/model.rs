@@ -677,6 +677,12 @@ pub struct Action {
     /// Declared environment; values take placeholders.
     pub env: Vec<(String, String)>,
     pub timeout_secs: Option<u64>,
+    /// How long a task's processes get between the request to end and
+    /// the kill; absent, the run's own grace.
+    pub grace_secs: Option<u64>,
+    /// The memory one task needs; `None` also for a claim that does
+    /// not read, which vet reports.
+    pub memory: Option<crate::providers::Memory>,
     /// Keys of which one holder runs at a time; placeholders allowed.
     pub exclusive: Vec<String>,
     pub subsumes: Vec<Ref>,
@@ -736,6 +742,8 @@ impl Action {
             vars: Vec::new(),
             env: Vec::new(),
             timeout_secs: None,
+            grace_secs: None,
+            memory: None,
             exclusive: Vec::new(),
             subsumes: Vec::new(),
             needs: Vec::new(),

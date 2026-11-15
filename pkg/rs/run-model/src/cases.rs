@@ -68,6 +68,9 @@ pub struct Batch {
     pub selection: String,
     /// The providers the batch's cases require, `NS.NAME`.
     pub requires: Vec<Ref>,
+    /// What the batch needs of the host before it may start: those
+    /// providers' checks, and the memory and locks it claims.
+    pub needs: crate::providers::Needs,
 }
 
 impl Batch {
@@ -580,7 +583,11 @@ pub fn reconcile(
                 && !beside.setup_seen
                 && beside.started.is_empty()
                 && reported.is_empty()
-                && !batch.requires.is_empty()
+                && batch
+                    .needs
+                    .providers
+                    .iter()
+                    .any(|provider| provider.kind == "environment")
                 && ending == Ending::Normal);
         for case in &batch.cases {
             match by_id.get(case.id.as_str()).map(Vec::as_slice) {

@@ -826,6 +826,7 @@ pub(crate) fn task(
         failed: !findings.is_empty(),
         partial: false,
         work: Vec::new(),
+        env: None,
         suite: None,
         cases: Vec::new(),
         case_counts: Default::default(),

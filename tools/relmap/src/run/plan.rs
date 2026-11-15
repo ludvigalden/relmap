@@ -163,6 +163,9 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
                     .collect::<Vec<_>>(),
             }),
         );
+        for (key, value) in super::providers::plan_members(batch) {
+            object.insert(key.to_owned(), value);
+        }
     }
     // Only a task that places work tests says how.
     if task.work.is_some()
@@ -377,6 +380,9 @@ fn table(
                     )
                 }
             );
+            for line in super::providers::plan_lines(batch) {
+                let _ = writeln!(out, "{line}");
+            }
         }
         work_lines(task, out);
     }

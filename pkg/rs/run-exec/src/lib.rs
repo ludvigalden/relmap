@@ -10,6 +10,7 @@ pub mod evidence;
 mod exec;
 pub mod options;
 pub mod proc;
+mod providers;
 pub mod scratch;
 mod secrets;
 pub mod signals;
@@ -444,6 +445,7 @@ pub fn run(
         limits,
         vault: &vault,
         evidence: options.evidence.as_deref(),
+        providers: providers::State::default(),
     };
     // With the tools known, arguments that wait for a probed fact or a
     // tool's path expand.

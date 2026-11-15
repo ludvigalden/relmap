@@ -1031,6 +1031,12 @@ codes! {
     /// not fill for it.
     DISCOVER_PLACEHOLDER = "RELMAP-TST030", "discover-placeholder", Error,
         "discover engine of <suite> names {<placeholder>}; its command takes {repo}, {relmap} and {scratch}";
+
+    // ---- what a task claims of the host (RELMAP-TST040…049) ----------------
+    /// An action's memory claim is no size, or says more than a size
+    /// and `advisory`.
+    MEMORY_SHAPE = "RELMAP-TST040", "memory-shape", Error,
+        "action <action> declares <what>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

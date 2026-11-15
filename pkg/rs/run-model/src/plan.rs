@@ -3244,6 +3244,12 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     task.probe_argv = probe_argv;
     task.env = env;
     task.exclusive = exclusive;
+    // Inside one run a batch queues for the locks it claims.
+    for key in task.batch.iter().flat_map(|batch| batch.needs.exclusive()) {
+        if !task.exclusive.contains(&key) {
+            task.exclusive.push(key);
+        }
+    }
     task.errors = errors;
 }
 

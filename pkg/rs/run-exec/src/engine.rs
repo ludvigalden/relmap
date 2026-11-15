@@ -86,6 +86,8 @@ struct Live {
     keys: Vec<String>,
     writer: bool,
     solo: bool,
+    /// The task claims memory: no other that does runs beside it.
+    memory: bool,
 }
 
 struct Pass<'a, 'c> {
@@ -225,6 +227,10 @@ impl Pass<'_, '_> {
             && !(task.writer
                 && (running.values().any(|live| live.writer)
                     || earlier.iter().any(|other| self.tasks[*other].writer)))
+            // What the host has available is read when a task that
+            // claims memory starts, so no two of them run at once.
+            && !(running.values().any(|live| live.memory)
+                && !crate::providers::memory(self.cx, task).is_empty())
     }
 
     fn start<'scope>(
@@ -256,6 +262,7 @@ impl Pass<'_, '_> {
             keys: task.exclusive.clone(),
             writer: task.writer,
             solo: self.solo(at),
+            memory: !crate::providers::memory(self.cx, &task).is_empty(),
         };
         let cancel = Arc::clone(&live.cancel);
         let report = report.clone();

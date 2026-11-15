@@ -1,0 +1,21 @@
+// The suite holds a lock on the checkout while its engine runs, and its
+// engine runs until it is released.
+repo demo {
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/wait-engine.sh" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        claim lock "stack" scope=checkout
+        whole allow
+    }
+}
