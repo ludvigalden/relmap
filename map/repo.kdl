@@ -5,6 +5,9 @@ repo relmap {
     import "$relmap/profiles/core/profile.kdl"
     import "$relmap/profiles/rust/profile.kdl"
     import "$relmap/profiles/rust/tools.kdl"
+    // The profile library's keyrings are armored public keys the run
+    // libraries' signature checks read.
+    import "$relmap/profiles/security/profile.kdl"
     // The fixture suite is this repository's test: it holds no unit
     // tests for cargo test to run.
     disable rust.test
@@ -18,7 +21,7 @@ repo relmap {
     // Where relmap looks: the crates, the schemas and profile library,
     // the harness, the stress script, the context profiles, this map,
     // and the files of the root.
-    area "pkg" "tools" "tests/tools" "tests/stress" "context" "map" "*.md" "*.toml" "*.kdl" "LICENSE" ".prettierrc.json" ".gitignore" ".gitattributes"
+    area "pkg" "tools" "tests/tools" "tests/stress" "context" "map" "*.md" "*.toml" "*.kdl" "LICENSE" ".prettierrc.json" ".gitignore" ".gitattributes" ".betterleaksignore"
     // The corpus is fixture data: whatever an ignore set names that it
     // holds (a target/, a map.local/) stays committed, byte for byte.
     area "tests/fixtures" role=fixture

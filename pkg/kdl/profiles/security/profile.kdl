@@ -24,4 +24,12 @@ profile security layer=ecosystem {
         tags security config
         glob ".gitleaksignore" ".betterleaksignore" ".trivyignore"
     }
+    // Armored OpenPGP public keys: the keyrings a detached-signature
+    // check reads. Not every .asc file is one, so the armor header
+    // decides.
+    class pgp-keyring {
+        tags security data
+        glob "*.asc"
+        content #"\A-----BEGIN PGP PUBLIC KEY BLOCK-----"#
+    }
 }

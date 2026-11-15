@@ -205,7 +205,7 @@ repo relmap {
         inputs "map/**" "pkg/kdl/**"
         check "{capture.bins.relmap}" "vet" "map" {
             ok 0
-            findings 1
+            findings 0
             stream stderr
             parse relmap.diagnostics
         }

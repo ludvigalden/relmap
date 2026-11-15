@@ -4847,6 +4847,15 @@ case classes-scanner-ignore
     exit 0
     stdout file .betterleaksignore class scanner-ignore
 
+# And the armored public keys a detached-signature check reads.
+case classes-pgp-keyring
+    kind relmap
+    fixture suggest
+    layer valid/suggest-security
+    run classify keys.asc
+    exit 0
+    stdout file keys.asc class pgp-keyring
+
 case classes-typeset-documents
     kind relmap
     fixture suggest
