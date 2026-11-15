@@ -21,6 +21,68 @@ use crate::read::provider_ref;
 /// command's own that is removed when it ends.
 pub const PLACEHOLDERS: &[&str] = &["repo", "relmap", "scratch"];
 
+/// A value a discovery command takes from an action that ran before
+/// it: `{capture.ACTION.KEY}`, where the suite's action needs ACTION.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Captured {
+    /// The placeholder as written, without its braces.
+    pub placeholder: String,
+    /// The action, by `NS.NAME`.
+    pub action: String,
+    pub key: String,
+}
+
+/// What the placeholder `capture.…` of a discovery command names among
+/// `needs`, the actions the suite's action `action` needs: the action
+/// by its whole name, the longest first, else by its name within a
+/// namespace, that of `action` first. `None` where it names none of
+/// them, or no key. An action the suite's action does not need is not
+/// run for a listing, so its captures are never there to take.
+pub fn captured(placeholder: &str, action: &str, needs: &[String]) -> Option<Captured> {
+    let rest = placeholder.strip_prefix("capture.")?;
+    let found = |need: &String, key: &str| {
+        (!key.is_empty()).then(|| Captured {
+            placeholder: placeholder.to_owned(),
+            action: need.clone(),
+            key: key.to_owned(),
+        })
+    };
+    let mut whole: Vec<&String> = needs.iter().collect();
+    whole.sort_by_key(|need| std::cmp::Reverse(need.len()));
+    for need in whole {
+        if let Some(key) = rest
+            .strip_prefix(need.as_str())
+            .and_then(|key| key.strip_prefix('.'))
+        {
+            return found(need, key);
+        }
+    }
+    let (local, key) = rest.split_once('.')?;
+    let own = format!("{}.{local}", run_model::namespace_of(action));
+    let need = needs.iter().find(|need| **need == own).or_else(|| {
+        needs
+            .iter()
+            .find(|need| run_model::local_name(need) == local)
+    })?;
+    found(need, key)
+}
+
+/// Every capture the command `argv` of a discovery names, in the order
+/// written, each once; a placeholder [`captured`] does not resolve is
+/// left out, as vetting refuses it.
+pub fn captures(argv: &[String], action: &str, needs: &[String]) -> Vec<Captured> {
+    let mut out: Vec<Captured> = Vec::new();
+    for token in argv.iter().flat_map(|arg| run_model::expand::tokenize(arg)) {
+        if let run_model::expand::Token::Name(name) = token
+            && let Some(found) = captured(&name, action, needs)
+            && !out.contains(&found)
+        {
+            out.push(found);
+        }
+    }
+    out
+}
+
 /// The variable that tells a discovery command which versions of the
 /// protocol relmap reads.
 pub const PROTOCOLS_VARIABLE: &str = "RELMAP_CASES_PROTOCOLS";

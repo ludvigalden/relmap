@@ -130,11 +130,56 @@ repository's root with the tool of the suite's action on its PATH, a
 temporary directory of its own, none of the caller's credentials, and a
 time limit (`timeout`, else the default of a test action). Its
 arguments may name `{repo}` (the root, absolute), `{relmap}` (relmap's
-own executable) and `{scratch}` (a directory removed when the command
-ends); any other placeholder is `RELMAP-TST030`. `inputs` are the files
-the listing is a function of: their paths and content are the cache's
-key (`reference/suite_runs.md` of the usage profile), so every file
-that defines a case must match one of them.
+own executable), `{scratch}` (a directory removed when the command
+ends) and `{capture.ACTION.KEY}` (below); any other placeholder is
+`RELMAP-TST030`. `inputs` are the files the listing is a function of:
+their paths and content are the cache's key (`reference/suite_runs.md`
+of the usage profile), so every file that defines a case must match one
+of them.
+
+An engine that is built from the repository lists its cases with the
+program the build made. The discovery command names it as the suite's
+action does, by a capture of an action that action `needs`:
+
+```kdl
+action build kind=build tool=rust.cargo {
+    on repo
+    run "cargo" "build" "--message-format=json" "-p" "scenario-runner" {
+        capture key="target.name" value="executable" {
+            where "reason" equals="compiler-artifact"
+            where "executable" exists=#true
+        }
+    }
+}
+action scenarios kind=test {
+    on repo
+    needs demo.build
+    run "{capture.build.scenario-runner}" "run" "{cases}"
+}
+suite scenarios action=demo.scenarios {
+    root "tests/scenarios"
+    discover engine {
+        run "{capture.build.scenario-runner}" "describe" "--format" "relmap-cases"
+        inputs "tests/scenarios/**"
+    }
+    select case
+}
+```
+
+`{capture.ACTION.KEY}` names the action by its name within a namespace
+(`build`; the suite's action's namespace first) or by its whole name
+(`demo.build`), and may stand anywhere in the command. Only an action
+the suite's action needs can be named: it is the one that runs before
+the listing, and a capture of any other action is `RELMAP-TST030`. In
+`relmap test` and `relmap discover` the needed action runs first, with
+what it needs in turn, planned as a prerequisite of the suite's action
+is; the command is then filled with what it captured. A needed action
+that fails, is skipped or captures nothing under the key leaves the
+suite not discovered (`RELMAP-EXE040`, naming the action and what
+became of it): relmap does not guess where a program might be. The
+action runs once per invocation: a test run's batches take it as it
+ended before the listing, and the run reports it where it reports any
+prerequisite.
 
 The command executes repository code. relmap starts it in `relmap test`
 and `relmap discover` and nowhere else: never while planning, listing
@@ -186,7 +231,7 @@ What a listing is checked for, fresh or read from the cache:
 
 | Code            | Refused                                                                                                                                                                                                                                                                                                                                 |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RELMAP-EXE040` | the command could not be started, exited with anything but 0, was killed at its time limit, or printed more than was read                                                                                                                                                                                                               |
+| `RELMAP-EXE040` | the command could not be started, exited with anything but 0, was killed at its time limit, or printed more than was read; or an action it takes a capture from failed, did not run or captured no such value                                                                                                                           |
 | `RELMAP-EXE041` | the stream lists no case                                                                                                                                                                                                                                                                                                                |
 | `RELMAP-EXE042` | two `case` records share an id                                                                                                                                                                                                                                                                                                          |
 | `RELMAP-EXE043` | the static enumerator and the engine list different ids (up to twenty are named on each side), or two runs under `relmap discover --verify` list different records                                                                                                                                                                      |
@@ -483,7 +528,7 @@ no test, with the reason as the first argument.
 | `RELMAP-TST013` | a document under `map.local/` that configures, enables or disables a suite-bound action, or declares `untested`                                                                                                                                        |
 | `RELMAP-TST014` | a suite or a provider declared under `map.local/`                                                                                                                                                                                                      |
 | `RELMAP-TST015` | an `exercises`, `uses` or `root` written without a wildcard that names no file, directory or input                                                                                                                                                     |
-| `RELMAP-TST030` | an engine discovery whose command names a placeholder other than `{repo}`, `{relmap}` and `{scratch}`                                                                                                                                                  |
+| `RELMAP-TST030` | an engine discovery whose command names a placeholder other than `{repo}`, `{relmap}`, `{scratch}` and a `{capture.ACTION.KEY}` of an action the suite's action needs                                                                                  |
 | `RELMAP-TST040` | an action's `memory` that is no size, or says more than a size and `advisory`                                                                                                                                                                          |
 
 The test layer is the same on every machine, which is why nothing of

@@ -267,19 +267,29 @@ impl Pass<'_, '_> {
         let cancel = Arc::clone(&live.cancel);
         let report = report.clone();
         let cx = self.cx;
+        // A task an earlier run of the invocation finished is taken as
+        // it ended there.
+        let earlier = cx
+            .options
+            .earlier
+            .as_ref()
+            .and_then(|earlier| earlier.take(&task));
         scope.spawn(move || {
-            let finished = catch_unwind(AssertUnwindSafe(|| {
-                exec::execute(cx, &task, &guards, &cancel)
-            }))
-            .unwrap_or_else(|_| {
-                let result = TaskResult::spawn_failed("the engine failed while running the task");
-                let mut record = TaskRecord::planned(&task);
-                record.settle(&result);
-                Finished {
-                    record,
-                    result,
-                    discarded: false,
-                }
+            let finished = earlier.unwrap_or_else(|| {
+                catch_unwind(AssertUnwindSafe(|| {
+                    exec::execute(cx, &task, &guards, &cancel)
+                }))
+                .unwrap_or_else(|_| {
+                    let result =
+                        TaskResult::spawn_failed("the engine failed while running the task");
+                    let mut record = TaskRecord::planned(&task);
+                    record.settle(&result);
+                    Finished {
+                        record,
+                        result,
+                        discarded: false,
+                    }
+                })
             });
             let _ = report.send((at, finished));
         });
@@ -465,6 +475,9 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
             pass.skip(at, result);
         }
         if let Some(finished) = pass.done[at].take() {
+            if let Some(earlier) = &cx.options.earlier {
+                earlier.keep(&pass.tasks[at], &finished);
+            }
             output.findings.extend(finished.result.findings);
             output.records.push(finished.record);
         }

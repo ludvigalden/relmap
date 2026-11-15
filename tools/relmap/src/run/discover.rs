@@ -19,6 +19,7 @@ use test_model::Suite;
 use test_model::cases::{Fault, Source};
 use test_model::listing::{self, Listing, PROTOCOLS_VARIABLE};
 
+use super::prerequisites::{self, Prerequisites};
 use super::{EnvArg, SeverityArg, World, commits, guard};
 use crate::Exit;
 use crate::discovery::{self, Cache, Entry, Header, Known};
@@ -35,6 +36,11 @@ pub(crate) struct Runner<'a> {
     pub(crate) clean_head: Option<String>,
     /// Run each discovery twice and compare what the two say.
     pub(crate) verify: bool,
+    /// The repository, whose declarations say which captures each
+    /// discovery command names.
+    pub(crate) world: &'a World,
+    /// What the actions run before the discoveries left of those.
+    pub(crate) prerequisites: &'a Prerequisites,
 }
 
 /// The commit the work tree is exactly at; `None` where it differs
@@ -97,6 +103,7 @@ impl Runner<'_> {
     fn listed(
         &self,
         suite: &Suite,
+        captures: &[(String, String)],
         run: usize,
     ) -> Result<(PathBuf, String, Listing), (Fault, String)> {
         let name = &suite.name;
@@ -115,6 +122,7 @@ impl Runner<'_> {
                 argv: &discovery.argv,
                 timeout_secs: discovery.timeout_secs,
                 env: &[(PROTOCOLS_VARIABLE, PROTOCOL.to_string())],
+                captures,
             })
             .map_err(|why| failed(format!("could not start: {why}")))?;
         let exe = ready.exe.clone();
@@ -175,6 +183,21 @@ impl Runner<'_> {
             return discovery::enumerated(self.statics, suite);
         };
         let mut notes = Vec::new();
+        // What the command takes from the actions run before it: a
+        // value that is not there leaves it without a command.
+        let captures = match self
+            .prerequisites
+            .values(&prerequisites::named(self.world, suite))
+        {
+            Ok(captures) => captures,
+            Err(why) => {
+                return discovery::failed(
+                    suite,
+                    Fault::Failed,
+                    format!("discovery of {name} could not start: {why}"),
+                );
+            }
+        };
         // The program is found before anything is run: its content is
         // part of the key.
         let ready = self.lister.ready(&Command {
@@ -183,6 +206,7 @@ impl Runner<'_> {
             argv: &discovery.argv,
             timeout_secs: discovery.timeout_secs,
             env: &[],
+            captures: &captures,
         });
         let (exe, digest) = match ready {
             Ok(ready) => {
@@ -199,7 +223,8 @@ impl Runner<'_> {
                 );
             }
         };
-        let key = discovery::key(&inputs_key, &exe, &digest);
+        let taken = discovery::taken(&self.world.root, &captures);
+        let key = discovery::key(&inputs_key, &exe, &digest, &taken);
         if !self.verify {
             match self.cache.entry(name, &inputs_key) {
                 Entry::Held(header, stream) if header.key == key => {
@@ -232,7 +257,7 @@ impl Runner<'_> {
                 Entry::Held(..) | Entry::Missing => {}
             }
         }
-        let (stream, listing) = match self.listed(suite, 0) {
+        let (stream, listing) = match self.listed(suite, &captures, 0) {
             Ok((_, stream, listing)) => (stream, listing),
             Err((fault, message)) => {
                 let mut known = discovery::failed(suite, fault, message);
@@ -243,7 +268,7 @@ impl Runner<'_> {
         if self.verify {
             // The same inputs must give the same records: the one check
             // of an engine's determinism relmap can make.
-            let again = match self.listed(suite, 1) {
+            let again = match self.listed(suite, &captures, 1) {
                 Ok((_, _, listing)) => listing,
                 Err((fault, message)) => return discovery::failed(suite, fault, message),
             };
@@ -264,6 +289,7 @@ impl Runner<'_> {
             key: key.clone(),
             program: exe.to_string_lossy().into_owned(),
             program_blake3: digest,
+            captures: taken,
         };
         if let Err(error) = self.cache.store(&header, &stream) {
             notes.push(format!(
@@ -450,6 +476,10 @@ pub(crate) fn discover(flags: &DiscoverFlags, named: &[String]) -> Exit {
                 return Exit::Withheld;
             }
         };
+        // What a discovery command takes from an action is there once
+        // that action ran: before any listing, and after the tree was
+        // recorded.
+        let ran = prerequisites::run(&world, &options, &store, &suites);
         let runner = Runner {
             statics: &statics,
             cache: &cache,
@@ -457,6 +487,8 @@ pub(crate) fn discover(flags: &DiscoverFlags, named: &[String]) -> Exit {
             evidence: tree.as_ref(),
             clean_head: head,
             verify: flags.verify,
+            world: &world,
+            prerequisites: &ran,
         };
         for suite in &suites {
             known.push((suite, runner.discover(suite)));

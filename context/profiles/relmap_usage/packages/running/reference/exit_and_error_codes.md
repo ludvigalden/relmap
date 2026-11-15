@@ -274,7 +274,7 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TST013 | error | `map.local/` configures or switches a suite-bound action, or declares `untested`                                                            |
 | RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
 | RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
-| RELMAP-TST030 | error | an engine discovery's command names a placeholder other than `{repo}`, `{relmap}` and `{scratch}`: `discover-placeholder`                   |
+| RELMAP-TST030 | error | a discovery command names a placeholder other than `{repo}`, `{relmap}`, `{scratch}` and a needed action's capture: `discover-placeholder`  |
 
 | Code          | Level | Condition (`vet map`; the line is not in effect, and a run verb goes on without it)                                                            |
 | ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -296,7 +296,7 @@ The test layer's discovery (`list cases`, `vet map`, and for a suite its engine 
 | RELMAP-TST016 | error   | a suite's exclusions cover every case it holds (`vet map`)                                                                                                                   |
 | RELMAP-TST040 | error   | an action's `memory` is no size, or says more than a size and `advisory`                                                                                                     |
 | RELMAP-REQ008 | error   | a request names a suite the map does not declare (exit 2)                                                                                                                    |
-| RELMAP-EXE040 | error   | a discovery could not be carried out: a file an enumerator reads cannot be read, or an engine's discovery command did not start, exited with a failure or outlived its limit |
+| RELMAP-EXE040 | error   | a discovery could not be carried out: an enumerator's file cannot be read; an engine's command, or an action it takes a capture from, failed; or the command ran out of time |
 | RELMAP-EXE041 | error   | a suite holds no case                                                                                                                                                        |
 | RELMAP-EXE042 | error   | two cases of one suite share an id                                                                                                                                           |
 | RELMAP-EXE043 | error   | a suite's static enumerator and its engine list different ids, or two runs of one discovery list different records: `discovery-disagreement`                                 |

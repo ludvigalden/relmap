@@ -194,6 +194,9 @@ pub struct Options {
     pub evidence: Option<std::sync::Arc<crate::evidence::Evidence>>,
     /// Checked once every task has ended.
     pub postlude: Option<Postlude>,
+    /// What an earlier run of this invocation finished: a task of the
+    /// plan that is one of those is not run again.
+    pub earlier: Option<std::sync::Arc<crate::earlier::Earlier>>,
 }
 
 impl Default for Options {
@@ -235,6 +238,7 @@ impl Default for Options {
             cases: None,
             evidence: None,
             postlude: None,
+            earlier: None,
         }
     }
 }

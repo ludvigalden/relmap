@@ -4,6 +4,7 @@
 
 mod cases;
 pub mod discover;
+mod earlier;
 mod engine;
 mod env;
 pub mod evidence;
@@ -32,6 +33,7 @@ use run_model::status::{Cause, RunState, Skip, SkipReason};
 use run_model::verdict::{self, EXIT_USAGE, RunInput};
 use tool_store::Store;
 
+pub use earlier::Earlier;
 pub use options::{CasesContext, EnvMode, Options, Postlude, SuiteContext, Timeouts};
 
 /// Everything a run reads.
@@ -441,7 +443,15 @@ pub fn run(
         roots,
         scratch: &scratch,
         tools,
-        captures: Mutex::new(Default::default()),
+        // What an earlier run of the invocation captured is there for
+        // the tasks that take its finished tasks over.
+        captures: Mutex::new(
+            options
+                .earlier
+                .as_ref()
+                .map(|earlier| earlier.captures())
+                .unwrap_or_default(),
+        ),
         notes: Mutex::new(notes),
         limits,
         vault: &vault,
@@ -458,6 +468,9 @@ pub fn run(
     };
 
     let first = engine::run_pass(&cx, expand(&cx, &plan.tasks));
+    if let Some(earlier) = &options.earlier {
+        earlier.keep_captures(&cx.captures);
+    }
     let mut tasks = first.records;
     let mut findings = first.findings;
     let mut skips = plan.skips.clone();

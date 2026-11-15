@@ -32,6 +32,9 @@ pub struct Command<'a> {
     pub timeout_secs: Option<u64>,
     /// The variables set for the command beside its task environment.
     pub env: &'a [(&'a str, String)],
+    /// What the actions run before it captured, each by the
+    /// placeholder that names it.
+    pub captures: &'a [(String, String)],
 }
 
 /// A discovery command made ready: the program found and its arguments
@@ -114,6 +117,9 @@ impl<'a> Lister<'a> {
         );
         if let Ok(exe) = std::env::current_exe() {
             values.insert("relmap".to_owned(), exe.to_string_lossy().into_owned());
+        }
+        for (placeholder, value) in command.captures {
+            values.insert(placeholder.clone(), value.clone());
         }
         let mut argv = Vec::with_capacity(command.argv.len());
         for arg in command.argv {

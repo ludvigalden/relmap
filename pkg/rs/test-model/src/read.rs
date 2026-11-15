@@ -72,11 +72,12 @@ fn duration_secs(text: &str) -> Option<u64> {
     digits.parse::<u64>().ok()?.checked_mul(scale)
 }
 
-struct Reader {
+struct Reader<'a> {
+    declared: &'a Declarations,
     shapes: Vec<Shape>,
 }
 
-impl Reader {
+impl Reader<'_> {
     fn shape(&mut self, of: ShapeOf, site: &Site, message: String) {
         self.shapes.push(Shape {
             of,
@@ -189,6 +190,7 @@ impl Reader {
         &mut self,
         name: &str,
         site: &Site,
+        action: &str,
         discovers: &[read::Discover],
     ) -> (Option<Enumerator>, Option<EngineDiscovery>) {
         let mut enumerator = None;
@@ -222,7 +224,7 @@ impl Reader {
                         );
                         continue;
                     }
-                    engine = self.engine(name, site, discover);
+                    engine = self.engine(name, site, action, discover);
                 }
             }
         }
@@ -411,6 +413,7 @@ impl Reader {
         &mut self,
         name: &str,
         site: &Site,
+        action: &str,
         discover: &read::Discover,
     ) -> Option<EngineDiscovery> {
         let mut sound = true;
@@ -446,17 +449,36 @@ impl Reader {
                 Vec::new()
             }
         };
+        // A capture is there to take only from an action that runs
+        // before the listing: one the suite's action needs.
+        let needs = self
+            .declared
+            .action(action)
+            .map(|effective| effective.needs)
+            .unwrap_or_default();
         for placeholder in argv.iter().flat_map(|arg| placeholders(arg)) {
-            if !crate::listing::PLACEHOLDERS.contains(&placeholder.as_str()) {
-                self.shape(
-                    ShapeOf::DiscoverPlaceholder,
-                    site,
-                    format!(
-                        "discover engine of {name} names {{{placeholder}}}; its command takes {{repo}}, {{relmap}} and {{scratch}}"
-                    ),
-                );
-                sound = false;
+            if crate::listing::PLACEHOLDERS.contains(&placeholder.as_str())
+                || crate::listing::captured(&placeholder, action, &needs).is_some()
+            {
+                continue;
             }
+            let why = match placeholder.strip_prefix("capture.") {
+                Some(rest) if !rest.contains('.') => {
+                    ", which names no key; a capture is {capture.ACTION.KEY}".to_owned()
+                }
+                Some(_) => format!(
+                    ", which names no action {action} needs; a discovery command takes a capture only of an action its suite's action needs"
+                ),
+                None => format!(
+                    "; its command takes {{repo}}, {{relmap}}, {{scratch}} and {{capture.ACTION.KEY}} of an action {action} needs"
+                ),
+            };
+            self.shape(
+                ShapeOf::DiscoverPlaceholder,
+                site,
+                format!("discover engine of {name} names {{{placeholder}}}{why}"),
+            );
+            sound = false;
         }
         if discover.inputs.is_empty() {
             self.shape(
@@ -486,7 +508,8 @@ impl Reader {
                 .map(|provider| provider_ref(namespace, provider.as_str()))
                 .collect()
         };
-        let (enumerator, engine_discovery) = self.discovers(name, site, &suite.discovers);
+        let (enumerator, engine_discovery) =
+            self.discovers(name, site, suite.action.as_str(), &suite.discovers);
         if !suite.discovers.is_empty() && suite.roots.is_empty() {
             self.shape(
                 ShapeOf::Suite,
@@ -728,7 +751,10 @@ impl Reader {
 /// The test layer of the declarations, with every declaration it cannot
 /// use as written.
 pub fn read(declared: &Declarations) -> (Tests, Vec<Shape>) {
-    let mut reader = Reader { shapes: Vec::new() };
+    let mut reader = Reader {
+        declared,
+        shapes: Vec::new(),
+    };
     let mut tests = Tests::default();
     for (name, _, suite) in declared.suites() {
         let read = reader.suite(name, &suite.value, &suite.site);

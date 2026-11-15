@@ -22628,8 +22628,9 @@ case suite-engine-no-records-at-all
     errors RELMAP-EXE044 RELMAP-EXE061 RELMAP-EXE061 RELMAP-EXE061
     stdout "cases":{"dispatched":3,"widened":0,"passed":0,"failed":0,"errored":0,"skipped":0,"not_run":3}
 
-# A discovery command may name the repository, relmap and a scratch
-# directory, and nothing else.
+# A discovery command may name the repository, relmap, a scratch
+# directory and a capture of an action its suite's action needs, and
+# nothing else: here no action is named build.
 case suite-engine-discovery-placeholder-unknown
     kind relmap
     fixture run/base
@@ -22638,7 +22639,7 @@ case suite-engine-discovery-placeholder-unknown
     run vet map
     exit 1
     errors RELMAP-TST030
-    stderr discover engine of demo.scenarios names {capture.build.lister}; its command takes {repo}, {relmap} and {scratch}
+    stderr discover engine of demo.scenarios names {capture.build.lister}, which names no action demo.scenarios needs; a discovery command takes a capture only of an action its suite's action needs
 
 case suite-engine-discovery-placeholder-repo
     kind relmap
@@ -24685,3 +24686,322 @@ case suite-browser-control-interrupted-exit-withholds-whatever-the-answer
     stdout "state":"withheld","cause":"unexpected-exit","exit":3
 
 # ---- end of the browser-document suite -----------------------------------
+# ---- a discovery command that takes what a prerequisite built -----------
+
+# An engine built from the repository lists its cases with the program
+# the build made. The discovery command names that program, and a table
+# it prints, by captures of the action the suite's action needs; that
+# action runs before the listing and the command is filled with what it
+# captured.
+case suite-capture-discovery-lists-through-a-built-program
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    run discover --json --no-evidence
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 2 (engine)  discovery: fresh key=blake3:
+    stdout "engine":"built-engine","engine_version":"1.0"
+    stdout "discovered":1,"cached":0,"state":"complete"
+    stdout-lacks "type":"task"
+    file-holds built.txt build 1
+    file-lacks built.txt build 2
+    file-holds spawned.txt run 1
+    file-lacks spawned.txt run 2
+
+# The action may be named by its whole name.
+case suite-capture-names-the-action-by-its-whole-name
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl capture.build.lister capture.demo.build.lister
+    run discover --no-evidence
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 2 (engine)
+
+# The prerequisite says nothing of its own in a discovery: the stream
+# holds the suite's record and ends in the one summary.
+case suite-capture-discover-stream-ends-in-one-summary
+    kind program
+    fixture run/base
+    layer run/suite-capture
+    run sh tools/stream.sh discover
+    exit 0
+    stdout exit 0
+    stdout task 0
+    stdout suite 1
+    stdout summary 1
+    stdout last {"type":"summary"
+
+# A test run builds once: the batch that needs the build takes it as it
+# ended before the listing, and the run reports it once, as the
+# prerequisite it is.
+case suite-capture-test-run-builds-once
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "id":"demo.build@.","action":"demo.build","form":"run","status":"clean"
+    stdout "argv":["sh","out/engine","a/one.case","b/two.case"],"suite":"demo.scenarios"
+    stdout "binaries":[{"name":"engine","path":"out/engine","blake3":"blake3:
+    stdout "source":"engine"
+    stdout "state":"complete","cause":null,"exit":0
+    file-holds built.txt build 1
+    file-lacks built.txt build 2
+    file-holds spawned.txt run 1
+    file-lacks spawned.txt run 2
+
+case suite-capture-test-stream-ends-in-one-summary
+    kind program
+    fixture run/base
+    layer run/suite-capture
+    run sh tools/stream.sh test
+    exit 0
+    stdout exit 0
+    stdout task 2
+    stdout case 2
+    stdout suite 1
+    stdout summary 1
+    stdout last {"type":"summary"
+
+# The listing is cached under a key that holds what was captured. An
+# unchanged build is built again (the build decides that it has nothing
+# to do) and its listing is reused: the lister is not started.
+case suite-capture-unchanged-build-reuses-the-listing
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    run discover --json --no-evidence
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 2 (cache)  discovery: cached key=blake3:
+    stdout "source":"cache","how":"cached"
+    file-holds built.txt build 2
+    file-lacks spawned.txt run 2
+
+case suite-capture-test-run-reuses-the-listing
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "source":"cache"
+    stdout "state":"complete","cause":null,"exit":0
+    file-holds built.txt build 2
+    file-lacks built.txt build 3
+    file-lacks spawned.txt run 2
+
+# A program that was built again and came out different lists again:
+# its content is part of the key, though no input of the discovery
+# changed.
+case suite-capture-rebuilt-program-lists-again
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    step stub append src/list.sh true
+    run discover --no-evidence
+    exit 0
+    errors
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 2
+
+# So does a captured file the command names as an argument.
+case suite-capture-rebuilt-argument-lists-again
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    step stub subst src/table 1.0 1.1
+    run discover --json --no-evidence
+    exit 0
+    errors
+    stderr discovery: fresh key=blake3:
+    stdout "engine_version":"1.1"
+    file-holds spawned.txt run 2
+
+# `plan test` and `list cases` run no action and start no lister: they
+# read the entry while every file it was made from is still what it
+# was.
+case suite-capture-plan-reads-the-cache-and-starts-nothing
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    run plan test
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 2 (cache)  selected 2
+    file-lacks built.txt build 2
+    file-lacks spawned.txt run 2
+
+case suite-capture-list-cases-reads-the-cache
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    run list cases
+    exit 0
+    stdout case demo.scenarios::a/one.case at cases/a/one.case source cache
+    file-lacks built.txt build 2
+    file-lacks spawned.txt run 2
+
+# Without an entry there is nothing to read, and nothing is built to
+# make one.
+case suite-capture-plan-without-a-listing-builds-nothing
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    run plan test
+    exit 0
+    stderr suite demo.scenarios  discovered 0 (not-discovered)
+    no-file built.txt
+    no-file spawned.txt
+
+# What matches is what was built last, as it lies on disk: a source
+# that changed since leaves the entry read until a run builds again.
+case suite-capture-plan-reads-what-was-built-last
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    step stub append src/list.sh true
+    run plan test
+    exit 0
+    stderr suite demo.scenarios  discovered 2 (cache)
+    file-lacks built.txt build 2
+
+# A built program, or a captured file, that is no longer the one the
+# listing came from leaves the entry unread.
+case suite-capture-plan-refuses-a-listing-of-another-program
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    step stub append out/list true
+    run plan test
+    exit 0
+    stderr suite demo.scenarios  discovered 0 (not-discovered)
+    file-lacks spawned.txt run 2
+
+case suite-capture-plan-refuses-a-listing-of-another-captured-file
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step relmap discover --no-evidence
+    step stub subst out/table 1.0 1.1
+    run list cases
+    exit 0
+    stdout suite demo.scenarios not-discovered
+    file-lacks spawned.txt run 2
+
+# A prerequisite that fails leaves the suite not discovered: the lister
+# is not started, and nothing is guessed about where it might be.
+case suite-capture-failed-prerequisite-leaves-the-suite-undiscovered
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub write src/broken x
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE040
+    stderr discovery of demo.scenarios could not start: its prerequisite demo.build did not deliver (demo.build@. ended error, unexpected-exit: exit 1 is neither an ok nor a findings exit)
+    stdout "source":null
+    stdout "state":"withheld","cause":"discovery-failed","exit":3
+    no-file spawned.txt
+
+# In a test run it withholds the run. The build is reported once, with
+# what it printed, and was not started a second time for the batch.
+case suite-capture-failed-prerequisite-withholds-the-test-run
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub write src/broken x
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE001 RELMAP-EXE020 RELMAP-EXE040
+    stdout "id":"demo.build@.","action":"demo.build","form":"run","status":"error","cause":"unexpected-exit"
+    stdout "status":"skipped","cause":"prerequisite-failed","detail":"demo.build@. (error, unexpected-exit)"
+    stdout "state":"withheld"
+    stderr | src/list.sh does not compile
+    stderr discovery of demo.scenarios could not start: its prerequisite demo.build did not deliver
+    file-holds built.txt build 1
+    file-lacks built.txt build 2
+    no-file spawned.txt
+
+# So does a prerequisite that is skipped,
+case suite-capture-skipped-prerequisite-leaves-the-suite-undiscovered
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl #false #true
+    run discover --no-evidence --offline
+    exit 3
+    errors RELMAP-EXE040
+    stderr discovery of demo.scenarios could not start: its prerequisite demo.build did not run: demo.build is skipped (network-denied: the run form needs the network and the run is offline)
+    no-file built.txt
+    no-file spawned.txt
+
+# and one that ran and captured nothing under the key.
+case suite-capture-missing-capture-leaves-the-suite-undiscovered
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl capture.build.lister capture.build.absent
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE040
+    stderr discovery of demo.scenarios could not start: its prerequisite demo.build captured nothing under absent, which {capture.build.absent} names
+    file-holds built.txt build 1
+    no-file spawned.txt
+
+# Only an action the suite's action needs runs before the listing, so
+# only its captures can be taken: with the `needs` gone, the map does
+# not vet.
+case suite-capture-of-an-action-not-needed-is-refused
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl needs //
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-TST030 RELMAP-TST030
+    stderr discover engine of demo.scenarios names {capture.build.lister}, which names no action demo.scenarios needs; a discovery command takes a capture only of an action its suite's action needs
+    stderr discover engine of demo.scenarios names {capture.build.table}, which names no action demo.scenarios needs
+
+case suite-capture-not-needed-starts-no-discovery
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl needs //
+    run discover --no-evidence
+    exit 2
+    no-file built.txt
+    no-file spawned.txt
+
+case suite-capture-without-a-key-is-refused
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl capture.build.table} capture.build}
+    run vet map
+    exit 1
+    errors RELMAP-TST030
+    stderr discover engine of demo.scenarios names {capture.build}, which names no key; a capture is {capture.ACTION.KEY}
+
+# What a suite's action is handed is not a discovery's to name.
+case suite-capture-discovery-takes-no-case-placeholder
+    kind relmap
+    fixture run/base
+    layer run/suite-capture
+    step stub subst map/capture.kdl "{capture.build.table}" "{cases}"
+    run vet map
+    exit 1
+    errors RELMAP-TST030
+    stderr discover engine of demo.scenarios names {cases}; its command takes {repo}, {relmap}, {scratch} and {capture.ACTION.KEY} of an action demo.scenarios needs

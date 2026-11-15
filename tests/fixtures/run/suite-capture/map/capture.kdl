@@ -1,0 +1,55 @@
+// A suite whose engine is built by an action of the same run. The
+// build's captures name what it made: the program that lists the
+// cases, the table that program prints, and the program that runs
+// them. The discovery command takes the first two, the suite's action
+// the third.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+        }
+    }
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+
+    // What the build reads stands in for an engine's sources, and what
+    // it logs is the fixture's own.
+    untested "the sources and logs of the fixture build" {
+        path "src"
+        path "tools"
+    }
+
+    action build kind=build tool=demo.sh {
+        on repo
+        // A case turns this on to see the build skipped offline.
+        network #false
+        run "sh" "tools/build.sh" {
+            capture key="target.name" value="executable" {
+                where "reason" equals="artifact"
+            }
+        }
+    }
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        needs demo.build
+        inputs "cases/**"
+        run "sh" "{capture.build.engine}" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover engine {
+            run "{capture.build.lister}" "{capture.build.table}"
+            inputs "cases/**"
+            timeout "20s"
+        }
+        select case
+        whole allow
+    }
+}

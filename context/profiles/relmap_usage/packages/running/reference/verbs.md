@@ -312,7 +312,8 @@ own cases in the `relmap-cases` protocol (version 1 is the one
 implemented, as `relmap discover --help` says), the listing is checked
 and cached, and the relations the map declares are compared with what
 the engine reports. It is the one verb beside `test` that starts a
-discovery command; it runs no test. Its flags are `--root`,
+discovery command; it runs no test, and of the actions only those a
+discovery command takes a capture from. Its flags are `--root`,
 `--offline`, `--no-install`, `--env`, `--env-allow`, `--json`,
 `--fail-on`, `--verify`, `--evidence DIR` and `--no-evidence`, and its
 exits are those of the run verbs (`reference/suite_runs.md`).

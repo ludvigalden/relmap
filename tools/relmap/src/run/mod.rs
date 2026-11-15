@@ -7,6 +7,7 @@ mod committed;
 mod discover;
 mod guard;
 mod plan;
+mod prerequisites;
 mod probe;
 mod providers;
 mod store;

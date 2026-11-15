@@ -28,6 +28,18 @@ nothing; a plan over a suite its engine has not listed yet says so
 (`not-discovered`, or `coarse` with the remedy `relmap discover
 NS.SUITE`).
 
+A discovery command may take what an action its suite's action `needs`
+captured, most often the program a build made
+(`{capture.ACTION.KEY}`; `reference/test_suites.md` of the authoring
+profile). `relmap test` and `relmap discover` run that action before
+the listing, once per invocation, with the run's own `--offline`,
+`--no-install` and environment flags. It writes no record and no table
+row of its own: `relmap discover` says nothing of it unless it leaves a
+discovery without its command, and a test run reports it once, as the
+prerequisite of the batches that need it, without running it a second
+time. Where it fails, is skipped or captures no such value, the suite
+is not discovered (`RELMAP-EXE040`) and the run is withheld.
+
 `relmap discover [NS.SUITE]…` runs the engine discovery of the named
 suites, or of every suite under the current directory, and nothing
 else:
@@ -64,9 +76,13 @@ checkout is gone), never in the repository. Its key is a BLAKE3 digest
 over the protocol version, the suite's declaration and those of the
 providers it names, the discovery command as written, the content of
 each of its arguments that names a file of the repository, the path
-and content of every file its `inputs` select, and the path and
-content of the program it runs. A file that was touched and not
-changed is the same input; an edit, an addition or a removal is not.
+and content of every file its `inputs` select, the path and content of
+the program it runs, and each value the command took from a capture
+with the content of the file that value names. A file that was touched
+and not changed is the same input; an edit, an addition or a removal is
+not. A program that was built again and came out different is another
+key, so a rebuilt engine lists again, whether the command names it as
+its program or as an argument.
 
 `relmap test` and `relmap discover` reuse an entry only when its key is
 exactly the one computed now, and say so (`discovery: cached key=…`;
@@ -77,6 +93,16 @@ read an entry filed for the inputs as they are, whose program is still
 the file it was, and never write one. A cached listing is checked
 exactly as a fresh one: a file it depends on that has gone is found
 either way.
+
+`plan` and `list cases` run no action either, so for a command that
+takes captures "the file it was" is said of what was built last: the
+entry names each captured value and the digest of the file it named
+when the listing was made, and it matches while each of those files
+still has that content. They do not ask what a build would make now. A
+source of the engine that changed since the last build therefore leaves
+the entry matching until `relmap test` or `relmap discover` builds
+again and finds the program different; a build output that was removed
+or replaced leaves the suite `not-discovered` (or `coarse`).
 
 ### What the base knew
 

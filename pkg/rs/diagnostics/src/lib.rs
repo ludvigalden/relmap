@@ -1028,9 +1028,10 @@ codes! {
     SUITE_ALL_EXCLUDED = "RELMAP-TST016", "suite-all-excluded", Error,
         "suite <suite> excludes every case it holds; a suite that can never run proves nothing";
     /// An engine discovery's command names a placeholder relmap does
-    /// not fill for it.
+    /// not fill for it: one that is none of the three it takes, or a
+    /// capture of an action the suite's action does not need.
     DISCOVER_PLACEHOLDER = "RELMAP-TST030", "discover-placeholder", Error,
-        "discover engine of <suite> names {<placeholder>}; its command takes {repo}, {relmap} and {scratch}";
+        "discover engine of <suite> names {<placeholder>}; its command takes {repo}, {relmap}, {scratch} and {capture.ACTION.KEY} of an action <action> needs";
 
     // ---- what a task claims of the host (RELMAP-TST040…049) ----------------
     /// An action's memory claim is no size, or says more than a size

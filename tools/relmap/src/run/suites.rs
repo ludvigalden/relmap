@@ -630,6 +630,11 @@ pub(crate) fn prepare(
                 super::refusal_record(json, Cause::SpawnFailed, Exit::Withheld);
                 Exit::Withheld
             })?;
+        // An action a discovery command takes a capture from runs
+        // before the listings; the batches that need it take it as it
+        // ended here.
+        let ran = super::prerequisites::run(world, &listing_options, &store, &suites);
+        options.earlier.clone_from(&ran.earlier);
         let runner = super::discover::Runner {
             statics: &statics,
             cache: &cache,
@@ -637,6 +642,8 @@ pub(crate) fn prepare(
             evidence: tree.as_deref(),
             clean_head: super::discover::clean_head(world),
             verify: false,
+            world,
+            prerequisites: &ran,
         };
         suites.iter().map(|suite| runner.discover(suite)).collect()
     } else {

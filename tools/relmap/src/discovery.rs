@@ -56,6 +56,31 @@ pub(crate) struct Header {
     /// content.
     pub(crate) program: String,
     pub(crate) program_blake3: String,
+    /// What the command took from the actions run before it.
+    pub(crate) captures: Vec<Taken>,
+}
+
+/// One value a discovery command took from an action run before it:
+/// the placeholder that names it, the value, and the digest of the
+/// file the value names, `-` where it names none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Taken {
+    pub(crate) placeholder: String,
+    pub(crate) value: String,
+    pub(crate) blake3: String,
+}
+
+/// The values a discovery command is handed, each with the digest of
+/// the file it names as that file is now.
+pub(crate) fn taken(root: &Path, values: &[(String, String)]) -> Vec<Taken> {
+    values
+        .iter()
+        .map(|(placeholder, value)| Taken {
+            placeholder: placeholder.clone(),
+            value: value.clone(),
+            blake3: program_digest(&root.join(value)),
+        })
+        .collect()
 }
 
 /// What the cache holds for one suite and one state of its inputs.
@@ -130,6 +155,25 @@ impl Cache {
         {
             return Entry::Corrupt;
         }
+        let mut captures = Vec::new();
+        for capture in head
+            .get("captures")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let text = |key: &str| capture.get(key).and_then(Value::as_str).map(str::to_owned);
+            let (Some(placeholder), Some(value), Some(blake3)) =
+                (text("placeholder"), text("value"), text("blake3"))
+            else {
+                return Entry::Corrupt;
+            };
+            captures.push(Taken {
+                placeholder,
+                value,
+                blake3,
+            });
+        }
         Entry::Held(
             Header {
                 suite: held,
@@ -137,6 +181,7 @@ impl Cache {
                 key,
                 program,
                 program_blake3,
+                captures,
             },
             stream.to_owned(),
         )
@@ -155,7 +200,7 @@ impl Cache {
         let dir = self
             .dir(&header.suite, true)
             .ok_or_else(|| std::io::Error::other("the tool store has no location"))?;
-        let head = json!({
+        let mut head = json!({
             "type": "discovery",
             "suite": header.suite,
             "inputs_key": header.inputs_key,
@@ -163,6 +208,19 @@ impl Cache {
             "program": header.program,
             "program_blake3": header.program_blake3,
         });
+        if !header.captures.is_empty() {
+            head["captures"] = header
+                .captures
+                .iter()
+                .map(|taken| {
+                    json!({
+                        "placeholder": taken.placeholder,
+                        "value": taken.value,
+                        "blake3": taken.blake3,
+                    })
+                })
+                .collect();
+        }
         let target = dir.join(format!("{}.ndjson", header.inputs_key));
         let partial = dir.join(format!(
             ".{}.{}.partial",
@@ -367,13 +425,20 @@ pub(crate) fn program_digest(exe: &Path) -> String {
     std::fs::read(exe).map_or_else(|_| "-".to_owned(), |bytes| hex(&bytes))
 }
 
-/// The whole key of a listing: its inputs' key and the program that
-/// prints it, by path and content.
-pub(crate) fn key(inputs_key: &str, exe: &Path, digest: &str) -> String {
-    format!(
-        "blake3:{}",
-        hex(format!("{inputs_key}\0{}\0{digest}", exe.display()).as_bytes())
-    )
+/// The whole key of a listing: its inputs' key, the program that
+/// prints it, by path and content, and each value the command took
+/// from an action run before it, with the content of the file the
+/// value names. A program that was built again and came out different
+/// is another key, wherever in the command it is named.
+pub(crate) fn key(inputs_key: &str, exe: &Path, digest: &str, captures: &[Taken]) -> String {
+    let mut text = format!("{inputs_key}\0{}\0{digest}", exe.display());
+    for taken in captures {
+        text.push_str(&format!(
+            "\0{}\0{}\0{}",
+            taken.placeholder, taken.value, taken.blake3
+        ));
+    }
+    format!("blake3:{}", hex(text.as_bytes()))
 }
 
 /// What is known of one suite's cases, and what came with knowing it.
@@ -444,14 +509,20 @@ pub(crate) fn enumerated(statics: &Statics<'_>, suite: &Suite) -> Known {
 }
 
 /// What is known of a suite with nothing run and nothing written: the
-/// cached listing where an entry matches the inputs as they are and the
-/// program it came from is still the file it was; else what the static
+/// cached listing where an entry matches the inputs as they are, the
+/// program it came from is still the file it was, and so is every file
+/// its command took from an action run before it; else what the static
 /// enumerator knows, which for a suite only its engine can list is
-/// nothing.
+/// nothing. No action is run to ask what it would capture now: what
+/// was built is compared as it lies on disk.
 pub(crate) fn known(statics: &Statics<'_>, cache: &Cache, suite: &Suite) -> Known {
     if let Some(inputs_key) = inputs_key(statics, suite)
         && let Entry::Held(header, stream) = cache.entry(&suite.name, &inputs_key)
         && program_digest(Path::new(&header.program)) == header.program_blake3
+        && header
+            .captures
+            .iter()
+            .all(|taken| program_digest(&statics.root.join(&taken.value)) == taken.blake3)
         && let Ok(listing) = listing::read(suite, &stream)
     {
         let mut known = indexed(statics, suite, &listing, Source::Cache, &header.key);
