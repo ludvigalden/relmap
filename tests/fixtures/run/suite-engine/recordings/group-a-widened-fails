@@ -1,0 +1,3 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"failed","duration_ms":5,"checks":2,"detail":"expected 200, got 500"}
+{"type":"end","dispatched":2,"terminal":2}

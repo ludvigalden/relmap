@@ -24,6 +24,7 @@ pub mod parse;
 pub mod plan;
 pub mod policy;
 pub mod record;
+pub mod records;
 pub mod render;
 pub mod scope;
 pub mod secret;

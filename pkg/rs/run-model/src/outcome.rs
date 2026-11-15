@@ -380,6 +380,7 @@ pub fn interpret(
         task: &task.id,
         tool: task.tool.as_deref(),
         vars: &vars,
+        protocol: task.batch.as_ref().is_some_and(|batch| batch.protocol),
     };
     let mut findings: Vec<Finding> = Vec::new();
     let mut exit_only = true;

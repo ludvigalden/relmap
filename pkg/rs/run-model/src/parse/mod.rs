@@ -34,6 +34,9 @@ pub struct ParseCx<'a> {
     /// Values for placeholders inside parser fields (`{group.id}`,
     /// `{group.path}`, `{var.NAME}`).
     pub vars: &'a BTreeMap<String, String>,
+    /// The output is of a batch whose suite speaks the case protocol:
+    /// an adapter may write that protocol's records beside its own.
+    pub protocol: bool,
 }
 
 /// What one parser read.

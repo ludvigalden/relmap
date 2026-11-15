@@ -1,0 +1,6 @@
+{"type":"env","provider":"stack","phase":"setup","status":"ok","seconds":0.1}
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"env","provider":"stack","phase":"teardown","status":"failed","detail":"a container would not stop"}
+{"type":"end","dispatched":3,"terminal":3}

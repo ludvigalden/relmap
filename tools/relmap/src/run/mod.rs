@@ -4,6 +4,7 @@
 
 mod commits;
 mod committed;
+mod discover;
 mod guard;
 mod plan;
 mod probe;
@@ -33,6 +34,7 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
+pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
@@ -670,6 +672,7 @@ fn files_task(
         case_counts: Default::default(),
         started: 0,
         case_errors: Vec::new(),
+        said: Default::default(),
     };
     (record, findings)
 }

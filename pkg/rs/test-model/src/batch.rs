@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use run_model::cases::{Batch, BatchCase};
 
 use crate::cases::{Case, Origin, SuiteIndex};
+use crate::listing::group_of;
 use crate::model::{Suite, Unit};
 
 /// What a partition is made for.
@@ -30,12 +31,6 @@ fn origin(case: &Case) -> &'static str {
         Origin::Committed => "committed",
         Origin::Work => "work",
     }
-}
-
-/// The unit of the engine a case belongs to under `select group`: its
-/// group, or itself where the engine gave it none.
-fn group_of(case: &Case) -> &str {
-    case.group.as_deref().unwrap_or(&case.id)
 }
 
 /// The batches that run the selected cases of one suite, in plan order.

@@ -131,10 +131,13 @@ Neither runs anything.
 
 `list cases [NS.SUITE]…` prints every case relmap knows without running
 anything, sorted by suite and id: the cases a suite's static enumerator
-finds in the walked tree, each with where it is defined and the
-relations the enumerator and the map give it. `source` is `static`, or
-`coarse` for a suite whose engine would say more than the enumerator
-does; a suite only its engine can list prints `suite NS.SUITE
+finds in the walked tree, or the listing of its engine where one is
+cached for the inputs as they are, each with where it is defined and
+the relations discovery and the map give it. `source` is `static`,
+`cache` for an engine's cached listing (the line then also says the
+case's `group`, `covers`, `requires` and `state`), or `coarse` for a
+suite whose engine would say more than the enumerator does; a suite
+only its engine can list, and has not, prints `suite NS.SUITE
 not-discovered`. A case discovery could not decide ends with
 `unresolved <why>`. A problem of a discovery is written to stderr with
 its code and the verb exits 1; a name no suite has is a usage error
@@ -299,6 +302,17 @@ suites a request means (`reference/suite_runs.md`):
 where a run over suites keeps its evidence tree, or that it keeps none.
 `plan test` selects a suite's cases as a run would, from what is known
 without running anything, and shows each batch as a task.
+
+`discover [NS.SUITE]…` runs the engine discovery of the named suites,
+or of every suite under the current directory: each engine lists its
+own cases in the `relmap-cases` protocol (version 1 is the one
+implemented, as `relmap discover --help` says), the listing is checked
+and cached, and the relations the map declares are compared with what
+the engine reports. It is the one verb beside `test` that starts a
+discovery command; it runs no test. Its flags are `--root`,
+`--offline`, `--no-install`, `--env`, `--env-allow`, `--json`,
+`--fail-on`, `--verify`, `--evidence DIR` and `--no-evidence`, and its
+exits are those of the run verbs (`reference/suite_runs.md`).
 
 `fix --widen` keeps what a fixer wider than the request writes outside
 it instead of putting it back; `plan --widen` plans `fix` so. `plan

@@ -350,6 +350,9 @@ pub struct Reconciled {
     pub counts: CaseCounts,
     /// The ids the engine began (`case-start`), where it says.
     pub started: u64,
+    /// The standing checks that failed, each as the line that says so:
+    /// findings of the batch, whatever its cases came to.
+    pub check_failures: Vec<String>,
 }
 
 /// What the engine said beside its case records.
@@ -362,6 +365,43 @@ pub struct Beside {
     pub setup_failed: Option<String>,
     /// The engine reported a setup at all.
     pub setup_seen: bool,
+    /// What in the engine's records breaks the protocol.
+    pub violations: Vec<String>,
+    /// What the `end` record counts: handed over, and reported.
+    pub end: Option<(u64, u64)>,
+    /// How many terminal records the engine wrote, sound or not.
+    pub terminal: u64,
+    /// The standing checks and environment steps the engine reported.
+    pub said: crate::records::Said,
+    /// The engine ended with a failing exit and no record at all: it
+    /// refused what it was handed.
+    pub rejected: Option<String>,
+}
+
+impl Beside {
+    /// What a records file says beside its case records.
+    pub fn of(stream: &crate::records::Stream) -> Beside {
+        let setup = |env: &&crate::records::Env| env.phase == "setup";
+        Beside {
+            started: stream.started.clone(),
+            setup_failed: stream
+                .said
+                .envs
+                .iter()
+                .filter(setup)
+                .find(|env| !env.ok)
+                .map(|env| match &env.detail {
+                    Some(detail) => format!("the setup of {} failed: {detail}", env.provider),
+                    None => format!("the setup of {} failed", env.provider),
+                }),
+            setup_seen: stream.said.envs.iter().any(|env| setup(&env)),
+            violations: stream.violations.clone(),
+            end: stream.end,
+            terminal: stream.terminal,
+            said: stream.said.clone(),
+            rejected: None,
+        }
+    }
 }
 
 /// Compares what a batch was handed with what its engine reported.
@@ -377,6 +417,80 @@ pub fn reconcile(
     ending: Ending,
 ) -> Reconciled {
     let mut out = Reconciled::default();
+    // What the records themselves get wrong comes before what the
+    // cases came to: a stream that breaks the protocol is trusted for
+    // neither.
+    let mut spoken: Vec<(Cause, String)> = Vec::new();
+    if let Some(why) = &beside.rejected {
+        spoken.push((Cause::SelectionRejected, why.clone()));
+    }
+    if batch.protocol {
+        for violation in &beside.violations {
+            spoken.push((Cause::ProtocolViolation, violation.clone()));
+        }
+        let handed = batch.cases.len() as u64;
+        match beside.end {
+            Some((dispatched, terminal))
+                if (!batch.opaque && dispatched != handed) || terminal != beside.terminal =>
+            {
+                let of = if batch.opaque {
+                    String::new()
+                } else {
+                    format!("the batch was handed {handed}; ")
+                };
+                spoken.push((
+                    Cause::ProtocolViolation,
+                    format!(
+                        "the end record counts {dispatched} dispatched and {terminal} terminal; {of}the records hold {} terminal",
+                        beside.terminal
+                    ),
+                ));
+            }
+            Some(_) => {}
+            None if ending == Ending::Normal && beside.rejected.is_none() => spoken.push((
+                Cause::ProtocolViolation,
+                "the records hold no `end` record: they may be cut short".to_owned(),
+            )),
+            None => {}
+        }
+        for check in &beside.said.checks {
+            let reason = check
+                .reason
+                .as_deref()
+                .or(check.detail.as_deref())
+                .map_or(String::new(), |reason| format!(": {reason}"));
+            match check.status.as_str() {
+                "failed" => out
+                    .check_failures
+                    .push(format!("the check {} failed{reason}", check.name)),
+                "errored" | "not-run" => spoken.push((
+                    Cause::CheckNotRun,
+                    format!(
+                        "the check {} did not run ({}){reason}",
+                        check.name, check.status
+                    ),
+                )),
+                _ => {}
+            }
+        }
+        for env in beside.said.envs.iter().filter(|env| !env.ok) {
+            let detail = env
+                .detail
+                .as_deref()
+                .map_or(String::new(), |detail| format!(": {detail}"));
+            match env.phase.as_str() {
+                "teardown" => spoken.push((
+                    Cause::TeardownFailed,
+                    format!("the teardown of {} failed{detail}", env.provider),
+                )),
+                "reset" => spoken.push((
+                    Cause::ProviderFailed,
+                    format!("the reset of {} failed{detail}", env.provider),
+                )),
+                _ => {}
+            }
+        }
+    }
     let mut by_id: BTreeMap<&str, Vec<&Reported>> = BTreeMap::new();
     for record in reported {
         by_id.entry(record.id.as_str()).or_default().push(record);
@@ -491,6 +605,8 @@ pub fn reconcile(
                     let began = beside.started.contains(&case.id);
                     let reason = if provider_failed {
                         "provider-failed"
+                    } else if beside.rejected.is_some() {
+                        "batch-error"
                     } else {
                         match ending {
                             Ending::Cut if began => "interrupted",
@@ -522,6 +638,7 @@ pub fn reconcile(
             );
         }
     }
+    out.errors.splice(0..0, spoken);
     out.cases.sort_by(|left, right| left.case.cmp(&right.case));
     for record in &out.cases {
         out.counts.count(record);

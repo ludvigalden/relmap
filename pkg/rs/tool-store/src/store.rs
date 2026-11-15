@@ -171,22 +171,7 @@ impl Store {
         let absolute = |path: &Path| {
             std::path::absolute(path).map_err(|e| StoreError::new("store-location", e.to_string()))
         };
-        let set = |name: &str| opts.env.get(name).filter(|value| !value.is_empty());
-        let base = if let Some(path) = &opts.store {
-            absolute(path)?
-        } else if let Some(path) = set("RELMAP_STORE") {
-            absolute(Path::new(path))?
-        } else if let Some(cache) = set("XDG_CACHE_HOME").filter(|dir| Path::new(dir).is_absolute())
-        {
-            Path::new(cache).join("relmap/store")
-        } else if let Some(home) = set("HOME") {
-            Path::new(home).join(".cache/relmap/store")
-        } else {
-            return Err(StoreError::new(
-                "store-location",
-                "no store location: none of RELMAP_STORE, XDG_CACHE_HOME and HOME is set",
-            ));
-        };
+        let base = location(opts.store.as_deref(), &opts.env)?;
         let repo = fs::canonicalize(&opts.repo).or_else(|_| absolute(&opts.repo))?;
         let lock_path = match &opts.lock {
             Some(path) => absolute(path)?,
@@ -1342,6 +1327,61 @@ pub(crate) fn checkout_marker_path(dir: &Path) -> PathBuf {
     let mut name = dir.file_name().unwrap_or_default().to_os_string();
     name.push(".checkout");
     dir.with_file_name(name)
+}
+
+/// Where the store is: `explicit`, else `RELMAP_STORE`, else
+/// `$XDG_CACHE_HOME/relmap/store`, else `$HOME/.cache/relmap/store`.
+pub fn location(
+    explicit: Option<&Path>,
+    env: &BTreeMap<String, String>,
+) -> Result<PathBuf, StoreError> {
+    let absolute = |path: &Path| {
+        std::path::absolute(path).map_err(|e| StoreError::new("store-location", e.to_string()))
+    };
+    let set = |name: &str| env.get(name).filter(|value| !value.is_empty());
+    if let Some(path) = explicit {
+        absolute(path)
+    } else if let Some(path) = set("RELMAP_STORE") {
+        absolute(Path::new(path))
+    } else if let Some(cache) = set("XDG_CACHE_HOME").filter(|dir| Path::new(dir).is_absolute()) {
+        Ok(Path::new(cache).join("relmap/store"))
+    } else if let Some(home) = set("HOME") {
+        Ok(Path::new(home).join(".cache/relmap/store"))
+    } else {
+        Err(StoreError::new(
+            "store-location",
+            "no store location: none of RELMAP_STORE, XDG_CACHE_HOME and HOME is set",
+        ))
+    }
+}
+
+/// The directory under the store where `owner` keeps `name` for the
+/// checkout at `repo`: the place of a cache scoped to a checkout, so
+/// `store gc` removes it once the checkout is gone. With `create` the
+/// directory is made and the checkout recorded beside it; without,
+/// nothing is written and the directory may not exist.
+pub fn checkout_cache(
+    env: &BTreeMap<String, String>,
+    repo: &Path,
+    owner: &str,
+    name: &str,
+    create: bool,
+) -> Result<PathBuf, StoreError> {
+    let repo = fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
+    let checkout = hash::blake3_text(&repo.to_string_lossy());
+    let dir = location(None, env)?
+        .join("v1")
+        .join("cache")
+        .join(safe(owner))
+        .join(safe(name))
+        .join(format!("co-{}", &checkout[..16]));
+    if create {
+        let failed =
+            |e: std::io::Error| StoreError::new("cache-dir", format!("{}: {e}", dir.display()));
+        fs::create_dir_all(&dir).map_err(failed)?;
+        record_checkout(&checkout_marker_path(&dir), &repo).map_err(failed)?;
+    }
+    Ok(dir)
 }
 
 /// Writes `checkout`'s path to `marker`, unless it holds it already.

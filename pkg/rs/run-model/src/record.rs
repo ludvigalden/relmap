@@ -296,6 +296,9 @@ pub struct TaskRecord {
     /// Every reason the batch cannot vouch for its cases; the first is
     /// the task's cause. The error report says each.
     pub case_errors: Vec<(Cause, String)>,
+    /// The standing checks and the environment steps a batch's engine
+    /// reported beside its cases.
+    pub said: crate::records::Said,
 }
 
 impl TaskRecord {
@@ -337,6 +340,7 @@ impl TaskRecord {
             case_counts: crate::cases::CaseCounts::default(),
             started: 0,
             case_errors: Vec::new(),
+            said: crate::records::Said::default(),
         }
     }
 
@@ -390,6 +394,12 @@ impl TaskRecord {
         if let Some(suite) = &self.suite {
             out.str("suite", suite);
             out.raw("cases", &self.case_counts.to_json());
+            if !self.said.envs.is_empty() {
+                out.raw("providers", &self.said.providers_json());
+            }
+            if !self.said.checks.is_empty() {
+                out.raw("checks", &self.said.checks_json());
+            }
         }
         let mut provenance = Object::bare();
         provenance.opt_str("binary", self.provenance.binary.as_deref());

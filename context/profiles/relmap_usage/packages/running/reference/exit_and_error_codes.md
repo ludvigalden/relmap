@@ -274,6 +274,7 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TST013 | error | `map.local/` configures or switches a suite-bound action, or declares `untested`                                                            |
 | RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
 | RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
+| RELMAP-TST030 | error | an engine discovery's command names a placeholder other than `{repo}`, `{relmap}` and `{scratch}`: `discover-placeholder`                   |
 
 | Code          | Level | Condition (`vet map`; the line is not in effect, and a run verb goes on without it)                                                            |
 | ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -288,19 +289,25 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-POL002 | warning | as many test names left an edited file as came to it: taken for renamed tests                                                                                                                                       |
 | RELMAP-POL003 | error   | git tracks a file the repository's own `.gitignore` files ignore; by the policy's mode, as `RELMAP-POL001`                                                                                                          |
 
-The test layer's discovery (`list cases`, `vet map`; `reference/test_suites.md` of the authoring profile):
+The test layer's discovery (`list cases`, `vet map`, and for a suite its engine lists `discover` and `test`; `reference/test_suites.md` of the authoring profile):
 
-| Code          | Level | Condition                                                                       |
-| ------------- | ----- | ------------------------------------------------------------------------------- |
-| RELMAP-TST016 | error | a suite's exclusions cover every case it holds (`vet map`)                      |
-| RELMAP-REQ008 | error | a request names a suite the map does not declare (exit 2)                       |
-| RELMAP-EXE040 | error | a discovery could not be carried out: a file an enumerator reads cannot be read |
-| RELMAP-EXE041 | error | a suite holds no case                                                           |
-| RELMAP-EXE042 | error | two cases of one suite share an id                                              |
-| RELMAP-EXE044 | error | a case id is not one an engine can be handed                                    |
-| RELMAP-EXE045 | error | a `cases` pattern of a `relate`, a label or an exclusion matches no case        |
-| RELMAP-EXE047 | error | a case depends on a path that is not there                                      |
-| RELMAP-EXE050 | error | a file that may hold cases could not be loaded                                  |
+| Code          | Level   | Condition                                                                                                                                                                    |
+| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST016 | error   | a suite's exclusions cover every case it holds (`vet map`)                                                                                                                   |
+| RELMAP-REQ008 | error   | a request names a suite the map does not declare (exit 2)                                                                                                                    |
+| RELMAP-EXE040 | error   | a discovery could not be carried out: a file an enumerator reads cannot be read, or an engine's discovery command did not start, exited with a failure or outlived its limit |
+| RELMAP-EXE041 | error   | a suite holds no case                                                                                                                                                        |
+| RELMAP-EXE042 | error   | two cases of one suite share an id                                                                                                                                           |
+| RELMAP-EXE043 | error   | a suite's static enumerator and its engine list different ids, or two runs of one discovery list different records: `discovery-disagreement`                                 |
+| RELMAP-EXE044 | error   | a case id is not one an engine can be handed, or what an engine printed or wrote breaks the case protocol: `protocol-violation`                                              |
+| RELMAP-EXE045 | error   | a `cases` pattern of a `relate`, a label or an exclusion matches no case                                                                                                     |
+| RELMAP-EXE046 | error   | a dependency an engine reports lies outside the suite's scope                                                                                                                |
+| RELMAP-EXE047 | error   | a case depends on a path that is not there                                                                                                                                   |
+| RELMAP-EXE048 | error   | an engine reports a tag, a provider or a state scope nothing declares                                                                                                        |
+| RELMAP-EXE049 | error   | an engine reports a case defined under no root of its suite                                                                                                                  |
+| RELMAP-EXE050 | error   | a file that may hold cases could not be loaded                                                                                                                               |
+| RELMAP-EXE090 | warning | a `relate` declares a relation an engine that reports every dependency does not report: `relation-drift` (a finding of `discover`; said by `test`)                           |
+| RELMAP-EXE091 | info    | a `relate` declares a relation its engine reports itself: `relation-redundant`                                                                                               |
 
 Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
 
@@ -324,14 +331,21 @@ What a selection leaves open (each withholds the verdict, exit 3):
 
 Running suites (`reference/suite_runs.md`; each withholds the verdict, exit 3):
 
-| Code          | Level | Condition                                                                                 |
-| ------------- | ----- | ----------------------------------------------------------------------------------------- |
-| RELMAP-EXE058 | error | selected cases of a suite did not run because a skip removed their batch: `batch-skipped` |
-| RELMAP-EXE061 | error | a case handed to the engine has no record: `case-missing`                                 |
-| RELMAP-EXE062 | error | the engine reported a case it was not handed: `case-unexpected`                           |
-| RELMAP-EXE063 | error | the engine reported one case more than once: `case-duplicate`                             |
-| RELMAP-EXE065 | error | the engine skipped a case it was handed: `case-skipped`                                   |
-| RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                            |
+| Code          | Level | Condition                                                                                                      |
+| ------------- | ----- | -------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE058 | error | selected cases of a suite did not run because a skip removed their batch: `batch-skipped`                      |
+| RELMAP-EXE059 | error | a label or an exclusion takes part of a group of an engine that is handed whole groups: `partition-impossible` |
+| RELMAP-EXE060 | error | an engine ended with a failing exit and no record: `selection-rejected`                                        |
+| RELMAP-EXE061 | error | a case handed to the engine has no record: `case-missing`                                                      |
+| RELMAP-EXE062 | error | the engine reported a case it was not handed: `case-unexpected`                                                |
+| RELMAP-EXE063 | error | the engine reported one case more than once: `case-duplicate`                                                  |
+| RELMAP-EXE064 | error | the engine reported a case it could not judge: `case-errored`                                                  |
+| RELMAP-EXE065 | error | the engine skipped a case it was handed: `case-skipped`                                                        |
+| RELMAP-EXE066 | error | a case passed with no check executed, in a suite that requires one: `case-vacuous`                             |
+| RELMAP-EXE067 | error | a standing check of a batch errored or did not run: `check-not-run`                                            |
+| RELMAP-EXE068 | error | the setup or a reset of the engine's environment failed: `provider-failed`                                     |
+| RELMAP-EXE069 | error | the teardown of the engine's environment failed: `teardown-failed`                                             |
+| RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                                                 |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and

@@ -3,6 +3,7 @@
 //! reports via `run-model` records, and releases and redacts secrets.
 
 mod cases;
+pub mod discover;
 mod engine;
 mod env;
 pub mod evidence;
@@ -516,12 +517,17 @@ pub fn run(
         .iter()
         .chain(tasks.iter().flat_map(|task| &task.cases))
         .any(|case| case.reason.as_deref() == Some("batch-skipped"));
+    // The cases the caller could make no batch for.
+    let unplanned = options.cases.as_ref().and_then(|cases| {
+        unrun.extend(cases.unrun.iter().cloned());
+        cases.unrun_cause.clone()
+    });
     let mut case_input = verdict::CaseInput {
         selection: options
             .cases
             .as_ref()
             .and_then(|cases| cases.selection.clone()),
-        unrun: batch_skipped.then_some(Cause::BatchSkipped),
+        unrun: batch_skipped.then_some(Cause::BatchSkipped).or(unplanned),
         empty: options.cases.as_ref().is_some_and(|cases| cases.empty),
         extra: Vec::new(),
     };
@@ -777,6 +783,43 @@ fn summary_extra(
         }
         None => extra.push(("evidence".to_owned(), "\"none\"".to_owned())),
     }
+    // What the engines said of their standing checks: each check a
+    // batch reported, and each opt-out from one, with its reason.
+    let mut checks: Vec<serde_json::Value> = Vec::new();
+    let mut opt_outs: Vec<serde_json::Value> = Vec::new();
+    for task in tasks {
+        let Some(suite) = &task.suite else { continue };
+        for check in &task.said.checks {
+            let mut record = check.to_value();
+            record["suite"] = suite.clone().into();
+            record["batch"] = task.id.clone().into();
+            checks.push(record);
+            for (case, reason) in &check.opt_outs {
+                opt_outs.push(serde_json::json!({
+                    "suite": suite,
+                    "check": check.name,
+                    "case": case,
+                    "reason": reason,
+                }));
+            }
+        }
+        for case in &task.cases {
+            for sub in &case.sub {
+                if matches!(sub.status.as_str(), "not-run" | "skipped") {
+                    opt_outs.push(serde_json::json!({
+                        "suite": suite,
+                        "check": sub.name,
+                        "case": case.case,
+                        "reason": sub.reason,
+                    }));
+                }
+            }
+        }
+    }
+    extra.push((
+        "standing".to_owned(),
+        serde_json::json!({ "checks": checks, "opt_outs": opt_outs }).to_string(),
+    ));
     extra
 }
 

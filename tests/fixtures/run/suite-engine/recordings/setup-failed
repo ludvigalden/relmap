@@ -1,0 +1,2 @@
+{"type":"env","provider":"stack","phase":"setup","status":"failed","detail":"port 5432 is taken"}
+{"type":"end","dispatched":3,"terminal":0}

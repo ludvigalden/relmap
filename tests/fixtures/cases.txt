@@ -21385,3 +21385,1348 @@ case tracked-ignored-generated-gitignore-reported-once
     stderr RELMAP-FILE011
     stderr-lacks RELMAP-POL003
     stderr-lacks git ignores not reported
+
+# ---- engine discovery, its cache, and the case protocol ----------------
+#
+# The suite of run/suite-engine is listed by its engine and reports its
+# cases as protocol records. The engine is two scripts that print what a
+# case put in listing/current and records/current; the discovery adds a
+# line to spawned.txt each time it is started.
+
+# Planning and listing start nothing: with no listing cached, a suite
+# only its engine can list is not discovered.
+case suite-engine-plan-and-list-start-no-discovery
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap list cases
+    step relmap plan test
+    step relmap vet map
+    run list cases demo.scenarios
+    exit 0
+    errors
+    stdout suite demo.scenarios not-discovered
+    no-file spawned.txt
+
+# `relmap discover` runs the engine's listing, checks it and caches it:
+# the cases, their relations and tags are then known to the verbs that
+# run nothing, which say the listing is the cached one.
+case suite-engine-discover-lists-the-cases
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    run discover --json --no-evidence
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 3 (engine)  discovery: fresh key=blake3:
+    stdout "discovery":{"mode":"engine","source":"engine","how":"fresh","key":"blake3:
+    stdout "engine":"fixture-engine","engine_version":"1.0","deps":"complete"},"counts":{"discovered":3,"unresolved":0,"problems":0}
+    stdout {"type":"summary","verb":"discover","suites":1,"discovered":1,"cached":0,"state":"complete","cause":null,"exit":0,"map_local":[],"run_id":null,"evidence":"none"}
+    file-holds spawned.txt run 1
+
+case suite-engine-list-cases-reads-the-cache
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    run list cases
+    exit 0
+    errors
+    stdout case demo.scenarios::a/one.case at cases/a/one.case source cache exercises [] uses [worlds/one.yaml] tags [sign-in] group a covers [REQ-1] requires [] state []
+    stdout case demo.scenarios::a/two.case at cases/a/two.case source cache exercises [] uses [worlds/two.yaml] tags [] group a covers [] requires [demo.stack] state [values=none]
+    stdout case demo.scenarios::b/three.case at cases/b/three.case source cache exercises [] uses [] tags [billing] group b covers [REQ-2] requires [] state []
+    file-lacks spawned.txt run 2
+
+case suite-engine-plan-reads-the-cache
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    run plan test --paths-from changes/world-one.tsv --json
+    exit 0
+    errors
+    stdout "discovery":{"mode":"engine","source":"cache","key":"blake3:
+    stdout {"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"uses","path":"worlds/one.yaml","change":"M","via":["world"]}]}
+    stdout "counts":{"discovered":3,"selected":1,"unaffected":2,"excluded":0,"unresolved":0}
+    file-lacks spawned.txt run 2
+
+# The discovery is told which protocol versions relmap reads, and what
+# it prints to stderr is kept in the run's evidence.
+case suite-engine-discovery-stderr-is-kept
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    run sh tools/discover-evidence.sh %case%/ev
+    exit 0
+    stdout exit 0
+    stdout stderr: listed for protocols 1
+    stdout stdout lines: 5
+
+# A second discovery of the same inputs starts nothing, and a file that
+# was touched and not changed is the same input.
+case suite-engine-cache-hit-starts-nothing
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step touch cases/a/one.case listing/current tools/list.sh
+    run discover --json --no-evidence
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 3 (cache)  discovery: cached key=blake3:
+    stdout "source":"cache","how":"cached"
+    stdout "cached":1,"state":"complete"
+    file-lacks spawned.txt run 2
+
+# The key covers the content of every input, the suite's declaration
+# and the program that lists: a change of one byte of any of them runs
+# the discovery again.
+case suite-engine-cache-miss-on-input-content
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step stub append cases/a/one.case x
+    run discover --no-evidence
+    exit 0
+    errors
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 2
+
+case suite-engine-cache-miss-on-input-added
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step stub write cases/b/note.txt a file beside the cases
+    run discover --no-evidence
+    exit 0
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 2
+
+case suite-engine-cache-miss-on-declaration
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step stub subst map/engine.kdl 20s 30s
+    run discover --no-evidence
+    exit 0
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 2
+
+case suite-engine-cache-miss-on-program
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step stub append tools/list.sh true
+    run discover --no-evidence
+    exit 0
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 2
+
+# An entry that no longer reads is discarded and the discovery run
+# again, with a note.
+case suite-engine-damaged-cache-entry-is-rebuilt
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step sh tools/damage-cache.sh %case%
+    run discover --no-evidence
+    exit 0
+    errors
+    stderr note: the cached discovery of demo.scenarios did not read: it was discarded and the discovery run again
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 2
+
+# A damaged entry is nothing a plan reads: the suite is not discovered,
+# and nothing is started to mend it.
+case suite-engine-damaged-cache-entry-is-not-planned-from
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    step sh tools/damage-cache.sh %case%
+    run list cases
+    exit 0
+    stdout suite demo.scenarios not-discovered
+    file-lacks spawned.txt run 2
+
+# What a listing must be. Each stream below breaks the protocol in one
+# way; the suite is then not discovered and the discovery cannot vouch.
+case suite-engine-listing-without-hello
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/no-hello listing/current
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr discovery of demo.scenarios: record 1 is not the `hello` a discovery starts with
+    stderr suite demo.scenarios  discovered 0 (not-discovered)
+    stdout "state":"withheld","cause":"protocol-violation","exit":3
+
+case suite-engine-listing-of-another-protocol
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/protocol-two listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr record 1 speaks protocol 2; this relmap reads protocol 1
+
+case suite-engine-listing-line-not-json
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/not-json listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr record 3 is no JSON object
+
+case suite-engine-listing-unknown-record-type
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/unknown-type listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr record 3 is of the type remark, which protocol 1 does not know
+
+case suite-engine-listing-without-end
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/no-end listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr discovery of demo.scenarios ended without an `end` record
+
+case suite-engine-listing-end-miscounts
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/end-miscounted listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr record 5 counts 2 case(s) and 0 problem(s), and the stream holds 3 and 0
+
+case suite-engine-listing-select-differs-from-declaration
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/selects-by-group listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr says the engine selects by group, and demo.scenarios declares select case
+
+case suite-engine-listing-id-with-newline
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/id-newline listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr which is no case id: it holds a control character
+
+case suite-engine-listing-id-too-long
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/id-long listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr which is no case id: it is longer than 512 bytes
+
+case suite-engine-listing-id-with-leading-space
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/id-leading-space listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr which is no case id: it starts or ends with whitespace
+
+case suite-engine-listing-id-starting-with-dash
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/id-dash listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr names "-one", which is no case id: it starts with `-`
+
+case suite-engine-listing-duplicate-id
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/duplicate listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE042
+    stderr discovery of demo.scenarios lists a case more than once: a/one.case (cases/a/one.case, cases/a/two.case)
+
+case suite-engine-listing-empty
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/empty listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE041
+    stderr discovery of demo.scenarios found no case
+
+# A case defined in a file the discovery does not name as an input
+# would outlive a change of that file in the cache.
+case suite-engine-case-defined-outside-the-inputs
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub subst map/engine.kdl cases/** cases/a/**
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr lists cases defined in files its `inputs` do not name, so a change there would not be seen: b/three.case at cases/b/three.case
+
+# A discovery that exits with a failure, or outlives its limit, failed.
+case suite-engine-discovery-exits-with-failure
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub write listing/exit 1
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE040
+    stderr discovery of demo.scenarios exited 1: listed for protocols 1
+    stdout "state":"withheld","cause":"discovery-failed","exit":3
+
+case suite-engine-discovery-times-out
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub subst map/engine.kdl 20s 1s
+    step stub write listing/sleep 30
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE040
+    stderr discovery of demo.scenarios was killed after 1s, its time limit
+
+# A failed discovery is not cached: the next one runs again.
+case suite-engine-failed-discovery-is-not-cached
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/no-end listing/current
+    try relmap discover --no-evidence
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    file-holds spawned.txt run 2
+
+# What a listing says of single cases. The case is undecided; the
+# others stand.
+case suite-engine-dependency-outside-the-scope
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/outside-scope listing/current
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE046
+    stderr demo.scenarios::a/one.case uses notes/plan.md, which lies outside the scope of demo.scenarios
+    stdout "counts":{"discovered":3,"unresolved":1,"problems":1}
+
+case suite-engine-dependency-on-a-missing-path
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/dangling listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE047
+    stderr demo.scenarios::a/one.case uses worlds/gone.yaml, which names nothing in the repository
+
+case suite-engine-undeclared-tag
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/undeclared-tag listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE048
+    stderr demo.scenarios::a/one.case names tag nope, which nothing declares
+
+case suite-engine-undeclared-provider
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/undeclared-provider listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE048
+    stderr demo.scenarios::a/two.case names provider demo.ghost, which nothing declares
+
+case suite-engine-undeclared-state-scope
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/undeclared-state listing/current
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE048
+    stderr demo.scenarios::a/two.case names state scope clock, which nothing it requires declares
+
+# A file the engine could not load: what it did list stands, and the
+# file is neither run nor forgotten.
+case suite-engine-load-problem-is-partial-discovery
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/load-problem listing/current
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE050
+    stderr the engine of demo.scenarios could not load cases/b/three.case: unreadable: the file is no case document
+    stderr suite demo.scenarios  discovered 2 (engine)
+    stdout "state":"withheld","cause":"discovery-load","exit":3
+
+case suite-engine-load-problem-withholds-the-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/load-problem listing/current
+    step stub cp recordings/group-a records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE050 RELMAP-EXE051
+    stdout "cases":{"dispatched":2,"widened":0,"passed":2,"failed":0,"errored":0,"skipped":0,"not_run":0}
+    stdout "why":"load-problem"
+    stdout "state":"withheld","cause":"selection-unresolved","exit":3
+
+# A dangling dependency does not keep the case from running: it runs,
+# what it names is reported, and the run cannot vouch.
+case suite-engine-dangling-case-runs-and-withholds
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/dangling listing/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE047 RELMAP-EXE051
+    stdout "case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed"
+    stdout "state":"withheld","cause":"selection-unresolved","exit":3
+
+# Ids are the engine's: a space, `::`, brackets, a percent sign and a
+# slash go to the engine as one argument each, come back in its records
+# and are named with --case, unchanged.
+case suite-engine-odd-ids-round-trip
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/odd-ids listing/current
+    step stub cp recordings/odd-ids records/current
+    run sh tools/odd-ids.sh
+    exit 0
+    stdout exit 0
+    stdout two words
+    stdout mod::test::name
+    stdout param[x]
+    stdout 100%
+    stdout dir/sub/leaf
+    stdout "case":"two words","batch":"demo.scenarios@.","selected":true,"status":"passed"
+
+# A suite with both kinds of discovery: the engine must list exactly
+# the ids relmap enumerates. One id more and one less on each side
+# leave the suite not discovered, both named.
+case suite-engine-hybrid-id-sets-agree
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    run discover --json --no-evidence
+    exit 0
+    errors
+    stdout "discovery":{"mode":"hybrid","source":"engine","how":"fresh"
+    stdout "counts":{"discovered":3,"unresolved":0,"problems":0}
+
+case suite-engine-hybrid-id-sets-differ
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    step stub cp listings/one-more-one-less listing/current
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE043
+    stderr the static enumerator of demo.scenarios finds 3 case(s) and its engine lists 3; only static: b/three.case; only engine: c/extra.case
+    stdout "state":"withheld","cause":"discovery-disagreement","exit":3
+
+case suite-engine-hybrid-disagreement-withholds-the-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    step stub cp listings/one-more-one-less listing/current
+    run test --paths-from changes/world-one.tsv --json --no-evidence
+    exit 3
+    errors RELMAP-EXE043
+    stdout "cause":"discovery-disagreement","exit":3
+
+# Before its engine has listed them, a hybrid suite's cases are known
+# by id alone. A change that hits the suite's scope then selects every
+# case where the suite runs whole unasked, and where it does not, the
+# plan says what would let it decide.
+case suite-engine-coarse-suite-scope-change-is-unresolved
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    run plan test --paths-from changes/world-one.tsv --json
+    exit 0
+    errors RELMAP-EXE051
+    stderr suite demo.scenarios  discovered 3 (coarse)  selected 0  unaffected 3  excluded 0  unresolved 0
+    stderr worlds/one.yaml (suite demo.scenarios) is unresolved (scope-only): only the ids of demo.scenarios are known; run `relmap discover demo.scenarios`, then the same request
+    stdout "subject":"worlds/one.yaml","state":"unresolved","why":"scope-only"
+    no-file spawned.txt
+
+case suite-engine-coarse-suite-runs-whole-where-allowed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    step stub subst map/engine.kdl deny allow
+    run plan test --paths-from changes/world-one.tsv --json
+    exit 0
+    errors
+    stderr suite demo.scenarios  discovered 3 (coarse)  selected 3  unaffected 0  excluded 0  unresolved 0  whole-suite: scope
+    stdout "case":"b/three.case","state":"selected","origin":"committed","reasons":[{"kind":"scope","path":null,"change":null,"via":[]}]
+    no-file spawned.txt
+
+# Once discovered, the same change selects the one case that uses the
+# file: the engine says it reports every dependency.
+case suite-engine-discovered-suite-selects-by-dependency
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    step stub cp recordings/only-one records/current
+    run test --paths-from changes/world-one.tsv --json --no-evidence
+    exit 0
+    errors
+    stdout "deps":"complete"
+    stdout "counts":{"discovered":3,"selected":1,"unaffected":2,"excluded":0,"unresolved":0,"dispatched":1,"started":0,"completed":1,"not_run":0}
+    file-holds handed.txt a/one.case
+    file-lacks handed.txt a/two.case
+
+# An engine that says its dependencies are partial leaves a changed
+# path no case names undecided, as a static enumerator does.
+case suite-engine-partial-knowledge-leaves-scope-only
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/hybrid.kdl map/engine.kdl
+    step stub cp listings/partial listing/current
+    step stub cp recordings/only-one records/current
+    run test --paths-from changes/world-one.tsv --json --no-evidence
+    exit 3
+    errors RELMAP-EXE051
+    stdout "deps":"partial"
+    stdout "case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed"
+    stdout "subject":"worlds/one.yaml","state":"unresolved","why":"scope-only"
+    stderr promise the path with `complete` in the suite
+
+# Relations the map declares for cases whose engine reports every
+# dependency: one the engine reports itself is redundant, one it does
+# not report is drift. Both are findings of the discovery; --fail-on
+# says which of them fail it. A test run says them and is not failed by
+# them.
+case suite-engine-declared-relation-drift
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/relations.kdl map/engine.kdl
+    run discover --json --no-evidence
+    exit 1
+    errors
+    stderr warning[RELMAP-EXE090]: relate "b/*" of demo.scenarios declares uses "worlds/two.yaml", and fixture-engine, which reports every dependency, does not report it for b/three.case (defined at cases/b/three.case)
+    stderr info[RELMAP-EXE091]: relate "a/one.case" of demo.scenarios declares uses "worlds/one.yaml", which fixture-engine reports itself for every case it matches
+    stdout {"type":"finding","suite":"demo.scenarios","rule":"relation-drift","code":"RELMAP-EXE090","severity":"warn",
+    stdout "state":"complete","cause":null,"exit":1
+
+case suite-engine-drift-fails-at-warn
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/relations.kdl map/engine.kdl
+    run discover --fail-on warn --no-evidence
+    exit 1
+    errors
+
+case suite-engine-drift-passes-below-error
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/relations.kdl map/engine.kdl
+    run discover --fail-on error --no-evidence
+    exit 0
+    errors
+    stderr warning[RELMAP-EXE090]
+
+case suite-engine-drift-does-not-fail-a-test-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/relations.kdl map/engine.kdl
+    run test --json --no-evidence
+    exit 0
+    errors
+    stderr warning[RELMAP-EXE090]
+    stdout "state":"complete","cause":null,"exit":0
+
+# A `cases` pattern of a relation, a label or an exclusion that matches
+# no listed case: a case that was renamed must not drop out unseen.
+case suite-engine-cases-patterns-match-nothing
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/unmatched.kdl map/engine.kdl
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE045 RELMAP-EXE045 RELMAP-EXE045
+    stderr relate of demo.scenarios names cases "c/*", which match no case
+    stderr label slow of demo.scenarios names cases "old/slow.case", which match no case
+    stderr exclude "needs a licence no host here holds" of demo.scenarios names cases "old/licensed.case", which match no case
+    stdout "cause":"cases-unmatched","exit":3
+
+# `relmap discover`: a suite nothing names is a usage error.
+case suite-engine-discover-unknown-suite
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    run discover demo.nowhere --json
+    exit 2
+    errors RELMAP-REQ008
+    stdout "cause":"usage","exit":2
+    no-file spawned.txt
+
+# --verify runs each discovery twice and reads nothing from the cache:
+# an engine that lists differently the second time is not
+# deterministic, and nothing of it is cached.
+case suite-engine-verify-catches-a-changing-listing
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp listings/second-differs listing/second
+    run discover --verify --json --no-evidence
+    exit 3
+    errors RELMAP-EXE043
+    stderr two runs of the discovery of demo.scenarios over the same tree gave different records: a/two.case is described differently
+    stdout "cause":"discovery-disagreement","exit":3
+    file-holds spawned.txt run 2
+
+case suite-engine-verify-passes-a-steady-listing
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step relmap discover --no-evidence
+    run discover --verify --no-evidence
+    exit 0
+    errors
+    stderr discovery: fresh key=blake3:
+    file-holds spawned.txt run 3
+
+# A discovery lists; one that writes a tracked file is caught as any
+# run that changes the tree is.
+case suite-engine-discovery-writes-a-tracked-file
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step stub write listing/writes cases/a/one.case
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run discover --json --no-evidence
+    exit 3
+    errors RELMAP-EXE071
+    stderr the run changed the work tree: cases/a/one.case
+    stdout "cause":"tree-modified","exit":3
+
+case suite-engine-test-run-discovery-writes-a-tracked-file
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step stub write listing/writes worlds/one.yaml
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE071
+    stdout "state":"withheld","cause":"tree-modified","exit":3
+
+# The cases of a suite are filed under the commit only where the tree
+# is exactly that commit: not with an untracked file in it, and not
+# with a local map document read.
+case suite-engine-clean-tree-files-the-commit
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step relmap discover --no-evidence
+    run sh tools/base-entries.sh %case%
+    exit 0
+    stdout commits filed: 1
+
+case suite-engine-untracked-file-files-no-commit
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub write notes/new.md a note nobody committed
+    step relmap discover --no-evidence
+    run sh tools/base-entries.sh %case%
+    exit 0
+    stdout commits filed: 0
+
+case suite-engine-local-map-document-files-no-commit
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/local.kdl map.local/local.kdl
+    step relmap discover --no-evidence
+    run sh tools/base-entries.sh %case%
+    exit 0
+    stdout commits filed: 0
+
+# What the base knew. A file that is gone is in no relation of the
+# head: with the cases filed under the base commit, the case that used
+# it there is selected for that; without, the path is undecided.
+case suite-engine-deleted-path-selects-by-the-base
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step relmap discover --no-evidence
+    step stub rm worlds/one.yaml
+    step stub cp listings/without-world-one listing/current
+    step stub cp recordings/only-one records/current
+    run test --changed --base HEAD --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"base-dependency","path":"worlds/one.yaml","change":"D","via":[]}]}
+    stdout {"type":"seed","path":"worlds/one.yaml","change":"D","class":"attributed","reason":null}
+    stdout "selection":{"complete":true,"selected":1,"unresolved":[],"unattributed":[],"removed":[]}
+    stderr base-dependency worlds/one.yaml  changed D
+
+case suite-engine-deleted-path-without-the-base-is-unknown
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub rm worlds/one.yaml
+    step stub cp listings/without-world-one listing/current
+    run test --changed --base HEAD --json --no-evidence
+    exit 3
+    errors RELMAP-EXE051
+    stdout "subject":"worlds/one.yaml","state":"unresolved","why":"base-unknown"
+    stdout-lacks "state":"selected"
+    stdout "cause":"selection-unresolved","exit":3
+
+# A change of the map itself: with the base's cases filed, the cases
+# the declarations now describe differently are the ones selected;
+# without, the suite is undecided.
+case suite-engine-map-change-selects-what-it-changed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step relmap discover --no-evidence
+    step stub cp variants/relations.kdl map/engine.kdl
+    step stub cp recordings/only-three records/current
+    run test --changed --base HEAD --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"selection","suite":"demo.scenarios","case":"b/three.case","state":"selected","origin":"committed","reasons":[{"kind":"relation-changed","path":null,"change":null,"via":[]}]}
+    stdout "counts":{"discovered":3,"selected":1,"unaffected":2,"excluded":0,"unresolved":0,"dispatched":1,"started":0,"completed":1,"not_run":0}
+    stdout-lacks topology-changed
+
+case suite-engine-map-change-without-the-base-is-unknown
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/relations.kdl map/engine.kdl
+    run test --changed --base HEAD --json --no-evidence
+    exit 3
+    errors RELMAP-EXE051
+    stdout "subject":"demo.scenarios","state":"unresolved","why":"topology-changed"
+    stdout "cause":"selection-unresolved","exit":3
+
+# A case the base knew and the head no longer lists is named as
+# removed, in the selection and in the summary.
+case suite-engine-removed-case-is-listed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    rename gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step relmap discover --no-evidence
+    step stub rm cases/b/three.case
+    step stub cp listings/without-three listing/current
+    run test --changed --base HEAD --json --no-evidence
+    exit 3
+    errors
+    stdout {"type":"selection","suite":"demo.scenarios","case":"b/three.case","state":"removed"}
+    stdout "removed":[{"suite":"demo.scenarios","case":"b/three.case"}]
+    stderr removed demo.scenarios::b/three.case
+    stdout "cause":"nothing-selected","exit":3
+
+# A file renamed away while a case still names it: the case is selected
+# by the change and its dangling dependency is reported; the run cannot
+# vouch.
+case suite-engine-renamed-path-still-named-is-selected-and-dangling
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub mv worlds/one.yaml worlds/uno.yaml
+    step stub cp recordings/only-one records/current
+    run test --paths-from changes/world-renamed.tsv --json --no-evidence
+    exit 3
+    errors RELMAP-EXE047 RELMAP-EXE051 RELMAP-EXE051
+    stdout {"type":"selection","suite":"demo.scenarios","case":"a/one.case","state":"selected","origin":"committed","reasons":[{"kind":"uses","path":"worlds/one.yaml","change":"D","via":["world"]}]}
+    stdout "case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed"
+    stderr demo.scenarios::a/one.case uses worlds/one.yaml, which names nothing in the repository
+    stdout "state":"withheld","cause":"selection-unresolved","exit":3
+
+# What the engine reports a case covers is what --covers keeps.
+case suite-engine-covers-keeps-the-covering-case
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/only-three records/current
+    run test --suite demo.scenarios --covers REQ-2 --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"selection","suite":"demo.scenarios","case":"b/three.case","state":"selected","origin":"committed","reasons":[{"kind":"named","path":null,"change":null,"via":[]}]}
+    stdout "case":"a/one.case","state":"excluded","origin":"committed","by":"filter","reason":"covers none of REQ-2"
+    file-holds handed.txt b/three.case
+    file-lacks handed.txt a/one.case
+
+case suite-engine-covers-of-nothing-selects-nothing
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    run test --suite demo.scenarios --covers REQ-9 --json --no-evidence
+    exit 3
+    stdout-lacks "state":"selected"
+    stdout "cause":"nothing-selected","exit":3
+
+# An engine that is handed groups. One case selected brings the rest of
+# its group: the engine is handed the group, both cases must report,
+# and the one nobody asked for is marked as not selected.
+case suite-engine-group-widens-to-the-whole-group
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/group.kdl map/engine.kdl
+    step stub cp listings/selects-by-group listing/current
+    step stub cp recordings/group-a records/current
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 0
+    errors
+    stdout "cases":{"dispatched":2,"widened":1,"passed":2,"failed":0,"errored":0,"skipped":0,"not_run":0}
+    stdout "case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed"
+    stdout "case":"a/two.case","batch":"demo.scenarios@.","selected":false,"status":"passed"
+    stderr passed demo.scenarios::a/two.case (widened)
+    file-holds handed.txt a
+    file-lacks handed.txt one.case
+
+# A widened case that fails fails the run: an observed failure is never
+# dropped for not having been asked for.
+case suite-engine-widened-case-failure-fails-the-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/group.kdl map/engine.kdl
+    step stub cp listings/selects-by-group listing/current
+    step stub cp recordings/group-a-widened-fails records/current
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 1
+    errors
+    stdout "case":"a/two.case","batch":"demo.scenarios@.","selected":false,"status":"failed"
+    stdout "rule":"case-failed"
+    stderr failed demo.scenarios::a/two.case (widened)
+    stdout "state":"complete","cause":null,"exit":1
+
+# A widened case with no record is missing like any other.
+case suite-engine-widened-case-must-report
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/group.kdl map/engine.kdl
+    step stub cp listings/selects-by-group listing/current
+    step stub cp recordings/only-one records/current
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044 RELMAP-EXE061
+    stdout "case":"a/two.case","batch":"demo.scenarios@.","selected":false,"status":"not-run","reason":"no-terminal-record"
+
+# A label that takes half a group cannot be honoured by an engine that
+# is handed whole groups: the selected cases do not run, and say so.
+case suite-engine-label-splits-a-group
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/group.kdl map/engine.kdl
+    step stub cp listings/selects-by-group listing/current
+    step stub subst map/engine.kdl b/* a/two.case
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 3
+    errors RELMAP-EXE059
+    stderr label slow of demo.scenarios takes 1 of the 2 cases of group a (a/two.case); the engine is handed whole groups
+    stdout "case":"a/one.case","batch":null,"selected":true,"status":"not-run","reason":"partition-impossible"
+    stdout "cause":"partition-impossible","exit":3
+    no-file handed.txt
+
+case suite-engine-label-of-a-whole-group-is-honoured
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/group.kdl map/engine.kdl
+    step stub cp listings/selects-by-group listing/current
+    step stub cp recordings/group-a records/current
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "case":"b/three.case","state":"excluded","origin":"committed","by":"label","reason":"label slow: takes minutes"
+    file-holds handed.txt a
+    file-lacks handed.txt b
+
+# A case listed under `select group` without its group cannot be
+# handed to the engine.
+case suite-engine-group-missing-in-the-listing
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/group.kdl map/engine.kdl
+    step stub cp listings/selects-by-group listing/current
+    step stub subst listing/current "group":"b", "tags":["billing"],
+    run discover --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr gives the case b/three.case no `group`, and the suite selects by group
+
+# The records of a run. An engine that speaks the protocol writes one
+# JSON object per line to the file it is handed as {records.file}; no
+# parser reads its output. Every case reports its checks, the engine's
+# environment steps are kept on the batch, and the summary says what
+# the standing checks came to.
+case suite-engine-run-records-are-read
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "suite":"demo.scenarios","cases":{"dispatched":3,"widened":0,"passed":3,"failed":0,"errored":0,"skipped":0,"not_run":0},"providers":[{"name":"stack","phase":"setup","status":"ok","seconds":0.1,"detail":null},{"name":"stack","phase":"teardown","status":"ok","seconds":null,"detail":null}]
+    stdout {"type":"case","suite":"demo.scenarios","case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed","reason":null,"duration_ms":5,"checks":2,"origin":"committed","synthesised":false}
+    stdout "dispatched":3,"started":3,"completed":3,"not_run":0
+    stdout "state":"complete","cause":null,"exit":0
+    stdout "standing":{"checks":[],"opt_outs":[]}
+    file-holds handed.txt a/one.case\na/two.case\nb/three.case
+
+# The records are kept in the evidence tree as they were read.
+case suite-engine-run-records-are-kept
+    kind program
+    fixture run/base
+    layer run/suite-engine
+    run sh tools/run-evidence.sh %case%/ev
+    exit 0
+    stdout exit 0
+    stdout discovery stderr: listed for protocols 1
+    stdout records kept: 9
+    stdout {"type":"end","dispatched":3,"terminal":3}
+
+# The controls. Each plants one defect in what the engine writes; none
+# may exit 0.
+
+# A file that ends in the middle of a record, and one without an `end`:
+# either may be cut short.
+case suite-engine-records-end-mid-record
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/cut-mid-record records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044 RELMAP-EXE044 RELMAP-EXE061
+    stderr demo.scenarios@.: record 3 is no JSON object
+    stderr not-run demo.scenarios::b/three.case (no-terminal-record)
+    stdout "state":"withheld","cause":"protocol-violation","exit":3
+
+case suite-engine-records-without-end
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/no-end records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr demo.scenarios@.: the records hold no `end` record: they may be cut short
+    stdout "cases":{"dispatched":3,"widened":0,"passed":3,"failed":0,"errored":0,"skipped":0,"not_run":0}
+    stdout "state":"withheld","cause":"protocol-violation","exit":3
+
+# An `end` that counts other than what the batch was handed and what
+# was reported.
+case suite-engine-records-end-miscounts
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/end-miscounted records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr the end record counts 2 dispatched and 2 terminal; the batch was handed 3; the records hold 3 terminal
+    stdout "state":"withheld","cause":"protocol-violation","exit":3
+
+# A record of a type the protocol does not know may be one that must
+# not be dropped.
+case suite-engine-records-unknown-type
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/unknown-type records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044
+    stderr record 4 is of the type progress, which protocol 1 does not know
+
+# A passed case with a failed part contradicts itself: the record is
+# not taken, and the case has none.
+case suite-engine-failed-part-of-a-passed-case
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/failed-part-of-passed records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044 RELMAP-EXE061
+    stderr record 2 says a/two.case passed and its part step:2 failed
+    stdout "case":"a/two.case","batch":"demo.scenarios@.","selected":true,"status":"not-run","reason":"no-terminal-record"
+    stdout "state":"withheld","cause":"protocol-violation","exit":3
+
+# A passed case that executed no check, where the suite requires one.
+case suite-engine-passed-case-without-checks
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/no-checks records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE066
+    stderr a/two.case passed with no check executed
+    stdout "state":"withheld","cause":"case-vacuous","exit":3
+
+# A failed case is a finding: the run can vouch, and it fails.
+case suite-engine-failed-case-fails-the-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/one-failed records/current
+    run test --json --no-evidence
+    exit 1
+    errors
+    stdout "case":"a/two.case","batch":"demo.scenarios@.","selected":true,"status":"failed","reason":null,"duration_ms":5,"checks":2,"origin":"committed","synthesised":false,"detail":"expected 200, got 500"
+    stdout "rule":"case-failed","severity":"error","message":"demo.scenarios::a/two.case failed"
+    stdout "state":"complete","cause":null,"exit":1
+
+# A case that could not be judged is no failure of what it tests: the
+# run is withheld.
+case suite-engine-errored-case-withholds
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/one-errored records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE064
+    stderr a/two.case could not be judged: world-build
+    stdout "status":"errored","reason":"world-build"
+    stdout "state":"withheld","cause":"case-errored","exit":3
+
+case suite-engine-errored-case-needs-a-reason
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/errored-without-reason records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044 RELMAP-EXE061
+    stderr record 2 says a/two.case errored and gives no reason
+
+# A failing exit with every case passed is no verdict, as it is for a
+# parser's records.
+case suite-engine-failing-exit-all-passed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub write records/exit 1
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE002
+    stdout "state":"withheld","cause":"nonzero-no-findings","exit":3
+
+# A standing check over the whole batch. One that failed fails the run
+# though every case passed; one that did not run withholds it.
+case suite-engine-batch-check-failed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/check-failed records/current
+    run test --json --no-evidence
+    exit 1
+    errors
+    stdout "cases":{"dispatched":3,"widened":0,"passed":3,"failed":0,"errored":0,"skipped":0,"not_run":0},"checks":[{"name":"arm:quiescence","status":"failed","reason":"2 deliveries after the last step","members":3,"opt_outs":[]}]
+    stdout "rule":"check-failed","severity":"error","message":"the check arm:quiescence failed: 2 deliveries after the last step"
+    stdout "state":"complete","cause":null,"exit":1
+
+case suite-engine-batch-check-not-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/check-not-run records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE067
+    stderr the check arm:rebuild did not run (not-run): no projection declared
+    stdout "state":"withheld","cause":"check-not-run","exit":3
+
+# Every opt-out the engine reports, of a check over the batch or of a
+# part of one case, is in the summary with its reason.
+case suite-engine-opt-outs-are-in-the-summary
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/opt-outs records/current
+    run test --json --no-evidence
+    exit 0
+    errors
+    stdout "opt_outs":[{"suite":"demo.scenarios","check":"arm:quiescence","case":"b/three.case","reason":"polls a clock on purpose"},{"suite":"demo.scenarios","check":"arm:rebuild","case":"a/two.case","reason":"no service of the batch declares projections"}]
+    stdout "standing":{"checks":[{"name":"arm:quiescence","status":"passed","reason":null,"members":2,
+
+# The environment the engine runs itself. A setup that failed ran no
+# case; a teardown that failed leaves something behind. Neither is a
+# verdict on the cases.
+case suite-engine-setup-failed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/setup-failed records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE068
+    stderr the setup of stack failed: port 5432 is taken
+    stdout "status":"not-run","reason":"provider-failed"
+    stdout "state":"withheld","cause":"provider-failed","exit":3
+
+case suite-engine-teardown-failed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp recordings/teardown-failed records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE069
+    stderr the teardown of stack failed: a container would not stop
+    stdout "cases":{"dispatched":3,"widened":0,"passed":3,"failed":0,"errored":0,"skipped":0,"not_run":0}
+    stdout "state":"withheld","cause":"teardown-failed","exit":3
+
+# An engine handed something it does not know refuses all of it: a
+# failing exit and not one record. Whether its form lists the exit or
+# not, nothing ran.
+case suite-engine-engine-refuses-what-it-was-handed
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    remove records/current
+    step stub write records/exit 2
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE060
+    stderr the engine ended with exit 2 and wrote no record
+    stdout "status":"not-run","reason":"batch-error"
+    stdout "state":"withheld","cause":"selection-rejected","exit":3
+
+case suite-engine-engine-refuses-with-its-findings-exit
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    remove records/current
+    step stub write records/exit 1
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE060
+    stdout "state":"withheld","cause":"selection-rejected","exit":3
+
+# An engine that exits 0 and writes nothing ran nothing.
+case suite-engine-no-records-at-all
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    remove records/current
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE044 RELMAP-EXE061 RELMAP-EXE061 RELMAP-EXE061
+    stdout "cases":{"dispatched":3,"widened":0,"passed":0,"failed":0,"errored":0,"skipped":0,"not_run":3}
+
+# A discovery command may name the repository, relmap and a scratch
+# directory, and nothing else.
+case suite-engine-discovery-placeholder-unknown
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub subst map/engine.kdl tools/list.sh {capture.build.lister}
+    run vet map
+    exit 1
+    errors RELMAP-TST030
+    stderr discover engine of demo.scenarios names {capture.build.lister}; its command takes {repo}, {relmap} and {scratch}
+
+case suite-engine-discovery-placeholder-repo
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub subst map/engine.kdl "tools/list.sh" "{repo}/tools/list.sh"
+    run discover --no-evidence
+    exit 0
+    errors
+    stderr discovered 3 (engine)
+
+# The same records through an adapter. An engine whose own output an
+# adapter reads may answer in the protocol on the adapter's output; the
+# adapter is told the batch's cases as the engine is.
+case suite-engine-adapter-writes-the-records
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/adapter.kdl map/engine.kdl
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 0
+    errors
+    stdout {"type":"case","suite":"demo.scenarios","case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"passed","reason":null,"duration_ms":5,"checks":2,"sub":[{"name":"page/text:5","status":"passed"}],"origin":"committed","synthesised":false}
+    stdout "state":"complete","cause":null,"exit":0
+    file-holds adapter-handed.txt a/one.case
+
+case suite-engine-adapter-reports-a-failure
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/adapter.kdl map/engine.kdl
+    step stub cp adapted/failed adapter/current
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 1
+    errors
+    stdout "status":"failed"
+    stdout "rule":"case-failed"
+    stdout "state":"complete","cause":null,"exit":1
+
+# An adapter that ends with no case record and counts none: the engine
+# was cut short. The case did not run; it never passes for that.
+case suite-engine-adapter-engine-cut-short
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/adapter.kdl map/engine.kdl
+    step stub cp adapted/cut-short adapter/current
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 3
+    errors RELMAP-EXE061
+    stdout "case":"a/one.case","batch":"demo.scenarios@.","selected":true,"status":"not-run","reason":"no-terminal-record"
+    stdout "state":"withheld","cause":"case-missing","exit":3
+
+# One case per batch: each adapter is told its own.
+case suite-engine-adapter-is-told-each-batch
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/adapter.kdl map/engine.kdl
+    run test --case demo.scenarios::a/one.case --case demo.scenarios::a/two.case --json --no-evidence
+    exit 3
+    errors RELMAP-EXE061 RELMAP-EXE062
+    stdout "case":"a/one.case","batch":"demo.scenarios@.#1","selected":true,"status":"passed"
+    stdout "case":"a/two.case","batch":"demo.scenarios@.#2","selected":true,"status":"not-run","reason":"no-terminal-record"
+
+# Controls. Without `protocol 1` the adapter's case records are no
+# records an adapter may write, and a parser that names {cases} is
+# refused where an action no suite binds reads it.
+case suite-engine-adapter-case-records-need-the-protocol
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/adapter.kdl map/engine.kdl
+    step stub subst map/engine.kdl protocol //
+    step stub subst map/engine.kdl checks //
+    run test --case demo.scenarios::a/one.case --json --no-evidence
+    exit 3
+    errors RELMAP-EXE003
+    stderr adapter record 1 is neither a finding nor a test
+
+case suite-engine-adapter-cases-need-a-suite
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub cp variants/adapter.kdl map/engine.kdl
+    step stub cp variants/plain-adapter.kdl map/plain.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN003
+    stderr the program of parser demo.adapted uses {cases}, which names nothing expanded here
+
+# A discovery that failed leaves the run unable to vouch for its suite,
+# also where the suite may run whole unasked and so runs all the same.
+case suite-engine-failed-discovery-withholds-the-run
+    kind relmap
+    fixture run/base
+    layer run/suite-engine
+    step stub write listing/exit 1
+    run test --json --no-evidence
+    exit 3
+    errors RELMAP-EXE040
+    stdout "state":"withheld","cause":"discovery-failed","exit":3

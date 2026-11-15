@@ -28,7 +28,7 @@ pub(crate) struct Statics<'a> {
 impl Statics<'_> {
     /// The files under the suite's roots, as the walk of a root finds
     /// them: also inside what the map excludes.
-    fn walked(&self, suite: &Suite) -> BTreeSet<String> {
+    pub(crate) fn walked(&self, suite: &Suite) -> BTreeSet<String> {
         Tree::walk_roots(self.root, self.model, &suite.roots)
             .map(|tree| tree.files().map(str::to_owned).collect())
             .unwrap_or_default()
@@ -49,27 +49,41 @@ impl Statics<'_> {
         std::fs::symlink_metadata(self.root.join(path)).is_ok()
     }
 
-    /// What is known of one suite with nothing run: its statically
-    /// enumerated cases with the declared relations laid over them and
-    /// every case checked; `coarse` where an engine would say more; not
-    /// discovered where only an engine can say anything.
-    pub(crate) fn index(&self, suite: &Suite) -> SuiteIndex {
-        let walked = self.walked(suite);
+    /// The cases relmap enumerates itself, as found: nothing declared
+    /// laid over them yet and nothing checked.
+    pub(crate) fn enumerated(&self, suite: &Suite, walked: &BTreeSet<String>) -> SuiteIndex {
         let read = |path: &str| std::fs::read_to_string(self.root.join(path)).ok();
-        let mut index = test_model::enumerate(
+        test_model::enumerate(
             suite,
             &test_model::Walked {
-                files: &walked,
+                files: walked,
                 read: &read,
             },
-        );
+        )
+    }
+
+    /// What is known of one suite from its static enumerator alone: its
+    /// cases with the declared relations laid over them and every case
+    /// checked; `coarse` where an engine would say more; not discovered
+    /// where only an engine can say anything.
+    pub(crate) fn index(&self, suite: &Suite) -> SuiteIndex {
+        let walked = self.walked(suite);
+        let mut index = self.enumerated(suite, &walked);
         if index.discovered() && suite.engine_discovery.is_some() {
             index.source = Some(Source::Coarse);
         }
-        test_model::declare(suite, &mut index);
+        self.finish(suite, &walked, &mut index);
+        index
+    }
+
+    /// Lays the declared relations over the cases found and checks
+    /// every case against the suite's scope, the tree and the names the
+    /// map declares.
+    pub(crate) fn finish(&self, suite: &Suite, walked: &BTreeSet<String>, index: &mut SuiteIndex) {
+        test_model::declare(suite, index);
         let map_index = MapIndex::new(self.index, self.root);
         let scope = Scope::of(self.decls, &map_index, suite);
-        let exists = |path: &str| self.exists(&walked, path);
+        let exists = |path: &str| self.exists(walked, path);
         let tag = |name: &str| self.catalog.has_tag(name);
         test_model::validate(
             self.tests,
@@ -79,9 +93,8 @@ impl Statics<'_> {
                 exists: &exists,
                 tag: &tag,
             },
-            &mut index,
+            index,
         );
-        index
     }
 }
 
@@ -164,12 +177,15 @@ pub(crate) fn list_cases(root: Option<PathBuf>, named: &[String]) -> Exit {
     }
     let decls = run_model::convert::decls(&mapped.declared);
     let statics = statics(&mapped, &root, &decls);
+    let cache = crate::discovery::Cache::of(&root, &std::env::vars().collect());
     let mut exit = Exit::Clean;
     for (name, suite) in &mapped.tests.suites {
         if !named.is_empty() && !named.contains(name) {
             continue;
         }
-        let index = statics.index(suite);
+        // A listing its engine printed earlier is read where it is
+        // still current; nothing is run to get one.
+        let index = crate::discovery::known(&statics, &cache, suite).index;
         for problem in &index.problems {
             eprintln!(
                 "{}",
@@ -199,8 +215,33 @@ pub(crate) fn list_cases(root: Option<PathBuf>, named: &[String]) -> Exit {
                 Some(why) => format!(" unresolved {why}"),
                 None => String::new(),
             };
+            // What only an engine says of a case follows what every
+            // listing says.
+            let said = if index.engine.is_some() {
+                let listed = |items: &BTreeSet<String>| {
+                    items
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                let tokens: Vec<String> = case
+                    .state
+                    .iter()
+                    .map(|(scope, token)| format!("{scope}={token}"))
+                    .collect();
+                format!(
+                    " group {} covers [{}] requires [{}] state [{}]",
+                    case.group.as_deref().unwrap_or("-"),
+                    listed(&case.covers),
+                    listed(&case.requires),
+                    tokens.join(" ")
+                )
+            } else {
+                String::new()
+            };
             println!(
-                "case {} at {} source {} exercises [{}] uses [{}] tags [{}]{state}",
+                "case {} at {} source {} exercises [{}] uses [{}] tags [{}]{said}{state}",
                 index.reference(&case.id),
                 case.at,
                 source.as_str(),

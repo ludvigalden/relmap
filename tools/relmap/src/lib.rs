@@ -10,6 +10,7 @@ mod classify;
 mod config;
 mod coverage;
 mod decide;
+mod discovery;
 mod explain;
 mod export;
 mod files;
@@ -194,6 +195,13 @@ enum Command {
     /// they are built from included; with --work, the work tests under
     /// them and nothing else
     Test(TestArgs),
+    /// Run the engine discovery of the named suites, or of every suite
+    /// under the current directory: each engine lists its own cases in
+    /// the relmap-cases protocol (version 1 is the one implemented),
+    /// the listing is checked and cached, and relations the map
+    /// declares are compared with what the engine reports. Runs
+    /// repository code; `plan`, `list` and `vet` never do
+    Discover(DiscoverArgs),
     /// Run one declared action by name, whatever its kind
     Run(RunActionArgs),
     /// Install the project's dependencies: each install action runs
@@ -284,6 +292,16 @@ struct TestArgs {
     /// (default: everything under it)
     #[arg(value_name = "PATH")]
     paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct DiscoverArgs {
+    #[command(flatten)]
+    flags: run::DiscoverFlags,
+    /// The suites to discover, each by its NS.SUITE (default: every
+    /// suite under the current directory)
+    #[arg(value_name = "NS.SUITE")]
+    suites: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1202,6 +1220,7 @@ pub fn run(cli: Cli) -> Exit {
                 },
             )
         }
+        Command::Discover(args) => run::discover(&args.flags, &args.suites),
         Command::Install(args) => run::run(
             &args.flags,
             run::Request {

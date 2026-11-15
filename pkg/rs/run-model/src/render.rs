@@ -352,7 +352,10 @@ pub fn unrun(tasks: &[TaskRecord], unrun: &[crate::cases::CaseRecord]) -> String
         .iter()
         .flat_map(|task| &task.cases)
         .filter(|case| case.reason.as_deref() == Some("batch-skipped"));
-    for case in unrun.iter().chain(skipped) {
+    // A case no batch could be made for is said by what kept it.
+    let unplanned =
+        |case: &&crate::cases::CaseRecord| case.reason.as_deref() != Some("partition-impossible");
+    for case in unrun.iter().filter(unplanned).chain(skipped) {
         let entry = by_suite
             .entry(case.suite.as_str())
             .or_insert((0, case.detail.as_deref().unwrap_or("its batch was skipped")));

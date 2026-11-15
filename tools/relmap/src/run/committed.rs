@@ -831,6 +831,7 @@ pub(crate) fn task(
         case_counts: Default::default(),
         started: 0,
         case_errors: Vec::new(),
+        said: Default::default(),
     };
     Some((record, findings))
 }

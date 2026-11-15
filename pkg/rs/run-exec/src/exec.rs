@@ -149,7 +149,7 @@ pub(crate) struct Finished {
 /// What running one form of a task came to.
 pub(crate) struct Ran {
     pub(crate) result: TaskResult,
-    exit: Option<i32>,
+    pub(crate) exit: Option<i32>,
     argv: Vec<String>,
     changed: Vec<String>,
     discarded: bool,
@@ -158,6 +158,9 @@ pub(crate) struct Ran {
     pub(crate) streams: Option<(Vec<u8>, Vec<u8>)>,
     /// Whether the process was started at all.
     pub(crate) started: bool,
+    /// What the adapters of a protocol-speaking batch printed: records
+    /// of the case protocol may be among it.
+    pub(crate) adapter: Vec<u8>,
 }
 
 impl Ran {
@@ -170,6 +173,7 @@ impl Ran {
             discarded: false,
             streams: None,
             started: false,
+            adapter: Vec::new(),
         }
     }
 }
@@ -449,6 +453,17 @@ fn adapters(
     if let Ok(exe) = std::env::current_exe() {
         values.insert("relmap".to_string(), exe.to_string_lossy().into_owned());
     }
+    if task.batch.is_some() {
+        for (name, file) in [
+            ("cases.file", run_model::cases::CASES_FILE),
+            ("records.file", run_model::cases::RECORDS_FILE),
+        ] {
+            values.insert(
+                name.to_string(),
+                dirs.scratch.join(file).to_string_lossy().into_owned(),
+            );
+        }
+    }
     for (number, parse) in form.parses.iter().enumerate() {
         let Some(parser) = cx.decls.parsers.get(&parse.parser) else {
             continue;
@@ -483,11 +498,19 @@ fn adapters(
                     .or_insert_with(|| path.to_string_lossy().into_owned());
             }
         }
-        let argv: Vec<String> = parser
-            .adapter
-            .iter()
-            .map(|arg| expand::substitute(arg, &values))
-            .collect();
+        // The adapter of a batch may be told what the batch was handed:
+        // `{cases}` is one argument per unit, as in the action's own
+        // command.
+        let mut argv: Vec<String> = Vec::with_capacity(parser.adapter.len());
+        for arg in &parser.adapter {
+            match (&task.batch, expand::sole_placeholder(arg).as_deref()) {
+                (Some(batch), Some("cases")) => argv.extend(batch.units.iter().cloned()),
+                _ => argv.push(expand::substitute(arg, &values)),
+            }
+        }
+        if argv.is_empty() {
+            continue;
+        }
         let mut env = launched.env.clone();
         for (name, value) in &parser.adapter_env {
             env.insert(name.clone(), expand::substitute(value, &values));
@@ -580,6 +603,14 @@ pub(crate) fn run_form(
     } else {
         BTreeMap::new()
     };
+    let piped: Vec<u8> = if task.batch.as_ref().is_some_and(|batch| batch.protocol) {
+        adapter
+            .values()
+            .flat_map(|bytes| bytes.iter().copied().chain(std::iter::once(b'\n')))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let interrupted = launched.output.ended == Some(Ended::Interrupt);
     // An interrupted task is read as a killed one: what it said before
     // is kept, marked partial.
@@ -670,6 +701,7 @@ pub(crate) fn run_form(
         discarded: launched.output.ended == Some(Ended::Cancel),
         streams,
         started: true,
+        adapter: piped,
     }
 }
 
@@ -977,6 +1009,7 @@ fn write(
         discarded: launched.output.ended == Some(Ended::Cancel),
         streams: None,
         started: true,
+        adapter: Vec::new(),
     }
 }
 
@@ -1214,7 +1247,7 @@ pub(crate) fn execute(
     let started = Instant::now();
     let mut record = TaskRecord::planned(task);
     let mut rows: Vec<run_model::work::WorkRow> = Vec::new();
-    let mut reconciled: Option<run_model::cases::Reconciled> = None;
+    let mut reconciled: Option<(run_model::cases::Reconciled, run_model::records::Said)> = None;
     let done = |mut record: TaskRecord, ran: Ran, rows: Vec<run_model::work::WorkRow>| {
         // A work task that never ran still has a row per work test.
         record.work = if rows.is_empty() && task.work.is_some() {
@@ -1315,11 +1348,12 @@ pub(crate) fn execute(
         finished.record.provenance.binaries = crate::cases::binaries(cx, task);
     }
     match reconciled {
-        Some(batch) => {
+        Some((batch, said)) => {
             finished.record.cases = batch.cases;
             finished.record.case_counts = batch.counts;
             finished.record.started = batch.started;
             finished.record.case_errors = batch.errors;
+            finished.record.said = said;
         }
         None => crate::cases::unrun(task, &mut finished.record),
     }

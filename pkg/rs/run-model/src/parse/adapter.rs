@@ -59,6 +59,9 @@ pub fn read(
                     detail: field("detail"),
                 });
             }
+            // The records of the case protocol are read where a batch
+            // is reconciled; here they are only let through.
+            Some(kind) if cx.protocol && crate::records::TYPES.contains(&kind) => {}
             _ => return Err(bad("is neither a finding nor a test")),
         }
     }

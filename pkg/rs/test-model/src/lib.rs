@@ -8,6 +8,7 @@ mod batch;
 pub mod cases;
 mod discovery;
 mod enumerate;
+pub mod listing;
 pub mod model;
 mod read;
 mod scope;

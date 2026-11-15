@@ -10,6 +10,96 @@ A suite is a candidate of a request when `--only` and `--kind` leave its
 action in. A request narrowed to actions bound to no suite has no
 candidate, and nothing below applies to it.
 
+## What is known of a suite's cases
+
+Selection reads an index of each candidate suite: its cases, where each
+is defined and what each depends on.
+
+| The suite declares  | `relmap test`, `relmap discover`                                   | `relmap plan test`, `relmap list cases`                                                               |
+| ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| a static enumerator | relmap enumerates the cases itself (`static`)                      | the same                                                                                              |
+| an engine discovery | the engine lists them (`engine`), unless its listing is cached     | the cached listing (`cache`), or `not-discovered`                                                     |
+| both                | the engine lists them and must agree with the enumerator           | the cached listing, or the enumerator's ids alone (`coarse`): each case carries the suite's relations |
+| neither             | the suite is opaque: its cases are known only from what it reports | the same                                                                                              |
+
+An engine's discovery executes repository code, so it runs only where a
+run was asked for. `plan`, `list` and `vet` start nothing and write
+nothing; a plan over a suite its engine has not listed yet says so
+(`not-discovered`, or `coarse` with the remedy `relmap discover
+NS.SUITE`).
+
+`relmap discover [NS.SUITE]…` runs the engine discovery of the named
+suites, or of every suite under the current directory, and nothing
+else:
+
+    $ relmap discover
+    suite demo.scenarios  discovered 3 (engine)  discovery: fresh key=blake3:86040fd8…
+    discover: suites=1 discovered=1 cached=0
+
+It takes `--root`, `--offline`, `--no-install`, `--env`, `--env-allow`,
+`--json`, `--evidence DIR`, `--no-evidence`, `--fail-on SEVERITY` and
+`--verify`. Its findings are what the listings say of the relations the
+map declares (`RELMAP-EXE090` drift, a warning; `RELMAP-EXE091`
+redundant, info); `--fail-on` says the lowest severity that fails it
+(default: the map's `fail-on`, else any). `--verify` runs each
+discovery twice, reads nothing from the cache, and refuses an engine
+whose two listings differ (`RELMAP-EXE043`). With `--json` it writes
+one `suite` record per suite (`discovery` with `mode`, `source`, `how`,
+`key`, `engine`, `engine_version`, `deps`; `counts`; `notes`), one
+`finding` record per finding, and a `summary` record (`verb`, `suites`,
+`discovered`, `cached`, `state`, `cause`, `exit`, `evidence`).
+
+| Exit | `relmap discover`                                                                                                                                                 |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | every suite was discovered and nothing was found at the threshold                                                                                                 |
+| 1    | a finding about a declared relation reaches the threshold                                                                                                         |
+| 2    | a suite nothing declares is named (`RELMAP-REQ008`), or the map does not vet                                                                                      |
+| 3    | a discovery cannot vouch: it failed, its listing was refused, a case of it is unresolved, a label splits a group, or it changed the work tree: `cause` says which |
+
+### The discovery cache
+
+A listing is a function of files, so it is kept: under the tool store,
+in a directory of this checkout (`store gc` removes it once the
+checkout is gone), never in the repository. Its key is a BLAKE3 digest
+over the protocol version, the suite's declaration and those of the
+providers it names, the discovery command as written, the content of
+each of its arguments that names a file of the repository, the path
+and content of every file its `inputs` select, and the path and
+content of the program it runs. A file that was touched and not
+changed is the same input; an edit, an addition or a removal is not.
+
+`relmap test` and `relmap discover` reuse an entry only when its key is
+exactly the one computed now, and say so (`discovery: cached key=…`;
+`"source":"cache"` in the suite's record). Nothing ages out and nothing
+is reused on a near match. An entry that does not read is discarded,
+the discovery is run again, and a note says so. `plan` and `list cases`
+read an entry filed for the inputs as they are, whose program is still
+the file it was, and never write one. A cached listing is checked
+exactly as a fresh one: a file it depends on that has gone is found
+either way.
+
+### What the base knew
+
+When discovery runs (or reads its cache) on a tree that is exactly a
+commit (nothing modified, nothing untracked, no document under
+`map.local/` read), each suite's cases, as discovered, are also filed
+under that commit. A later `--changed` request reads the cases filed
+under its base, where there are any, and so does a `--paths-from`
+request that names the listing's base with `--base REF`:
+
+- a path that is gone selects the cases that depended on it at the
+  base and still exist (reason `base-dependency`);
+- a change under `map/` selects the cases the declarations now describe
+  differently (reason `relation-changed`);
+- a case the base knew and discovery no longer finds is listed as
+  `removed`, in the selection's records and in the summary's
+  `selection.removed`.
+
+relmap checks out no other revision and runs no discovery on one, so
+cases cannot be filed for a commit after the fact: without them the
+same changes leave `base-unknown` and `topology-changed` entries
+(below).
+
 ## Which cases run
 
 A request **selects** cases: each selected case has at least one reason,
@@ -84,12 +174,18 @@ it.
 | `why`                 | The situation                                                                                                                                                                | Resolved by                                             |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `scope-only`          | a changed path lies in the suite's roots, its action's `inputs` or its `uses`, is no case's definition and under no `complete` promise, and the cases' relations are partial | a `complete` promise for the path, or a whole-suite run |
-| `base-unknown`        | a path in the suite's scope is gone: nothing recorded what depended on it                                                                                                    | a whole-suite run                                       |
-| `topology-changed`    | a document under `map/` changed: nothing recorded how the suite read before                                                                                                  | a whole-suite run                                       |
+| `scope-only`          | the same, of a suite known by its ids alone (`coarse`, in a plan)                                                                                                            | `relmap discover NS.SUITE`, then the same request       |
+| `base-unknown`        | a path in the suite's scope is gone, and no cases are filed under the base: nothing recorded what depended on it                                                             | a whole-suite run                                       |
+| `topology-changed`    | a document under `map/` changed, and no cases are filed under the base: nothing recorded how the suite read before                                                           | a whole-suite run                                       |
 | `opaque`              | the request reaches a suite that declares no discovery and may not run whole unasked                                                                                         | a whole-suite run, or `whole allow`                     |
-| `dangling-dependency` | a case depends on a path that is not there                                                                                                                                   | fixing the case or what it names                        |
+| `not-discovered`      | the suite's discovery failed or was refused; the run's cause is the discovery's own (`discovery-failed`, `protocol-violation`, …)                                            | fixing the discovery                                    |
+| `dangling-dependency` | a case depends on a path that is not there; the case still runs when a source reaches it                                                                                     | fixing the case or what it names                        |
+| `load-problem`        | the engine could not load a file that may hold cases                                                                                                                         | fixing the file                                         |
 
-The relations of a statically discovered suite are **partial**: any
+The relations of a statically discovered suite are **partial**, as are
+those of an engine that says so in its listing (`deps` `partial` or
+`none`); an engine that says `complete` promises the reverse for every
+path. Under partial relations any
 case may depend on something nobody stated. That is why a changed path
 in scope that only one case claims still leaves the suite unresolved
 unless the suite promises, with `complete "GLOB"…`, that for such paths
@@ -156,6 +252,15 @@ the units and cases it hands the engine.
 | `group`  | one argument per group holding one | every case of those groups |
 | `suite`  | nothing                            | every case of the suite    |
 
+Under `select group` and `select suite` the engine runs cases nobody
+selected: they are **widened** in. Each is in the batch, must report
+like any other, is marked `"selected":false` in its record, and fails
+the run when it fails: an observed failure is never dropped for not
+having been asked for. A label or an exclusion that takes part of a
+group cannot be honoured by an engine that is handed groups: the cases
+selected of that suite are `not-run (partition-impossible)` and the
+run is withheld (`RELMAP-EXE059`).
+
 `{cases.file}` is a file in the task's scratch directory with the same
 units as JSON lines: a header `{"type":"select","protocol":1,"suite":…,
 "batch":…,"units":N,"selection":"blake3:…"}`, then `{"id":…}` per unit.
@@ -182,20 +287,42 @@ failed case under a green exit fails the run (exit 1). Reconciliation
 never repairs: it picks no winner among duplicates and adopts no
 stranger.
 
+A suite that declares `protocol 1` is read from the records its engine
+writes to `{records.file}`, or its adapter prints
+(`reference/test_suites.md` of the authoring profile), and is held to
+more:
+
+| Code            | Cause                | The engine                                                                                                                                                                           |
+| --------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RELMAP-EXE044` | `protocol-violation` | wrote something that is no record of the protocol, a `passed` case with a `failed` part, a `skipped` or `errored` case without a reason, no `end` record, or an `end` that miscounts |
+| `RELMAP-EXE060` | `selection-rejected` | ended with a failing exit and not one record: it refused what it was handed, or failed before it began; its cases are `not-run (batch-error)`                                        |
+| `RELMAP-EXE064` | `case-errored`       | reported a case it could not judge                                                                                                                                                   |
+| `RELMAP-EXE066` | `case-vacuous`       | reported a case `passed` with `checks` 0 or absent, in a suite that says `checks required`                                                                                           |
+| `RELMAP-EXE067` | `check-not-run`      | reported a standing check of the batch as `errored` or `not-run`                                                                                                                     |
+| `RELMAP-EXE068` | `provider-failed`    | reported that the setup or a reset of its environment failed; after a failed setup the cases without a record are `not-run (provider-failed)`                                        |
+| `RELMAP-EXE069` | `teardown-failed`    | reported that the teardown of its environment failed                                                                                                                                 |
+
+A failed case and a failed standing check are findings (rules
+`case-failed` and `check-failed`, severity error): the run can vouch
+for what it ran, and exits 1, a failed check even though every case
+passed. A failing exit that no record explains is `nonzero-no-findings`
+as for any task.
+
 Every case of a batch ends in exactly one record:
 
 | Status    | Written by | Meaning                                                          |
 | --------- | ---------- | ---------------------------------------------------------------- |
 | `passed`  | the engine | every check of the case held                                     |
 | `failed`  | the engine | the case found a defect in what it tests                         |
+| `errored` | the engine | the case could not be judged (`protocol 1` only): withholds      |
 | `skipped` | the engine | the engine chose not to run it: withholds                        |
 | `not-run` | relmap     | there is no record of the engine's; `reason` says why: withholds |
 
 `not-run` reasons: `no-terminal-record` (the batch ended normally
 without one), `case-duplicate`, `batch-error` (an exit the form does not
 list, a signal, unreadable output), `interrupted` and `not-started` (the
-batch was killed or the run interrupted), `prerequisite-failed`, and
-`batch-skipped`.
+batch was killed or the run interrupted), `prerequisite-failed`,
+`provider-failed`, `partition-impossible` and `batch-skipped`.
 
 **A selected case that did not run is never passed over.** Whatever
 keeps a suite's action from running (the map disables it, it carries a
@@ -219,21 +346,26 @@ With `--json`, beside the records of any run:
 - a batch's `task` record gains `suite`, `cases` (counts: `dispatched`,
   `widened`, `passed`, `failed`, `errored`, `skipped`, `not_run`) and, in
   `provenance`, `binaries`: each file a task it needs handed it through
-  a capture, with its `blake3` digest;
+  a capture, with its `blake3` digest; where its engine reported them,
+  `providers` (each environment step: `name`, `phase`, `status`,
+  `seconds`, `detail`) and `checks` (each standing check: `name`,
+  `status`, `reason`, `members`, `opt_outs`);
 - one `case` record per case after its batch's task record: `suite`,
   `case`, `batch`, `selected`, `status`, `reason`, `duration_ms`,
   `checks`, `origin`, `synthesised` (true where relmap wrote the record),
-  and `detail` where there is one; the records of cases no task was made
+  and `sub` and `detail` where there are any; the records of cases no task was made
   for follow the tasks, with `batch` null;
 - one `selection` record per case that is not unaffected, before the
   tasks: `suite`, `case`, `state` (`selected`, `excluded`,
   `unresolved`), `origin`, and `reasons` (each `kind`, `path`, `change`,
   `via`), or `by` and `reason`, or `why`; an entry about a path or the
-  suite itself has `case` null, `subject`, `why` and `resolved`;
+  suite itself has `case` null, `subject`, `why` and `resolved`; a case
+  the base knew and the head does not has the state `removed`;
 - one `seed` record per changed or typed path: `path`, `change` (`A`,
   `M`, `D`), `class`, `reason`;
 - one `suite` record per candidate suite: `discovery` (`mode`, `source`,
-  `key`, `engine`, `engine_version`, `deps`), `whole` (`no`, `named`,
+  `key`, `engine`, `engine_version`, `deps`, and `how`, `fresh` or
+  `cached`, where an engine listed the cases), `whole` (`no`, `named`,
   `reasoned`, `scope`, `unscoped`), `notes` where there are any, and
   `counts` (`discovered`, `selected`, `unaffected`, `excluded`,
   `unresolved`, `dispatched`, `started`, `completed`, `not_run`);
@@ -241,8 +373,11 @@ With `--json`, beside the records of any run:
   (`complete`, `selected`, `unresolved`, `unattributed`, `removed`),
   `exclusions` (each `suite`, `by`, `reason`, `count`, `cases`),
   `whole_suites` (each `suite`, `whole`, `reason`), `execution` (the
-  case counts of the run), `unreconciled_suites`, `run_id` and
-  `evidence`.
+  case counts of the run), `unreconciled_suites`, `run_id`, `evidence`
+  and `standing`: `checks`, each standing check a batch reported, and
+  `opt_outs`, each opt-out an engine reported with its reason, whether
+  of a check over a batch (`opt_outs` of a `check` record) or of one
+  case (a `sub` entry that is `not-run` or `skipped`).
 
 A run no suite is a candidate of writes none of these.
 
@@ -266,7 +401,8 @@ record `plan_id` and `selection_id`.
 
 ## The evidence tree
 
-A test run with a candidate suite keeps a directory of its own, by
+A test run with a candidate suite, and every `relmap discover`, keeps a
+directory of its own, by
 default `$XDG_STATE_HOME/relmap/runs/<run-id>/` (else
 `$HOME/.local/state/relmap/runs/<run-id>/`), mode 0700, never inside
 the repository. `--evidence DIR` names the parent; `--no-evidence` keeps
@@ -278,7 +414,9 @@ none, and the summary then says `"evidence":"none"`.
                     map_local, selection_id, and the summary (written last)
   selection.ndjson  the selection's records
   journal.ndjson    every batch's task and case records as each batch ended, then the rest
-  tasks/<task>/     cases.in (the selection file), stdout, stderr: all of each
+  discover/<suite>/ stdout and stderr of the suite's discovery command, where it ran
+  tasks/<task>/     cases.in (the selection file), stdout, stderr: all of each;
+                    records, as a protocol-speaking engine wrote them
 ```
 
 The run id is `<UTC yyyymmddThhmmssZ>-<pid>-<8 hex>`. The journal is
@@ -291,10 +429,12 @@ the engine printed: it is local output.
 ## The tracked-write guard
 
 In a git work tree, relmap records the paths git shows modified or
-untracked, each with a hash of its content, before the suites run (after
+untracked, each with a hash of its content, before any discovery and
+before the suites run (after
 it has written the owned files it is declared to own), and reads them
 again after the last task. A path that entered or left the set, or whose
 content changed, is reported by a task record `tracked-tree` with the
 cause `tree-modified` (`RELMAP-EXE071`), and the run is withheld: an
 engine that rewrites a case file or a golden has not tested what is
-committed. Paths under `map.local/` are relmap's own and are left out.
+committed. `relmap discover` is held to the same: a discovery lists,
+and one that changed the tree ends withheld. Paths under `map.local/` are relmap's own and are left out.

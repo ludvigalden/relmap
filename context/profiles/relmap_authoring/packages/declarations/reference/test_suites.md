@@ -110,6 +110,156 @@ What a static discovery refuses (`relmap list cases`, `vet map`):
 
 `RELMAP-EXE040` to `RELMAP-EXE045` leave the suite not discovered.
 
+### Engine discovery
+
+```kdl
+suite scenarios action=demo.scenarios {
+    root "tests/scenarios"
+    discover engine {
+        run "scenario-runner" "describe" "--format" "relmap-cases"
+        inputs "tests/scenarios/**" "tests/worlds/**"
+        timeout "2m"
+    }
+    select case
+    protocol 1
+}
+```
+
+`run` is the command that lists the cases. It is run from the
+repository's root with the tool of the suite's action on its PATH, a
+temporary directory of its own, none of the caller's credentials, and a
+time limit (`timeout`, else the default of a test action). Its
+arguments may name `{repo}` (the root, absolute), `{relmap}` (relmap's
+own executable) and `{scratch}` (a directory removed when the command
+ends); any other placeholder is `RELMAP-TST030`. `inputs` are the files
+the listing is a function of: their paths and content are the cache's
+key (`reference/suite_runs.md` of the usage profile), so every file
+that defines a case must match one of them.
+
+The command executes repository code. relmap starts it in `relmap test`
+and `relmap discover` and nowhere else: never while planning, listing
+or vetting. It must list and nothing more: boot nothing, need no
+network, and write nothing into the work tree (a tracked write is
+caught, `RELMAP-EXE071`).
+
+The command prints the **`relmap-cases` protocol, version 1**, to
+stdout: one JSON object per line. What it prints to stderr is kept as
+evidence. Its environment holds `RELMAP_CASES_PROTOCOLS`, the versions
+relmap reads (`1`). It exits 0; any other exit is a failed discovery.
+
+```json
+{"type":"hello","protocol":1,"engine":"scenario-runner","engine_version":"0.4.0","select":"case","deps":"complete"}
+{"type":"case","id":"account/sign-in.yaml","at":{"path":"tests/scenarios/account/sign-in.yaml"},"group":"account","tags":["sign-in"],"covers":["ACC-4"],"deps":[{"rel":"exercises","path":"services/access"},{"rel":"uses","path":"tests/worlds/small.yaml","role":"world"}],"requires":["stack"],"state":{"values":"none"}}
+{"type":"problem","severity":"error","code":"unreadable","message":"not a scenario document","at":{"path":"tests/scenarios/broken.yaml"}}
+{"type":"end","cases":1,"problems":1}
+```
+
+| Record              | Field                      | Meaning                                                                                                                                                    |
+| ------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hello`, first line | `protocol`                 | required; an integer relmap reads, or the stream is refused                                                                                                |
+|                     | `engine`, `engine_version` | required; kept as provenance                                                                                                                               |
+|                     | `select`                   | required; `case`, `group` or `suite`, equal to the suite's own `select`                                                                                    |
+|                     | `deps`                     | required; `complete` (every dependency is reported, and an unlisted path in the suite's scope affects no case), `partial` or `none`                        |
+|                     | `states`, `order`          | optional; the state scopes tokens are reported for, and `true` where the engine honours `{cases.order}`                                                    |
+| `case`              | `id`                       | required; a case id as above                                                                                                                               |
+|                     | `at.path`, `at.line`       | the path is required: the definition, from the repository's root, under a `root` of the suite and matched by the discovery's `inputs`                      |
+|                     | `group`                    | required under `select group`: the unit the engine is handed for the case                                                                                  |
+|                     | `tags`, `covers`           | optional; tags a facet declares, and opaque ids `--covers` matches exactly                                                                                 |
+|                     | `deps[]`                   | optional; `rel` is `exercises` or `uses`, `path` is from the repository's root (`uses` may be a pattern, `input:NAME` names an input), `role` is free text |
+|                     | `requires[]`               | optional; providers the map declares, by name in the suite's namespace or `NS.NAME`                                                                        |
+|                     | `state{}`                  | optional; one token per state scope a required provider declares                                                                                           |
+| `problem`           | `severity`, `message`      | required; `error` (a file that may hold cases could not be loaded), `warning` or `info`; `code` and `at.path` optional                                     |
+| `end`, last line    | `cases`, `problems`        | required; how many `case` and `problem` records the stream holds                                                                                           |
+
+Unknown keys are ignored. An unknown record `type` is refused: it may be
+a record that must not be dropped. The same inputs must give the same
+records, in any order; dependencies are paths, never the engine's own
+concepts; where the engine cannot tell which of several things a case
+depends on, it reports all of them.
+
+A suite that declares both a static enumerator and an engine discovery
+is **hybrid**: the enumerator's ids are what the verbs that run nothing
+see, and the engine must list exactly the same ids; it adds tags,
+relations, groups and tokens.
+
+What a listing is checked for, fresh or read from the cache:
+
+| Code            | Refused                                                                                                                                                                                                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RELMAP-EXE040` | the command could not be started, exited with anything but 0, was killed at its time limit, or printed more than was read                                                                                                                                                                                                               |
+| `RELMAP-EXE041` | the stream lists no case                                                                                                                                                                                                                                                                                                                |
+| `RELMAP-EXE042` | two `case` records share an id                                                                                                                                                                                                                                                                                                          |
+| `RELMAP-EXE043` | the static enumerator and the engine list different ids (up to twenty are named on each side), or two runs under `relmap discover --verify` list different records                                                                                                                                                                      |
+| `RELMAP-EXE044` | the stream breaks the protocol: no `hello` first, a `protocol` relmap does not read, a line that is no JSON object, an unknown `type`, no `end` or one whose counts differ, a `select` other than the suite's, an id that is no case id, a case without its `group` under `select group`, a case defined in a file `inputs` do not name |
+| `RELMAP-EXE045` | a `cases` pattern of a `relate`, a label or an exclusion matches no listed case                                                                                                                                                                                                                                                         |
+| `RELMAP-EXE046` | a reported dependency lies outside the suite's scope (its roots, the action's `inputs` and attach cover, the suite's `uses`, `exercises` and `engine`); the case is unresolved                                                                                                                                                          |
+| `RELMAP-EXE047` | a reported dependency names nothing in the tree; the case is unresolved                                                                                                                                                                                                                                                                 |
+| `RELMAP-EXE048` | a case names a tag no facet declares, a provider nothing declares, or a state scope none of its providers declares; the case is unresolved                                                                                                                                                                                              |
+| `RELMAP-EXE049` | a case is defined under no root of the suite; the case is unresolved                                                                                                                                                                                                                                                                    |
+| `RELMAP-EXE050` | a `problem` of severity `error`: the cases listed stand, and the file is an unresolved `load-problem` entry of every request that reaches the suite                                                                                                                                                                                     |
+
+`RELMAP-EXE040` to `RELMAP-EXE045` leave the suite not discovered.
+
+A `relate` rule of a suite whose engine lists its cases is compared with
+what the engine reports for the cases it matches. A declared
+`exercises` or `uses` the engine reports itself for every one of them
+is redundant (`RELMAP-EXE091`, info). One the engine does not report,
+where it says `deps` are `complete`, is drift (`RELMAP-EXE090`,
+warning): the engine misses a derivation or the declaration is stale.
+Declared relations only ever add to what is derived.
+
+Under `select group` the engine is handed whole groups, so a label or
+an exclusion must take every case of a group or none: one that takes
+part of a group cannot be honoured, and the cases selected of the suite
+do not run (`RELMAP-EXE059`, `partition-impossible`).
+
+### The run records of `protocol 1`
+
+A suite that declares `protocol 1` has its engine write what became of
+each case as records: one JSON object per line and nothing else, in
+the file its action is handed as `{records.file}`. Nothing the engine
+prints is read for them, so its own output can stay what it is, and
+such an action needs no parser (`RELMAP-RUN023` does not apply to it).
+
+```json
+{"type":"env","provider":"stack","phase":"setup","status":"ok","seconds":71.2}
+{"type":"case-start","id":"account/sign-in.yaml"}
+{"type":"case","id":"account/sign-in.yaml","status":"passed","duration_ms":4180,"checks":23,"sub":[{"name":"arm:rebuild","status":"not-run","reason":"no projection declared"}]}
+{"type":"check","name":"arm:quiescence","status":"passed","members":1}
+{"type":"env","provider":"stack","phase":"teardown","status":"ok"}
+{"type":"end","dispatched":1,"terminal":1}
+```
+
+| Record            | Fields                                                                                                                                                                                                           |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `case-start`      | `id`: the engine began the case                                                                                                                                                                                  |
+| `case`            | `id`; `status` (`passed`, `failed`, `errored`, `skipped`); `reason`, required for `skipped` and `errored`; optional `duration_ms`, `checks` (how many checks the case executed), `detail`, `evidence[]`, `sub[]` |
+| `sub[]` entry     | `name`; `status` (`passed`, `failed`, `errored`, `skipped`, `not-run`); optional `reason`. A `failed` part of a `passed` case is refused                                                                         |
+| `check`           | a standing check over the whole batch: `name`; `status` (`passed`, `failed`, `errored`, `not-run`); optional `reason`, `members`, `opt_outs[{case, reason}]`, `detail`                                           |
+| `env`             | a step of an environment the engine runs itself: `provider`; `phase` (`setup`, `reset`, `teardown`); `status` (`ok`, `failed`); optional `seconds`, `detail`                                                     |
+| `end`             | `dispatched` (the cases the engine was handed) and `terminal` (the `case` records it wrote); the last record                                                                                                     |
+| `finding`, `test` | as an adapter writes them; a `test` is read as the case of that name                                                                                                                                             |
+
+`failed` means the case found a defect in what it tests; `errored`
+means it could not be judged (its setup, its environment, the engine).
+An engine keeps the two apart. An engine handed a case or a group it
+does not know refuses the whole invocation: a failing exit, and no
+record.
+
+The same records may come from an adapter instead: the action's run
+form names a `format=adapter` parser, and that parser's program writes
+`case-start`, `case`, `check`, `env` and `end` beside `finding` and
+`test`. Only an action bound by a `protocol 1` suite may be read that
+way. The program of an adapter every user of which is suite-bound may
+name `{cases}` (one argument per unit of the batch, as in the action's
+own command), `{cases.file}` and `{records.file}`:
+
+```kdl
+parser e2e-cases format=adapter tool=demo.e2e-adapter {
+    run "{tool.e2e-adapter}" "records" "--case" "{cases}"
+}
+```
+
 ### The action's command line
 
 A suite-bound action may name four placeholders beside the ones every
@@ -222,6 +372,7 @@ no test, with the reason as the first argument.
 | `RELMAP-TST013` | a document under `map.local/` that configures, enables or disables a suite-bound action, or declares `untested`                                                                                                                                        |
 | `RELMAP-TST014` | a suite or a provider declared under `map.local/`                                                                                                                                                                                                      |
 | `RELMAP-TST015` | an `exercises`, `uses` or `root` written without a wildcard that names no file, directory or input                                                                                                                                                     |
+| `RELMAP-TST030` | an engine discovery whose command names a placeholder other than `{repo}`, `{relmap}` and `{scratch}`                                                                                                                                                  |
 
 The test layer is the same on every machine, which is why nothing of
 it lives in `map.local/`. A run verb (`check`, `fix`, `test`,

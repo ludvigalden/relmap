@@ -962,6 +962,15 @@ codes! {
     TRACKED_IGNORED = "RELMAP-POL003", "tracked-ignored", Error,
         "git tracks <path>, which the repository's own ignore rules ignore; stop committing it (git rm --cached <path>), or stop ignoring it";
 
+    // ---- what a discovery says of the declared relations (RELMAP-EXE090, 091)
+    /// A relation the map declares for cases whose engine, reporting
+    /// every dependency, does not report it.
+    RELATION_DRIFT = "RELMAP-EXE090", "relation-drift", Warning,
+        "<site> declares <relation> \"<path>\" for <cases>, and <engine>, which reports every dependency, does not report it for <case>";
+    /// A relation the map declares that the engine reports itself.
+    RELATION_REDUNDANT = "RELMAP-EXE091", "relation-redundant", Info,
+        "<site> declares <relation> \"<path>\" for <cases>, which <engine> reports itself";
+
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.
     SUITE_ACTION_MISSING = "RELMAP-TST001", "suite-action-missing", Error,
@@ -1018,6 +1027,10 @@ codes! {
     /// A suite's exclusions leave it no case to run.
     SUITE_ALL_EXCLUDED = "RELMAP-TST016", "suite-all-excluded", Error,
         "suite <suite> excludes every case it holds; a suite that can never run proves nothing";
+    /// An engine discovery's command names a placeholder relmap does
+    /// not fill for it.
+    DISCOVER_PLACEHOLDER = "RELMAP-TST030", "discover-placeholder", Error,
+        "discover engine of <suite> names {<placeholder>}; its command takes {repo}, {relmap} and {scratch}";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

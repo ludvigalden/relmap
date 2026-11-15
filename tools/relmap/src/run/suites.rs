@@ -18,7 +18,7 @@ use run_model::index::Index as _;
 use run_model::model::ActionKind;
 use run_model::scope::{Scope, ScopeError};
 use run_model::status::Cause;
-use test_model::cases::{SuiteIndex, split_ref};
+use test_model::cases::{Case, SuiteIndex, split_ref};
 use test_model::select::{
     self, Candidate, Change, Reading, Reason, Seed, Selection, State, SuiteSelection, WholeRun,
 };
@@ -26,6 +26,7 @@ use test_model::{Dispatch, Suite};
 
 use super::{Request, World, commits, guard, refuse};
 use crate::Exit;
+use crate::discovery::{self, Cache, Known};
 
 /// The flags of a test request that say which cases it means.
 #[derive(Clone, Debug, Default, clap::Args)]
@@ -326,6 +327,7 @@ fn suite_record(
     suite: &Suite,
     index: &SuiteIndex,
     chosen: &SuiteSelection,
+    how: Option<&str>,
 ) -> Vec<(String, String)> {
     let mut discovery = serde_json::Map::new();
     discovery.insert("mode".into(), suite.discovery().into());
@@ -349,6 +351,9 @@ fn suite_record(
     discovery.insert("engine".into(), engine);
     discovery.insert("engine_version".into(), version);
     discovery.insert("deps".into(), index.knowledge.as_str().into());
+    if let Some(how) = how {
+        discovery.insert("how".into(), how.into());
+    }
     let mut record = vec![
         (
             "discovery".to_owned(),
@@ -559,20 +564,102 @@ pub(crate) fn prepare(
         && (!asked.cases.is_empty() || !asked.suites.is_empty() || chosen.filtered());
 
     // ---- what is known of each candidate --------------------------------
+    // A plan reads what is known with nothing run: the static
+    // enumerators and the listings cached earlier. A run asks each
+    // engine that lists its own cases, unless what it said of the same
+    // inputs is cached. The work tree is recorded first: a listing
+    // writes nothing to it.
     let statics = crate::tests::statics(&world.mapped, &world.root, &world.decls);
-    let known: Vec<(&Suite, SuiteIndex, test_model::Scope)> = suites
+    let cache = Cache::of(&world.root, &options.env);
+    let listed = suites.iter().any(|suite| suite.engine_discovery.is_some());
+    let before = (!plan_only).then(|| guard::snapshot(&world.root)).flatten();
+    let mut tree: Option<Arc<Evidence>> = None;
+    if !plan_only && listed {
+        tree = evidence_tree(world, options, request)?;
+    }
+    let found: Vec<Known> = if plan_only {
+        suites
+            .iter()
+            .map(|suite| discovery::known(&statics, &cache, suite))
+            .collect()
+    } else if listed {
+        let store = world.store(options)?;
+        let listing_options = options.clone();
+        let lister =
+            run_exec::discover::Lister::open(&world.decls, &store, &listing_options, &world.root)
+                .map_err(|error| {
+                eprintln!("relmap: no scratch directory: {error}");
+                super::refusal_record(json, Cause::SpawnFailed, Exit::Withheld);
+                Exit::Withheld
+            })?;
+        let runner = super::discover::Runner {
+            statics: &statics,
+            cache: &cache,
+            lister: &lister,
+            evidence: tree.as_deref(),
+            clean_head: super::discover::clean_head(world),
+            verify: false,
+        };
+        suites.iter().map(|suite| runner.discover(suite)).collect()
+    } else {
+        let head = super::discover::clean_head(world);
+        suites
+            .iter()
+            .map(|suite| {
+                let found = discovery::enumerated(&statics, suite);
+                if let Some(commit) = &head {
+                    cache.file_base(commit, &found.index);
+                }
+                found
+            })
+            .collect()
+    };
+    for note in found.iter().flat_map(|found| &found.notes) {
+        options.notes.push(note.clone());
+    }
+    // What each suite's cases were at the base of the change, where a
+    // discovery on exactly that commit recorded it. A listing the
+    // caller computed is of a base only the caller knows: it is read
+    // against one only where --base names it.
+    let base_commit = sourced
+        .changes
+        .as_ref()
+        .and_then(|_| {
+            if chosen.paths_from.is_some() {
+                options.base.clone()
+            } else {
+                commits::base(&world.root, options)
+            }
+        })
+        .and_then(|base| {
+            commits::git(
+                &world.root,
+                &["rev-parse", "--verify", &format!("{base}^{{commit}}")],
+            )
+        });
+    let bases: Vec<Option<BTreeMap<String, Case>>> = suites
         .iter()
         .map(|suite| {
+            base_commit
+                .as_deref()
+                .and_then(|commit| cache.base(&suite.name, commit))
+        })
+        .collect();
+    let known: Vec<(&Suite, &SuiteIndex, test_model::Scope)> = suites
+        .iter()
+        .zip(&found)
+        .map(|(suite, found)| {
             (
                 *suite,
-                statics.index(suite),
+                &found.index,
                 test_model::Scope::of(&world.decls, &map_index, suite),
             )
         })
         .collect();
     let held: Vec<Candidate<'_>> = known
         .iter()
-        .map(|(suite, index, scope)| Candidate {
+        .zip(&bases)
+        .map(|((suite, index, scope), base)| Candidate {
             suite,
             index,
             scope,
@@ -582,6 +669,7 @@ pub(crate) fn prepare(
                     .paths
                     .iter()
                     .any(|path| scope.touched(&map_index, path)),
+            base: base.as_ref(),
         })
         .collect();
     const FOLLOWED: [EdgeKind; 6] = [
@@ -624,6 +712,11 @@ pub(crate) fn prepare(
             eprintln!("{}", problem(refusal.code, &refusal.message, "the request"));
         }
         super::refusal_record(json, Cause::Usage, Exit::Usage);
+        // The discoveries ran and nothing else will: their evidence is
+        // of a finished run.
+        if let Some(tree) = &tree {
+            let _ = tree.finish(r#"{"type":"summary","state":"vacuous","cause":"usage","exit":2}"#);
+        }
         return Err(Exit::Usage);
     }
 
@@ -670,8 +763,49 @@ pub(crate) fn prepare(
 
     // ---- batches --------------------------------------------------------
     let byte_limit = super::byte_limit();
-    for (chosen, (suite, index, _)) in selection.suites.iter().zip(&known) {
+    let mut context = CasesContext::default();
+    for ((chosen, (suite, index, _)), found) in selection.suites.iter().zip(&known).zip(&found) {
         let selected = chosen.selected();
+        // An engine that is handed groups cannot leave out part of
+        // one: the cases selected of such a suite are not run, and say
+        // so.
+        if !found.split.is_empty() && !selected.is_empty() {
+            let site = suite
+                .site
+                .strip_prefix(&format!("{}/", world.root.display()));
+            for split in &found.split {
+                context.problems.push(problem(
+                    &diagnostics::PARTITION_UNPLANNABLE,
+                    split,
+                    site.unwrap_or(&suite.site),
+                ));
+            }
+            for id in &selected {
+                let case = run_model::cases::BatchCase {
+                    id: id.clone(),
+                    selected: true,
+                    origin: index
+                        .cases
+                        .get(id)
+                        .map_or("committed", |case| case.origin.as_str()),
+                };
+                context.unrun.push(run_model::cases::CaseRecord::not_run(
+                    &suite.name,
+                    &case,
+                    None,
+                    "partition-impossible",
+                ));
+            }
+            context.unrun_cause = Some(Cause::PartitionImpossible);
+            options.suites.insert(
+                suite.action.clone(),
+                SuiteRun {
+                    suite: suite.name.clone(),
+                    batches: Vec::new(),
+                },
+            );
+            continue;
+        }
         let batches = if chosen.opaque_run || !selected.is_empty() {
             test_model::partition(&Dispatch {
                 suite,
@@ -704,7 +838,6 @@ pub(crate) fn prepare(
             .into_iter()
             .collect()
     };
-    let mut context = CasesContext::default();
     for seed in &mut selection.seeds {
         if seed.class == "unattributed" && !unselected.contains(&seed.seed.path) {
             seed.class = "attributed";
@@ -736,13 +869,47 @@ pub(crate) fn prepare(
     let mut open = false;
     let mut total_selected = 0;
     let prefix = format!("{}/", world.root.display());
-    for (chosen, (suite, index, _)) in selection.suites.iter().zip(&known) {
+    let mut removed: Vec<serde_json::Value> = Vec::new();
+    for ((chosen, (suite, index, _)), found) in selection.suites.iter().zip(&known).zip(&found) {
         // A declaration's place is shown from the root.
         let site = suite.site.strip_prefix(&prefix).unwrap_or(&suite.site);
         for found in &index.problems {
             context
                 .problems
                 .push(problem(found.fault.code(), &found.message, site));
+        }
+        // A discovery that failed leaves the run unable to vouch for the
+        // suite, whatever of it is run all the same.
+        if !index.discovered()
+            && let Some(failed) = index.problems.iter().find(|found| found.fault.of_suite())
+        {
+            discovery.get_or_insert(Cause::Discovery(failed.fault.code().label()));
+        }
+        // What the listing says of the declared relations is said and
+        // withholds nothing.
+        for drift in &found.drift {
+            context.problems.push(diagnostics::render(
+                drift.code.level(),
+                drift.code,
+                &drift.message,
+                site,
+                None,
+            ));
+        }
+        for id in &chosen.removed {
+            removed.push(serde_json::json!({ "suite": suite.name, "case": id }));
+            context
+                .explain
+                .push(format!("  removed {}", index.reference(id)));
+            context.records.push(
+                serde_json::json!({
+                    "type": "selection",
+                    "suite": suite.name,
+                    "case": id,
+                    "state": "removed",
+                })
+                .to_string(),
+            );
         }
         let coarse = index.source == Some(test_model::cases::Source::Coarse);
         for entry in &chosen.undecided {
@@ -906,7 +1073,7 @@ pub(crate) fn prepare(
         context.suites.push(SuiteContext {
             suite: suite.name.clone(),
             action: suite.action.clone(),
-            record: suite_record(suite, index, chosen),
+            record: suite_record(suite, index, chosen, found.how),
             discovered: index.cases.len() as u64,
             selected: counted("selected"),
             unaffected: counted("unaffected"),
@@ -954,7 +1121,7 @@ pub(crate) fn prepare(
             "selected": total_selected,
             "unresolved": unresolved,
             "unattributed": unattributed,
-            "removed": [],
+            "removed": removed,
         })
         .to_string(),
     ));
@@ -979,55 +1146,17 @@ pub(crate) fn prepare(
         serde_json::Value::Array(whole_suites).to_string(),
     ));
     if !plan_only {
-        if !flags.no_evidence {
-            let parent = flags
-                .evidence
-                .clone()
-                .map(|dir| std::path::absolute(&dir).unwrap_or(dir))
-                .or_else(|| evidence::default_parent(&options.env));
-            if let Some(parent) = parent {
-                for run in evidence::unfinished(&parent) {
-                    options.notes.push(format!(
-                        "the run {run} under {} never finished: its journal holds what it had done",
-                        parent.display()
-                    ));
-                }
-                let tree = Evidence::create(&parent).map_err(|error| {
-                    eprintln!(
-                        "relmap: the evidence tree cannot be made under {}: {error}; pass --evidence DIR or --no-evidence",
-                        parent.display()
-                    );
-                    super::refusal_record(options.json, Cause::SpawnFailed, Exit::Withheld);
-                    Exit::Withheld
-                })?;
-                tree.set(
-                    "request",
-                    serde_json::json!({
-                        "verb": request.verb.as_str(),
-                        "paths": request.paths,
-                        "only": options.only,
-                        "with": options.with,
-                        "cases": chosen.cases,
-                        "suites": chosen.suites,
-                        "whole": chosen.whole,
-                        "tags": chosen.tags,
-                        "covers": chosen.covers,
-                        "excludes": chosen.excludes,
-                        "changed": chosen.changed,
-                        "paths_from": chosen.paths_from,
-                    }),
-                );
-                tree.set("relmap", env!("CARGO_PKG_VERSION").into());
-                tree.set("map_local", world.decls.map_local.clone().into());
-                tree.set("selection_id", selection_id.clone().into());
-                tree.set("revision", revision(world));
-                let lines: Vec<String> = context.records.clone();
-                let _ = tree.write("selection.ndjson", (lines.join("\n") + "\n").as_bytes());
-                let _ = tree.begin();
-                options.evidence = Some(Arc::new(tree));
-            }
+        if tree.is_none() {
+            tree = evidence_tree(world, options, request)?;
         }
-        if let Some(before) = guard::snapshot(&world.root) {
+        if let Some(tree) = tree {
+            tree.set("selection_id", selection_id.clone().into());
+            let lines: Vec<String> = context.records.clone();
+            let _ = tree.write("selection.ndjson", (lines.join("\n") + "\n").as_bytes());
+            let _ = tree.begin();
+            options.evidence = Some(tree);
+        }
+        if let Some(before) = before {
             let root = world.root.clone();
             options.postlude = Some(Postlude(Arc::new(move || {
                 guard::verdict(&root, &before).map(|record| (record, Vec::new()))
@@ -1036,6 +1165,64 @@ pub(crate) fn prepare(
     }
     options.cases = Some(Arc::new(context));
     Ok(())
+}
+
+/// Makes the evidence tree of a test run, unless the request asks for
+/// none: what was asked and of what, written before anything runs.
+fn evidence_tree(
+    world: &World,
+    options: &mut Options,
+    request: &Request,
+) -> Result<Option<Arc<Evidence>>, Exit> {
+    let flags = &request.suites;
+    let chosen = &flags.select;
+    if flags.no_evidence {
+        return Ok(None);
+    }
+    let parent = flags
+        .evidence
+        .clone()
+        .map(|dir| std::path::absolute(&dir).unwrap_or(dir))
+        .or_else(|| evidence::default_parent(&options.env));
+    let Some(parent) = parent else {
+        return Ok(None);
+    };
+    for run in evidence::unfinished(&parent) {
+        options.notes.push(format!(
+            "the run {run} under {} never finished: its journal holds what it had done",
+            parent.display()
+        ));
+    }
+    let tree = Evidence::create(&parent).map_err(|error| {
+        eprintln!(
+            "relmap: the evidence tree cannot be made under {}: {error}; pass --evidence DIR or --no-evidence",
+            parent.display()
+        );
+        super::refusal_record(options.json, Cause::SpawnFailed, Exit::Withheld);
+        Exit::Withheld
+    })?;
+    tree.set(
+        "request",
+        serde_json::json!({
+            "verb": request.verb.as_str(),
+            "paths": request.paths,
+            "only": options.only,
+            "with": options.with,
+            "cases": chosen.cases,
+            "suites": chosen.suites,
+            "whole": chosen.whole,
+            "tags": chosen.tags,
+            "covers": chosen.covers,
+            "excludes": chosen.excludes,
+            "changed": chosen.changed,
+            "paths_from": chosen.paths_from,
+        }),
+    );
+    tree.set("relmap", env!("CARGO_PKG_VERSION").into());
+    tree.set("map_local", world.decls.map_local.clone().into());
+    tree.set("revision", revision(world));
+    let _ = tree.begin();
+    Ok(Some(Arc::new(tree)))
 }
 
 /// The commit the work tree is at and whether it differs from it; null

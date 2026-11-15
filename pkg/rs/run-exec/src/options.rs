@@ -33,6 +33,10 @@ pub struct CasesContext {
     /// The members the summary record gains from the selection, each a
     /// key and its JSON.
     pub summary: Vec<(String, String)>,
+    /// The records of selected cases no batch could be made for, and
+    /// why none could.
+    pub unrun: Vec<run_model::cases::CaseRecord>,
+    pub unrun_cause: Option<Cause>,
 }
 
 /// One candidate suite of a run.

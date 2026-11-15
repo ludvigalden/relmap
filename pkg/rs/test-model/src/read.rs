@@ -19,6 +19,9 @@ pub enum ShapeOf {
     Provider,
     /// An engine discovery that names no input.
     DiscoverInputs,
+    /// An engine discovery whose command names a placeholder relmap
+    /// does not fill.
+    DiscoverPlaceholder,
 }
 
 /// A declaration the schema admits and the test layer cannot use.
@@ -45,6 +48,17 @@ pub(crate) fn provider_ref(namespace: &str, written: &str) -> String {
     } else {
         format!("{namespace}.{written}")
     }
+}
+
+/// The placeholders an argument names.
+fn placeholders(argument: &str) -> Vec<String> {
+    run_model::expand::tokenize(argument)
+        .into_iter()
+        .filter_map(|token| match token {
+            run_model::expand::Token::Name(name) => Some(name),
+            _ => None,
+        })
+        .collect()
 }
 
 fn duration_secs(text: &str) -> Option<u64> {
@@ -432,6 +446,18 @@ impl Reader {
                 Vec::new()
             }
         };
+        for placeholder in argv.iter().flat_map(|arg| placeholders(arg)) {
+            if !crate::listing::PLACEHOLDERS.contains(&placeholder.as_str()) {
+                self.shape(
+                    ShapeOf::DiscoverPlaceholder,
+                    site,
+                    format!(
+                        "discover engine of {name} names {{{placeholder}}}; its command takes {{repo}}, {{relmap}} and {{scratch}}"
+                    ),
+                );
+                sound = false;
+            }
+        }
         if discover.inputs.is_empty() {
             self.shape(
                 ShapeOf::DiscoverInputs,

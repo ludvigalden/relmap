@@ -1,0 +1,12 @@
+// A test action no suite binds, read by the adapter that is told its
+// batch's cases: it has no batch to be told of.
+repo demo {
+    action plain kind=test tool=demo.sh {
+        on repo
+        run "sh" "tools/engine.sh" "{scratch}/unused" {
+            ok 0
+            findings 1
+            parse demo.adapted
+        }
+    }
+}

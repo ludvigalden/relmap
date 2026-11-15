@@ -165,6 +165,8 @@ pub struct SuiteSelection {
     pub opaque_run: bool,
     /// Remarks: a changed in-scope path no case claims.
     pub notes: Vec<String>,
+    /// The cases the base knew and discovery no longer finds.
+    pub removed: Vec<String>,
 }
 
 impl SuiteSelection {
@@ -224,6 +226,27 @@ pub struct Candidate<'a> {
     /// The suite lies under the directory the request was typed in:
     /// a request that names nothing means it too.
     pub under_request: bool,
+    /// The suite's cases as they stood at the base of the change, where
+    /// that was recorded.
+    pub base: Option<&'a BTreeMap<String, Case>>,
+}
+
+/// Whether a case is at the base what it is now: defined at the same
+/// place, with the same relations, tags, providers and tokens.
+fn unchanged(now: &Case, then: &Case) -> bool {
+    let deps = |case: &Case| -> BTreeSet<(Rel, String)> {
+        case.deps
+            .iter()
+            .map(|dep| (dep.rel, dep.path.clone()))
+            .collect()
+    };
+    now.at == then.at
+        && now.group == then.group
+        && now.tags == then.tags
+        && now.covers == then.covers
+        && now.requires == then.requires
+        && now.state == then.state
+        && deps(now) == deps(then)
 }
 
 /// From a set of units and inputs to everything that depends on them,
@@ -536,6 +559,7 @@ pub fn select<'a>(
             suite,
             index,
             scope,
+            base,
             ..
         } = candidate;
         let mut out = SuiteSelection {
@@ -643,6 +667,42 @@ pub fn select<'a>(
             }
         }
 
+        // ---- what the base knew ------------------------------------------
+        // A path that is gone is in no relation of the head: the cases
+        // that depended on it are known only from the base.
+        let gone = |seed: &Seed| seed.change == Change::Deleted && !(reading.exists)(&seed.path);
+        if let Some(base) = base {
+            for seed in request.seeds.iter().filter(|seed| gone(seed)) {
+                for (id, then) in base.iter() {
+                    let Some((id, _)) = index.cases.get_key_value(id) else {
+                        continue;
+                    };
+                    if then
+                        .deps
+                        .iter()
+                        .any(|dep| covers(reading.index, &dep.path, seed))
+                    {
+                        let reason = Reason {
+                            kind: "base-dependency",
+                            path: Some(seed.path.clone()),
+                            change: Some(seed.change),
+                            via: Vec::new(),
+                        };
+                        let held = reasons.entry(id.as_str()).or_default();
+                        if !held.contains(&reason) {
+                            held.push(reason);
+                        }
+                        work.attributed.insert(seed.path.clone());
+                    }
+                }
+            }
+            out.removed = base
+                .keys()
+                .filter(|id| !index.cases.contains_key(*id))
+                .cloned()
+                .collect();
+        }
+
         // ---- what the suite alone can say about a changed path ----------
         let coarse = index.source == Some(Source::Coarse);
         let complete = GlobSet::new(&suite.complete);
@@ -679,7 +739,7 @@ pub fn select<'a>(
             }
             // A path that is gone cannot be matched against what
             // depended on it: only knowledge of the base could say.
-            if seed.change == Change::Deleted && !(reading.exists)(&seed.path) {
+            if base.is_none() && gone(seed) {
                 out.undecided.push(Undecided {
                     subject: seed.path.clone(),
                     why: "base-unknown",
@@ -709,12 +769,46 @@ pub fn select<'a>(
                     work.attributed.insert(seed.path.clone());
                 }
             }
-            out.undecided.push(Undecided {
-                subject: suite.name.clone(),
-                why: "topology-changed",
-                case: false,
-                resolved_by_whole_run: false,
-            });
+            match base {
+                // The declarations moved: the cases they describe
+                // differently now are the ones the change reaches.
+                Some(base) => {
+                    for (id, now) in &index.cases {
+                        if base.get(id).is_none_or(|then| !unchanged(now, then)) {
+                            let held = reasons.entry(id.as_str()).or_default();
+                            if !held.iter().any(|reason| reason.kind == "relation-changed") {
+                                held.push(bare("relation-changed"));
+                            }
+                        }
+                    }
+                }
+                None => out.undecided.push(Undecided {
+                    subject: suite.name.clone(),
+                    why: "topology-changed",
+                    case: false,
+                    resolved_by_whole_run: false,
+                }),
+            }
+        }
+        // A file the engine could not load may hold cases nobody
+        // knows: a request that reaches the suite cannot be decided
+        // past it.
+        let reached = everything
+            || named_suite
+            || !material.is_empty()
+            || !engine.is_empty()
+            || request.cases.iter().any(|(name, _)| name == &suite.name);
+        if reached {
+            for problem in &index.problems {
+                if problem.fault == crate::cases::Fault::Load {
+                    out.undecided.push(Undecided {
+                        subject: problem.subject.clone().unwrap_or_default(),
+                        why: "load-problem",
+                        case: false,
+                        resolved_by_whole_run: false,
+                    });
+                }
+            }
         }
 
         // ---- filters, labels, exclusions ---------------------------------
@@ -783,7 +877,14 @@ pub fn select<'a>(
                         case: true,
                         resolved_by_whole_run: false,
                     });
-                    State::Unresolved(why)
+                    // A case that names a path that is gone still runs:
+                    // what it names is reported, and the run cannot
+                    // vouch until it is fixed.
+                    if *why == "dangling-dependency" {
+                        State::Selected(found)
+                    } else {
+                        State::Unresolved(why)
+                    }
                 } else {
                     State::Selected(found)
                 };

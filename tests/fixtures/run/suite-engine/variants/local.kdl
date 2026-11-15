@@ -1,0 +1,6 @@
+// A document of this machine alone: read after map/, kept by no commit.
+repo demo {
+    class scratch-notes {
+        glob "*.scratch"
+    }
+}

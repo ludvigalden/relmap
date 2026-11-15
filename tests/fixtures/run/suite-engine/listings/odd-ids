@@ -1,0 +1,7 @@
+{"type":"hello","protocol":1,"engine":"fixture-engine","engine_version":"1.0","select":"case","deps":"complete"}
+{"type":"case","id":"dir/sub/leaf","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":[],"covers":[],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"case","id":"two words","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":[],"covers":[],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"case","id":"mod::test::name","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":[],"covers":[],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"case","id":"param[x]","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":[],"covers":[],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"case","id":"100%","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":[],"covers":[],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"end","cases":5,"problems":0}

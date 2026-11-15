@@ -2,10 +2,11 @@
 //! run, what it reported compared with what it was handed, and what it
 //! printed kept in the evidence tree.
 
-use run_model::cases::{self, Beside, Ending, Reconciled, Reported};
-use run_model::outcome::Reading;
+use run_model::cases::{self, Beside, CaseStatus, Ending, Reconciled, Reported};
+use run_model::outcome::{Reading, TaskResult};
 use run_model::plan::Task;
-use run_model::record::TaskRecord;
+use run_model::record::{Finding, TaskRecord, TestRecord};
+use run_model::records::{self, Said, Stream};
 use run_model::status::{Cause, TaskStatus};
 
 use crate::evidence::Evidence;
@@ -35,6 +36,104 @@ fn ending(ran: &Ran) -> Ending {
     }
 }
 
+/// A finding relmap writes for a batch: one that names no file, told
+/// from its like by what it is about.
+fn finding(task: &Task, rule: &str, message: String, about: &str) -> Finding {
+    let mut finding = Finding::new(&task.action, task.tool.as_deref());
+    finding.rule = Some(rule.to_owned());
+    finding.message = message;
+    finding.origin = Some(format!("{}#{rule}#{about}", task.id));
+    finding
+}
+
+/// The result of a batch whose engine speaks the protocol: what its
+/// records say, in place of what parsers made of its output. A reason
+/// the batch cannot vouch for its cases comes first; then a batch that
+/// executed nothing, and a failing exit no record explains; a failed
+/// case or a failed standing check is a finding, whatever the exit.
+fn settle(
+    task: &Task,
+    suite: &str,
+    ran: &mut Ran,
+    stream: Stream,
+    reconciled: &Reconciled,
+    (rejected, parsed, unparsed): (bool, &[String], bool),
+) {
+    // What ended the process abnormally stands: the records read so
+    // far are evidence, not a verdict.
+    let stands = ran.result.status == TaskStatus::Error
+        && !rejected
+        && !matches!(
+            ran.result.cause,
+            Some(Cause::Vacuous | Cause::NonzeroNoFindings)
+        );
+    if stands {
+        return;
+    }
+    let before = std::mem::replace(&mut ran.result, TaskResult::new(String::new()));
+    let mut result = TaskResult::new(before.excerpt);
+    result.captures = before.captures;
+    result.partial = before.partial;
+    result.failure = before.failure;
+    // With no parser on the form, the only finding there can be is the
+    // one made of a failing exit: here the records say what the exit
+    // means, and an exit they do not explain is no finding.
+    if !unparsed {
+        result.findings = before.findings;
+    }
+    result.findings.extend(stream.findings);
+    for case in &reconciled.cases {
+        let status = match case.status {
+            CaseStatus::Passed => run_model::model::TestStatus::Passed,
+            CaseStatus::Failed => run_model::model::TestStatus::Failed,
+            CaseStatus::Skipped => run_model::model::TestStatus::Skipped,
+            CaseStatus::Errored | CaseStatus::NotRun => continue,
+        };
+        result.tests.push(TestRecord {
+            name: case.case.clone(),
+            status,
+            path: None,
+            line: None,
+            detail: case.detail.clone(),
+        });
+        // A failure a parser read as a test has its finding already.
+        if case.status == CaseStatus::Failed && !parsed.contains(&case.case) {
+            let mut failed = finding(
+                task,
+                "case-failed",
+                format!("{suite}::{} failed", case.case),
+                &case.case,
+            );
+            failed.detail = case.detail.clone();
+            result.findings.push(failed);
+        }
+    }
+    for line in &reconciled.check_failures {
+        result
+            .findings
+            .push(finding(task, "check-failed", line.clone(), line));
+    }
+    result.all_findings = result.findings.clone();
+    let executed = reconciled.counts.passed + reconciled.counts.failed;
+    ran.result = if let Some((cause, detail)) = reconciled.errors.first() {
+        result.fail(cause.clone(), detail.clone())
+    } else if executed == 0 {
+        result.fail(Cause::Vacuous, "no case ran".to_owned())
+    } else if result.failure && result.findings.is_empty() {
+        result.fail(
+            Cause::NonzeroNoFindings,
+            "the exit says findings and no record does".to_owned(),
+        )
+    } else {
+        result.status = if result.findings.is_empty() {
+            TaskStatus::Clean
+        } else {
+            TaskStatus::Findings
+        };
+        result
+    };
+}
+
 /// Runs a batch task: hands the engine its cases, reads what it
 /// reported, and reconciles the two. `None` beside a task that was not
 /// started or that an outcome rule skipped: its cases did not run.
@@ -43,7 +142,7 @@ pub(crate) fn run(
     task: &Task,
     dirs: &TaskDirs,
     cancel: &Cancel,
-) -> (Ran, Option<Reconciled>) {
+) -> (Ran, Option<(Reconciled, Said)>) {
     let Some(batch) = task.batch.as_deref() else {
         return (
             Ran::refused(run_model::outcome::TaskResult::spawn_failed(
@@ -74,11 +173,23 @@ pub(crate) fn run(
         dirs,
         cancel,
     );
+    // A protocol-speaking engine writes its records to a file of its
+    // own: nothing it prints is read for them.
+    let written = batch.protocol.then(|| {
+        std::fs::read(dirs.scratch.join(cases::RECORDS_FILE))
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_default()
+    });
     if let Some(evidence) = cx.evidence {
         let dir = Evidence::task_dir(&task.id);
         let mut failed = evidence
             .write(&format!("{dir}/cases.in"), selection.as_bytes())
             .is_err();
+        if let Some(written) = &written {
+            failed |= evidence
+                .write(&format!("{dir}/records"), written.as_bytes())
+                .is_err();
+        }
         if let Some((stdout, stderr)) = ran.streams.take() {
             failed |= evidence.write(&format!("{dir}/stdout"), &stdout).is_err();
             failed |= evidence.write(&format!("{dir}/stderr"), &stderr).is_err();
@@ -93,6 +204,59 @@ pub(crate) fn run(
     }
     if !ran.started || ran.result.status == TaskStatus::Skipped {
         return (ran, None);
+    }
+    if let Some(written) = written {
+        let mut stream = records::read(&written, &task.action, task.tool.as_deref(), true);
+        // An adapter may write the same records to its output: its
+        // parser read the findings and tests among them.
+        let piped = String::from_utf8_lossy(&ran.adapter).into_owned();
+        stream.absorb(records::read(
+            &piped,
+            &task.action,
+            task.tool.as_deref(),
+            false,
+        ));
+        let parsed: Vec<String> = ran
+            .result
+            .tests
+            .iter()
+            .map(|test| test.name.clone())
+            .collect();
+        let mut reported = stream.cases.clone();
+        reported.extend(stream.tests.iter().map(Reported::of_test));
+        reported.extend(ran.result.tests.iter().map(Reported::of_test));
+        let mut beside = Beside::of(&stream);
+        beside.terminal += parsed.len() as u64;
+        // An engine handed something it does not know refuses all of
+        // it: a failing exit, and not one record.
+        let failing = ran.result.failure
+            || matches!(
+                ran.result.cause,
+                Some(Cause::UnexpectedExit | Cause::NonzeroNoFindings)
+            );
+        if !batch.units.is_empty() && stream.records == 0 && failing && !ran.result.partial {
+            beside.rejected = Some(format!(
+                "the engine ended with exit {} and wrote no record: it refused what it was handed, or failed before it began",
+                ran.exit.map_or("-".to_owned(), |code| code.to_string())
+            ));
+        }
+        let rejected = beside.rejected.is_some();
+        let unparsed = cx
+            .decls
+            .action(&task.action)
+            .and_then(|action| action.form(task.form))
+            .is_none_or(|form| form.parses.is_empty());
+        let reconciled = cases::reconcile(batch, &task.id, &reported, &beside, ending(&ran));
+        let said = stream.said.clone();
+        settle(
+            task,
+            &batch.suite,
+            &mut ran,
+            stream,
+            &reconciled,
+            (rejected, &parsed, unparsed),
+        );
+        return (ran, Some((reconciled, said)));
     }
     let reported: Vec<Reported> = ran.result.tests.iter().map(Reported::of_test).collect();
     let reconciled = cases::reconcile(batch, &task.id, &reported, &Beside::default(), ending(&ran));
@@ -112,7 +276,7 @@ pub(crate) fn run(
         result.failure = ran.result.failure;
         ran.result = result;
     }
-    (ran, Some(reconciled))
+    (ran, Some((reconciled, Said::default())))
 }
 
 /// The files a batch was handed through the captures of the tasks it

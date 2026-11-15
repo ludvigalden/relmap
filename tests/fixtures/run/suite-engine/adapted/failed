@@ -1,0 +1,2 @@
+{"type":"case","id":"a/one.case","status":"failed","duration_ms":5,"checks":2,"detail":"fail (step 3)"}
+{"type":"end","dispatched":1,"terminal":1}

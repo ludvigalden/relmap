@@ -960,8 +960,29 @@ impl Vet<'_> {
             );
         }
         if let Some(command) = &parser.adapter {
+            // An adapter every user of which is bound by a suite may
+            // be told what its batch was handed.
+            let mut users = self
+                .declared
+                .actions()
+                .filter(|(_, action)| {
+                    let action = &action.value;
+                    [&action.check, &action.fix, &action.run]
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|form| &form.parses)
+                        .any(|parse| parse.parser.written() == name)
+                })
+                .map(|(user, _)| user)
+                .peekable();
+            let batched = users.peek().is_some()
+                && users.all(|user| !self.declared.suites_of(user).is_empty());
+            let mut known = vec!["repo", "scratch", "relmap"];
+            if batched {
+                known.extend(["cases", "cases.file", "records.file"]);
+            }
             let names = Names {
-                plain: plain(&["repo", "scratch", "relmap"]),
+                plain: plain(&known),
                 tools: parser
                     .tool
                     .as_ref()
@@ -1888,6 +1909,16 @@ impl Vet<'_> {
         let Some(run) = &action.run else {
             return;
         };
+        // An engine that speaks the case protocol writes its verdicts
+        // as records relmap reads itself.
+        let speaks = self.declared.suites_of(name).iter().any(|suite| {
+            self.declared
+                .suite(suite)
+                .is_some_and(|suite| suite.value.protocol.is_some())
+        });
+        if speaks {
+            return;
+        }
         let mut named = Vec::new();
         for parse in &run.parses {
             let written = parse.parser.written();

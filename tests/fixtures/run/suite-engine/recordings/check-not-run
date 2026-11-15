@@ -1,0 +1,5 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"check","name":"arm:rebuild","status":"not-run","reason":"no projection declared"}
+{"type":"end","dispatched":3,"terminal":3}

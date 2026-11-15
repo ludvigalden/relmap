@@ -1,0 +1,5 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"check","name":"arm:quiescence","status":"failed","reason":"2 deliveries after the last step","members":3}
+{"type":"end","dispatched":3,"terminal":3}
