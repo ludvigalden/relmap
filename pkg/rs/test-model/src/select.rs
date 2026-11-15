@@ -286,11 +286,6 @@ fn covers(index: &dyn Index, written: &str, seed: &Seed) -> bool {
                 .any(|file| under(&file.path, changed) && glob.matches(&file.path)))
 }
 
-/// Whether one of the patterns covers a changed path.
-fn any_covers(index: &dyn Index, patterns: &[String], seed: &Seed) -> bool {
-    patterns.iter().any(|written| covers(index, written, seed))
-}
-
 /// Whether a case is defined at a changed path: the path is its
 /// definition file, lies in its definition directory, or is a directory
 /// that holds either.
@@ -361,40 +356,109 @@ struct Work<'a> {
     /// The seeds some case or engine reason, or a suite's own handling,
     /// accounted for.
     attributed: BTreeSet<String>,
+    /// For a path or pattern as a relation writes it, the seeds it
+    /// covers: asked of every case, answered once.
+    covered: BTreeMap<String, Vec<usize>>,
+    /// For a definition site, the seeds that change it.
+    defining: BTreeMap<String, Vec<usize>>,
+    /// For a suite, the seeds that change its engine.
+    engines: BTreeMap<String, Vec<usize>>,
+    /// For a unit or an input, the seeds that change it.
+    changing: BTreeMap<String, Vec<usize>>,
 }
 
 impl Work<'_> {
+    /// The seeds a relation's path, as written, covers.
+    fn covered(&mut self, written: &str) -> Vec<usize> {
+        if let Some(known) = self.covered.get(written) {
+            return known.clone();
+        }
+        let index = self.reading.index;
+        let found: Vec<usize> = self
+            .request
+            .seeds
+            .iter()
+            .enumerate()
+            .filter(|(_, seed)| covers(index, written, seed))
+            .map(|(at, _)| at)
+            .collect();
+        self.covered.insert(written.to_owned(), found.clone());
+        found
+    }
+
+    /// The seeds that change the place a case is defined at.
+    fn defining(&mut self, case: &Case) -> Vec<usize> {
+        if let Some(known) = self.defining.get(&case.at) {
+            return known.clone();
+        }
+        let index = self.reading.index;
+        let found: Vec<usize> = self
+            .request
+            .seeds
+            .iter()
+            .enumerate()
+            .filter(|(_, seed)| defined_at(index, case, seed))
+            .map(|(at, _)| at)
+            .collect();
+        self.defining.insert(case.at.clone(), found.clone());
+        found
+    }
+
+    /// The seeds that change the engine of a suite.
+    fn engine(&mut self, candidate: &Candidate<'_>) -> Vec<usize> {
+        if let Some(known) = self.engines.get(&candidate.suite.name) {
+            return known.clone();
+        }
+        let index = self.reading.index;
+        let found: Vec<usize> = self
+            .request
+            .seeds
+            .iter()
+            .enumerate()
+            .filter(|(_, seed)| candidate.scope.engine_touched(index, &seed.path))
+            .map(|(at, _)| at)
+            .collect();
+        self.engines
+            .insert(candidate.suite.name.clone(), found.clone());
+        found
+    }
+
     /// The reasons the request's seeds give one case.
     fn reasons(&mut self, candidate: &Candidate<'_>, case: &Case) -> Vec<Reason> {
+        let request = self.request;
+        let reading = self.reading;
         let mut out: Vec<Reason> = Vec::new();
-        let providers = provider_inputs(self.reading.tests, case);
-        for seed in &self.request.seeds {
-            let path = seed.path.as_str();
-            let mut hit = |kind: &'static str, via: Vec<String>| {
-                out.push(Reason {
-                    kind,
-                    path: Some(path.to_owned()),
-                    change: Some(seed.change),
-                    via,
-                });
-            };
-            for dep in &case.deps {
-                if covers(self.reading.index, &dep.path, seed) {
-                    let via = dep.role.iter().cloned().collect();
-                    hit(dep.rel.as_str(), via);
+        let hit = |out: &mut Vec<Reason>, at: usize, kind: &'static str, via: Vec<String>| {
+            let seed = &request.seeds[at];
+            out.push(Reason {
+                kind,
+                path: Some(seed.path.clone()),
+                change: Some(seed.change),
+                via,
+            });
+        };
+        for dep in &case.deps {
+            for at in self.covered(&dep.path) {
+                hit(
+                    &mut out,
+                    at,
+                    dep.rel.as_str(),
+                    dep.role.iter().cloned().collect(),
+                );
+            }
+        }
+        for at in self.defining(case) {
+            hit(&mut out, at, "defined-at", Vec::new());
+        }
+        for (provider, inputs) in provider_inputs(reading.tests, case) {
+            for written in inputs {
+                for at in self.covered(written) {
+                    hit(&mut out, at, "requires", vec![provider.to_owned()]);
                 }
             }
-            if defined_at(self.reading.index, case, seed) {
-                hit("defined-at", Vec::new());
-            }
-            for (provider, inputs) in &providers {
-                if any_covers(self.reading.index, inputs, seed) {
-                    hit("requires", vec![(*provider).to_owned()]);
-                }
-            }
-            if candidate.scope.engine_touched(self.reading.index, path) {
-                hit("engine", Vec::new());
-            }
+        }
+        for at in self.engine(candidate) {
+            hit(&mut out, at, "engine", Vec::new());
         }
         // What the changed units reach, through the graph, of what the
         // case exercises.
@@ -402,7 +466,7 @@ impl Work<'_> {
             if is_glob(subject) {
                 continue;
             }
-            for unit in lifted(self.reading.index, subject) {
+            for unit in lifted(reading.index, subject) {
                 if let Some(chain) = self.reached.get(&unit) {
                     // A chain of one is the changed unit itself, which
                     // the path match above has said already.
@@ -430,10 +494,8 @@ impl Work<'_> {
         // A unit reason attributes every seed that changed that unit.
         for reason in out.iter().filter(|reason| reason.change.is_none()) {
             if let Some(start) = reason.via.first() {
-                for seed in &self.request.seeds {
-                    if lifted(self.reading.index, &seed.path).contains(start) {
-                        self.attributed.insert(seed.path.clone());
-                    }
+                for at in self.changing.get(start).into_iter().flatten() {
+                    self.attributed.insert(request.seeds[*at].path.clone());
                 }
             }
         }
@@ -543,14 +605,22 @@ pub fn select<'a>(
 
     // ---- what the changed paths reach --------------------------------------
     let mut changed_units: BTreeSet<String> = BTreeSet::new();
-    for seed in &request.seeds {
-        changed_units.extend(lifted(reading.index, &seed.path));
+    let mut changing: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (at, seed) in request.seeds.iter().enumerate() {
+        for unit in lifted(reading.index, &seed.path) {
+            changing.entry(unit.clone()).or_default().push(at);
+            changed_units.insert(unit);
+        }
     }
     let mut work = Work {
         request,
         reading,
         reached: (reading.dependents)(&changed_units),
         attributed: BTreeSet::new(),
+        covered: BTreeMap::new(),
+        defining: BTreeMap::new(),
+        engines: BTreeMap::new(),
+        changing,
     };
     let filtered = !request.tags.is_empty() || !request.covers.is_empty();
 
@@ -707,18 +777,27 @@ pub fn select<'a>(
         let coarse = index.source == Some(Source::Coarse);
         let complete = GlobSet::new(&suite.complete);
         let mut scope_only: Vec<&str> = Vec::new();
+        // The changed paths some case's own relation names, and where
+        // the cases are defined: asked of every seed, gathered once.
+        let claims: BTreeSet<&str> = reasons
+            .values()
+            .flatten()
+            .filter(|reason| reason.change.is_some() && reason.kind != "engine")
+            .filter_map(|reason| reason.path.as_deref())
+            .collect();
+        let sites: BTreeSet<&str> = index.cases.values().map(|case| case.at.as_str()).collect();
+        let site_dirs: Vec<&str> = sites
+            .iter()
+            .copied()
+            .filter(|site| reading.index.is_dir(site))
+            .collect();
         for seed in &material {
-            let claimed = reasons.values().flatten().any(|reason| {
-                reason.path.as_deref() == Some(seed.path.as_str())
-                    && reason.change.is_some()
-                    && reason.kind != "engine"
-            });
+            let claimed = claims.contains(seed.path.as_str());
             let mut unclaimed = false;
             let mut loose = coarse;
             for path in material_files(reading.index, scope, seed) {
-                let defines = index.cases.values().any(|case| {
-                    path == case.at || (reading.index.is_dir(&case.at) && under(path, &case.at))
-                });
+                let defines =
+                    sites.contains(path) || site_dirs.iter().any(|site| under(path, site));
                 if index.knowledge != Knowledge::Complete && !defines && !complete.matches(path) {
                     loose = true;
                 }
