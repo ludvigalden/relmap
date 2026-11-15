@@ -1,0 +1,5 @@
+error: unexpected argument '--no-such-flag' found
+
+Usage: webprobe run --format <FORMAT> --lease-timeout <DURATION>
+
+For more information, try '--help'.

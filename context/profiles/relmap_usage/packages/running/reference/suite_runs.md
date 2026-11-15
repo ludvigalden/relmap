@@ -447,7 +447,10 @@ A failed case and a failed standing check are findings (rules
 `case-failed` and `check-failed`, severity error): the run can vouch
 for what it ran, and exits 1, a failed check even though every case
 passed. A failing exit that no record explains is `nonzero-no-findings`
-as for any task.
+as for any task. An adapter that fails leaves nothing to read, as for
+any task: the batch is `parser-invalid` (`RELMAP-EXE016`) whatever its
+engine exited with, never `selection-rejected`, and its cases are
+`not-run (batch-error)`.
 
 Every case of a batch ends in exactly one record:
 
@@ -501,8 +504,9 @@ With `--json`, beside the records of any run:
 - one `case` record per case after its batch's task record: `suite`,
   `case`, `batch`, `selected`, `status`, `reason`, `duration_ms`,
   `checks`, `origin`, `synthesised` (true where relmap wrote the record),
-  and `sub` and `detail` where there are any; the records of cases no task was made
-  for follow the tasks, with `batch` null;
+  and `sub`, `detail` and `evidence` (the paths the engine named for the
+  case, as it wrote them) where there are any; the records of cases no
+  task was made for follow the tasks, with `batch` null;
 - one `selection` record per case that is not unaffected, before the
   tasks: `suite`, `case`, `state` (`selected`, `excluded`,
   `unresolved`), `origin` (`committed`, or `work` for a work case, whose

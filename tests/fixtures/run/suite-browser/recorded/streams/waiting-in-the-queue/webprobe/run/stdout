@@ -1,0 +1,2 @@
+{"schemaVersion":1,"type":"class","message":"full (default)"}
+{"schemaVersion":1,"type":"queue","event":"position","position":1,"ahead_of":[],"budget":"mem 96% cpu 32% psi-mem 0.35%"}

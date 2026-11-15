@@ -228,13 +228,21 @@ pub(crate) fn run(
         let mut beside = Beside::of(&stream);
         beside.terminal += parsed.len() as u64;
         // An engine handed something it does not know refuses all of
-        // it: a failing exit, and not one record.
+        // it: a failing exit, and not one record. Where an adapter was
+        // to write the records and did not answer, the silence is the
+        // adapter's and says nothing of the engine.
         let failing = ran.result.failure
             || matches!(
                 ran.result.cause,
                 Some(Cause::UnexpectedExit | Cause::NonzeroNoFindings)
             );
-        if !batch.units.is_empty() && stream.records == 0 && failing && !ran.result.partial {
+        let unread = ran.result.cause == Some(Cause::ParserInvalid);
+        if !batch.units.is_empty()
+            && stream.records == 0
+            && failing
+            && !unread
+            && !ran.result.partial
+        {
             beside.rejected = Some(format!(
                 "the engine ended with exit {} and wrote no record: it refused what it was handed, or failed before it began",
                 ran.exit.map_or("-".to_owned(), |code| code.to_string())

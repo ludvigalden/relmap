@@ -147,10 +147,17 @@ fn overlay(from: &Path, to: &Path) -> Result<(), String> {
 
 /// Answers as the linked tool `name`: replays ROOT/NAME/KEY from the
 /// first STUB_TOOLS root holding it (KEY is the first argument, else
-/// `_`), applies its `apply/` writes, then prefers KEY.after.
+/// `_`), applies its `apply/` writes, then prefers KEY.after. One line
+/// per process, the name and its arguments, goes to $STUB_LOG when set.
 fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     let roots =
         std::env::var("STUB_TOOLS").map_err(|_| format!("{name}: STUB_TOOLS is not set"))?;
+    // What a case reads to see which tools were started, and with what.
+    if let Ok(log) = std::env::var("STUB_LOG") {
+        let mut words = vec![name];
+        words.extend(args.iter().map(String::as_str));
+        write_lines(&log, &[words.join(" ")], true).map_err(|error| error.to_string())?;
+    }
     // Where a write is remembered: STUB_STATE, as each task of a run
     // may have a temporary directory of its own.
     let marker = std::env::var_os("STUB_STATE").map_or_else(

@@ -260,6 +260,74 @@ parser e2e-cases format=adapter tool=demo.e2e-adapter {
 }
 ```
 
+### One document per invocation, read through an adapter
+
+An engine that judges one document per invocation and prints a stream
+of its own needs no change to speak the protocol: the suite hands it
+one case at a time, and an adapter turns each run's stream into that
+case's record.
+
+```kdl
+repo demo {
+    provider browser {
+        kind capability
+        platform linux
+        probe "pagecheck-adapter" "ready" {
+            ok 0
+        }
+    }
+    parser pagecheck-cases format=adapter tool=demo.pagecheck-adapter {
+        run "{tool.pagecheck-adapter}" "records" "--case" "{cases}"
+    }
+    action e2e kind=test tool=demo.pagecheck {
+        on repo
+        inputs "tests/e2e/**"
+        timeout "20m"
+        run "sh" "-c" #"exec "$0" run --format ndjson <"tests/e2e/$1""# "{tool.pagecheck}" "{cases}" {
+            ok 0
+            findings 1 2 3 4 5
+            parse demo.pagecheck-cases
+        }
+    }
+    suite e2e action=demo.e2e {
+        about "One document per case"
+        root "tests/e2e"
+        discover static files "*.kdl"
+        select case max=1
+        protocol 1
+        exercises "apps/site"
+        requires browser
+        checks required
+    }
+}
+```
+
+`max=1` makes every document a batch of its own: one run of the
+engine, then one run of the adapter, which reads that run's output on
+its standard input and is told the document, since the engine's stream
+need not name it. The adapter answers with one `case` record for the
+document (its `checks`, a `sub` entry per step, under `evidence` the
+directory the engine kept of the run) and an `end` record. Every exit
+by which the engine says that it judged the document, or why it could
+not, is listed under `ok` or `findings`; the record then says which it
+was:
+
+| The engine's exit                                                                    | The adapter writes                                                                                                                       | The run                                                                   |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `ok`                                                                                 | `passed`                                                                                                                                 | complete, exit 0                                                          |
+| a `findings` exit                                                                    | `failed`                                                                                                                                 | complete, exit 1 (`case-failed`)                                          |
+| a `findings` exit                                                                    | `errored`, the reason saying what kept the document from being judged (it was refused, a step broke, a browser or a lease was not there) | withheld, exit 3 (`case-errored`)                                         |
+| one the form does not list (a usage error, the engine's own exit after an interrupt) | no `case` record                                                                                                                         | withheld, exit 3 (`unexpected-exit`); the case is `not-run (batch-error)` |
+
+The exit and the record are held against each other, and neither
+passes a document alone: a `passed` record under a `findings` exit is
+`nonzero-no-findings`, a `failed` record under exit 0 fails the run,
+and exit 0 with no `case` record leaves the document `case-missing`.
+An adapter that itself fails has written nothing that is read: the
+batch is a parser error (`parser-invalid`), whatever the engine exited
+with. The provider's probe is asked once, before the first document;
+where it does not hold, no document's engine is started.
+
 ### The action's command line
 
 A suite-bound action may name four placeholders beside the ones every
