@@ -69,11 +69,13 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-HOOK003 | error   | a release record is staged while its line has uncovered commits                                                                                                                                                                    |
 | RELMAP-HOOK004 | error   | a hook file exists that relmap did not write                                                                                                                                                                                       |
 | RELMAP-HOOK005 | error   | during a merge, rebase, cherry-pick or revert, a file is staged with its conflict markers (the checks duty)                                                                                                                        |
-| RELMAP-HOOK006 | error   | a path under the work root is staged                                                                                                                                                                                               |
-| RELMAP-WORK001 | error   | the work root exists and git does not ignore it (`vet map`)                                                                                                                                                                        |
-| RELMAP-WORK002 | error   | a file under the work root is committed (`vet map`)                                                                                                                                                                                |
-| RELMAP-WORK003 | error   | a work test mirrors a directory the repository does not have (`vet map`; refuses `test --work`, exit 2)                                                                                                                            |
-| RELMAP-WORK007 | error   | a work root or a work block cannot be carried out as written: two roots in one layer, a block on an action that is no test, a place rule of the wrong shape, an edit that cannot be read; `test --work` with no work root (exit 2) |
+| RELMAP-HOOK007 | error   | a path under `map.local/` is staged                                                                                                                                                                                                |
+| RELMAP-WORK003 | error   | a work test mirrors a directory the repository does not have (refuses `test --work`, exit 2)                                                                                                                                       |
+| RELMAP-WORK007 | error   | a work block or a repository `work` node cannot be carried out as written: two nodes in a layer, a resolver `run` without `{ref}`, a block on an action that is not a test, a bad place rule or edit; a retired `work "ROOT"` node |
+| RELMAP-WORK008 | error   | a work-test directory is the repository root or a directory above it: `work-dir-escapes` (refuses `test --work`, exit 2)                                                                                                           |
+| RELMAP-WORK009 | error   | a work-test directory inside the repository is not ignored by git: `work-dir-not-ignored` (refuses `test --work`, exit 2)                                                                                                          |
+| RELMAP-WORK010 | error   | git tracks, or has staged, a file of a work-test directory: `work-dir-tracked` (refuses `test --work`, exit 2)                                                                                                                     |
+| RELMAP-WORK011 | error   | two work files of one run mirror one repository path: `work-mirror-collides` (refuses `test --work`, exit 2)                                                                                                                       |
 | RELMAP-TAG001  | error   | a remote tag's object is not in the repository, so its annotation cannot be read without a fetch relmap never makes                                                                                                                |
 | RELMAP-TAG002  | error   | a remote tag is lightweight or names no tag object, so it carries no identity annotation                                                                                                                                           |
 | RELMAP-DEC001  | error   | the commit coverage is assumed at names no commit                                                                                                                                                                                  |
@@ -157,6 +159,11 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ005 | error | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only` |
 | RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 2)                                                                          |
 | RELMAP-REQ007 | error | `relmap run` names a tool that more than one `run` action runs; the message names them                                                                     |
+| RELMAP-REQ030 | error | `--work` is given no argument: `work-needs-argument`                                                                                                       |
+| RELMAP-REQ031 | error | the resolver refused a work reference; its diagnostic is passed on: `work-unresolved`                                                                      |
+| RELMAP-REQ032 | error | a work reference is given and the map declares no resolver: `work-resolver-undeclared`                                                                     |
+| RELMAP-REQ033 | error | an absolute path given to `--work` is no existing directory: `work-dir-missing`                                                                            |
+| RELMAP-REQ034 | error | `--work` is given together with paths: `work-takes-no-path`                                                                                                |
 
 A task's cause, and a skip that withholds the verdict, are reported
 with these codes; the token after the colon is the cause or skip
@@ -195,6 +202,9 @@ the row says otherwise:
 | RELMAP-WORK004 | error   | a work test would be placed over a file that exists: `work-placed-exists`                                         |
 | RELMAP-WORK005 | error   | a work test does not compile, failing its group: `work-not-compiled`                                              |
 | RELMAP-WORK006 | error   | a work test could not be placed (the work copy, a rendered file or an edit failed): `work-placement-failed`       |
+| RELMAP-EXE080  | error   | the resolver says a work reference's store is not on this device; nothing runs: `work-unavailable`                |
+| RELMAP-EXE081  | error   | the resolver's answer is not one relmap reads; nothing runs: `work-resolve-protocol`                              |
+| RELMAP-EXE082  | error   | a file of a work-test directory was run by nothing; its `work` record says why: `work-skipped`                    |
 
 A tool that cannot be had is the skip named in its row (`tool-missing`
 where the row names none) for the tasks that need it, and fails
@@ -228,7 +238,7 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-FILE007   | error   | a placeholder names nothing its file expands                                                                                                                         |
 | RELMAP-FILE008   | error   | a file's `when` is no condition                                                                                                                                      |
 | RELMAP-FILE009   | error   | `for`, `adopt` or a command line names no file, tool or action the map imports                                                                                       |
-| RELMAP-FILE010   | error   | the tracked set (an area, a `track`) names a path in `map.local/` or the work root, which the generated `.gitignore` always ignores                                  |
+| RELMAP-FILE010   | error   | the tracked set (an area, a `track`) names a path in `map.local/`, which the generated `.gitignore` always ignores                                                   |
 | RELMAP-FILE011   | error   | git tracks a file the generated `.gitignore` would ignore (`vet map`, `files --check`)                                                                               |
 | RELMAP-FILE012   | error   | a map `ignore` hides a whole area                                                                                                                                    |
 | RELMAP-FILE013   | error   | two path alternatives of one file exist together                                                                                                                     |
@@ -246,6 +256,105 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-COMMIT004 | error   | a commit message ends in trailers and the policy says `trailers #false`                                                                                              |
 | RELMAP-COMMIT005 | error   | the pre-commit hook: the commit would be authored as an identity the local `commits` block does not name                                                             |
 | RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer: an `author` in `map/`, the rules in `map.local/`, or two committed blocks                                                      |
+
+| Code          | Level | Condition (`vet map`; a run verb refuses to start, exit 2)                                                                                  |
+| ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST001 | error | a suite binds an action nothing declares                                                                                                    |
+| RELMAP-TST002 | error | a suite binds an action that is not of kind `test`                                                                                          |
+| RELMAP-TST003 | error | a suite binds an action that is not `on repo`                                                                                               |
+| RELMAP-TST004 | error | two suites bind one action                                                                                                                  |
+| RELMAP-TST005 | error | a suite selects cases or groups and its action's run form names neither `{cases}` nor `{cases.file}`                                        |
+| RELMAP-TST006 | error | a suite declaration relmap cannot use as written                                                                                            |
+| RELMAP-TST007 | error | a suite whose engine runs only the whole suite declares a label, an exclusion, per-case providers or a shared state: `partition-impossible` |
+| RELMAP-TST008 | error | a provider nothing declares is named                                                                                                        |
+| RELMAP-TST009 | error | providers need one another in a circle                                                                                                      |
+| RELMAP-TST010 | error | a provider declaration relmap cannot use as written                                                                                         |
+| RELMAP-TST011 | error | an engine discovery names no inputs                                                                                                         |
+| RELMAP-TST012 | error | a suite or a `relate` names a tag no facet declares                                                                                         |
+| RELMAP-TST013 | error | `map.local/` configures or switches a suite-bound action, or declares `untested`                                                            |
+| RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
+| RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
+| RELMAP-TST030 | error | a discovery command names a placeholder other than `{repo}`, `{relmap}`, `{scratch}` and a needed action's capture: `discover-placeholder`  |
+
+| Code          | Level | Condition (`vet map`; the line is not in effect, and a run verb goes on without it)                                                            |
+| ------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST013 | error | `map.local/` declares `tests allow`, or a `committed-tests` looser than the committed map's                                                    |
+| RELMAP-TST020 | error | a `policy` line of testing (`hook-tests`, `committed-tests`) is written with two values among the committed documents, or among the local ones |
+| RELMAP-TST021 | error | a `tests allow` line names two forms or none, or a `kind` that is no library and no unit kind                                                  |
+| RELMAP-TST022 | error | a `tests allow` line matches no file of the map, or names no unit                                                                              |
+
+| Code          | Level   | Condition (the `committed-tests` task of `relmap check`, and the pre-commit hook's checks duty)                                                                                                                     |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-POL001 | error   | a tracked file holds test code the `committed-tests` policy refuses: added by the change being checked (`changed`), or anywhere (`strict`); a warning under `check --strict-tests` for what the policy leaves alone |
+| RELMAP-POL002 | warning | as many test names left an edited file as came to it: taken for renamed tests                                                                                                                                       |
+| RELMAP-POL003 | error   | git tracks a file the repository's own `.gitignore` files ignore; by the policy's mode, as `RELMAP-POL001`                                                                                                          |
+
+The test layer's discovery (`list cases`, `vet map`, and for a suite its engine lists `discover` and `test`; `reference/test_suites.md` of the authoring profile):
+
+| Code          | Level   | Condition                                                                                                                                                                    |
+| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-TST016 | error   | a suite's exclusions cover every case it holds (`vet map`)                                                                                                                   |
+| RELMAP-TST040 | error   | an action's `memory` is no size, or says more than a size and `advisory`                                                                                                     |
+| RELMAP-REQ008 | error   | a request names a suite the map does not declare (exit 2)                                                                                                                    |
+| RELMAP-EXE040 | error   | a discovery could not be carried out: an enumerator's file cannot be read; an engine's command, or an action it takes a capture from, failed; or the command ran out of time |
+| RELMAP-EXE041 | error   | a suite holds no case                                                                                                                                                        |
+| RELMAP-EXE042 | error   | two cases of one suite share an id                                                                                                                                           |
+| RELMAP-EXE043 | error   | a suite's static enumerator and its engine list different ids, or two runs of one discovery list different records: `discovery-disagreement`                                 |
+| RELMAP-EXE044 | error   | a case id is not one an engine can be handed, or what an engine printed or wrote breaks the case protocol: `protocol-violation`                                              |
+| RELMAP-EXE045 | error   | a `cases` pattern of a `relate`, a label or an exclusion matches no case                                                                                                     |
+| RELMAP-EXE046 | error   | a dependency an engine reports lies outside the suite's scope                                                                                                                |
+| RELMAP-EXE047 | error   | a case depends on a path that is not there                                                                                                                                   |
+| RELMAP-EXE048 | error   | an engine reports a tag, a provider or a state scope nothing declares                                                                                                        |
+| RELMAP-EXE049 | error   | an engine reports a case defined under no root of its suite                                                                                                                  |
+| RELMAP-EXE050 | error   | a file that may hold cases could not be loaded                                                                                                                               |
+| RELMAP-EXE090 | warning | a `relate` declares a relation an engine that reports every dependency does not report: `relation-drift` (a finding of `discover`; said by `test`)                           |
+| RELMAP-EXE091 | info    | a `relate` declares a relation its engine reports itself: `relation-redundant`                                                                                               |
+
+Selecting cases (`reference/suite_runs.md`; each refuses the request, exit 2):
+
+| Code          | Level | Condition                                                                           |
+| ------------- | ----- | ----------------------------------------------------------------------------------- |
+| RELMAP-REQ009 | error | `--case` or `--exclude` names no case                                               |
+| RELMAP-REQ010 | error | `--tag` names a tag no facet declares                                               |
+| RELMAP-REQ011 | error | no source is given and a candidate suite does not run whole unasked                 |
+| RELMAP-REQ012 | error | `--suite` names a suite that runs whole only with `--whole "REASON"`                |
+| RELMAP-REQ013 | error | the change source does not read: no base, or a listing that is missing or malformed |
+| RELMAP-REQ014 | error | `--exclude` gives no reason                                                         |
+| RELMAP-REQ015 | error | `--confirms` names a run that cannot be answered: `confirms-unusable`               |
+| RELMAP-REQ016 | error | `--solo`, and a selected suite's engine takes no single case: `solo-unsupported`    |
+| RELMAP-REQ017 | error | a work case has the id of a committed case of its suite or of another work case     |
+| RELMAP-REQ018 | error | `--work` is given a case, suite, tag, covers, exclude or change flag                |
+
+What a selection leaves open (each withholds the verdict, exit 3):
+
+| Code          | Level | Condition                                                                             |
+| ------------- | ----- | ------------------------------------------------------------------------------------- |
+| RELMAP-EXE051 | error | the selection could not decide something of a candidate suite: `selection-unresolved` |
+| RELMAP-EXE052 | error | a changed path nothing accounts for: `seed-unattributed`                              |
+| RELMAP-EXE053 | error | a change source with no changed path: `nothing-selected`                              |
+
+Running suites (`reference/suite_runs.md`; each withholds the verdict, exit 3):
+
+| Code          | Level | Condition                                                                                                                                         |
+| ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-EXE054 | error | a provider a batch depends on is not ready: `provider-unavailable`                                                                                |
+| RELMAP-EXE055 | error | this host cannot give what a batch needs at all: `precondition-unsupported`                                                                       |
+| RELMAP-EXE056 | error | a task claims more memory than is available: `resource-unavailable`                                                                               |
+| RELMAP-EXE057 | error | a lock a batch claims is held by another run: `resource-busy`                                                                                     |
+| RELMAP-EXE058 | error | selected cases of a suite did not run because a skip removed their batch: `batch-skipped`                                                         |
+| RELMAP-EXE059 | error | the engine cannot be handed the split its cases need (a label, an exclusion, a provider or a state takes part of a group): `partition-impossible` |
+| RELMAP-EXE060 | error | an engine ended with a failing exit and no record: `selection-rejected`                                                                           |
+| RELMAP-EXE061 | error | a case handed to the engine has no record: `case-missing`                                                                                         |
+| RELMAP-EXE062 | error | the engine reported a case it was not handed: `case-unexpected`                                                                                   |
+| RELMAP-EXE063 | error | the engine reported one case more than once: `case-duplicate`                                                                                     |
+| RELMAP-EXE064 | error | the engine reported a case it could not judge: `case-errored`                                                                                     |
+| RELMAP-EXE065 | error | the engine skipped a case it was handed: `case-skipped`                                                                                           |
+| RELMAP-EXE066 | error | a case passed with no check executed, in a suite that requires one: `case-vacuous`                                                                |
+| RELMAP-EXE067 | error | a standing check of a batch errored or did not run: `check-not-run`                                                                               |
+| RELMAP-EXE068 | error | the setup or a reset of the engine's environment failed: `provider-failed`                                                                        |
+| RELMAP-EXE069 | error | the teardown of the engine's environment failed, or an environment's `clean` check failed after a batch: `teardown-failed`                        |
+| RELMAP-EXE070 | error | a precondition held before a batch and not after it: `precondition-lost`                                                                          |
+| RELMAP-EXE071 | error | the run changed the work tree: `tree-modified`                                                                                                    |
 
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and

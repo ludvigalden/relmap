@@ -1,0 +1,28 @@
+// A suite of three cases, one per file, run by an engine that prints
+// one verdict line per case. The cases replace what the engine prints.
+repo demo {
+    // ok NAME / FAILED NAME / skip NAME
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action scenarios kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        run "stub" "replay" "replay/engine" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        about "One case per file under cases"
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

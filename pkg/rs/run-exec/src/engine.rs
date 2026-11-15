@@ -86,6 +86,8 @@ struct Live {
     keys: Vec<String>,
     writer: bool,
     solo: bool,
+    /// The task claims memory: no other that does runs beside it.
+    memory: bool,
 }
 
 struct Pass<'a, 'c> {
@@ -111,6 +113,7 @@ impl Pass<'_, '_> {
         let mut record = TaskRecord::planned(&self.tasks[at]);
         record.settle(&result);
         record.blocked = self.blocked[at].clone();
+        crate::cases::unrun(&self.tasks[at], &mut record);
         self.done[at] = Some(Finished {
             record,
             result,
@@ -224,6 +227,10 @@ impl Pass<'_, '_> {
             && !(task.writer
                 && (running.values().any(|live| live.writer)
                     || earlier.iter().any(|other| self.tasks[*other].writer)))
+            // What the host has available is read when a task that
+            // claims memory starts, so no two of them run at once.
+            && (!running.values().any(|live| live.memory)
+                || crate::providers::memory(self.cx, task).is_empty())
     }
 
     fn start<'scope>(
@@ -255,23 +262,34 @@ impl Pass<'_, '_> {
             keys: task.exclusive.clone(),
             writer: task.writer,
             solo: self.solo(at),
+            memory: !crate::providers::memory(self.cx, &task).is_empty(),
         };
         let cancel = Arc::clone(&live.cancel);
         let report = report.clone();
         let cx = self.cx;
+        // A task an earlier run of the invocation finished is taken as
+        // it ended there.
+        let earlier = cx
+            .options
+            .earlier
+            .as_ref()
+            .and_then(|earlier| earlier.take(&task));
         scope.spawn(move || {
-            let finished = catch_unwind(AssertUnwindSafe(|| {
-                exec::execute(cx, &task, &guards, &cancel)
-            }))
-            .unwrap_or_else(|_| {
-                let result = TaskResult::spawn_failed("the engine failed while running the task");
-                let mut record = TaskRecord::planned(&task);
-                record.settle(&result);
-                Finished {
-                    record,
-                    result,
-                    discarded: false,
-                }
+            let finished = earlier.unwrap_or_else(|| {
+                catch_unwind(AssertUnwindSafe(|| {
+                    exec::execute(cx, &task, &guards, &cancel)
+                }))
+                .unwrap_or_else(|_| {
+                    let result =
+                        TaskResult::spawn_failed("the engine failed while running the task");
+                    let mut record = TaskRecord::planned(&task);
+                    record.settle(&result);
+                    Finished {
+                        record,
+                        result,
+                        discarded: false,
+                    }
+                })
             });
             let _ = report.send((at, finished));
         });
@@ -457,6 +475,9 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
             pass.skip(at, result);
         }
         if let Some(finished) = pass.done[at].take() {
+            if let Some(earlier) = &cx.options.earlier {
+                earlier.keep(&pass.tasks[at], &finished);
+            }
             output.findings.extend(finished.result.findings);
             output.records.push(finished.record);
         }

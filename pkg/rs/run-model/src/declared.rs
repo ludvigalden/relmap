@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
     Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
-    Gitignore, Ignore, IgnoreSet, Level, Parser, Prefer, RecipeTemplate, SecretBinding,
-    SecretSource, SignalSource, Style, Switch, Tool, Track, Withhold, WorkRoot,
+    Gitignore, Ignore, IgnoreSet, Level, Parser, Policy, Prefer, RecipeTemplate, SecretBinding,
+    SecretSource, SignalSource, Style, Suite, Switch, TestProvider, TestsAllow, Tool, Track,
+    Untested, Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -119,8 +120,9 @@ pub struct Declarations {
     own: BTreeSet<String>,
     /// The namespaces declared by library documents.
     libraries: BTreeSet<String>,
-    /// Each `work` root declaration, with the layer it is written in.
-    work: Vec<(Layer, Declared<WorkRoot>)>,
+    /// Each repository-level `work` node, with the layer it is written
+    /// in.
+    work: Vec<(Layer, Declared<Work>)>,
     /// Owned files, by `NS.NAME`.
     files: BTreeMap<String, Declared<File>>,
     /// The files the map has adopted, each where it says so.
@@ -136,6 +138,19 @@ pub struct Declarations {
     ignore_sets: BTreeMap<String, (Layer, Declared<IgnoreSet>)>,
     attributes: Vec<(Layer, Declared<GitAttributes>)>,
     commits: Vec<(Layer, Declared<Commits>)>,
+    /// The test layer: suites and providers by `NS.NAME`, and what the
+    /// map says needs no test, each with the layer it is written in.
+    suites: BTreeMap<String, (Layer, Declared<Suite>)>,
+    providers: BTreeMap<String, (Layer, Declared<TestProvider>)>,
+    untested: Vec<(Layer, Declared<Untested>)>,
+    /// Every `enable` and `disable` entry written under `map.local/`.
+    local_switches: Vec<Declared<String>>,
+    /// Every `policy` block, with the layer it is written in, in the
+    /// order read.
+    policies: Vec<(Layer, Declared<Policy>)>,
+    /// Every `tests allow` line, with the layer it is written in, in
+    /// the order read.
+    tests_allow: Vec<(Layer, Declared<TestsAllow>)>,
 }
 
 impl Declarations {
@@ -221,18 +236,30 @@ impl Declarations {
                     let value = configure.clone();
                     declared.configures.push((layer, Declared { value, site }));
                 }
-                Item::Enable(enable) => declared.enabled.extend(
-                    enable
-                        .actions
-                        .iter()
-                        .map(|action| action.written().to_owned()),
-                ),
-                Item::Disable(disable) => declared.disabled.extend(
-                    disable
-                        .actions
-                        .iter()
-                        .map(|action| action.written().to_owned()),
-                ),
+                Item::Enable(enable) => {
+                    for action in &enable.actions {
+                        let name = action.written().to_owned();
+                        if map_model::is_local(site.path()) {
+                            declared.local_switches.push(Declared {
+                                value: name.clone(),
+                                site: site.clone(),
+                            });
+                        }
+                        declared.enabled.insert(name);
+                    }
+                }
+                Item::Disable(disable) => {
+                    for action in &disable.actions {
+                        let name = action.written().to_owned();
+                        if map_model::is_local(site.path()) {
+                            declared.local_switches.push(Declared {
+                                value: name.clone(),
+                                site: site.clone(),
+                            });
+                        }
+                        declared.disabled.insert(name);
+                    }
+                }
                 Item::RepoEnv(env) => declared.env.push(Declared {
                     value: (env.name.as_str().to_owned(), env.value.clone()),
                     site,
@@ -280,7 +307,7 @@ impl Declarations {
                         site,
                     });
                 }
-                Item::WorkRoot(work) => {
+                Item::Work(work) => {
                     let layer = if map_model::is_local(site.path()) {
                         Layer::Local
                     } else if own {
@@ -348,6 +375,37 @@ impl Declarations {
                     let layer = style_layer(&site, own);
                     let value = commits.clone();
                     declared.commits.push((layer, Declared { value, site }));
+                }
+                Item::Suite(suite) => {
+                    let layer = style_layer(&site, own);
+                    let name = format!("{}.{}", suite.namespace, suite.name);
+                    let value = suite.clone();
+                    declared
+                        .suites
+                        .insert(name, (layer, Declared { value, site }));
+                }
+                Item::TestProvider(provider) => {
+                    let layer = style_layer(&site, own);
+                    let name = format!("{}.{}", provider.namespace, provider.name);
+                    let value = provider.clone();
+                    declared
+                        .providers
+                        .insert(name, (layer, Declared { value, site }));
+                }
+                Item::Untested(untested) => {
+                    let layer = style_layer(&site, own);
+                    let value = untested.clone();
+                    declared.untested.push((layer, Declared { value, site }));
+                }
+                Item::Policy(policy) => {
+                    let layer = style_layer(&site, own);
+                    let value = policy.clone();
+                    declared.policies.push((layer, Declared { value, site }));
+                }
+                Item::TestsAllow(allow) => {
+                    let layer = style_layer(&site, own);
+                    let value = allow.clone();
+                    declared.tests_allow.push((layer, Declared { value, site }));
                 }
                 _ => {}
             }
@@ -581,15 +639,74 @@ impl Declarations {
         self.withholds.iter()
     }
 
-    /// Every `work` root declaration with its layer (a library's is
-    /// `core`), in the order read.
-    pub fn work_roots(&self) -> impl Iterator<Item = (Layer, &Declared<WorkRoot>)> {
+    /// Every suite, by `NS.NAME`, with the layer it is written in.
+    pub fn suites(&self) -> impl Iterator<Item = (&str, Layer, &Declared<Suite>)> {
+        self.suites
+            .iter()
+            .map(|(name, (layer, suite))| (name.as_str(), *layer, suite))
+    }
+
+    /// The suite named `NS.NAME`.
+    pub fn suite(&self, name: &str) -> Option<&Declared<Suite>> {
+        self.suites.get(name).map(|(_, suite)| suite)
+    }
+
+    /// The suites bound to the action `NS.NAME`, by their own names.
+    pub fn suites_of(&self, action: &str) -> Vec<&str> {
+        self.suites
+            .iter()
+            .filter(|(_, (_, suite))| suite.value.action.as_str() == action)
+            .map(|(name, _)| name.as_str())
+            .collect()
+    }
+
+    /// Every provider, by `NS.NAME`, with the layer it is written in.
+    pub fn providers(&self) -> impl Iterator<Item = (&str, Layer, &Declared<TestProvider>)> {
+        self.providers
+            .iter()
+            .map(|(name, (layer, provider))| (name.as_str(), *layer, provider))
+    }
+
+    /// The provider named `NS.NAME`.
+    pub fn provider(&self, name: &str) -> Option<&Declared<TestProvider>> {
+        self.providers.get(name).map(|(_, provider)| provider)
+    }
+
+    /// Every `untested` block, with the layer it is written in.
+    pub fn untested(&self) -> impl Iterator<Item = (Layer, &Declared<Untested>)> {
+        self.untested.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `policy` block, with the layer it is written in, in the
+    /// order read.
+    pub fn policies(&self) -> impl Iterator<Item = (Layer, &Declared<Policy>)> {
+        self.policies.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `tests allow` line, with the layer it is written in, in
+    /// the order read.
+    pub fn tests_allow(&self) -> impl Iterator<Item = (Layer, &Declared<TestsAllow>)> {
+        self.tests_allow
+            .iter()
+            .map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `enable` and `disable` entry a document under `map.local/`
+    /// writes, by the name it switches.
+    pub fn local_switches(&self) -> impl Iterator<Item = &Declared<String>> {
+        self.local_switches.iter()
+    }
+
+    /// Every repository-level `work` node with its layer (a library's
+    /// is `core`), in the order read.
+    pub fn works(&self) -> impl Iterator<Item = (Layer, &Declared<Work>)> {
         self.work.iter().map(|(layer, work)| (*layer, work))
     }
 
-    /// The `work` root in effect: the one of the highest layer, a
-    /// map's over a library's and a local document's over the map's.
-    pub fn work_root(&self) -> Option<&Declared<WorkRoot>> {
+    /// The repository-level `work` node in effect: the one of the
+    /// highest layer, a map's over a library's and a local document's
+    /// over the map's.
+    pub fn work(&self) -> Option<&Declared<Work>> {
         self.work
             .iter()
             .max_by_key(|(layer, _)| *layer)

@@ -18,6 +18,8 @@ schema map version="0" {
     import "files.kdl"
     import "choice.kdl"
     import "git.kdl"
+    import "tests.kdl"
+    import "committed.kdl"
 
     types {
         string Name {
@@ -44,6 +46,12 @@ schema map version="0" {
         enum VersionAuthority {
             member changelog description="Release records set versions; manifests are checked against them"
             member manifest description="Manifests set versions; release records must agree"
+        }
+        // What the pre-commit hook's check duty runs of the tests the
+        // staged paths select.
+        enum HookTests {
+            member never description="No test: the duty runs the checks alone; the default"
+            member staged description="The test actions the staged paths select, after the checks"
         }
         enum ProfileLayer {
             member core
@@ -101,6 +109,8 @@ schema map version="0" {
             }
             field unknown-unit "optional<Severity>"
             field part-edges "optional<list<Name>>"
+            field hook-tests "optional<HookTests>"
+            field committed-tests "optional<CommittedTests>"
         }
         object Facet {
             field name Name
@@ -189,6 +199,12 @@ schema map version="0" {
         children ignore-set
         children attributes
         children commits max-occurs=1
+        // the test layer (tests.kdl)
+        children suite
+        children provider
+        children untested
+        // what may be committed as a test (committed.kdl)
+        children tests
     }
 
     node profile role=container type=Profile {
@@ -228,6 +244,9 @@ schema map version="0" {
         children track
         children ignore-set
         children attributes
+        // the test layer (tests.kdl)
+        children suite
+        children provider
     }
 
     node import role=source-import type=Import {
@@ -285,9 +304,25 @@ schema map version="0" {
                 }
             }
         }
+        field hook-tests {
+            from {
+                child hook-tests {
+                    argument 0
+                }
+            }
+        }
         children version-authority max-occurs=1
         children unknown-unit max-occurs=1
         children part-edges max-occurs=1
+        field committed-tests {
+            from {
+                child committed-tests {
+                    argument 0
+                }
+            }
+        }
+        children hook-tests max-occurs=1
+        children committed-tests max-occurs=1
     }
 
     // A facet groups tags. Facets repeat across profiles and the map; a

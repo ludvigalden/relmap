@@ -1,0 +1,28 @@
+// A capability that must hold around every batch that depends on it;
+// two cases per invocation make two batches of three cases.
+repo demo {
+    provider quiet {
+        kind capability
+        precondition {
+            run "sh" "tools/quiet.sh"
+        }
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case max=2
+        requires quiet
+        whole allow
+    }
+}

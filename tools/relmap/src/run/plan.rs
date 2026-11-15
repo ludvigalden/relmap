@@ -90,7 +90,12 @@ fn work_lines(task: &Task, out: &mut String) {
         return;
     };
     for item in &work.items {
-        let what = if item.test { "test" } else { "companion" };
+        // A batch's work files define cases, which its suite names.
+        let what = match (item.test, task.batch.is_some()) {
+            (true, true) => "case",
+            (true, false) => "test",
+            (false, _) => "companion",
+        };
         let names = item.full_names();
         let names = if names.is_empty() {
             String::new()
@@ -108,7 +113,7 @@ fn work_lines(task: &Task, out: &mut String) {
     for (path, _) in &work.files {
         let _ = writeln!(out, "  work file {path}");
     }
-    if work.tests().next().is_some() {
+    if task.batch.is_none() && work.tests().next().is_some() {
         let _ = writeln!(out, "  work filter {}", work.test_filter());
     }
 }
@@ -142,6 +147,31 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
         "notes": task.notes,
         "secrets": secrets(decls, task),
     });
+    // A batch says which suite it runs and what it hands the engine.
+    if let Some(batch) = &task.batch
+        && let Some(object) = record.as_object_mut()
+    {
+        object.insert("suite".to_owned(), batch.suite.clone().into());
+        object.insert(
+            "batch".to_owned(),
+            json!({
+                "units": batch.units,
+                "opaque": batch.opaque,
+                "cases": batch
+                    .cases
+                    .iter()
+                    .map(|case| json!({
+                        "case": case.id,
+                        "selected": case.selected,
+                        "origin": case.origin,
+                    }))
+                    .collect::<Vec<_>>(),
+            }),
+        );
+        for (key, value) in super::providers::plan_members(batch) {
+            object.insert(key.to_owned(), value);
+        }
+    }
     // Only a task that places work tests says how.
     if task.work.is_some()
         && let Some(object) = record.as_object_mut()
@@ -331,19 +361,38 @@ fn table(
             task.form.as_str(),
             why,
             task.phase,
-            task.members.len(),
+            // A batch counts the cases it hands its engine.
+            task.batch
+                .as_ref()
+                .filter(|batch| !batch.opaque)
+                .map_or(task.members.len(), |batch| batch.cases.len()),
             argv(task).join(" ")
         );
+        if let Some(batch) = &task.batch {
+            let widened = batch.cases.iter().filter(|case| !case.selected).count();
+            let _ = writeln!(
+                out,
+                "  batch of {}: {}",
+                batch.suite,
+                if batch.opaque {
+                    "whatever the suite holds".to_owned()
+                } else {
+                    format!(
+                        "{} case(s), {} selected, {} run beside them",
+                        batch.cases.len(),
+                        batch.cases.len() - widened,
+                        widened
+                    )
+                }
+            );
+            for line in super::providers::plan_lines(batch) {
+                let _ = writeln!(out, "{line}");
+            }
+        }
         work_lines(task, out);
     }
     for row in &plan.work_rows {
-        let _ = writeln!(
-            out,
-            "  work {} {}: {}",
-            row.path,
-            row.status.as_str(),
-            row.detail.as_deref().unwrap_or_default()
-        );
+        let _ = writeln!(out, "{}", row.line());
     }
     for skip in &plan.skips {
         let note = if skip.evidence.is_empty() {
@@ -382,19 +431,75 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    // `plan test --work`: the work tests a `test --work` over the same
-    // paths would place, each task's placements and names.
+    // `plan test --work`: the work tests a `test --work` with the same
+    // arguments would place, each task's placements and names.
+    let mut sources = None;
     let (scope, work) = if request.work {
-        match super::work::prepare(flags, &world, &request) {
-            Ok((scope, work)) => (scope, Some(work)),
+        match super::work::prepare(flags, &world, &options, None, &request) {
+            Ok(prepared) => {
+                options.suites = prepared.suites;
+                options.cases = prepared.cases.map(std::sync::Arc::new);
+                (prepared.scope, Some(prepared.work))
+            }
             Err(exit) => return exit,
         }
     } else {
-        match world.scope(&request.paths, false, flags.json) {
-            Ok(scope) => (scope, None),
+        match super::suites::sources(&world, &options, &request, flags.json) {
+            Ok(sourced) if sourced.nothing => {
+                eprintln!("plan: no path differs from the base: the request selects nothing");
+                sources = Some(sourced);
+                (run_model::scope::Scope::whole(), None)
+            }
+            Ok(sourced) => {
+                let scope = sourced.scope.clone();
+                sources = Some(sourced);
+                (scope, None)
+            }
             Err(exit) => return exit,
         }
     };
+    if sources.as_ref().is_some_and(|sourced| sourced.nothing) {
+        if flags.json {
+            println!(
+                "{}",
+                json!({
+                    "type": "plan",
+                    "verb": request.verb.as_str(),
+                    "tasks": 0,
+                    "skipped": 0,
+                    "unselected": [],
+                    "errors": [],
+                    "cause": Cause::NothingSelected.as_str(),
+                    "exit": Exit::Clean.code(),
+                    "map_local": world.decls.map_local,
+                })
+            );
+        }
+        return Exit::Clean;
+    }
+    // A test plan's suites are selected from what is known without
+    // running anything: no discovery command, no probe.
+    if request.verb == super::Verb::Test
+        && let Some(sourced) = &sources
+        && let Err(exit) = super::suites::prepare(&world, &mut options, &request, sourced, true)
+    {
+        return exit;
+    }
+    let selection_id: Option<serde_json::Value> = options.cases.as_ref().and_then(|cases| {
+        cases
+            .summary
+            .iter()
+            .find(|(key, _)| key == "selection_id")
+            .and_then(|(_, value)| serde_json::from_str(value).ok())
+    });
+    if let Some(cases) = &options.cases {
+        for line in &cases.explain {
+            eprintln!("{line}");
+        }
+        for line in &cases.problems {
+            eprintln!("{line}");
+        }
+    }
     let index = world.index();
     let mut planned = plan_request(&world, &options, &request, scope);
     planned.batch = batch;
@@ -463,7 +568,44 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     };
     let mut out = String::new();
     let out = &mut out;
+    let work_dirs = planned
+        .work
+        .as_ref()
+        .map_or(&[][..], |work| work.index.dirs.as_slice());
     if flags.json {
+        // The selection first: one record per case that is not
+        // unaffected, one per changed path, one per candidate suite.
+        if let Some(cases) = &options.cases {
+            for record in &cases.records {
+                let _ = writeln!(out, "{record}");
+            }
+            for suite in &cases.suites {
+                let mut record = serde_json::Map::new();
+                record.insert("type".to_owned(), "suite".into());
+                record.insert("suite".to_owned(), suite.suite.clone().into());
+                record.insert("action".to_owned(), suite.action.clone().into());
+                for (key, value) in &suite.record {
+                    record.insert(
+                        key.clone(),
+                        serde_json::from_str(value).unwrap_or(serde_json::Value::Null),
+                    );
+                }
+                record.insert(
+                    "counts".to_owned(),
+                    json!({
+                        "discovered": suite.discovered,
+                        "selected": suite.selected,
+                        "unaffected": suite.unaffected,
+                        "excluded": suite.excluded,
+                        "unresolved": suite.unresolved,
+                    }),
+                );
+                let _ = writeln!(out, "{}", serde_json::Value::Object(record));
+            }
+        }
+        for dir in work_dirs {
+            let _ = writeln!(out, "{}", dir.to_json());
+        }
         for task in &plan.tasks {
             let _ = writeln!(out, "{}", task_record(&world.decls, task));
         }
@@ -488,32 +630,38 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
                 })
             );
         }
-        let _ = writeln!(
-            out,
-            "{}",
-            json!({
-                "type": "plan",
-                "verb": planned.verb.as_str(),
-                "tasks": plan.tasks.len(),
-                "skipped": plan.skips.len(),
-                "unselected": plan.unselected,
-                "files": in_scope,
-                "unchecked": unchecked,
-                "errors": plan.errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
-                "cause": plan.errors.first().map(|_| if usage {
-                    Cause::Usage.as_str()
-                } else {
-                    Cause::MapInvalid.as_str()
-                }),
-                "exit": exit.code(),
-                "map_local": world.decls.map_local,
-            })
-        );
+        let mut record = json!({
+            "type": "plan",
+            "verb": planned.verb.as_str(),
+            "tasks": plan.tasks.len(),
+            "skipped": plan.skips.len(),
+            "unselected": plan.unselected,
+            "files": in_scope,
+            "unchecked": unchecked,
+            "errors": plan.errors.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            "cause": plan.errors.first().map(|_| if usage {
+                Cause::Usage.as_str()
+            } else {
+                Cause::MapInvalid.as_str()
+            }),
+            "exit": exit.code(),
+            "map_local": world.decls.map_local,
+        });
+        // A plan over suites names itself and the selection it is of;
+        // any other plan is the record it always was.
+        if options.cases.is_some() {
+            record["plan_id"] = run_exec::plan_id(&plan).into();
+            record["selection_id"] = selection_id.clone().unwrap_or(serde_json::Value::Null);
+        }
+        let _ = writeln!(out, "{record}");
     } else {
         if explain {
             for explained in &plan.explained {
                 let _ = writeln!(out, "{}", explained_line(explained));
             }
+        }
+        for dir in work_dirs {
+            let _ = writeln!(out, "{}", dir.line());
         }
         table(&world.decls, &plan, unchecked, in_scope, out);
     }

@@ -1,0 +1,628 @@
+// The test layer: suites, providers and what needs no test. A suite is
+// bound to one repository-level test action and says where its cases
+// are, how they are found and the finest unit its engine can be told to
+// run; a case is never declared, it is discovered. A provider is an
+// environment a suite or a case requires. Relations between cases and
+// what they depend on are kept beside the dependency graph and never in
+// it: nothing here moves a release decision.
+schema map version="0" {
+    types {
+        enum DiscoverMode {
+            member static description="relmap enumerates the cases itself, from the walked tree; nothing is run"
+            member engine description="The engine's own command lists the cases and what each depends on"
+        }
+        // The static enumerators: matchers of paths and lines, never
+        // readers of a repository's own case format.
+        enum Enumerator {
+            member dirs description="Each directory under a root, holding the marker when one is named"
+            member files description="Each file under a root matching a pattern"
+            member lines description="Each line of one file that the case expression matches"
+            member markers description="Each file matching a pattern, named by the scalar at its key"
+        }
+        // The finest unit the engine accepts.
+        enum SelectUnit {
+            member case
+            member group
+            member suite
+        }
+        enum WholePolicy {
+            member allow description="Every case may run without a reason"
+            member deny description="A whole-suite run needs a reason; the default"
+        }
+        enum ChecksPolicy {
+            member required description="A passed case reports at least one executed check"
+        }
+        // Who runs a provider's lifecycle.
+        enum ProviderKind {
+            member capability description="Nobody: a read-only probe decides readiness"
+            member environment description="The engine, inside its own invocation"
+        }
+        // How cases may share one state scope inside one invocation.
+        enum ShareMode {
+            member any description="No constraint: the engine isolates or resets the scope per case"
+            member same description="Only cases with an equal token share a batch"
+            member solo description="A case whose token is not `none` runs alone"
+        }
+        enum ClaimKind {
+            member memory
+            member lock
+        }
+        enum LockScope {
+            member run description="Other tasks of this invocation"
+            member checkout description="Other relmap invocations in this checkout"
+            member host description="Other relmap invocations of this user on this host"
+        }
+        enum HostPlatform {
+            member linux
+            member macos
+        }
+        // A provider by its name: NAME within the declaring namespace,
+        // or NAMESPACE.NAME for one a library declares.
+        string ProviderName {
+            pattern #"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)?$"#
+        }
+
+        // A suite is named NAMESPACE.NAME, like the action it binds; the
+        // two names are kept apart, so a suite may share its action's.
+        object Suite {
+            field namespace Name
+            field name Name
+            // The repository-level test action the suite's engine is
+            // run through.
+            field action QualifiedSpelling
+            field about "optional<Text>"
+            // Where case definitions live.
+            field roots "list<RepoPath>"
+            field discovers "list<Discover>"
+            field select "optional<Select>"
+            // The version of the record protocol the engine speaks.
+            field protocol "optional<Integer>"
+            // What every case of the suite depends on.
+            field exercises "list<String>"
+            field uses "list<String>"
+            field requires "list<ProviderName>"
+            field tags "list<Name>"
+            // Files that are part of the engine beside the units the
+            // action is attached to: a change reaches every case.
+            field engine "list<String>"
+            // Paths for which the cases' own relations are complete.
+            field complete "list<String>"
+            field relates "list<Relate>"
+            field labels "list<CaseLabel>"
+            field excludes "list<CaseExclusion>"
+            field whole "optional<WholePolicy>"
+            field checks "optional<ChecksPolicy>"
+            field claims "list<ResourceClaim>"
+            constraints {
+                bound protocol min=1 max=1
+            }
+        }
+        // `discover static ENUMERATOR …` or `discover engine { … }`.
+        object Discover {
+            field mode DiscoverMode
+            field enumerator "optional<Enumerator>"
+            // files, markers: the patterns; lines: the one file.
+            field patterns "list<String>"
+            // dirs: a directory is a case only where it holds this file.
+            field marker "optional<String>"
+            // dirs: how many levels below a root a case lies.
+            field depth "optional<Integer>"
+            // markers: the top-level key whose scalar is the case's id.
+            field key "optional<String>"
+            // files: patterns of files that are no case.
+            field except "list<String>"
+            // lines: the expression a case line matches; its group `id`
+            // is the case.
+            field case "optional<Regex>"
+            // lines: expressions whose group `path` names a file the
+            // open case uses.
+            field deps "list<DepRule>"
+            // engine: the command that lists the cases.
+            field run "optional<DiscoverCommand>"
+            // engine: the files the listing is a function of.
+            field inputs "list<String>"
+            field timeout "optional<Duration>"
+            constraints {
+                bound depth min=1 max=16
+            }
+        }
+        object DepRule {
+            field pattern Regex
+            field prefix "optional<String>"
+        }
+        object DiscoverCommand {
+            field program Arg
+            field args "list<Arg>"
+        }
+        // `select case|group|suite [max=N]`.
+        object Select {
+            field unit SelectUnit
+            // The most units one invocation is handed.
+            field max "optional<Integer>"
+            constraints {
+                bound max min=1 max=1000000
+            }
+        }
+        // Relations for the cases a pattern matches, where discovery
+        // cannot know them. They add to what is derived, never remove.
+        object Relate {
+            field cases String
+            field exercises "list<String>"
+            field uses "list<String>"
+            field requires "list<ProviderName>"
+            field tags "list<Name>"
+        }
+        // Cases that run only when asked for by the label or by name.
+        object CaseLabel {
+            field name Name
+            field reason Text
+            field cases "list<String>"
+            field requires "list<ProviderName>"
+            // Each of the label's cases runs in a batch of its own.
+            field solo "optional<Solo>"
+        }
+        // `solo`: said by being written.
+        object Solo {
+        }
+        // A standing exclusion, reported in every verdict.
+        object CaseExclusion {
+            field reason Text
+            field cases "list<String>"
+        }
+        // `claim memory "SIZE" [advisory]`, `claim lock "KEY" scope=…`.
+        object ResourceClaim {
+            field kind ClaimKind
+            field value String
+            // memory: recorded and not checked.
+            field mode "optional<String>"
+            field scope "optional<LockScope>"
+        }
+
+        object TestProvider {
+            field namespace Name
+            field name Name
+            field kind ProviderKind
+            field about "optional<Text>"
+            field needs "list<ProviderName>"
+            // A change here selects every case that requires the
+            // provider.
+            field inputs "list<String>"
+            field platforms "list<HostPlatform>"
+            field probe "optional<ProviderCommand>"
+            field precondition "optional<ProviderCheck>"
+            field clean "optional<ProviderCheck>"
+            field claims "list<ResourceClaim>"
+            field states "list<StateScope>"
+        }
+        // A read-only command and the exits that mean ready.
+        object ProviderCommand {
+            field program Arg
+            field args "list<Arg>"
+            field ok "list<Integer>"
+            constraints {
+                bound ok min=0 max=255
+            }
+        }
+        object ProviderCheck {
+            field run ProviderCommand
+        }
+        object StateScope {
+            field name Name
+            field share ShareMode
+        }
+
+        // Paths a change to which needs no test, said once and with a
+        // reason.
+        object Untested {
+            field reason Text
+            field paths "list<RepoPath>"
+            field globs "list<String>"
+        }
+    }
+
+    node suite role=declaration type=Suite {
+        parents repo profile
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field action property=action
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field roots {
+            from {
+                children root {
+                    args
+                }
+            }
+        }
+        field discovers {
+            from {
+                children discover
+            }
+        }
+        field select child=select
+        field protocol {
+            from {
+                child protocol {
+                    argument 0
+                }
+            }
+        }
+        field exercises {
+            from {
+                children exercises {
+                    args
+                }
+            }
+        }
+        field uses {
+            from {
+                children uses {
+                    args
+                }
+            }
+        }
+        field requires {
+            from {
+                children requires {
+                    args
+                }
+            }
+        }
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+        field engine {
+            from {
+                children engine {
+                    args
+                }
+            }
+        }
+        field complete {
+            from {
+                children complete {
+                    args
+                }
+            }
+        }
+        field relates {
+            from {
+                children relate
+            }
+        }
+        field labels {
+            from {
+                children label
+            }
+        }
+        field excludes {
+            from {
+                children exclude
+            }
+        }
+        field whole {
+            from {
+                child whole {
+                    argument 0
+                }
+            }
+        }
+        field checks {
+            from {
+                child checks {
+                    argument 0
+                }
+            }
+        }
+        field claims {
+            from {
+                children claim
+            }
+        }
+        children about max-occurs=1
+        children select max-occurs=1
+        children protocol max-occurs=1
+        children whole max-occurs=1
+        children checks max-occurs=1
+        identity {
+            domain suites
+            compose qualified-name namespace name
+        }
+    }
+
+    node discover type=Discover parent=suite {
+        field mode arg=0
+        field enumerator arg=1
+        field patterns {
+            from {
+                args
+            }
+        }
+        field marker property=marker
+        field depth property=depth
+        field key property=key
+        field except {
+            from {
+                children except {
+                    args
+                }
+            }
+        }
+        field case {
+            from {
+                child case {
+                    argument 0
+                }
+            }
+        }
+        field deps {
+            from {
+                children dep
+            }
+        }
+        field run child=run
+        field inputs {
+            from {
+                children inputs {
+                    args
+                }
+            }
+        }
+        field timeout {
+            from {
+                child timeout {
+                    argument 0
+                }
+            }
+        }
+        children case max-occurs=1
+        children run max-occurs=1
+        children timeout max-occurs=1
+    }
+
+    node dep type=DepRule parent=discover {
+        field pattern arg=0
+        field prefix property=prefix
+    }
+
+    node run type=DiscoverCommand parent=discover {
+        field program arg=0
+        field args {
+            from {
+                args
+            }
+        }
+    }
+
+    node select type=Select parent=suite {
+        field unit arg=0
+        field max property=max
+    }
+
+    node relate type=Relate parent=suite {
+        field cases arg=0
+        field exercises {
+            from {
+                children exercises {
+                    args
+                }
+            }
+        }
+        field uses {
+            from {
+                children uses {
+                    args
+                }
+            }
+        }
+        field requires {
+            from {
+                children requires {
+                    args
+                }
+            }
+        }
+        field tags {
+            from {
+                children tags {
+                    args
+                }
+            }
+        }
+    }
+
+    node label type=CaseLabel parent=suite {
+        field name arg=0
+        field reason {
+            from {
+                child reason {
+                    argument 0
+                }
+            }
+        }
+        field cases {
+            from {
+                children cases {
+                    args
+                }
+            }
+        }
+        field requires {
+            from {
+                children requires {
+                    args
+                }
+            }
+        }
+        field solo child=solo
+        children reason min-occurs=1 max-occurs=1
+        children cases min-occurs=1
+        children solo max-occurs=1
+    }
+
+    node solo type=Solo parent=label {
+    }
+
+    node exclude type=CaseExclusion parent=suite {
+        field reason arg=0
+        field cases {
+            from {
+                children cases {
+                    args
+                }
+            }
+        }
+        children cases min-occurs=1
+    }
+
+    node claim type=ResourceClaim {
+        parents suite provider
+        field kind arg=0
+        field value arg=1
+        field mode arg=2
+        field scope property=scope
+    }
+
+    node provider role=declaration type=TestProvider {
+        parents repo profile
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field kind {
+            from {
+                child kind {
+                    argument 0
+                }
+            }
+        }
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field needs {
+            from {
+                children needs {
+                    args
+                }
+            }
+        }
+        field inputs {
+            from {
+                children inputs {
+                    args
+                }
+            }
+        }
+        field platforms {
+            from {
+                children platform {
+                    args
+                }
+            }
+        }
+        field probe child=probe
+        field precondition child=precondition
+        field clean child=clean
+        field claims {
+            from {
+                children claim
+            }
+        }
+        field states {
+            from {
+                children state
+            }
+        }
+        children kind min-occurs=1 max-occurs=1
+        children about max-occurs=1
+        children probe max-occurs=1
+        children precondition max-occurs=1
+        children clean max-occurs=1
+        identity {
+            domain providers
+            compose qualified-name namespace name
+        }
+    }
+
+    node probe type=ProviderCommand parent=provider {
+        field program arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field ok {
+            from {
+                child ok {
+                    args
+                }
+            }
+        }
+        children ok max-occurs=1
+    }
+
+    node precondition clean type=ProviderCheck parent=provider {
+        field run child=run
+        children run min-occurs=1 max-occurs=1
+    }
+
+    node run type=ProviderCommand {
+        parents precondition clean
+        field program arg=0
+        field args {
+            from {
+                args
+            }
+        }
+        field ok {
+            from {
+                child ok {
+                    args
+                }
+            }
+        }
+        children ok max-occurs=1
+    }
+
+    node state type=StateScope parent=provider {
+        field name arg=0
+        field share property=share
+    }
+
+    node untested role=record type=Untested parent=repo {
+        field reason arg=0
+        field paths {
+            from {
+                children path {
+                    args
+                }
+            }
+        }
+        field globs {
+            from {
+                children glob {
+                    args
+                }
+            }
+        }
+    }
+}

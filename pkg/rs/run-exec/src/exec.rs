@@ -50,9 +50,26 @@ pub(crate) struct Cx<'a> {
     pub limits: Limits,
     /// The run's secrets.
     pub vault: &'a Vault<'a>,
+    /// The run's evidence tree, for a run over suites.
+    pub evidence: Option<&'a crate::evidence::Evidence>,
+    /// What the run knows of its providers and of the host's memory.
+    pub providers: crate::providers::State,
 }
 
 impl Cx<'_> {
+    /// Writes a finished batch's records to the journal as they are
+    /// produced: its task record, then each of its cases.
+    pub(crate) fn journal(&self, record: &TaskRecord) {
+        let Some(evidence) = self.evidence.filter(|_| record.suite.is_some()) else {
+            return;
+        };
+        let redactor = self.vault.redactor();
+        evidence.journal(&redactor.text(&record.to_json()));
+        for case in &record.cases {
+            evidence.journal(&redactor.text(&case.to_json()));
+        }
+    }
+
     pub(crate) fn note(&self, text: String) {
         self.notes
             .lock()
@@ -134,10 +151,18 @@ pub(crate) struct Finished {
 /// What running one form of a task came to.
 pub(crate) struct Ran {
     pub(crate) result: TaskResult,
-    exit: Option<i32>,
+    pub(crate) exit: Option<i32>,
     argv: Vec<String>,
     changed: Vec<String>,
     discarded: bool,
+    /// Everything the process wrote to stdout and stderr, kept for a
+    /// task whose output goes into the evidence tree.
+    pub(crate) streams: Option<(Vec<u8>, Vec<u8>)>,
+    /// Whether the process was started at all.
+    pub(crate) started: bool,
+    /// What the adapters of a protocol-speaking batch printed: records
+    /// of the case protocol may be among it.
+    pub(crate) adapter: Vec<u8>,
 }
 
 impl Ran {
@@ -148,6 +173,9 @@ impl Ran {
             argv: Vec::new(),
             changed: Vec::new(),
             discarded: false,
+            streams: None,
+            started: false,
+            adapter: Vec::new(),
         }
     }
 }
@@ -363,10 +391,11 @@ fn launch(
         redact: (!redactor.is_empty()).then_some(&redactor),
         interruptible: true,
     };
+    let limits = crate::providers::limits(cx, task);
     let output = if interactive {
-        proc::run_interactive(spec, cx.limits.grace, cancel)
+        proc::run_interactive(spec, limits.grace, cancel)
     } else {
-        proc::run(spec, cx.limits, cancel)
+        proc::run(spec, limits, cancel)
     }
     .map_err(|error| TaskResult::spawn_failed(&format!("{program}: {error}")))?;
     if output.spilled {
@@ -427,6 +456,17 @@ fn adapters(
     if let Ok(exe) = std::env::current_exe() {
         values.insert("relmap".to_string(), exe.to_string_lossy().into_owned());
     }
+    if task.batch.is_some() {
+        for (name, file) in [
+            ("cases.file", run_model::cases::CASES_FILE),
+            ("records.file", run_model::cases::RECORDS_FILE),
+        ] {
+            values.insert(
+                name.to_string(),
+                dirs.scratch.join(file).to_string_lossy().into_owned(),
+            );
+        }
+    }
     for (number, parse) in form.parses.iter().enumerate() {
         let Some(parser) = cx.decls.parsers.get(&parse.parser) else {
             continue;
@@ -461,11 +501,19 @@ fn adapters(
                     .or_insert_with(|| path.to_string_lossy().into_owned());
             }
         }
-        let argv: Vec<String> = parser
-            .adapter
-            .iter()
-            .map(|arg| expand::substitute(arg, &values))
-            .collect();
+        // The adapter of a batch may be told what the batch was handed:
+        // `{cases}` is one argument per unit, as in the action's own
+        // command.
+        let mut argv: Vec<String> = Vec::with_capacity(parser.adapter.len());
+        for arg in &parser.adapter {
+            match (&task.batch, expand::sole_placeholder(arg).as_deref()) {
+                (Some(batch), Some("cases")) => argv.extend(batch.units.iter().cloned()),
+                _ => argv.push(expand::substitute(arg, &values)),
+            }
+        }
+        if argv.is_empty() {
+            continue;
+        }
         let mut env = launched.env.clone();
         for (name, value) in &parser.adapter_env {
             env.insert(name.clone(), expand::substitute(value, &values));
@@ -558,6 +606,14 @@ pub(crate) fn run_form(
     } else {
         BTreeMap::new()
     };
+    let piped: Vec<u8> = if task.batch.as_ref().is_some_and(|batch| batch.protocol) {
+        adapter
+            .values()
+            .flat_map(|bytes| bytes.iter().copied().chain(std::iter::once(b'\n')))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let interrupted = launched.output.ended == Some(Ended::Interrupt);
     // An interrupted task is read as a killed one: what it said before
     // is kept, marked partial.
@@ -634,12 +690,21 @@ pub(crate) fn run_form(
             captures.insert((task.action.clone(), key.clone()), value);
         }
     }
+    let streams = (task.batch.is_some() && cx.evidence.is_some()).then(|| {
+        (
+            launched.output.stdout.clone(),
+            launched.output.stderr.clone(),
+        )
+    });
     Ran {
         result,
         exit: launched.output.exit,
         argv: launched.argv,
         changed: Vec::new(),
         discarded: launched.output.ended == Some(Ended::Cancel),
+        streams,
+        started: true,
+        adapter: piped,
     }
 }
 
@@ -945,6 +1010,9 @@ fn write(
         argv: launched.argv,
         changed: kept,
         discarded: launched.output.ended == Some(Ended::Cancel),
+        streams: None,
+        started: true,
+        adapter: Vec::new(),
     }
 }
 
@@ -1182,6 +1250,7 @@ pub(crate) fn execute(
     let started = Instant::now();
     let mut record = TaskRecord::planned(task);
     let mut rows: Vec<run_model::work::WorkRow> = Vec::new();
+    let mut reconciled: Option<(run_model::cases::Reconciled, run_model::records::Said)> = None;
     let done = |mut record: TaskRecord, ran: Ran, rows: Vec<run_model::work::WorkRow>| {
         // A work task that never ran still has a row per work test.
         record.work = if rows.is_empty() && task.work.is_some() {
@@ -1235,7 +1304,18 @@ pub(crate) fn execute(
         }
     };
     let place = (cx.repo.as_path(), cx.roots.as_slice());
-    let ran = match task.mode {
+    // What the task asks of the host: a provider that is not ready,
+    // memory that is not there or a lock that is held ends it here.
+    let mut held = crate::providers::admit(cx, task, &dirs);
+    if let Some(result) = held.refusal.take() {
+        cx.scratch.release(&dirs);
+        let mut finished = done(record, Ran::refused(result), Vec::new());
+        held.report(&mut finished.record);
+        crate::cases::unrun(task, &mut finished.record);
+        cx.journal(&finished.record);
+        return finished;
+    }
+    let mut ran = match task.mode {
         Mode::Probe => run_form(
             cx,
             task,
@@ -1251,9 +1331,20 @@ pub(crate) fn execute(
         ),
         Mode::Install => install(cx, task, &dirs, cancel),
         Mode::Drift => drift(cx, task, &dirs, cancel),
+        Mode::Normal if task.work.is_some() && task.batch.is_some() => {
+            let (ran, batch, placed) = crate::workcases::run(cx, task, &dirs, cancel);
+            rows = placed;
+            reconciled = batch;
+            ran
+        }
         Mode::Normal if task.work.is_some() => {
             let (ran, placed) = crate::work::run(cx, task, &dirs, cancel);
             rows = placed;
+            ran
+        }
+        Mode::Normal if task.batch.is_some() => {
+            let (ran, batch) = crate::cases::run(cx, task, &dirs, cancel);
+            reconciled = batch;
             ran
         }
         Mode::Normal if task.writer => write(cx, task, guards, &dirs, cancel),
@@ -1271,6 +1362,23 @@ pub(crate) fn execute(
             cancel,
         ),
     };
+    held.settle(cx, task, &dirs, &mut ran);
     cx.scratch.release(&dirs);
-    done(record, ran, rows)
+    let mut finished = done(record, ran, rows);
+    if task.batch.is_some() {
+        finished.record.provenance.binaries = crate::cases::binaries(cx, task);
+    }
+    match reconciled {
+        Some((batch, said)) => {
+            finished.record.cases = batch.cases;
+            finished.record.case_counts = batch.counts;
+            finished.record.started = batch.started;
+            finished.record.case_errors = batch.errors;
+            finished.record.said = said;
+        }
+        None => crate::cases::unrun(task, &mut finished.record),
+    }
+    held.report(&mut finished.record);
+    cx.journal(&finished.record);
+    finished
 }

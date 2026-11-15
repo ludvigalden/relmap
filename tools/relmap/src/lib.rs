@@ -10,6 +10,7 @@ mod classify;
 mod config;
 mod coverage;
 mod decide;
+mod discovery;
 mod explain;
 mod export;
 mod files;
@@ -28,6 +29,7 @@ mod reach;
 mod refs;
 mod run;
 mod suggest;
+mod tests;
 mod version;
 mod vet;
 
@@ -185,7 +187,7 @@ enum Command {
     /// Type-check, lint, check the formatting and the generated files
     /// of the named paths, or of everything under the current
     /// directory; writes nothing tracked
-    Check(RunArgs),
+    Check(CheckRunArgs),
     /// Apply what the generators, linters and formatters of the named
     /// paths can fix, then check again; the second check is the verdict
     Fix(FixArgs),
@@ -193,6 +195,11 @@ enum Command {
     /// they are built from included; with --work, the work tests under
     /// them and nothing else
     Test(TestArgs),
+    /// Run the engine discovery of the named suites, or all under here,
+    /// in the relmap-cases protocol; listings are checked, cached and
+    /// compared with declared relations. Runs repository code, unlike
+    /// `plan`, `list` and `vet`
+    Discover(DiscoverArgs),
     /// Run one declared action by name, whatever its kind
     Run(RunActionArgs),
     /// Install the project's dependencies: each install action runs
@@ -253,18 +260,45 @@ struct RunArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct CheckRunArgs {
+    #[command(flatten)]
+    flags: run::RunFlags,
+    /// Report committed test code as the strict committed-tests policy
+    /// would, as warnings that fail nothing: what the default leaves
+    /// alone because it was there before the change
+    #[arg(long)]
+    strict_tests: bool,
+    /// The files and directories to work on, from the current
+    /// directory (default: everything under it)
+    #[arg(value_name = "PATH")]
+    paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct TestArgs {
     #[command(flatten)]
     flags: run::RunFlags,
-    /// Run the work tests under the paths (in the work root, or the
-    /// repository paths they mirror), placed where their tools run
-    /// them, and nothing else
-    #[arg(long)]
-    work: bool,
+    /// Run only the work tests of the named work-test directories, placed
+    /// where their tools run them. Each argument is an absolute directory
+    /// mirroring the repository, or a reference the map's resolver answers
+    #[arg(long, value_name = "DIR|REF", num_args = 0..)]
+    work: Option<Vec<String>>,
+    #[command(flatten)]
+    suites: run::SuiteFlags,
     /// The files and directories to test, from the current directory
     /// (default: everything under it)
     #[arg(value_name = "PATH")]
     paths: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct DiscoverArgs {
+    #[command(flatten)]
+    flags: run::DiscoverFlags,
+    /// The suites to discover, each by its NS.SUITE (default: every
+    /// suite under the current directory)
+    #[arg(value_name = "NS.SUITE")]
+    suites: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -319,10 +353,13 @@ struct PlanArgs {
     /// out of an action's selection and who serves each concern
     #[arg(long)]
     explain: bool,
-    /// Plan test as with its --work: the work tests under the paths,
-    /// each task's placements, placed paths, test names and filter
-    #[arg(long)]
-    work: bool,
+    /// Plan test as with its --work, after the verb: the work tests
+    /// of the directories its arguments name, each task's placements,
+    /// placed paths, test names and filter
+    #[arg(long, value_name = "DIR|REF", num_args = 0..)]
+    work: Option<Vec<String>>,
+    #[command(flatten)]
+    select: run::SelectFlags,
     /// The verb to plan
     #[arg(value_name = "VERB")]
     verb: PlanVerb,
@@ -337,12 +374,14 @@ struct HookRunArgs {
     /// current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
-    /// Run the checks and tests related to the staged paths, on the
-    /// working tree, installing nothing (pre-commit); the default
+    /// Run the checks related to the staged paths, on the working
+    /// tree, installing nothing (pre-commit); the default. The tests
+    /// they select run too where the map's policy says hook-tests
+    /// staged
     #[arg(long, conflicts_with = "no_checks")]
     checks: bool,
-    /// Leave out the checks and tests related to the staged paths
-    /// (pre-commit)
+    /// Leave out the checks, and the tests, related to the staged
+    /// paths (pre-commit)
     #[arg(long)]
     no_checks: bool,
     /// The hook git is running
@@ -361,12 +400,13 @@ struct HookInstallArgs {
     /// Write the scripts to stdout instead; nothing is installed
     #[arg(long)]
     print: bool,
-    /// Have pre-commit run the checks and tests related to the staged
-    /// paths, as it does by default, and say so in its script
+    /// Have pre-commit run the checks related to the staged paths (and
+    /// the tests, under the map's hook-tests staged), as it does by
+    /// default, and say so in its script
     #[arg(long, conflicts_with = "no_checks")]
     checks: bool,
-    /// Have pre-commit leave out the checks and tests related to the
-    /// staged paths
+    /// Have pre-commit leave out the checks, and the tests, related to
+    /// the staged paths
     #[arg(long)]
     no_checks: bool,
 }
@@ -656,6 +696,18 @@ enum ListCommand {
     /// provided, the directories it creates, and the layers that
     /// configure it
     Tools(RootArgs),
+    /// Every suite of the test layer, with the action it binds, how its
+    /// cases are found, what its engine can be told to run, its roots,
+    /// the providers it requires and its whole-suite policy
+    Suites(RootArgs),
+    /// Every provider of the test layer, with its kind, what it needs,
+    /// its claims, its state scopes and its inputs
+    Providers(RootArgs),
+    /// Every case relmap knows without running anything: the cases a
+    /// suite's static enumerator finds, each with where it is defined
+    /// and what it depends on; a suite only its engine can list is
+    /// named as not discovered
+    Cases(CasesArgs),
     /// What each named path selects in the index: its files, the
     /// directories holding them, their units and workspaces, and the
     /// inputs they are part of
@@ -868,6 +920,16 @@ struct TargetsArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct CasesArgs {
+    /// The repository root holding map/ (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The suites to list, by NS.NAME (default: every suite)
+    #[arg(value_name = "NS.SUITE")]
+    suites: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct RootArgs {
     /// The repository root holding map/ (default: the current directory)
     #[arg(long, value_name = "DIR")]
@@ -979,6 +1041,9 @@ pub fn run(cli: Cli) -> Exit {
         Command::List(ListCommand::Units(args)) => list::units(args.root),
         Command::List(ListCommand::Actions(args)) => list::actions(args.root),
         Command::List(ListCommand::Tools(args)) => list::tools(args.root),
+        Command::List(ListCommand::Suites(args)) => list::suites(args.root),
+        Command::List(ListCommand::Providers(args)) => list::providers(args.root),
+        Command::List(ListCommand::Cases(args)) => tests::list_cases(args.root, &args.suites),
         Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
         Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
         Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),
@@ -1106,7 +1171,7 @@ pub fn run(cli: Cli) -> Exit {
             };
             hook::install(args.root, args.print, duty)
         }
-        Command::Check(args) => run::run(
+        Command::Check(args) => run::check(
             &args.flags,
             run::Request {
                 verb: run::Verb::Check,
@@ -1115,7 +1180,9 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: false,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
+            args.strict_tests,
         ),
         Command::Fix(args) => run::run(
             &args.flags,
@@ -1126,19 +1193,31 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: args.widen,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
-        Command::Test(args) => run::run(
-            &args.flags,
-            run::Request {
-                verb: run::Verb::Test,
-                paths: args.paths,
-                action: None,
-                extra: Vec::new(),
-                widen: false,
-                work: args.work,
-            },
-        ),
+        Command::Test(args) if args.work.is_some() && args.suites.select.any() => {
+            work_filter_refusal()
+        }
+        Command::Test(args) => {
+            let (paths, work) = match run::work_arguments(args.flags.json, args.work, args.paths) {
+                Ok(request) => request,
+                Err(exit) => return exit,
+            };
+            run::run(
+                &args.flags,
+                run::Request {
+                    verb: run::Verb::Test,
+                    paths,
+                    action: None,
+                    extra: Vec::new(),
+                    widen: false,
+                    work,
+                    suites: args.suites,
+                },
+            )
+        }
+        Command::Discover(args) => run::discover(&args.flags, &args.suites),
         Command::Install(args) => run::run(
             &args.flags,
             run::Request {
@@ -1148,6 +1227,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: Vec::new(),
                 widen: false,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
         Command::Run(args) => run::run(
@@ -1159,6 +1239,7 @@ pub fn run(cli: Cli) -> Exit {
                 extra: args.args,
                 widen: false,
                 work: false,
+                suites: run::SuiteFlags::default(),
             },
         ),
         Command::Plan(args) => {
@@ -1169,11 +1250,24 @@ pub fn run(cli: Cli) -> Exit {
                 PlanVerb::Install => run::Verb::Install,
                 PlanVerb::Run => run::Verb::Run,
             };
-            if args.work && verb != run::Verb::Test {
-                eprintln!("relmap: plan --work plans test only: relmap plan test --work [PATH…]");
+            if args.work.is_some() && verb != run::Verb::Test {
+                eprintln!("relmap: plan --work plans test only: relmap plan test --work ARG…");
                 return Exit::Usage;
             }
-            let mut paths = args.paths;
+            if args.select.any() && verb != run::Verb::Test {
+                eprintln!(
+                    "relmap: cases, suites and changes are selected for test only: relmap plan test …"
+                );
+                return Exit::Usage;
+            }
+            if args.select.any() && args.work.is_some() {
+                return work_filter_refusal();
+            }
+            let (mut paths, work) =
+                match run::work_arguments(args.flags.json, args.work, args.paths) {
+                    Ok(request) => request,
+                    Err(exit) => return exit,
+                };
             let action = if verb == run::Verb::Run {
                 if paths.is_empty() {
                     eprintln!("relmap: plan run takes the action to run, by its NS.NAME");
@@ -1191,7 +1285,11 @@ pub fn run(cli: Cli) -> Exit {
                     action,
                     extra: Vec::new(),
                     widen: args.widen,
-                    work: args.work,
+                    work,
+                    suites: run::SuiteFlags {
+                        select: args.select,
+                        ..run::SuiteFlags::default()
+                    },
                 },
                 args.batch,
                 args.explain,
@@ -1220,4 +1318,20 @@ pub fn run(cli: Cli) -> Exit {
         Command::Identity(args) => identity::run(args.root, args.json, &args.paths),
         Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),
     }
+}
+
+/// A work run selects by path only: its cases are those of the
+/// directories it names.
+fn work_filter_refusal() -> Exit {
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            diagnostics::Level::Error,
+            &diagnostics::WORK_FILTER_UNSUPPORTED,
+            "--work runs the work tests under its paths and nothing else: it takes no --case, --suite, --tag, --covers, --exclude, --changed or --paths-from",
+            "the request",
+            None,
+        )
+    );
+    Exit::Usage
 }

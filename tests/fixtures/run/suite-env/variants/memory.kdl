@@ -1,0 +1,20 @@
+// The suite says what one invocation needs of the host's memory.
+repo demo {
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        claim memory "2GiB"
+        whole allow
+    }
+}

@@ -10,6 +10,7 @@ Cargo.toml
 kdlith-manifest
 src/bindings/artifacts_kdl.rs
 src/bindings/choice_kdl.rs
+src/bindings/committed_kdl.rs
 src/bindings/edges_kdl.rs
 src/bindings/files_kdl.rs
 src/bindings/git_kdl.rs
@@ -22,6 +23,7 @@ src/bindings/root_kdl.rs
 src/bindings/rules_kdl.rs
 src/bindings/run_kdl.rs
 src/bindings/secrets_kdl.rs
+src/bindings/tests_kdl.rs
 src/bindings/work_kdl.rs
 src/bindings/workspace_kdl.rs
 src/compile.rs
@@ -29,6 +31,7 @@ src/contexts/mod.rs
 src/lib.rs
 src/processors/artifacts_kdl.rs
 src/processors/choice_kdl.rs
+src/processors/committed_kdl.rs
 src/processors/edges_kdl.rs
 src/processors/files_kdl.rs
 src/processors/git_kdl.rs
@@ -41,10 +44,12 @@ src/processors/root_kdl.rs
 src/processors/rules_kdl.rs
 src/processors/run_kdl.rs
 src/processors/secrets_kdl.rs
+src/processors/tests_kdl.rs
 src/processors/work_kdl.rs
 src/processors/workspace_kdl.rs
 src/types/artifacts_kdl.rs
 src/types/choice_kdl.rs
+src/types/committed_kdl.rs
 src/types/edges_kdl.rs
 src/types/files_kdl.rs
 src/types/git_kdl.rs
@@ -57,5 +62,6 @@ src/types/root_kdl.rs
 src/types/rules_kdl.rs
 src/types/run_kdl.rs
 src/types/secrets_kdl.rs
+src/types/tests_kdl.rs
 src/types/work_kdl.rs
 src/types/workspace_kdl.rs

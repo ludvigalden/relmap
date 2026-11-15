@@ -1,0 +1,31 @@
+// The capability needs another: both are asked, the needed one first.
+repo demo {
+    provider dns {
+        kind capability
+        probe "sh" "tools/probe.sh" "dns"
+    }
+
+    provider net {
+        kind capability
+        needs dns
+        probe "sh" "tools/probe.sh" "net"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires net
+        whole allow
+    }
+}

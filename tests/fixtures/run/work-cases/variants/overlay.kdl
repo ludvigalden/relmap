@@ -1,0 +1,23 @@
+// A suite-bound action whose work block places through an overlay.
+repo demo {
+    action overlaid kind=test tool=demo.sh {
+        on repo
+        run "sh" "tools/engine.sh" "overlaid" "{cases}" {
+            parse demo.results
+        }
+        work {
+            place overlay {
+                mapping json {
+                    object "Replace"
+                }
+                name "zz_{work.name}"
+            }
+        }
+    }
+    suite overlaid action=demo.overlaid {
+        root "plain"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

@@ -253,19 +253,6 @@ pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
 
 pub(crate) use changelog_model::Declared;
 
-/// The work root the map of the repository at `root` declares, read
-/// without a word: the caller has vetted the map already. `None` when
-/// the map declares none or does not read.
-pub(crate) fn work_root(root: &Path) -> Option<run_model::work::WorkRoot> {
-    let mut set = DocumentSet::open(Family::Map, Some(root.to_path_buf()), &[]).ok()?;
-    set.quiet = true;
-    let (map, _, _) = set.read_map().ok()?;
-    let declared = Declarations::read(&map);
-    declared
-        .work_root()
-        .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests))
-}
-
 /// The run declarations of the map at `root`, read without walking the
 /// tree; `None` when they cannot be read.
 pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
@@ -292,6 +279,12 @@ pub(crate) struct Mapped {
     /// Each local document read after the committed map, by its path
     /// from the root, in byte order; empty when there is none.
     pub(crate) local: Vec<String>,
+    /// The test layer: suites, providers and what needs no test. A view
+    /// beside the graph, which nothing above reads.
+    pub(crate) tests: test_model::Tests,
+    /// The test layer's findings: reported by `vet map`, and what a run
+    /// verb refuses to start over.
+    pub(crate) test_findings: Vec<Finding>,
 }
 
 /// The whole repository walked as one area and classified against the
@@ -372,6 +365,20 @@ fn map_local(mapped: Option<&Mapped>) -> serde_json::Value {
     match mapped {
         Some(mapped) if !mapped.local.is_empty() => serde_json::json!(mapped.local),
         _ => serde_json::Value::Null,
+    }
+}
+
+impl Mapped {
+    /// Write the test layer's findings to stderr; whether an error is
+    /// among them. A run verb does not start over a suite or a provider
+    /// it cannot read as declared.
+    pub(crate) fn refuses_tests(&self, root: &Path) -> bool {
+        for finding in &self.test_findings {
+            eprintln!("{}", render(root, finding));
+        }
+        self.test_findings
+            .iter()
+            .any(|finding| finding.level() == Level::Error)
     }
 }
 
@@ -702,18 +709,10 @@ impl DocumentSet {
     fn classified(&self, strictness: Strictness) -> Result<Mapped, Exit> {
         let (map, model, catalog) = self.read_map()?;
         let declared = Declarations::read(&map);
-        // The work root is walked on its own: its files never join the
-        // map's index, ignored or not.
-        let work: Vec<String> = declared
-            .work_root()
-            .map(|work| run_model::work::WorkRoot::new(work.value.root.as_str(), &[]).root)
-            .into_iter()
-            .collect();
-        let tree = Tree::walk_excluding(&self.root, &model, &catalog.anchor_names(), &work)
-            .map_err(|error| {
-                eprintln!("relmap: cannot walk the repository: {error}");
-                Exit::Findings
-            })?;
+        let tree = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(|error| {
+            eprintln!("relmap: cannot walk the repository: {error}");
+            Exit::Findings
+        })?;
         let areas = map_model::areas(&model, &tree);
         if areas.iter().any(|finding| finding.level() == Level::Error) {
             self.render_all(&areas);
@@ -740,15 +739,38 @@ impl DocumentSet {
         findings.extend_from_slice(graph.findings());
         findings.extend(map_model::link(&model, &classified, &tree));
         findings.extend(map_model::channels(&model, &channels));
+        let (tests, shapes) = test_model::read(&declared);
+        let mut test_findings =
+            test_model::vet(&declared, &catalog, &index, &self.root, &tests, &shapes);
+        test_findings.sort();
         if strictness == Strictness::Vet {
+            findings.extend(test_findings.iter().cloned());
+            // The cases relmap enumerates itself are vetted with the
+            // map; a layer that does not read is reported above.
+            if !test_findings
+                .iter()
+                .any(|finding| finding.level() == Level::Error)
+            {
+                let decls = run_model::convert::decls(&declared);
+                findings.extend(crate::tests::vet_findings(
+                    &declared,
+                    &crate::tests::Statics {
+                        root: &self.root,
+                        model: &model,
+                        catalog: &catalog,
+                        index: &index,
+                        tests: &tests,
+                        decls: &decls,
+                    },
+                ));
+            }
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,
             ));
-            findings.extend(crate::run::work_findings(
-                &declared, &model, &catalog, &index, &self.root,
-            ));
             findings.extend(run_model::commits::vet(&declared));
+            findings.extend(run_model::policy::vet(&declared));
+            findings.extend(run_model::committed::vet(&declared, &catalog, &index));
             findings.extend(crate::files::vet_findings(
                 &declared, &model, &catalog, &index, &self.root,
             ));
@@ -770,6 +792,8 @@ impl DocumentSet {
             index,
             declared,
             local: self.local.clone(),
+            tests,
+            test_findings,
         })
     }
 
@@ -859,9 +883,13 @@ impl DocumentSet {
             Exit::Findings
         })?;
         for record in &read.diagnostics {
-            let rendered = relative_to(&self.root, record.clone()).render();
+            let record = relative_to(&self.root, record.clone());
+            let rendered = record.render();
             if self.shown.borrow_mut().insert(rendered.clone()) && !self.quiet {
                 eprintln!("{rendered}");
+                if let Some(replacement) = retired_work_root(&record) {
+                    eprintln!("{replacement}");
+                }
             }
         }
         let status = ExitStatus::from_diagnostics(
@@ -908,6 +936,29 @@ fn relative_to(root: &Path, mut record: DiagnosticRecord) -> DiagnosticRecord {
         strip(&mut label.source_path);
     }
     record
+}
+
+/// What to write in place of a `work "ROOT"` node, said under the
+/// reader's own error for it: the schema no longer binds the argument,
+/// and its message does not say what took the work root's place.
+fn retired_work_root(record: &DiagnosticRecord) -> Option<String> {
+    if record.code != "KDLITH-BND005"
+        || record.message.as_deref() != Some("argument 0 of work is not bound")
+    {
+        return None;
+    }
+    let path = record.source_path.as_deref().unwrap_or("map");
+    let at = match (record.line, record.col) {
+        (Some(line), Some(col)) => format!("{path}:{line}:{col}"),
+        _ => path.to_owned(),
+    };
+    Some(diagnostics::render(
+        Level::Error,
+        &diagnostics::WORK_DECLARATION,
+        "work takes no argument: a work root (work \"ROOT\" { tests … }) is no longer declared. Name the directory of work tests where they are run, relmap test --work /ABS/DIR, or declare a resolver for work references: work { resolve tool=NS.TOOL { run … \"{ref}\" } }",
+        &at,
+        None,
+    ))
 }
 
 /// `path` relative to `root` when it lies under it, else as given.

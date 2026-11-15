@@ -1,0 +1,34 @@
+// A work block without test names: a suite-bound action needs none,
+// since its suite's discovery says what a work case is; any other test
+// action does.
+repo demo {
+    action bound kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+        work {
+            place template {
+                file "work-cases.txt" "{%work.files%}"
+            }
+        }
+    }
+    suite bound action=demo.bound {
+        root "cases"
+        discover static files "*.txt"
+        select case
+    }
+    action loose kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/scenarios" "{files}" {
+            parse demo.tap
+        }
+        work {
+            place template {
+                file "work-cases.txt" "{%work.files%}"
+            }
+        }
+    }
+}

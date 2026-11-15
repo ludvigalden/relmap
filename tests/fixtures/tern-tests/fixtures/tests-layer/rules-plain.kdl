@@ -1,0 +1,40 @@
+// Dependency rules. A rule tests edges whose consumer matches from and
+// whose dependency matches the forbidden or allowed terms; a violation
+// is an error. The terms are the selector language, applied to units.
+repo tern {
+    rule libraries-below-tools {
+        reason "library crates never depend on tools"
+        from {
+            under "pkg/rs"
+        }
+        forbid {
+            under "tools"
+        }
+    }
+    rule pkg-es-independent {
+        reason "shared ES packages never depend on deployables"
+        from {
+            under "pkg/es"
+        }
+        forbid {
+            any {
+                under "apps"
+                under "services"
+            }
+        }
+    }
+    rule apps-via-client {
+        reason "apps reach services only through the generated client"
+        from {
+            under "apps"
+        }
+        forbid {
+            under "services"
+        }
+        via "pkg/es/client"
+        edges build runtime
+    }
+    // Built-in checks, enabled by name.
+    check undeclared-import
+    check cycles edges="build contract generates ships"
+}

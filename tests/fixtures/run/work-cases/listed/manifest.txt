@@ -1,0 +1,4 @@
+case kept
+    note the committed case
+case more/w-one
+    note a committed case whose id ends with a work case id

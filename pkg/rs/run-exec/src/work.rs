@@ -21,7 +21,7 @@ use crate::proc::Cancel;
 use crate::scratch::TaskDirs;
 
 /// What a failed placement makes of a task.
-fn refused(cause: Cause, detail: String) -> Ran {
+pub(crate) fn refused(cause: Cause, detail: String) -> Ran {
     Ran::refused(TaskResult::new(String::new()).fail(cause, detail))
 }
 
@@ -145,25 +145,8 @@ fn overlay(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &
 // ---- template ---------------------------------------------------------
 
 fn template(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Cancel) -> Ran {
-    let repo = cx.repo.to_string_lossy().into_owned();
-    let dir = dirs.scratch.join("work");
-    if let Err(error) = fs::create_dir_all(&dir) {
-        return refused(
-            Cause::WorkPlacement,
-            format!("the template directory was not made: {error}"),
-        );
-    }
-    let shown = dir.to_string_lossy().into_owned();
-    for (name, text) in &work.files {
-        let rendered = work::render(text, &|placeholder| {
-            work::template_value(task, work, placeholder, &repo, &shown)
-        });
-        if let Err(error) = fs::write(dir.join(name), rendered) {
-            return refused(
-                Cause::WorkPlacement,
-                format!("{name} was not rendered: {error}"),
-            );
-        }
+    if let Err(detail) = rendered(cx, task, work, dirs) {
+        return refused(Cause::WorkPlacement, detail);
     }
     run_form(
         cx,
@@ -173,6 +156,31 @@ fn template(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: 
         dirs,
         cancel,
     )
+}
+
+/// Renders a template's files into the task's scratch; the error says
+/// which could not be written.
+pub(crate) fn rendered(
+    cx: &Cx<'_>,
+    task: &Task,
+    work: &WorkTask,
+    dirs: &TaskDirs,
+) -> Result<(), String> {
+    let repo = cx.repo.to_string_lossy().into_owned();
+    let dir = dirs.scratch.join("work");
+    if let Err(error) = fs::create_dir_all(&dir) {
+        return Err(format!("the template directory was not made: {error}"));
+    }
+    let shown = dir.to_string_lossy().into_owned();
+    for (name, text) in &work.files {
+        let rendered = work::render(text, &|placeholder| {
+            work::template_value(task, work, placeholder, &repo, &shown)
+        });
+        if let Err(error) = fs::write(dir.join(name), rendered) {
+            return Err(format!("{name} was not rendered: {error}"));
+        }
+    }
+    Ok(())
 }
 
 // ---- copy -------------------------------------------------------------
@@ -372,10 +380,10 @@ fn lock(home: &Path, cx: &Cx<'_>, task: &Task, cancel: &Cancel) -> io::Result<Op
 /// and in each directory above it only the files its kinds and the
 /// action read there: the markers of the kinds of the units and
 /// workspaces rooted there and of the action's own kinds, the action's
-/// `config` names and the files its variables read. The work root,
-/// `.git`, another repository's work tree and every file the
-/// `core.secrets` set matches are left out; a directory a tool prunes is
-/// linked, not copied.
+/// `config` names and the files its variables read. The run's
+/// work-test directories, `.git`, another repository's work tree and
+/// every file the `core.secrets` set matches are left out; a directory
+/// a tool prunes is linked, not copied.
 struct Source {
     files: BTreeSet<String>,
     links: BTreeMap<String, PathBuf>,
@@ -447,7 +455,7 @@ fn reads(cx: &Cx<'_>, task: &Task) -> Reads {
 fn survey(
     repo: &Path,
     group: &str,
-    work_root: Option<&str>,
+    work_dirs: &[&str],
     prune: &BTreeSet<String>,
     reads: &Reads,
 ) -> Source {
@@ -456,9 +464,7 @@ fn survey(
         links: BTreeMap::new(),
     };
     let skip = |path: &str, name: &str, dir: bool| {
-        name == ".git"
-            || work_root.is_some_and(|root| path == root)
-            || reads.secrets.ignored(path, dir)
+        name == ".git" || work_dirs.contains(&path) || reads.secrets.ignored(path, dir)
     };
     // The group's directory, walked whole.
     let mut pending = vec![group.to_owned()];
@@ -899,8 +905,14 @@ fn copy(cx: &Cx<'_>, task: &Task, work: &WorkTask, dirs: &TaskDirs, cancel: &Can
         .values()
         .flat_map(|tool| tool.prune.iter().cloned())
         .collect();
-    let work_root = cx.decls.work_root.as_ref().map(|root| root.root.as_str());
-    let source = survey(repo, &task.group, work_root, &prune, &reads(cx, task));
+    let work_dirs: Vec<&str> = cx
+        .request
+        .work
+        .iter()
+        .flat_map(|request| request.index.dirs.iter())
+        .map(|dir| dir.dir.as_str())
+        .collect();
+    let source = survey(repo, &task.group, &work_dirs, &prune, &reads(cx, task));
     let (contents, placed, edited_files) = match desired(cx, task, work, &tree, &source) {
         Ok(found) => found,
         Err(refusal) => return refusal.ran(),

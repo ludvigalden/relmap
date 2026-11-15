@@ -1,0 +1,2 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2,"sub":[{"name":"page/text:5","status":"passed"}]}
+{"type":"end","dispatched":1,"terminal":1}

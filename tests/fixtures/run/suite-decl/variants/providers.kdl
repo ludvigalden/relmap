@@ -1,0 +1,37 @@
+// Providers that need one another in a circle, a provider and a suite
+// naming providers nothing declares, and a suite naming an undeclared
+// tag.
+repo demo {
+    provider north {
+        kind capability
+        needs south
+    }
+    provider south {
+        kind capability
+        needs west
+    }
+    provider west {
+        kind capability
+        needs north
+    }
+    provider lonely {
+        kind capability
+        needs missing
+    }
+    action other kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite other action=demo.other {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires absent
+        tags sign-up
+        relate "one.txt" {
+            tags otp unheard
+        }
+    }
+}

@@ -1,0 +1,53 @@
+// An engine whose own output is read by an adapter: the adapter is told
+// the one case its batch holds and answers in the case protocol.
+repo demo {
+    facet topic {
+        tag sign-in
+        tag billing
+    }
+
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+
+    provider stack {
+        kind environment
+        inputs "stack/boot.cfg"
+        state values share=any
+    }
+
+    // What a case records for the engine stands in for the engine's
+    // own reading of the cases: a change there needs no test.
+    untested "recordings of the fixture engine" {
+        path "listing"
+        path "listings"
+        path "records"
+        path "recordings"
+        path "adapter"
+    }
+
+    parser adapted format=adapter tool=demo.sh {
+        run "sh" "tools/adapter.sh" "{cases}"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**" "worlds/**"
+        run "sh" "tools/engine.sh" "{scratch}/unused" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.adapted
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        // Every case runs against the stack the engine boots.
+        requires stack
+        root "cases"
+        discover static files "*.case"
+        select case max=1
+        protocol 1
+        checks required
+        whole allow
+    }
+}

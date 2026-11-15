@@ -677,6 +677,12 @@ pub struct Action {
     /// Declared environment; values take placeholders.
     pub env: Vec<(String, String)>,
     pub timeout_secs: Option<u64>,
+    /// How long a task's processes get between the request to end and
+    /// the kill; absent, the run's own grace.
+    pub grace_secs: Option<u64>,
+    /// The memory one task needs; `None` also for a claim that does
+    /// not read, which vet reports.
+    pub memory: Option<crate::providers::Memory>,
     /// Keys of which one holder runs at a time; placeholders allowed.
     pub exclusive: Vec<String>,
     pub subsumes: Vec<Ref>,
@@ -736,6 +742,8 @@ impl Action {
             vars: Vec::new(),
             env: Vec::new(),
             timeout_secs: None,
+            grace_secs: None,
+            memory: None,
             exclusive: Vec::new(),
             subsumes: Vec::new(),
             needs: Vec::new(),
@@ -1113,8 +1121,9 @@ pub struct Decls {
     pub map_local: Vec<String>,
     /// Secret sources, bindings and withheld names.
     pub secrets: crate::secret::Secrets,
-    /// Where work tests live; absent when nothing declares a work root.
-    pub work_root: Option<crate::work::WorkRoot>,
+    /// The tool that turns a work reference into work-test directories;
+    /// absent when nothing declares one.
+    pub work_resolver: Option<crate::work::Resolver>,
     /// The marker files each kind of unit or workspace is found by, by
     /// kind: what a work copy takes of the directories above its group.
     pub kind_markers: BTreeMap<String, Vec<String>>,
@@ -1122,6 +1131,8 @@ pub struct Decls {
     /// it is declared: no file they match is ever copied into a work
     /// copy.
     pub secret_files: Vec<String>,
+    /// The suite bound to each suite-bound action, both by `NS.NAME`.
+    pub suite_actions: BTreeMap<Ref, Ref>,
 }
 
 impl Decls {

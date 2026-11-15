@@ -1,0 +1,8 @@
+case reach-round
+    fixture tern
+
+case list-edges
+    fixture tern
+
+case reach-round
+    fixture base

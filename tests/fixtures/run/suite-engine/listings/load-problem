@@ -1,0 +1,5 @@
+{"type":"hello","protocol":1,"engine":"fixture-engine","engine_version":"1.0","select":"case","deps":"complete"}
+{"type":"case","id":"a/one.case","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":["sign-in"],"covers":["REQ-1"],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"case","id":"a/two.case","at":{"path":"cases/a/two.case"},"group":"a","deps":[{"rel":"uses","path":"worlds/two.yaml","role":"world"}],"requires":["stack"]}
+{"type":"problem","severity":"error","code":"unreadable","message":"the file is no case document","at":{"path":"cases/b/three.case"}}
+{"type":"end","cases":2,"problems":1}

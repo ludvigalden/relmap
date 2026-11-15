@@ -145,12 +145,18 @@ fn overlay(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Answers as the linked tool `name`: replays ROOT/NAME/KEY from the
-/// first STUB_TOOLS root holding it (KEY is the first argument, else
-/// `_`), applies its `apply/` writes, then prefers KEY.after.
+/// Answers as tool `name`: replays ROOT/NAME/KEY from the first STUB_TOOLS
+/// root holding it (KEY: first argument, else `_`), applies `apply/`,
+/// prefers KEY.after, and logs one line to $STUB_LOG when set.
 fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     let roots =
         std::env::var("STUB_TOOLS").map_err(|_| format!("{name}: STUB_TOOLS is not set"))?;
+    // What a case reads to see which tools were started, and with what.
+    if let Ok(log) = std::env::var("STUB_LOG") {
+        let mut words = vec![name];
+        words.extend(args.iter().map(String::as_str));
+        write_lines(&log, &[words.join(" ")], true).map_err(|error| error.to_string())?;
+    }
     // Where a write is remembered: STUB_STATE, as each task of a run
     // may have a temporary directory of its own.
     let marker = std::env::var_os("STUB_STATE").map_or_else(
@@ -194,6 +200,197 @@ fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     Err(format!(
         "{name}: no recording answers {first} under {roots}"
     ))
+}
+
+/// One item of a stub work store: `STORE/items/NAME`, lines `key=value`.
+#[derive(Default)]
+struct WorkItem {
+    name: String,
+    /// Its work-test directory; a relative one is read from the store.
+    dir: Option<String>,
+    parent: Option<String>,
+    label: Option<String>,
+    /// Why its store is not on this device.
+    unavailable: Option<String>,
+}
+
+fn work_items(store: &Path) -> Result<Vec<WorkItem>, String> {
+    let dir = store.join("items");
+    let entries = fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let mut items = Vec::new();
+    for entry in entries.flatten() {
+        let mut item = WorkItem {
+            name: entry.file_name().to_string_lossy().into_owned(),
+            ..WorkItem::default()
+        };
+        let text = fs::read_to_string(entry.path()).map_err(|error| error.to_string())?;
+        for line in text.lines() {
+            match line.split_once('=') {
+                Some(("dir", value)) => item.dir = Some(value.to_owned()),
+                Some(("parent", value)) => item.parent = Some(value.to_owned()),
+                Some(("label", value)) => item.label = Some(value.to_owned()),
+                Some(("unavailable", value)) => item.unavailable = Some(value.to_owned()),
+                _ => {}
+            }
+        }
+        items.push(item);
+    }
+    items.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(items)
+}
+
+/// A path without `.` and `..`, as written otherwise.
+fn lexical(path: &Path) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                parts.pop();
+            }
+            std::path::Component::RootDir => parts.clear(),
+            other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
+        }
+    }
+    format!("/{}", parts.join("/"))
+}
+
+/// A stub resolver over $STUB_WORK_STORE: answers items and descendants,
+/// exits 1 on an unknown or ambiguous one, logs to $STUB_WORK_LOG.
+/// `STORE/fault` breaks the contract: version, malformed, relative,
+/// duplicate or document-on-failure.
+fn work_resolve(references: &[String]) -> Result<u8, String> {
+    let store = std::env::var("STUB_WORK_STORE")
+        .map_err(|_| "work-resolve: STUB_WORK_STORE is not set".to_owned())?;
+    let store = Path::new(&store);
+    if let Ok(log) = std::env::var("STUB_WORK_LOG") {
+        let here = std::env::current_dir()
+            .map(|dir| dir.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let line = format!("work-resolve cwd={here} refs={}", references.join(","));
+        write_lines(&log, &[line], true).map_err(|error| error.to_string())?;
+    }
+    let items = work_items(store)?;
+    let fault = fs::read_to_string(store.join("fault"))
+        .map(|text| text.trim().to_owned())
+        .unwrap_or_default();
+    let mut requested: Vec<&str> = Vec::new();
+    for reference in references {
+        let exact = items.iter().find(|item| &item.name == reference);
+        let named = match exact {
+            Some(item) => item,
+            None => {
+                let close: Vec<&WorkItem> = items
+                    .iter()
+                    .filter(|item| item.name.starts_with(reference.as_str()))
+                    .collect();
+                match close.as_slice() {
+                    [one] => *one,
+                    [] => {
+                        eprintln!("unknown work reference {reference}");
+                        return Ok(1);
+                    }
+                    several => {
+                        let names: Vec<&str> =
+                            several.iter().map(|item| item.name.as_str()).collect();
+                        eprintln!("ambiguous work reference {reference}: {}", names.join(", "));
+                        return Ok(1);
+                    }
+                }
+            }
+        };
+        if !requested.contains(&named.name.as_str()) {
+            requested.push(&named.name);
+        }
+    }
+    // Each requested item, then its descendants by name, depth first;
+    // an item reached twice is listed once.
+    let mut order: Vec<&WorkItem> = Vec::new();
+    let mut pending: Vec<&str> = requested.iter().rev().copied().collect();
+    while let Some(name) = pending.pop() {
+        if order.iter().any(|item| item.name == name) {
+            continue;
+        }
+        let Some(item) = items.iter().find(|item| item.name == name) else {
+            continue;
+        };
+        order.push(item);
+        let children = items
+            .iter()
+            .filter(|child| child.parent.as_deref() == Some(name));
+        pending.extend(children.rev().map(|child| child.name.as_str()));
+    }
+    let mut dirs = Vec::new();
+    let mut unavailable = Vec::new();
+    for item in order {
+        if let Some(reason) = &item.unavailable {
+            unavailable.push(format!(
+                "{{\"ref\":{},\"reason\":{}}}",
+                json_string(&item.name),
+                json_string(reason)
+            ));
+            continue;
+        }
+        let Some(dir) = &item.dir else { continue };
+        let dir = if fault == "relative" || dir.starts_with('/') {
+            dir.clone()
+        } else {
+            lexical(&store.join(dir))
+        };
+        let entry = format!(
+            "{{\"dir\":{},\"ref\":{},\"label\":{},\"requested\":{}}}",
+            json_string(&dir),
+            json_string(&item.name),
+            json_string(item.label.as_deref().unwrap_or(&item.name)),
+            requested.contains(&item.name.as_str())
+        );
+        if fault == "duplicate" {
+            dirs.push(entry.clone());
+        }
+        dirs.push(entry);
+    }
+    let version = if fault == "version" { 2 } else { 1 };
+    let document = format!(
+        "{{\"work_resolve\":{version},\"dirs\":[{}],\"unavailable\":[{}],\"store\":{}}}",
+        dirs.join(","),
+        unavailable.join(","),
+        json_string(&store.to_string_lossy())
+    );
+    if fault == "malformed" {
+        println!("{}", &document[..document.len() / 2]);
+        return Ok(0);
+    }
+    println!("{document}");
+    if fault == "document-on-failure" {
+        eprintln!("refused, and answered all the same");
+        return Ok(1);
+    }
+    Ok(0)
+}
+
+/// Every entry under `dir`, sorted, one line each: a directory, a link
+/// with its target, a file with its length and its bytes in hex. Two
+/// snapshots are equal exactly when the trees are.
+fn snapshot(dir: &Path, shown: &str, out: &mut Vec<String>) -> Result<(), String> {
+    let io = |error: std::io::Error| format!("{}: {error}", dir.display());
+    let mut entries: Vec<_> = fs::read_dir(dir).map_err(io)?.flatten().collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let name = format!("{shown}/{}", entry.file_name().to_string_lossy());
+        let kind = entry.file_type().map_err(io)?;
+        if kind.is_symlink() {
+            let target = fs::read_link(entry.path()).map_err(io)?;
+            out.push(format!("l {name} {}", target.display()));
+        } else if kind.is_dir() {
+            out.push(format!("d {name}"));
+            snapshot(&entry.path(), &name, out)?;
+        } else {
+            let bytes = fs::read(entry.path()).map_err(io)?;
+            let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+            out.push(format!("f {name} {} {hex}", bytes.len()));
+        }
+    }
+    Ok(())
 }
 
 fn run(command: &str, args: &[String]) -> Result<u8, String> {
@@ -425,6 +622,12 @@ fn run(command: &str, args: &[String]) -> Result<u8, String> {
                     json_string(message.trim())
                 );
             }
+        }
+        "work-resolve" => return work_resolve(args),
+        "snapshot" => {
+            let mut lines = Vec::new();
+            snapshot(Path::new(arg(0)?), ".", &mut lines)?;
+            write_lines(arg(1)?, &lines, false).map_err(io)?;
         }
         "write" => write_lines(arg(0)?, &args[1..], false).map_err(io)?,
         "append" => write_lines(arg(0)?, &args[1..], true).map_err(io)?,

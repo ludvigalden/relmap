@@ -1,6 +1,6 @@
-//! Work tests: temporary tests under an ignored work root whose binding
-//! roots mirror the repository (`.work/tests/pkg/x/t.go` belongs to
-//! `pkg/x/`); everything else there is a companion. All pure.
+//! Work tests: temporary tests in a work-test directory, named to
+//! `relmap test --work` by path or by a reference a resolver answers. Its
+//! paths mirror the repository; other files are companions. All pure.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,11 +8,8 @@ use crate::glob::{Glob, join, parent, under};
 use crate::model::{ArgsGroup, TestStatus};
 use crate::outcome::TaskResult;
 use crate::plan::Task;
-use crate::record::{TestCounts, TestRecord};
+use crate::record::{TaskRecord, TestCounts, TestRecord};
 use crate::status::{Cause, TaskStatus};
-
-/// The binding root patterns a work root takes when it names none.
-pub const DEFAULT_TESTS: [&str; 2] = ["tests", "*/tests"];
 
 /// The tag every test class carries.
 pub const TEST_TAG: &str = "test";
@@ -20,53 +17,142 @@ pub const TEST_TAG: &str = "test";
 /// The ignore set whose files a work copy never holds.
 pub const SECRET_SET: &str = "core.secrets";
 
-/// Where work tests live: an ignored directory, and the patterns its
-/// binding roots match, relative to it.
+/// The placeholder of a resolver's arguments that stands for the work
+/// references of a run.
+pub const REF: &str = "{ref}";
+
+/// The version of the resolver's answer relmap reads.
+pub const RESOLVE_VERSION: u64 = 1;
+
+/// The tool a map declares to turn work references into work-test
+/// directories.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WorkRoot {
-    pub root: String,
-    pub tests: Vec<String>,
+pub struct Resolver {
+    /// The tool, by its `NS.NAME`.
+    pub tool: String,
+    /// What its executable is given; an argument that holds `{ref}` is
+    /// repeated once for each reference.
+    pub args: Vec<String>,
+    /// Where it is declared, as diagnostics show it.
+    pub site: String,
 }
 
-impl WorkRoot {
-    pub fn new(root: &str, tests: &[String]) -> WorkRoot {
-        WorkRoot {
-            root: root
-                .trim_end_matches('/')
-                .strip_prefix("./")
-                .unwrap_or(root.trim_end_matches('/'))
-                .to_owned(),
-            tests: if tests.is_empty() {
-                DEFAULT_TESTS
-                    .iter()
-                    .map(|test| (*test).to_owned())
-                    .collect()
+impl Resolver {
+    /// The arguments of the one process that resolves `refs`.
+    pub fn argv(&self, refs: &[String]) -> Vec<String> {
+        let mut out = Vec::new();
+        // A doubled brace is a literal one, as in every argument.
+        let literal = |text: &str| text.replace("{{", "{").replace("}}", "}");
+        for arg in &self.args {
+            let pieces: Vec<String> = arg.split(REF).map(literal).collect();
+            if pieces.len() == 1 {
+                out.extend(pieces);
             } else {
-                tests.to_vec()
-            },
-        }
-    }
-
-    /// Whether a repository path lies at or below the work root.
-    pub fn holds(&self, path: &str) -> bool {
-        under(path, &self.root)
-    }
-
-    /// The binding root a work file lies in and the repository path it
-    /// mirrors; `None` for a file in no binding root.
-    pub fn bind(&self, path: &str) -> Option<(String, String)> {
-        let rest = path.strip_prefix(&format!("{}/", self.root))?;
-        let segments: Vec<&str> = rest.split('/').collect();
-        let globs: Vec<Glob> = self.tests.iter().map(|test| Glob::new(test)).collect();
-        // The first directory that matches: a binding root holds at least
-        // one more segment, the mirrored path.
-        for depth in 1..segments.len() {
-            let prefix = segments[..depth].join("/");
-            if globs.iter().any(|glob| glob.matches(&prefix)) {
-                return Some((join(&self.root, &prefix), segments[depth..].join("/")));
+                out.extend(refs.iter().map(|reference| pieces.join(reference)));
             }
         }
-        None
+        out
+    }
+}
+
+/// How a work-test directory stands to the repository's git.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Boundary {
+    /// Inside the repository: ignored, and none of its files tracked.
+    Checked,
+    /// Inside the repository, and git could not be asked.
+    Unchecked,
+    /// Outside the repository: nothing of it can be committed here.
+    Outside,
+}
+
+impl Boundary {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Boundary::Checked => "checked",
+            Boundary::Unchecked => "unchecked",
+            Boundary::Outside => "outside-repository",
+        }
+    }
+}
+
+/// One work-test directory of a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkTestDir {
+    /// Symbolic links resolved: from the repository root when it lies
+    /// inside the repository, else absolute.
+    pub dir: String,
+    pub boundary: Boundary,
+    /// What the resolver calls the item it belongs to; `None` for a
+    /// directory named by its path. Opaque, and local output only.
+    pub reference: Option<String>,
+    pub label: Option<String>,
+    /// Named by the request itself, as opposed to a descendant of what
+    /// it names.
+    pub requested: bool,
+}
+
+fn quoted(text: &str) -> String {
+    serde_json::Value::String(text.to_owned()).to_string()
+}
+
+fn quoted_or_null(text: Option<&str>) -> String {
+    text.map_or_else(|| "null".to_owned(), quoted)
+}
+
+impl WorkTestDir {
+    /// The `work-dir` record of the directory.
+    pub fn to_json(&self) -> String {
+        format!(
+            "{{\"type\":\"work-dir\",\"dir\":{},\"boundary\":{},\"ref\":{},\"label\":{},\"requested\":{}}}",
+            quoted(&self.dir),
+            quoted(self.boundary.as_str()),
+            quoted_or_null(self.reference.as_deref()),
+            quoted_or_null(self.label.as_deref()),
+            self.requested
+        )
+    }
+
+    /// The line of the human view: `work-dir DIR: BOUNDARY`, with the
+    /// resolver's label when it has one.
+    pub fn line(&self) -> String {
+        let label = self
+            .label
+            .as_deref()
+            .or(self.reference.as_deref())
+            .map_or(String::new(), |label| format!(" ({label})"));
+        format!("work-dir {}{label}: {}", self.dir, self.boundary.as_str())
+    }
+}
+
+/// What the summary of a work run says of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkScope {
+    /// How many work-test directories the run was given.
+    pub dirs: usize,
+    /// How many work tests its tasks placed.
+    pub tests: usize,
+    /// How many work cases its batches were handed, where a suite of
+    /// the map takes work cases at all.
+    pub cases: Option<usize>,
+    /// The weakest standing of its directories: unchecked before
+    /// checked before outside the repository. `None` without one.
+    pub boundary: Option<Boundary>,
+}
+
+impl WorkScope {
+    /// The members the summary record gains: `"scope":"work"` and what
+    /// the run was over.
+    pub fn to_json(&self) -> String {
+        let cases = self
+            .cases
+            .map_or(String::new(), |cases| format!("\"cases\":{cases},"));
+        format!(
+            "\"scope\":\"work\",\"work\":{{\"dirs\":{},\"tests\":{},{cases}\"boundary\":{}}}",
+            self.dirs,
+            self.tests,
+            quoted_or_null(self.boundary.map(Boundary::as_str))
+        )
     }
 }
 
@@ -269,15 +355,47 @@ impl WorkSpec {
         }
         out
     }
+
+    /// The test names the block finds in a file it takes for test code:
+    /// one of a class that carries the test tag, or of a class the
+    /// block names. Nothing in any other file.
+    pub fn test_names_of(&self, class: Option<&str>, tagged: bool, text: &str) -> Vec<String> {
+        if tagged || self.names_class(class) {
+            self.names(class, text)
+        } else {
+            Vec::new()
+        }
+    }
 }
 
-/// One file under a binding root.
+/// The test names the work blocks of `specs` find in a file of the
+/// class, once each: the one reading of a file's text that makes it a
+/// work test in a work-test directory and committed test code in the tree.
+pub fn test_names<'a>(
+    class: Option<&str>,
+    tagged: bool,
+    text: &str,
+    specs: impl IntoIterator<Item = &'a WorkSpec>,
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for spec in specs {
+        for name in spec.test_names_of(class, tagged, text) {
+            if !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+    out
+}
+
+/// One file of a work-test directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkFile {
-    /// Repository-relative, under the work root.
+    /// As its directory is written: from the repository root, else
+    /// absolute.
     pub path: String,
-    /// The binding root it lies in.
-    pub binding: String,
+    /// The work-test directory it lies in.
+    pub dir: String,
     /// The repository path it mirrors.
     pub mirror: String,
     /// Its class, classified at the mirrored path.
@@ -294,13 +412,23 @@ impl WorkFile {
     }
 }
 
-/// The work root walked: its files in binding roots, and those in none.
+/// A symbolic link of a work-test directory that is not read: it
+/// leaves the directory, or does not resolve to a file.
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkLink {
+    pub path: String,
+    pub mirror: String,
+    /// What it resolves to, or why it does not.
+    pub target: String,
+}
+
+/// The work-test directories of a run walked: their files, and the
+/// links not followed.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct WorkIndex {
-    pub root: WorkRoot,
+    pub dirs: Vec<WorkTestDir>,
     pub files: Vec<WorkFile>,
-    /// Files of the work root in no binding root.
-    pub unbound: Vec<String>,
+    pub links: Vec<WorkLink>,
 }
 
 impl WorkIndex {
@@ -308,44 +436,76 @@ impl WorkIndex {
     /// class that carries the test tag or one a work block names, and a
     /// test name found in it.
     pub fn is_test<'a>(file: &WorkFile, specs: impl IntoIterator<Item = &'a WorkSpec>) -> bool {
-        specs.into_iter().any(|spec| {
-            (file.test_class() || spec.names_class(file.class.as_deref()))
-                && !spec.names(file.class.as_deref(), &file.text).is_empty()
-        })
+        !test_names(file.class.as_deref(), file.test_class(), &file.text, specs).is_empty()
     }
 
-    /// The files a request selects: those at or below one of the paths,
-    /// or mirroring a path at or below one; every file when none is
-    /// given.
-    pub fn selected<'a>(&'a self, paths: &'a [String]) -> impl Iterator<Item = &'a WorkFile> {
-        self.files.iter().filter(move |file| {
-            paths.is_empty()
-                || paths
-                    .iter()
-                    .any(|path| under(&file.path, path) || under(&file.mirror, path))
-        })
+    /// The first two work files that mirror one repository path: within
+    /// a run a mirrored path belongs to one file.
+    pub fn collision(&self) -> Option<(&WorkFile, &WorkFile)> {
+        let mut seen: BTreeMap<&str, &WorkFile> = BTreeMap::new();
+        for file in &self.files {
+            if let Some(first) = seen.insert(file.mirror.as_str(), file) {
+                return Some((first, file));
+            }
+        }
+        None
     }
 }
 
-/// What `relmap test --work` asks for.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What `relmap test --work` asks for: every file of the work-test
+/// directories its arguments name.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct WorkRequest {
     pub index: WorkIndex,
-    /// Repository paths: in the work root, or ones work tests mirror.
-    /// Empty: every work test.
-    pub paths: Vec<String>,
+    /// The work cases the suites' discoveries find in those files.
+    pub cases: crate::workcases::WorkCases,
+}
+
+impl WorkRequest {
+    /// What the summary says of the run: its directories, and the work
+    /// tests the tasks placed.
+    pub fn scope(&self, tasks: &[TaskRecord]) -> WorkScope {
+        WorkScope {
+            dirs: self.index.dirs.len(),
+            // A batch's rows are of its work cases' files, counted as
+            // cases.
+            tests: tasks
+                .iter()
+                .filter(|task| task.suite.is_none())
+                .map(|task| task.work.len())
+                .sum(),
+            cases: self.cases.taken.then(|| {
+                tasks
+                    .iter()
+                    .flat_map(|task| &task.cases)
+                    .filter(|case| case.origin == crate::workcases::ORIGIN)
+                    .count()
+            }),
+            boundary: self
+                .index
+                .dirs
+                .iter()
+                .map(|dir| dir.boundary)
+                .min_by_key(|boundary| match boundary {
+                    Boundary::Unchecked => 0,
+                    Boundary::Checked => 1,
+                    Boundary::Outside => 2,
+                }),
+        }
+    }
 }
 
 /// One work file placed by a task.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkItem {
-    /// The work file, repository-relative.
+    /// The work file, as its directory is written: from the repository
+    /// root, else absolute.
     pub source: String,
     /// The repository path it mirrors.
     pub mirror: String,
-    /// Where it is placed, repository-relative: in the tree the overlay
-    /// shows the tool, in the work copy, or, for a template, the work
-    /// file itself.
+    /// Where it is placed: from the repository root in the tree the
+    /// overlay shows the tool or in the work copy, or, for a template,
+    /// the work file itself.
     pub placed: String,
     /// A work test, as opposed to a companion.
     pub test: bool,
@@ -477,10 +637,14 @@ impl WorkTask {
     }
 }
 
-/// An absolute path under a root given as an absolute path.
+/// An absolute path under a root given as an absolute path; a path
+/// that is absolute already (a work file outside the repository) stands
+/// as it is.
 pub fn absolute(root: &str, path: &str) -> String {
     let root = root.trim_end_matches('/');
-    if path == "." || path.is_empty() {
+    if path.starts_with('/') {
+        path.to_owned()
+    } else if path == "." || path.is_empty() {
         root.to_owned()
     } else {
         format!("{root}/{path}")
@@ -661,8 +825,56 @@ pub enum WorkStatus {
     Vacuous,
     /// It did not compile, or the task failed before any verdict.
     Error,
-    /// The task did not run.
+    /// The task did not run, or no task took the file.
     Skipped,
+}
+
+/// Why nothing ran a file of a work-test directory. The order is the
+/// one a file that several actions would take is explained in: the
+/// action closest to running it first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Unrun {
+    /// The action that takes it found no configuration for its group.
+    ConfigMissing,
+    /// The action that takes it runs only with a label the request
+    /// does not give.
+    Label,
+    /// `--only` leaves out the action that takes it.
+    NotSelectedByOnly,
+    /// The action that takes it is disabled.
+    Disabled,
+    /// No test action's work block takes it.
+    NoWorkBlock,
+    /// It is no work test, and no task of the run places it as a
+    /// companion.
+    NotATest,
+    /// It lies where a suite's cases are defined and the suite's
+    /// discovery finds no case in it.
+    NotACase,
+    /// It lies where the cases of a suite are defined whose action has
+    /// a work block and which can take no work case: only its engine
+    /// lists its cases, or the engine cannot be handed cases one by
+    /// one.
+    SuiteTakesNone,
+    /// A symbolic link that leaves its work-test directory, or resolves
+    /// to no file: it is not followed.
+    LinkLeavesDirectory,
+}
+
+impl Unrun {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Unrun::ConfigMissing => "config-missing",
+            Unrun::Label => "label",
+            Unrun::NotSelectedByOnly => "not-selected-by-only",
+            Unrun::Disabled => "disabled",
+            Unrun::NoWorkBlock => "no-work-block",
+            Unrun::NotATest => "not-a-test",
+            Unrun::NotACase => "not-a-case",
+            Unrun::SuiteTakesNone => "suite-takes-none",
+            Unrun::LinkLeavesDirectory => "link-leaves-directory",
+        }
+    }
 }
 
 impl WorkStatus {
@@ -690,6 +902,23 @@ pub struct WorkRow {
     pub tests: TestCounts,
     /// One line of evidence.
     pub detail: Option<String>,
+    /// For a file nothing ran: why. Such a row withholds the verdict.
+    pub reason: Option<Unrun>,
+}
+
+impl WorkRow {
+    /// The line of the human view for a row no task carries.
+    pub fn line(&self) -> String {
+        let reason = self
+            .reason
+            .map_or(String::new(), |reason| format!(" ({})", reason.as_str()));
+        format!(
+            "  work {} {}{reason}: {}",
+            self.path,
+            self.status.as_str(),
+            self.detail.as_deref().unwrap_or_default()
+        )
+    }
 }
 
 /// Whether a test record names one of a work test's names: the name
@@ -771,6 +1000,7 @@ pub fn settle(task: &Task, mut result: TaskResult, output: &str) -> (TaskResult,
             status,
             tests,
             detail,
+            reason: None,
         };
     let mut attributed: BTreeMap<&str, Vec<&TestRecord>> = BTreeMap::new();
     for record in &result.tests {
@@ -1033,6 +1263,130 @@ struct Draft {
     items: Vec<WorkItem>,
 }
 
+/// How an action stands to a work run.
+pub(crate) enum Standing {
+    /// It takes the work tests it selects.
+    Runs,
+    /// It would, and the request or the map leaves it out.
+    Left(Unrun, String),
+    /// It places no work test: another kind, no work block, no run
+    /// form.
+    Never,
+}
+
+pub(crate) fn standing(
+    cx: &Cx<'_>,
+    name: &str,
+    resolved: &crate::model::ResolvedAction,
+    want: &[ActionKind],
+) -> Standing {
+    let action = &resolved.action;
+    let named = cx.req.only.iter().any(|only| only == name);
+    if !want.contains(&action.kind) || action.work.is_none() {
+        return Standing::Never;
+    }
+    if !cx.req.only.is_empty() && !named {
+        return Standing::Left(
+            Unrun::NotSelectedByOnly,
+            format!("--only leaves out {name}, which takes it"),
+        );
+    }
+    if !resolved.enabled {
+        return Standing::Left(
+            Unrun::Disabled,
+            format!("{name}, which takes it, is disabled"),
+        );
+    }
+    if action.run.is_none() {
+        return Standing::Never;
+    }
+    if !action.labels.is_empty()
+        && !named
+        && !action
+            .labels
+            .iter()
+            .any(|label| cx.req.with.contains(label))
+    {
+        return Standing::Left(
+            Unrun::Label,
+            format!(
+                "{name}, which takes it, runs with --with {}",
+                action.labels.join(" or --with ")
+            ),
+        );
+    }
+    Standing::Runs
+}
+
+/// What an action makes of a work file.
+enum Taken {
+    /// No work test of it, or outside what it selects.
+    No,
+    /// A work test of it that none of its place rules applies to.
+    NoRule,
+    Placed {
+        names: Vec<String>,
+        member: String,
+        base: String,
+        group: String,
+        rule: usize,
+    },
+}
+
+fn taken(cx: &Cx<'_>, action: &Action, file: &WorkFile) -> Taken {
+    let Some(spec) = &action.work else {
+        return Taken::No;
+    };
+    let class = file.class.as_deref();
+    if !(file.test_class() || spec.names_class(class)) {
+        return Taken::No;
+    }
+    let names = spec.names(class, &file.text);
+    if names.is_empty() {
+        return Taken::No;
+    }
+    let Some((member, base)) = member_of(cx, action, file) else {
+        return Taken::No;
+    };
+    let dir = if action.on == On::Files {
+        parent(&member).to_owned()
+    } else {
+        member.clone()
+    };
+    let Some(group) = cx.group_of(action, &member, &dir) else {
+        return Taken::No;
+    };
+    let relative = below(&file.mirror, &base);
+    match spec.places.iter().position(|rule| rule.applies(&relative)) {
+        Some(rule) => Taken::Placed {
+            names,
+            member,
+            base,
+            group,
+            rule,
+        },
+        None => Taken::NoRule,
+    }
+}
+
+/// The configuration a group of an action runs with, or the names it
+/// looked for when it requires one and finds none.
+fn config_of(cx: &Cx<'_>, action: &Action, group: &str) -> Result<Option<String>, String> {
+    let config = if action.config.is_empty() {
+        None
+    } else {
+        cx.index.nearest_config(group, &action.config)
+    };
+    if config.is_none() && action.config_required {
+        Err(format!(
+            "no {} at or above {group}",
+            action.config.join(", ")
+        ))
+    } else {
+        Ok(config)
+    }
+}
+
 /// Whether a work test whose mirrored directory does not exist is
 /// placed all the same: it lies inside a unit of an action that takes
 /// it and places it in a work copy, which makes the directory (a crate
@@ -1090,9 +1444,9 @@ fn names_source_dir(action: &Action) -> bool {
 }
 
 /// The tasks `relmap test --work` asks for: one per action, group and
-/// placement, holding the work tests the request selects and the
-/// companions placed beside them. Work tests no action places are the
-/// plan's unselected paths; actions passed over are its skips.
+/// placement, holding the work tests of the run's directories and the
+/// companions placed beside them. Actions passed over are the plan's
+/// skips; [`account`] gives every file no task takes its row.
 pub(crate) fn drafts(
     cx: &Cx<'_>,
     request: &WorkRequest,
@@ -1104,12 +1458,6 @@ pub(crate) fn drafts(
     for (name, resolved) in &decls.actions {
         let action = &resolved.action;
         let named = cx.req.only.contains(name);
-        if (!cx.req.only.is_empty() && !named)
-            || !want.contains(&action.kind)
-            || action.work.is_none()
-        {
-            continue;
-        }
         let mut skip = |reason: SkipReason, evidence: String| {
             plan.skips.push(Skip {
                 id: name.clone(),
@@ -1118,84 +1466,58 @@ pub(crate) fn drafts(
                 evidence,
             });
         };
-        if !resolved.enabled {
-            if resolved.disabled {
-                skip(
-                    SkipReason::Disabled,
-                    "disabled by the repository".to_owned(),
-                );
-            } else if named {
-                skip(
-                    SkipReason::Disabled,
-                    "declared default=off and not enabled".to_owned(),
-                );
+        match standing(cx, name, resolved, want) {
+            Standing::Runs => actions.push(action),
+            Standing::Left(Unrun::Disabled, _) => {
+                if resolved.disabled {
+                    skip(
+                        SkipReason::Disabled,
+                        "disabled by the repository".to_owned(),
+                    );
+                } else if named {
+                    skip(
+                        SkipReason::Disabled,
+                        "declared default=off and not enabled".to_owned(),
+                    );
+                }
             }
-            continue;
-        }
-        if action.run.is_none() {
-            continue;
-        }
-        if !action.labels.is_empty()
-            && !named
-            && !action
-                .labels
-                .iter()
-                .any(|label| cx.req.with.contains(label))
-        {
-            skip(
+            Standing::Left(Unrun::Label, _) => skip(
                 SkipReason::OptIn,
                 format!("runs with --with {}", action.labels.join(" or --with ")),
-            );
-            continue;
+            ),
+            Standing::Left(..) | Standing::Never => {}
         }
-        actions.push(action);
     }
     let specs: Vec<&WorkSpec> = actions
         .iter()
         .filter_map(|action| action.work.as_ref())
         .collect();
     let mut drafts: BTreeMap<(String, String, PlaceMethod, usize, String), Draft> = BTreeMap::new();
-    let mut unselected: Vec<String> = Vec::new();
     let mut notes: Vec<(String, String)> = Vec::new();
-    for file in request.index.selected(&request.paths) {
+    for file in &request.index.files {
         if !WorkIndex::is_test(file, specs.iter().copied()) {
             continue;
         }
-        let class = file.class.as_deref();
-        let mut taken = false;
         for action in &actions {
             let Some(spec) = &action.work else { continue };
-            if !(file.test_class() || spec.names_class(class)) {
-                continue;
-            }
-            let names = spec.names(class, &file.text);
-            if names.is_empty() {
-                continue;
-            }
-            let Some((member, base)) = member_of(cx, action, file) else {
-                continue;
+            let (names, member, base, group, rule_at) = match taken(cx, action, file) {
+                Taken::No => continue,
+                Taken::NoRule => {
+                    notes.push((
+                        action.name.clone(),
+                        format!("no place rule of {} applies to {}", action.name, file.path),
+                    ));
+                    continue;
+                }
+                Taken::Placed {
+                    names,
+                    member,
+                    base,
+                    group,
+                    rule,
+                } => (names, member, base, group, rule),
             };
-            let dir = if action.on == On::Files {
-                parent(&member).to_owned()
-            } else {
-                member.clone()
-            };
-            let Some(group) = cx.group_of(action, &member, &dir) else {
-                continue;
-            };
-            let relative = below(&file.mirror, &base);
-            let Some((rule_at, rule)) = spec
-                .places
-                .iter()
-                .enumerate()
-                .find(|(_, rule)| rule.applies(&relative))
-            else {
-                notes.push((
-                    action.name.clone(),
-                    format!("no place rule of {} applies to {}", action.name, file.path),
-                ));
-                continue;
-            };
+            let rule = &spec.places[rule_at];
             let mut vars = cx.read_vars(action, &group, Some(&member));
             for var in &spec.vars {
                 let value = var
@@ -1260,16 +1582,12 @@ pub(crate) fn drafts(
                 });
             draft.members.insert(member);
             draft.items.push(item);
-            taken = true;
-        }
-        if !taken {
-            unselected.push(file.path.clone());
         }
     }
     // A test-class file in which no action finds a test name is vacuous:
     // its own row, withholding the verdict, yet placed as a companion. A
     // file only a `class=` expression names is a companion without one.
-    for file in request.index.selected(&request.paths) {
+    for file in &request.index.files {
         if WorkIndex::is_test(file, specs.iter().copied()) {
             continue;
         }
@@ -1302,10 +1620,18 @@ pub(crate) fn drafts(
                 "no test names found: the test-names of {} find none in it",
                 runners.join(", ")
             )),
+            reason: None,
         });
     }
     // Companions: beside a work test of an overlay, under the group of a
-    // copy or a template.
+    // copy or a template, and only from the work-test directories of the
+    // work tests the task runs.
+    let dir_of: BTreeMap<&str, &str> = request
+        .index
+        .files
+        .iter()
+        .map(|file| (file.path.as_str(), file.dir.as_str()))
+        .collect();
     for draft in drafts.values_mut() {
         let dirs: BTreeSet<String> = draft
             .items
@@ -1313,6 +1639,10 @@ pub(crate) fn drafts(
             .map(|item| parent(&item.mirror).to_owned())
             .collect();
         let tests: BTreeSet<String> = draft.items.iter().map(|item| item.source.clone()).collect();
+        let own: BTreeSet<&str> = tests
+            .iter()
+            .filter_map(|path| dir_of.get(path.as_str()).copied())
+            .collect();
         let action = cx.action(&draft.action);
         let rule = action
             .work
@@ -1320,7 +1650,10 @@ pub(crate) fn drafts(
             .and_then(|spec| spec.places.get(draft.rule))
             .cloned();
         for file in &request.index.files {
-            if tests.contains(&file.path) || WorkIndex::is_test(file, specs.iter().copied()) {
+            if tests.contains(&file.path)
+                || !own.contains(file.dir.as_str())
+                || WorkIndex::is_test(file, specs.iter().copied())
+            {
                 continue;
             }
             let near = match draft.method {
@@ -1355,7 +1688,6 @@ pub(crate) fn drafts(
             .items
             .sort_by(|left, right| left.source.cmp(&right.source));
     }
-    plan.unselected.extend(unselected);
     for (action, note) in notes {
         plan.skips.push(Skip {
             id: action.clone(),
@@ -1368,20 +1700,18 @@ pub(crate) fn drafts(
     for draft in drafts.into_values() {
         let action = cx.action(&draft.action);
         let group = draft.group.clone();
-        let config = if action.config.is_empty() {
-            None
-        } else {
-            cx.index.nearest_config(&group, &action.config)
+        let config = match config_of(cx, action, &group) {
+            Ok(config) => config,
+            Err(evidence) => {
+                plan.skips.push(Skip {
+                    id: format!("{}@{group}", action.name),
+                    action: action.name.clone(),
+                    reason: SkipReason::ConfigMissing,
+                    evidence,
+                });
+                continue;
+            }
         };
-        if config.is_none() && action.config_required {
-            plan.skips.push(Skip {
-                id: format!("{}@{group}", action.name),
-                action: action.name.clone(),
-                reason: SkipReason::ConfigMissing,
-                evidence: format!("no {} at or above {group}", action.config.join(", ")),
-            });
-            continue;
-        }
         let members: Vec<String> = draft.members.into_iter().collect();
         let vars = if action.vars.is_empty() {
             BTreeMap::new()
@@ -1418,17 +1748,111 @@ pub(crate) fn drafts(
     out
 }
 
-/// The work files a request selects that no planned task places.
-pub fn unplaced(request: &WorkRequest, tasks: &[Task]) -> Vec<String> {
-    let placed: BTreeSet<&str> = tasks
+/// Why nothing ran a work file: the reason of the action closest to
+/// running it, else what kind of file it is.
+fn unrun(cx: &Cx<'_>, want: &[ActionKind], file: &WorkFile) -> (Unrun, String) {
+    let mut best: Option<(Unrun, String)> = None;
+    for (name, resolved) in &cx.decls.actions {
+        let action = &resolved.action;
+        let found = match standing(cx, name, resolved, want) {
+            Standing::Never => continue,
+            Standing::Left(reason, why) => match taken(cx, action, file) {
+                Taken::No => continue,
+                Taken::NoRule | Taken::Placed { .. } => (reason, why),
+            },
+            Standing::Runs => match taken(cx, action, file) {
+                Taken::No => continue,
+                Taken::NoRule => (
+                    Unrun::NoWorkBlock,
+                    format!("no place rule of {name} applies to it"),
+                ),
+                Taken::Placed { group, .. } => match config_of(cx, action, &group) {
+                    Err(evidence) => (
+                        Unrun::ConfigMissing,
+                        format!("{name}, which takes it, finds {evidence}"),
+                    ),
+                    Ok(_) => (Unrun::NoWorkBlock, format!("no task of {name} places it")),
+                },
+            },
+        };
+        if best.as_ref().is_none_or(|(reason, _)| found.0 < *reason) {
+            best = Some(found);
+        }
+    }
+    best.unwrap_or_else(|| {
+        if file.test_class() {
+            (
+                Unrun::NoWorkBlock,
+                format!("no test action with a work block takes {}", file.mirror),
+            )
+        } else {
+            (
+                Unrun::NotATest,
+                "neither a work test nor a companion of a task of the run".to_owned(),
+            )
+        }
+    })
+}
+
+/// Whether a task of the plan runs the work file, places it as a
+/// companion or is handed the directory it lies in as its work tests'
+/// own (data kept beside them, read from there), or a row says already
+/// what became of it. The one place that decides what "accounted for"
+/// means.
+fn accounted(plan: &Plan, repo: &str, path: &str) -> bool {
+    let lies_at = absolute(repo, path);
+    plan.tasks
         .iter()
         .filter_map(|task| task.work.as_deref())
-        .flat_map(|work| work.tests().map(|item| item.source.as_str()))
-        .collect();
-    request
-        .index
-        .selected(&request.paths)
-        .filter(|file| !placed.contains(file.path.as_str()))
-        .map(|file| file.path.clone())
-        .collect()
+        .any(|work| {
+            work.items.iter().any(|item| item.source == path)
+                || work
+                    .source_dir
+                    .as_deref()
+                    .is_some_and(|dir| under(&lies_at, dir))
+        })
+        || plan.work_rows.iter().any(|row| row.path == path)
+}
+
+/// Gives every file of the run's work-test directories that nothing
+/// accounts for a `skipped` row with its reason, and every link not
+/// followed one: asking for a directory and not running what is in it
+/// is never a pass.
+pub(crate) fn account(cx: &Cx<'_>, request: &WorkRequest, want: &[ActionKind], plan: &mut Plan) {
+    let mut rows = Vec::new();
+    let skipped = |path: &str, mirror: &str, reason: Unrun, detail: String| WorkRow {
+        path: path.to_owned(),
+        mirror: mirror.to_owned(),
+        placed: String::new(),
+        method: None,
+        status: WorkStatus::Skipped,
+        tests: TestCounts::default(),
+        detail: Some(detail),
+        reason: Some(reason),
+    };
+    let repo = absolute(&cx.req.repo_root, ".");
+    for file in &request.index.files {
+        // A file that is a suite's to run is accounted for only by a
+        // batch of that suite: no other task's companions stand in.
+        let ran = if request.cases.runs(&file.path) {
+            crate::workcases::ran(plan, &file.path)
+        } else {
+            accounted(plan, &repo, &file.path)
+        };
+        if ran {
+            continue;
+        }
+        let (reason, detail) = crate::workcases::unrun(cx, request, want, file)
+            .unwrap_or_else(|| unrun(cx, want, file));
+        rows.push(skipped(&file.path, &file.mirror, reason, detail));
+    }
+    for link in &request.index.links {
+        rows.push(skipped(
+            &link.path,
+            &link.mirror,
+            Unrun::LinkLeavesDirectory,
+            format!("a symbolic link to {}: not followed", link.target),
+        ));
+    }
+    plan.work_rows.extend(rows);
 }

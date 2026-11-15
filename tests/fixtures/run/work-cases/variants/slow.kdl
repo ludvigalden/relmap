@@ -1,0 +1,25 @@
+// A second suite whose action runs only with a label.
+repo demo {
+    action slow kind=test tool=demo.sh {
+        on repo
+        label nightly
+        inputs "slow/**"
+        run "sh" "tools/engine.sh" "slow" "{mirror}" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+        work {
+            place template {
+                file "mirror.json" "{%work.mirror%}"
+            }
+            args mirror "--mirror" "{work.dir}/mirror.json"
+        }
+    }
+    suite slow action=demo.slow {
+        root "slow"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

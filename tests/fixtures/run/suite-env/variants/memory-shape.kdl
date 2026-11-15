@@ -1,0 +1,13 @@
+// An action whose memory claim is no size.
+repo demo {
+    action unit-tests kind=test tool=demo.sh {
+        on repo
+        inputs "plain/**"
+        memory "lots"
+        run "sh" "tools/held-engine.sh" "unit-tests" "alpha.txt" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+}

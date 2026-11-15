@@ -1,0 +1,7 @@
+// The corpus is left out of the map: its files are no part of the
+// index, and the suites rooted in it still enumerate their cases.
+repo demo {
+    exclude "the corpus is test material, not source" {
+        path "corpus"
+    }
+}

@@ -1,0 +1,38 @@
+// Two suites whose engines take a while, each claiming memory.
+repo demo {
+    action first kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "first" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite first action=demo.first {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        claim memory "64MiB"
+        whole allow
+    }
+
+    action second kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/held-engine.sh" "second" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite second action=demo.second {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        claim memory "64MiB"
+        whole allow
+    }
+}

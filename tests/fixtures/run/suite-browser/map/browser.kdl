@@ -1,0 +1,89 @@
+// A consumer's declarations for a webprobe document suite: one document
+// under tests/e2e is one case, one `webprobe run` judges it, and
+// webprobe-relmap-adapter turns that run's ndjson stream into the
+// case's record and answers the readiness probe.
+//
+// No browser runs here. A case links the stub in under both tools'
+// names and says with STUB_TOOLS what they answer: a stream under
+// recorded/streams, an adapter's answer under recorded/answers, a
+// readiness answer under recorded/ready. A file a recording lacks was
+// empty. Every answer is what the real adapter printed for the stream
+// of the same name, asked as the parser below asks it, and every
+// readiness answer what it printed for a real `webprobe doctor`. The
+// streams are of three kinds:
+//
+// - printed by a real `webprobe run` on a host with no managed browser:
+//   document-refused, document-without-checks, browser-install-missing,
+//   interrupted-before-any-record, usage-refused; and, by other
+//   commands, stream-as-text (`run --format text`) and vetted-not-run
+//   (`vet`);
+// - encoded by webprobe's own report code from a scripted outcome, as
+//   no browser was there to judge a run: checks-held,
+//   checks-held-steps-absorbed, check-failed, step-errored,
+//   no-check-executed;
+// - written by hand after those shapes: checks-held-run-directory (the
+//   run directory filled in), lease-timeout, interrupted-after-steps
+//   (the verdict cut off) and waiting-in-the-queue (a run still queued
+//   for a lease, which marks that it waits and ends when it is stopped).
+//
+// recorded/versions holds each tool's version line, written by hand.
+repo demo {
+    exclude "recorded tool outputs" {
+        path "recorded"
+    }
+
+    tool webprobe {
+        about "The browser probe engine"
+        version "webprobe" "--version" match=#"^webprobe (?<version>\S+)"#
+        provide host
+    }
+    tool webprobe-relmap-adapter {
+        about "Turns one webprobe ndjson stream into case records, and answers the readiness probe"
+        version "webprobe-relmap-adapter" "--version" match=#"^webprobe-relmap-adapter (?<version>\S+)"#
+        provide host
+    }
+
+    // `ready` reads `webprobe doctor --format json` and exits 0 only
+    // when its chromium check is ok. Doctor's own exit cannot be used:
+    // it is 4 when any check fails, a missing second browser included.
+    provider browser-full {
+        kind capability
+        about "A managed chromium for webprobe's class full"
+        platform linux
+        probe "webprobe-relmap-adapter" "ready" "--class" "full" {
+            ok 0
+        }
+    }
+
+    // The adapter reads the action's stdout and is told the document:
+    // webprobe names it in no record.
+    parser webprobe-cases format=adapter tool=demo.webprobe-relmap-adapter {
+        run "{tool.webprobe-relmap-adapter}" "records" "--case" "{cases}"
+    }
+
+    // One document per invocation. Exits 1 to 5 are findings so that
+    // the adapter is read for each; 6 (usage) and anything else stay
+    // unlisted. The time limit exceeds the lease wait, so a long queue
+    // ends as webprobe's own lease-timeout and not as a kill.
+    action e2e kind=test tool=demo.webprobe {
+        on repo
+        inputs "tests/e2e/**"
+        timeout "20m"
+        run "sh" "-c" #"exec "$0" run --format ndjson --lease-timeout 10m --root tests/e2e <"tests/e2e/$1""# "{tool.webprobe}" "{cases}" {
+            ok 0
+            findings 1 2 3 4 5
+            parse demo.webprobe-cases
+        }
+    }
+
+    suite e2e action=demo.e2e {
+        about "One webprobe document per case"
+        root "tests/e2e"
+        discover static files "*.kdl"
+        select case max=1
+        protocol 1
+        exercises "apps/site"
+        requires browser-full
+        checks required
+    }
+}

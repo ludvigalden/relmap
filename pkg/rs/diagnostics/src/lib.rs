@@ -207,10 +207,9 @@ codes! {
     /// A hook file exists that relmap did not write.
     FOREIGN_HOOK = "RELMAP-HOOK004", "foreign-hook", Error,
         "hook <path> was not written by relmap; remove it, or call relmap hook run <hook> from it";
-    // ---- work tests (RELMAP-WORK0xx, RELMAP-HOOK006) ----
-    /// A path under the work root is staged.
-    STAGED_WORK_PATH = "RELMAP-HOOK006", "staged-work-path", Error,
-        "<path> lies under the work root <root>, whose files are never committed; unstage it (git restore --staged <path>)";
+    /// A path under `map.local/` is staged.
+    STAGED_LOCAL_PATH = "RELMAP-HOOK007", "staged-local-path", Error,
+        "<path> lies under map.local/, which belongs to one machine and is never committed; unstage it (git restore --staged <path>)";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
@@ -478,6 +477,54 @@ codes! {
     /// `run` names a tool that more than one `run` action runs.
     AMBIGUOUS_TOOL = "RELMAP-REQ007", "ambiguous-tool", Error,
         "<tool> is a tool that several actions run (<actions>); name one";
+    /// A request names a suite the map does not declare.
+    SUITE_UNKNOWN = "RELMAP-REQ008", "suite-unknown", Error,
+        "no suite is named <suite>";
+    /// A request names a case its suite does not hold.
+    CASE_UNKNOWN = "RELMAP-REQ009", "case-unknown", Error,
+        "<reference> names no case: <reason>";
+    /// A request names a tag no facet declares.
+    TAG_UNKNOWN = "RELMAP-REQ010", "tag-unknown", Error,
+        "no tag is named <tag>";
+    /// A suite that runs whole only with a reason was given no source.
+    SUITE_NEEDS_SOURCE = "RELMAP-REQ011", "suite-needs-source", Error,
+        "<suite> does not run whole without a reason: name paths, --changed, --case, --tag, or --suite <suite> --whole \"REASON\"";
+    /// `--suite` names a suite that runs whole only with a reason.
+    SUITE_NEEDS_WHOLE_REASON = "RELMAP-REQ012", "suite-needs-whole-reason", Error,
+        "--suite <suite> runs every case of it, which the suite allows only with --whole \"REASON\"";
+    /// A list of changed paths cannot be read.
+    CHANGES_UNREADABLE = "RELMAP-REQ013", "changes-unreadable", Error,
+        "<source>: <reason>";
+    /// `--exclude` names a case without saying why.
+    EXCLUDE_WITHOUT_REASON = "RELMAP-REQ014", "exclude-without-reason", Error,
+        "--exclude <value> gives no reason; write it as NS.SUITE::ID=REASON";
+    /// `--confirms` names a run that cannot be confirmed.
+    CONFIRMS_UNUSABLE = "RELMAP-REQ015", "confirms-unusable", Error,
+        "--confirms <run>: <reason>";
+    /// `--solo` asks for single cases of an engine that cannot run one.
+    SOLO_UNSUPPORTED = "RELMAP-REQ016", "solo-unsupported", Error,
+        "--solo runs each case alone, and <suite> selects by <unit>";
+    /// A work case has the id of another case of its suite.
+    WORK_CASE_COLLIDES = "RELMAP-REQ017", "work-case-collides", Error,
+        "<case> at <path> has the id of <other>";
+    /// A case filter was given with `--work`.
+    WORK_FILTER_UNSUPPORTED = "RELMAP-REQ018", "work-filter-unsupported", Error,
+        "<flag> does not go with --work: a work run selects by its directories alone";
+    /// `--work` is given nothing to run.
+    WORK_NEEDS_ARGUMENT = "RELMAP-REQ030", "work-needs-argument", Error,
+        "--work takes an absolute path to a directory of work tests, or a work reference; relmap has no place to default to";
+    /// The resolver refused a work reference.
+    WORK_UNRESOLVED = "RELMAP-REQ031", "work-unresolved", Error,
+        "<tool> did not resolve <references>: <diagnostic>";
+    /// A work reference is given and no resolver is declared.
+    WORK_RESOLVER_UNDECLARED = "RELMAP-REQ032", "work-resolver-undeclared", Error,
+        "<references>: not an absolute path, so a work reference, and the map declares no resolver for one: write work { resolve tool=NS.TOOL { run … \"{ref}\" } }, or give --work an absolute path";
+    /// An absolute path given to `--work` is no existing directory.
+    WORK_DIR_MISSING = "RELMAP-REQ033", "work-dir-missing", Error,
+        "<path> is not an existing directory";
+    /// `--work` is given together with paths.
+    WORK_TAKES_NO_PATH = "RELMAP-REQ034", "work-takes-no-path", Error,
+        "--work runs what its own arguments name; it takes no PATH (<paths>)";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -569,6 +616,16 @@ codes! {
     /// still be valid.
     SECRET_RELEASE_FAILED = "RELMAP-EXE031", "secret-release-failed", Warning,
         "<source>: the release of what it yielded for <name> failed: <reason>";
+    /// The resolver says the store of a work reference is not on this
+    /// device.
+    WORK_UNAVAILABLE = "RELMAP-EXE080", "work-unavailable", Error,
+        "<reference> is not available here: <reason>";
+    /// The resolver's answer is not one relmap reads.
+    WORK_RESOLVE_PROTOCOL = "RELMAP-EXE081", "work-resolve-protocol", Error,
+        "<tool> answered what relmap does not read: <reason>";
+    /// A file of a work-test directory of the run was run by nothing.
+    WORK_SKIPPED = "RELMAP-EXE082", "work-skipped", Error,
+        "<path>: <reason>";
     /// No provider has a tool.
     TOOL_MISSING = "RELMAP-TOOL001", "tool-missing", Error,
         "<task>: <detail>";
@@ -623,12 +680,8 @@ codes! {
     /// cannot be listed.
     TOOL_NO_VERSION = "RELMAP-TOOL017", "tool-no-version", Error,
         "<task>: <detail>";
-    /// The work root is not ignored by git.
-    WORK_ROOT_NOT_IGNORED = "RELMAP-WORK001", "work-root-not-ignored", Error,
-        "the work root <root> is not ignored by git; ignore it (the generated .gitignore does) so no work file is committed";
-    /// git tracks a file under the work root.
-    WORK_ROOT_TRACKED = "RELMAP-WORK002", "work-root-tracked", Error,
-        "<path> lies under the work root <root> and git tracks it; work files are never committed: git rm --cached <path>";
+    // ---- work tests (RELMAP-WORK003…; 001 and 002 were the checks of a
+    // declared work root and are not reused) ----
     /// A work file mirrors a directory the repository does not have.
     WORK_MIRROR_MISSING = "RELMAP-WORK003", "work-mirror-missing", Error,
         "<path> mirrors <mirror>, whose directory <dir> does not exist in the repository";
@@ -642,10 +695,23 @@ codes! {
     /// or an edit failed.
     WORK_PLACEMENT_FAILED = "RELMAP-WORK006", "work-placement-failed", Error,
         "<task>: <detail>";
-    /// A work block or a work root declaration cannot be carried out as
-    /// written.
+    /// A work block or a repository's `work` node cannot be carried out
+    /// as written.
     WORK_DECLARATION = "RELMAP-WORK007", "work-declaration", Error,
         "<what>: <reason>";
+    /// A work-test directory is the repository root or holds it.
+    WORK_DIR_ESCAPES = "RELMAP-WORK008", "work-dir-escapes", Error,
+        "<dir> is the repository root or a directory above it; a work-test directory holds work tests only";
+    /// A work-test directory inside the repository is not ignored by
+    /// git.
+    WORK_DIR_NOT_IGNORED = "RELMAP-WORK009", "work-dir-not-ignored", Error,
+        "the work-test directory <dir> lies in the repository and git does not ignore it; ignore it, or keep it outside the repository";
+    /// git tracks, or has staged, a file of a work-test directory.
+    WORK_DIR_TRACKED = "RELMAP-WORK010", "work-dir-tracked", Error,
+        "<path> lies in the work-test directory <dir> and git has it; work files are never committed: git rm --cached <path>";
+    /// Two work files of one run mirror one repository path.
+    WORK_MIRROR_COLLIDES = "RELMAP-WORK011", "work-mirror-collides", Error,
+        "<first> and <second> both mirror <mirror>; within a run a mirrored path belongs to one work file";
 
     // ---- owned files ------------------------------------------------------
     /// An owned file in effect holds other values (or bytes) than the
@@ -698,7 +764,7 @@ codes! {
 
     // ---- the git files (RELMAP-FILE010…012, 016, 017, 019) ------------------
     /// The tracked set names a path relmap keeps for this machine:
-    /// `map.local/` or the work root.
+    /// `map.local/`.
     FILE_LOCAL_TRACKED = "RELMAP-FILE010", "file-local-tracked", Error,
         "<path> lies in <kept>/, which relmap keeps for this machine and the generated .gitignore always ignores; it cannot be tracked";
     /// git tracks a file the generated `.gitignore` would ignore.
@@ -751,6 +817,227 @@ codes! {
     /// `map.local/`; or several committed blocks.
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
+
+    // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------
+    /// A discovery could not be carried out: its command did not exit
+    /// 0, could not be started or ran out of time, or a file an
+    /// enumerator reads cannot be read.
+    DISCOVERY_FAILED = "RELMAP-EXE040", "discovery-failed", Error,
+        "discovery of <suite>: <reason>";
+    /// A suite holds no case: an empty suite proves nothing.
+    DISCOVERY_EMPTY = "RELMAP-EXE041", "discovery-empty", Error,
+        "discovery of <suite> found no case";
+    /// Two cases of one suite share an id.
+    DISCOVERY_DUPLICATE = "RELMAP-EXE042", "discovery-duplicate", Error,
+        "discovery of <suite> found the case <case> more than once: <where>";
+    /// The static enumerator and the engine list different cases.
+    DISCOVERY_DISAGREEMENT = "RELMAP-EXE043", "discovery-disagreement", Error,
+        "the cases of <suite> differ between <one> and <other>: <difference>";
+    /// What an engine wrote does not follow the case protocol, or a case
+    /// id is not one an engine can be handed.
+    PROTOCOL_VIOLATION = "RELMAP-EXE044", "protocol-violation", Error,
+        "<suite>: <reason>";
+    /// A `cases` pattern of a `relate`, a label or an exclusion matches
+    /// no case.
+    CASES_UNMATCHED = "RELMAP-EXE045", "cases-unmatched", Error,
+        "<what> of <suite> names cases \"<pattern>\", which match no case";
+    /// A case depends on a path outside what its suite declares it may
+    /// depend on.
+    DEP_OUTSIDE_SCOPE = "RELMAP-EXE046", "dep-outside-scope", Error,
+        "<case> <relation> <path>, which lies outside the scope of <suite>; widen the action's inputs or attach";
+    /// A case depends on a path that is not there.
+    DEP_DANGLING = "RELMAP-EXE047", "dep-dangling", Error,
+        "<case> <relation> <path>, which names nothing in the repository";
+    /// A case names a tag, a provider or a state scope nothing declares.
+    NAME_UNDECLARED = "RELMAP-EXE048", "name-undeclared", Error,
+        "<case> names <kind> <name>, which nothing declares";
+    /// A case is defined outside its suite's roots or outside the tree
+    /// the map reads.
+    CASE_MISPLACED = "RELMAP-EXE049", "case-misplaced", Error,
+        "<case> is defined at <path>, which <reason>";
+    /// A file that may hold cases could not be loaded.
+    DISCOVERY_LOAD = "RELMAP-EXE050", "discovery-load", Error,
+        "discovery of <suite>: <path>: <reason>";
+
+    // ---- selection of cases (RELMAP-EXE051…053) ----------------------------
+    /// The selection could not decide every candidate case.
+    SELECTION_UNRESOLVED = "RELMAP-EXE051", "selection-unresolved", Error,
+        "<suite>: <what> is undecided (<why>); <remedy>";
+    /// A changed path the request gave reaches no case, lies in no
+    /// suite's scope and is declared nowhere.
+    SEED_UNATTRIBUTED = "RELMAP-EXE052", "seed-unattributed", Error,
+        "<path> changed and nothing says what tests it: no case depends on it, no suite or provider names it, and no `untested` covers it";
+    /// A well-formed request whose complete selection holds no case.
+    NOTHING_SELECTED = "RELMAP-EXE053", "nothing-selected", Error,
+        "the request selects no case";
+
+    // ---- a batch that was not started (RELMAP-EXE054…059) ------------------
+    /// A provider a batch requires is not ready.
+    PROVIDER_UNAVAILABLE = "RELMAP-EXE054", "provider-unavailable", Error,
+        "<task>: provider <provider> is not ready: <reason>";
+    /// A provider a batch requires does not exist on this platform, or
+    /// a claim cannot be checked here.
+    PRECONDITION_UNSUPPORTED = "RELMAP-EXE055", "precondition-unsupported", Error,
+        "<task>: <reason>";
+    /// A batch claims more memory than the host has available.
+    RESOURCE_UNAVAILABLE = "RELMAP-EXE056", "resource-unavailable", Error,
+        "<task>: <reason>";
+    /// A lock a batch claims is held by another relmap process.
+    RESOURCE_BUSY = "RELMAP-EXE057", "resource-busy", Error,
+        "<task>: <reason>";
+    /// Selected cases whose batch an action-level skip removed.
+    BATCH_SKIPPED = "RELMAP-EXE058", "batch-skipped", Error,
+        "<suite>: <count> selected case(s) did not run: <reason>";
+    /// The split of a suite's cases that its declarations require is one
+    /// its engine cannot be handed.
+    PARTITION_UNPLANNABLE = "RELMAP-EXE059", "partition-impossible", Error,
+        "<suite>: <reason>";
+
+    // ---- a batch that ran (RELMAP-EXE060…071) ------------------------------
+    /// The engine refused the cases it was handed.
+    SELECTION_REJECTED = "RELMAP-EXE060", "selection-rejected", Error,
+        "<task>: the engine refused its selection: <reason>";
+    /// A case that was handed to the engine has no record.
+    CASE_MISSING = "RELMAP-EXE061", "case-missing", Error,
+        "<task>: <case> was handed to the engine and has no record";
+    /// The engine reported a case it was not handed.
+    CASE_UNEXPECTED = "RELMAP-EXE062", "case-unexpected", Error,
+        "<task>: the engine reported <case>, which it was not handed";
+    /// The engine reported one case more than once.
+    CASE_DUPLICATE = "RELMAP-EXE063", "case-duplicate", Error,
+        "<task>: the engine reported <case> <count> times";
+    /// A case could not be judged.
+    CASE_ERRORED = "RELMAP-EXE064", "case-errored", Error,
+        "<task>: <case> could not be judged: <reason>";
+    /// The engine skipped a case it was handed.
+    CASE_SKIPPED = "RELMAP-EXE065", "case-skipped", Error,
+        "<task>: the engine skipped <case>";
+    /// A case passed without executing a check.
+    CASE_VACUOUS = "RELMAP-EXE066", "case-vacuous", Error,
+        "<task>: <case> passed with no check executed";
+    /// A standing check of a batch errored or did not run.
+    CHECK_NOT_RUN = "RELMAP-EXE067", "check-not-run", Error,
+        "<task>: the check <check> <status>";
+    /// The engine's environment could not be set up.
+    PROVIDER_FAILED = "RELMAP-EXE068", "provider-failed", Error,
+        "<task>: <reason>";
+    /// The engine's environment was not torn down, or left residue.
+    TEARDOWN_FAILED = "RELMAP-EXE069", "teardown-failed", Error,
+        "<task>: <reason>";
+    /// A provider's precondition held before a batch and not after it.
+    PRECONDITION_LOST = "RELMAP-EXE070", "precondition-lost", Error,
+        "<task>: the precondition of <provider> no longer holds";
+    /// The run changed the work tree.
+    TREE_MODIFIED = "RELMAP-EXE071", "tree-modified", Error,
+        "the run changed the work tree: <paths>";
+
+    // ---- what the cases found (RELMAP-EXE072, 073) -------------------------
+    /// A case observed a defect in what it tests.
+    CASE_FAILED = "RELMAP-EXE072", "case-failed", Error,
+        "<case> failed";
+    /// A standing check of a batch failed.
+    CHECK_FAILED = "RELMAP-EXE073", "check-failed", Error,
+        "the check <check> failed";
+    // ---- the policy lines of testing (RELMAP-TST020…029) ------------------
+    /// One policy line is written with two values in one layer.
+    POLICY_CONFLICT = "RELMAP-TST020", "policy-conflict", Error,
+        "policy <line> is written as <value> here and as <value> in another document of the same layer; keep one";
+
+    /// A `tests allow` line that is no exception as written.
+    TESTS_ALLOW_SHAPE = "RELMAP-TST021", "tests-allow-shape", Error,
+        "tests allow <what>";
+    /// A `tests allow` line names nothing the repository holds.
+    TESTS_ALLOW_UNMATCHED = "RELMAP-TST022", "tests-allow-unmatched", Error,
+        "tests allow <target> matches no file of the map; an exception that excuses nothing is removed";
+
+    // ---- what may be committed (RELMAP-POL0xx) -----------------------------
+    /// A tracked file holds test code the committed-tests policy
+    /// refuses.
+    COMMITTED_TEST = "RELMAP-POL001", "committed-test", Error,
+        "<path> <what> (<names>); <remedy>";
+    /// As many test names left an edited file as came to it.
+    COMMITTED_TEST_RENAMED = "RELMAP-POL002", "committed-test-renamed", Warning,
+        "<path>: <count> test name(s) went and as many came (<names>); taken for renamed tests, not for new ones";
+    /// git tracks a file the repository's own ignore rules ignore.
+    TRACKED_IGNORED = "RELMAP-POL003", "tracked-ignored", Error,
+        "git tracks <path>, which the repository's own ignore rules ignore; stop committing it (git rm --cached <path>), or stop ignoring it";
+
+    // ---- what a discovery says of the declared relations (RELMAP-EXE090, 091)
+    /// A relation the map declares for cases whose engine, reporting
+    /// every dependency, does not report it.
+    RELATION_DRIFT = "RELMAP-EXE090", "relation-drift", Warning,
+        "<site> declares <relation> \"<path>\" for <cases>, and <engine>, which reports every dependency, does not report it for <case>";
+    /// A relation the map declares that the engine reports itself.
+    RELATION_REDUNDANT = "RELMAP-EXE091", "relation-redundant", Info,
+        "<site> declares <relation> \"<path>\" for <cases>, which <engine> reports itself";
+
+    // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
+    /// A suite binds an action no document declares.
+    SUITE_ACTION_MISSING = "RELMAP-TST001", "suite-action-missing", Error,
+        "suite <suite> binds <action>, which no document declares";
+    /// A suite binds an action that is not of kind test.
+    SUITE_ACTION_NOT_TEST = "RELMAP-TST002", "suite-action-not-test", Error,
+        "suite <suite> binds <action>, an action of kind <kind>; a suite binds a test action";
+    /// A suite binds an action that runs on files, directories, units,
+    /// workspaces or commits.
+    SUITE_ACTION_NOT_REPO = "RELMAP-TST003", "suite-action-not-repo", Error,
+        "suite <suite> binds <action>, which runs on <level>; a suite binds an action on repo";
+    /// Two suites bind one action.
+    SUITE_ACTION_SHARED = "RELMAP-TST004", "suite-action-shared", Error,
+        "suites <suite> and <suite> both bind <action>; an action is bound by at most one suite";
+    /// A suite selects cases or groups and its action's command line
+    /// has no place for them.
+    SUITE_SELECT_WITHOUT_PLACEHOLDER = "RELMAP-TST005", "suite-select-without-placeholder", Error,
+        "suite <suite> selects by <unit>, and the run form of <action> names neither {cases} nor {cases.file}";
+    /// A suite declaration the schema admits and relmap cannot use.
+    SUITE_SHAPE = "RELMAP-TST006", "suite-shape", Error,
+        "<what>: <reason>";
+    /// A declaration asks for a split of a suite's cases that its
+    /// engine, as `select` describes it, cannot be handed.
+    PARTITION_IMPOSSIBLE = "RELMAP-TST007", "partition-impossible", Error,
+        "suite <suite> selects by <unit>, and <what> needs <need>";
+    /// A suite, a `relate`, a label or a provider names a provider no
+    /// document declares.
+    PROVIDER_UNDECLARED = "RELMAP-TST008", "provider-undeclared", Error,
+        "<what> names provider <provider>, which no document declares";
+    /// Providers need one another in a circle.
+    PROVIDER_CYCLE = "RELMAP-TST009", "provider-cycle", Error,
+        "providers need one another in a circle: <chain>";
+    /// A provider declaration the schema admits and relmap cannot use.
+    TEST_PROVIDER_SHAPE = "RELMAP-TST010", "provider-shape", Error,
+        "<what>: <reason>";
+    /// An engine discovery names no input, or inputs that select no
+    /// file.
+    DISCOVER_INPUTS_EMPTY = "RELMAP-TST011", "discover-inputs-empty", Error,
+        "<what>: <reason>";
+    /// A suite or a `relate` names a tag no facet declares.
+    TAG_UNDECLARED = "RELMAP-TST012", "tag-undeclared", Error,
+        "<what> names tag <tag>, which no facet declares";
+    /// A document under `map.local/` changes what a committed suite
+    /// runs or what the test layer accepts.
+    LOCAL_OVERRIDE = "RELMAP-TST013", "local-override", Error,
+        "<what> in map.local/ <reason>";
+    /// A suite or a provider is declared under `map.local/`.
+    LOCAL_SUITE = "RELMAP-TST014", "local-suite", Error,
+        "<kind> <name> is declared in map.local/; the test layer is the same on every machine, so it belongs to a committed map document";
+    /// A declared relation names a path that is no file, directory,
+    /// unit or input of the repository.
+    RELATION_DANGLING = "RELMAP-TST015", "relation-dangling", Error,
+        "suite <suite> declares <relation> \"<path>\", which names no file, directory or input of the repository";
+    /// A suite's exclusions leave it no case to run.
+    SUITE_ALL_EXCLUDED = "RELMAP-TST016", "suite-all-excluded", Error,
+        "suite <suite> excludes every case it holds; a suite that can never run proves nothing";
+    /// An engine discovery's command names a placeholder relmap does
+    /// not fill for it: one that is none of the three it takes, or a
+    /// capture of an action the suite's action does not need.
+    DISCOVER_PLACEHOLDER = "RELMAP-TST030", "discover-placeholder", Error,
+        "discover engine of <suite> names {<placeholder>}; its command takes {repo}, {relmap}, {scratch} and {capture.ACTION.KEY} of an action <action> needs";
+
+    // ---- what a task claims of the host (RELMAP-TST040…049) ----------------
+    /// An action's memory claim is no size, or says more than a size
+    /// and `advisory`.
+    MEMORY_SHAPE = "RELMAP-TST040", "memory-shape", Error,
+        "action <action> declares <what>";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

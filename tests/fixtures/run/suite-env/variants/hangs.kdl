@@ -1,0 +1,29 @@
+// An engine that reports one case and hangs, under a short time limit,
+// over an environment checked for residue afterwards.
+repo demo {
+    provider stack {
+        kind environment
+        clean {
+            run "sh" "tools/clean.sh"
+        }
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        timeout "1s"
+        run "sh" "tools/hang-engine.sh" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        whole allow
+    }
+}

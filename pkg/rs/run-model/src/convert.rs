@@ -112,10 +112,24 @@ pub fn decls(declared: &Declarations) -> Decls {
         });
     }
 
+    for (name, _, suite) in declared.suites() {
+        out.suite_actions
+            .entry(suite.value.action.as_str().to_owned())
+            .or_insert_with(|| name.to_owned());
+    }
     out.secrets = secrets(declared);
-    out.work_root = declared
-        .work_root()
-        .map(|work| crate::work::WorkRoot::new(work.value.root.as_str(), &work.value.tests));
+    out.work_resolver = declared.work().and_then(|work| {
+        let resolve = work.value.resolve.as_ref()?;
+        Some(crate::work::Resolver {
+            tool: resolve.tool.written().to_owned(),
+            args: resolve
+                .args
+                .iter()
+                .map(|arg| arg.as_str().to_owned())
+                .collect(),
+            site: shown_site(&work.site),
+        })
+    });
     out.secret_files = declared
         .ignore_set(crate::work::SECRET_SET)
         .map(|set| {
@@ -797,6 +811,16 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
             .timeout
             .as_ref()
             .and_then(|timeout| seconds(timeout.as_str())),
+        grace_secs: declared
+            .grace
+            .as_ref()
+            .and_then(|grace| seconds(grace.as_str())),
+        memory: crate::providers::Memory::written(
+            &declared.memory,
+            &format!("action {}", effective.name),
+        )
+        .ok()
+        .flatten(),
         exclusive: args(&declared.exclusive),
         subsumes: declared
             .subsumes

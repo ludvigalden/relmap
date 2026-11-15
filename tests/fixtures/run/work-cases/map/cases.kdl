@@ -1,0 +1,44 @@
+// A suite of one case per file under cases, run by an engine that reads
+// each case where it lies. A case names a world and may say what the
+// world must hold; the engine finds the world through the mirror map of
+// a work run before it looks in the repository. The work-test
+// directories under .work-tests hold work cases of the suite: `a` one
+// that names a committed world and brings a note beside it, `b` one
+// that brings a world of its own under a name the repository also has.
+repo demo {
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    // ok NAME / FAILED NAME / skip NAME
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**" "worlds/**"
+        run "sh" "tools/engine.sh" "cases" "{mirror}" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+        work {
+            place template {
+                file "mirror.json" "{%work.mirror%}"
+                file "files.json" "{%work.files%}"
+            }
+            args mirror "--mirror" "{work.dir}/mirror.json"
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        about "One case per file under cases"
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

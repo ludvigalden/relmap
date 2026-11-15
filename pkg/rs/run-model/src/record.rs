@@ -228,6 +228,10 @@ pub struct Provenance {
     pub version: Option<String>,
     /// The configuration file the task resolved; absent: tool defaults.
     pub config: Option<String>,
+    /// The files a batch was handed by the tasks it needs, each with
+    /// the name it was captured under, its path and the BLAKE3 digest
+    /// of its content: what was under test.
+    pub binaries: Vec<(String, String, String)>,
 }
 
 /// A member withheld from a task, and by what.
@@ -281,6 +285,23 @@ pub struct TaskRecord {
     /// The rows of the work tests the task placed, each written as a
     /// `work` record after the task's own.
     pub work: Vec<crate::work::WorkRow>,
+    /// What the task asked of the host and of its providers, and what
+    /// it found; `None` for a task that asked nothing.
+    pub env: Option<Box<crate::providers::BatchEnv>>,
+    /// The suite whose cases the task ran, for a batch.
+    pub suite: Option<String>,
+    /// One record per case of the batch, each written as a `case`
+    /// record after the task's own.
+    pub cases: Vec<crate::cases::CaseRecord>,
+    pub case_counts: crate::cases::CaseCounts,
+    /// How many of the batch's cases the engine said it began.
+    pub started: u64,
+    /// Every reason the batch cannot vouch for its cases; the first is
+    /// the task's cause. The error report says each.
+    pub case_errors: Vec<(Cause, String)>,
+    /// The standing checks and the environment steps a batch's engine
+    /// reported beside its cases.
+    pub said: crate::records::Said,
 }
 
 impl TaskRecord {
@@ -311,11 +332,19 @@ impl TaskRecord {
                 binary: None,
                 version: None,
                 config: task.config.clone(),
+                binaries: Vec::new(),
             },
             output: None,
             failed: false,
             partial: false,
             work: Vec::new(),
+            env: None,
+            suite: task.batch.as_ref().map(|batch| batch.suite.clone()),
+            cases: Vec::new(),
+            case_counts: crate::cases::CaseCounts::default(),
+            started: 0,
+            case_errors: Vec::new(),
+            said: crate::records::Said::default(),
         }
     }
 
@@ -365,6 +394,20 @@ impl TaskRecord {
         if self.partial {
             out.bool("partial", true);
         }
+        // A batch says whose cases it ran and what became of them.
+        if let Some(suite) = &self.suite {
+            out.str("suite", suite);
+            out.raw("cases", &self.case_counts.to_json());
+            if !self.said.envs.is_empty() {
+                out.raw("providers", &self.said.providers_json());
+            }
+            if !self.said.checks.is_empty() {
+                out.raw("checks", &self.said.checks_json());
+            }
+        }
+        for (key, json) in self.env.iter().flat_map(|env| env.members()) {
+            out.raw(key, &json);
+        }
         let mut provenance = Object::bare();
         provenance.opt_str("binary", self.provenance.binary.as_deref());
         provenance.opt_str("version", self.provenance.version.as_deref());
@@ -372,6 +415,21 @@ impl TaskRecord {
             "config",
             self.provenance.config.as_deref().unwrap_or("tool defaults"),
         );
+        if !self.provenance.binaries.is_empty() {
+            let binaries: Vec<String> = self
+                .provenance
+                .binaries
+                .iter()
+                .map(|(name, path, digest)| {
+                    let mut object = Object::bare();
+                    object.str("name", name);
+                    object.str("path", path);
+                    object.str("blake3", digest);
+                    object.finish()
+                })
+                .collect();
+            provenance.raw("binaries", &format!("[{}]", binaries.join(",")));
+        }
         out.raw("provenance", &provenance.finish());
         out.finish()
     }
@@ -393,6 +451,7 @@ impl crate::work::WorkRow {
         out.str("status", self.status.as_str());
         out.raw("tests", &self.tests.to_json());
         out.opt_str("detail", self.detail.as_deref());
+        out.opt_str("reason", self.reason.map(crate::work::Unrun::as_str));
         out.finish()
     }
 }
@@ -416,6 +475,12 @@ pub struct SummaryRecord {
     /// their findings reaches the threshold: they fail the run all the
     /// same. Never written.
     pub failed_by_exit: Vec<String>,
+    /// Further members, each a key and its JSON, written after the
+    /// others: what a run over suites adds. Empty for any other run.
+    pub extra: Vec<(String, String)>,
+    /// For a work run: that it was one, and what it was over. Written
+    /// for a work run only.
+    pub work: Option<crate::work::WorkScope>,
 }
 
 impl SummaryRecord {
@@ -441,6 +506,13 @@ impl SummaryRecord {
             .collect();
         out.raw("skipped", &format!("[{}]", skipped.join(",")));
         out.raw("map_local", &strings(&self.map_local));
+        for (key, json) in &self.extra {
+            out.raw(key, json);
+        }
+        if let Some(work) = &self.work {
+            out.text.push(',');
+            out.text.push_str(&work.to_json());
+        }
         out.finish()
     }
 }

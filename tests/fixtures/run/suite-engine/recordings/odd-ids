@@ -1,0 +1,6 @@
+{"type":"case","id":"two words","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"mod::test::name","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"param[x]","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"100%","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"dir/sub/leaf","status":"passed","duration_ms":5,"checks":2}
+{"type":"end","dispatched":5,"terminal":5}

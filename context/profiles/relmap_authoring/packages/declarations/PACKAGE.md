@@ -2,7 +2,8 @@
 description: >-
   Writing declarations for relmap: the map/ tree (areas, workspaces,
   components, parts, identifiers, dependencies, and the tools and
-  actions a repository runs), the built-in run libraries, the
+  actions a repository runs, and the suites and providers of its test
+  layer), the built-in run libraries, the
   changelog/ tree (dated changes, releases, rewrites), the changelog
   configuration, the $relmap library imports, and the lock files as
   authored inputs.
@@ -48,9 +49,18 @@ Read on demand:
 - credentials: the secrets an action receives, the sources a map binds
   each name to, what tasks are kept from seeing, redaction and the
   `credentials-missing` skip — `reference/credentials.md`
-- work tests: the work root, binding by mirrored path, and how a test
-  action places a work test (overlay, template, work copy) —
-  `reference/work_tests.md`
+- work tests: work-test directories and work references, the resolver
+  a map declares, binding by mirrored path, the boundary checks of a
+  run, and how a test action places a work test (overlay, template,
+  work copy) — `reference/work_tests.md`
+- suites, providers and untested paths: the test layer, what a suite
+  says about the cases of a test action, the static enumerators, the
+  providers a case requires, and what `vet map` refuses of them —
+  `reference/test_suites.md`
+- what may be committed as a test: the `committed-tests` policy
+  (`changed`, `strict`, `allow`), what counts as test code, what a
+  change may add, the `tests allow` exceptions and the tracked files
+  git ignores — `reference/committed_tests.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
   (normalisation, fixture data, class attributes, LFS), adoption of a

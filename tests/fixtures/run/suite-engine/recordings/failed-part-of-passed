@@ -1,0 +1,4 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"passed","duration_ms":5,"checks":2,"sub":[{"name":"step:1","status":"passed"},{"name":"step:2","status":"failed"}]}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"end","dispatched":3,"terminal":3}

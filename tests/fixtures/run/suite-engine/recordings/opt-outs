@@ -1,0 +1,5 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"passed","duration_ms":5,"checks":2,"sub":[{"name":"arm:rebuild","status":"not-run","reason":"no service of the batch declares projections"}]}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"check","name":"arm:quiescence","status":"passed","members":2,"opt_outs":[{"case":"b/three.case","reason":"polls a clock on purpose"}]}
+{"type":"end","dispatched":3,"terminal":3}

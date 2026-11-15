@@ -1,0 +1,28 @@
+// An environment the engine boots itself; relmap checks afterwards that
+// nothing of it is left.
+repo demo {
+    provider stack {
+        kind environment
+        clean {
+            run "sh" "tools/clean.sh"
+        }
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        whole allow
+    }
+}

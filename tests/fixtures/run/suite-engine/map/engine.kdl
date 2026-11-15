@@ -1,0 +1,54 @@
+// A suite whose engine lists its own cases and reports each in the
+// case protocol. The engine is two scripts that print what a case
+// recorded for them: tools/list.sh the listing in listing/current,
+// tools/engine.sh the records in records/current.
+repo demo {
+    facet topic {
+        tag sign-in
+        tag billing
+    }
+
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+
+    provider stack {
+        kind environment
+        inputs "stack/boot.cfg"
+        state values share=any
+    }
+
+    // What a case records for the engine stands in for the engine's
+    // own reading of the cases: a change there needs no test.
+    untested "recordings of the fixture engine" {
+        path "listing"
+        path "listings"
+        path "records"
+        path "recordings"
+        path "adapter"
+    }
+
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**" "worlds/**"
+        run "sh" "tools/engine.sh" "{records.file}" "{cases}" {
+            ok 0
+            findings 1
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        // Every case runs against the stack the engine boots.
+        requires stack
+        root "cases"
+        discover engine {
+            run "sh" "tools/list.sh"
+            inputs "cases/**" "listing/**"
+            timeout "20s"
+        }
+        select case
+        protocol 1
+        checks required
+        whole allow
+    }
+}

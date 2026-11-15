@@ -1,0 +1,25 @@
+// A suite whose action carries a label: it runs only when the label is
+// asked for.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action labelled kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        label slow
+        run "stub" "replay" "replay/engine" "{cases}" {
+            parse demo.results
+        }
+    }
+    suite labelled action=demo.labelled {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

@@ -1,0 +1,4 @@
+{"type":"case","id":"a/one.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"case","id":"a/two.case","status":"errored","duration_ms":5,"checks":2,"reason":"world-build"}
+{"type":"case","id":"b/three.case","status":"passed","duration_ms":5,"checks":2}
+{"type":"end","dispatched":3,"terminal":3}

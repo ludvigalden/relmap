@@ -1,0 +1,21 @@
+// A suite whose engine runs only all of it, on an action with a work
+// block: it cannot be handed work cases alone.
+repo demo {
+    action whole kind=test tool=demo.stub {
+        on repo
+        inputs "wholes/**"
+        run "stub" "replay" "replay/marked" {
+            parse demo.results
+        }
+        work {
+            place template {
+                file "files.json" "{%work.files%}"
+            }
+        }
+    }
+    suite whole action=demo.whole {
+        root "wholes"
+        discover static files "*.txt"
+        whole allow
+    }
+}

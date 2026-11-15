@@ -165,6 +165,87 @@ pub(crate) fn actions(root: Option<PathBuf>) -> Exit {
     Exit::Clean
 }
 
+/// `suite <name> action <action> discover <mode> select <unit>[:<max>]
+/// protocol <n|-> roots [<root>...] requires [<provider>...] tags
+/// [<tag>...] labels [<label>...] excludes <n> whole <policy>` for
+/// every suite.
+pub(crate) fn suites(root: Option<PathBuf>) -> Exit {
+    let tests = match vet::classified(root) {
+        Ok(found) => found.tests,
+        Err(exit) => return exit,
+    };
+    for (name, suite) in &tests.suites {
+        let discover = match &suite.enumerator {
+            Some(enumerator) if suite.engine_discovery.is_some() => {
+                format!("hybrid:{}", enumerator.as_str())
+            }
+            Some(enumerator) => format!("static:{}", enumerator.as_str()),
+            None => suite.discovery().to_owned(),
+        };
+        let select = match suite.select.max {
+            Some(max) => format!("{}:{max}", suite.select.unit.as_str()),
+            None => suite.select.unit.as_str().to_owned(),
+        };
+        let labels: Vec<&str> = suite
+            .labels
+            .iter()
+            .map(|label| label.name.as_str())
+            .collect();
+        println!(
+            "suite {name} action {} discover {discover} select {select} protocol {} roots [{}] requires [{}] tags [{}] labels [{}] excludes {} whole {}",
+            suite.action,
+            suite
+                .protocol
+                .map_or("-".to_owned(), |protocol| protocol.to_string()),
+            suite.roots.join(" "),
+            suite.requires.join(" "),
+            suite.tags.join(" "),
+            labels.join(" "),
+            suite.excludes.len(),
+            suite.whole.as_str()
+        );
+    }
+    Exit::Clean
+}
+
+/// `provider <name> kind <kind> needs [<provider>...] platforms
+/// [<platform>...] checks [<check>...] claims [<claim>...] states
+/// [<scope>:<share>...] inputs [<pattern>...]` for every provider.
+pub(crate) fn providers(root: Option<PathBuf>) -> Exit {
+    let tests = match vet::classified(root) {
+        Ok(found) => found.tests,
+        Err(exit) => return exit,
+    };
+    for (name, provider) in &tests.providers {
+        let checks: Vec<&str> = [
+            ("probe", provider.probe.is_some()),
+            ("precondition", provider.precondition.is_some()),
+            ("clean", provider.clean.is_some()),
+        ]
+        .into_iter()
+        .filter(|(_, declared)| *declared)
+        .map(|(check, _)| check)
+        .collect();
+        let claims: Vec<String> = provider.claims.iter().map(|claim| claim.shown()).collect();
+        let states: Vec<String> = provider
+            .states
+            .iter()
+            .map(|(scope, share)| format!("{scope}:{}", share.as_str()))
+            .collect();
+        println!(
+            "provider {name} kind {} needs [{}] platforms [{}] checks [{}] claims [{}] states [{}] inputs [{}]",
+            provider.kind.as_str(),
+            provider.needs.join(" "),
+            provider.platforms.join(" "),
+            checks.join(" "),
+            claims.join(" "),
+            states.join(" "),
+            provider.inputs.join(" ")
+        );
+    }
+    Exit::Clean
+}
+
 /// `tool <name> provide [<method>...] prune [<dir>...] configured
 /// [<layer>...]` for every tool the map and its libraries declare.
 pub(crate) fn tools(root: Option<PathBuf>) -> Exit {

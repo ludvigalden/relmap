@@ -1,0 +1,16 @@
+// The second suite, over an engine that answers at once.
+repo demo {
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    action zz-slow kind=test tool=demo.sh {
+        on repo
+        run "sh" "-c" "echo ok solo" {
+            parse demo.results
+        }
+    }
+    suite zz-slow action=demo.zz-slow {
+        whole allow
+    }
+}

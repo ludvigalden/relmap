@@ -1,0 +1,40 @@
+// What can keep a suite-bound action from running: the map disables
+// it, or it needs the network. (A label, a subsuming action and a gate
+// have documents of their own.)
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    action disabled kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        run "stub" "replay" "replay/engine" "{cases}" {
+            parse demo.results
+        }
+    }
+    disable demo.disabled
+    suite disabled action=demo.disabled {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+    action online kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        network #true
+        run "stub" "replay" "replay/engine" "{cases}" {
+            parse demo.results
+        }
+    }
+    suite online action=demo.online {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

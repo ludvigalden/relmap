@@ -1,0 +1,25 @@
+// A suite of one case per directory under boxes, read by the same
+// engine: a new work case is a directory the repository does not have.
+repo demo {
+    action boxes kind=test tool=demo.sh {
+        on repo
+        inputs "boxes/**"
+        run "sh" "tools/engine.sh" "boxes" "{mirror}" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+        work {
+            place template {
+                file "mirror.json" "{%work.mirror%}"
+            }
+            args mirror "--mirror" "{work.dir}/mirror.json"
+        }
+    }
+    suite boxes action=demo.boxes {
+        root "boxes"
+        discover static dirs
+        select case
+        whole allow
+    }
+}

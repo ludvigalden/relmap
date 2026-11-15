@@ -1,0 +1,39 @@
+// A suite whose engine is built by a task of the same run and handed
+// over by capture.
+repo demo {
+    parser results format=lines {
+        test #"^(?<status>ok|FAILED|skip) (?<name>\S+)$"# {
+            map ok passed
+            map FAILED failed
+            map skip skipped
+        }
+    }
+    tool sh {
+        version "sh" "-c" "echo sh 1" match=#"sh (?<version>\S+)"#
+        provide host
+    }
+    action build kind=build tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/build" {
+            capture key="target.name" value="executable" {
+                where "reason" equals="artifact"
+            }
+        }
+    }
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        needs demo.build
+        inputs "cases/**"
+        run "sh" "{capture.build.engine}" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        whole allow
+    }
+}

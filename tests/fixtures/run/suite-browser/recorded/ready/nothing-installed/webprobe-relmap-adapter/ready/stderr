@@ -1,0 +1,1 @@
+webprobe-relmap-adapter: current:chromium fail browser-install-missing: absent: no chromium is installed and no override is given, so `run` on class full would stop; install one with `webprobe browsers install` or pass --browser-path

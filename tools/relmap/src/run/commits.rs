@@ -39,7 +39,7 @@ impl Gathered {
 
 /// The trimmed standard output of `git ARGS` in `root`, when it
 /// succeeds.
-fn git(root: &Path, args: &[&str]) -> Option<String> {
+pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
         .arg("-C")
         .arg(root)
@@ -56,7 +56,7 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 
 /// The base of a run: `--base`, else the merge base of HEAD with the
 /// upstream of the current branch, else with `origin/HEAD`.
-fn base(root: &Path, options: &Options) -> Option<String> {
+pub(super) fn base(root: &Path, options: &Options) -> Option<String> {
     if let Some(base) = &options.base {
         return Some(base.clone());
     }
@@ -149,6 +149,13 @@ pub(crate) fn policy_task(
         failed: false,
         partial: false,
         work: Vec::new(),
+        env: None,
+        suite: None,
+        cases: Vec::new(),
+        case_counts: Default::default(),
+        started: 0,
+        case_errors: Vec::new(),
+        said: Default::default(),
     };
     let Some(base) = base(root, options) else {
         record.status = TaskStatus::Skipped;

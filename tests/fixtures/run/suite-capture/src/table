@@ -1,0 +1,4 @@
+{"type":"hello","protocol":1,"engine":"built-engine","engine_version":"1.0","select":"case","deps":"partial"}
+{"type":"case","id":"a/one.case","at":{"path":"cases/a/one.case"}}
+{"type":"case","id":"b/two.case","at":{"path":"cases/b/two.case"}}
+{"type":"end","cases":2,"problems":0}

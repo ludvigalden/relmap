@@ -1,0 +1,9 @@
+// Paths whose change needs no test, each with the reason.
+repo demo {
+    untested "prose carries no behaviour" {
+        glob "*.md"
+    }
+    untested "the tool pins are checked where the tools are fetched" {
+        path "tools.lock"
+    }
+}

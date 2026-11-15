@@ -80,6 +80,7 @@ pub fn vet(declared: &Declarations, catalog: &Catalog, index: &Index, root: &Pat
             }
         }
     }
+    vet.work_nodes();
     vet.configures();
     vet.repeated();
     vet.chooses(&effective);
@@ -959,8 +960,29 @@ impl Vet<'_> {
             );
         }
         if let Some(command) = &parser.adapter {
+            // An adapter every user of which is bound by a suite may
+            // be told what its batch was handed.
+            let mut users = self
+                .declared
+                .actions()
+                .filter(|(_, action)| {
+                    let action = &action.value;
+                    [&action.check, &action.fix, &action.run]
+                        .into_iter()
+                        .flatten()
+                        .flat_map(|form| &form.parses)
+                        .any(|parse| parse.parser.written() == name)
+                })
+                .map(|(user, _)| user)
+                .peekable();
+            let batched = users.peek().is_some()
+                && users.all(|user| !self.declared.suites_of(user).is_empty());
+            let mut known = vec!["repo", "scratch", "relmap"];
+            if batched {
+                known.extend(["cases", "cases.file", "records.file"]);
+            }
             let names = Names {
-                plain: plain(&["repo", "scratch", "relmap"]),
+                plain: plain(&known),
                 tools: parser
                     .tool
                     .as_ref()
@@ -1316,6 +1338,11 @@ impl Vet<'_> {
         if action.work.is_some() {
             common.extend(plain(run_model_work::ARG_PLACEHOLDERS));
         }
+        // A suite-bound action is handed its cases and may write its
+        // records to a file relmap names.
+        if !self.declared.suites_of(name).is_empty() {
+            common.extend(plain(crate::cases::PLACEHOLDERS));
+        }
         let value_names = Names {
             plain: common.clone(),
             vars: action
@@ -1428,6 +1455,63 @@ impl Vet<'_> {
         }
     }
 
+    /// The repository-level `work` nodes: one a layer, and a resolver
+    /// whose arguments take the work references of a run and nothing
+    /// else.
+    fn work_nodes(&mut self) {
+        let declared = self.declared;
+        let mut seen: BTreeMap<crate::Layer, &Site> = BTreeMap::new();
+        for (layer, work) in declared.works() {
+            if layer != crate::Layer::Core {
+                if let Some(first) = seen.get(&layer) {
+                    let at = Path::new(first.path()).strip_prefix(self.root).map_or_else(
+                        |_| first.path().to_owned(),
+                        |rest| rest.to_string_lossy().into_owned(),
+                    );
+                    self.report(
+                        &diagnostics::WORK_DECLARATION,
+                        format!(
+                            "work: the {} layer has a work node already (at {at}); a layer writes one",
+                            layer.as_str(),
+                        ),
+                        &work.site,
+                    );
+                } else {
+                    seen.insert(layer, &work.site);
+                }
+            }
+            let Some(resolve) = &work.value.resolve else {
+                continue;
+            };
+            let named: Vec<String> = resolve
+                .args
+                .iter()
+                .flat_map(|arg| placeholders(arg.as_str()))
+                .map(str::to_owned)
+                .collect();
+            if !named.iter().any(|name| name == "ref") {
+                self.report(
+                    &diagnostics::WORK_DECLARATION,
+                    format!(
+                        "work: the run of resolve holds no {}, so the resolver is never given a work reference",
+                        run_model_work::REF
+                    ),
+                    &work.site,
+                );
+            }
+            for name in named.iter().filter(|name| *name != "ref") {
+                self.report(
+                    &diagnostics::WORK_DECLARATION,
+                    format!(
+                        "work: the run of resolve names {{{name}}}; {} is the one placeholder it expands",
+                        run_model_work::REF
+                    ),
+                    &work.site,
+                );
+            }
+        }
+    }
+
     /// A work block: test names that compile, place rules each of one
     /// method's shape, and placeholders their places expand.
     fn work(
@@ -1454,7 +1538,9 @@ impl Vet<'_> {
                     .to_owned(),
             );
         }
-        if work.test_names.is_empty() {
+        // A suite-bound action takes work cases, which its suite's
+        // discovery finds: it needs no test names.
+        if work.test_names.is_empty() && self.declared.suites_of(name).is_empty() {
             shape(
                 self,
                 "it declares no test-names, so no work file is ever a work test of it".to_owned(),
@@ -1474,6 +1560,21 @@ impl Vet<'_> {
             shape(
                 self,
                 "it declares no place rule, so no work test of it is ever placed".to_owned(),
+            );
+        }
+        // A suite's engine runs in the repository and reads each work
+        // case where it lies: nothing is placed for it, and a work copy
+        // of the whole tree is no place to run a suite.
+        if !self.declared.suites_of(name).is_empty()
+            && work
+                .places
+                .iter()
+                .any(|place| place.method != PlaceMethod::Template)
+        {
+            shape(
+                self,
+                "the action is bound to a suite, whose work cases are handed to the engine where they lie: write place template, not overlay or copy"
+                    .to_owned(),
             );
         }
         for group in &work.args {
@@ -1823,6 +1924,16 @@ impl Vet<'_> {
         let Some(run) = &action.run else {
             return;
         };
+        // An engine that speaks the case protocol writes its verdicts
+        // as records relmap reads itself.
+        let speaks = self.declared.suites_of(name).iter().any(|suite| {
+            self.declared
+                .suite(suite)
+                .is_some_and(|suite| suite.value.protocol.is_some())
+        });
+        if speaks {
+            return;
+        }
         let mut named = Vec::new();
         for parse in &run.parses {
             let written = parse.parser.written();

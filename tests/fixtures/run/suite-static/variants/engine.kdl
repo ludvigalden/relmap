@@ -1,0 +1,35 @@
+// A suite only its engine can list, and one whose engine would say
+// more than the static enumerator does. Listing either runs nothing.
+repo demo {
+    action listed kind=test tool=demo.stub {
+        on repo
+        inputs "corpus/files/**"
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action both kind=test tool=demo.stub {
+        on repo
+        inputs "corpus/files/**"
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite listed action=demo.listed {
+        root "corpus/files"
+        discover engine {
+            run "stub" "write" "spawned.txt" "discovery ran"
+            inputs "corpus/files/**"
+        }
+        select case
+    }
+    suite both action=demo.both {
+        root "corpus/files"
+        discover static files "*.yaml"
+        discover engine {
+            run "stub" "write" "spawned.txt" "discovery ran"
+            inputs "corpus/files/**"
+        }
+        select case
+    }
+}

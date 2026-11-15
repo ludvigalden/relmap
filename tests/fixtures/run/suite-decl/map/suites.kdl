@@ -1,0 +1,51 @@
+// A suite over a repository-level test action, the two kinds of
+// provider it may require, and a path that needs no test.
+repo demo {
+    facet topic {
+        tag sign-in
+        tag otp parent=sign-in
+    }
+
+    provider stack {
+        kind environment
+        about "The stack one engine run boots"
+        inputs "stack/**"
+        claim memory "512MiB"
+        claim lock "stack-ports" scope=host
+        state values share=same
+        state store share=any
+    }
+    provider browser {
+        kind capability
+        about "A browser the engine drives"
+        needs stack
+        platform linux
+        probe "stub" "exit" "0" {
+            ok 0
+        }
+    }
+
+    action scenarios kind=test tool=demo.stub {
+        on repo
+        inputs "cases/**"
+        run "stub" "replay" "replay/scenarios" "{cases}" {
+            parse demo.tap
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        about "One case per file under cases"
+        root "cases"
+        discover static files "*.txt"
+        select case
+        requires stack
+        tags sign-in
+        exercises "src"
+        uses "worlds/**"
+        whole allow
+    }
+
+    untested "prose carries no behaviour" {
+        glob "*.md"
+    }
+}

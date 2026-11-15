@@ -3,14 +3,21 @@
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
 mod commits;
+mod committed;
+mod discover;
+mod guard;
 mod plan;
+mod prerequisites;
 mod probe;
+mod providers;
 mod store;
+mod suites;
 mod tools;
 mod work;
+mod workcases;
 
 pub(crate) use tools::input_findings;
-pub(crate) use work::findings as work_findings;
+pub(crate) use work::arguments as work_arguments;
 
 use std::collections::BTreeSet;
 use std::io::Write as _;
@@ -30,9 +37,11 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
+pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
 pub(crate) use store::{StoreCommand, ToolsCommand, store, tools as tools_command};
+pub(crate) use suites::{SelectFlags, SuiteFlags};
 
 /// What a child process inherits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
@@ -251,6 +260,8 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         skipped: Vec::new(),
         map_local: Vec::new(),
         failed_by_exit: Vec::new(),
+        extra: Vec::new(),
+        work: None,
     };
     println!("{}", summary.to_json());
 }
@@ -286,6 +297,10 @@ impl World {
             refusal_record(json, Cause::MapInvalid, Exit::Usage);
             Exit::Usage
         })?;
+        if mapped.refuses_tests(&root) {
+            refusal_record(json, Cause::MapInvalid, Exit::Usage);
+            return Err(Exit::Usage);
+        }
         let mut decls = run_model::convert::decls(&mapped.declared);
         for kind in mapped.catalog.kind_names() {
             decls.kind_markers.insert(
@@ -441,8 +456,12 @@ pub(crate) struct Request {
     pub(crate) extra: Vec<String>,
     /// `fix --widen`.
     pub(crate) widen: bool,
-    /// `test --work`: the work tests under the paths, and nothing else.
+    /// `test --work`: `paths` are its arguments, each a work-test
+    /// directory or a work reference; their work tests run, and nothing
+    /// else.
     pub(crate) work: bool,
+    /// `test`: the flags that concern suites.
+    pub(crate) suites: SuiteFlags,
 }
 
 /// The plan request a verb's flags ask for.
@@ -478,6 +497,16 @@ fn runner(decls: &Decls, name: &str) -> String {
 
 /// Run one verb: plan it over the request's paths and execute the plan.
 pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
+    run_verb(flags, request, false)
+}
+
+/// `relmap check`; with `strict_tests`, committed test code the policy
+/// leaves alone is reported as warnings.
+pub(crate) fn check(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
+    run_verb(flags, request, strict_tests)
+}
+
+fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     if request.work {
         return work::run(flags, request);
     }
@@ -512,21 +541,34 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         }
         options.interactive = true;
     }
-    let scope = match world.scope(&request.paths, false, flags.json) {
-        Ok(scope) => scope,
+    let sourced = match suites::sources(&world, &options, &request, flags.json) {
+        Ok(sourced) => sourced,
         Err(exit) => return exit,
     };
-    // Work tests run only when asked for; a plain test says how many it
-    // left out.
-    if request.verb == Verb::Test
-        && let Some(note) = work::left_out(&world)
-    {
-        options.notes.push(note);
+    if sourced.nothing {
+        // A change source and no change: the request selects nothing,
+        // and says so instead of reading as everything.
+        return refuse(
+            flags.json,
+            &diagnostics::NOTHING_SELECTED,
+            "no path differs from the base: the request selects nothing",
+            "the request",
+            Cause::NothingSelected,
+            Exit::Withheld,
+        );
     }
+    let scope = sourced.scope.clone();
     // Owned files: those git does not keep are written before any verb
     // plans; fix writes the others it may before its fixers run, and
     // check and fix report the `files` task.
     crate::files::prepare(&world.mapped, &world.root);
+    // A test run's suites: their cases found and selected, and the
+    // work tree recorded, before anything of the repository runs.
+    if request.verb == Verb::Test
+        && let Err(exit) = suites::prepare(&world, &mut options, &request, &sourced, false)
+    {
+        return exit;
+    }
     let from_root: Vec<String> = request
         .paths
         .iter()
@@ -554,6 +596,38 @@ pub(crate) fn run(flags: &RunFlags, request: Request) -> Exit {
         && let Some(task) = commits::policy_task(&world.root, &world.mapped.declared, &options)
     {
         options.prelude.push(task);
+    }
+    // What may be committed as a test, over the change being checked:
+    // a reading of file text beside the linters, with the same reach.
+    if request.verb == Verb::Check
+        && options.only.is_empty()
+        && (options.kinds.is_empty() || options.kinds.contains(&ActionKind::Lint))
+    {
+        let started = std::time::Instant::now();
+        // A tracked file the owned-files task already said the
+        // generated .gitignore hides is not said twice.
+        let hidden: BTreeSet<String> = options
+            .prelude
+            .iter()
+            .flat_map(|(_, findings)| findings)
+            .filter(|finding| {
+                finding.rule.as_deref() == Some(diagnostics::FILE_TRACKED_IGNORED.code())
+            })
+            .filter_map(|finding| finding.path.clone())
+            .collect();
+        let base = commits::base(&world.root, &options);
+        let change = committed::Change::Tree {
+            base: base.as_deref(),
+        };
+        if let Some(report) = committed::assess(&world, change, &from_root, strict_tests, &hidden) {
+            for warning in &report.warnings {
+                eprintln!("{}", warning.render(Level::Warning));
+            }
+            options.notes.extend(report.lines.iter().cloned());
+            if let Some(task) = committed::task(&report, started.elapsed().as_secs_f64()) {
+                options.prelude.push(task);
+            }
+        }
     }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
@@ -596,6 +670,13 @@ fn files_task(
         failed: !findings.is_empty(),
         partial: false,
         work: Vec::new(),
+        env: None,
+        suite: None,
+        cases: Vec::new(),
+        case_counts: Default::default(),
+        started: 0,
+        case_errors: Vec::new(),
+        said: Default::default(),
     };
     (record, findings)
 }
@@ -623,6 +704,7 @@ pub(crate) fn format_written(root: &Path, paths: &[String]) {
         extra: Vec::new(),
         widen: false,
         work: false,
+        suites: SuiteFlags::default(),
     };
     let index = world.index();
     let planned = plan_request(&world, &options, &request, scope.clone());
@@ -689,10 +771,13 @@ fn execute_planned(world: &World, options: &Options, store: &Store, planned: &Pl
     Exit::from_code(outcome.exit())
 }
 
-/// The pre-commit duty: the checks and the tests the staged `paths`
-/// select, run on the work tree with nothing installed. `conflicted`
-/// names the staged files that still hold conflict markers. A staged
-/// path no action selects is listed and fails nothing.
+/// The pre-commit duty: the checks the staged `paths` select, run on
+/// the work tree with nothing installed, and the tests they select
+/// where the map's policy says `hook-tests staged`; under `never`, the
+/// default, no test runs from the hook. What is staged is also held to
+/// the map's committed-tests policy. `conflicted` names the staged
+/// files that still hold conflict markers. A staged path no action
+/// selects is listed and fails nothing.
 pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
     let options = Options {
         no_install: true,
@@ -729,6 +814,28 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             eprintln!("hook checks: owned files are current");
         }
     }
+    // What may be committed as a test, over what is staged.
+    if let Some(report) = committed::assess(
+        &world,
+        committed::Change::Staged,
+        &[],
+        false,
+        &BTreeSet::new(),
+    ) {
+        for warning in &report.warnings {
+            eprintln!("{}", warning.render(Level::Warning));
+        }
+        for error in &report.errors {
+            eprintln!("{}", error.render(Level::Error));
+        }
+        for line in &report.lines {
+            eprintln!("{line}");
+        }
+        if !report.errors.is_empty() {
+            worst = Exit::Findings;
+        }
+    }
+    let hook_tests = run_model::policy::hook_tests(&world.mapped.declared).value;
     // The staged paths neither verb selects, listed once at the end; a
     // path one verb selects is not "selected by nothing" for the other.
     let mut nowhere: Option<BTreeSet<String>> = None;
@@ -740,6 +847,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             extra: Vec::new(),
             widen: false,
             work: false,
+            suites: SuiteFlags::default(),
         };
         let mut planned = plan_request(&world, &options, &request, scope.clone());
         planned.leave_out = conflicted.clone();
@@ -754,6 +862,17 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
             None => unselected,
             Some(before) => before.intersection(&unselected).cloned().collect(),
         });
+        // Tests are run on purpose: the hook plans them only to tell a
+        // path a test selects from one nothing selects, unless the map
+        // has it run them.
+        if verb == Verb::Test && hook_tests == run_model::policy::HookTests::Never {
+            if !plan.tasks.is_empty() {
+                eprintln!(
+                    "hook checks: the staged paths select tests, which the hook does not run (hook-tests never); relmap test runs them"
+                );
+            }
+            continue;
+        }
         if plan.tasks.is_empty() && plan.errors.is_empty() {
             // Nothing the verb runs is related to what is staged.
             eprintln!(
@@ -823,6 +942,7 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         extra: Vec::new(),
         widen: false,
         work: false,
+        suites: SuiteFlags::default(),
     };
     let mut planned = plan_request(&world, &options, &request, Scope::whole());
     planned.only = names;

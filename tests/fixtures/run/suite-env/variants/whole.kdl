@@ -1,0 +1,19 @@
+// An engine that runs only its whole suite.
+repo demo {
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "one.txt" "three.txt" "two.txt" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select suite
+        whole allow
+    }
+}

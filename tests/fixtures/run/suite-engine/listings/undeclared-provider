@@ -1,0 +1,5 @@
+{"type":"hello","protocol":1,"engine":"fixture-engine","engine_version":"1.0","select":"case","deps":"complete"}
+{"type":"case","id":"a/one.case","at":{"path":"cases/a/one.case","line":1},"group":"a","tags":["sign-in"],"covers":["REQ-1"],"deps":[{"rel":"uses","path":"worlds/one.yaml","role":"world"}]}
+{"type":"case","id":"a/two.case","at":{"path":"cases/a/two.case"},"group":"a","deps":[{"rel":"uses","path":"worlds/two.yaml","role":"world"}],"requires":["ghost"]}
+{"type":"case","id":"b/three.case","at":{"path":"cases/b/three.case"},"group":"b","tags":["billing"],"covers":["REQ-2"]}
+{"type":"end","cases":3,"problems":0}

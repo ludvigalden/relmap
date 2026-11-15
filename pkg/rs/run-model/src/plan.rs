@@ -97,6 +97,12 @@ pub struct PlanRequest {
     /// Files left out of every file and directory selection: the hook
     /// passes the files that hold conflict markers.
     pub leave_out: BTreeSet<String>,
+    /// Requested paths the selection of a suite has accounted for: none
+    /// of them is a path nothing selects.
+    pub attributed: BTreeSet<String>,
+    /// The request names cases only: an action bound to no suite is
+    /// not planned.
+    pub cases_only: bool,
     /// `--offline`: an action that needs the network is skipped.
     pub offline: bool,
     /// The request comes from the pre-commit hook: actions on commits
@@ -119,6 +125,11 @@ pub struct PlanRequest {
     /// `test --work`: the work tests to place and run, in place of the
     /// scope's own targets.
     pub work: Option<crate::work::WorkRequest>,
+    /// What each suite-bound action is to run, by the action's name:
+    /// the batches the selection of its suite's cases came to. An
+    /// action bound to a suite and absent here is no candidate of the
+    /// request.
+    pub suites: BTreeMap<Ref, crate::cases::SuiteRun>,
 }
 
 /// The commit a message being committed stands for: none yet.
@@ -157,6 +168,8 @@ impl PlanRequest {
             tools: BTreeMap::new(),
             bins: BTreeMap::new(),
             leave_out: BTreeSet::new(),
+            attributed: BTreeSet::new(),
+            cases_only: false,
             offline: false,
             hook: false,
             base: None,
@@ -165,6 +178,7 @@ impl PlanRequest {
             message: None,
             unclaimed: false,
             work: None,
+            suites: BTreeMap::new(),
         }
     }
 }
@@ -282,6 +296,8 @@ pub struct Task {
     pub notes: Vec<String>,
     /// The work tests the task places, under `test --work`.
     pub work: Option<Box<crate::work::WorkTask>>,
+    /// The cases the task hands its suite's engine.
+    pub batch: Option<Box<crate::cases::Batch>>,
 }
 
 /// Findings of a concern another action serves: those whose rule
@@ -465,8 +481,9 @@ pub struct Plan {
     /// Configurations relmap cannot read: their action claims every file
     /// it selects.
     pub unreadable: Vec<choice::Unreadable>,
-    /// The rows of work tests no task runs: those in which no test name
-    /// was found, each vacuous. They withhold the verdict.
+    /// The rows of the work files no task runs: a work test in which no
+    /// test name was found, vacuous, and a file nothing takes, skipped
+    /// with its reason. Each withholds the verdict.
     pub work_rows: Vec<crate::work::WorkRow>,
 }
 
@@ -565,6 +582,7 @@ impl Cx<'_> {
             errors: Vec::new(),
             notes: Vec::new(),
             work: None,
+            batch: None,
         }
     }
 
@@ -1090,7 +1108,7 @@ impl Cx<'_> {
 
     /// The task skeletons of one action over a scope, one per group and
     /// variable partition, not yet batched or expanded.
-    fn drafts(
+    pub(crate) fn drafts(
         &self,
         action: &Action,
         how: (FormName, Mode, Role),
@@ -1308,6 +1326,7 @@ impl Cx<'_> {
                     errors: Vec::new(),
                     notes: notes.clone(),
                     work: None,
+                    batch: None,
                 });
             }
         }
@@ -1342,7 +1361,7 @@ pub fn gate_applies(gate: &Gate, task: &Task) -> bool {
 
 /// The form and mode a verb runs an action in; `None` when the verb has
 /// nothing to run for it.
-fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
+pub(crate) fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)> {
     let read_form = || {
         if action.check.is_some() {
             Some((FormName::Check, Mode::Normal))
@@ -1477,6 +1496,13 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     let by_scope = work_drafts.is_none();
     if let Some(work) = work_drafts {
         drafts = work;
+        // The work cases of the run's directories, by the batches the
+        // caller made of them.
+        if let Some(request) = &req.work {
+            drafts.extend(crate::workcases::drafts(
+                &cx, request, &want, &mut plan, &mut hits,
+            ));
+        }
     }
     for (name, resolved) in decls.actions.iter().filter(|_| by_scope) {
         let action = &resolved.action;
@@ -1492,6 +1518,18 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 evidence,
             });
         };
+        if req.cases_only && !decls.suite_actions.contains_key(name) {
+            continue;
+        }
+        // Suites run only when asked for: a hook plans none, whatever
+        // it is configured to do.
+        if req.hook && decls.suite_actions.contains_key(name) {
+            skip(
+                SkipReason::Deliberate,
+                "a suite runs only when asked for; a hook plans none".to_string(),
+            );
+            continue;
+        }
         if !resolved.enabled {
             if resolved.disabled {
                 skip(
@@ -1526,6 +1564,41 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
                 SkipReason::OptIn,
                 format!("runs with --with {}", action.labels.join(" or --with ")),
             );
+            continue;
+        }
+        // A suite-bound action runs the batches its suite's selection
+        // came to, whatever paths the request names: the selection has
+        // read them already.
+        if req.verb == Verb::Test
+            && let Some(suite) = decls.suite_actions.get(name)
+        {
+            let batches = req
+                .suites
+                .get(name)
+                .map(|run| run.batches.as_slice())
+                .unwrap_or_default();
+            if batches.is_empty() {
+                skip(
+                    SkipReason::NoTargets,
+                    format!("no case of {suite} is selected"),
+                );
+                continue;
+            }
+            let made = cx.drafts(
+                action,
+                (form, mode, Role::Requested),
+                &Scope::whole(),
+                &mut plan.skips,
+                &mut hits,
+            );
+            for draft in made.into_iter().take(1) {
+                for batch in batches {
+                    drafts.push(Task {
+                        batch: Some(Box::new(batch.clone())),
+                        ..draft.clone()
+                    });
+                }
+            }
             continue;
         }
         if action.always() && !req.scope.is_whole() && !named {
@@ -1576,7 +1649,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
             .scope
             .paths
             .iter()
-            .filter(|path| !hits.contains(*path))
+            .filter(|path| !hits.contains(*path) && !req.attributed.contains(*path))
             .cloned()
             .collect();
     }
@@ -1803,15 +1876,27 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
     let mut tasks: Vec<Task> = Vec::new();
     let mut by_identity: BTreeMap<(String, String), Vec<Task>> = BTreeMap::new();
     for draft in drafts {
+        // A suite's batches are told apart by their key, not by a
+        // directory.
+        let group = draft
+            .batch
+            .as_ref()
+            .map_or_else(|| draft.group.clone(), |batch| batch.key.clone());
         by_identity
-            .entry((draft.action.clone(), draft.group.clone()))
+            .entry((draft.action.clone(), group))
             .or_default()
             .push(draft);
     }
     for ((action, group), parts) in by_identity {
         let mut chunks: Vec<Task> = Vec::new();
         for part in parts {
-            chunks.extend(batches(&cx, part));
+            // The selection made a suite's batches; they are not cut
+            // again.
+            if part.batch.is_some() {
+                chunks.push(part);
+            } else {
+                chunks.extend(batches(&cx, part));
+            }
         }
         let split = chunks.len() > 1;
         for (at, mut chunk) in chunks.into_iter().enumerate() {
@@ -1829,6 +1914,9 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
         expand_task(decls, index, req, task);
     }
     plan.tasks = tasks;
+    if let Some(work) = &req.work {
+        crate::work::account(&cx, work, &want, &mut plan);
+    }
     plan.skips
         .sort_by(|left, right| left.id.cmp(&right.id).then(left.reason.cmp(&right.reason)));
     plan.skips.dedup();
@@ -2530,6 +2618,22 @@ fn task_lookup(
                 _ => Lookup::Late(Late::InScratch("work".to_string())),
             };
         }
+        "cases.file" | "records.file" | "cases.order"
+            if decls.suite_actions.contains_key(&task.action) =>
+        {
+            return match name {
+                "cases.file" => Lookup::Late(Late::InScratch(crate::cases::CASES_FILE.to_string())),
+                "records.file" => {
+                    Lookup::Late(Late::InScratch(crate::cases::RECORDS_FILE.to_string()))
+                }
+                _ => value(
+                    task.batch
+                        .as_ref()
+                        .and_then(|batch| batch.order.clone())
+                        .unwrap_or_else(|| "sorted".to_string()),
+                ),
+            };
+        }
         "base" => {
             return match &req.base {
                 Some(base) => value(base.clone()),
@@ -2822,6 +2926,13 @@ fn expand_argv(
                 out.extend(values.iter().map(|value| Arg::lit(value)));
                 continue;
             }
+        }
+        // The cases a suite-bound task is handed: one argument each.
+        if sole.as_deref() == Some("cases") && decls.suite_actions.contains_key(&task.action) {
+            if let Some(batch) = &task.batch {
+                out.extend(batch.units.iter().map(|unit| Arg::lit(unit)));
+            }
+            continue;
         }
         let list = matches!(
             (sole.as_deref(), task.on),
@@ -3140,6 +3251,12 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
     task.probe_argv = probe_argv;
     task.env = env;
     task.exclusive = exclusive;
+    // Inside one run a batch queues for the locks it claims.
+    for key in task.batch.iter().flat_map(|batch| batch.needs.exclusive()) {
+        if !task.exclusive.contains(&key) {
+            task.exclusive.push(key);
+        }
+    }
     task.errors = errors;
 }
 

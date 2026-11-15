@@ -1,0 +1,21 @@
+// The suite's memory claim is advisory: a host that cannot say what it
+// has available does not keep the batch from running.
+repo demo {
+    action scenarios kind=test tool=demo.sh {
+        on repo
+        inputs "cases/**"
+        run "sh" "tools/engine.sh" "scenarios" "{cases}" {
+            ok 0
+            findings 1
+            parse demo.results
+        }
+    }
+
+    suite scenarios action=demo.scenarios {
+        root "cases"
+        discover static files "*.txt"
+        select case
+        claim memory "2GiB" advisory
+        whole allow
+    }
+}
