@@ -28,6 +28,7 @@ mod reach;
 mod refs;
 mod run;
 mod suggest;
+mod tests;
 mod version;
 mod vet;
 
@@ -663,6 +664,11 @@ enum ListCommand {
     /// Every provider of the test layer, with its kind, what it needs,
     /// its claims, its state scopes and its inputs
     Providers(RootArgs),
+    /// Every case relmap knows without running anything: the cases a
+    /// suite's static enumerator finds, each with where it is defined
+    /// and what it depends on; a suite only its engine can list is
+    /// named as not discovered
+    Cases(CasesArgs),
     /// What each named path selects in the index: its files, the
     /// directories holding them, their units and workspaces, and the
     /// inputs they are part of
@@ -875,6 +881,16 @@ struct TargetsArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct CasesArgs {
+    /// The repository root holding map/ (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The suites to list, by NS.NAME (default: every suite)
+    #[arg(value_name = "NS.SUITE")]
+    suites: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
 struct RootArgs {
     /// The repository root holding map/ (default: the current directory)
     #[arg(long, value_name = "DIR")]
@@ -988,6 +1004,7 @@ pub fn run(cli: Cli) -> Exit {
         Command::List(ListCommand::Tools(args)) => list::tools(args.root),
         Command::List(ListCommand::Suites(args)) => list::suites(args.root),
         Command::List(ListCommand::Providers(args)) => list::providers(args.root),
+        Command::List(ListCommand::Cases(args)) => tests::list_cases(args.root, &args.suites),
         Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
         Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
         Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),

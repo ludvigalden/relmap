@@ -4,13 +4,20 @@
 //! the dependency graph: it reads the map's index and writes to nothing
 //! a release decision reads. Nothing here spawns a process.
 
+pub mod cases;
+mod discovery;
+mod enumerate;
 pub mod model;
 mod read;
+mod scope;
 mod vet;
 
+pub use discovery::{World, all_excluded, declare, validate};
+pub use enumerate::{Walked, case_matches, definition_dir, enumerate};
 pub use model::{
     Check, Claim, DepRule, EngineDiscovery, Enumerator, Exclusion, Label, LockScope, Provider,
     ProviderKind, Ref, Relate, Select, Share, Suite, Tests, Unit, Untested, Whole,
 };
 pub use read::{Shape, ShapeOf, read};
+pub use scope::Scope;
 pub use vet::{CASE_PLACEHOLDERS, vet};

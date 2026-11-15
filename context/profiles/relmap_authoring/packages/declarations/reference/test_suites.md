@@ -75,6 +75,41 @@ share the name of the action it binds.
 | `discover static lines "FILE" { case REGEX; dep REGEX [prefix="DIR/"] }` | each line of `FILE` the `case` expression matches; its group `id` is the case, and a `dep` line's group `path` names a file the open case uses |
 | `discover static markers "GLOB" key="KEY"`                               | each file matching a pattern, named by the scalar at its top-level `KEY`                                                                       |
 
+A pattern of `files`, `except` and `markers` without a `/` matches a
+name at any depth below the root; one with a `/` is read from the root.
+A case's id is its path from the root (`dirs`, `files`), the captured
+name (`lines`) or the scalar (`markers`): never a position, so
+reordering a manifest or a directory changes no id. An id is at most
+512 bytes, holds no control character, has no whitespace at either end
+and does not start with `-`: it is handed to engines as an argument.
+
+The enumerators read the tree as the map's walk does: what git ignores,
+what the map declares `untracked` or a tool prunes, nested work trees
+and symbolic links are no cases. A root inside an `exclude` is still
+enumerated; its files do not become part of the map. Static
+enumeration runs nothing, so `relmap list cases` and `vet map` see its
+cases at any time.
+
+Every case carries the suite's own `exercises`, `uses`, `requires` and
+`tags`, what each `relate` whose pattern matches its id adds, and the
+providers of the labels it is under; a `lines` enumerator adds a `uses`
+for each `dep` line of the case's block.
+
+What a static discovery refuses (`relmap list cases`, `vet map`):
+
+| Code            | Refused                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `RELMAP-EXE040` | the file a `lines` enumerator reads cannot be read                                                                       |
+| `RELMAP-EXE041` | the suite holds no case: an empty suite proves nothing                                                                   |
+| `RELMAP-EXE042` | two cases share one id                                                                                                   |
+| `RELMAP-EXE044` | an id that is no case id (a file named `-x.yaml`, a name with a control character)                                       |
+| `RELMAP-EXE045` | a `cases` pattern of a `relate`, a label or an exclusion matches no case: a renamed case must not drop out of one unseen |
+| `RELMAP-EXE047` | a case depends on a path that is not there; the case is listed `unresolved dangling-dependency` and the others stand     |
+| `RELMAP-EXE050` | a marker file cannot be read or lacks its key                                                                            |
+| `RELMAP-TST016` | the suite's exclusions cover every case it holds (`vet map`)                                                             |
+
+`RELMAP-EXE040` to `RELMAP-EXE045` leave the suite not discovered.
+
 ### The action's command line
 
 A suite-bound action may name four placeholders beside the ones every

@@ -478,6 +478,9 @@ codes! {
     /// `run` names a tool that more than one `run` action runs.
     AMBIGUOUS_TOOL = "RELMAP-REQ007", "ambiguous-tool", Error,
         "<tool> is a tool that several actions run (<actions>); name one";
+    /// A request names a suite the map does not declare.
+    SUITE_UNKNOWN = "RELMAP-REQ008", "suite-unknown", Error,
+        "no suite is named <suite>";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -752,6 +755,47 @@ codes! {
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
 
+    // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------
+    /// A discovery could not be carried out: its command did not exit
+    /// 0, could not be started or ran out of time, or a file an
+    /// enumerator reads cannot be read.
+    DISCOVERY_FAILED = "RELMAP-EXE040", "discovery-failed", Error,
+        "discovery of <suite>: <reason>";
+    /// A suite holds no case: an empty suite proves nothing.
+    DISCOVERY_EMPTY = "RELMAP-EXE041", "discovery-empty", Error,
+        "discovery of <suite> found no case";
+    /// Two cases of one suite share an id.
+    DISCOVERY_DUPLICATE = "RELMAP-EXE042", "discovery-duplicate", Error,
+        "discovery of <suite> found the case <case> more than once: <where>";
+    /// The static enumerator and the engine list different cases.
+    DISCOVERY_DISAGREEMENT = "RELMAP-EXE043", "discovery-disagreement", Error,
+        "the cases of <suite> differ between <one> and <other>: <difference>";
+    /// What an engine wrote does not follow the case protocol, or a case
+    /// id is not one an engine can be handed.
+    PROTOCOL_VIOLATION = "RELMAP-EXE044", "protocol-violation", Error,
+        "<suite>: <reason>";
+    /// A `cases` pattern of a `relate`, a label or an exclusion matches
+    /// no case.
+    CASES_UNMATCHED = "RELMAP-EXE045", "cases-unmatched", Error,
+        "<what> of <suite> names cases \"<pattern>\", which match no case";
+    /// A case depends on a path outside what its suite declares it may
+    /// depend on.
+    DEP_OUTSIDE_SCOPE = "RELMAP-EXE046", "dep-outside-scope", Error,
+        "<case> <relation> <path>, which lies outside the scope of <suite>; widen the action's inputs or attach";
+    /// A case depends on a path that is not there.
+    DEP_DANGLING = "RELMAP-EXE047", "dep-dangling", Error,
+        "<case> <relation> <path>, which names nothing in the repository";
+    /// A case names a tag, a provider or a state scope nothing declares.
+    NAME_UNDECLARED = "RELMAP-EXE048", "name-undeclared", Error,
+        "<case> names <kind> <name>, which nothing declares";
+    /// A case is defined outside its suite's roots or outside the tree
+    /// the map reads.
+    CASE_MISPLACED = "RELMAP-EXE049", "case-misplaced", Error,
+        "<case> is defined at <path>, which <reason>";
+    /// A file that may hold cases could not be loaded.
+    DISCOVERY_LOAD = "RELMAP-EXE050", "discovery-load", Error,
+        "discovery of <suite>: <path>: <reason>";
+
     // ---- the test layer's declarations (RELMAP-TST0xx) ---------------------
     /// A suite binds an action no document declares.
     SUITE_ACTION_MISSING = "RELMAP-TST001", "suite-action-missing", Error,
@@ -805,6 +849,9 @@ codes! {
     /// unit or input of the repository.
     RELATION_DANGLING = "RELMAP-TST015", "relation-dangling", Error,
         "suite <suite> declares <relation> \"<path>\", which names no file, directory or input of the repository";
+    /// A suite's exclusions leave it no case to run.
+    SUITE_ALL_EXCLUDED = "RELMAP-TST016", "suite-all-excluded", Error,
+        "suite <suite> excludes every case it holds; a suite that can never run proves nothing";
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

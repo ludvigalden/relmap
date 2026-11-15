@@ -53,9 +53,13 @@ pub struct DepRule {
 /// How relmap enumerates a suite's cases itself.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Enumerator {
-    /// Each directory under a root, holding `marker` when one is named,
-    /// `depth` levels below the root.
-    Dirs { marker: Option<String>, depth: u32 },
+    /// Each directory under a root: the ones holding `marker` when one
+    /// is named, at any depth unless `depth` says how many levels below
+    /// the root; without a marker, the directories one level below it.
+    Dirs {
+        marker: Option<String>,
+        depth: Option<u32>,
+    },
     /// Each file under a root matching a pattern and no exception.
     Files {
         patterns: Vec<String>,

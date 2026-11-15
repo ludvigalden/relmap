@@ -1,0 +1,13 @@
+# The same cases, their blocks in another order.
+case vet-base
+    fixture base
+    run vet
+
+case list-edges
+    fixture tern
+    fixture base
+    run list edges
+
+case reach-round
+    fixture tern
+    run reach round

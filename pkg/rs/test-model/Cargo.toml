@@ -13,3 +13,4 @@ map-model = { path = "../map-model" }
 map-kdl = { path = "../map-kdl" }
 regex = { workspace = true }
 run-model = { path = "../run-model" }
+serde_json = { workspace = true }

@@ -1,0 +1,13 @@
+# One case per `case NAME` line; the indented lines are its fields.
+case reach-round
+    fixture tern
+    run reach round
+
+case list-edges
+    fixture tern
+    fixture base
+    run list edges
+
+case vet-base
+    fixture base
+    run vet

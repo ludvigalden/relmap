@@ -1,0 +1,25 @@
+// Patterns of cases that name no case: a relation, a label and an
+// exclusion that would each apply to nothing, in silence.
+repo demo {
+    action picky kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite picky action=demo.picky {
+        root "corpus/files"
+        discover static files "*.yaml"
+        select case
+        relate "missing/**" {
+            uses "corpus/lines/tern"
+        }
+        label slow {
+            reason "takes a minute"
+            cases "a.yaml" "renamed.yaml"
+        }
+        exclude "needs a licence" {
+            cases "gone.yaml"
+        }
+    }
+}

@@ -265,6 +265,20 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-TST014 | error | a suite or a provider is declared under `map.local/`                                                                                        |
 | RELMAP-TST015 | error | a declared relation or root names no file, directory or input                                                                               |
 
+The test layer's discovery (`list cases`, `vet map`; `reference/test_suites.md` of the authoring profile):
+
+| Code          | Level | Condition                                                                       |
+| ------------- | ----- | ------------------------------------------------------------------------------- |
+| RELMAP-TST016 | error | a suite's exclusions cover every case it holds (`vet map`)                      |
+| RELMAP-REQ008 | error | a request names a suite the map does not declare (exit 2)                       |
+| RELMAP-EXE040 | error | a discovery could not be carried out: a file an enumerator reads cannot be read |
+| RELMAP-EXE041 | error | a suite holds no case                                                           |
+| RELMAP-EXE042 | error | two cases of one suite share an id                                              |
+| RELMAP-EXE044 | error | a case id is not one an engine can be handed                                    |
+| RELMAP-EXE045 | error | a `cases` pattern of a `relate`, a label or an exclusion matches no case        |
+| RELMAP-EXE047 | error | a case depends on a path that is not there                                      |
+| RELMAP-EXE050 | error | a file that may hold cases could not be loaded                                  |
+
 Load failures no registered code covers print one `relmap: <reason>`
 line (for example `relmap: git cat-file --batch failed: …`) and
 exit 1. Diagnostics raised by the schema readers themselves carry

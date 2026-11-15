@@ -1,0 +1,20 @@
+// Exclusions that leave the suite nothing to run.
+repo demo {
+    action barred kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite barred action=demo.barred {
+        root "corpus/dirs"
+        discover static dirs
+        select case
+        exclude "the host has no licence" {
+            cases "alpha"
+        }
+        exclude "flaky since the migration" {
+            cases "b*"
+        }
+    }
+}

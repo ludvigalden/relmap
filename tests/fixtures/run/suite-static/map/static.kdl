@@ -1,0 +1,71 @@
+// One suite per static enumerator, each over its own corner of the
+// corpus and bound to an action of its own.
+repo demo {
+    action by-dirs kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action by-marked kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action by-files kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action by-lines kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    action by-markers kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+
+    // Each directory one level below the root.
+    suite by-dirs action=demo.by-dirs {
+        root "corpus/dirs"
+        discover static dirs
+        select case
+    }
+    // Each directory holding the marker, however deep.
+    suite by-marked action=demo.by-marked {
+        root "corpus/marked"
+        discover static dirs marker="scenario.json"
+        select case
+    }
+    // Each file a pattern matches and no exception does.
+    suite by-files action=demo.by-files {
+        root "corpus/files"
+        discover static files "*.yaml" {
+            except "catalog.yaml" "*.draft.yaml"
+        }
+        select case
+    }
+    // Each `case NAME` line of the manifest, with the fixtures its
+    // block names.
+    suite by-lines action=demo.by-lines {
+        root "corpus/lines"
+        discover static lines "corpus/lines/cases.txt" {
+            case #"^case (?<id>\S+)$"#
+            dep #"^\s+fixture (?<path>\S+)$"# prefix="corpus/lines/"
+        }
+        select case
+    }
+    // Each marker file, named by the scalar at its key.
+    suite by-markers action=demo.by-markers {
+        root "corpus/tools"
+        discover static markers "tool.yaml" key="name"
+        select case
+    }
+}

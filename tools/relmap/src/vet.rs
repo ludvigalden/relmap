@@ -766,6 +766,25 @@ impl DocumentSet {
         test_findings.sort();
         if strictness == Strictness::Vet {
             findings.extend(test_findings.iter().cloned());
+            // The cases relmap enumerates itself are vetted with the
+            // map; a layer that does not read is reported above.
+            if !test_findings
+                .iter()
+                .any(|finding| finding.level() == Level::Error)
+            {
+                let decls = run_model::convert::decls(&declared);
+                findings.extend(crate::tests::vet_findings(
+                    &declared,
+                    &crate::tests::Statics {
+                        root: &self.root,
+                        model: &model,
+                        catalog: &catalog,
+                        index: &index,
+                        tests: &tests,
+                        decls: &decls,
+                    },
+                ));
+            }
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,

@@ -96,6 +96,8 @@ A finding replaces `ok:` with `failed:` and exits 1.
     suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [tests/scenarios] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole deny
     $ relmap list providers
     provider demo.stack kind environment needs [] platforms [] checks [clean] claims [memory:2GiB lock:stack-ports:host] states [values:same clock:solo] inputs [infra/stack/**]
+    $ relmap list cases demo.scenarios
+    case demo.scenarios::account/sign-in.yaml at tests/scenarios/account/sign-in.yaml source static exercises [services/access] uses [tests/worlds/**] tags [sign-in]
     $ relmap list targets pkg/rs/ledger
     target pkg/rs/ledger files 7 dirs [pkg/rs/ledger pkg/rs/ledger/src pkg/rs/ledger/src/v2] units [. pkg/rs/ledger] workspaces [node-workspace:. rust-workspace:.] inputs []
     $ relmap list changelog
@@ -126,6 +128,18 @@ a suite's `discover` is `none`, `engine`, `static:<enumerator>` or
 set, and `excludes` the number of standing exclusions; a provider's
 `checks` are those of `probe`, `precondition` and `clean` it declares.
 Neither runs anything.
+
+`list cases [NS.SUITE]…` prints every case relmap knows without running
+anything, sorted by suite and id: the cases a suite's static enumerator
+finds in the walked tree, each with where it is defined and the
+relations the enumerator and the map give it. `source` is `static`, or
+`coarse` for a suite whose engine would say more than the enumerator
+does; a suite only its engine can list prints `suite NS.SUITE
+not-discovered`. A case discovery could not decide ends with
+`unresolved <why>`. A problem of a discovery is written to stderr with
+its code and the verb exits 1; a name no suite has is a usage error
+(`RELMAP-REQ008`, exit 2). The same tree lists the same cases whatever
+order its entries were made in.
 
 `list refs` and `refs check` follow every commit ref through the
 rewrite records (`via direct`, `via replace:<slug>`, `via

@@ -281,7 +281,7 @@ impl Reader {
                 }
                 sound.then(|| Enumerator::Dirs {
                     marker: discover.marker.clone(),
-                    depth: discover.depth.map_or(1, |depth| depth as u32),
+                    depth: discover.depth.map(|depth| depth as u32),
                 })
             }
             read::Enumerator::Files => {

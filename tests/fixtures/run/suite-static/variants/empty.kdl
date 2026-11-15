@@ -1,0 +1,14 @@
+// A root that holds no directory: a suite with no case.
+repo demo {
+    action nothing kind=test tool=demo.stub {
+        on repo
+        run "stub" "replay" "replay/all" "{cases}" {
+            parse demo.tap
+        }
+    }
+    suite nothing action=demo.nothing {
+        root "corpus/files/sub"
+        discover static dirs
+        select case
+    }
+}
