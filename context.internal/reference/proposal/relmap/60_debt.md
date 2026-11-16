@@ -14,7 +14,7 @@ doing sooner rather than later.
 ## A first pass already made
 
 A cleanup pass on the branch `claude/relmap-debt-prep` took the parts
-of four items that could be done without changing behaviour, checked
+of five items that could be done without changing behaviour, checked
 against the whole fixture suite (1,941 cases, less the three that
 need kdlith):
 
