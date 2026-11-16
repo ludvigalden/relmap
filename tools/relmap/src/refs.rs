@@ -1,6 +1,7 @@
 //! `relmap list refs`: every commit ref the changelog writes, followed
 //! through the rewrite records and resolved in the repository's
-//! history. The only relmap command that runs git.
+//! history. It reads git, as `decide`, `coverage`, `version`, the
+//! hooks and the run verbs do.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

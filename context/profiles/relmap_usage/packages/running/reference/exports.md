@@ -16,7 +16,7 @@ repeatable, or takes a comma-separated list.
 | ---------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ndjson`   | `changelog.ndjson`                                  | one JSON record per line: a header line (`kind: "header"`) naming the schema, the categories and the export scope, then one record per release and per included change |
 | `index`    | `changelog.index.json` (plus the ndjson it indexes) | lookups over the records: `by_date`, `by_version`, `by_commit`, `by_component`, `ranges`, and the embedded `ndjson`                                                    |
-| `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's stable versions, at most five                               |
+| `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's stable versions, as many as the configured window           |
 | `markdown` | `CHANGELOG.md`                                      | the rendered changelog, one section per line                                                                                                                           |
 
 In the index, `ranges` holds one `[offset, length]` pair per ndjson
@@ -60,7 +60,8 @@ full to `changelog/<line>/<version>.md`, under `# <line>`.
 The scope a run used is recorded in the ndjson header record
 (`scope.components`, `scope.direct_only`, `scope.include_pending`)
 beside the state (`state.unknown`, `state.dirty`,
-`state.undeclared_evaluated`, `state.undeclared`).
+`state.undeclared_evaluated`, `state.undeclared`, and
+`state.short_hash` where the state carries one).
 
 ## Formatting
 
