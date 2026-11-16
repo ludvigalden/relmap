@@ -58,9 +58,6 @@ target/
 # relmap's local state, never committed
 /map.local/
 
-# The map's ignore and untracked paths
-/Cargo.lock
-
 # Tracked paths the lines above would hide
 !/tests/fixtures/areas/pkg/rs/alpha/target/
 !/tests/fixtures/committed/base/scenarios/allow-local/map.local/

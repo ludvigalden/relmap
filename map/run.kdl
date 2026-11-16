@@ -121,9 +121,10 @@ repo relmap {
             timeout "1m"
         }
         select case
-        // The workspace manifest pins what the binaries under test are
-        // built from, beside the crates the action is attached to.
-        engine "Cargo.toml"
+        // The workspace manifest, the lock and the toolchain pin fix what
+        // the binaries under test are built from, beside the crates the
+        // action is attached to.
+        engine "Cargo.toml" "Cargo.lock" "rust-toolchain.toml"
         uses "pkg/kdl/**"
         complete "tests/fixtures/**"
         whole allow

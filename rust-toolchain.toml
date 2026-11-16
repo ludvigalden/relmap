@@ -1,0 +1,3 @@
+# The toolchain the workspace is built and gated on.
+[toolchain]
+channel = "1.94.1"

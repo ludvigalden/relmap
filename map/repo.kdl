@@ -34,12 +34,6 @@ repo relmap {
     exclude "fixture repositories are data" {
         path "tests/fixtures"
     }
-    // The workspace commits no lock; cargo writes one beside the root
-    // manifest on every build.
-    untracked "cargo writes the lock on every build; the workspace commits none" {
-        under "Cargo.lock"
-    }
-
     // The reader crates are written by the schema generator, which says
     // so in the first line of every file and lists what it owns.
     class generated-reader {
