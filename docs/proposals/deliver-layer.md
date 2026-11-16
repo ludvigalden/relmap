@@ -29,10 +29,11 @@ time — decision logic relmap already owns:
 
 - Version state lives in per-directory gate files. Skerry keeps a
   `release.toml` beside every deployable holding the staging and
-  production version numbers as plain records; Stadga has 127 of them.
-  Each file is a tiny database with no history, no dependency
-  awareness and no cross-file consistency check beyond what the local
-  tool improvises.
+  production version numbers as plain records; Stadga has 18 of them
+  (its tree carries a hundred-odd more `release.toml` files, but those
+  are test fixtures of its release tool, not gates). Each file is a
+  tiny database with no history, no dependency awareness and no
+  cross-file consistency check beyond what the local tool improvises.
 - Dependency graphs are re-derived from workspace manifests. Both
   Skerry and Stadga carry a workspace-graph crate whose job is to
   discover which packages depend on which, so their release tools can
@@ -74,9 +75,14 @@ configuration, the no-unit-tests verification policy.
 
 It is a relmap consumer, not a relmap extension. It invokes
 `relmap export ndjson`, `relmap export index`, `relmap version --json`
-and `relmap decide --json` as subprocesses and parses their output —
-the same stable data contract any outside pipeline gets. It links no
-relmap crate, and no relmap crate links it. The exports are the API.
+and `relmap decide --branch <ref> --json` as subprocesses and parses
+their output — the same stable data contract any outside pipeline
+gets. It links no relmap crate, and no relmap crate links it. The
+exports are the API. The spawn-and-parse mechanic itself — a separate
+consumer binary speaking the export contract, rather than a linked
+library or a shared daemon — is likewise provisional and may be
+revisited by the design pass, not only its repository placement
+(question 3).
 
 ### 2.2 The structural guard
 
@@ -211,43 +217,70 @@ A multi-service platform on one platform account: 14 deployables
 (3 apps, 6 services, 3 background workers, 2 Terraform environments),
 each with a `release.toml` holding plain staging and production
 version records — 28 gates in total. No release tags, no committed
-changelog, no map. Delivery tooling totals roughly 14,700 lines:
+changelog, no map. Delivery tooling totals roughly 14,600 lines:
 
-| Piece                                                                                                          |  Lines | Fate under this proposal                                                                      |
-| -------------------------------------------------------------------------------------------------------------- | -----: | --------------------------------------------------------------------------------------------- |
-| Release tool: readiness checks                                                                                 |  1,480 | port (readiness)                                                                              |
-| Release tool: delivery planning                                                                                |    449 | port (delivery)                                                                               |
-| Release tool: artifacts                                                                                        |    361 | port (artifacts)                                                                              |
-| Release tool: plan and status                                                                                  |    586 | split: ordering facts come from relmap exports; the account-facing step list ports            |
-| Release tool: credentials                                                                                      |    315 | port (credentials)                                                                            |
-| Release tool: gate reading, dependency closure, version-state writes, workspace graph                          | ~1,300 | delete: absorbed by map edges, changelog release records and relmap's version and reach verbs |
-| Release tool: snapshot self-check                                                                              |    460 | delete: superseded by the fixture pattern (section 8)                                         |
-| Topology library: model (bindings, resources, environment parsing)                                             | ~1,300 | delete: bindings become map runtime edges; Terraform stacks become declared non-code inputs   |
-| Topology library: generators (environment, worker config, emulation stacks) plus the standalone generator tool | ~1,700 | port (configuration generation), declared in Skerry's map as `generate` actions               |
-| Platform CLI wrapper                                                                                           |    522 | port (platform CLI)                                                                           |
-| Contract generator                                                                                             |  4,053 | port (contract generation), per provisional decision 2                                        |
-| Bootstrap tool                                                                                                 |    727 | port (bootstrap), per provisional decision 3                                                  |
+| Piece                                                                                                                                                                      | Lines | Fate under this proposal                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Release tool: readiness checks                                                                                                                                             | 1,480 | port (readiness)                                                                                                                                                                                                                                              |
+| Release tool: delivery planning                                                                                                                                            |   449 | port (delivery)                                                                                                                                                                                                                                               |
+| Release tool: artifacts                                                                                                                                                    |   361 | port (artifacts)                                                                                                                                                                                                                                              |
+| Release tool: plan and status                                                                                                                                              |   586 | split: ordering facts come from relmap exports; the account-facing step list ports                                                                                                                                                                            |
+| Release tool: credentials                                                                                                                                                  |   315 | port (credentials)                                                                                                                                                                                                                                            |
+| Release tool: gate reading, dependency closure, version-state writes, workspace graph (with its standalone workspace-graph crate)                                          | 1,610 | delete: absorbed by map edges, changelog release records and relmap's version and reach verbs                                                                                                                                                                 |
+| Release tool: plumbing and dispatch (command dispatch, target loading, report and coverage, account-layout reader, import scanning, Terraform-stack leg, shared utilities) | 1,191 | split: dispatch, reporting, the account-layout reader (the kept format of decision 6), import scanning and shared utilities port with their legs; target loading is deleted with the gate reading; the Terraform-stack leg is deleted with the topology model |
+| Release tool: snapshot self-check                                                                                                                                          |   460 | delete: superseded by the fixture pattern (section 8)                                                                                                                                                                                                         |
+| Topology library: model (bindings, resources, environment parsing)                                                                                                         | 1,782 | delete: bindings become map runtime edges; Terraform stacks become declared non-code inputs                                                                                                                                                                   |
+| Topology library: generators (environment, worker config, emulation stacks) plus the standalone generator tool                                                             | 1,155 | port (configuration generation), declared in Skerry's map as `generate` actions                                                                                                                                                                               |
+| Platform CLI wrapper                                                                                                                                                       |   522 | port (platform CLI)                                                                                                                                                                                                                                           |
+| Contract generator (3,753-line tool plus its 232-line OpenAPI support crate)                                                                                               | 3,985 | port (contract generation), per provisional decision 2                                                                                                                                                                                                        |
+| Bootstrap tool                                                                                                                                                             |   727 | port (bootstrap), per provisional decision 3                                                                                                                                                                                                                  |
 
-In round numbers: about **4,000 lines deleted** (decision-side logic
-relmap already provides), about **10,200 ported** to the layer, and
-about **460 deleted outright** with their snapshot cases becoming
-fixtures. The ported readiness checks alone are near 1,500 lines of
-fail-closed account-state logic; porting them means porting semantics,
-not redesigning them, and pinning them with the snapshot cases as
-fixtures.
+The rows sum to 14,623 lines. In round numbers: about **3,900 lines
+deleted** (decision-side logic relmap already provides), about
+**10,250 ported** to the layer, and about **460 deleted outright**
+with their snapshot cases becoming fixtures. The ported readiness
+checks alone are near 1,500 lines of fail-closed account-state logic;
+porting them means porting semantics, not redesigning them, and
+pinning them with the snapshot cases as fixtures.
 
 ### 5.2 Stadga
 
-The same platform family with a heavier policy surface: an overlay
-model (762 lines), an issuer map (459), bindings (296) and environment
-handling inside a 5,619-line topology library; a 4,108-line release
-tool whose channels are production-only (single-channel promotion
-rather than Skerry's staging/production pair); a 5,980-line contract
-generator; a 1,735-line bootstrap; and **127 `release.toml` gates**
-(the count moves as the tree grows; the earlier survey recorded 126).
-The release tool also carries a Go module leg (325 lines) and
-TypeScript import tracking (130): a mixed-language repository where
-artifact kinds and version schemes differ per component.
+The same platform family with a heavier policy surface. Delivery
+tooling totals 19,080 lines across the same pieces plus an identity
+layer:
+
+| Piece                                                                                                              | Lines | Fate under this proposal                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------------------ | ----: | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Topology library: identity overlay model and issuer map                                                            | 1,221 | port: the layer's first-class identity model — overlays (762) and issuer map (459) become declared identity assertions, not special cases |
+| Topology library: binding declarations                                                                             |   296 | delete: bindings become map runtime edges, as in Skerry                                                                                   |
+| Topology library: parsing, checking and environment model                                                          | 2,858 | delete: absorbed by map declarations and declared non-code inputs                                                                         |
+| Topology library: generators plus the standalone generator tool                                                    | 1,952 | port (configuration generation), declared in Stadga's map as `generate` actions                                                           |
+| Release tool: delivery legs (deliver, artifacts, plan, status)                                                     | 1,234 | port, semantics preserved; channels are production-only (single-channel promotion)                                                        |
+| Release tool: account-layout reader                                                                                |   144 | port: the kept format of decision 6                                                                                                       |
+| Release tool: gate reading, dependency closure, version-state writes (with the standalone workspace-graph crate)   | 1,735 | delete: absorbed by changelog release records, map edges and relmap's version and reach verbs                                             |
+| Release tool: Go module lane (325) and TypeScript import tracking (130)                                            |   455 | port: per-ecosystem version schemes and check legs — the mixed-language requirement                                                       |
+| Release tool: snapshot self-check                                                                                  |   186 | delete: superseded by the fixture pattern (section 8)                                                                                     |
+| Release tool: plumbing and dispatch (command dispatch, report and coverage, shared utilities, Terraform-stack leg) |   756 | split: dispatch and reporting port with their legs; the Terraform-stack leg is deleted with the topology model                            |
+| Platform CLI wrapper                                                                                               |   296 | port (platform CLI)                                                                                                                       |
+| Contract generator (plus its 232-line OpenAPI support crate)                                                       | 6,212 | port (contract generation), per provisional decision 2                                                                                    |
+| Bootstrap tool                                                                                                     | 1,735 | port (bootstrap), per provisional decision 3                                                                                              |
+
+The rows sum to 19,080 lines: roughly **13,900 ported**, roughly
+**5,200 deleted**, with the identity layer the largest single
+addition beyond Skerry's shape.
+
+Stadga deploys through **18 `release.toml` gates** — 8 apps, 6
+services, 4 background workers, all production-only. Earlier surveys
+of this repository (and this proposal's own first draft) recorded
+"126" or "127 gates": both figures counted every tracked
+`release.toml` file in the tree. At the surveyed revision the tree
+carries 126 such files, but 108 of them are inputs to the release
+tool's own self-check suite in its testdata tree — fixtures, not
+gates. Any sizing premised on the fixture-inclusive count overstates
+this migration by an order of magnitude and must be re-cut against
+the 18 real gates. The 108 fixture files are not waste under this
+proposal: they become fixture cases directly, exactly as Skerry's
+snapshot cases do (section 8).
 
 Stadga is the generalization stress test. If the layer's model is
 shaped around Skerry's two-channel, workers-plus-services picture,
@@ -317,8 +350,14 @@ treat export stability as a product requirement of relmap itself:
   re-deliver" must all be derivable from exports alone. If the layer
   ever needs map internals beyond the exports, the boundary has
   leaked.
-- **No git required.** Exports read declarations, not history, so the
-  layer works in trees without git and in read-only checkouts.
+- **No git required — of the export verbs.** `export ndjson` and
+  `export index` read declarations, not history, so those calls work
+  in trees without git and in read-only checkouts. The seam's other
+  two verbs are not git-free: `version` degrades to `+unknown`
+  outside a repository, and `decide` reads git history and the
+  remote's tags. Whether the layer's planning legs may lean on those
+  git-reading verbs or must stay export-only is part of the seam the
+  design pass owns.
 
 ## 7. Migration sketch, per repository kind
 
@@ -344,6 +383,10 @@ The migrations of Skerry and Stadga instantiate a general sequence:
    replacement home (relmap, the layer, or kept repository-local) in a
    replacement record committed with the deletion, so the deletion is
    auditable and nothing silently loses a home.
+
+Each migration also records a dated baseline of the repository's lint
+warnings at cutover, so the migrated tree is judged against a
+recorded starting point rather than an imagined clean one.
 
 Per kind: a single service stops after step 4 and ports almost
 nothing; a library fleet stops after step 2; the app-plus-edge and
@@ -421,3 +464,20 @@ Numbered for the design pass; none is settled.
     are deleted in favour of fixtures. Is anything lost that the
     fixture suite cannot express, and if so, is a local-mode runner a
     kept feature or scope creep?
+13. **Execution records.** relmap's changelogs record declared
+    changes, never executions. If the layer executes against real
+    accounts (question 1), what artifact records what was executed,
+    when, against which account, and with what outcome — and where
+    does it live?
+14. **Partial failure and resume.** A multi-step plan executed
+    against a live account can fail midway. What are the resume,
+    idempotency and re-entrancy semantics, and how does readiness
+    re-evaluate against a half-applied account state? (Question 8
+    covers version rollback, a different shape of failure.)
+
+Not every question blocks both migrations. As a working split
+(provisional, for the design pass to re-cut): questions 1, 2, 4, 7
+and 11 gate Skerry's migration — and 9 as well if executor authority
+is confirmed; Stadga's is additionally gated by 5 and 6; the
+remainder can be settled during or after the first migration without
+blocking either.
