@@ -10,7 +10,6 @@ use changelog_model::{Family, GitError, Identity};
 use lock_model::Period;
 use serde_json::json;
 
-use crate::lock;
 use crate::pending;
 use crate::vet;
 use crate::{Exit, Indexing};
@@ -35,7 +34,7 @@ struct Judged {
 /// A period is closed when it ends before every line's boundary, holds
 /// no pending change and no unsealed release, and is not HEAD's period.
 pub(crate) fn run(args: Args) -> Exit {
-    let root = match lock::open(args.root) {
+    let root = match crate::paths::open_root(args.root.as_deref()) {
         Ok(root) => root,
         Err(exit) => return exit,
     };

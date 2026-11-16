@@ -82,13 +82,9 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
     if args.indexing.trace {
         trace_plan(&plan, &args, &source);
     }
-    let root = args.root.unwrap_or_else(|| PathBuf::from("."));
-    let root = match root.canonicalize() {
+    let root = match crate::paths::open_root(args.root.as_deref()) {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("relmap: cannot open root {}: {error}", root.display());
-            return Exit::Usage;
-        }
+        Err(exit) => return exit,
     };
     let state = match state::state(&source, &root, args.indexing) {
         Ok(state) => state,

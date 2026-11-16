@@ -234,13 +234,9 @@ pub(crate) fn run(
     checks: bool,
     indexing: &Indexing,
 ) -> Exit {
-    let root = root.unwrap_or_else(|| PathBuf::from("."));
-    let root = match root.canonicalize() {
+    let root = match paths::open_root(root.as_deref()) {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("relmap: cannot open root {}: {error}", root.display());
-            return Exit::Usage;
-        }
+        Err(exit) => return exit,
     };
     match changelog_model::repository(&root) {
         Ok((_, probe)) => trace_git(indexing, which, &probe, "the repository exists"),
@@ -418,9 +414,7 @@ fn author(run: &mut Run) -> Step {
     if authors.is_empty() {
         return Step::Next;
     }
-    let output = std::process::Command::new("git")
-        .arg("-C")
-        .arg(&run.root)
+    let output = crate::git::command(&run.root)
         .args(["var", "GIT_AUTHOR_IDENT"])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

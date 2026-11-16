@@ -22,7 +22,7 @@ use test_model::select::{
 };
 use test_model::{Dispatch, Suite};
 
-use super::{Request, World, commits, guard, providers, refuse};
+use super::{Request, World, batching, commits, guard, refuse};
 use crate::Exit;
 use crate::discovery::{self, Cache, Known};
 
@@ -60,7 +60,7 @@ pub(crate) struct SelectFlags {
     #[arg(long = "paths-from", value_name = "FILE", conflicts_with = "changed")]
     pub(crate) paths_from: Option<String>,
     #[command(flatten)]
-    pub(crate) batching: super::providers::BatchFlags,
+    pub(crate) batching: super::batching::BatchFlags,
 }
 
 impl SelectFlags {
@@ -540,8 +540,8 @@ pub(crate) fn prepare(
     let confirmed = match &flags.confirms {
         None => None,
         Some(run) => {
-            let parent = providers::evidence_parent(flags, options);
-            let confirmed = providers::confirmed(parent.as_deref(), run)
+            let parent = batching::evidence_parent(flags, options);
+            let confirmed = batching::confirmed(parent.as_deref(), run)
                 .map_err(|why| usage(&diagnostics::CONFIRMS_UNUSABLE, &why))?;
             let named = !request.paths.is_empty()
                 || sourced.changes.is_some()
@@ -605,7 +605,7 @@ pub(crate) fn prepare(
     // engine that lists its own cases, unless what it said of the same
     // inputs is cached. The work tree is recorded first: a listing
     // writes nothing to it.
-    let statics = crate::tests::statics(&world.mapped, &world.root, &world.decls);
+    let statics = crate::test_layer::statics(&world.mapped, &world.root, &world.decls);
     let cache = Cache::of(&world.root, &options.env);
     let listed = suites.iter().any(|suite| suite.engine_discovery.is_some());
     let before = (!plan_only).then(|| guard::snapshot(&world.root)).flatten();
@@ -843,7 +843,7 @@ pub(crate) fn prepare(
             .zip(&known)
             .filter(|(chosen, _)| chosen.opaque_run || !chosen.selected().is_empty())
             .filter_map(|(chosen, (suite, _, _))| {
-                providers::solo_unsupported(suite, chosen.opaque_run)
+                batching::solo_unsupported(suite, chosen.opaque_run)
             })
             .collect();
         if !unsupported.is_empty() {
@@ -915,13 +915,13 @@ pub(crate) fn prepare(
             .order
             .filter(|_| runs)
             .filter(|_| {
-                let takes = providers::takes_order(&world.decls, suite, index);
+                let takes = batching::takes_order(&world.decls, suite, index);
                 if !takes {
                     unordered.push(&suite.name);
                 }
                 takes
             })
-            .map(providers::OrderArg::as_str);
+            .map(batching::OrderArg::as_str);
         let batches = if runs {
             test_model::partition(&Dispatch {
                 tests: &world.mapped.tests,
@@ -1384,12 +1384,7 @@ pub(super) fn evidence_tree(
 /// members where git cannot say.
 fn revision(world: &World) -> serde_json::Value {
     let git = |args: &[&str]| -> Option<String> {
-        let output = std::process::Command::new("git")
-            .arg("-C")
-            .arg(&world.root)
-            .args(args)
-            .output()
-            .ok()?;
+        let output = crate::git::command(&world.root).args(args).output().ok()?;
         output
             .status
             .success()

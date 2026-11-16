@@ -91,7 +91,7 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         Ok(declaring) => declaring,
         Err(exit) => return exit,
     };
-    let root = match canonical(args.root.as_deref()) {
+    let root = match crate::paths::open_root(args.root.as_deref()) {
         Ok(root) => root,
         Err(exit) => return exit,
     };
@@ -327,15 +327,6 @@ pub(crate) fn short_hash(declared: &Declared, unreleased: &[String]) -> Option<S
     let mut hex = hasher.finalize().to_hex().to_string();
     hex.truncate(SHORT_HASH_LEN);
     Some(hex)
-}
-
-/// The canonical repository root, which keys the device state.
-pub(crate) fn canonical(root: Option<&Path>) -> Result<PathBuf, Exit> {
-    let root = root.unwrap_or(Path::new("."));
-    root.canonicalize().map_err(|error| {
-        eprintln!("relmap: cannot open root {}: {error}", root.display());
-        Exit::Usage
-    })
 }
 
 /// Whether the build is forced. A recorded state holds until a change

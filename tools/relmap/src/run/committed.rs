@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use diagnostics::{Code, Level};
 use run_model::committed::{self, Exception, Mode, Subject, Verdict};
@@ -58,9 +58,7 @@ pub(crate) struct Report {
 
 /// The standard output of `git ARGS` in `root`, when it succeeds.
 fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -254,9 +252,7 @@ impl<'a> Blobs<'a> {
             return Err("git cat-file --batch does not answer".to_owned());
         }
         if self.process.is_none() {
-            let spawned = Command::new("git")
-                .arg("-C")
-                .arg(self.root)
+            let spawned = crate::git::command(self.root)
                 .args(["cat-file", "--batch"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())

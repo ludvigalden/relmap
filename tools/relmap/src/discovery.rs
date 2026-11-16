@@ -12,7 +12,7 @@ use test_model::cases::{Case, Fault, Rel, Source, SuiteIndex};
 use test_model::listing::{self, Drift, Listing};
 use test_model::{Suite, Tests};
 
-use crate::tests::Statics;
+use crate::test_layer::Statics;
 
 /// The most entries kept per suite, and the most commits its cases are
 /// filed under: the oldest go first.

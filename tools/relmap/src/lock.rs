@@ -21,15 +21,6 @@ pub(crate) struct RegenerateArgs {
     pub(crate) targets: Vec<String>,
 }
 
-/// The repository root a lock command works under, canonical.
-pub(crate) fn open(root: Option<PathBuf>) -> Result<PathBuf, Exit> {
-    let root = root.unwrap_or_else(|| PathBuf::from("."));
-    root.canonicalize().map_err(|error| {
-        eprintln!("relmap: cannot open root {}: {error}", root.display());
-        Exit::Usage
-    })
-}
-
 /// The compatibility identity of this build.
 pub(crate) fn identity() -> Compat {
     lock_model::compat(env!("CARGO_PKG_VERSION"))
@@ -40,7 +31,7 @@ pub(crate) fn identity() -> Compat {
 /// anything is written: a malformed one is a usage error, and a month
 /// under a year lock is refused naming it.
 pub(crate) fn regenerate(args: RegenerateArgs) -> Exit {
-    let root = match open(args.root) {
+    let root = match paths::open_root(args.root.as_deref()) {
         Ok(root) => root,
         Err(exit) => return exit,
     };
@@ -257,7 +248,7 @@ impl Checked {
 /// Run `relmap lock --check`: judge every standing lock against its
 /// sources, writing nothing; fail when any must be re-created.
 pub(crate) fn check(root: Option<PathBuf>, json: bool) -> Exit {
-    let root = match open(root) {
+    let root = match paths::open_root(root.as_deref()) {
         Ok(root) => root,
         Err(exit) => return exit,
     };

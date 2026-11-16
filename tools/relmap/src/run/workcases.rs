@@ -172,7 +172,7 @@ pub(crate) fn discover(
     if tests.suites.is_empty() {
         return Ok(found);
     }
-    let statics = crate::tests::statics(&world.mapped, &world.root, &world.decls);
+    let statics = crate::test_layer::statics(&world.mapped, &world.root, &world.decls);
     let cache = Cache::of(&world.root, &std::env::vars().collect());
     let mut collisions: Vec<String> = Vec::new();
     // Each case with where it is defined and the directory it lies in.

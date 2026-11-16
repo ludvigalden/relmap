@@ -21,7 +21,7 @@ use super::prerequisites::{self, Prerequisites};
 use super::{EnvArg, SeverityArg, World, commits, guard};
 use crate::Exit;
 use crate::discovery::{self, Cache, Entry, Header, Known};
-use crate::tests::Statics;
+use crate::test_layer::Statics;
 
 /// What running discoveries needs, for one invocation.
 pub(crate) struct Runner<'a> {
@@ -458,7 +458,7 @@ pub(crate) fn discover(flags: &DiscoverFlags, named: &[String]) -> Exit {
             None => None,
         }
     };
-    let statics = crate::tests::statics(&world.mapped, &world.root, &world.decls);
+    let statics = crate::test_layer::statics(&world.mapped, &world.root, &world.decls);
     let cache = Cache::of(&world.root, &options.env);
     let mut known: Vec<(&Suite, Known)> = Vec::new();
     if suites.iter().any(|suite| suite.engine_discovery.is_some()) {

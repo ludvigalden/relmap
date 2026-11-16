@@ -5,7 +5,6 @@
 
 mod affected;
 mod areas;
-mod authority;
 mod classify;
 mod config;
 mod coverage;
@@ -16,6 +15,7 @@ mod export;
 mod files;
 mod fingerprint;
 mod force;
+mod git;
 mod hook;
 mod identity;
 mod latest;
@@ -29,8 +29,9 @@ mod reach;
 mod refs;
 mod run;
 mod suggest;
-mod tests;
+mod test_layer;
 mod version;
+mod versions;
 mod vet;
 
 use std::path::PathBuf;
@@ -1043,7 +1044,7 @@ pub fn run(cli: Cli) -> Exit {
         Command::List(ListCommand::Tools(args)) => list::tools(args.root),
         Command::List(ListCommand::Suites(args)) => list::suites(args.root),
         Command::List(ListCommand::Providers(args)) => list::providers(args.root),
-        Command::List(ListCommand::Cases(args)) => tests::list_cases(args.root, &args.suites),
+        Command::List(ListCommand::Cases(args)) => test_layer::list_cases(args.root, &args.suites),
         Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
         Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
         Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),
@@ -1081,7 +1082,7 @@ pub fn run(cli: Cli) -> Exit {
             json: args.json,
             indexing: &indexing,
         }),
-        Command::Versions(args) => authority::run(authority::Args {
+        Command::Versions(args) => versions::run(versions::Args {
             root: args.root,
             indexing: &indexing,
         }),
