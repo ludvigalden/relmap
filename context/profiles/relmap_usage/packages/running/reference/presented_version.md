@@ -20,8 +20,11 @@ The presented version is the base, or the base plus one marker:
 
 `--json` prints one document with the envelope, the `line`, the
 `channel`, the `base` and where it came from (`base_from`), the
-`presented` version, and the `state` object (`unknown`, `dirty`,
-`undeclared_evaluated`, `undeclared`):
+`presented` version, the `state` object (`unknown`, `dirty`,
+`undeclared_evaluated`, `undeclared`, and `short_hash` when the build
+is unknown because changes its release needs are unreleased: the
+short hash of those changes), and `map_local`, as every JSON document
+carries it:
 
     $ relmap version pkg/rs/ledger --json
     {
@@ -38,7 +41,8 @@ The presented version is the base, or the base plus one marker:
         "dirty": false,
         "undeclared_evaluated": false,
         "undeclared": []
-      }
+      },
+      "map_local": null
     }
 
 ## Degradation, not failure
