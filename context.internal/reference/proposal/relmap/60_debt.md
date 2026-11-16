@@ -1,15 +1,15 @@
 # Debt elsewhere in relmap
 
-Delivery does not depend on these. They are specified here because
-delivery makes each of them more expensive to leave. It is built
-inside relmap, so it inherits whatever structure it is built into; it
-adds programs that read relmap's output for a living; and it adds a
-class of task whose mistakes are not undone by `git checkout`.
+None of this blocks the changes of `50_changes.md`. It is specified
+here because those changes, and anything built on relmap afterwards,
+make each item more expensive to leave: other tools will read
+relmap's output for a living, pin its releases, and run under it with
+credentials.
 
 Surveyed at `69816fe`. Items marked † rest on search rather than on
 reading the code end to end and should be confirmed when picked up.
 Each item states the evidence, the change, and the reason it is worth
-doing before delivery rather than after.
+doing sooner rather than later.
 
 ## Structure
 
@@ -48,10 +48,9 @@ The crate's library target exposes only `Cli`, `Exit` and `run`.
 printing. Logic moves to the model crate that owns its subject, or to
 a new one where none does (owned files).
 
-**Why first.** With delivery a verb of relmap, this stops being
-tidiness. Decision A7 puts delivery's logic in a model crate, and
-that only holds if the pattern exists: `72_prerequisites.md` item 1
-is its first instance, and without it the path of least resistance
+**Why first.** `50_changes.md` item 1 is the first instance of this
+move, and item 3 is the second. Doing each as a one-off leaves the
+pattern in place for the next feature; the path of least resistance
 is another two thousand lines beside `files.rs`.
 
 ### 3. Dispatch
@@ -75,8 +74,8 @@ files across the workspace exceed 800 lines.
 
 **Change.** Split along the six subjects. No behaviour changes.
 
-**Why it is listed.** Item 8 of the prerequisites touches planning
-and execution; the smaller those are, the smaller the risk of that
+**Why it is listed.** Item 9 of `50_changes.md` touches planning and
+execution; the smaller those are, the smaller the risk of that
 change.
 
 ## Output
@@ -110,7 +109,7 @@ tags as nothing; `latest` writes `version: null` but omits `record`.
 
 **Change.** A written convention — absent members are absent,
 components are paths, every reporting verb has `--json` — applied to
-every verb, with schema identities as in `22_manifest.md`.
+every verb, with schema identities as in `22_documents.md`.
 
 ### 7. Exit codes and errors
 
@@ -153,9 +152,9 @@ directory walks; at least six graph traversals†.
 globs and path normalisation because their copies disagree.
 
 **Why it is listed.** The copies already disagree: one path
-normaliser rejects `..` and another resolves it lexically†. Delivery
-and the new exports are the next code that would otherwise pick one
-copy at random, or add a sixth.
+normaliser rejects `..` and another resolves it lexically†. The new
+exports are the next code that would otherwise pick one copy at
+random, or add a sixth.
 
 ## Correctness
 
@@ -195,8 +194,8 @@ crates they live in are touched.
 
 ### 13. Documentation that disagrees with the code
 
-**Evidence.** Rules are documented and unimplemented (prerequisite
-7). `presented_version.md` omits two members the code emits;
+**Evidence.** Rules are documented and unimplemented (`50_changes.md`,
+item 2). `presented_version.md` omits two members the code emits;
 `exports.md` says the metadata window is at most five where the code
 reads it from configuration.
 
@@ -224,8 +223,8 @@ protocol. Cases rely on real sleeps.
 **Change.** The suite declares the protocol and reads records; the
 harness runs cases in parallel; the manifest splits by group.
 
-**Why first.** Delivery adds an engine's cases and each platform
-library's recordings to the same suite.
+**Why first.** Every item of `50_changes.md` adds cases, and a tool
+built on relmap will want to run the same harness.
 
 ### 16. Run-half hardening
 
@@ -239,9 +238,9 @@ allows `file` URLs.
 private `HOME` for a task unless its tool declares a login; one
 generator run per `fix`.
 
-**Why it matters here.** Delivery makes relmap the holder of write
-credentials for production accounts as a matter of routine, in the
-same binary that runs every commit hook.
+**Why it matters here.** A delivery tool hosted by `relmap run` makes
+relmap the holder of write credentials for production accounts as a
+matter of routine, in the same binary that runs every commit hook.
 
 ### 17. Platform support is implied, not stated
 
@@ -262,6 +261,54 @@ committed, so two machines can resolve differently.
 **Change.** A recipe step that builds from a git revision or fetches
 a release asset with a digest, and a committed tool lock.
 
-**Why it is listed.** Revision 2 needed this to provision a second
-binary. Nothing in delivery needs it now, and a repository program
-shared between repositories would.
+**Why it is listed.** A shared tool built on relmap
+(`../delivery/30_tools.md`) is provisioned in every repository that
+uses it, pinned, exactly as relmap provisions kdlith today.
+
+### 19. Target and artifact kinds are a closed list
+
+**Evidence.** Component kinds are profile data. Target kinds and
+artifact kinds are not: the schema fixes `github-release`,
+`homebrew-tap`, `npm-registry`, `go-module-proxy`,
+`cloudflare-worker` and seven artifact kinds
+(`pkg/kdl/schemas/map/artifacts.kdl`), and the generic target object
+carries one platform's fields (`route`, `main`) beside a registry's
+(`access`, `dist-tag`). A repository that delivers anywhere else
+cannot say so.
+
+**Change.** Target and artifact kinds are declared by profiles, each
+with the attributes it takes; the built-in kinds move into the
+profiles that own them. A kind stays a name and attributes: it
+declares no behaviour (`20_declarations.md`).
+
+**Why it is listed.** It blocks nothing for the fleet's present
+repositories, all of whose targets are in the list. It blocks the
+first repository on another platform.
+
+### 20. A hand-written scan of Terraform text
+
+**Evidence.** The `terraform-bindings` inference is a line scan in
+`map-model/src/infer.rs` for `<kind>_…binding { service = "…" }`
+blocks. Neither motivating repository writes bindings that way, so it
+yields no edge for either. It is the one place relmap's model reads a
+platform tool's source language.
+
+**Change.** Delete it. Edges come from `edge` declarations or from
+inference over structured files, which the profiles already declare
+for manifests. A repository that keeps its topology in Terraform
+exposes what relmap needs as JSON that Terraform itself reads, or
+declares the edges.
+
+### 21. The stub chooses a reply by two arguments
+
+**Evidence.** The suite's stub replays a recorded reply chosen by a
+tool's first one or two arguments; the 504 `argv` files beside the
+recordings are read by nothing.
+
+**Change.** The stub chooses by the whole argument vector, with the
+`argv` file as the key, and fails a call that matches no recording.
+
+**Why it is listed.** A tool built on relmap and tested with the same
+harness scripts commands that differ in their later arguments, and
+its most important assertions are negative: this command was never
+run.

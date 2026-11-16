@@ -1,9 +1,10 @@
 # Ground truth: what exists today
 
 The first draft was written at arm's length from the code it builds
-on. This file records what the design pass read, so the rest of the
-bundle can cite it. Paths are relative to each repository's root;
-relmap is at `69816fe`, Skerry at `b4ce9d7`, Stadga at `bc264cc`.
+on. This file records what was read in relmap, so the rest of the
+proposal can cite it. Paths are relative to relmap's root, at
+`69816fe`. What was read in the consumer repositories is in
+`../delivery/12_repositories.md`.
 
 The survey was done by reading, in eight parallel passes. The facts
 the design leans on hardest were then checked a second time against
@@ -50,8 +51,9 @@ the map's, the promotion between environments is CD's".
   output of the real tool, replayed by a stub
   (`tests/fixtures/run/libs`).
 
-Revision 2 proposed compiled per-platform adapters beside all of
-this. Revision 3 uses it instead (`26_kinds.md`).
+This is what "aggregator" means in practice, and it is why a
+platform's command line is run by relmap as a declared tool and never
+wrapped in relmap's code.
 
 ## The seam, as it is
 
@@ -102,7 +104,7 @@ this. Revision 3 uses it instead (`26_kinds.md`).
 - Nothing records that a release was published or deployed, beyond an
   optional `sealed at=HASH` added by hand or hook.
 - "Latest on a channel", "pending" and "newest first" are each
-  implemented three times with different rules (`72_prerequisites.md`,
+  implemented three times with different rules (`50_changes.md`,
   item 1).
 
 ## Rules exist on paper only
@@ -113,49 +115,3 @@ is an error". The only non-generated code that touches a rule is
 `map-model/src/build.rs`, which collects its selectors for referential
 vetting. No evaluator exists, no diagnostic code for a violation
 exists, and no fixture case asserts one.
-
-## The two repositories, as they are
-
-| Fact                   | Skerry                                                                                                         | Stadga                                                                               |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Gate files             | 14 (12 Workers, 2 Terraform environments), each `[staging]` and `[production]`                                 | 18 (8 apps, 6 services, 4 workers), each `[production]` only                         |
-| Versions               | SemVer; Workers at 0.2.0–0.2.2, staging equal to production; Terraform gates at 0.0.0                          | SemVer; every gate at 0.0.0                                                          |
-| `deliver`              | lists commands; "nothing here ever runs a command that changes the account"                                    | runs `wrangler` deploys and migrations live, given `--operator` and secrets on stdin |
-| Readiness checks       | six kinds over account state (send-email, d1, queue, custom-domain, email-routing, coverage)                   | none: "No subcommand reads the Cloudflare account"                                   |
-| Credential minting     | a ten-minute read-only token inside `ready`                                                                    | none                                                                                 |
-| Promotion              | copies the staging version to production once a layout file shows staging ran it; a standing `--waive-staging` | unavailable: one channel                                                             |
-| Rollback               | writes a marker `{from, to, marked_at}` into the gate                                                          | same                                                                                 |
-| Observed state         | a layout file and a state snapshot the operator supplies; live probes for readiness only                       | a layout file the operator supplies                                                  |
-| Terraform environments | gated but not delivered: listed under `not covered`                                                            | no gate                                                                              |
-| Phase order            | migrations, uploads, the readiness gate, then traffic shifts                                                   | build once per version, migrations, uploads, traffic shifts                          |
-| Delivery order         | topological over `service` bindings, callee first                                                              | same                                                                                 |
-| Topology source        | literal module calls in `infra/terraform/stack/*.tf`: `bindings = { NAME = { type, ref } }`                    | same, with more binding kinds and an issuer map                                      |
-| relmap                 | none: no map, no changelog                                                                                     | none                                                                                 |
-| CI                     | lint, generate, typecheck, build; no release or delivery step                                                  | same                                                                                 |
-
-Two consequences the first draft missed:
-
-- relmap's `terraform-bindings` inference scans for
-  `<kind>_…binding { service = "…" }` blocks inside a resource. Neither
-  repository writes bindings that way, so the inference yields no edge
-  for either. "Bindings become map runtime edges" does not happen
-  today.
-- Both generators and Skerry's readiness need each binding's name,
-  kind, reference and attributes. An edge carries none of them. The
-  topology models cannot be deleted until relmap carries bindings as
-  data (`72_prerequisites.md`, item 4).
-
-## Existing relmap consumers
-
-kdlith, ctxmod, webprobe and uiforge map themselves and keep
-changelogs. None publishes anything; each ends a release at a sealed
-record. None pins relmap: "the one a developer builds or installs is
-the one that runs". Their only consumption of relmap output is a
-`build.rs`, copied four times, that shells out to `relmap version` and
-`relmap export` to embed the version and changelog. No repository
-consumes `decide` or any export for delivery, so the export contract
-has never been exercised by a pipeline.
-
-relmap itself has no release line, no changelog, no tag, no toolchain
-file and no CI configuration; it commits no lockfile, by a choice its
-map declares; its crates declare two different versions.
