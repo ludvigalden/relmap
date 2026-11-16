@@ -2,6 +2,7 @@
 //! plan tasks over the map's index for the executor; `tools` and
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
+mod batching;
 mod commits;
 mod committed;
 mod discover;
@@ -9,7 +10,6 @@ mod guard;
 mod plan;
 mod prerequisites;
 mod probe;
-mod providers;
 mod store;
 mod suites;
 mod tools;
@@ -281,11 +281,8 @@ impl World {
             Some(root) => root,
             None => nearest_root(&here).unwrap_or_else(|| here.clone()),
         };
-        let root = root.canonicalize().map_err(|error| {
-            eprintln!("relmap: cannot open root {}: {error}", root.display());
-            refusal_record(json, Cause::NoTasks, Exit::Usage);
-            Exit::Usage
-        })?;
+        let root = crate::paths::canonical_root(&root)
+            .inspect_err(|exit| refusal_record(json, Cause::NoTasks, *exit))?;
         let cwd = match here.strip_prefix(&root) {
             Ok(inside) if inside.as_os_str().is_empty() => ".".to_owned(),
             Ok(inside) => crate::paths::shown(Path::new(""), inside),

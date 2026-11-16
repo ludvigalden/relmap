@@ -64,13 +64,9 @@ impl Row {
 /// Run `relmap latest`: the rows of the lines asked for, or of every
 /// line the map declares with a release record.
 pub(crate) fn run(args: Args) -> Exit {
-    let named = args.root.clone().unwrap_or_else(|| PathBuf::from("."));
-    let root = match named.canonicalize() {
+    let root = match paths::open_root(args.root.as_deref()) {
         Ok(root) => root,
-        Err(error) => {
-            eprintln!("relmap: cannot open root {}: {error}", named.display());
-            return Exit::Usage;
-        }
+        Err(exit) => return exit,
     };
     let settled = match vet::settled(Some(root.clone())) {
         Ok(settled) => settled,

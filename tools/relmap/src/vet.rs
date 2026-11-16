@@ -234,11 +234,7 @@ pub(crate) fn without_changes(
 /// The changelog configuration of the repository at `root`, its layers
 /// merged over the built-in core layer; only the configuration is read.
 pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
-    let root = root.unwrap_or_else(|| PathBuf::from("."));
-    let root = root.canonicalize().map_err(|error| {
-        eprintln!("relmap: cannot open root {}: {error}", root.display());
-        Exit::Usage
-    })?;
+    let root = paths::open_root(root.as_deref())?;
     let set = DocumentSet {
         dir: root.join(Family::Changelog.dir()),
         root,
@@ -317,11 +313,7 @@ pub(crate) fn has_map(root: Option<&Path>) -> bool {
 /// every built-in profile and reads everything, for a repository with
 /// no map yet.
 pub(crate) fn surveyed_draft(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
-    let root = root.unwrap_or_else(|| PathBuf::from("."));
-    let root = root.canonicalize().map_err(|error| {
-        eprintln!("relmap: cannot open root {}: {error}", root.display());
-        Exit::Usage
-    })?;
+    let root = paths::open_root(root.as_deref())?;
     let set = DocumentSet {
         dir: root.join(Family::Map.dir()),
         draft: Some(library::draft_map_entry("map/draft.kdl")),
@@ -436,11 +428,7 @@ impl DocumentSet {
     /// The documents of `family` under `root`, each of `named` checked
     /// to be one of them.
     fn open(family: Family, root: Option<PathBuf>, named: &[PathBuf]) -> Result<Self, Exit> {
-        let root = root.unwrap_or_else(|| PathBuf::from("."));
-        let root = root.canonicalize().map_err(|error| {
-            eprintln!("relmap: cannot open root {}: {error}", root.display());
-            Exit::Usage
-        })?;
+        let root = paths::open_root(root.as_deref())?;
         let dir = root.join(family.dir());
         let mut entries = changelog_model::documents(&dir).map_err(|error| {
             eprintln!("relmap: cannot read {}/: {error}", family.dir());
@@ -488,11 +476,7 @@ impl DocumentSet {
     /// the repository at `root`; no document under `map/` or
     /// `map.local/` is read.
     fn draft(root: Option<PathBuf>, document: Source) -> Result<Self, Exit> {
-        let root = root.unwrap_or_else(|| PathBuf::from("."));
-        let root = root.canonicalize().map_err(|error| {
-            eprintln!("relmap: cannot open root {}: {error}", root.display());
-            Exit::Usage
-        })?;
+        let root = paths::open_root(root.as_deref())?;
         Ok(Self {
             dir: root.join(Family::Map.dir()),
             root,
@@ -752,9 +736,9 @@ impl DocumentSet {
                 .any(|finding| finding.level() == Level::Error)
             {
                 let decls = run_model::convert::decls(&declared);
-                findings.extend(crate::tests::vet_findings(
+                findings.extend(crate::test_layer::vet_findings(
                     &declared,
-                    &crate::tests::Statics {
+                    &crate::test_layer::Statics {
                         root: &self.root,
                         model: &model,
                         catalog: &catalog,

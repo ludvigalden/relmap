@@ -102,7 +102,7 @@ fn computed(root: &Path, component: &str, indexing: &Indexing) -> Result<Value, 
     let line = version::line_of(&mapped, component)?;
     let declared = vet::declared(Some(root.to_path_buf()), indexing)?;
     let declaring = version::declaring(&mapped, &declared, component, line.name.as_str())?;
-    let canonical = version::canonical(Some(root))?;
+    let canonical = crate::paths::open_root(Some(root))?;
     let legs = Legs {
         unreleased: version::short_hash(&declared, &declaring.unreleased),
         undeclared: true,

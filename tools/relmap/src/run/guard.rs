@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
 
 use run_model::record::{Provenance, TaskRecord, TestCounts};
 use run_model::status::{Cause, TaskStatus};
@@ -17,9 +16,7 @@ pub(crate) struct Snapshot(BTreeMap<String, String>);
 /// The state of the work tree at `root`; `None` where it is no git work
 /// tree or git cannot be run: there is then nothing to compare.
 pub(crate) fn snapshot(root: &Path) -> Option<Snapshot> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args([
             "status",
             "--porcelain=v1",

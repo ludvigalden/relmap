@@ -385,9 +385,7 @@ fn resolve(
 /// The output of `git ARGS` in `root`: `None` when git cannot answer
 /// (no git, or no repository there).
 fn git(root: &Path, args: &[&str]) -> Option<(i32, String)> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())

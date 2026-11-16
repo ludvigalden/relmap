@@ -4,7 +4,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use diagnostics::{Code, Level};
 use file_model::{Body, Format, Value};
@@ -264,9 +263,7 @@ fn git_facts(root: &Path) -> std::sync::Arc<Option<Vec<String>>> {
 
 fn ask_git(root: &Path) -> Option<Vec<String>> {
     // Run from the root, git names the files from it.
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args(["ls-files", "-z", "--cached", "--", "."])
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -309,9 +306,7 @@ fn git_crlf(root: &Path) -> Vec<String> {
     if candidates.is_empty() {
         return Vec::new();
     }
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args(["ls-files", "-z", "--eol", "--"])
         .args(&candidates)
         .stdin(std::process::Stdio::null())
@@ -724,9 +719,7 @@ fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 /// git's lines of output, split on NUL, empty without git.
 fn git_lines(root: &Path, args: &[&str]) -> Vec<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args(args)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -743,9 +736,7 @@ fn git_lines(root: &Path, args: &[&str]) -> Vec<String> {
 
 /// Whether git shows `path` modified in the work tree and not staged.
 fn unstaged(root: &Path, path: &str) -> bool {
-    Command::new("git")
-        .arg("-C")
-        .arg(root)
+    crate::git::command(root)
         .args(["diff", "--quiet", "--", path])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -758,9 +749,7 @@ fn unstaged(root: &Path, path: &str) -> bool {
 fn tracked_clean(root: &Path, path: &str) -> bool {
     !git_lines(root, &["ls-files", "-z", "--", path]).is_empty()
         && !unstaged(root, path)
-        && Command::new("git")
-            .arg("-C")
-            .arg(root)
+        && crate::git::command(root)
             .args(["diff", "--cached", "--quiet", "--", path])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
@@ -811,10 +800,7 @@ fn open(root: Option<PathBuf>) -> Result<(PathBuf, Mapped), Exit> {
             .map(Path::to_path_buf)
             .unwrap_or(here)
     });
-    let root = root.canonicalize().map_err(|error| {
-        eprintln!("relmap: cannot open root {}: {error}", root.display());
-        Exit::Usage
-    })?;
+    let root = crate::paths::canonical_root(&root)?;
     let mapped = vet::classified(Some(root.clone()))?;
     Ok((root, mapped))
 }

@@ -168,7 +168,7 @@ fn task_record(decls: &run_model::model::Decls, task: &Task) -> serde_json::Valu
                     .collect::<Vec<_>>(),
             }),
         );
-        for (key, value) in super::providers::plan_members(batch) {
+        for (key, value) in super::batching::plan_members(batch) {
             object.insert(key.to_owned(), value);
         }
     }
@@ -385,7 +385,7 @@ fn table(
                     )
                 }
             );
-            for line in super::providers::plan_lines(batch) {
+            for line in super::batching::plan_lines(batch) {
                 let _ = writeln!(out, "{line}");
             }
         }

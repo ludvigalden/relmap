@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use run_exec::Options;
 use run_model::model::{Decls, On};
@@ -40,9 +40,7 @@ impl Gathered {
 /// The trimmed standard output of `git ARGS` in `root`, when it
 /// succeeds.
 pub(super) fn git(root: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(root)
+    let output = crate::git::command(root)
         .args(args)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
