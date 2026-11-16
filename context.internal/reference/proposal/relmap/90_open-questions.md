@@ -37,3 +37,11 @@ generate`? The grouping is the proposal; the names want the owner's
    `50_changes.md` adds the mark. Should the built-in
    `wrangler-deploy` and `terraform-apply` carry it from the first
    release that has it, changing how they are interrupted?
+7. **What `via` means in a rule.** Implementing rule evaluation
+   (`50_changes.md`, item 2) needs one sentence the reference does
+   not have. It says a dependency matching `forbid` is a violation
+   "unless the edge passes through `via`". For a direct edge from A
+   to B, does `via V` mean that A may reach B only along a path
+   through V, so the direct edge is always a violation, or that an
+   edge is exempt when V is one of its ends? The tern fixture's rules
+   have never been evaluated, so no case settles it.

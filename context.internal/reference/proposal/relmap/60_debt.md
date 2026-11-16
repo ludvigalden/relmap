@@ -11,6 +11,28 @@ reading the code end to end and should be confirmed when picked up.
 Each item states the evidence, the change, and the reason it is worth
 doing sooner rather than later.
 
+## A first pass already made
+
+A cleanup pass on the branch `claude/relmap-debt-prep` took the parts
+of four items that could be done without changing behaviour, checked
+against the whole fixture suite (1,941 cases, less the three that
+need kdlith):
+
+- **Item 5**: `preserve_order` is now declared in relmap's own
+  manifest. Routing every document through one writer remains.
+- **Item 7**: the eleven copies of the root-opening code and its
+  message are one function. The inconsistent exit classes remain.
+- **Item 8**: the binary crate's twelve git builders are one, with
+  the C locale and no credential prompt. `changelog-model` and
+  `tool-store` still start git themselves.
+- **Item 12**: `authority`, `tests` and `run/providers` are renamed
+  `versions`, `test_layer` and `run/batching`. `list targets` and the
+  type names remain.
+- **Item 13**: the three reference statements are corrected. Rules
+  are still documented and unimplemented.
+
+The items below are written as surveyed, before that pass.
+
 ## Structure
 
 ### 1. One loaded session per invocation
@@ -89,8 +111,11 @@ because serde_json's `preserve_order` feature is on, and relmap does
 not turn it on: kdlith's workspace does, and the feature reaches
 relmap by unification through a git-pinned dependency. A change in
 kdlith reorders every `--json` document relmap prints. Separately,
-`vet::print_json` and four other sites use `unwrap_or_default()` on
-serialisation, so a failure prints an empty line and exits 0.
+`vet::print_json` and several other sites use `unwrap_or_default()`
+on serialisation. A `Value` cannot fail to serialise today, so
+nothing is lost yet; the pattern is the hazard, because the day a
+typed document replaces a `Value` a failure prints an empty line and
+exits 0.
 
 **Change.** Every machine-readable document goes through the
 canonical encoder. A serialisation failure is an error.
