@@ -11,10 +11,14 @@ account; Stadga's runs them, given a named operator. A design that
 picks one regresses the other. Authority is not a property of the
 tool. It is a property of each step and each environment.
 
+With delivery inside relmap this matters more, not less. There is no
+second binary to hold the dangerous half; the lines below are what
+holds it.
+
 ## Effect classes
 
-**Ruled.** Every adapter operation and every step has one of three
-effect classes:
+**Ruled.** Every observation, expectation program and step declares
+one of three effect classes:
 
 | Class     | May                                | Needs                 |
 | --------- | ---------------------------------- | --------------------- |
@@ -22,30 +26,31 @@ effect classes:
 | `observe` | also read the account              | read-only credentials |
 | `mutate`  | also change the account            | write credentials     |
 
-The engine's verbs are bounded by class: `status`, `ready` and `plan`
-never start a `mutate` step; only `apply` does.
+The verbs are bounded by class: `deliver status` and `deliver plan`
+never start a `mutate` step; only `deliver apply` does. A step with
+no declared class does not read: the declaration is refused by
+`vet map`.
 
 ## The apply permission
 
 **Ruled** as a mechanism; which environments get which value is
-**recommended** below. Each environment declares, in the map, how
-its plans are carried out:
+**recommended** below. Each environment declares, in the map, how its
+plans are carried out:
 
-- `apply listed` — the default. `plan` lists every step with the
-  command a person would run. `apply` refuses. This is Skerry's
-  posture.
-- `apply executed` — `apply` runs the steps. This is Stadga's
+- `apply listed` — the default. `deliver plan` lists every step with
+  the command a person would run. `deliver apply` refuses. This is
+  Skerry's posture.
+- `apply executed` — `deliver apply` runs the steps. This is Stadga's
   posture.
 
 The permission is declared state: changing it is a reviewed commit,
-it appears in the manifest, and the engine cannot be argued out of it
-by a flag.
+and relmap cannot be argued out of it by a flag.
 
 **Recommended:** Stadga's production is `executed` from its
-migration, because that is what its tool does today and anything
-less is a regression. Skerry's environments stay `listed` until the
-Cloudflare adapter's observation has been exercised against its
-accounts, and move to `executed` in a change of their own.
+migration, because that is what its tool does today and anything less
+is a regression. Skerry's environments stay `listed` until
+observation has been exercised against its accounts, and move to
+`executed` in a change of their own.
 
 ## Consent
 
@@ -53,55 +58,51 @@ No prompt, no `--yes`. An apply is consented to by four things that
 must all hold:
 
 1. the environment's declared permission;
-2. the verb `apply`, given a plan file — the same bytes a person
-   could have read;
+2. the verb `deliver apply`, given a plan file — the same bytes a
+   person could have read;
 3. a named operator, recorded in the journal;
-4. write credentials, which only the apply action receives.
+4. write credentials, which only a `mutate` step's declaration can
+   ask for.
 
-The fourth is the one a flag cannot fake, and relmap already
-provides it.
+The fourth is the one a flag cannot fake, and relmap already provides
+it.
 
 ## Credentials
 
-**Ruled.** The layer mints nothing and stores nothing. It is hosted
-by `relmap run`, and relmap's run half already does all of it:
+**Ruled.** Delivery adds no credential mechanism. It uses the run
+half's:
 
-- The layer's library declares two actions. `deliver.plan` declares
-  the read secrets; `deliver.apply` declares the write secrets and
-  carries a label a plain run never selects. relmap withholds a
-  secret from every task whose action does not declare it, so a plan
-  cannot hold a write token.
+- An observation, a check program or a step declares the secrets it
+  needs, as an action does. relmap resolves a secret when the first
+  task that declares it is about to start, and withholds it from
+  every task that does not. `deliver status` and `deliver plan` start
+  no `mutate` step, so they never resolve a write secret.
 - Sources, lifetimes and revocation are the repository's
   `secret-source` bindings. `cloudflare.cf-profile` already mints an
   account token under given policies and revokes it when the run
-  ends, on interrupt too. Skerry's own minting code is deleted, not
-  ported.
+  ends, on interrupt too. Skerry's own minting code is deleted.
 - Redaction of everything shown, and the refusal of a secret in an
   argument vector, are the run half's.
 
-Inside the engine, each adapter invocation receives only the secrets
-its `describe` lists for the operation's effect class.
-
-What the run half does not yet give a mutating action is tracked as
-`72_prerequisites.md`, item 8: nothing marks an action as mutating,
-so nothing today keeps one from being reused, run speculatively, or
-killed five seconds into an interrupt.
+What the run half does not yet give a mutating task is tracked as
+`72_prerequisites.md`, item 8: nothing marks a task as mutating, so
+nothing today keeps one from being reused, run speculatively, or
+killed five seconds into an interrupt. With delivery in the same
+binary that runs every commit hook, that item and the hardening of
+`74_debt.md` item 16 stop being optional.
 
 ## Before an apply
 
-The engine reads no git. The checks that do are relmap's, and the
-apply action declares them as what it needs first: the tree is
-clean, `relmap coverage` passes, `vet` passes. An apply therefore
-starts from a tree relmap has judged, and the engine's own refusal
-of a dirty or unknown tree is the second lock, not the first.
+`deliver apply` refuses a dirty tree and a tree whose state it cannot
+read. A repository adds what else must hold first — `relmap coverage`
+passes, `vet` passes — as it gates any other action.
 
 ## What a plan proves
 
 Stated so nobody reads more into a green plan than is there:
 
-- the declarations are consistent and the manifest is complete;
-- every artifact a step needs exists, with the build the manifest
-  names;
+- the declarations are consistent;
+- every artifact a step needs exists, with the desired build;
 - readiness held when the account was observed;
 - each step's rehearsal form, where it has one, succeeded.
 
@@ -111,9 +112,15 @@ operator and is recorded as such (`80_verification.md`).
 
 ## What changes about relmap's identity
 
-Nothing that was true stops being true. relmap's decision half reads
-declarations and history and writes files. relmap's run half runs
-what a map declares, when it is named. The layer adds a tool that
-maps can declare. The one statement that has to go is the one that
-was never accurate: that the ecosystem as a whole mutates nothing.
-Stadga's tool already does.
+This revision changes it, and says so. relmap's user documentation
+states that relmap "never tags, publishes or deploys anything;
+pipelines do that". The first half was already untrue of the run
+half, whose libraries ship `wrangler-deploy` and `terraform-apply`;
+after this proposal it is untrue by design. What replaces it:
+
+- relmap decides from declarations and history, and every deciding
+  verb runs with no network and no credential;
+- relmap changes an account only under `deliver apply`, only for an
+  environment whose map permits it, only by commands the map and its
+  libraries declare;
+- relmap still does not tag, commit or push.

@@ -32,6 +32,27 @@ sum and not re-measured.
 relmap's own comment on the boundary, in `decide.rs`: "the binding is
 the map's, the promotion between environments is CD's".
 
+## relmap already integrates tools as data
+
+- 35 embedded profile libraries declare about 170 tools, 280 actions
+  and 100 output parsers. A repository gets a library by importing
+  it and a tool by using it.
+- A parser reads JSON by declared paths, with `records`, `where`
+  conditions and value maps; an action's form may `capture` values
+  for later forms.
+- `configure` overrides any declaration without restating it, layer
+  over layer: `core`, `ecosystem`, `structure`, the map, then
+  `map.local/`.
+- Where declared parsers do not reach, `parser … format=adapter`
+  hands output to a declared program that writes relmap's records.
+  No built-in library uses it; the hatch exists.
+- Each library's forms are exercised in the suite against recorded
+  output of the real tool, replayed by a stub
+  (`tests/fixtures/run/libs`).
+
+Revision 2 proposed compiled per-platform adapters beside all of
+this. Revision 3 uses it instead (`26_kinds.md`).
+
 ## The seam, as it is
 
 - `relmap export` requires `--out DIR`, writes `changelog.ndjson`,

@@ -9,7 +9,7 @@ migrations do not — delivery to several platforms and to hosted
 services the repository does not run.
 
 This file describes them in their own words, so "provider" below
-means a vendor. In the layer's vocabulary (`14_vocabulary.md`) that
+means a vendor. In this bundle's vocabulary (`14_vocabulary.md`) that
 is a platform. The last section says what the design takes from
 them and what it defers.
 
@@ -96,17 +96,18 @@ add four demands. The design pass asked of each whether the model
 must carry it now, because retrofitting would re-cut the model, or
 whether it can wait for a repository that needs it.
 
-| Demand                                                                | Disposition                                                                                                                                                |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Several platforms per repository, chosen per component or environment | **carried now**: a target's kind names its platform, an environment names its platform account, and the engine starts one adapter per account              |
-| The same line delivered to several independent environments           | **carried now**: an environment is a declared object; several may follow the same channel; a delivery is one artifact to one environment of one target     |
-| Dependencies on hosted services the repository does not run           | **carried now, minimally**: a resource is a node no line releases; bindings to it feed readiness and rendering, never release decisions                    |
-| Deployment configuration as data rather than pipeline text            | **carried now**: targets, environments and bindings are map declarations with library-declared kinds                                                       |
-| Environment parity as a declared, checked property                    | **deferred**: an adapter renders a local environment; a general parity check waits for a repository whose local environment cannot stand in for a resource |
-| One logical component, two compute shapes by environment              | **deferred**: expressible as two targets; no fleet repository does it                                                                                      |
-| Per-dependency readiness probes after delivery                        | **deferred**: the gate runs before a shift; a post-shift probe is a later phase (`90_open-questions.md`, question 5)                                       |
+| Demand                                                                | Disposition                                                                                                                                            |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Several platforms per repository, chosen per component or environment | **carried now**: a target's kind names its platform, and an environment names its platform account                                                     |
+| The same line delivered to several independent environments           | **carried now**: an environment is a declared object; several may follow the same channel; a delivery is one artifact to one environment of one target |
+| Dependencies on hosted services the repository does not run           | **carried now, minimally**: a resource is a node no line releases; bindings to it feed readiness and rendering, never release decisions                |
+| Deployment configuration as data rather than pipeline text            | **carried now**: targets, environments and bindings are map declarations with library-declared kinds                                                   |
+| Environment parity as a declared, checked property                    | **deferred**: a local environment is generated; a general parity check waits for a repository whose local environment cannot stand in for a resource   |
+| One logical component, two compute shapes by environment              | **deferred**: expressible as two targets; no fleet repository does it                                                                                  |
+| Per-dependency readiness probes after delivery                        | **deferred**: the gate runs before a shift; a post-shift probe is a later phase (`90_open-questions.md`, question 6)                                   |
 
-The first four are carried because each is a shape of the manifest:
-adding any of them later would be a new major of the seam. The last
+The first four are carried because each is a shape of desired state:
+adding any of them later would be a new major of the delivery
+document. The last
 three are behaviour that can be added behind the existing shape.
 `62_platforms.md` holds the detail.
