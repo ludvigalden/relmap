@@ -1,95 +1,90 @@
 # Open questions
 
-Numbered for the design pass; none is settled.
+The first draft ended with nineteen open questions, none settled, and
+a note that the design pass should rule on them. This revision rules
+on most. What remains is three lists: rulings that are the owner's,
+questions that are genuinely open, and the disposition of each of the
+nineteen.
 
-1. **Authority.** Planner/checker or true executor
-   (`30_authority.md`)? If executor: the consent model, secret
-   scoping, and what a dry-run is allowed to prove.
-2. **Export schema versioning.** Does relmap's export gain an explicit
-   schema version consumers pin, with a stated additive-versus-breaking
-   policy? What is the compatibility window?
-3. **Repository placement.** Same workspace (this proposal) versus a
-   sibling repository. What growth signal would trigger the move, and
-   does anything in the guard or the exports make the move harder
-   later?
-4. **Core versus declared.** Which generators and readiness checks are
-   layer built-ins, and which stay as actions declared in consumer
-   maps? The failure mode to avoid is a core shaped by its first
-   consumer.
-5. **Channel generality.** Production-only promotion, single-channel
-   repositories, more than two channels: does relmap's channel model
-   need widening, or do the mappings of provisional decision 5
-   (`40_decisions.md`) cover it?
-6. **Mixed-language versioning.** How do non-semver version schemes
-   (Go modules, date schemes) ride the release-line and channel
-   model?
-7. **Infrastructure as deployable.** Are Terraform-style environments
-   first-class lines with plan/apply delivery steps, or declared
-   inputs of a service line? Skerry currently treats them as lines.
-8. **Rollback.** Is a delivery rollback a new plan to a lower version
-   (a release record on the lower version), or a distinct operation?
-   What does readiness mean during a rollback?
-9. **Credential lifecycle.** Mint-revoke scope per delivery, retention
-   of tokens across a multi-step plan, and interaction with the
-   run-secrets discipline.
-10. **Ordering conflicts.** When the declared graph and the live
-    account state disagree about delivery order, which wins, and how
-    is the disagreement reported?
-11. **Naming and publication.** Final name; whether the layer's user
-    documentation ships in relmap's repository or its own; when the
-    surface is stable enough to document as product.
-12. **The self-check pattern.** The migrated tools' snapshot runners
-    are deleted in favour of fixtures. Is anything lost that the
-    fixture suite cannot express, and if so, is a local-mode runner a
-    kept feature or scope creep?
-13. **Execution records.** relmap's changelogs record declared
-    changes, never executions. If the layer executes against real
-    accounts (question 1), what artifact records what was executed,
-    when, against which account, and with what outcome — and where
-    does it live?
-14. **Partial failure and resume.** A multi-step plan executed
-    against a live account can fail midway. What are the resume,
-    idempotency and re-entrancy semantics, and how does readiness
-    re-evaluate against a half-applied account state? (Question 8
-    covers version rollback, a different shape of failure.)
-15. **Provider and target model.** Where do providers, per-component
-    compute targets and environment instances (`62_providers.md`)
-    live — map declarations, the layer's own declarations, or a
-    split? How do they compose with lines and channels: is a
-    delivery a (line, channel, instance) triple, and does the
-    Terraform-environments shape of question 7 collapse into this
-    model?
-16. **Managed-service dependencies.** Is a dependency on an
-    externally hosted service a new node/edge kind or a shape of
-    the declared non-code input model? Do provider-side changes,
-    invisible to the map, have any decision surface, or does the
-    edge feed ordering and readiness only?
-17. **Local substitutes and parity.** Is substitute-first mandatory
-    — local dev and test never require a real external service
-    without an explicit opt-in? Where does the substitute table
-    live, and which tool checks parity: relmap at vet time, the
-    layer, or both?
-18. **Generality enforcement.** How is the generality principle
-    (`62_providers.md`) enforced rather than stated — must the
-    layer's fixtures include at least one provider vocabulary no
-    fleet repository uses, and is provider vocabulary inside a
-    layer built-in a blocking review defect?
-19. **Cross-provider readiness.** When a component's compute and
-    its managed services sit on different providers, readiness
-    checks each dependency independently (the per-dependency
-    readiness of `52_cases-keel-spar.md`); what does a partial
-    outage of one provider do to a multi-step delivery plan, and
-    how does it interact with questions 8 and 14?
+## Awaiting the owner
 
-Not every question blocks both migrations. As a working split
-(provisional, for the design pass to re-cut): questions 1, 2, 4, 7
-and 11 gate Skerry's migration — and 9 as well if executor authority
-is confirmed; Stadga's is additionally gated by 5 and 6; the
-remainder can be settled during or after the first migration without
-blocking either.
+Each is this pass's recommendation with the alternative it was
+weighed against. `76_sequence.md` says what each blocks.
 
-Questions 15–19 are not gated by the two motivating migrations,
-both single-provider, single-account repositories. They gate the
-design pass itself: it must rule on the provider and
-local-substitute model before any provider-heavy repository adopts
-the layer, even though neither Skerry nor Stadga exercises it.
+| Ruling | Recommended                                                                        | Alternative, and what it costs                                                                                                     |
+| ------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| A7     | The layer lives in relmap's repository as a separate Cargo workspace               | A sibling repository now: a physical boundary, at the price of shipping the fixture harness as a tool before any layer code exists |
+| B3     | Stadga's production is `apply executed` from its migration; Skerry starts `listed` | Everything `listed`: one posture, and a regression for Stadga, whose tool executes today                                           |
+| C5     | Rollback is a withdrawal recorded on the release                                   | An override held by the engine: nothing added to the changelog, and Decided state living outside it                                |
+| D6     | Bindings are written in the map; Terraform reads a file relmap writes              | A JSON topology document as the source, read by both: declarations stay out of the map, relmap gains an extractor                  |
+| E2     | The binaries are `deliver` and `deliver-<platform>`                                | A family prefix (`relmap-deliver`): unambiguous on a path, and it says relmap deploys, which the guard exists to deny              |
+
+## Still open
+
+1. **Sealing.** A release record gains `sealed at=HASH` "once the
+   release is published", by hand or hook, and the newest sealed
+   release is the floor coverage starts from. For a delivered line,
+   is a release sealed when it is live in every environment that
+   follows its channel? Who writes the seal: a person reading the
+   journal, or a verb of relmap given one? The engine writes nothing
+   to the repository, so this cannot be the engine.
+2. **The home of the contract generator.** D1 moves it out of the
+   layer. Skerry's and Stadga's are near copies of about four and six
+   thousand lines. A shared tool of its own, in whose repository, on
+   what line — or two copies until a third repository needs one?
+3. **The operator.** `apply` takes `--operator NAME` as Stadga's tool
+   does and records it. Should the name be bound to something — the
+   identity behind the write credential — or is a declared name
+   enough for a fleet this size?
+4. **Stamping.** Should an adapter stamp the plan's digest onto what
+   it deploys, where the platform has a place for it, so the account
+   itself points at the journal? It makes observation richer and
+   makes the stamp something every adapter must be able to read back.
+5. **After the shift.** The gate runs before traffic moves. Keel
+   planned liveness and readiness probes after each deploy. Is a
+   `verify` phase after `shift` part of the engine, and does a
+   failed verification stop the plan, or also propose a withdrawal?
+6. **Registry targets.** relmap treats a delivery to a registry and a
+   delivery to an environment alike. An adapter could observe a
+   registry and publish to it, and `decide`'s tag comparison would
+   have a second implementation. Is publishing through the layer a
+   goal, or is the layer for environments only?
+7. **Infrastructure.** D7 keeps Terraform environments out of the
+   first version. Does plan-and-apply of a stack ever become a
+   delivery with phases of its own, or does it stay a named action
+   beside the layer for good?
+8. **One gate or one per platform.** A repository on two platforms
+   has one gate: a platform that cannot be observed blocks every
+   shift. Should a repository be able to declare that deliveries with
+   no binding across platforms gate separately?
+9. **Documentation.** The layer's user documentation ships with the
+   layer's workspace. When is the surface stable enough to document
+   as product, and does relmap's documentation link to it or stay
+   silent, as the guard's third statement suggests?
+
+None of these blocks stage 4 of `76_sequence.md`. Questions 1 and 3
+should be answered before the first `apply executed`.
+
+## The nineteen, disposed
+
+| Old | Question                     | Disposition                                                                                                     |
+| --- | ---------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| 1   | Authority                    | ruled as a mechanism: B1, B2, B4, B5. Which environment executes: B3, the owner's                               |
+| 2   | Export schema versioning     | ruled: A4                                                                                                       |
+| 3   | Repository placement         | recommended: A7, with the triggers for a move in `20_layer.md`                                                  |
+| 4   | Core versus declared         | ruled: A5 and the scope test, A6                                                                                |
+| 5   | Channel generality           | ruled: C2, C3. relmap's channel model needs no widening; environments follow channels                           |
+| 6   | Mixed-language versioning    | deferred: C7. Its motivating case was misread                                                                   |
+| 7   | Infrastructure as deployable | ruled for the first version: D7. The rest is question 7 above                                                   |
+| 8   | Rollback                     | recommended: C5. Readiness during a withdrawal: `24_engine.md`                                                  |
+| 9   | Credential lifecycle         | ruled: B4. relmap's run half already mints, scopes and revokes                                                  |
+| 10  | Ordering conflicts           | ruled: the manifest's order is the only order; an undeclared binding in the account is a finding                |
+| 11  | Naming and publication       | E2, the owner's; publication is question 9 above                                                                |
+| 12  | The self-check pattern       | ruled: the runner is deleted; running over recorded observations is the engine's offline mode                   |
+| 13  | Execution records            | ruled: the journal, outside the repository. The rest is questions 1 and 4 above                                 |
+| 14  | Partial failure and resume   | ruled: A2. Resuming is planning again                                                                           |
+| 15  | Provider and target model    | ruled: environments as declarations; a delivery is an artifact, a target and an environment (`62_platforms.md`) |
+| 16  | Managed-service dependencies | ruled: a resource is a node no line releases; it feeds readiness and rendering only                             |
+| 17  | Local substitutes and parity | ruled in part, deferred in part: D9                                                                             |
+| 18  | Generality enforcement       | ruled: the fixture adapter (`80_verification.md`)                                                               |
+| 19  | Cross-provider readiness     | ruled: one gate. The rest is question 8 above                                                                   |
