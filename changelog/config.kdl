@@ -1,0 +1,15 @@
+// The changelog of the relmap line.
+changelog {
+    import "$relmap/profiles/core/changelog.kdl"
+
+    markdown path="CHANGELOG.md"
+
+    // Tests, refactors, formatting, build plumbing, the pipeline and
+    // repository configuration change no behaviour a relmap user sees.
+    exempt ci subject="ci: " scoped=#true
+    exempt test subject="test: " scoped=#true
+    exempt refactor subject="refactor: " scoped=#true
+    exempt style subject="style: " scoped=#true
+    exempt build subject="build: " scoped=#true
+    exempt config subject="config: " scoped=#true
+}

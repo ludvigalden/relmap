@@ -1,0 +1,12 @@
+// The release line relmap itself travels on: the command line and the
+// crates it is built from, one version for all of them, kept in the
+// root manifest and tagged per release. The fixture harness and the
+// stub are this repository's test tools and never travel on the line.
+repo relmap {
+    line relmap {
+        components "tools/relmap" "pkg/rs/*"
+        version-file "Cargo.toml" toml="workspace.package.version"
+        tag "v{version}"
+        channels stable
+    }
+}

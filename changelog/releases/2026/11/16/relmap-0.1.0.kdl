@@ -1,0 +1,5 @@
+release relmap version="0.1.0" channel=stable {
+    summary "Baseline of the first relmap development line"
+    paragraph "relmap maps a repository, turns declared changes into release and rebuild decisions, and runs the checks, fixers and tests its map declares. This pre-1.0 baseline is the first release on its own line."
+    sealed at="72c98aba2fb6c670bd77058c4e63a905e33d102c"
+}

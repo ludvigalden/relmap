@@ -19,9 +19,10 @@ repo relmap {
     }
 
     // Where relmap looks: the crates, the schemas and profile library,
-    // the harness, the stress script, the context profiles, the
-    // internal context tree, this map, and the files of the root.
-    area "pkg" "tools" "tests/tools" "tests/stress" "context" "context.internal" "map" "*.md" "*.toml" "*.kdl" "LICENSE" ".prettierrc.json" ".gitignore" ".gitattributes" ".betterleaksignore"
+    // the harness, the stress script, the context profiles, the internal
+    // context tree, this map with its release line, the changelog, the
+    // pipeline, and the files of the root.
+    area "pkg" "tools" "tests/tools" "tests/stress" "context" "context.internal" "map" "changelog" "*.md" "*.toml" "*.kdl" "LICENSE" ".prettierrc.json" ".gitignore" ".gitattributes" ".betterleaksignore"
     // The corpus is fixture data: whatever an ignore set names that it
     // holds (a target/, a map.local/) stays committed, byte for byte.
     area "tests/fixtures" role=fixture

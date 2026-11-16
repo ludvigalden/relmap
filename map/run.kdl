@@ -1,8 +1,9 @@
 // What this repository's gate runs beside the libraries' checks: the
 // fixture suite with the binaries it drives, the drift of the reader
-// crates the schemas generate, relmap's own vet and library check on
-// the binary just built, and the formatting of the changelog markdown
-// the export writes.
+// crates the schemas generate, relmap's own vet, library and changelog
+// checks on the binary just built, the changelog markdown relmap
+// renders, and the formatting of the changelog markdown the export
+// writes.
 repo relmap {
     import "$relmap/profiles/core/tools.kdl"
     import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
@@ -144,6 +145,10 @@ repo relmap {
         path ".gitignore"
         path ".gitattributes"
     }
+    untested "the changelog records and the markdown relmap renders from them, which the changelog action answers for" {
+        path "changelog"
+        path "CHANGELOG.md"
+    }
     untested "the signal stress script is run by hand" {
         path "tests/stress"
     }
@@ -225,6 +230,38 @@ repo relmap {
             stream stderr
             parse relmap.diagnostics
         }
+    }
+    // The changelog of the relmap line, vetted by the relmap just
+    // built.
+    action vet-changelog kind=lint {
+        about "Vets this repository's changelog records"
+        on repo
+        needs relmap.bins
+        attach "tools/relmap"
+        inputs "changelog/**" "map/**"
+        check "{capture.bins.relmap}" "vet" "changelog" {
+            ok 0
+            findings 0
+            stream stderr
+            parse relmap.diagnostics
+        }
+    }
+    // CHANGELOG.md and the per-version files are what relmap renders
+    // from the map, the changelog and the commit graph.
+    action changelog kind=generate {
+        about "Keeps CHANGELOG.md and the per-version files rendered"
+        on repo
+        needs relmap.bins
+        attach "tools/relmap"
+        inputs "changelog/**" "map/**"
+        outputs "CHANGELOG.md" "changelog/versions/**"
+        check "{capture.bins.relmap}" "map" "--check" {
+            ok 0
+            findings 1
+            stream stderr
+            parse relmap.diagnostics fixable=#true
+        }
+        run "{capture.bins.relmap}" "map"
     }
 
     // ---- the markdown the export writes ---------------------------------------
