@@ -1,15 +1,15 @@
 # Debt elsewhere in relmap
 
-The layer does not depend on these. They are specified here because
-the layer makes each of them more expensive to leave: it adds a
-second consumer of relmap's output, a second workspace, a second
-suite, and a class of action whose mistakes are not undone by
-`git checkout`.
+Delivery does not depend on these. They are specified here because
+delivery makes each of them more expensive to leave. It is built
+inside relmap, so it inherits whatever structure it is built into; it
+adds programs that read relmap's output for a living; and it adds a
+class of task whose mistakes are not undone by `git checkout`.
 
 Surveyed at `69816fe`. Items marked † rest on search rather than on
 reading the code end to end and should be confirmed when picked up.
 Each item states the evidence, the change, and the reason it is worth
-doing before the layer rather than after.
+doing before delivery rather than after.
 
 ## Structure
 
@@ -48,9 +48,11 @@ The crate's library target exposes only `Cli`, `Exit` and `run`.
 printing. Logic moves to the model crate that owns its subject, or to
 a new one where none does (owned files).
 
-**Why first.** `72_prerequisites.md` item 1 is the first instance of
-this move; doing it as a one-off leaves the pattern in place for the
-next feature.
+**Why first.** With delivery a verb of relmap, this stops being
+tidiness. Decision A7 puts delivery's logic in a model crate, and
+that only holds if the pattern exists: `72_prerequisites.md` item 1
+is its first instance, and without it the path of least resistance
+is another two thousand lines beside `files.rs`.
 
 ### 3. Dispatch
 
@@ -151,10 +153,9 @@ directory walks; at least six graph traversals†.
 globs and path normalisation because their copies disagree.
 
 **Why it is listed.** The copies already disagree: one path
-normaliser rejects `..` and another resolves it lexically†. The
-layer shares none of them — the boundary of `20_layer.md` forbids it
-— so this is relmap's own cleanup, and the new exports are the next
-code that would otherwise pick one copy at random.
+normaliser rejects `..` and another resolves it lexically†. Delivery
+and the new exports are the next code that would otherwise pick one
+copy at random, or add a sixth.
 
 ## Correctness
 
@@ -210,8 +211,8 @@ implementing them.
 developer runs it.
 
 **Change.** One pipeline that runs `relmap check` and the suite on
-every change. With two workspaces and two suites, "it passed on my
-machine" covers half the repository.
+every change. For a tool about to change production accounts, "it
+passed on my machine" is not a release criterion.
 
 ### 15. The suite runs serially through a text protocol
 
@@ -223,8 +224,8 @@ protocol. Cases rely on real sleeps.
 **Change.** The suite declares the protocol and reads records; the
 harness runs cases in parallel; the manifest splits by group.
 
-**Why first.** The layer adds an engine suite and an adapter suite
-to the same gate.
+**Why first.** Delivery adds an engine's cases and each platform
+library's recordings to the same suite.
 
 ### 16. Run-half hardening
 
@@ -238,8 +239,9 @@ allows `file` URLs.
 private `HOME` for a task unless its tool declares a login; one
 generator run per `fix`.
 
-**Why it matters here.** The layer makes relmap the holder of write
-credentials for production accounts as a matter of routine.
+**Why it matters here.** Delivery makes relmap the holder of write
+credentials for production accounts as a matter of routine, in the
+same binary that runs every commit hook.
 
 ### 17. Platform support is implied, not stated
 
@@ -248,3 +250,18 @@ unconditionally; the workspace does not build on Windows†. No
 document says so.
 
 **Change.** Say it, in the manifest and the documentation.
+
+### 18. Tools pinned from other repositories
+
+**Evidence.** A tool built from another repository's git revision is
+provisioned by a shell one-liner inside a recipe's `run` step
+(`map/run.kdl`, the `kdlith` tool); what a `run` step produces is
+checked against nothing; moving pins resolve into a lock that is not
+committed, so two machines can resolve differently.
+
+**Change.** A recipe step that builds from a git revision or fetches
+a release asset with a digest, and a committed tool lock.
+
+**Why it is listed.** Revision 2 needed this to provision a second
+binary. Nothing in delivery needs it now, and a repository program
+shared between repositories would.

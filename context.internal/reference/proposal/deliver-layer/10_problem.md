@@ -56,20 +56,29 @@ scripts that take nothing from relmap: the deployed revision is a git
 hash, the account identifier is a constant in a script, and the
 release line sits at `0.0.0` while the service runs.
 
-## The two failure modes
+## The three failure modes
 
-They are the first draft's, sharpened.
+The first two are the first draft's, sharpened. The third is the
+owner's, from the review of revision 2.
 
 One: every delivering repository keeps building its own converger,
 and each one re-derives state relmap owns. The cost recurs per
 repository and the copies drift.
 
-Two: convergence is added in the wrong place. Put into relmap's
-decision half, it makes a tool that is trusted because it only reads
-into one that mutates accounts. Put into a second tool that re-derives
-decisions, it reproduces failure mode one with a shared name.
+Two: convergence is added in the wrong place. Mixed into the code
+that decides, it turns the part of relmap that is trusted because it
+only reads into something that can change an account. Put into a
+second tool that re-derives decisions, it reproduces failure mode one
+with a shared name.
 
-The design in `20_layer.md` avoids both by giving every kind of state
-exactly one owner: relmap owns what is declared, decided and desired;
-the platform owns what is observed; a generic engine owns only the
-difference between the last two.
+Three: platform behaviour is compiled in. A platform changes its
+command line on its own schedule; an integration that answers with a
+release is one a single owner cannot keep current, and one a
+repository cannot correct for itself. relmap's answer everywhere else
+is a declaration a repository can override.
+
+The design in `20_layer.md` avoids all three by giving every kind of state
+exactly one owner — relmap owns what is declared, decided and
+desired; the platform owns what is observed — by putting convergence
+in relmap's run half, in a crate of its own that the deciding crates
+never depend on, and by making everything platform-specific data.
