@@ -2,15 +2,18 @@
 // fixture suite with the binaries it drives, the drift of the reader
 // crates the schemas generate, relmap's own vet, library and changelog
 // checks on the binary just built, the changelog markdown relmap
-// renders, and the formatting of the changelog markdown the export
-// writes.
+// renders, the pipeline's workflows, and the formatting of the
+// changelog markdown the export writes.
 repo relmap {
     import "$relmap/profiles/core/tools.kdl"
     import "$relmap/profiles/rust/tools.kdl" repeated=coalesce
+    import "$relmap/profiles/github/tools.kdl"
 
     // TOML formats as taplo.toml says; the markdown of the context
-    // profiles as prettier leaves it.
-    enable core.taplo-format core.prettier-format
+    // profiles as prettier leaves it. The pipeline's workflows are
+    // linted by actionlint and planned by act, neither needing a
+    // container runtime to check them.
+    enable core.taplo-format core.prettier-format core.workflow-lint github.act-list
 
     // ---- tools ------------------------------------------------------------
 
@@ -148,6 +151,9 @@ repo relmap {
     untested "the changelog records and the markdown relmap renders from them, which the changelog action answers for" {
         path "changelog"
         path "CHANGELOG.md"
+    }
+    untested "the pipeline's workflows, which workflow-lint and act-list answer for" {
+        path ".github"
     }
     untested "the signal stress script is run by hand" {
         path "tests/stress"

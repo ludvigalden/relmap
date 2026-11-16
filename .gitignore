@@ -5,6 +5,7 @@
 !/*.toml
 !/.betterleaksignore
 !/.gitattributes
+!/.github/
 !/.gitignore
 !/.prettierrc.json
 !/Cargo.lock
