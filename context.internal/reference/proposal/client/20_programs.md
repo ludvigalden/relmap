@@ -26,7 +26,9 @@ tool release {
     provide recipe {
         requires rust.cargo
         inputs "tools/release/**" "Cargo.lock"
-        run "cargo" "install" "--locked" "--path" "{repo}/tools/release" "--root" "{prefix}"
+        run "cargo" "install" "--locked" \
+            "--path" "{repo}/tools/release" \
+            "--root" "{prefix}"
         bin release "bin/release"
     }
 }
