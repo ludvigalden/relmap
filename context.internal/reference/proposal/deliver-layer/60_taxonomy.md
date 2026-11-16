@@ -37,6 +37,15 @@ working taxonomy, with what each kind needs from the contract:
    semantics, and drift between declared and applied state surfacing
    in status.
 
+A second, orthogonal axis cuts across every kind: which providers a
+repository delivers to, and how local development stands in for
+their managed services. That axis — providers, targets,
+environment parity, local substitutes — is drafted separately in
+`62_providers.md`, informed by the superseded examples of
+`52_cases-keel-spar.md`, because it varies independently of
+repository kind: a single-service repository can be multi-provider,
+and a multi-service platform single-provider.
+
 ## What relmap's export surface must guarantee
 
 Because the exports are the layer's only API, the contract between

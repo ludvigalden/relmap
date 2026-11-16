@@ -18,6 +18,13 @@ tests.
 - **Work tests** run the real binary pair — relmap plus the layer —
   over synthetic account snapshots, including the case where a
   readiness failure must block a traffic shift, and its mutant.
+- **Substitute parity.** Environment-parity declarations
+  (`62_providers.md`) are checked offline like any other
+  declaration: every managed-service dependency carries a declared
+  local substitute, and a dev or test environment that would reach
+  a real external service without an explicit opt-in is a loud
+  failure. Work tests run delivery legs against the substitutes;
+  no automated gate ever provisions real cloud resources.
 - **No automated gate ever touches a live platform account.**
   Live-account evidence is deliberately performed verification by the
   operator, especially — doubly so — if executor authority

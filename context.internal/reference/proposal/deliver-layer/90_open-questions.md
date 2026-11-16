@@ -52,6 +52,34 @@ Numbered for the design pass; none is settled.
     idempotency and re-entrancy semantics, and how does readiness
     re-evaluate against a half-applied account state? (Question 8
     covers version rollback, a different shape of failure.)
+15. **Provider and target model.** Where do providers, per-component
+    compute targets and environment instances (`62_providers.md`)
+    live — map declarations, the layer's own declarations, or a
+    split? How do they compose with lines and channels: is a
+    delivery a (line, channel, instance) triple, and does the
+    Terraform-environments shape of question 7 collapse into this
+    model?
+16. **Managed-service dependencies.** Is a dependency on an
+    externally hosted service a new node/edge kind or a shape of
+    the declared non-code input model? Do provider-side changes,
+    invisible to the map, have any decision surface, or does the
+    edge feed ordering and readiness only?
+17. **Local substitutes and parity.** Is substitute-first mandatory
+    — local dev and test never require a real external service
+    without an explicit opt-in? Where does the substitute table
+    live, and which tool checks parity: relmap at vet time, the
+    layer, or both?
+18. **Generality enforcement.** How is the generality principle
+    (`62_providers.md`) enforced rather than stated — must the
+    layer's fixtures include at least one provider vocabulary no
+    fleet repository uses, and is provider vocabulary inside a
+    layer built-in a blocking review defect?
+19. **Cross-provider readiness.** When a component's compute and
+    its managed services sit on different providers, readiness
+    checks each dependency independently (the per-dependency
+    readiness of `52_cases-keel-spar.md`); what does a partial
+    outage of one provider do to a multi-step delivery plan, and
+    how does it interact with questions 8 and 14?
 
 Not every question blocks both migrations. As a working split
 (provisional, for the design pass to re-cut): questions 1, 2, 4, 7
@@ -59,3 +87,9 @@ and 11 gate Skerry's migration — and 9 as well if executor authority
 is confirmed; Stadga's is additionally gated by 5 and 6; the
 remainder can be settled during or after the first migration without
 blocking either.
+
+Questions 15–19 are not gated by the two motivating migrations,
+both single-provider, single-account repositories. They gate the
+design pass itself: it must rule on the provider and
+local-substitute model before any provider-heavy repository adopts
+the layer, even though neither Skerry nor Stadga exercises it.
