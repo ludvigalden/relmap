@@ -1,46 +1,95 @@
 # Case study: Stadga
 
-The same platform family with a heavier policy surface. Delivery
-tooling totals 19,080 lines across the same pieces plus an identity
-layer:
+Surveyed read-only at `bc264cc` (the first draft read `c0df324`; the
+Rust totals are identical). Delivery tooling totals 19,080 lines.
 
-| Piece                                                                                                              | Lines | Fate under this proposal                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------ | ----: | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Topology library: identity overlay model and issuer map                                                            | 1,221 | port: the layer's first-class identity model — overlays (762) and issuer map (459) become declared identity assertions, not special cases |
-| Topology library: binding declarations                                                                             |   296 | delete: bindings become map runtime edges, as in Skerry                                                                                   |
-| Topology library: parsing, checking and environment model                                                          | 2,858 | delete: absorbed by map declarations and declared non-code inputs                                                                         |
-| Topology library: generators plus the standalone generator tool                                                    | 1,952 | port (configuration generation), declared in Stadga's map as `generate` actions                                                           |
-| Release tool: delivery legs (deliver, artifacts, plan, status)                                                     | 1,234 | port, semantics preserved; channels are production-only (single-channel promotion)                                                        |
-| Release tool: account-layout reader                                                                                |   144 | port: the kept format of decision 6, `40_decisions.md`                                                                                    |
-| Release tool: gate reading, dependency closure, version-state writes (with the standalone workspace-graph crate)   | 1,735 | delete: absorbed by changelog release records, map edges and relmap's version and reach verbs                                             |
-| Release tool: Go module lane (325) and TypeScript import tracking (130)                                            |   455 | port: per-ecosystem version schemes and check legs — the mixed-language requirement                                                       |
-| Release tool: snapshot self-check                                                                                  |   186 | delete: superseded by the fixture pattern (`80_verification.md`)                                                                          |
-| Release tool: plumbing and dispatch (command dispatch, report and coverage, shared utilities, Terraform-stack leg) |   756 | split: dispatch and reporting port with their legs; the Terraform-stack leg is deleted with the topology model                            |
-| Platform CLI wrapper                                                                                               |   296 | port (platform CLI)                                                                                                                       |
-| Contract generator (plus its 232-line OpenAPI support crate)                                                       | 6,212 | port (contract generation), per provisional decision 2, `40_decisions.md`                                                                 |
-| Bootstrap tool                                                                                                     | 1,735 | port (bootstrap), per provisional decision 3, `40_decisions.md`                                                                           |
+The same platform family with a heavier policy surface: 18 delivered
+components (8 apps, 6 services, 4 background workers), each with a
+`release.toml` holding one `[production]` version. Every gate is at
+`0.0.0`: nothing is deployed yet. The tree carries 126 `release.toml`
+files; 108 are inputs to the release tool's own self-check and are
+fixtures, not gates.
 
-The rows sum to 19,080 lines: roughly **13,900 ported**, roughly
-**5,200 deleted**, with the identity layer the largest single
-addition beyond Skerry's shape.
+## Three corrections to the first draft
 
-Stadga deploys through **18 `release.toml` gates** — 8 apps, 6
-services, 4 background workers, all production-only. Earlier surveys
-of this repository (and this proposal's own first draft) recorded
-"126" or "127 gates": both figures counted every tracked
-`release.toml` file in the tree. At the surveyed revision the tree
-carries 126 such files, but 108 of them are inputs to the release
-tool's own self-check suite in its testdata tree — fixtures, not
-gates. Any sizing premised on the fixture-inclusive count overstates
-this migration by an order of magnitude and must be re-cut against
-the 18 real gates. The 108 fixture files are not waste under this
-proposal: they become fixture cases directly, exactly as Skerry's
-snapshot cases do (`80_verification.md`).
+1. **Stadga's tool is an executor.** `deliver` without `--dry-run`
+   runs `wrangler` deploys, version deploys and migrations. It
+   demands `--operator NAME` and takes first-deploy secrets as JSON
+   on standard input. The first draft's "the prior art is cautious"
+   described Skerry alone.
+2. **The "Go module lane" is not a version scheme.** `gomod.rs` is a
+   dependency rule: a container may depend only on `pkg/go`, its own
+   module and the standard library. `tsimports.rs` scans import
+   specifiers for the same kind of rule. Every version is SemVer, and
+   the `go.mod` files exist only in test data. The "mixed-language
+   requirement" the first draft drew from this row does not exist in
+   this repository.
+3. **"Identity overlays" are not an identity model.** `overlay.rs` is
+   the overlay of the local stack only — fakes, test deployables, a
+   test caller, a clock — in a file that is never committed, and
+   every command refuses a stack that carries one. Only the issuer
+   map is identity policy, and it is application policy: which
+   component may mint which kind of token.
 
-Stadga is the generalization stress test. If the layer's model is
-shaped around Skerry's two-channel, workers-plus-services picture,
-Stadga's migration re-cuts painfully: production-only promotion,
-identity overlays and issuer bindings must be first-class or cleanly
-extensible, not special cases. Shaping the layer's core against both
-repositories at once — and against the taxonomy in `60_taxonomy.md` —
-is the design pass's central structural task.
+And two facts the first draft did not carry: Stadga has no readiness
+checks and mints no credentials ("No subcommand reads the Cloudflare
+account"), and its bootstrap tool writes a local database only — "the
+Cloudflare account is never contacted: no flag and no code path could
+enable it".
+
+## Fate
+
+| Piece                                                               | Lines | Fate                                                                                                                       |
+| ------------------------------------------------------------------- | ----: | -------------------------------------------------------------------------------------------------------------------------- |
+| Topology library: local-stack overlay                               |   762 | port to the Cloudflare adapter with the local-environment generator                                                        |
+| Topology library: issuer map                                        |   459 | stays in Stadga as its own check; the data rides as binding attributes and is rendered into configuration as opaque values |
+| Topology library: binding declarations                              |   296 | delete: bindings as map data                                                                                               |
+| Topology library: parsing, checking and environment model           | 2,858 | delete, once relmap carries bindings, resources and environments as data (`72_prerequisites.md`, items 3 and 4)            |
+| Topology library: generators, and the generator tool                | 1,952 | port to the adapter, as in Skerry                                                                                          |
+| Release tool: delivery legs (deliver, artifacts, plan, status)      | 1,234 | port to the adapter (`steps`, `run`), semantics preserved; live execution already exists and is kept                       |
+| Release tool: account-layout reader                                 |   144 | port as the adapter's observation payload                                                                                  |
+| Release tool: gate reading, dependency closure, version writes      | 1,735 | delete: release records, withdrawals and the map's graph                                                                   |
+| Release tool: Go module rule (325) and TypeScript import scan (130) |   455 | delete: map `rule` nodes over inferred edges, once relmap evaluates rules (`72_prerequisites.md`, item 7)                  |
+| Release tool: snapshot self-check                                   |   186 | delete; its cases become fixture cases                                                                                     |
+| Release tool: plumbing and dispatch                                 |   756 | split: rewritten around the engine                                                                                         |
+| Platform command wrapper                                            |   296 | port, adapter-internal; merged with Skerry's                                                                               |
+| Contract generator and its OpenAPI support crate                    | 6,212 | outside the layer: a tool of its own                                                                                       |
+| Bootstrap tool                                                      | 1,735 | outside the layer: stays in Stadga; it never contacts an account                                                           |
+
+| Fate              | Lines |
+| ----------------- | ----: |
+| Port outright     | 4,388 |
+| Delete outright   | 5,530 |
+| Split rows        |   756 |
+| Stays in Stadga   |   459 |
+| Outside the layer | 7,947 |
+
+Against the first draft's "roughly 13,900 ported", the port is under
+a third. The two command wrappers and the two generator sets are near
+copies and merge into one adapter, so the code that lands is smaller
+again than the sum of the two "port" rows.
+
+## What Stadga tests in the design
+
+Stadga was called the generalization stress test. Against the
+surveyed code, what it actually stresses is narrower and sharper:
+
+- **One channel.** `stable` alone. Nothing in the manifest or the
+  engine assumes two.
+- **Execution.** Its production environment is `apply executed`, with
+  a named operator: the same demand its tool makes today
+  (`30_authority.md`).
+- **Build once per version.** Its rule that one artifact is built per
+  version and that artifact is delivered is the engine's keyed-by-build
+  cache.
+- **More binding kinds.** `var`, `rate_limit`, `jurisdiction`, and
+  attributes such as a queue's `job`. Binding kinds and attributes
+  must be library data from the start (`72_prerequisites.md`, item 3),
+  or the model re-cuts on its second consumer.
+- **No readiness.** The adapter's checks arrive from Skerry. Stadga
+  gains them at migration; whether each holds for its account is
+  found by planning against it, not assumed.
+
+What it does not stress, and the first draft said it did: channel
+models beyond one or two, non-SemVer versions, a first-class identity
+model.

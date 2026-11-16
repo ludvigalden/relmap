@@ -1,50 +1,75 @@
-# The problem: decision support versus delivery
+# The problem: desired state without a converger
 
 relmap has two halves. The decision half reads a repository's map and
-changelog and answers: what changed, what a change re-releases, what
-version every release line is on, in what order things must deliver.
-The run half provisions tools and runs the checks, fixers and tests a
-repository declares. Both halves stop short of delivery: relmap never
-publishes or deploys. Pipelines take relmap's exported decisions and do
-the publishing themselves. That boundary is deliberate and stays for
-the core binary.
+changelog and answers what changed, what a change re-releases, what
+version each release line is on, and in what order things go out. The
+run half provisions tools and runs the actions a repository declares.
 
-The gap is on the consumer side. Repositories that deliver anything
-more complicated than a single package currently hand-roll their
-delivery tooling, and that tooling rebuilds — worse and worse each
-time — decision logic relmap already owns:
+The first draft said both halves "stop short of delivery". That is
+half true and the difference matters:
 
-- Version state lives in per-directory gate files. Skerry keeps a
-  `release.toml` beside every deployable holding the staging and
-  production version numbers as plain records; Stadga has 18 of them
-  (its tree carries a hundred-odd more `release.toml` files, but those
-  are test fixtures of its release tool, not gates). Each file is a
-  tiny database with no history, no dependency awareness and no
-  cross-file consistency check beyond what the local tool improvises.
-- Dependency graphs are re-derived from workspace manifests. Both
-  Skerry and Stadga carry a workspace-graph crate whose job is to
-  discover which packages depend on which, so their release tools can
-  order deliveries and compute dependents. This is exactly the graph
-  relmap's map declarations already carry, inferred from the same
-  manifests plus hand-declared edges.
-- Ordering and readiness are conflated with deployment. The release
-  tools mix decision-side facts (what must ship, in what order) with
-  account-facing work (is the platform in a state where shipping is
-  safe), and each repository blends the two differently.
-- Deploy configuration is generated from ad-hoc topology models. Each
-  repository parses its own binding and environment declarations into
-  its own model, then generates platform configuration files from it.
-  The models drift apart between repositories that run on the same
-  platform with the same concepts.
+- The decision half already describes delivery. A map declares
+  targets, the environments of each target and the channel each
+  environment takes, artifacts and where each is delivered, and the
+  runtime edges that order delivery. `relmap decide` already emits,
+  per line and channel, the artifacts to publish, the environments
+  they go to and their order.
+- The run half already executes remote commands. The built-in
+  libraries ship `cloudflare.wrangler-deploy` and
+  `terraform.terraform-apply` as named-only actions, with secrets
+  minted for the run and revoked after it.
 
-There are two failure modes to design against. One: every delivering
-repository keeps rebuilding this layer badly, and the fleet pays the
-cost forever. Two: deploy-facing capability creeps into relmap's core,
-and the "never publishes or deploys" identity — which is load-bearing
-for trust, because a decision tool that can also mutate your platform
-account is a different class of artifact — erodes into a build flag or
-a documentation note.
+What relmap lacks is the step between: nothing compares what the
+declarations say should be live with what is live, and nothing turns
+the difference into an ordered, gated set of steps. Call that step
+**convergence**. It is the whole of the gap.
 
-The proposal in `20_layer.md` is an attempt to avoid both: one shared,
-optional home for delivery work that consumes relmap's decisions
-without weakening relmap's boundaries.
+## What the consumers built instead
+
+Repositories that deliver more than a single package hand-rolled the
+missing step, and with it rebuilt decision logic relmap already owns:
+
+- **Version state in gate files.** Skerry keeps a `release.toml`
+  beside every deployable (14 files, 28 channel tables) and Stadga
+  keeps 18. Each is a small database with no history and no
+  dependency awareness, edited by `increment`, `promote` and
+  `rollback` subcommands.
+- **Dependency graphs re-derived.** Both repositories carry a
+  workspace-graph crate over the pnpm manifests, and a second graph
+  over service bindings for delivery order. Both graphs are things a
+  map declares.
+- **Topology parsed from Terraform literals.** Each repository parses
+  its own module calls into its own model and generates platform
+  configuration from it. The two models drift although the platform
+  and the concepts are the same.
+- **Dependency rules written as code.** Both carry rule checks over
+  imports and modules — what a map's `rule` nodes are for.
+- **Observation never built.** Neither tool reads the deployed
+  version from the platform. `status` compares the gate files with a
+  layout file an operator supplies; Skerry's live mode is "not
+  available yet". The comparison the tools exist to make has only
+  ever been made against hand-fed input.
+
+A third repository shows the same gap from the other side. MBK is
+mapped by relmap and deploys three Workers through hand-written
+scripts that take nothing from relmap: the deployed revision is a git
+hash, the account identifier is a constant in a script, and the
+release line sits at `0.0.0` while the service runs.
+
+## The two failure modes
+
+They are the first draft's, sharpened.
+
+One: every delivering repository keeps building its own converger,
+and each one re-derives state relmap owns. The cost recurs per
+repository and the copies drift.
+
+Two: convergence is added in the wrong place. Put into relmap's
+decision half, it makes a tool that is trusted because it only reads
+into one that mutates accounts. Put into a second tool that re-derives
+decisions, it reproduces failure mode one with a shared name.
+
+The design in `20_layer.md` avoids both by giving every kind of state
+exactly one owner: relmap owns what is declared, decided and desired;
+the platform owns what is observed; a generic engine owns only the
+difference between the last two.

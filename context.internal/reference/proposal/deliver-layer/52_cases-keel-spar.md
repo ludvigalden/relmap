@@ -1,13 +1,17 @@
-# Superseded historical examples: Keel and Spar
+# Retired examples: Keel and Spar
 
 Named by permission, like Skerry and Stadga. Keel (`fcb7c15`) and
 Spar (`74ce043`) were surveyed read-only. Both are **entirely
-superseded** as repositories: nothing here proposes migrating them,
-and their delivery stack will not be reused. They are kept as test
+retired** as repositories: nothing here proposes migrating them, and
+their delivery stack will not be reused. They are kept as paper test
 cases because both express a shape of delivery the two motivating
-migrations do not — delivery to external platforms and managed
-services from several providers — and a general layer must cover
-that shape whether or not any fleet repository ever adopts it.
+migrations do not — delivery to several platforms and to hosted
+services the repository does not run.
+
+This file describes them in their own words, so "provider" below
+means a vendor. In the layer's vocabulary (`14_vocabulary.md`) that
+is a platform. The last section says what the design takes from
+them and what it defers.
 
 Keel's production architecture is documented target state (its
 `DEPLOYMENT.md` specifies it as decisions, not a running system);
@@ -85,24 +89,24 @@ deploy CLI generic over targets. Its patterns:
   per-dependency detail in the response body — the same readiness
   semantics Keel planned to deploy against.
 
-## What these cases test that Skerry and Stadga do not
+## What the design takes from these cases
 
-Skerry and Stadga are single-provider, single-account repositories.
-Keel and Spar add:
+Skerry and Stadga are single-platform repositories. Keel and Spar
+add four demands. The design pass asked of each whether the model
+must carry it now, because retrofitting would re-cut the model, or
+whether it can wait for a repository that needs it.
 
-1. **Multiple providers per repository**, including per-environment
-   provider choice (jurisdiction) and per-component provider choice
-   — a GPU workload forces a provider the rest of the system does
-   not use, and the fleet's forward direction (edge-platform-first
-   compute, other providers only where a workload forces one) makes
-   this mixed shape the expected case, not the exception.
-2. **Dependencies on managed services the repository does not
-   run** — an edge to a service, not to a repo component.
-3. **Environment parity as a declared property**: local development
-   and testing use stand-ins for the external services, and the
-   substitute mapping is itself data.
-4. **Deployment configuration as data** rather than pipeline YAML.
+| Demand                                                                | Disposition                                                                                                                                                |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Several platforms per repository, chosen per component or environment | **carried now**: a target's kind names its platform, an environment names its platform account, and the engine starts one adapter per account              |
+| The same line delivered to several independent environments           | **carried now**: an environment is a declared object; several may follow the same channel; a delivery is one artifact to one environment of one target     |
+| Dependencies on hosted services the repository does not run           | **carried now, minimally**: a resource is a node no line releases; bindings to it feed readiness and rendering, never release decisions                    |
+| Deployment configuration as data rather than pipeline text            | **carried now**: targets, environments and bindings are map declarations with library-declared kinds                                                       |
+| Environment parity as a declared, checked property                    | **deferred**: an adapter renders a local environment; a general parity check waits for a repository whose local environment cannot stand in for a resource |
+| One logical component, two compute shapes by environment              | **deferred**: expressible as two targets; no fleet repository does it                                                                                      |
+| Per-dependency readiness probes after delivery                        | **deferred**: the gate runs before a shift; a post-shift probe is a later phase (`90_open-questions.md`, question 5)                                       |
 
-The concepts these demand — a provider/target model,
-managed-service dependency edges, environment parity with local
-substitutes — are drafted in `62_providers.md`.
+The first four are carried because each is a shape of the manifest:
+adding any of them later would be a new major of the seam. The last
+three are behaviour that can be added behind the existing shape.
+`62_platforms.md` holds the detail.
