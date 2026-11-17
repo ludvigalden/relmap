@@ -254,7 +254,7 @@ profile build layer=ecosystem {
         about "Checks the formatting of Bazel files and lints them"
         on files {
             classes bazel-build
-            not-tags generated
+            not-tags generated fixture
         }
         config ".buildifier.json"
         // 4: files need reformatting or have warnings.

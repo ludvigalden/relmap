@@ -196,7 +196,7 @@ profile sql layer=ecosystem {
         about "Lints SQL with sqruff"
         on files {
             classes sql-source
-            not-tags generated
+            not-tags generated fixture
         }
         config ".sqruff" required=#true
         group config

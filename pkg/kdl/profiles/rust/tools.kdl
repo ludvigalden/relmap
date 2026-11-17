@@ -167,7 +167,7 @@ profile rust layer=ecosystem {
         concern format
         on files {
             classes rust-source
-            not-tags generated
+            not-tags generated fixture
         }
         // A file is formatted under its crate's edition; batches never
         // mix editions.

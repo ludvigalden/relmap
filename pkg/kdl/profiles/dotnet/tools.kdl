@@ -82,6 +82,7 @@ profile dotnet layer=ecosystem {
         concern format
         on files {
             classes dotnet-project-file
+            not-tags fixture
         }
         batch 1
         // 2: the project has changes to make, each an MSBuild diagnostic.

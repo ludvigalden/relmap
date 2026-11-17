@@ -93,7 +93,7 @@ profile deno layer=ecosystem {
         concern format
         on files {
             classes es-source markdown json-config
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "deno.json" "deno.jsonc" required=#true
@@ -109,7 +109,7 @@ profile deno layer=ecosystem {
         about "Lints sources where a deno.json is"
         on files {
             classes es-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "deno.json" "deno.jsonc" required=#true

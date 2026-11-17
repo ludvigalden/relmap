@@ -203,7 +203,7 @@ profile go layer=ecosystem {
         concern format
         on files {
             classes go-source go-test
-            not-tags generated
+            not-tags generated fixture
         }
         except "**/testdata/**"
         check "gofmt" "-l" "{files}" {
@@ -221,7 +221,7 @@ profile go layer=ecosystem {
         concern format
         on files {
             classes go-source go-test
-            not-tags generated
+            not-tags generated fixture
         }
         except "**/testdata/**"
         subsumes go.gofmt
@@ -262,6 +262,7 @@ profile go layer=ecosystem {
         about "Reports suspicious constructs in Go packages"
         on dirs {
             classes go-source go-test go-generated
+            not-tags fixture
         }
         except "**/testdata/**" "**/_*/**"
         group go-module
@@ -277,6 +278,7 @@ profile go layer=ecosystem {
         about "Lints Go packages with golangci-lint"
         on dirs {
             classes go-source go-test go-generated
+            not-tags fixture
         }
         except "**/testdata/**" "**/_*/**"
         group go-module
@@ -310,6 +312,7 @@ profile go layer=ecosystem {
         about "Checks that go.mod and go.sum are tidy"
         on files {
             classes go-module-manifest go-lock
+            not-tags fixture
         }
         group go-module
         check "go" "mod" "tidy" "-diff" {
@@ -438,6 +441,7 @@ profile go layer=ecosystem {
         about "Lints Go packages with staticcheck"
         on dirs {
             classes go-source go-test go-generated
+            not-tags fixture
         }
         except "**/testdata/**" "**/_*/**"
         group go-module

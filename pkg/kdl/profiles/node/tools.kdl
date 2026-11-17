@@ -221,7 +221,7 @@ profile node layer=ecosystem {
         about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
@@ -282,7 +282,7 @@ profile node layer=ecosystem {
         about "Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
@@ -345,7 +345,7 @@ profile node layer=ecosystem {
         about "Reports imports and keys out of the order Biome's assist keeps"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
@@ -381,7 +381,7 @@ profile node layer=ecosystem {
         about "Lints JavaScript and TypeScript with the package's ESLint"
         on files {
             classes es-source
-            not-tags generated
+            not-tags generated fixture
         }
         group node-package
         config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" "eslint.config.ts" "eslint.config.mts" required=#true
@@ -666,7 +666,7 @@ profile node layer=ecosystem {
         about "Lints JavaScript and TypeScript with oxlint"
         on files {
             classes es-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".oxlintrc.json" ".oxlintrc.jsonc" "oxlint.config.ts" "oxlint.config.mts"
@@ -744,7 +744,7 @@ profile node layer=ecosystem {
         about "Formats sources, JSON, stylesheets, Markdown, YAML and TOML with oxfmt"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source markdown yaml-config github-workflow toml-config html-markup
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".oxfmtrc.json" ".oxfmtrc.jsonc" "oxfmt.config.ts" "oxfmt.config.mts"
@@ -914,6 +914,7 @@ profile node layer=ecosystem {
         about "Reports unused files, dependencies and exports of a project"
         on files {
             classes package-manifest
+            not-tags fixture
         }
         group config
         config "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc" "knip.ts" "knip.js" "knip.config.ts" "knip.config.js" required=#true
@@ -963,6 +964,7 @@ profile node layer=ecosystem {
         about "Checks that a workspace's manifests agree on dependency versions"
         on files {
             classes package-manifest
+            not-tags fixture
         }
         group config
         narrow widen

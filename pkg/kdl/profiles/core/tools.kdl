@@ -58,8 +58,9 @@ profile core layer=core {
     // ---- file hygiene -------------------------------------------------------
 
     // Fixture data (an area declared role=fixture) is kept byte for
-    // byte: the whitespace, newline and conflict-marker checks pass it
-    // by, as a fixer must never rewrite a test's input.
+    // byte: every formatter and linter of the libraries passes it by,
+    // as a fixer must never rewrite a test's input. The scanners for
+    // secrets and large files still read it.
 
     // grep exits 0 when a line matched, 1 when none did and 2 on an
     // error; -I skips binary files, -H names the file even when one is
@@ -93,7 +94,7 @@ profile core layer=core {
         about "Finds trailing whitespace in markdown that is no line break"
         on files {
             glob "*.md" "*.mdx" "*.markdown"
-            not-tags generated
+            not-tags generated fixture
         }
         check "grep" "-nHIE" "(^[[:blank:]]+|[^[:blank:]] |[[:blank:]]{{3,}})$" "{files}" {
             ok 1
@@ -200,7 +201,7 @@ profile core layer=core {
         about "Formats markdown, YAML, JSON, CSS, GraphQL and HTML where prettier is configured"
         on files {
             classes markdown yaml-config json-config github-workflow stylesheet graphql-source html-markup
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".prettierrc" ".prettierrc.json" ".prettierrc.json5" ".prettierrc.yaml" ".prettierrc.yml" ".prettierrc.toml" ".prettierrc.js" ".prettierrc.cjs" ".prettierrc.mjs" ".prettierrc.ts" ".prettierrc.mts" ".prettierrc.cts" "prettier.config.js" "prettier.config.cjs" "prettier.config.mjs" "prettier.config.ts" "prettier.config.mts" "prettier.config.cts" required=#true
@@ -267,7 +268,7 @@ profile core layer=core {
         concern format
         on files {
             glob "*.toml"
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "taplo.toml" ".taplo.toml" required=#true
@@ -321,7 +322,7 @@ profile core layer=core {
         about "Lints markdown where rumdl is configured"
         on files {
             classes markdown
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".rumdl.toml" "rumdl.toml" required=#true
@@ -369,7 +370,7 @@ profile core layer=core {
         about "Lints YAML files"
         on files {
             classes yaml-config yamllint-config
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".yamllint" ".yamllint.yaml" ".yamllint.yml"
@@ -439,7 +440,7 @@ profile core layer=core {
         about "Lints shell scripts"
         on files {
             classes shell-script shell-executable
-            not-tags generated
+            not-tags generated fixture
         }
         config ".shellcheckrc" "shellcheckrc"
         check "shellcheck" "--format=json1" "--color=never" "--external-sources" "{files}" {
@@ -524,6 +525,7 @@ profile core layer=core {
         about "Lints Dockerfiles"
         on files {
             classes dockerfile
+            not-tags fixture
         }
         config ".hadolint.yaml" ".hadolint.yml"
         args cfg "--config" "{config}" when=config
@@ -568,6 +570,7 @@ profile core layer=core {
         about "Lints GitHub Actions workflows"
         on files {
             classes github-workflow
+            not-tags fixture
         }
         check "actionlint" "-no-color" "-format" "{{{{json .}}}}" "{files}" {
             ok 0
@@ -642,7 +645,7 @@ profile core layer=core {
         about "Formats files where dprint is configured"
         on files {
             glob "*"
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "dprint.json" ".dprint.json" "dprint.jsonc" ".dprint.jsonc" required=#true
@@ -722,7 +725,7 @@ profile core layer=core {
         concern format
         on files {
             classes shell-script shell-executable
-            not-tags generated
+            not-tags generated fixture
         }
         check "shfmt" "--list" "{files}" {
             ok 0
@@ -761,7 +764,7 @@ profile core layer=core {
         about "Checks files against the rules .editorconfig sets"
         on files {
             tags source config docs test manifest
-            not-tags generated
+            not-tags generated fixture
         }
         config ".editorconfig" required=#true
         check "editorconfig-checker" "-no-color" "-f" "gcc" "{files}" {
