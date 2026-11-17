@@ -125,7 +125,9 @@ fn line(args: &Args) -> Exit {
                     .collect::<Vec<_>>()
             ),
         );
-        vet::print_json(Value::Object(document), Some(&evaluated.mapped));
+        if let Err(exit) = vet::print_json(Value::Object(document), Some(&evaluated.mapped)) {
+            return exit;
+        }
     } else {
         for one in &explained {
             for text in &one.text {
@@ -711,8 +713,12 @@ fn version_file(args: &Args, version: &str) -> Exit {
         return Exit::Findings;
     };
     let file = root.join(record.file());
+    let rendered = match vet::rendered(record) {
+        Ok(rendered) => rendered,
+        Err(exit) => return exit,
+    };
     match std::fs::read(&file) {
-        Ok(bytes) if bytes == record.render().as_bytes() => {}
+        Ok(bytes) if bytes == rendered.as_bytes() => {}
         Ok(_) => {
             report(
                 &diagnostics::STALE_RELEASE_FILE,
@@ -748,7 +754,9 @@ fn version_file(args: &Args, version: &str) -> Exit {
             "query": "explain",
             "version_file": Value::Object(value),
         });
-        vet::print_json(document, Some(&mapped));
+        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+            return exit;
+        }
     } else {
         let mut text = vec![format!(
             "explain {} {} line {} channel {} release-file {}{}",

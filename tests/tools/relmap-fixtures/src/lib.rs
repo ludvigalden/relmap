@@ -727,6 +727,11 @@ fn check_run(
                     problems.push(format!("{file} differs from {oracle}: {message}"));
                 }
             }
+            Expect::StdoutBytes(oracle) => {
+                if let Err(message) = same_bytes(stdout.as_bytes(), &fixture.join(oracle)) {
+                    problems.push(format!("stdout differs from {oracle}: {message}"));
+                }
+            }
         }
     }
     for file in blessed {
@@ -760,18 +765,22 @@ fn first_file(path: &Path) -> Option<PathBuf> {
     entries.iter().find_map(|entry| first_file(entry))
 }
 
-/// `Ok` when the file a run wrote holds the bytes `oracle` holds. A
-/// `.json` oracle is first compared as a JSON document, so a content
-/// difference is reported by its JSON pointer before a layout one.
+/// `Ok` when the file a run wrote holds the bytes `oracle` holds.
 fn written(file: &Path, oracle: &Path) -> Result<(), String> {
     let got =
         std::fs::read(file).map_err(|error| format!("the run wrote no readable file: {error}"))?;
+    same_bytes(&got, oracle)
+}
+
+/// `Ok` when `got` holds the bytes `oracle` holds. A `.json` oracle is
+/// first compared as a JSON document, so a content difference is
+/// reported by its JSON pointer before a layout one.
+fn same_bytes(got: &[u8], oracle: &Path) -> Result<(), String> {
     if oracle
         .extension()
         .is_some_and(|extension| extension == "json")
     {
-        let text =
-            std::str::from_utf8(&got).map_err(|_| "the written file is not UTF-8".to_owned())?;
+        let text = std::str::from_utf8(got).map_err(|_| "the output is not UTF-8".to_owned())?;
         json::matches(text, oracle)?;
     }
     let want = std::fs::read(oracle)
@@ -779,7 +788,7 @@ fn written(file: &Path, oracle: &Path) -> Result<(), String> {
     match got.iter().zip(&want).position(|(got, want)| got != want) {
         None if got.len() == want.len() => Ok(()),
         None => Err(format!(
-            "{} bytes written, {} expected",
+            "{} bytes found, {} expected",
             got.len(),
             want.len()
         )),

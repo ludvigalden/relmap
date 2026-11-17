@@ -11,6 +11,7 @@ workspace = true
 blake3 = { workspace = true }
 changelog-model = { path = "../changelog-model" }
 changelog-kdl = { path = "../changelog-kdl" }
+diagnostics = { path = "../diagnostics" }
 map-model = { path = "../map-model" }
 map-kdl = { path = "../map-kdl" }
 serde_json = { workspace = true }

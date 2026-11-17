@@ -310,6 +310,9 @@ dependencies = [
 [[package]]
 name = "diagnostics"
 version = "0.1.1"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "digest"
@@ -748,6 +751,7 @@ dependencies = [
  "blake3",
  "changelog-kdl",
  "changelog-model",
+ "diagnostics",
  "map-kdl",
  "map-model",
  "serde_json",

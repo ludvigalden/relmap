@@ -208,12 +208,14 @@ pub(crate) fn run(args: Args) -> Exit {
             });
         }
     }
-    print(&rows, &root, args.json, mapped.as_ref());
-    Exit::Clean
+    match print(&rows, &root, args.json, mapped.as_ref()) {
+        Ok(()) => Exit::Clean,
+        Err(exit) => exit,
+    }
 }
 
 /// Write the rows: one JSON document, or one line per row.
-fn print(rows: &[Row], root: &Path, json: bool, mapped: Option<&vet::Mapped>) {
+fn print(rows: &[Row], root: &Path, json: bool, mapped: Option<&vet::Mapped>) -> Result<(), Exit> {
     if json {
         let mut document = Map::new();
         document.insert("schema".into(), json!(SCHEMA));
@@ -221,8 +223,7 @@ fn print(rows: &[Row], root: &Path, json: bool, mapped: Option<&vet::Mapped>) {
         document.insert("note".into(), json!(NOTE));
         let results: Vec<Value> = rows.iter().map(|row| row.value(root)).collect();
         document.insert("results".into(), json!(results));
-        vet::print_json(Value::Object(document), mapped);
-        return;
+        return vet::print_json(Value::Object(document), mapped);
     }
     for row in rows {
         match row.walk.found.as_ref() {
@@ -237,6 +238,7 @@ fn print(rows: &[Row], root: &Path, json: bool, mapped: Option<&vet::Mapped>) {
         }
     }
     println!("latest rows={}", rows.len());
+    Ok(())
 }
 
 /// The map's declaration of `line`.

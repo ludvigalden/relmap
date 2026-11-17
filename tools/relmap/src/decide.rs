@@ -59,7 +59,7 @@ pub(crate) fn run(args: Args) -> Exit {
         Err(exit) => return exit,
     };
     if args.json {
-        vet::print_json(
+        if let Err(exit) = vet::print_json(
             document(
                 &args.branch,
                 &evaluated.head,
@@ -68,7 +68,9 @@ pub(crate) fn run(args: Args) -> Exit {
                 &evaluated.decisions,
             ),
             Some(&evaluated.mapped),
-        );
+        ) {
+            return exit;
+        }
     } else {
         print(
             &args.branch,
@@ -459,8 +461,9 @@ fn fresh(root: &Path, candidates: &[Candidate], records: &[Record]) -> Result<()
             continue;
         }
         let file = root.join(record.file());
+        let rendered = vet::rendered(record)?;
         let problem = match std::fs::read(&file) {
-            Ok(bytes) if bytes == record.render().as_bytes() => None,
+            Ok(bytes) if bytes == rendered.as_bytes() => None,
             Ok(_) => Some((
                 &diagnostics::STALE_RELEASE_FILE,
                 format!(

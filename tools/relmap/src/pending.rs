@@ -64,7 +64,9 @@ pub(crate) fn run(args: Args) -> Exit {
             document.insert("line".into(), json!(line));
         }
         document.insert("changes".into(), json!(pending));
-        vet::print_json(Value::Object(document), mapped.as_ref());
+        if let Err(exit) = vet::print_json(Value::Object(document), mapped.as_ref()) {
+            return exit;
+        }
     } else {
         for slug in &pending {
             println!("change {slug}");

@@ -38,7 +38,9 @@ pub(crate) fn run(root: Option<PathBuf>, json: bool, paths: &[String]) -> Exit {
         return Exit::Usage;
     }
     if json {
-        print_json(&mapped, &units, &parts);
+        if let Err(exit) = print_json(&mapped, &units, &parts) {
+            return exit;
+        }
     } else {
         for (path, unit) in &units {
             println!("{}", unit_line(path, unit));
@@ -86,7 +88,7 @@ fn print_json(
     mapped: &vet::Mapped,
     units: &[(&str, &UnitIdentity)],
     parts: &[(&str, &PartIdentity)],
-) {
+) -> Result<(), Exit> {
     let units: Vec<Value> = units
         .iter()
         .map(|(path, unit)| {
@@ -128,5 +130,5 @@ fn print_json(
         "units": units,
         "parts": parts,
     });
-    vet::print_json(document, Some(mapped));
+    vet::print_json(document, Some(mapped))
 }

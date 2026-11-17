@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::Exit;
 use crate::paths;
+use crate::vet;
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
@@ -324,10 +325,9 @@ pub(crate) fn check(root: Option<PathBuf>, json: bool) -> Exit {
             "locks": locks,
             "verdict": verdict,
         });
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        if let Err(exit) = vet::print_document(&document) {
+            return exit;
+        }
     } else {
         for c in &checked {
             match c.reason {

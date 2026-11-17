@@ -199,11 +199,10 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
         }
         return Err(Exit::Findings);
     }
-    let wanted: BTreeMap<String, String> = derived
-        .records
-        .iter()
-        .map(|record| (record.file(), record.render()))
-        .collect();
+    let mut wanted: BTreeMap<String, String> = BTreeMap::new();
+    for record in &derived.records {
+        wanted.insert(record.file(), vet::rendered(record)?);
+    }
     let present = match present(&root) {
         Ok(present) => present,
         Err(message) => {

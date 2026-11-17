@@ -46,6 +46,10 @@ pub(crate) enum Expect {
         file: String,
         oracle: String,
     },
+    /// Stdout equals this file of the committed fixture, read before
+    /// composition, byte for byte: a `.json` oracle compares as `json`
+    /// does first, so a content difference names its JSON pointer.
+    StdoutBytes(String),
     /// Stdout is JSON lines equal, record by record, to the lines of
     /// this file of the committed fixture, once what differs from run
     /// to run is levelled.
@@ -494,6 +498,10 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             "json-fixture" => current
                 .expects
                 .push(Expect::JsonFixture(safe_relative(line, &need("a file")?)?)),
+            "stdout-bytes" => current.expects.push(Expect::StdoutBytes(safe_relative(
+                line,
+                &need("an oracle")?,
+            )?)),
             "json-at" => {
                 let value = need("a file and a JSON pointer")?;
                 let (file, pointer) = value.split_once(' ').ok_or_else(|| {

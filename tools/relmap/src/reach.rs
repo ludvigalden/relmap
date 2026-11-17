@@ -35,7 +35,9 @@ pub(crate) fn run(root: Option<PathBuf>, impact: &str, json: bool, paths: &[Stri
     }
     let reach = mapped.graph.reach(&seeds);
     if json {
-        print_json(&mapped, &reach, paths, impact);
+        if let Err(exit) = print_json(&mapped, &reach, paths, impact) {
+            return exit;
+        }
     } else {
         for (unit, reached) in &reach.reached {
             println!(
@@ -83,7 +85,12 @@ fn seed(mapped: &Mapped, path: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn print_json(mapped: &Mapped, reach: &Reach, paths: &[String], impact: Impact) {
+fn print_json(
+    mapped: &Mapped,
+    reach: &Reach,
+    paths: &[String],
+    impact: Impact,
+) -> Result<(), Exit> {
     let graph = &mapped.graph;
     let reached: Vec<Value> = reach
         .reached
@@ -124,5 +131,5 @@ fn print_json(mapped: &Mapped, reach: &Reach, paths: &[String], impact: Impact) 
         "stopped": stopped,
         "lines": lines,
     });
-    vet::print_json(document, Some(mapped));
+    vet::print_json(document, Some(mapped))
 }

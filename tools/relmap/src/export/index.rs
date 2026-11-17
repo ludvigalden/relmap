@@ -4,10 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use diagnostics::json::{self as encode, EncodeError};
 use serde_json::{Value, json};
 
 use super::SCHEMA;
-use super::encode::{self, EncodeError};
 
 /// The index of `ndjson`, which must be the bytes the ndjson target
 /// writes: LF-terminated lines, one JSON object each.

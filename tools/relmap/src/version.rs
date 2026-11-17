@@ -132,7 +132,9 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
             "presented": presented.to_string(),
             "state": state(&legs, &marker, evaluated, &undeclared),
         });
-        vet::print_json(document, Some(&mapped));
+        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+            return exit;
+        }
     } else {
         println!("{presented}");
     }

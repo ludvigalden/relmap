@@ -140,7 +140,9 @@ pub(crate) fn run(args: Args) -> Exit {
         }
     }
     if args.json {
-        vet::print_json(document(&report, &units_of, &claims), Some(&mapped));
+        if let Err(exit) = vet::print_json(document(&report, &units_of, &claims), Some(&mapped)) {
+            return exit;
+        }
     } else {
         print(&report, &units_of, &claims);
     }

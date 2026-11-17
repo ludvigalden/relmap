@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 
 use changelog_kdl::ItemKind;
 use changelog_model::Family;
+use diagnostics::json::{self as encode, EncodeError};
 use serde_json::{Map, Value, json};
 
-use super::encode::{self, EncodeError};
 use super::ndjson::day;
 use super::select::{self, Kept, stable};
 use super::{Model, SCHEMA};

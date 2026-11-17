@@ -225,10 +225,9 @@ pub(crate) fn check(args: CheckArgs, indexing: &Indexing) -> Exit {
             })
             .collect();
         document.insert("unused".into(), json!(unused));
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document).unwrap_or_default()
-        );
+        if let Err(exit) = vet::print_document(&Value::Object(document)) {
+            return exit;
+        }
     } else {
         println!("head {}", resolution.head());
         for found in &unresolved {

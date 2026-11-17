@@ -61,6 +61,12 @@ every JSON document carries their paths as `map_local`, which is
 `null` otherwise (`[]` in the summary and `plan` records of the run
 verbs, whose list is always a list).
 
+A verb's `--json` document is written in the encoding of the
+pretty-printed exports (`reference/exports.md`): object keys sorted by
+their UTF-8 bytes at every level, two-space indentation, integers
+only, and one LF at the end. A reader must not depend on key order
+beyond that. The run verbs' records keep their own form.
+
 ## Shapes
 
 Each shape below is the observed output on a repository with a Rust

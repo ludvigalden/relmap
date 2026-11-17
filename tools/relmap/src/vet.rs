@@ -339,15 +339,39 @@ pub(crate) fn declared_draft(
 /// Write `document` to stdout as the one JSON document of a verb, with
 /// the `map_local` member saying which local documents the map was
 /// read with (`mapped` is `None` for a verb that read no map).
-pub(crate) fn print_json(document: serde_json::Value, mapped: Option<&Mapped>) {
+pub(crate) fn print_json(document: serde_json::Value, mapped: Option<&Mapped>) -> Result<(), Exit> {
     let mut document = document;
     if let serde_json::Value::Object(members) = &mut document {
         members.insert("map_local".to_owned(), map_local(mapped));
     }
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&document).unwrap_or_default()
-    );
+    print_document(&document)
+}
+
+/// Write `document` to stdout in the canonical encoding. A document the
+/// encoding cannot carry prints nothing and fails the verb.
+pub(crate) fn print_document(document: &serde_json::Value) -> Result<(), Exit> {
+    match diagnostics::json::pretty(document) {
+        Ok(text) => {
+            print!("{text}");
+            Ok(())
+        }
+        Err(error) => {
+            eprintln!("relmap: cannot encode the JSON document: {error}");
+            Err(Exit::Findings)
+        }
+    }
+}
+
+/// `record`'s version file contents; a record the encoding cannot
+/// carry is named and fails the verb.
+pub(crate) fn rendered(record: &release_model::Record) -> Result<String, Exit> {
+    record.render().map_err(|error| {
+        eprintln!(
+            "relmap: cannot encode version file {}: {error}",
+            record.file()
+        );
+        Exit::Findings
+    })
 }
 
 /// The `map_local` member of a JSON document: `null` when the verb read

@@ -1,0 +1,215 @@
+{
+  "map_local": null,
+  "note": "each walk lists years, months, then days in descending order and stops at the first record of (line, channel); it reads release files, never a lock",
+  "query": "latest",
+  "results": [
+    {
+      "channel": "rc",
+      "line": "tern",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18"
+      ],
+      "record": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
+      "sealed": false,
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "channel": "preview",
+      "line": "tern",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18"
+      ],
+      "record": "changelog/releases/2026/10/18/tern-0.4.0-pre.ledger-v2.1.kdl",
+      "sealed": true,
+      "sealed_at": "f00d000000000000000000000000000000000004",
+      "version": "0.4.0-pre.ledger-v2.1"
+    },
+    {
+      "channel": "stable",
+      "line": "tern",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07",
+        "releases/2026/10/05",
+        "releases/2026/10/02"
+      ],
+      "record": "changelog/releases/2026/10/02/tern-0.3.0/release.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000003",
+      "version": "0.3.0"
+    },
+    {
+      "channel": "boundary",
+      "line": "tern",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16"
+      ],
+      "record": "changelog/releases/2026/10/16/tern-0.4.0-rc.1/release.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000020",
+      "skipped": [
+        "0.4.0-rc.2 (unsealed)",
+        "0.4.0-pre.ledger-v2.1 (ephemeral)"
+      ],
+      "version": "0.4.0-rc.1"
+    },
+    {
+      "channel": "stable",
+      "line": "es-runtime",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10"
+      ],
+      "record": "changelog/releases/2026/10/10/es-runtime-1.2.0.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000015",
+      "version": "1.2.0"
+    },
+    {
+      "channel": "beta",
+      "line": "es-runtime",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08"
+      ],
+      "record": "changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000011",
+      "version": "1.2.0-beta.1"
+    },
+    {
+      "channel": "stable",
+      "line": "site-docs",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07"
+      ],
+      "record": "changelog/releases/2026/10/07/site-docs-1.5.0.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000009",
+      "version": "1.5.0"
+    },
+    {
+      "channel": "stable",
+      "line": "go-sdk",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07"
+      ],
+      "record": "changelog/releases/2026/10/07/go-sdk-0.9.0.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000009",
+      "version": "0.9.0"
+    },
+    {
+      "channel": "stable",
+      "line": "api",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07",
+        "releases/2026/10/05"
+      ],
+      "record": "changelog/releases/2026/10/05/api-2.7.0/release.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000006",
+      "version": "2.7.0"
+    },
+    {
+      "channel": "rc",
+      "line": "api",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07",
+        "releases/2026/10/05",
+        "releases/2026/10/02"
+      ],
+      "version": null
+    },
+    {
+      "channel": "stable",
+      "line": "notify",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07",
+        "releases/2026/10/05"
+      ],
+      "record": "changelog/releases/2026/10/05/notify-1.0.0.kdl",
+      "sealed": true,
+      "sealed_at": "c0ffee0000000000000000000000000000000006",
+      "version": "1.0.0"
+    },
+    {
+      "channel": "rc",
+      "line": "notify",
+      "read": [
+        "releases",
+        "releases/2026",
+        "releases/2026/10",
+        "releases/2026/10/18",
+        "releases/2026/10/16",
+        "releases/2026/10/10",
+        "releases/2026/10/08",
+        "releases/2026/10/07",
+        "releases/2026/10/05",
+        "releases/2026/10/02"
+      ],
+      "version": null
+    }
+  ],
+  "schema": 1
+}

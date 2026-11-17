@@ -165,7 +165,9 @@ pub(crate) fn run(args: Args) -> Exit {
             "locked": locked,
             "not_closed": rows,
         });
-        vet::print_json(document, Some(&mapped));
+        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+            return exit;
+        }
     } else {
         for period in &suggest {
             println!("suggest {period}");

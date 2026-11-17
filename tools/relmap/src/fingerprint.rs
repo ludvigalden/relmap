@@ -55,7 +55,9 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: 
             "buildprint": buildprint,
             "changes": reaching,
         });
-        vet::print_json(document, Some(&mapped));
+        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+            return exit;
+        }
     } else {
         println!("fingerprint {component} {buildprint}");
     }

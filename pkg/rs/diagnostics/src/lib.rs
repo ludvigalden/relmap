@@ -1,5 +1,8 @@
 //! relmap's diagnostic codes and the renderer that writes them in
-//! kdlith's shape. A code is never renumbered or reused.
+//! kdlith's shape, and the one JSON encoding relmap writes. A code is
+//! never renumbered or reused.
+
+pub mod json;
 
 /// How much a diagnostic weighs: an error fails the run, a warning is
 /// reported and never does.

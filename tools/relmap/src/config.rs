@@ -23,10 +23,9 @@ pub(crate) fn run(root: Option<PathBuf>, json: bool) -> Exit {
         Err(exit) => return exit,
     };
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&document(&settled)).unwrap_or_default()
-        );
+        if let Err(exit) = vet::print_document(&document(&settled)) {
+            return exit;
+        }
     } else {
         println!("layers [{}]", settled.layers().join(" "));
         println!("categories [{}]", settled.category_names().join(" "));

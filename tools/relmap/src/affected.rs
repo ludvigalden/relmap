@@ -71,7 +71,9 @@ pub(crate) fn run(args: Args) -> Exit {
     };
     let affected = map_model::affected(&mapped.model, &mapped.graph, &request);
     let document = render(&mapped, &declared, &args, &judged, &request, &affected);
-    vet::print_json(document, Some(&mapped));
+    if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+        return exit;
+    }
     Exit::Clean
 }
 

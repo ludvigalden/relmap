@@ -1,10 +1,11 @@
-//! The version file writer: keys in byte order, two-space indentation,
-//! LF, one trailing newline, no timestamp and no provenance, so one
-//! record always writes the same bytes.
+//! The version file writer: relmap's canonical JSON encoding (keys in
+//! byte order, two-space indentation, LF, one trailing newline), no
+//! timestamp and no provenance, so one record always writes the same
+//! bytes.
 
+use diagnostics::json::{EncodeError, pretty};
 use serde_json::{Map, Value, json};
 
-use crate::identity::canonical;
 use crate::{PINS_DIR, Record, SCHEMA};
 
 impl Record {
@@ -13,8 +14,9 @@ impl Record {
         format!("{PINS_DIR}/{}/{}.json", self.component, self.version)
     }
 
-    /// The record's version file contents.
-    pub fn render(&self) -> String {
+    /// The record's version file contents, or the value the encoding
+    /// cannot carry.
+    pub fn render(&self) -> Result<String, EncodeError> {
         let mut fields = Map::new();
         fields.insert("schema".into(), json!(SCHEMA));
         fields.insert("component".into(), json!(self.component));
@@ -46,9 +48,6 @@ impl Record {
         }
         fields.insert("identity".into(), json!(self.identity));
         fields.insert("artifacts".into(), json!(self.artifacts));
-        let mut text =
-            serde_json::to_string_pretty(&canonical(&Value::Object(fields))).unwrap_or_default();
-        text.push('\n');
-        text
+        pretty(&Value::Object(fields))
     }
 }

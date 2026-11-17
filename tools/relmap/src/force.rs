@@ -110,7 +110,7 @@ impl Slot {
         let mut temporary = self.path.as_os_str().to_owned();
         temporary.push(".relmap-tmp");
         let temporary = PathBuf::from(temporary);
-        let bytes = serde_json::to_vec_pretty(&document).map_err(io::Error::other)?;
+        let bytes = diagnostics::json::pretty(&document).map_err(io::Error::other)?;
         if let Err(error) =
             std::fs::write(&temporary, bytes).and_then(|()| std::fs::rename(&temporary, &self.path))
         {

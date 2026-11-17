@@ -1,6 +1,6 @@
-//! The one JSON encoding every export writes: byte-sorted keys,
-//! minimal escaping, integers only. NDJSON records are compact; the
-//! `.json` files are pretty, so a value edit stays on its own lines.
+//! The one JSON encoding relmap writes: byte-sorted keys, minimal
+//! escaping, integers only, so key order never depends on how a JSON
+//! map keeps its keys. NDJSON records are compact; documents are pretty.
 
 use std::fmt::{self, Write as _};
 
@@ -8,7 +8,8 @@ use serde_json::Value;
 
 /// A value the encoding cannot carry.
 #[derive(Debug)]
-pub(crate) enum EncodeError {
+#[non_exhaustive]
+pub enum EncodeError {
     /// A number that is not an integer: exports carry no floating point.
     NotInteger(String),
 }
@@ -21,8 +22,10 @@ impl fmt::Display for EncodeError {
     }
 }
 
+impl std::error::Error for EncodeError {}
+
 /// `value` as one line: its encoding and a single LF.
-pub(crate) fn line(value: &Value) -> Result<String, EncodeError> {
+pub fn line(value: &Value) -> Result<String, EncodeError> {
     let mut out = String::new();
     encode(value, None, &mut out)?;
     out.push('\n');
@@ -32,7 +35,7 @@ pub(crate) fn line(value: &Value) -> Result<String, EncodeError> {
 /// `value` as a document: two-space indentation, every scalar, key and
 /// closing bracket on its own line, empty containers as `[]` and `{}`,
 /// and a final LF.
-pub(crate) fn pretty(value: &Value) -> Result<String, EncodeError> {
+pub fn pretty(value: &Value) -> Result<String, EncodeError> {
     let mut out = String::new();
     encode(value, Some(0), &mut out)?;
     out.push('\n');

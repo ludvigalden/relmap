@@ -2,7 +2,6 @@
 //! and a changelog for readers, one file per selected target. It never
 //! spawns git, and one commit always exports the same bytes.
 
-mod encode;
 mod index;
 mod markdown;
 mod metadata;
@@ -507,7 +506,7 @@ fn render(
     state: &Value,
     window: usize,
     trace: bool,
-) -> Result<Vec<(Target, String)>, (Target, encode::EncodeError)> {
+) -> Result<Vec<(Target, String)>, (Target, diagnostics::json::EncodeError)> {
     let ndjson = if plan.targets.contains(&Target::Ndjson) {
         Some(ndjson::render(model, state).map_err(|error| (Target::Ndjson, error))?)
     } else {

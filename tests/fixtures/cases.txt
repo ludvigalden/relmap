@@ -92,6 +92,12 @@
 #   json-fixture FILE  as json, but FILE is read from the committed
 #                      fixture directory before composition, so a
 #                      scenario's expected/ directory can be named
+#   stdout-bytes ORACLE
+#                      stdout equals ORACLE, read from the committed
+#                      fixture directory as json-fixture reads, byte for
+#                      byte; a .json oracle is compared as json does
+#                      first, so a content difference names its JSON
+#                      pointer before a layout one
 #   json-at FILE POINTER
 #                      the value POINTER selects in stdout equals the
 #                      value the same pointer selects in FILE, so one
@@ -1616,6 +1622,13 @@ case tern-config
     exit 0
     json expected/config-tern.json
 
+case json-bytes-config
+    kind relmap
+    fixture tern
+    run config --json
+    exit 0
+    stdout-bytes expected/bytes/config-tern.json
+
 case tern-config-text
     kind relmap
     fixture tern
@@ -2140,6 +2153,19 @@ case tern-latest
     exit 0
     json expected/latest.json
 
+# Every --json document is written in one encoding: keys in byte order
+# at every depth, two-space indentation, one LF at the end. The byte
+# oracles under expected/bytes/ hold the same documents as the
+# structural ones beside them, laid out by those rules, so a key order
+# that follows how a JSON map keeps its keys fails here even where the
+# structural comparison cannot see it. One case per document family.
+case json-bytes-latest
+    kind relmap
+    fixture tern
+    run latest --json
+    exit 0
+    stdout-bytes expected/bytes/latest.json
+
 case tern-latest-channel
     kind relmap
     fixture tern
@@ -2310,6 +2336,15 @@ case tern-coverage
     run coverage --json
     exit 1
     json expected/coverage.json
+    errors RELMAP-COV008
+
+case json-bytes-coverage
+    kind relmap
+    fixture tern
+    in-history
+    run coverage --json
+    exit 1
+    stdout-bytes expected/bytes/coverage.json
     errors RELMAP-COV008
 
 case tern-coverage-text
@@ -2843,6 +2878,16 @@ case tern-decide-main
     exit 1
     errors
     json expected/decide-main.json
+
+case json-bytes-decide
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --json
+    exit 1
+    errors
+    stdout-bytes expected/bytes/decide-main.json
 
 case tern-decide-beta
     kind relmap

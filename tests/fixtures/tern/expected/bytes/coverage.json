@@ -1,0 +1,166 @@
+{
+  "boundaries": [
+    {
+      "line": "api",
+      "release": "2.7.0",
+      "sealed_at": "c0ffee0000000000000000000000000000000006"
+    },
+    {
+      "line": "es-runtime",
+      "release": "1.2.0",
+      "sealed_at": "c0ffee0000000000000000000000000000000015"
+    },
+    {
+      "line": "go-sdk",
+      "release": "0.9.0",
+      "sealed_at": "c0ffee0000000000000000000000000000000009"
+    },
+    {
+      "line": "notify",
+      "release": "1.0.0",
+      "sealed_at": "c0ffee0000000000000000000000000000000006"
+    },
+    {
+      "line": "site-docs",
+      "release": "1.5.0",
+      "sealed_at": "c0ffee0000000000000000000000000000000009"
+    },
+    {
+      "line": "tern",
+      "release": "0.4.0-rc.1",
+      "sealed_at": "c0ffee0000000000000000000000000000000020"
+    }
+  ],
+  "boundary_for_lineless": {
+    "line": "tern",
+    "release": "0.4.0-rc.1",
+    "sealed_at": "c0ffee0000000000000000000000000000000020"
+  },
+  "head": "c0ffee0000000000000000000000000000000030",
+  "in_scope": [
+    {
+      "by": [
+        "report-csv-escape"
+      ],
+      "commit": "c0ffee0000000000000000000000000000000021",
+      "lines": [
+        "tern"
+      ],
+      "subject": "fix(report): CSV escaping",
+      "verdict": "referenced"
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000022",
+      "exemption": "changelog",
+      "lines": [],
+      "subject": "changelog: tern 0.4.0-rc.2; seal tern 0.4.0-rc.1",
+      "verdict": "exempt"
+    },
+    {
+      "by": [
+        "ledger-v2-migrate-command",
+        "ledger-v2-schema"
+      ],
+      "commit": "c0ffee0000000000000000000000000000000023",
+      "lines": [
+        "tern"
+      ],
+      "subject": "feat(ledger): ledger v2 (#42)",
+      "verdict": "referenced",
+      "via_rewrite": [
+        "ledger-v2-explicit",
+        "ledger-v2-squash"
+      ]
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000024",
+      "exemption": "docs",
+      "lines": [
+        "site-docs"
+      ],
+      "subject": "docs: ledger v2 guide",
+      "verdict": "exempt"
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000025",
+      "exemption": "changelog",
+      "lines": [],
+      "subject": "changelog: correct ledger-v2 refs after squash",
+      "verdict": "exempt"
+    },
+    {
+      "by": [
+        "api-contract-pagination"
+      ],
+      "commit": "c0ffee0000000000000000000000000000000026",
+      "lines": [
+        "api"
+      ],
+      "subject": "feat(api)!: pagination",
+      "verdict": "referenced"
+    },
+    {
+      "by": [
+        "syncd-batch-size"
+      ],
+      "commit": "c0ffee0000000000000000000000000000000027",
+      "lines": [
+        "go-sdk"
+      ],
+      "subject": "perf(syncd): batch size",
+      "verdict": "referenced"
+    },
+    {
+      "by": [
+        "tern-gen-theme-tokens"
+      ],
+      "commit": "c0ffee0000000000000000000000000000000028",
+      "lines": [
+        "api",
+        "site-docs"
+      ],
+      "subject": "feat(gen): theme tokens",
+      "verdict": "referenced"
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000029",
+      "lines": [
+        "api"
+      ],
+      "subject": "build(deps): bump vite",
+      "verdict": "uncovered"
+    },
+    {
+      "commit": "c0ffee0000000000000000000000000000000030",
+      "exemption": "changelog",
+      "lines": [],
+      "subject": "changelog: three pending changes",
+      "verdict": "exempt"
+    }
+  ],
+  "map_local": null,
+  "policy": "error",
+  "query": "coverage",
+  "schema": 1,
+  "touches_warnings": [],
+  "uncovered": [
+    {
+      "blocks": [
+        "api"
+      ],
+      "commit": "c0ffee0000000000000000000000000000000029",
+      "date": "2026-10-21",
+      "paths": [
+        "apps/console/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "subject": "build(deps): bump vite",
+      "suggest": "declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches apps/console/package.json pnpm-lock.yaml",
+      "units": [
+        "@repo",
+        "apps/console"
+      ]
+    }
+  ],
+  "verdict": "fail"
+}

@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use changelog_kdl::ItemKind;
 use changelog_kdl::types::{Change, Notes, Release as Record};
 use changelog_model::{Family, Identity, Index, Release, Settled};
+use diagnostics::json::{self as encode, EncodeError};
 use serde_json::{Map, Value, json};
 
-use super::encode::{self, EncodeError};
 use super::select::{self, Reached, Resolved, Selection};
 use super::{Model, SCHEMA};
 
