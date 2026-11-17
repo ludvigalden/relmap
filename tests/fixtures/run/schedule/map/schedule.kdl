@@ -1,0 +1,18 @@
+// A slow action, and a pair of which one needs the other. The pair has
+// nothing to do with the slow one: the second of it may start as soon
+// as the first is done, though the slow one is still running.
+repo demo {
+    action slow kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG slow 2"
+    }
+    action prep kind=lint tool=demo.stub {
+        on repo
+        check "sh" "-c" "stub hold $HOLDLOG prep 0.1"
+    }
+    action after kind=lint tool=demo.stub {
+        on repo
+        needs demo.prep
+        check "sh" "-c" "stub hold $HOLDLOG after 0.1"
+    }
+}

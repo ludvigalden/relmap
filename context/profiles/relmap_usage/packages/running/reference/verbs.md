@@ -371,6 +371,9 @@ summary is reached.
 it is planned (`requested`, or the action that needs it), its phase,
 its member count and its command line, then the skips, and a closing
 line; under `--json`, one `task` record per task and a `plan` record.
+A task's phase is the length of the longest chain of tasks it waits
+for; it orders the table, and is no barrier: a run starts each task as
+soon as what it waits for is done (`reference/run_verdicts.md`).
 
     $ relmap plan check crates/core/src/lib.txt
     task                       form  why          phase     n  command

@@ -148,6 +148,20 @@ findings, never to a tool's own verdict: a task whose exit code (or an
 finding it reported lies below the threshold; the run stays
 `complete`, exits 1, and a note names the task.
 
+## Order
+
+A task starts as soon as everything it waits for has ended and the
+limits allow it (`--max-tools`, `slots`, `exclusive` keys, memory):
+what it `needs`, the gates over it (unless every one of them is
+`speculative`), the writers before it (writers run one at a time, in
+plan order, and a fixer only once every task that reads the tree has
+ended), and, for a task that reads the tree, the generators that write
+before it. Nothing else holds it back: a task waits for no unrelated
+one, whatever the phase `plan` shows for it. A prerequisite runs only
+once a task that needs it is about to run, the gates over that task
+having let it through. Records are reported in plan order, however the
+tasks ran.
+
 ## Gates
 
 A member a gate withholds (a unit that does not compile is not linted)

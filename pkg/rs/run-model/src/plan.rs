@@ -279,14 +279,21 @@ pub struct Task {
     pub needs: Vec<String>,
     /// Tasks whose findings may withhold members of this one.
     pub gated_by: Vec<String>,
+    /// Tasks that must have ended, however they ended, before this one
+    /// starts, beside its `needs`: its firm gates, the writers before it
+    /// in plan order, every task that reads the tree before a fixer, and
+    /// the generators before a task that reads what they generate. The
+    /// run starts a task as soon as these and its `needs` are done.
+    pub after: Vec<String>,
     /// The (library, kind) pairs the task gates as: its own, and those of
     /// the actions it subsumes.
     pub gate_keys: Vec<(String, ActionKind)>,
     /// Every gate over this task is speculative: it may start at once,
     /// and its results for a member are discarded if the gate fails.
     pub speculative: bool,
-    /// Tasks of one phase have no order between them; a phase starts
-    /// when the phases before it are done.
+    /// The longest chain of `needs` and `after` that ends at the task:
+    /// what `plan` shows and sorts by. The run does not wait for a
+    /// phase: a task starts once what it is after is done.
     pub phase: u32,
     /// The task uses `{scratch}`.
     pub scratch: bool,
@@ -575,6 +582,7 @@ impl Cx<'_> {
             writer: false,
             needs: Vec::new(),
             gated_by: Vec::new(),
+            after: Vec::new(),
             gate_keys: gate_keys(self.decls, action),
             speculative: false,
             phase: 0,
@@ -1319,6 +1327,7 @@ impl Cx<'_> {
                     writer,
                     needs: Vec::new(),
                     gated_by: Vec::new(),
+                    after: Vec::new(),
                     gate_keys: gate_keys(self.decls, action),
                     speculative: false,
                     phase: 0,
@@ -2428,7 +2437,7 @@ fn covers(task: &Task, other: &Task) -> bool {
         .any(|covered| theirs.iter().any(|member| on_line(covered, member)))
 }
 
-/// Fills in `needs`, `gated_by`, `speculative` and `phase`, and puts the
+/// Fills in `needs`, `gated_by`, `after`, `speculative` and `phase`, and puts the
 /// tasks in their deterministic order.
 fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
     let count = tasks.len();
@@ -2469,42 +2478,46 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
         }
         speculative[at] = !gated[at].is_empty() && !firm;
     }
-    // Longest-path layering over needs and firm gates; writers follow the
-    // declared fix order.
+    // The order between tasks, beside `needs`: firm gates; writers
+    // follow the declared fix order, and a fixer starts only when
+    // everything that reads the tree (gates, prerequisites) is done;
+    // generators write before anything reads what they generate.
     let rank = |task: &Task| cx.decls.fix_rank(namespace(&task.action), task.kind);
+    let generator = |other: &Task| other.writer && other.kind == ActionKind::Generate;
+    let mut after: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); count];
+    for at in 0..count {
+        if !speculative[at] {
+            after[at].extend(gated[at].iter().copied());
+        }
+        if tasks[at].writer && tasks[at].mode != Mode::Install {
+            let fixer = tasks[at].kind != ActionKind::Generate;
+            for other in 0..count {
+                let earlier = tasks[other].writer && rank(&tasks[other]) < rank(&tasks[at]);
+                if other != at && (earlier || (fixer && !tasks[other].writer)) {
+                    after[at].insert(other);
+                }
+            }
+        } else if tasks[at].kind > ActionKind::Build {
+            for (other, task) in tasks.iter().enumerate() {
+                if other != at && generator(task) {
+                    after[at].insert(other);
+                }
+            }
+        }
+    }
+    // Longest-path layering over needs and that order: the phase `plan`
+    // shows. A cycle cannot be layered.
     let mut phase = vec![0u32; count];
     let mut rounds = 0;
     loop {
         let mut moved = false;
         for at in 0..count {
-            let mut least = 0;
-            for dep in needs[at].iter().chain(if speculative[at] {
-                [].iter()
-            } else {
-                gated[at].iter()
-            }) {
-                least = least.max(phase[*dep] + 1);
-            }
-            let generators = |other: &Task| other.writer && other.kind == ActionKind::Generate;
-            if tasks[at].writer && tasks[at].mode != Mode::Install {
-                // Writers follow the declared fix order, and a fixer starts
-                // only when everything that reads the tree (gates,
-                // prerequisites) is done.
-                let fixer = tasks[at].kind != ActionKind::Generate;
-                for other in 0..count {
-                    let earlier = tasks[other].writer && rank(&tasks[other]) < rank(&tasks[at]);
-                    if earlier || (fixer && !tasks[other].writer) {
-                        least = least.max(phase[other] + 1);
-                    }
-                }
-            } else if tasks[at].kind > ActionKind::Build {
-                // Generators write before anything reads what they generate.
-                for other in 0..count {
-                    if generators(&tasks[other]) {
-                        least = least.max(phase[other] + 1);
-                    }
-                }
-            }
+            let least = needs[at]
+                .iter()
+                .chain(after[at].iter())
+                .map(|dep| phase[*dep] + 1)
+                .max()
+                .unwrap_or(0);
             if least > phase[at] {
                 phase[at] = least;
                 moved = true;
@@ -2527,6 +2540,7 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
     for (at, task) in tasks.iter_mut().enumerate() {
         task.needs = needs[at].iter().map(|dep| ids[*dep].clone()).collect();
         task.gated_by = gated[at].iter().map(|dep| ids[*dep].clone()).collect();
+        task.after = after[at].iter().map(|dep| ids[*dep].clone()).collect();
         task.needs.sort();
         task.gated_by.sort();
         task.speculative = speculative[at];
@@ -2547,6 +2561,20 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
         )
     };
     tasks.sort_by_key(order);
+    // Writers run one at a time, in plan order: each is after the
+    // writer before it.
+    let mut previous: Option<String> = None;
+    for task in tasks.iter_mut() {
+        if task.writer
+            && let Some(id) = previous.replace(task.id.clone())
+            && !task.after.contains(&id)
+        {
+            task.after.push(id);
+        }
+    }
+    for task in tasks.iter_mut() {
+        task.after.sort();
+    }
 }
 
 fn absolute(root: &str, path: &str) -> String {
