@@ -11077,7 +11077,8 @@ case libs-python-nested-plan
     stdout-lacks python.pytest@examples/plain
 
 # A project below a lockfile that is no member of its workspace has no
-# lockfile to run from: its tests are a skip that says so, not an error.
+# lockfile to run from: its tests are a skip that says so, not an error;
+# the run executed no test, so it is vacuous.
 case libs-python-nested-no-lockfile
     kind relmap
     fixture run/libs/python
@@ -11086,11 +11087,12 @@ case libs-python-nested-no-lockfile
     env STUB_ROOT %tree%
     step stub link %case%/bin uv ruff sh
     run test --only python.pytest examples/demo --json
-    exit 0
+    exit 3
     stdout "id":"python.pytest@examples/demo","action":"python.pytest","form":"run","status":"skipped","cause":"no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
 
 # A request for test files narrower than the project hands pytest those
-# files (with the host's sh: the stub stands for uv alone).
+# files (with the host's sh: the stub stands for uv alone). The recorded
+# pytest collects nothing, so the run is vacuous.
 case libs-python-pytest-request-test-file
     kind relmap
     fixture run/libs/python
@@ -11100,7 +11102,7 @@ case libs-python-pytest-request-test-file
     env STUB_LOG %case%/log
     step stub link %case%/bin uv ruff
     run test --only python.pytest tests/test_add.py
-    exit 0
+    exit 3
     stderr no-tests-collected
     file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
     file-holds %case%/log /junit.xml tests/test_add.py\n
@@ -11116,7 +11118,7 @@ case libs-python-pytest-request-source-file
     env STUB_LOG %case%/log
     step stub link %case%/bin uv ruff
     run test --only python.pytest src/sample/lint.py
-    exit 0
+    exit 3
     file-holds %case%/log /junit.xml\n
     file-lacks %case%/log relmap-request
     file-lacks %case%/log src/sample
