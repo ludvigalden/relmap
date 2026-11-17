@@ -1,6 +1,5 @@
 @ROOT@
 check
---no-cache
 --color
 never
 --output-format

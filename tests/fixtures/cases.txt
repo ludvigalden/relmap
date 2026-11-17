@@ -4839,6 +4839,7 @@ case suggest-fixture-data-kept
     run check --only core.trailing-whitespace --only core.final-newline --only core.conflict-markers
     exit 0
     stderr-lacks tests/fixtures/case/index.js
+    stderr-lacks tests/fixtures/case/package.json
 
 case suggest-fixture-data-checked-outside-fixture-area
     kind relmap
@@ -4846,7 +4847,7 @@ case suggest-fixture-data-checked-outside-fixture-area
     layer valid/suggest-mapped
     run check --only core.trailing-whitespace
     exit 1
-    stderr tests/fixtures/case/index.js
+    stderr tests/fixtures/case/package.json
 
 # Fixture data is data: a file of it no class claims is no warning.
 case suggest-fixture-data-needs-no-class
@@ -9043,6 +9044,63 @@ case libs-core-fn-findings
     run check --only core.final-newline --json
     exit 1
     records expect/fn-findings.jsonl
+
+# ---- profiles: core text hygiene ----
+# core.final-newline with the host's sh and awk: one awk reads the batch;
+# an empty file passes, a name holding `=` is read as a file, not as an
+# awk assignment.
+case libs-core-text-final-newline
+    kind relmap
+    fixture run/libs/core-text
+    run check --only core.final-newline --json
+    exit 1
+    stdout "rule":"final-newline","severity":"warn","message":"No line break at the end of the file","detail":null,"path":"docs/a=b.md"
+    stdout "rule":"final-newline","severity":"warn","message":"No line break at the end of the file","detail":null,"path":"docs/nonl.md"
+    stdout-lacks "path":"docs/empty.md"
+    stdout-lacks "path":"docs/ok.md"
+
+# Its fix appends the line break to each such file, and to no other.
+case libs-core-text-final-newline-fix
+    kind relmap
+    fixture run/libs/core-text
+    run fix --only core.final-newline
+    exit 0
+    file-holds docs/nonl.md no break at the end\n
+    file-holds docs/a=b.md an assignment-like name\n
+    file-lacks docs/ok.md fine\n\n
+
+# Code is its formatter's: a trailing blank in a here-document is part
+# of the program, so the whitespace check and its fix pass code by.
+case libs-core-text-code-passed-by
+    kind relmap
+    fixture run/libs/core-text
+    run fix --only core.trailing-whitespace --only core.markdown-trailing-whitespace
+    exit 0
+    file-holds scripts/here.sh kept \nEOF
+    file-holds docs/space.md a line\n\n
+
+# core.code-trailing-whitespace, where a repository turns it on, reports
+# it and never writes.
+case libs-core-text-code-reported
+    kind relmap
+    fixture run/libs/core-text
+    layer run/libs/core-text-code
+    run fix --json
+    exit 1
+    stdout "rule":"trailing-whitespace","severity":"warn","message":"Trailing whitespace (in a string literal it is part of the program)","detail":null,"path":"scripts/here.sh","line":3
+    file-holds scripts/here.sh kept \nEOF
+
+# Where rumdl is configured and in effect, its MD009 judges a markdown
+# file's trailing whitespace, by that file's configuration: the grep
+# check is superseded there.
+case libs-core-text-markdown-rumdl-preferred
+    kind relmap
+    fixture run/libs/core-text
+    layer run/libs/core-text-rumdl
+    run plan check docs/space.md
+    exit 0
+    stdout core.markdown-lint@.
+    stdout superseded: core.markdown-lint serves trailing-whitespace for this (.rumdl.toml)
 
 # core.final-newline: every file ends in a line break.
 case libs-core-fn-clean

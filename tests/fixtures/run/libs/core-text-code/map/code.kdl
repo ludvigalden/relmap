@@ -1,0 +1,5 @@
+// Code no formatter keeps: its trailing whitespace reported, never
+// fixed.
+repo text {
+    enable core.code-trailing-whitespace
+}
