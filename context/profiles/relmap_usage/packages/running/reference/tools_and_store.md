@@ -144,7 +144,10 @@ caller's environment). `--env-allow NAME` (repeatable, or
 comma-separated) passes a variable anyway, in both modes: under
 `--env clean` one the allowlist leaves out, under `--env inherit` a
 credential such as the `NPM_TOKEN` an `.npmrc` reads. Tool probes and
-recipes see no withheld variable either.
+recipes see no withheld variable either. A version probe runs with
+`RUST_BACKTRACE=0`, so that one that panics (a `rustup` shim for a
+component not installed) says why in a line: a probe's failure is
+quoted on one line, what it printed up to any backtrace.
 
 Isolation covers the credentials the environment carries, nothing
 more: `HOME` passes in both modes, so the files under it (`~/.aws`,

@@ -25275,3 +25275,28 @@ case registry-network-plan-offline
     run plan check --offline
     exit 0
     stdout network-denied
+
+# ---- verdict stream: a version probe that panics ----
+# A probe runs with RUST_BACKTRACE=0 whatever the caller set, and its
+# failure is said in one line: what it said up to a backtrace.
+case run-probe-panic-one-line
+    kind relmap
+    fixture run/base
+    layer run/probe-panic
+    env RUST_BACKTRACE 1
+    run tools doctor
+    exit 3
+    stderr demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke
+    stderr-lacks stack backtrace
+    stderr-lacks frame_zero
+    stderr-lacks RUST_BACKTRACE=1
+
+case run-probe-panic-plan
+    kind relmap
+    fixture run/base
+    layer run/probe-panic
+    env RUST_BACKTRACE 1
+    run plan check
+    exit 0
+    stdout tool-missing: demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke
+    stdout-lacks frame_zero
