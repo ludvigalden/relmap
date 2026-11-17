@@ -1,7 +1,9 @@
-# The gate on every change: the checks and the fixture suite the map
-# declares, run by the relmap built from the same tree. relmap
-# provisions the tools the map names (the schema generator among them)
-# into its own install store; nothing is cached between runs.
+# The gate on every change, run by the relmap built from the same tree:
+# `relmap check` runs the checks the map declares, and `relmap test`
+# runs its fixture suite, building the harness and the stub tool the
+# suite drives. relmap provisions the tools the map names (the schema
+# generator among them) into its own install store; nothing is cached
+# between runs.
 name: gate
 
 on:
@@ -12,7 +14,7 @@ on:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,3 +27,5 @@ jobs:
         run: cargo build --release --locked -p relmap
       - name: Run the gate
         run: ./target/release/relmap check
+      - name: Run the fixture suite
+        run: ./target/release/relmap test --only relmap.fixtures
