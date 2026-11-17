@@ -121,13 +121,22 @@ profile go layer=ecosystem {
         }
     }
     // A package without an error of its own whose dependencies do not
-    // compile: reported at its directory, so a request for it alone
-    // still sees why it is not checked.
+    // load: reported at its directory, so a request for it alone still
+    // sees why it is not checked, with the dependency's error as its
+    // message. Where that error is the package's own import (a module
+    // no requirement provides: the dependency's position names the
+    // import line) it is an error there; where it is a dependency that
+    // does not compile, whose own record is the error, this is the
+    // information that withholds the package (the gate is at info).
     parser list-dependents format=json framing=stream {
         where "DepsErrors" exists=#true
         where "Error" exists=#false
         path "Dir"
-        detail "DepsErrors[*].Err"
+        match "DepsErrors[*].Pos" #"^(?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+)$"#
+        message "DepsErrors[*].Err"
+        severity "DepsErrors[*].Pos" default=info {
+            like "." error
+        }
     }
     // golangci-lint's JSON report: one document, then its text summary,
     // which the stream reader skips.
@@ -195,6 +204,11 @@ profile go layer=ecosystem {
     parser mod-diff format=lines {
         match #"^--- current/(?<path>.+)$"#
     }
+    // A go.mod or go.sum the go command cannot read: `go: errors parsing
+    // go.mod:`, then `go.mod:LINE: MESSAGE` per error.
+    parser mod-errors format=lines {
+        match #"^(?<path>(?:[^:\s]+/)?go\.(?:mod|sum)):(?<line>\d+): (?<message>.*)$"#
+    }
 
     // ---- format ---------------------------------------------------------
 
@@ -254,7 +268,7 @@ profile go layer=ecosystem {
         check "go" "list" "-e" "-export" "-test" "-json=Dir,ImportPath,Error,DepsErrors" "{members}" {
             ok 0
             parse go.list-errors rule="compile"
-            parse go.list-dependents rule="dependency-does-not-compile" severity=error message="A package it imports does not compile"
+            parse go.list-dependents rule="dependency-does-not-compile"
         }
     }
 
@@ -309,20 +323,28 @@ profile go layer=ecosystem {
         }
     }
     // go.mod and go.sum are what this is about: a request that reaches
-    // neither does not run it.
-    action mod-tidy kind=lint tool=go.go {
-        about "Checks that go.mod and go.sum are tidy"
-        on files {
+    // neither does not run it. It is the module's generator of its
+    // requirements, not a linter: a module that imports a package no
+    // requirement provides does not load, and a linter would wait for
+    // it to load (the typecheck gate), where `relmap fix` runs the
+    // generators first. go mod tidy writes a `go` line where go.mod has
+    // none, which -diff does not show: the check says so itself, so that
+    // it and the fix agree. The fix may make go.sum.
+    action mod-tidy kind=generate tool=go.go {
+        about "Keeps go.mod and go.sum tidy"
+        on dirs {
             classes go-module-manifest go-lock
             not-tags fixture
         }
         group go-module
-        check "go" "mod" "tidy" "-diff" {
+        outputs "./go.mod" "./go.sum"
+        check "sh" "-c" #"go mod tidy -diff; s=$?; if [ "$s" -le 1 ] && ! grep -q '^go[[:blank:]]' go.mod; then printf -- '--- current/go.mod\n'; exit 1; fi; exit $s"# {
             ok 0
             findings 1
             parse go.mod-diff rule="mod-tidy" severity=error message="go mod tidy would change this file" fixable=#true
+            parse go.mod-errors stream=stderr rule="go-mod" severity=error
         }
-        fix "go" "mod" "tidy"
+        run "go" "mod" "tidy"
     }
 
     // ---- test -----------------------------------------------------------
@@ -349,7 +371,10 @@ profile go layer=ecosystem {
             findings 1
             parse go.test
             parse go.test-build rule="test-build-failed" severity=error message="The test binary did not build"
-            parse go.test-package rule="test-package-failed" severity=error message="Test package failed"
+            // The package's own fail event restates the failed tests, or
+            // the build lines above: information, beside the errors that
+            // are its cause. The exit still fails the run.
+            parse go.test-package rule="test-package-failed" severity=info message="Test package failed"
         }
         // ---- work tests ----
         // A work test is overlaid into the package directory it mirrors,
