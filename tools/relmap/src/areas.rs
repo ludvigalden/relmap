@@ -148,6 +148,30 @@ pub(crate) fn suggest(root: Option<PathBuf>) -> Exit {
         for text in imports.into_iter().chain(rest) {
             println!("    {text}");
         }
+        // The git files the core library owns: one the repository writes
+        // by hand stays its own, so the first check does not fail on it;
+        // one it lacks relmap writes.
+        let (kept, absent): (Vec<&str>, Vec<&str>) = [".gitignore", ".gitattributes"]
+            .into_iter()
+            .partition(|file| base.join(file).exists());
+        if !kept.is_empty() {
+            println!(
+                "    // {} written by hand: relmap leaves {} alone; `relmap files adopt PATH` takes one over as it is.",
+                kept.join(" and "),
+                if kept.len() == 1 { "it" } else { "them" }
+            );
+            let names: Vec<String> = kept
+                .iter()
+                .map(|file| format!("core.{}", file.trim_start_matches('.')))
+                .collect();
+            println!("    disable {}", names.join(" "));
+        }
+        if !absent.is_empty() {
+            println!(
+                "    // relmap writes {}: run `relmap files` once before the first check.",
+                absent.join(" and ")
+            );
+        }
         println!("}}");
     }
     Exit::Clean

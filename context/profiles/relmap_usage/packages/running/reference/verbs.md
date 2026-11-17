@@ -235,8 +235,14 @@ directories, nested work trees, symbolic links), and prints the area
 lines holding every classified file and marker, the fixture areas, and
 the `import` and `enable` lines the map lacks for what it found
 (`reference/map_tree.md` in the authoring profile); it writes nothing.
-Run where `map/` holds no document, it prints a whole map document
-instead, the imports first.
+Run where `map/` holds no document, or only documents that hold
+nothing (as `relmap map suggest > map/repo.kdl` makes the file before
+the draft is written into it), it prints a whole map document instead,
+the imports first. A `.gitignore` or `.gitattributes` the repository
+already has stays its own in that draft (`disable core.gitignore`,
+which `relmap files adopt` can later undo), so that a first check does
+not fail on it; one it lacks relmap writes, which the draft says to do
+once with `relmap files`.
 `--check` reports each directory no area reaches into once, with the
 count of what lies below it, and each stray file beside an area.
 

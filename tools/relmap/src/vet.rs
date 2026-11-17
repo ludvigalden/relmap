@@ -305,8 +305,15 @@ pub(crate) fn surveyed(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
 /// directory holding a document.
 pub(crate) fn has_map(root: Option<&Path>) -> bool {
     let root = root.unwrap_or_else(|| Path::new("."));
-    changelog_model::documents(&root.join(Family::Map.dir()))
-        .is_ok_and(|documents| !documents.is_empty())
+    // A document that holds nothing (`map suggest > map/repo.kdl` makes
+    // the file before the draft is written into it) is no map yet.
+    changelog_model::documents(&root.join(Family::Map.dir())).is_ok_and(|documents| {
+        documents.iter().any(|document| {
+            std::fs::read(document).map_or(true, |bytes| {
+                bytes.iter().any(|byte| !byte.is_ascii_whitespace())
+            })
+        })
+    })
 }
 
 /// The survey of the repository at `root` under a map that imports
