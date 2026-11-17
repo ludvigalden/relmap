@@ -11700,6 +11700,20 @@ case libs-zig-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# ---- profiles: zig ----
+# zig.zig-test: a package whose build script declares no test step has
+# no tests to run: a skip of its own, not an unexpected exit. Recorded
+# from zig 0.17.1.
+case libs-zig-test-no-step
+    kind relmap
+    fixture run/libs/zig
+    env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin zig
+    run test --only zig.zig-test --json
+    exit 3
+    stdout "status":"skipped","cause":"no-test-step"
+
 # The zig library vets clean; it declares no opt-in action.
 case libs-zig-vet
     kind relmap
@@ -11769,7 +11783,7 @@ case libs-gleam-format-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/format-findings:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-format --json
     exit 1
     records expect/format-findings.jsonl
@@ -11779,7 +11793,7 @@ case libs-gleam-format-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/format-clean:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-format app/src/hello.gleam --json
     exit 0
     records expect/format-clean.jsonl
@@ -11790,7 +11804,7 @@ case libs-gleam-check-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 1
     records expect/check-findings.jsonl
@@ -11800,10 +11814,26 @@ case libs-gleam-check-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 0
     records expect/check-clean.jsonl
+
+# ---- profiles: gleam ----
+# gleam.gleam-check of an Erlang-target project compiles its
+# dependencies with the host's escript, which relmap does not install:
+# without one it is the prominent tool-missing skip, not a failed
+# compile.
+case libs-gleam-check-no-erlang
+    kind relmap
+    fixture run/libs/gleam
+    path-without escript
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gleam
+    run check --only gleam.gleam-check --json
+    exit 3
+    stdout "status":"skipped","cause":"tool-missing","detail":"gleam.escript: host: escript is not on PATH"
 
 # gleam.gleam-check needs the network: offline it is a prominent skip.
 case libs-gleam-check-offline
@@ -11811,7 +11841,7 @@ case libs-gleam-check-offline
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --offline --json
     exit 3
     stdout network-denied
@@ -11822,7 +11852,7 @@ case libs-gleam-test-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 1
     records expect/test-findings.jsonl
@@ -11832,7 +11862,7 @@ case libs-gleam-test-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 0
     records expect/test-clean.jsonl
@@ -11843,7 +11873,7 @@ case libs-gleam-test-none
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 3
     errors RELMAP-EXE004
@@ -11862,7 +11892,7 @@ case libs-gleam-configure
     layer run/libs/gleam-configure
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 0
     stdout "argv":["gleam","check","--target","javascript"]
@@ -12534,7 +12564,8 @@ case libs-php-configure
 
 # ---- ruby library ----
 
-# ruby.ruby-syntax: a syntax error and a warning, one file a task.
+# ruby.ruby-syntax: a syntax error and a warning, reported as ruby -wc
+# reports them.
 
 case libs-ruby-syntax-findings
     kind relmap
@@ -12545,6 +12576,20 @@ case libs-ruby-syntax-findings
     run check --only ruby.ruby-syntax lib/bad.rb --json
     exit 1
     records expect/syntax-findings.jsonl
+
+# ---- profiles: ruby ----
+# ruby -c checks only the first file it is given: the batch is compiled
+# by one ruby, every file of it, instead of one ruby per file.
+case libs-ruby-syntax-one-process
+    kind relmap
+    fixture run/libs/ruby
+    step stub link %case%/bin ruby
+    env STUB_TOOLS %tree%/rec/versions
+    run plan check --only ruby.ruby-syntax
+    exit 0
+    stdout ruby.ruby-syntax@.
+    stdout lib/bad.rb lib/good.rb
+    stdout-lacks ruby.ruby-syntax@.#2
 
 case libs-ruby-syntax-clean
     kind relmap

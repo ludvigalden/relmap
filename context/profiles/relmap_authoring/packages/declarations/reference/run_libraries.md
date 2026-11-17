@@ -343,7 +343,7 @@ zig profile maps a package by its `build.zig` (`zig-package`), with
 | Action         | Kind   | Selects                                     | Default | Labels | Notes                                                                        |
 | -------------- | ------ | ------------------------------------------- | ------- | ------ | ---------------------------------------------------------------------------- |
 | `zig.zig-fmt`  | format | `zig-source`, `zig-manifest`, not generated | on      | -      | zig 0.17.1; a file that does not parse is a `syntax` finding; fix form       |
-| `zig.zig-test` | test   | `zig-package` units                         | on      | -      | the build's `test` step; its cache in the task's scratch, so nothing replays |
+| `zig.zig-test` | test   | `zig-package` units                         | on      | -      | the build's `test` step; its cache in the task's scratch, so nothing replays; a package with no `test` step is a `no-test-step` skip |
 
 ## wasm
 
@@ -364,8 +364,8 @@ need the host's Erlang (escript), which no library provides.
 | Action               | Kind      | Selects               | Default | Labels | Notes                                                                                   |
 | -------------------- | --------- | --------------------- | ------- | ------ | --------------------------------------------------------------------------------------- |
 | `gleam.gleam-format` | format    | `gleam-source`        | on      | -      | gleam 1.19.2; fix form                                                                  |
-| `gleam.gleam-check`  | typecheck | `gleam-project` units | on      | -      | network; gates the others                                                               |
-| `gleam.gleam-test`   | test      | `gleam-project` units | off     | -      | network; the target's runtime; failed tests by name, passed ones from the closing tally |
+| `gleam.gleam-check`  | typecheck | `gleam-project` units | on      | -      | network; the host's escript (`gleam.escript`) unless the target is javascript; gates the others |
+| `gleam.gleam-test`   | test      | `gleam-project` units | off     | -      | network; the target's runtime, the host's Erlang (`gleam.escript`) unless the target is javascript; failed tests by name, passed ones from the closing tally |
 
 ## config
 
@@ -460,7 +460,7 @@ A portable Ruby build with gem, bundle, irb and rake, pinned by
 
 | Action                | Kind    | Selects                                   | Default | Labels | Notes                               |
 | --------------------- | ------- | ----------------------------------------- | ------- | ------ | ----------------------------------- |
-| `ruby.ruby-syntax`    | lint    | `ruby-source`, one file a task            | off     | -      | ruby 4.0.9; `ruby -wc`              |
+| `ruby.ruby-syntax`    | lint    | `ruby-source` | off     | -      | ruby 4.0.9; every file of a batch compiled, and not run, by one ruby under `-w`, reported as `ruby -wc` reports it |
 | `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock` | on      | -      | network; probed with `bundle check` |
 
 ## jvm
