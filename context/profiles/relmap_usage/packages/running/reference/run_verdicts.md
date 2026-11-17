@@ -194,6 +194,23 @@ outside it, is reported the same way and cannot be put back. A fixer
 the run's interrupt ended has what it wrote put back, as a fix guard
 would, and says so.
 
+## Remembered format verdicts
+
+A format check over files (`kind=format`, on files or directories)
+that ends clean under `check`, or the first check of `fix`, is
+remembered for the checkout. The next run whose task is the same over
+the same inputs is clean without running it, noted `clean on these
+inputs before: not run again`. Its inputs are this build of relmap,
+the task (action, group, members, arguments, variables, environment,
+and the request), each tool it runs as resolved here, and the content
+of every file it was given or could format, of its configuration and
+of the files its claims read, and of every file directly in each
+directory from those files up to the root, where formatters look for
+their configuration. Only a clean verdict is remembered: a check that
+found anything, failed, or was skipped runs every time, as does every
+other kind. `--no-cache` runs every format check. The verdicts are kept
+in the tool store per checkout and go with it (`store gc`).
+
 ## Reading passes leave the tree as it was
 
 `check`, `test` and the re-check of `fix` only read the tree. In a git

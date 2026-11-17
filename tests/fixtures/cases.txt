@@ -6352,6 +6352,70 @@ case run-fix-runs-only-called-for-fixers
     file-holds src/a.txt GOOD
     stderr note: fix: 1 fixer(s) not run, their check found nothing to fix: demo.lint@.
 
+# ---- engine: clean format verdicts are kept for the same inputs ----
+# A format check over files that are as they were when it last ended
+# clean is clean again and is not run.
+case run-format-clean-remembered
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step relmap check --only demo.fmt
+    run check --only demo.fmt --json
+    exit 0
+    stderr clean on these inputs before: not run again
+    stdout "id":"demo.fmt@.","action":"demo.fmt","form":"check","status":"clean","cause":null,"detail":"clean on these inputs before: not run again"
+
+# A file it was given changed: it runs, and finds what changed.
+case run-format-member-changed-runs-again
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step relmap check --only demo.fmt
+    step stub write src/b.txt BAD
+    run check --only demo.fmt
+    exit 1
+    stderr-lacks clean on these inputs before
+    stderr File is not formatted
+
+# A file beside its files, or above them, may be a formatter's
+# configuration: a new one makes it run again.
+case run-format-config-beside-runs-again
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step relmap check --only demo.fmt
+    step stub write .fmtrc width 80
+    run check --only demo.fmt
+    exit 0
+    stderr-lacks clean on these inputs before
+
+# What found something is never kept: it runs every time.
+case run-format-findings-not-remembered
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step stub write src/b.txt BAD
+    try relmap check --only demo.fmt
+    run check --only demo.fmt
+    exit 1
+    stderr-lacks clean on these inputs before
+    stderr File is not formatted
+
+# --no-cache runs every format check.
+case run-format-no-cache
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    env FIXLOG %case%/fix.log
+    step relmap check --only demo.fmt
+    run check --only demo.fmt --no-cache
+    exit 0
+    stderr-lacks clean on these inputs before
+
 # E9. A fixer wider than the request runs, and every file outside the
 # request that it changed is put back and reported. The re-check cannot
 # vouch for the request: the unit still fails, outside it.

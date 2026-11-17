@@ -166,6 +166,23 @@ pub(crate) struct Ran {
 }
 
 impl Ran {
+    /// A format check whose inputs are those of one that ended clean:
+    /// clean, and not run.
+    fn remembered(task: &Task) -> Ran {
+        let mut result = TaskResult::new(String::new());
+        result.detail = Some("clean on these inputs before: not run again".to_string());
+        Ran {
+            result,
+            exit: Some(0),
+            argv: task.argv.iter().map(ToString::to_string).collect(),
+            changed: Vec::new(),
+            discarded: false,
+            streams: None,
+            started: false,
+            adapter: Vec::new(),
+        }
+    }
+
     pub(crate) fn refused(result: TaskResult) -> Ran {
         Ran {
             result,
@@ -1348,19 +1365,42 @@ pub(crate) fn execute(
             ran
         }
         Mode::Normal if task.writer => write(cx, task, guards, &dirs, cancel),
-        Mode::Normal => run_form(
-            cx,
-            task,
-            &task.argv,
-            How {
-                form: task.form,
-                reading: Reading::Verdict,
-                place,
-                stem: "run",
-            },
-            &dirs,
-            cancel,
-        ),
+        Mode::Normal => {
+            // A format check over the same inputs as one that ended clean
+            // is clean: it is not run again.
+            let memo = if crate::memo::eligible(cx, task) {
+                crate::memo::key(cx, task)
+            } else {
+                None
+            };
+            match memo {
+                Some(key) if crate::memo::clean_before(cx, &key) => Ran::remembered(task),
+                memo => {
+                    let ran = run_form(
+                        cx,
+                        task,
+                        &task.argv,
+                        How {
+                            form: task.form,
+                            reading: Reading::Verdict,
+                            place,
+                            stem: "run",
+                        },
+                        &dirs,
+                        cancel,
+                    );
+                    if let Some(key) = memo
+                        && ran.started
+                        && !ran.discarded
+                        && ran.result.status == TaskStatus::Clean
+                        && ran.result.detail.is_none()
+                    {
+                        crate::memo::keep_clean(cx, &key);
+                    }
+                    ran
+                }
+            }
+        }
     };
     held.settle(cx, task, &dirs, &mut ran);
     cx.scratch.release(&dirs);
