@@ -560,7 +560,10 @@ fn settle_error(task: &Task, mut result: TaskResult) -> TaskResult {
 /// no path, lies inside the request, or lies on something that contains
 /// the request (its package, its unit).
 fn filter(scope: &Scope, task: &Task, findings: Vec<Finding>) -> (Vec<Finding>, Vec<Finding>) {
-    if !task.widened || scope.is_whole() {
+    // A test that fails is the request's whatever file it lies in: a
+    // request for a source file runs the tests that exercise it, and
+    // they lie elsewhere.
+    if !task.widened || scope.is_whole() || task.kind == crate::model::ActionKind::Test {
         return (findings, Vec::new());
     }
     findings.into_iter().partition(|finding| {

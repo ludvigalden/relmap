@@ -1,7 +1,7 @@
 @ROOT@
 check
+--no-fix
 --output-format=json
---no-cache
 --force-exclude
 --color=never
-src/sample/__init__.py
+src/sample/lint.py

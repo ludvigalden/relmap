@@ -9488,7 +9488,7 @@ case libs-python-script-ruff
     layer run/libs/python-script
     run plan check --only python.ruff-check scripts/report
     exit 0
-    stdout ruff check --output-format=json --no-cache --force-exclude --color=never scripts/report
+    stdout ruff check --no-fix --output-format=json --force-exclude --color=never scripts/report
 
 # A repository-level action attached to a unit needs the prerequisite
 # tasks of that unit's line only: the build of its own workspace.
@@ -10780,7 +10780,7 @@ case libs-python-mypy-findings
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 1
     records expect/mypy-findings.jsonl
@@ -10792,7 +10792,7 @@ case libs-python-mypy-clean
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 0
     records expect/mypy-clean.jsonl
@@ -10804,7 +10804,7 @@ case libs-python-mypy-syntax
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-syntax:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 1
     records expect/mypy-syntax.jsonl
@@ -10816,7 +10816,7 @@ case libs-python-mypy-error
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 3
     records expect/mypy-error.jsonl
@@ -10831,6 +10831,111 @@ case libs-python-pytest-findings
     run test --only python.pytest --json
     exit 1
     records expect/pytest-findings.jsonl
+
+# ---- profiles: python ----
+# A uv workspace has one lockfile and one environment, at its root: only
+# a project holding a lockfile installs, syncing every member
+# (--all-packages); a project with no test file plans no pytest, and so
+# no install to learn that pytest collects nothing.
+case libs-python-nested-plan
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    run plan test
+    exit 0
+    stdout python.install@.             check prerequisite:probe
+    stdout uv sync --check --locked --all-packages --quiet
+    stdout python.pytest@examples/demo
+    stdout-lacks python.install@examples
+    stdout-lacks python.pytest@examples/plain
+
+# A project below a lockfile that is no member of its workspace has no
+# lockfile to run from: its tests are a skip that says so, not an error.
+case libs-python-nested-no-lockfile
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/nested-nolock:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest examples/demo --json
+    exit 0
+    stdout "id":"python.pytest@examples/demo","action":"python.pytest","form":"run","status":"skipped","cause":"no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
+
+# A request for test files narrower than the project hands pytest those
+# files (with the host's sh: the stub stands for uv alone).
+case libs-python-pytest-request-test-file
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-logged:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest tests/test_add.py
+    exit 0
+    stderr no-tests-collected
+    file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
+    file-holds %case%/log /junit.xml tests/test_add.py\n
+
+# A request for a source file runs the whole suite: the tests that
+# exercise it lie elsewhere.
+case libs-python-pytest-request-source-file
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-logged:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest src/sample/lint.py
+    exit 0
+    file-holds %case%/log /junit.xml\n
+    file-lacks %case%/log relmap-request
+    file-lacks %case%/log src/sample
+
+# The report is xunit1, whose cases name their file: a failure is placed
+# at the last line of its own file its text names, and is kept under a
+# request for a source file, which the failing test exercises.
+case libs-python-pytest-located
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-xunit1:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest src/sample/lint.py --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: tests.test_add.test_fails"
+    stdout "path":"tests/test_add.py","line":9
+    stdout "state":"complete","cause":null,"exit":1
+
+# python.mypy is handed the project's directory unless its configuration
+# names its own `files`, which a target on the command line would
+# replace (with the host's sh: the stub stands for uv alone).
+case libs-python-mypy-default-target
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run check --only python.mypy
+    exit 0
+    file-holds %case%/log --no-color-output --no-error-summary .\n
+
+case libs-python-mypy-configured-files
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy-files
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run check --only python.mypy
+    exit 0
+    file-holds %case%/log --no-color-output --no-error-summary\n
 
 # python.pytest: two passes.
 case libs-python-pytest-clean

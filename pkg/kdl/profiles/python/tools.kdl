@@ -20,6 +20,10 @@ profile python layer=ecosystem {
         pin "0.16.9"
         versions git "https://github.com/astral-sh/ruff" tag=#"^(?<version>\d+\.\d+\.\d+)$"# require-asset=#true
         default-version "0.16.9"
+        // ruff keeps what it read of each file, keyed by the file's
+        // modification time and the settings in effect, and reads only
+        // what changed: per checkout, outside the tree.
+        cache lint env=RUFF_CACHE_DIR scope=checkout
         provide host
         provide recipe {
             fetch "https://github.com/astral-sh/ruff/releases/download/{version}/ruff-{triple}.tar.gz" {
@@ -108,16 +112,26 @@ profile python layer=ecosystem {
     // ---- install ----------------------------------------------------------
 
     // The project's environment, from its lockfile. `uv sync --check`
-    // exits 0 when the environment already matches it.
+    // exits 0 when the environment already matches it. Only a project
+    // that keeps a lockfile installs: a uv workspace has one environment
+    // and one lockfile at its root, and the root's install syncs every
+    // member into it (--all-packages), where a sync from a member would
+    // make the shared environment the member's alone, removing what the
+    // others need. A member's tasks are served by the root's install. A
+    // project below a lockfile that is no member of its workspace has
+    // no lockfile to install from: it has no install, and its tests say
+    // so (no-lockfile).
     action install kind=install tool=python.uv {
-        about "Syncs a uv project's environment with its lockfile"
+        about "Syncs a uv project's environment, every workspace member's with it, from its lockfile"
         on units {
             kinds python-project
+            classes python-lock
         }
         config "uv.lock" required=#true
-        check "uv" "sync" "--check" "--locked" "--quiet"
-        run "uv" "sync" "--locked" {
+        check "uv" "sync" "--check" "--locked" "--all-packages" "--quiet"
+        run "uv" "sync" "--locked" "--all-packages" {
             ok 0
+            outcome skip match=#"Unable to find lockfile at"# stream=stderr reason="no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
             parse core.exit
         }
     }
@@ -126,20 +140,21 @@ profile python layer=ecosystem {
 
     // ruff finds each file's nearest configuration itself;
     // --force-exclude keeps the configuration's excludes in force for
-    // files named on the command line, and --no-cache keeps the cache
-    // out of the tree.
+    // files named on the command line. --no-fix keeps the check from
+    // writing where the configuration says `fix = true`: only the fix
+    // form writes.
     action ruff-check kind=lint tool=python.ruff {
         about "Lints Python sources with ruff"
         on files {
             classes python-source python-script python-test
             not-tags generated fixture
         }
-        check "ruff" "check" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
+        check "ruff" "check" "--no-fix" "--output-format=json" "--force-exclude" "--color=never" "{files}" {
             ok 0
             findings 1
             parse python.ruff-check
         }
-        fix "ruff" "check" "--fix" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
+        fix "ruff" "check" "--fix" "--output-format=json" "--force-exclude" "--color=never" "{files}" {
             // 1: findings remain that have no safe fix.
             ok 0 1
         }
@@ -157,19 +172,23 @@ profile python layer=ecosystem {
         }
         // 1: files would be reformatted; 2: a file does not parse, in the
         // same array. Any other failure prints no array.
-        check "ruff" "format" "--check" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
+        check "ruff" "format" "--check" "--output-format=json" "--force-exclude" "--color=never" "{files}" {
             ok 0
             findings 1 2
             parse python.ruff-format
         }
-        fix "ruff" "format" "--no-cache" "--force-exclude" "--color=never" "{files}"
+        fix "ruff" "format" "--force-exclude" "--color=never" "{files}"
     }
 
     // ---- typecheck ------------------------------------------------------------
 
     // mypy in the project's environment, so it sees the project's
     // dependencies; off unless a repository enables it. --cache-dir
-    // /dev/null writes no cache to replay.
+    // /dev/null writes no cache to replay. mypy is handed the project's
+    // directory unless the configuration it reads (the first of
+    // mypy.ini, .mypy.ini, pyproject.toml with [tool.mypy], setup.cfg
+    // with [mypy]) names its own `files`: a target on the command line
+    // would replace them, checking what the project leaves out.
     action mypy kind=typecheck tool=python.uv default=off {
         about "Type-checks a Python project with mypy"
         on units {
@@ -178,9 +197,12 @@ profile python layer=ecosystem {
         needs python.install
         // 1: errors; 2: a blocking error, such as a file that does not
         // parse, still reported. A crash prints no record.
-        check "uv" "run" "--locked" "--no-sync" "mypy" "--output=json" "--cache-dir=/dev/null" "--no-color-output" "--no-error-summary" "." {
+        check "sh" "-c" #"c=; s=mypy; for f in mypy.ini .mypy.ini; do if [ -f "$f" ]; then c=$f; break; fi; done; if [ -z "$c" ] && [ -f pyproject.toml ] && grep -q '^\[tool\.mypy\]' pyproject.toml; then c=pyproject.toml; s=tool.mypy; fi; if [ -z "$c" ] && [ -f setup.cfg ] && grep -q '^\[mypy\]' setup.cfg; then c=setup.cfg; fi; if [ -z "$c" ] || ! awk -v s="$s" 'BEGIN {{ r = 1 }} /^[ \t]*\[/ {{ x = $0; sub(/^[ \t]*\[[ \t]*/, "", x); sub(/[ \t]*\].*$/, "", x); cur = x; next }} cur == s && /^[ \t]*files[ \t]*=/ {{ r = 0 }} END {{ exit r }}' "$c"; then set -- "$@" .; fi; exec uv run --locked --no-sync mypy --output=json --cache-dir=/dev/null --no-color-output --no-error-summary "$@""# "sh" {
             ok 0
             findings 1 2
+            // A project with no Python file of its own (a workspace
+            // root, a member that is only a manifest) has nothing to check.
+            outcome skip match=#"There are no \.py\[i\] files in directory"# stream=both reason="no-sources"
             parse python.mypy
         }
     }
@@ -193,19 +215,30 @@ profile python layer=ecosystem {
     // are keyed by a source's time and size, so an edit within the same
     // second can replay a stale verdict: they live in the task's
     // scratch directory, and no run reads another's.
+    //
+    // A project holding no test file (test_*.py, *_test.py, conftest.py)
+    // plans no run, and so no install to learn that pytest collects
+    // nothing. A request narrower than the project made only of test
+    // files hands pytest those files; any other request (a source file,
+    // a directory, a conftest.py) runs the whole suite. The report is
+    // xunit1, whose cases name their file, and a failure is placed at
+    // the last line of its own file that the failure's text names.
     action pytest kind=test tool=python.uv {
         about "Runs a Python project's pytest suite"
         on units {
             kinds python-project
+            classes python-test
         }
         needs python.install
         env PYTHONPYCACHEPREFIX "{scratch}/pycache"
-        run "sh" "-c" #"uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{work-paths}" {
+        args narrowed-to "--relmap-request" "{request}" when="narrowed and not work"
+        run "sh" "-c" #"if [ "${{1-}}" = --relmap-request ]; then shift; for f do case ${{f##*/}} in test_*.py|*_test.py) ;; *) set --; break ;; esac; done; fi; uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{narrowed-to}" "{work-paths}" {
             ok 0
             findings 1
             // pytest exits 5 when it collects no test: a project
             // without tests is passed by, not an error.
             outcome skip exit=5 reason="no-tests-collected"
+            outcome skip match=#"Unable to find lockfile at"# stream=stderr reason="no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
             parse core.junit
         }
         // ---- work tests ----

@@ -24,9 +24,10 @@ repo tern {
         }
         check "linter" "{files}"
     }
-    // classes select files, never units
-    action units-by-class kind=lint {
-        on units {
+    // classes select files (and the units holding them), never
+    // workspaces
+    action workspaces-by-class kind=lint {
+        on workspaces {
             classes rust-source
         }
         check "linter"

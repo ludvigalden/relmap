@@ -72,6 +72,21 @@ pub fn sarif(
     Ok(parsed)
 }
 
+/// The line of the last `FILE:LINE:` that starts a line of a failure's
+/// text, `FILE` written as the case's `file` attribute writes it.
+fn failure_line(text: &str, file: &str) -> Option<u32> {
+    let prefix = format!("{file}:");
+    text.lines()
+        .rev()
+        .filter_map(|line| line.trim_start().strip_prefix(&prefix))
+        .find_map(|rest| {
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            (!digits.is_empty() && rest[digits.len()..].starts_with(':'))
+                .then(|| digits.parse().ok())
+                .flatten()
+        })
+}
+
 pub fn junit(
     _parser: &Parser,
     _parse: &ParseUse,
@@ -119,10 +134,14 @@ pub fn junit(
                 &failure.text
             };
             record.detail = Some(tail(detail, 4000));
-            record.path = case
-                .attribute("file")
-                .and_then(|file| normalize_path(cx, file));
-            record.line = case.attribute("line").and_then(|line| line.parse().ok());
+            let file = case.attribute("file");
+            record.path = file.and_then(|file| normalize_path(cx, file));
+            // Where the failure text places it in its own file (pytest's
+            // `tests/test_x.py:12: AssertionError`, the last such line
+            // being the test's own frame), else the case's line.
+            record.line = file
+                .and_then(|file| failure_line(detail, file))
+                .or_else(|| case.attribute("line").and_then(|line| line.parse().ok()));
         } else if case.child("skipped").is_some() {
             record.status = TestStatus::Skipped;
         }

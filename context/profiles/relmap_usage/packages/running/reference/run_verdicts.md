@@ -56,7 +56,10 @@ contains the request (its package, its unit) is kept too. The filter
 applies to findings, never to the task's status: a widened task whose
 tool failed, or whose every finding lies outside the request while
 its exit says failure, is `unverified` (`outside-request`), and the
-run is `withheld`, not clean. An action declared `narrow skip` is not
+run is `withheld`, not clean. A test action's failures are the
+exception: a failing test is kept wherever its file lies, since a
+request for a source file runs the tests that exercise it, and those
+lie elsewhere. An action declared `narrow skip` is not
 widened: it is skipped (`cannot-narrow`) unless the request covers its
 group.
 
