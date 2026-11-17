@@ -22,6 +22,10 @@ two formatters over one file, actions ordered in a circle) also exits
 malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
 whatever the exit.
 
+Files of a `check` or `fix` request that no action in effect selects
+were checked by nothing. They do not change the state; the summary
+counts them (`unchecked`) and a note names the first few.
+
 ## Tasks and their causes
 
 Each task ends `clean`, `findings`, `changed` (a writing form changed
