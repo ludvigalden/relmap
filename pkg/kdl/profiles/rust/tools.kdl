@@ -82,10 +82,12 @@ profile rust layer=ecosystem {
         }
     }
 
-    // A crate that does not compile is neither formatted, linted nor
-    // tested; clippy, which subsumes check, gates in its place.
+    // A crate that does not compile is neither linted nor tested;
+    // clippy, which subsumes check, gates in its place. rustfmt only
+    // parses, so formatting does not wait for the compiler: a crate with
+    // a type error still has its formatting checked.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -157,6 +159,29 @@ profile rust layer=ecosystem {
         match #"^error: cannot update the lock file (?<path>\S+) because --locked was passed"#
         match #"^error: the lock file (?<path>\S+) needs to be updated but --locked was passed"#
     }
+    // The same refusal as a build, lint or test action meets it. Its
+    // users place it on the workspace's directory (`path=`), which holds
+    // any request inside the workspace, so a request narrower than the
+    // workspace keeps it: the lock lies outside the request, yet the
+    // refusal is the whole verdict of the task.
+    parser locked format=lines {
+        match #"^error: cannot update the lock file (?<path>\S+) because --locked was passed"#
+        match #"^error: the lock file (?<path>\S+) needs to be updated but --locked was passed"#
+    }
+    // What cargo itself says on standard error when it stops before or
+    // beside the compiler: a manifest it cannot read (its position on
+    // the arrow line below), a build script that failed, a compiler
+    // error in human form (a test build). The lines that restate what
+    // the JSON diagnostics, the lock refusal or the test report already
+    // say are dropped.
+    parser cargo format=lines {
+        skip #"^error: could not compile "#
+        skip #"^error: (?:cannot update the lock file \S+ because|the lock file \S+ needs to be updated but) --locked was passed"#
+        skip #"^error: (?:test|doctest|bench) failed, to rerun pass "#
+        skip #"^error: \d+ targets? failed:"#
+        match #"^error(?:\[(?<rule>[A-Za-z0-9_:-]+)\])?: (?<message>.*)$"#
+        amend #"^\s+--> (?<path>[^:\s][^:]*):(?<line>\d+):(?<column>\d+)$"#
+    }
 
     // ---- format ---------------------------------------------------------
 
@@ -172,18 +197,32 @@ profile rust layer=ecosystem {
         // A file is formatted under its crate's edition; batches never
         // mix editions.
         group rust-crate
+        // rustfmt formats a file and every out-of-line module it
+        // declares, as cargo fmt relies on: the crate's files are its
+        // members whatever the request, so what rustfmt reports of the
+        // modules beside a requested file is filtered as a widened
+        // task's findings are, and a fix outside the request is put back.
+        narrow widen
         var edition {
             read toml "Cargo.toml" "package.edition"
             read inherit "package.edition" from=workspace
             default "2021"
         }
-        check "rustfmt" "--check" "--files-with-diff" "--color" "never" "--edition" "{var.edition}" "{files}" {
+        // Only the files no other member reaches are handed over, as
+        // cargo fmt hands over the targets' roots: a module rustfmt
+        // reaches through `mod NAME;` of a member at the path cargo's
+        // layout gives it (NAME.rs or NAME/mod.rs beside, or under, the
+        // declaring file's directory) is not named again, so no file is
+        // formatted twice. A module it cannot place so (#[path], an
+        // inline module's children) stays named, and is at worst read
+        // twice.
+        check "sh" "-c" #"e=$1; shift; drop=" $(awk 'function declares(p, m,   l, x) {{ if (!(p in given)) return 0; if (!(p in loaded)) {{ loaded[p] = 1; while ((getline l < p) > 0) {{ if (l ~ /^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) {{ x = l; sub(/^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+/, "", x); sub(/[ \t]*;.*$/, "", x); decl[p, x] = 1 }} }} close(p) }} return ((p, m) in decl) }} BEGIN {{ for (i = 1; i < ARGC; i++) given[ARGV[i]] = 1; for (i = 1; i < ARGC; i++) {{ n = split(ARGV[i], part, "/"); m = part[n]; if (m !~ /\.rs$/) continue; sub(/\.rs$/, "", m); last = n - 1; if (m == "mod") {{ if (n < 2) continue; m = part[n - 1]; last = n - 2 }} d = ""; for (j = 1; j <= last; j++) d = d (j > 1 ? "/" : "") part[j]; pre = d == "" ? "" : d "/"; if ((d != "" && declares(d ".rs", m)) || declares(pre "mod.rs", m) || (pre "lib.rs" != ARGV[i] && declares(pre "lib.rs", m)) || (pre "main.rs" != ARGV[i] && declares(pre "main.rs", m))) printf "%d ", i }} exit }}' "$@")"; n=$#; i=0; for f do i=$((i + 1)); case $drop in *" $i "*) ;; *) set -- "$@" "$f" ;; esac; done; shift "$n"; exec rustfmt --check --files-with-diff --color never --edition "$e" "$@""# "sh" "{var.edition}" "{files}" {
             ok 0
             findings 1
             parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
             parse rust.errors stream=stderr rule="syntax"
         }
-        fix "rustfmt" "--color" "never" "--edition" "{var.edition}" "{files}"
+        fix "sh" "-c" #"e=$1; shift; drop=" $(awk 'function declares(p, m,   l, x) {{ if (!(p in given)) return 0; if (!(p in loaded)) {{ loaded[p] = 1; while ((getline l < p) > 0) {{ if (l ~ /^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) {{ x = l; sub(/^[ \t]*(#\[.*\][ \t]*)*(pub(\([^)]*\))?[ \t]+)?mod[ \t]+/, "", x); sub(/[ \t]*;.*$/, "", x); decl[p, x] = 1 }} }} close(p) }} return ((p, m) in decl) }} BEGIN {{ for (i = 1; i < ARGC; i++) given[ARGV[i]] = 1; for (i = 1; i < ARGC; i++) {{ n = split(ARGV[i], part, "/"); m = part[n]; if (m !~ /\.rs$/) continue; sub(/\.rs$/, "", m); last = n - 1; if (m == "mod") {{ if (n < 2) continue; m = part[n - 1]; last = n - 2 }} d = ""; for (j = 1; j <= last; j++) d = d (j > 1 ? "/" : "") part[j]; pre = d == "" ? "" : d "/"; if ((d != "" && declares(d ".rs", m)) || declares(pre "mod.rs", m) || (pre "lib.rs" != ARGV[i] && declares(pre "lib.rs", m)) || (pre "main.rs" != ARGV[i] && declares(pre "main.rs", m))) printf "%d ", i }} exit }}' "$@")"; n=$#; i=0; for f do i=$((i + 1)); case $drop in *" $i "*) ;; *) set -- "$@" "$f" ;; esac; done; shift "$n"; exec rustfmt --color never --edition "$e" "$@""# "sh" "{var.edition}" "{files}"
     }
 
     // ---- typecheck and lint ------------------------------------------------
@@ -198,10 +237,12 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        check "cargo" "check" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
+        check "cargo" "check" "--locked" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.cargo stream=stderr rule="cargo" severity=error
         }
     }
     action clippy kind=lint tool=rust.cargo {
@@ -215,14 +256,16 @@ profile rust layer=ecosystem {
         exclusive "cargo-build-dir"
         // clippy reports everything check does, and gates in its place.
         subsumes rust.check
-        check "cargo" "clippy" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
+        check "cargo" "clippy" "--locked" "--keep-going" "--all-targets" "--message-format=json" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.cargo stream=stderr rule="cargo" severity=error
         }
         // relmap hashes and restores what a fixer writes itself, so
         // cargo's own guards against a dirty or unversioned tree are off.
-        fix "cargo" "clippy" "--fix" "--allow-dirty" "--allow-staged" "--allow-no-vcs" "--all-targets" "{members}"
+        fix "cargo" "clippy" "--locked" "--fix" "--allow-dirty" "--allow-staged" "--allow-no-vcs" "--all-targets" "{members}"
     }
     // Documentation warnings: broken intra-doc links and the like. On
     // request only (`--with doc`): it builds every crate's docs.
@@ -235,10 +278,12 @@ profile rust layer=ecosystem {
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
         label doc
-        check "cargo" "doc" "--no-deps" "--keep-going" "--message-format=json" "{members}" {
+        check "cargo" "doc" "--locked" "--no-deps" "--keep-going" "--message-format=json" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.cargo stream=stderr rule="cargo" severity=error
         }
     }
 
@@ -263,6 +308,7 @@ profile rust layer=ecosystem {
             findings 101
             stream stderr
             parse rust.lock rule="lockfile" severity=error message="Cargo.lock does not match the manifests" fixable=#true
+            parse rust.cargo rule="cargo" severity=error
         }
         run "cargo" "update" "--workspace"
     }
@@ -277,11 +323,13 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        run "cargo" "test" "--no-fail-fast" "{members}" "{work-filter}" {
+        run "cargo" "test" "--locked" "--no-fail-fast" "{members}" "{work-filter}" {
             ok 0
             findings 101
             stream both
             parse rust.libtest
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.cargo stream=stderr rule="cargo" severity=error
         }
         // ---- work tests ----
         // A work test runs in a work copy of the workspace, kept outside
@@ -347,10 +395,12 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        run "cargo" "build" "--message-format=json" "{members}" {
+        run "cargo" "build" "--locked" "--message-format=json" "{members}" {
             ok 0
             findings 101
             parse rust.diagnostics
+            parse rust.locked stream=stderr rule="lockfile" severity=error message="Cargo.lock does not match the manifests; cargo refused to update it (--locked)" fixable=#true path="{group.root}"
+            parse rust.cargo stream=stderr rule="cargo" severity=error
             capture key="target.name" value="executable" {
                 where "reason" equals="compiler-artifact"
                 where "executable" exists=#true

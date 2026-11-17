@@ -1,0 +1,9 @@
+@ROOT@
+--check
+--files-with-diff
+--color
+never
+--edition
+2021
+src/commented.rs
+src/lib.rs

@@ -1,5 +1,6 @@
 @ROOT@
 build
+--locked
 --message-format=json
 -p
 broken

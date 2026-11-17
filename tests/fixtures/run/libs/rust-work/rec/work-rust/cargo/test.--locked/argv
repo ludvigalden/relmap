@@ -1,4 +1,5 @@
 test
+--locked
 --no-fail-fast
 -p
 good
