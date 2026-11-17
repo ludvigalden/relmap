@@ -124,9 +124,9 @@ pub(crate) struct RunFlags {
     #[arg(long, value_name = "SEVERITY")]
     pub(crate) fail_on: Option<SeverityArg>,
     /// The most tool processes alive at once, each weighted by its
-    /// action's slots
-    #[arg(long, value_name = "N", default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..))]
-    pub(crate) max_tools: u32,
+    /// action's slots (default: the CPUs available to relmap)
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u32).range(1..))]
+    pub(crate) max_tools: Option<u32>,
     /// Fetch nothing: a tool is used only where it is already had
     #[arg(long)]
     pub(crate) offline: bool,
@@ -182,7 +182,9 @@ impl RunFlags {
             with: self.with.clone(),
             dependents: self.dependents,
             fail_on: self.fail_on.map(SeverityArg::severity),
-            max_tools: self.max_tools,
+            max_tools: self
+                .max_tools
+                .unwrap_or_else(run_exec::options::default_max_tools),
             offline: self.offline,
             no_install: self.no_install,
             frozen: self.frozen,

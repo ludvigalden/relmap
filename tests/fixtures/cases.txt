@@ -6505,15 +6505,36 @@ case run-exclusive
     file-holds %case%/hold.log start h1\nend h1
     file-holds %case%/hold.log start h3\nend h3
 
-# Concurrency. By default two tool processes are alive at once.
+# Concurrency. By default as many tool processes are alive at once as
+# relmap has CPUs available: two, on two CPUs.
 case run-max-tools-default
-    kind relmap
+    kind program
     fixture run/base
     layer run/max-tools
     env HOLDLOG %case%/hold.log
-    run check
+    run taskset -c 0,1 relmap check
     exit 0
     overlap %case%/hold.log 2
+
+# Concurrency. The default follows the CPUs: three, on three.
+case run-max-tools-default-cpus
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run taskset -c 0-2 relmap check
+    exit 0
+    overlap %case%/hold.log 3
+
+# Concurrency. One CPU, one tool process at a time.
+case run-max-tools-default-one
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run taskset -c 0 relmap check
+    exit 0
+    overlap %case%/hold.log 1
 
 # Concurrency. `--max-tools N` raises the limit.
 case run-max-tools-flag
