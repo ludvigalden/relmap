@@ -133,7 +133,7 @@ pub struct Options {
     /// `--fail-on SEVERITY`; absent: the repository's, else any finding.
     pub fail_on: Option<Severity>,
     /// `--max-tools N`: the most tool processes alive at once, weighted
-    /// by each action's `slots`.
+    /// by each action's `slots`; by default, [`default_max_tools`].
     pub max_tools: u32,
     /// `--offline`: tools are never fetched.
     pub offline: bool,
@@ -199,6 +199,15 @@ pub struct Options {
     pub earlier: Option<std::sync::Arc<crate::earlier::Earlier>>,
 }
 
+/// The `--max-tools` a run takes when none is given: the CPUs available
+/// to the process (its affinity and quota, where the platform says), at
+/// least one.
+pub fn default_max_tools() -> u32 {
+    std::thread::available_parallelism()
+        .map_or(1, |cpus| u32::try_from(cpus.get()).unwrap_or(u32::MAX))
+        .max(1)
+}
+
 impl Default for Options {
     fn default() -> Options {
         Options {
@@ -208,7 +217,7 @@ impl Default for Options {
             dependents: false,
             widen: false,
             fail_on: None,
-            max_tools: 2,
+            max_tools: default_max_tools(),
             offline: false,
             no_install: false,
             frozen: false,

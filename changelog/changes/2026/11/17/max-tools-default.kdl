@@ -1,0 +1,8 @@
+change max-tools-default {
+    summary "Run as many tool processes at once as relmap has CPUs"
+    category performance
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec"
+    commit "16a6cf8afe7c127b3fd28cdb063e628b27d34a97"
+    detail "The run verbs' --max-tools defaults to the CPUs available to the process, as its affinity and quota allow, instead of 2; --max-tools N still sets the limit."
+}

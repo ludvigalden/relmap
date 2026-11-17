@@ -6505,15 +6505,36 @@ case run-exclusive
     file-holds %case%/hold.log start h1\nend h1
     file-holds %case%/hold.log start h3\nend h3
 
-# Concurrency. By default two tool processes are alive at once.
+# Concurrency. By default as many tool processes are alive at once as
+# relmap has CPUs available: two, on two CPUs.
 case run-max-tools-default
-    kind relmap
+    kind program
     fixture run/base
     layer run/max-tools
     env HOLDLOG %case%/hold.log
-    run check
+    run taskset -c 0,1 relmap check
     exit 0
     overlap %case%/hold.log 2
+
+# Concurrency. The default follows the CPUs: three, on three.
+case run-max-tools-default-cpus
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run taskset -c 0-2 relmap check
+    exit 0
+    overlap %case%/hold.log 3
+
+# Concurrency. One CPU, one tool process at a time.
+case run-max-tools-default-one
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run taskset -c 0 relmap check
+    exit 0
+    overlap %case%/hold.log 1
 
 # Concurrency. `--max-tools N` raises the limit.
 case run-max-tools-flag
@@ -6524,6 +6545,23 @@ case run-max-tools-flag
     run check --max-tools 5
     exit 0
     overlap %case%/hold.log 5
+
+# ---- sched: dependency-driven scheduling ----
+
+# Scheduling. A task starts as soon as what it needs is done: the task
+# that needs a quick one runs while an unrelated slow one is still
+# running, instead of waiting for everything planned before it.
+case run-schedule-unrelated
+    kind relmap
+    fixture run/base
+    layer run/schedule
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 4
+    exit 0
+    file-holds %case%/hold.log end prep\nstart after\nend after\nend slow
+    stderr demo.after@.  check clean
+
+# ---- end sched ----
 
 # Concurrency. `slots` is how much of the limit one invocation takes: a
 # task weighing all of it runs alone, the others share it.
