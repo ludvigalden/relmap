@@ -10298,6 +10298,25 @@ case libs-node-install-stale-lock
     errors RELMAP-EXE021 RELMAP-EXE021
     stderr node.install@. is not satisfied
 
+# ---- profiles: node ----
+# node.install: a lockfile newer than pnpm's copy of it, byte for byte
+# the same (a checkout or a touch that changed nothing), needs no
+# install: the probe holds, where it used to send relmap install into a
+# reinstall that left the copy older still.
+case libs-node-install-touched-lock
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
+    step touch -d 2099-01-01 pnpm-lock.yaml
+    run install --only node.install
+    exit 0
+    errors
+    stderr node.install@.  run   clean
+    stderr already satisfied
+
 # ---- the files of a web repository, and the node library's workspace tools ----
 
 # The tree's dotfiles, stylesheets, GraphQL, site metadata and media

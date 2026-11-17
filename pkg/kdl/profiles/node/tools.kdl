@@ -182,9 +182,15 @@ profile node layer=ecosystem {
     // every install, up to date or not), and pnpm's own check of the
     // manifests against what it installed holds. The copy is not
     // compared byte for byte: pnpm writes it in its own style, which a
-    // committed lockfile that a formatter keeps never equals. Verified
-    // against pnpm 10.18.1: an absent install, a changed manifest and a
-    // newer lockfile each fail the probe.
+    // committed lockfile that a formatter keeps never equals; but a
+    // lockfile newer than the copy and byte for byte the same (a
+    // checkout or a touch that changed nothing) counts as installed.
+    // The time is load-bearing: pnpm's own check reads the manifests,
+    // not the lockfile, so a lockfile a pull changed under an install
+    // passes it. Verified against pnpm 10.18.1: an absent install, a
+    // changed manifest and a newer lockfile that differs each fail the
+    // probe; a lockfile whose versions changed with the manifests as
+    // they were passes pnpm's check.
     //
     // A workspace that keeps its lockfile out of git (its ignore rules
     // leave it out) is resolved afresh, as its own install is: pnpm
@@ -200,7 +206,7 @@ profile node layer=ecosystem {
         config "pnpm-lock.yaml" "pnpm-workspace.yaml" required=#true
         args locked "--frozen-lockfile" when="file pnpm-lock.yaml"
         args unlocked "--no-frozen-lockfile" unless="file pnpm-lock.yaml"
-        check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
+        check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && {{ test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml || cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml; }} && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
         run "pnpm" "install" "{locked}" "{unlocked}" {
             ok 0
             parse core.exit
