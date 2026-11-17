@@ -1229,6 +1229,7 @@ impl Vet<'_> {
         self.forms(name, action, site);
         self.verdicts(name, action, site);
         self.group(name, action, site);
+        self.handed(name, action, site);
         let tool = action.tool.as_ref().map(|tool| tool.written().to_owned());
         let probed = tool
             .as_deref()
@@ -1961,6 +1962,56 @@ impl Vet<'_> {
             ),
             site,
         );
+    }
+
+    /// An action on files or directories whose forms hand its tool none
+    /// of them runs over its whole group whatever is asked: every narrower
+    /// request widens it. That is worth saying unless `narrow` says it.
+    fn handed(&mut self, name: &str, action: &Action, site: &Site) {
+        let level = action.on.level;
+        if !matches!(level, ScopeLevel::Files | ScopeLevel::Dirs) || action.narrow.is_some() {
+            return;
+        }
+        // A directory that is its own group and the task's working
+        // directory is handed by where the tool runs.
+        if level == ScopeLevel::Dirs
+            && action.group.is_none()
+            && action.cwd.as_ref().is_none_or(|cwd| cwd.as_str() == "group")
+        {
+            return;
+        }
+        let group = |wanted: &str| {
+            action
+                .args
+                .iter()
+                .find(|group| group.name.as_str() == wanted)
+                .map(|group| group.args.iter().map(|arg| arg.as_str().to_owned()).collect())
+        };
+        for (form, invocation) in [("check", &action.check), ("fix", &action.fix), ("run", &action.run)] {
+            let Some(invocation) = invocation else {
+                continue;
+            };
+            let argv: Vec<&str> = std::iter::once(invocation.program.as_str())
+                .chain(invocation.args.iter().map(|arg| arg.as_str()))
+                .collect();
+            if crate::expand::hands_members(
+                &argv,
+                level == ScopeLevel::Files,
+                level == ScopeLevel::Dirs,
+                &group,
+            ) {
+                continue;
+            }
+            let lists = if level == ScopeLevel::Files { "{files}" } else { "{dirs}" };
+            self.report(
+                &diagnostics::MEMBERS_NOT_HANDED,
+                format!(
+                    "the {form} form of {name} hands its tool none of the {} it selects (no {lists} or {{members}}): it runs over its whole group, and a narrower request is widened; hand them, or declare `narrow widen` or `narrow skip`",
+                    if level == ScopeLevel::Files { "files" } else { "directories" }
+                ),
+                site,
+            );
+        }
     }
 
     fn group(&mut self, name: &str, action: &Action, site: &Site) {

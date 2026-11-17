@@ -1108,6 +1108,17 @@ impl Cx<'_> {
 
     /// The task skeletons of one action over a scope, one per group and
     /// variable partition, not yet batched or expanded.
+    /// The directory an action's tasks of a group run in.
+    fn cwd_of(&self, action: &Action, group: &str) -> String {
+        match &action.cwd {
+            WorkDir::Group => group.to_string(),
+            WorkDir::Repo => ".".to_string(),
+            WorkDir::Unit => index::unit_of(self.index, group, None)
+                .map_or(group.to_string(), |unit| unit.root.clone()),
+            WorkDir::Path(path) => path.clone(),
+        }
+    }
+
     pub(crate) fn drafts(
         &self,
         action: &Action,
@@ -1243,6 +1254,18 @@ impl Cx<'_> {
                 members.dedup();
                 widened = true;
             }
+            // An action on files or directories whose form hands its tool
+            // none of them runs over whatever the tool finds from its
+            // working directory: under a request that does not hold that
+            // directory it is widened, and only what lies inside the
+            // request is kept.
+            if matches!(action.on, On::Files | On::Dirs)
+                && !widened
+                && !action.hands_members(form)
+                && !scope.contains(&self.cwd_of(action, &group))
+            {
+                widened = true;
+            }
             if widened && action.narrow_skip {
                 skip(
                     id,
@@ -1264,13 +1287,7 @@ impl Cx<'_> {
                         .push(member);
                 }
             }
-            let cwd = match &action.cwd {
-                WorkDir::Group => group.clone(),
-                WorkDir::Repo => ".".to_string(),
-                WorkDir::Unit => index::unit_of(self.index, &group, None)
-                    .map_or(group.clone(), |unit| unit.root.clone()),
-                WorkDir::Path(path) => path.clone(),
-            };
+            let cwd = self.cwd_of(action, &group);
             // A commit is no place: its tasks run at the root unless a
             // directory is named.
             let (group_id, cwd) = match (&action.cwd, action.on) {
