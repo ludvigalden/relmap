@@ -1,0 +1,8 @@
+change max-tools-default {
+    summary "Default --max-tools to the processors the run may use"
+    category performance
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec"
+    commit "2df084233584301cc6d60c27d3af537a05978759"
+    detail "At most two tool processes ran at once unless --max-tools said more. The default is now the processors the process may use (CPU affinity and a cgroup quota considered), 2 where that cannot be read; exclusive keys, slots and memory claims still keep heavy tools apart."
+}

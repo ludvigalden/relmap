@@ -1,0 +1,8 @@
+change plan-predicts {
+    summary "Plan what the run would do with each tool and the network"
+    category fixed
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec" "pkg/rs/tool-store"
+    commit "7c969915ea9202bcecaa6f0aefeadd1958689e0c"
+    detail "plan skips an action that needs the network only under --offline, keeps the tasks of a tool a recipe would install with a note that the run installs it first, and makes a tool no provider has the skip the run makes. tools doctor reports a tool a recipe would install as installable, which withholds nothing."
+}

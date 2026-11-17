@@ -1,0 +1,8 @@
+change unchecked-files {
+    summary "Say which files of a check nothing selected"
+    category added
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "5b82301d49a9b4150809f38e6c6516eb7255d5e6"
+    detail "check and fix note how many files of the request no action in effect selects, naming the first few, and their JSON summary carries the count as unchecked. A map that runs nothing over most of a repository is no longer silently complete."
+}
