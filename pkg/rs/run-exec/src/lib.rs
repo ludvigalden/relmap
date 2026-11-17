@@ -34,6 +34,7 @@ use run_model::verdict::{self, EXIT_USAGE, RunInput};
 use tool_store::Store;
 
 pub use earlier::Earlier;
+pub use exec::tool_skip;
 pub use options::{CasesContext, EnvMode, Options, Postlude, SuiteContext, Timeouts};
 
 /// Everything a run reads.

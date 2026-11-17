@@ -292,6 +292,9 @@ pub struct Unresolved {
     pub cause: String,
     /// More, when there is more: the end of an installer's output.
     pub detail: String,
+    /// A provider would have installed it, had installing been allowed
+    /// (`no_install`): a run that may install has it.
+    pub installable: bool,
 }
 
 impl fmt::Display for Unresolved {

@@ -11264,8 +11264,9 @@ case registry-network-allowed-skip
     stderr network-denied
 
 # `plan` asks each tool its version where it is to be had without
-# installing anything: an unmet requirement is the skip a run would
-# make, and a tool that is not to be had is said to be on its task.
+# installing anything, and shows what the run would make of it: an
+# unmet requirement, a tool no provider has and one at another version
+# than its pin, with nothing to install it, are the skips a run makes.
 case run-plan-probes-tools
     kind relmap
     fixture run/base
@@ -11274,8 +11275,8 @@ case run-plan-probes-tools
     exit 0
     stdout demo.with-old@.
     stdout tool-unusable: demo.old: needs stub 2 or newer
-    stdout demo.ghost is not to be had without installing: tool-missing: host: no-such-tool-anywhere is not on PATH
-    stdout demo.pinned is not to be had without installing: tool-pin-mismatch
+    stdout demo.with-ghost@.         skipped                   tool-missing: demo.ghost: host: no-such-tool-anywhere is not on PATH
+    stdout demo.with-pinned@.        skipped                   tool-pin-mismatch: demo.pinned: host: it is 1.2.3, the pin wants 9.9.9
 
 # --allow-skip lets only network-denied pass: a missing tool, an install
 # not done or a failed prerequisite never reads as a complete
@@ -25221,3 +25222,56 @@ case run-world-plan-dependents-files-stay
     stdout demo.notes@.               check requested        1     1  stub echo crates/core/src/lib.txt
     stdout demo.dirs@crates/app/src
     stdout demo.dirs@crates/cli/src
+
+# ---- verdict stream: plan says what the run would do ----
+# A tool a recipe installs is not had yet: `plan` keeps its tasks and
+# says the run installs it first, as `check` then does.
+case run-plan-recipe-installs-first
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run plan check
+    exit 0
+    stdout demo.lint@.
+    stdout demo.rt is not had yet: the run installs it first (tool-missing: recipe: not in the store (no-install))
+    stdout-lacks tool-missing: demo.rt
+
+# Under --no-install the run would install nothing: plan shows the skip
+# `check --no-install` makes.
+case run-plan-recipe-no-install-skips
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run plan check --no-install
+    exit 0
+    stdout demo.lint@.
+    stdout tool-missing: demo.rt: recipe: not in the store (no-install)
+
+# `tools doctor` says a tool a recipe would install can be had, and
+# withholds nothing for it.
+case run-doctor-recipe-installable
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor
+    exit 0
+    errors
+    stdout tool demo.rt installable: recipe: not in the store (no-install)
+
+# A task that needs the network is planned as the run would run it: it
+# is skipped only when the run is offline.
+case registry-network-plan-online
+    kind relmap
+    fixture run/base
+    layer registry/network
+    run plan check
+    exit 0
+    stdout-lacks network-denied
+
+case registry-network-plan-offline
+    kind relmap
+    fixture run/base
+    layer registry/network
+    run plan check --offline
+    exit 0
+    stdout network-denied
