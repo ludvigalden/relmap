@@ -1,0 +1,11 @@
+release relmap version="0.1.1" channel=stable {
+    summary "First pinnable relmap release"
+    paragraph "relmap builds from a committed lockfile that takes kdlith from its pinned git revision, under a pinned toolchain, so this release builds with --locked anywhere. A pipeline runs the checks and the fixture suite on every change."
+    includes workspace-version locked-build pipeline
+    section internal {
+        item "Keep the version of the relmap line in the workspace manifest" covers=workspace-version
+        item "Build from a committed lockfile and a pinned toolchain" covers=locked-build
+        item "Run relmap check and the fixture suite on every change" covers=pipeline
+    }
+    sealed at="7afa2858ca1da858c34b2dbb268531b11b7f67c5"
+}

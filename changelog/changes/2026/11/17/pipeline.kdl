@@ -1,0 +1,9 @@
+change pipeline {
+    summary "Run relmap check and the fixture suite on every change"
+    category internal
+    impact internal
+    touches "@repo"
+    commit "6714ce1e309ef39005dca984ff96dfa1d7bc418d"
+    commit "d2ef12307d0d01ce44cdd60932316cc5617bf0e1"
+    detail "A workflow builds relmap from the locked graph, then runs the checks the map declares and the fixture suite, on every push to main and every pull request."
+}

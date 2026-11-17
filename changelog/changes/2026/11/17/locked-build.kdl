@@ -1,0 +1,9 @@
+change locked-build {
+    summary "Build relmap from a committed lockfile and a pinned toolchain"
+    category internal
+    impact internal
+    touches "Cargo.toml" "@repo"
+    commit "dd178bdc5966f2f71e1853f759f1c8ae3ded4faf"
+    commit "8ac7c1bd30e4496426b8b3971c8d8a46352be781"
+    detail "The workspace commits Cargo.lock, with the kdlith crates resolved from the git revision the manifest pins, and rust-toolchain.toml, so a build from a pinned revision with --locked resolves the same graph on any machine."
+}
