@@ -23,3 +23,21 @@ data in run libraries.
 
 The user documentation is under `context/`: `relmap_usage` for running
 the CLI, `relmap_authoring` for writing declarations.
+
+## Building
+
+relmap builds from the committed `Cargo.lock` and the toolchain
+`rust-toolchain.toml` pins:
+
+```sh
+cargo build --release --locked -p relmap
+```
+
+The `kdlith-*` crates resolve from the git revision the root
+`Cargo.toml` pins. To build against a local kdlith checkout instead,
+write a `[patch."https://github.com/ludvigalden/kdlith"]` table naming
+the path of each `kdlith-*` crate into an uncommitted file and pass it
+per command, for example `cargo build --config .cargo/kdlith-local.toml`.
+Nothing patches the build unless a command asks for it. A patched
+build rewrites the kdlith entries of `Cargo.lock`; restore the file
+before committing.
