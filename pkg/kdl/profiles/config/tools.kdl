@@ -44,8 +44,9 @@ profile config layer=ecosystem {
         }
     }
 
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -82,7 +83,7 @@ profile config layer=ecosystem {
         about "Validates CUE packages with cue vet"
         on dirs {
             classes cue-source
-            not-tags generated
+            not-tags generated fixture
         }
         member "./{dir}"
         check "cue" "vet" "-c=false" "{members}" {
@@ -97,7 +98,7 @@ profile config layer=ecosystem {
         concern format
         on files {
             classes cue-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "cue" "fmt" "--check" "--files" "{files}" {
             ok 0
@@ -111,7 +112,7 @@ profile config layer=ecosystem {
         about "Evaluates Pkl modules, reporting the errors they raise"
         on files {
             classes pkl-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "pkl" "eval" "--format" "json" "{files}" {
             ok 0

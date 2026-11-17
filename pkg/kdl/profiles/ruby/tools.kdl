@@ -45,23 +45,27 @@ profile ruby layer=ecosystem {
         }
     }
 
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
     // ---- lint -------------------------------------------------------------
 
-    // `ruby -wc`: `Syntax OK`, or `PATH:LINE: warning: MESSAGE` lines
-    // (which keep the exit at 0) and the syntax errors.
+    // What `ruby -wc` reports, for every file of the batch in one ruby:
+    // `ruby -c` checks the first file it is given and runs no other, so
+    // each file is compiled (and not run) by the interpreter's own
+    // compiler under -w: `PATH:LINE: warning: MESSAGE` lines (which keep
+    // the exit at 0), and each syntax error as `ruby -c` prints it,
+    // `ruby: PATH:LINE: MESSAGE (SyntaxError)` and the lines after it.
     action ruby-syntax kind=lint tool=ruby.ruby default=off {
         about "Checks the syntax of Ruby sources with ruby -wc"
         on files {
             classes ruby-source
-            not-tags generated
+            not-tags generated fixture
         }
-        batch 1
-        check "ruby" "-wc" "{files}" {
+        check "ruby" "-we" #"ok = true; ARGV.each {{ |f| begin; RubyVM::InstructionSequence.compile_file(f); rescue SyntaxError => e; ok = false; l = e.message.lines; $stderr.puts "ruby: #{{l.first.chomp}} (SyntaxError)"; $stderr.print l.drop(1).join; end }}; exit(ok ? 0 : 1)"# "{files}" {
             ok 0
             findings 1
             stream both

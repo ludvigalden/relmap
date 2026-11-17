@@ -62,8 +62,9 @@ profile php layer=ecosystem {
         }
     }
 
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -101,7 +102,7 @@ profile php layer=ecosystem {
         about "Lints PHP sources with mago lint"
         on files {
             classes php-source
-            not-tags generated
+            not-tags generated fixture
         }
         config "mago.toml" required=#true
         group config
@@ -117,7 +118,7 @@ profile php layer=ecosystem {
         concern format
         on files {
             classes php-source
-            not-tags generated
+            not-tags generated fixture
         }
         config "mago.toml" required=#true
         group config
@@ -149,7 +150,7 @@ profile php layer=ecosystem {
         about "Checks the syntax of PHP sources with php -l"
         on files {
             classes php-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "php" "-n" "-d" "display_errors=stderr" "-l" "{files}" {
             ok 0

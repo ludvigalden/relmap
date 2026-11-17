@@ -4839,6 +4839,7 @@ case suggest-fixture-data-kept
     run check --only core.trailing-whitespace --only core.final-newline --only core.conflict-markers
     exit 0
     stderr-lacks tests/fixtures/case/index.js
+    stderr-lacks tests/fixtures/case/package.json
 
 case suggest-fixture-data-checked-outside-fixture-area
     kind relmap
@@ -4846,7 +4847,7 @@ case suggest-fixture-data-checked-outside-fixture-area
     layer valid/suggest-mapped
     run check --only core.trailing-whitespace
     exit 1
-    stderr tests/fixtures/case/index.js
+    stderr tests/fixtures/case/package.json
 
 # Fixture data is data: a file of it no class claims is no warning.
 case suggest-fixture-data-needs-no-class
@@ -9270,6 +9271,63 @@ case libs-core-fn-findings
     exit 1
     records expect/fn-findings.jsonl
 
+# ---- profiles: core text hygiene ----
+# core.final-newline with the host's sh and awk: one awk reads the batch;
+# an empty file passes, a name holding `=` is read as a file, not as an
+# awk assignment.
+case libs-core-text-final-newline
+    kind relmap
+    fixture run/libs/core-text
+    run check --only core.final-newline --json
+    exit 1
+    stdout "rule":"final-newline","severity":"warn","message":"No line break at the end of the file","detail":null,"path":"docs/a=b.md"
+    stdout "rule":"final-newline","severity":"warn","message":"No line break at the end of the file","detail":null,"path":"docs/nonl.md"
+    stdout-lacks "path":"docs/empty.md"
+    stdout-lacks "path":"docs/ok.md"
+
+# Its fix appends the line break to each such file, and to no other.
+case libs-core-text-final-newline-fix
+    kind relmap
+    fixture run/libs/core-text
+    run fix --only core.final-newline
+    exit 0
+    file-holds docs/nonl.md no break at the end\n
+    file-holds docs/a=b.md an assignment-like name\n
+    file-lacks docs/ok.md fine\n\n
+
+# Code is its formatter's: a trailing blank in a here-document is part
+# of the program, so the whitespace check and its fix pass code by.
+case libs-core-text-code-passed-by
+    kind relmap
+    fixture run/libs/core-text
+    run fix --only core.trailing-whitespace --only core.markdown-trailing-whitespace
+    exit 0
+    file-holds scripts/here.sh kept \nEOF
+    file-holds docs/space.md a line\n\n
+
+# core.code-trailing-whitespace, where a repository turns it on, reports
+# it and never writes.
+case libs-core-text-code-reported
+    kind relmap
+    fixture run/libs/core-text
+    layer run/libs/core-text-code
+    run fix --json
+    exit 1
+    stdout "rule":"trailing-whitespace","severity":"warn","message":"Trailing whitespace (in a string literal it is part of the program)","detail":null,"path":"scripts/here.sh","line":3
+    file-holds scripts/here.sh kept \nEOF
+
+# Where rumdl is configured and in effect, its MD009 judges a markdown
+# file's trailing whitespace, by that file's configuration: the grep
+# check is superseded there.
+case libs-core-text-markdown-rumdl-preferred
+    kind relmap
+    fixture run/libs/core-text
+    layer run/libs/core-text-rumdl
+    run plan check docs/space.md
+    exit 0
+    stdout core.markdown-lint@.
+    stdout superseded: core.markdown-lint serves trailing-whitespace for this (.rumdl.toml)
+
 # core.final-newline: every file ends in a line break.
 case libs-core-fn-clean
     kind relmap
@@ -9656,7 +9714,7 @@ case libs-python-script-ruff
     layer run/libs/python-script
     run plan check --only python.ruff-check scripts/report
     exit 0
-    stdout ruff check --output-format=json --no-cache --force-exclude --color=never scripts/report
+    stdout ruff check --no-fix --output-format=json --force-exclude --color=never scripts/report
 
 # A repository-level action attached to a unit needs the prerequisite
 # tasks of that unit's line only: the build of its own workspace.
@@ -9697,7 +9755,8 @@ case libs-rust-clippy-clean
     exit 0
     records expect/clippy-clean.jsonl
 
-# rust.clippy: a manifest cargo cannot read exits 101 with no diagnostic.
+# rust.clippy: a manifest cargo cannot read exits 101 with no JSON
+# diagnostic; what cargo says on stderr is the finding, at its position.
 case libs-rust-clippy-error
     kind relmap
     fixture run/libs/rust
@@ -9705,7 +9764,7 @@ case libs-rust-clippy-error
     env STUB_ROOT %tree%
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run check --only rust.clippy crates/good --json
-    exit 3
+    exit 1
     records expect/clippy-error.jsonl
 
 # A crate directory that is also a node package reads a name for each
@@ -9741,7 +9800,8 @@ case libs-rust-check-clean
     exit 0
     records expect/check-clean.jsonl
 
-# rust.check: a manifest cargo cannot read exits 101 with no diagnostic.
+# rust.check: a manifest cargo cannot read exits 101 with no JSON
+# diagnostic; what cargo says on stderr is the finding, at its position.
 case libs-rust-check-error
     kind relmap
     fixture run/libs/rust
@@ -9749,7 +9809,7 @@ case libs-rust-check-error
     env STUB_ROOT %tree%
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run check --only rust.check crates/good --json
-    exit 3
+    exit 1
     records expect/check-error.jsonl
 
 # rust.rustfmt: rustfmt names the file that differs, by its absolute path, after the gate.
@@ -9824,7 +9884,8 @@ case libs-rust-test-clean
     exit 0
     records expect/test-clean.jsonl
 
-# rust.test: no test ran and no summary line was printed.
+# rust.test: a manifest cargo cannot read is the gate's cargo finding, which
+# withholds the tests and fails the run by itself.
 case libs-rust-test-error
     kind relmap
     fixture run/libs/rust
@@ -9832,7 +9893,7 @@ case libs-rust-test-error
     env STUB_ROOT %tree%
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run test --only rust.test crates/good --json
-    exit 3
+    exit 1
     records expect/test-error.jsonl
 
 # rust.doc: rustdoc's warnings, on request.
@@ -9879,7 +9940,8 @@ case libs-rust-lockfile-clean
     exit 0
     records expect/lockfile-clean.jsonl
 
-# rust.lockfile: a manifest cargo cannot read is no lock finding.
+# rust.lockfile: a manifest cargo cannot read is no lock finding: it is
+# the cargo finding at its position.
 case libs-rust-lockfile-error
     kind relmap
     fixture run/libs/rust
@@ -9887,8 +9949,64 @@ case libs-rust-lockfile-error
     env STUB_ROOT %tree%
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run check --only rust.lockfile --json
-    exit 3
+    exit 1
     records expect/lockfile-error.jsonl
+
+# ---- profiles: rust ----
+# Every cargo command that resolves the workspace runs --locked: a lock
+# that no longer matches the manifests is refused, not rewritten, and
+# the refusal is the lockfile finding, on the workspace's directory so
+# that a request inside the workspace keeps it.
+case libs-rust-clippy-locked
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-mods
+    env STUB_TOOLS %tree%/rec/clippy-locked:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run check --only rust.clippy crates/good --json
+    exit 1
+    stdout "argv":["cargo","clippy","--locked",
+    stdout "rule":"lockfile","severity":"error","message":"Cargo.lock does not match the manifests; cargo refused to update it (--locked)","detail":null,"path":"."
+    stdout "fixable":true
+    stdout "state":"complete","cause":null,"exit":1
+
+# rustfmt formats every out-of-line module a file declares: it is handed
+# only the files no other member reaches through `mod NAME;` (here the
+# crate root, and a file whose declaration is commented out), so no
+# file is formatted twice.
+case libs-rust-rustfmt-roots
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-mods
+    env STUB_TOOLS %tree%/rec/rustfmt-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run check --only rust.rustfmt crates/good
+    exit 0
+    file-holds %case%/log rustfmt --check --files-with-diff --color never --edition 2021 src/commented.rs src/lib.rs\n
+    file-lacks %case%/log child
+
+# A request for one module still hands rustfmt the crate's roots, which
+# reach it; the task is widened, and what it reports outside the
+# request (the crate root here) is filtered, its failing exit then
+# vouching for nothing.
+case libs-rust-rustfmt-roots-narrow
+    kind relmap
+    fixture run/libs/rust
+    layer run/libs/rust-mods
+    env STUB_TOOLS %tree%/rec/rustfmt-root:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run check --only rust.rustfmt crates/good/src/child/grand.rs --json
+    exit 3
+    stdout "id":"rust.rustfmt@crates/good",
+    stdout "widened":true
+    stdout "cause":"outside-request"
+    stdout-lacks "type":"finding"
+    file-holds %case%/log src/commented.rs src/lib.rs\n
 
 
 # ---- go library ----
@@ -9903,6 +10021,54 @@ case libs-go-build-findings
     run check --only go.build --json
     exit 1
     records expect/build-findings.jsonl
+
+# ---- profiles: go ----
+# go.build: a package importing what no requirement provides fails at
+# its own import line: an error there. A package whose dependency does
+# not compile is withheld by information, beside that dependency's own
+# compile error (above): one error, not two.
+case libs-go-build-import
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-import
+    env STUB_TOOLS %tree%/rec/build-import:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.build good --json
+    exit 1
+    stdout "rule":"dependency-does-not-compile","severity":"error","message":"no required module provides package example.com/absent; to add it:\n\tgo get example.com/absent","detail":null,"path":"good/good.go","line":3,"column":8
+
+# go.mod-tidy is the module's generator of its requirements: the fix
+# runs go mod tidy over the module's directory, and the go.sum it makes
+# there is its own output, not a write outside what it was given.
+case libs-go-tidy-fix-makes-sum
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-import
+    env STUB_TOOLS %tree%/rec/tidy-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run fix --only go.mod-tidy --json
+    exit 0
+    stdout "id":"go.mod-tidy@.","action":"go.mod-tidy","form":"run","status":"changed"
+    stdout "changed":["go.sum"]
+    file-holds go.sum example.com/absent v1.0.0
+
+# go mod tidy writes a `go` line where go.mod has none, which -diff does
+# not show: the check reports it, so that check and fix agree. (The
+# toolchain line pins the go the stub stands for.)
+case libs-go-tidy-no-go-line
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-nogo
+    env STUB_TOOLS %tree%/rec/tidy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.mod-tidy --json
+    exit 1
+    stdout "rule":"mod-tidy","severity":"error","message":"go mod tidy would change this file","detail":null,"path":"go.mod"
+
 
 # go.build: records without errors.
 case libs-go-build-clean
@@ -10107,7 +10273,8 @@ case libs-go-tidy-clean
     exit 0
     records expect/tidy-clean.jsonl
 
-# go.mod-tidy: a go.mod that does not parse exits 1 with no diff.
+# go.mod-tidy: a go.mod that does not parse exits 1 with no diff; the
+# error go prints is the finding, at its line.
 case libs-go-tidy-error
     kind relmap
     fixture run/libs/go
@@ -10115,7 +10282,7 @@ case libs-go-tidy-error
     env STUB_ROOT %tree%
     step stub link %case%/bin go gofmt gofumpt golangci-lint
     run check --only go.mod-tidy go.mod --json
-    exit 3
+    exit 1
     records expect/tidy-error.jsonl
 
 # go.test: go test -json: verdicts by package and test, a failure located in its output.
@@ -10405,6 +10572,25 @@ case libs-node-install-stale-lock
     exit 3
     errors RELMAP-EXE021 RELMAP-EXE021
     stderr node.install@. is not satisfied
+
+# ---- profiles: node ----
+# node.install: a lockfile newer than pnpm's copy of it, byte for byte
+# the same (a checkout or a touch that changed nothing), needs no
+# install: the probe holds, where it used to send relmap install into a
+# reinstall that left the copy older still.
+case libs-node-install-touched-lock
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/install-styled:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome
+    step stub cp pnpm-lock.yaml node_modules/.pnpm/lock.yaml
+    step touch -d 2099-01-01 pnpm-lock.yaml
+    run install --only node.install
+    exit 0
+    errors
+    stderr node.install@.  run   clean
+    stderr already satisfied
 
 # ---- the files of a web repository, and the node library's workspace tools ----
 
@@ -10821,7 +11007,7 @@ case libs-python-mypy-findings
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 1
     records expect/mypy-findings.jsonl
@@ -10833,7 +11019,7 @@ case libs-python-mypy-clean
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 0
     records expect/mypy-clean.jsonl
@@ -10845,7 +11031,7 @@ case libs-python-mypy-syntax
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-syntax:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 1
     records expect/mypy-syntax.jsonl
@@ -10857,7 +11043,7 @@ case libs-python-mypy-error
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 3
     records expect/mypy-error.jsonl
@@ -10872,6 +11058,111 @@ case libs-python-pytest-findings
     run test --only python.pytest --json
     exit 1
     records expect/pytest-findings.jsonl
+
+# ---- profiles: python ----
+# A uv workspace has one lockfile and one environment, at its root: only
+# a project holding a lockfile installs, syncing every member
+# (--all-packages); a project with no test file plans no pytest, and so
+# no install to learn that pytest collects nothing.
+case libs-python-nested-plan
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    run plan test
+    exit 0
+    stdout python.install@.             check prerequisite:probe
+    stdout uv sync --check --locked --all-packages --quiet
+    stdout python.pytest@examples/demo
+    stdout-lacks python.install@examples
+    stdout-lacks python.pytest@examples/plain
+
+# A project below a lockfile that is no member of its workspace has no
+# lockfile to run from: its tests are a skip that says so, not an error.
+case libs-python-nested-no-lockfile
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/nested-nolock:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest examples/demo --json
+    exit 0
+    stdout "id":"python.pytest@examples/demo","action":"python.pytest","form":"run","status":"skipped","cause":"no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
+
+# A request for test files narrower than the project hands pytest those
+# files (with the host's sh: the stub stands for uv alone).
+case libs-python-pytest-request-test-file
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-logged:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest tests/test_add.py
+    exit 0
+    stderr no-tests-collected
+    file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
+    file-holds %case%/log /junit.xml tests/test_add.py\n
+
+# A request for a source file runs the whole suite: the tests that
+# exercise it lie elsewhere.
+case libs-python-pytest-request-source-file
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-logged:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest src/sample/lint.py
+    exit 0
+    file-holds %case%/log /junit.xml\n
+    file-lacks %case%/log relmap-request
+    file-lacks %case%/log src/sample
+
+# The report is xunit1, whose cases name their file: a failure is placed
+# at the last line of its own file its text names, and is kept under a
+# request for a source file, which the failing test exercises.
+case libs-python-pytest-located
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-xunit1:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest src/sample/lint.py --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: tests.test_add.test_fails"
+    stdout "path":"tests/test_add.py","line":9
+    stdout "state":"complete","cause":null,"exit":1
+
+# python.mypy is handed the project's directory unless its configuration
+# names its own `files`, which a target on the command line would
+# replace (with the host's sh: the stub stands for uv alone).
+case libs-python-mypy-default-target
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run check --only python.mypy
+    exit 0
+    file-holds %case%/log --no-color-output --no-error-summary .\n
+
+case libs-python-mypy-configured-files
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy-files
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run check --only python.mypy
+    exit 0
+    file-holds %case%/log --no-color-output --no-error-summary\n
 
 # python.pytest: two passes.
 case libs-python-pytest-clean
@@ -11743,6 +12034,20 @@ case libs-zig-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# ---- profiles: zig ----
+# zig.zig-test: a package whose build script declares no test step has
+# no tests to run: a skip of its own, not an unexpected exit. Recorded
+# from zig 0.17.1.
+case libs-zig-test-no-step
+    kind relmap
+    fixture run/libs/zig
+    env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin zig
+    run test --only zig.zig-test --json
+    exit 3
+    stdout "status":"skipped","cause":"no-test-step"
+
 # The zig library vets clean; it declares no opt-in action.
 case libs-zig-vet
     kind relmap
@@ -11812,7 +12117,7 @@ case libs-gleam-format-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/format-findings:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-format --json
     exit 1
     records expect/format-findings.jsonl
@@ -11822,7 +12127,7 @@ case libs-gleam-format-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/format-clean:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-format app/src/hello.gleam --json
     exit 0
     records expect/format-clean.jsonl
@@ -11833,7 +12138,7 @@ case libs-gleam-check-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 1
     records expect/check-findings.jsonl
@@ -11843,10 +12148,26 @@ case libs-gleam-check-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 0
     records expect/check-clean.jsonl
+
+# ---- profiles: gleam ----
+# gleam.gleam-check of an Erlang-target project compiles its
+# dependencies with the host's escript, which relmap does not install:
+# without one it is the prominent tool-missing skip, not a failed
+# compile.
+case libs-gleam-check-no-erlang
+    kind relmap
+    fixture run/libs/gleam
+    path-without escript
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gleam
+    run check --only gleam.gleam-check --json
+    exit 3
+    stdout "status":"skipped","cause":"tool-missing","detail":"gleam.escript: host: escript is not on PATH"
 
 # gleam.gleam-check needs the network: offline it is a prominent skip.
 case libs-gleam-check-offline
@@ -11854,7 +12175,7 @@ case libs-gleam-check-offline
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --offline --json
     exit 3
     stdout network-denied
@@ -11865,7 +12186,7 @@ case libs-gleam-test-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 1
     records expect/test-findings.jsonl
@@ -11875,7 +12196,7 @@ case libs-gleam-test-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 0
     records expect/test-clean.jsonl
@@ -11886,7 +12207,7 @@ case libs-gleam-test-none
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 3
     errors RELMAP-EXE004
@@ -11905,7 +12226,7 @@ case libs-gleam-configure
     layer run/libs/gleam-configure
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 0
     stdout "argv":["gleam","check","--target","javascript"]
@@ -12577,7 +12898,8 @@ case libs-php-configure
 
 # ---- ruby library ----
 
-# ruby.ruby-syntax: a syntax error and a warning, one file a task.
+# ruby.ruby-syntax: a syntax error and a warning, reported as ruby -wc
+# reports them.
 
 case libs-ruby-syntax-findings
     kind relmap
@@ -12588,6 +12910,20 @@ case libs-ruby-syntax-findings
     run check --only ruby.ruby-syntax lib/bad.rb --json
     exit 1
     records expect/syntax-findings.jsonl
+
+# ---- profiles: ruby ----
+# ruby -c checks only the first file it is given: the batch is compiled
+# by one ruby, every file of it, instead of one ruby per file.
+case libs-ruby-syntax-one-process
+    kind relmap
+    fixture run/libs/ruby
+    step stub link %case%/bin ruby
+    env STUB_TOOLS %tree%/rec/versions
+    run plan check --only ruby.ruby-syntax
+    exit 0
+    stdout ruby.ruby-syntax@.
+    stdout lib/bad.rb lib/good.rb
+    stdout-lacks ruby.ruby-syntax@.#2
 
 case libs-ruby-syntax-clean
     kind relmap
@@ -14382,6 +14718,26 @@ case libs-security-betterleaks-findings
     run check --only security.betterleaks-check --json
     exit 1
     records expect/betterleaks-findings.jsonl
+
+# ---- profiles: security ----
+# security.betterleaks-check copies the files asked for into the task's
+# scratch directory and scans that copy as one directory: one target,
+# not one per file. The findings name ./PATH there, read back as PATH
+# here; a configuration named relative to the repository is handed over
+# by its absolute path, as the scan runs elsewhere.
+case libs-security-betterleaks-tree
+    kind relmap
+    fixture run/libs/security
+    layer run/libs/security-tree
+    env STUB_TOOLS %tree%/rec/betterleaks-tree:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin betterleaks
+    run check --only security.betterleaks-check --json
+    exit 1
+    stdout "rule":"generic-api-key","severity":"error"
+    stdout "path":"secrets/app.env","line":2
+    file-holds %case%/log betterleaks fs --no-banner --redact --output - --config %tree%/.betterleaks.toml .\n
 
 # security.betterleaks-check: a report of no finding.
 case libs-security-betterleaks-clean
@@ -17257,7 +17613,7 @@ case work-libs-rust-exact
     run test --work %tree%/.work-tests/main --only rust.test --json
     exit 3
     records expect/work-rust-exact.jsonl
-    stdout "argv":["cargo","test","--no-fail-fast","-p","good","--","--exact","zz_work_ignored::it_works",
+    stdout "argv":["cargo","test","--locked","--no-fail-fast","-p","good","--","--exact","zz_work_ignored::it_works",
     stdout {"type":"work","path":".work-tests/main/crates/good/src/ignored.rs","mirror":"crates/good/src/ignored.rs","placed":"crates/good/src/ignored.rs","method":"copy","task":"rust.test@.","status":"vacuous","tests":{"passed":0,"failed":0,"skipped":1}
 
 # ==== credentials: a secret named by a pattern ====

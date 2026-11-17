@@ -1,0 +1,9 @@
+@ROOT@
+fs
+--no-banner
+--redact
+--output
+-
+--config
+@ROOT@/.betterleaks.toml
+.

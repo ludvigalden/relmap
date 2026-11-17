@@ -1,0 +1,8 @@
+change profiles-pnpm-probe-touched-lock {
+    summary "Treat a touched but unchanged pnpm lockfile as installed"
+    category fixed
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "cf6af50908006d2f4ad3e8638926bd9a6857576c"
+    detail "A lockfile newer than pnpm's copy failed the install probe even when its bytes were the same, and the install that followed did not rewrite the copy, so every check stayed withheld. A newer lockfile equal to the copy now holds the probe."
+}

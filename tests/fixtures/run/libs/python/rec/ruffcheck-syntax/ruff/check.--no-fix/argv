@@ -1,0 +1,7 @@
+@ROOT@
+check
+--no-fix
+--output-format=json
+--force-exclude
+--color=never
+src/sample/broken.py

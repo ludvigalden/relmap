@@ -72,8 +72,9 @@ profile dart layer=ecosystem {
         }
     }
 
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -122,7 +123,7 @@ profile dart layer=ecosystem {
         concern format
         on files {
             classes dart-source dart-test
-            not-tags generated
+            not-tags generated fixture
         }
         check "dart" "format" "--output=none" "--set-exit-if-changed" "{files}" {
             ok 0

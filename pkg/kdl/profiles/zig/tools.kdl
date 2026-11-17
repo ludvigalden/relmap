@@ -63,8 +63,9 @@ profile zig layer=ecosystem {
         }
     }
 
+    // zig fmt only parses: formatting does not wait for a typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -96,7 +97,7 @@ profile zig layer=ecosystem {
         concern format
         on files {
             classes zig-source zig-manifest
-            not-tags generated
+            not-tags generated fixture
         }
         // 1: files differ (named on stdout), or one does not parse (on
         // stderr).
@@ -122,6 +123,10 @@ profile zig layer=ecosystem {
             ok 0
             findings 1
             stream stderr
+            // A package whose build script declares no test step (a
+            // nested example, a dependency vendored as a package) has no
+            // tests to run. Verified against zig 0.17.1.
+            outcome skip match=#"error: no (?:such step: test|step named 'test')"# reason="no-test-step"
             parse zig.test
             parse core.positions rule="compile"
         }

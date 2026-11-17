@@ -56,8 +56,9 @@ profile swift layer=ecosystem {
         }
     }
 
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -75,7 +76,7 @@ profile swift layer=ecosystem {
         concern format
         on files {
             classes swift-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "swift" "format" "lint" "--strict" "{files}" {
             ok 0

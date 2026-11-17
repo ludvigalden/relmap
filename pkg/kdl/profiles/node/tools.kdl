@@ -112,8 +112,10 @@ profile node layer=ecosystem {
 
     // A package that does not type-check is neither linted nor tested.
     // Its formatting needs no types: the formatters run whatever tsc
-    // says.
-    gate typecheck {
+    // says. The gate is speculative: the linters (Biome's need no types
+    // at all) start beside tsc instead of after it, and what they found
+    // of a package tsc then fails is discarded.
+    gate typecheck speculative=#true {
         blocks lint test
     }
     fix-order generate lint format
@@ -180,9 +182,15 @@ profile node layer=ecosystem {
     // every install, up to date or not), and pnpm's own check of the
     // manifests against what it installed holds. The copy is not
     // compared byte for byte: pnpm writes it in its own style, which a
-    // committed lockfile that a formatter keeps never equals. Verified
-    // against pnpm 10.18.1: an absent install, a changed manifest and a
-    // newer lockfile each fail the probe.
+    // committed lockfile that a formatter keeps never equals; but a
+    // lockfile newer than the copy and byte for byte the same (a
+    // checkout or a touch that changed nothing) counts as installed.
+    // The time is load-bearing: pnpm's own check reads the manifests,
+    // not the lockfile, so a lockfile a pull changed under an install
+    // passes it. Verified against pnpm 10.18.1: an absent install, a
+    // changed manifest and a newer lockfile that differs each fail the
+    // probe; a lockfile whose versions changed with the manifests as
+    // they were passes pnpm's check.
     //
     // A workspace that keeps its lockfile out of git (its ignore rules
     // leave it out) is resolved afresh, as its own install is: pnpm
@@ -198,7 +206,7 @@ profile node layer=ecosystem {
         config "pnpm-lock.yaml" "pnpm-workspace.yaml" required=#true
         args locked "--frozen-lockfile" when="file pnpm-lock.yaml"
         args unlocked "--no-frozen-lockfile" unless="file pnpm-lock.yaml"
-        check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
+        check "sh" "-c" #"test -f node_modules/.pnpm/lock.yaml && {{ test ! pnpm-lock.yaml -nt node_modules/.pnpm/lock.yaml || cmp -s pnpm-lock.yaml node_modules/.pnpm/lock.yaml; }} && exec pnpm --config.verify-deps-before-run=error exec node -e 0"#
         run "pnpm" "install" "{locked}" "{unlocked}" {
             ok 0
             parse core.exit
@@ -221,7 +229,7 @@ profile node layer=ecosystem {
         about "Formats JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
@@ -282,7 +290,7 @@ profile node layer=ecosystem {
         about "Lints JavaScript, TypeScript, JSON, CSS and GraphQL where Biome is configured"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
@@ -345,7 +353,7 @@ profile node layer=ecosystem {
         about "Reports imports and keys out of the order Biome's assist keeps"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config "biome.json" "biome.jsonc" ".biome.json" ".biome.jsonc" required=#true
@@ -381,7 +389,7 @@ profile node layer=ecosystem {
         about "Lints JavaScript and TypeScript with the package's ESLint"
         on files {
             classes es-source
-            not-tags generated
+            not-tags generated fixture
         }
         group node-package
         config "eslint.config.js" "eslint.config.mjs" "eslint.config.cjs" "eslint.config.ts" "eslint.config.mts" required=#true
@@ -666,7 +674,7 @@ profile node layer=ecosystem {
         about "Lints JavaScript and TypeScript with oxlint"
         on files {
             classes es-source
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".oxlintrc.json" ".oxlintrc.jsonc" "oxlint.config.ts" "oxlint.config.mts"
@@ -744,7 +752,7 @@ profile node layer=ecosystem {
         about "Formats sources, JSON, stylesheets, Markdown, YAML and TOML with oxfmt"
         on files {
             classes es-source package-manifest json-config stylesheet graphql-source markdown yaml-config github-workflow toml-config html-markup
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".oxfmtrc.json" ".oxfmtrc.jsonc" "oxfmt.config.ts" "oxfmt.config.mts"
@@ -914,6 +922,7 @@ profile node layer=ecosystem {
         about "Reports unused files, dependencies and exports of a project"
         on files {
             classes package-manifest
+            not-tags fixture
         }
         group config
         // knip analyses the project as a whole.
@@ -965,6 +974,7 @@ profile node layer=ecosystem {
         about "Checks that a workspace's manifests agree on dependency versions"
         on files {
             classes package-manifest
+            not-tags fixture
         }
         group config
         narrow widen

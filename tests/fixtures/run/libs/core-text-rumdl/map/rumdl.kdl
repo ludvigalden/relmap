@@ -1,0 +1,5 @@
+// rumdl configured and in effect: it judges markdown's trailing
+// whitespace (MD009) instead of the grep check.
+repo text {
+    enable core.markdown-lint
+}

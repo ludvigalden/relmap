@@ -1,0 +1,8 @@
+change profiles-fixture-data-passed-by {
+    summary "Leave fixture data alone in every formatter and linter of the libraries"
+    category fixed
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "c247007d8bf36cf75ed7fbb3a639f0b1e2a2d058"
+    detail "Only core's whitespace, final-newline and conflict-marker checks passed by the files of an area declared role=fixture; every other formatter and linter read and fixed test inputs, and relmap fix then put them back, so a repository whose fixtures hold unformatted data could never check clean. Every file-level formatter and linter now carries `not-tags fixture`; the scanners for secrets and large files still read fixture data."
+}

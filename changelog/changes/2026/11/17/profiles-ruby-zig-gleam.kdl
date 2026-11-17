@@ -1,0 +1,8 @@
+change profiles-ruby-zig-gleam {
+    summary "Check Ruby in one process; skip testless Zig; require Erlang for Gleam"
+    category fixed
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "a19f84654f9da6762f008605d833a6a96a361e15"
+    detail "ruby.ruby-syntax compiles every file of a batch in one ruby instead of one per file. zig.zig-test of a package with no test step is a `no-test-step` skip. gleam check and test of an Erlang-target project need the host's escript (`gleam.escript`), so its absence is the tool-missing skip instead of a failed compile."
+}

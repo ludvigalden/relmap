@@ -1,0 +1,4 @@
+@ROOT@
+-we
+ok = true; ARGV.each { |f| begin; RubyVM::InstructionSequence.compile_file(f); rescue SyntaxError => e; ok = false; l = e.message.lines; $stderr.puts "ruby: #{l.first.chomp} (SyntaxError)"; $stderr.print l.drop(1).join; end }; exit(ok ? 0 : 1)
+lib/bad.rb

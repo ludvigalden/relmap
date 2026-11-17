@@ -1,0 +1,13 @@
+{
+	"Dir": "@ROOT@/good",
+	"ImportPath": "example.com/sample/good",
+	"DepsErrors": [
+		{
+			"ImportStack": [
+				"example.com/sample/good"
+			],
+			"Pos": "good/good.go:3:8",
+			"Err": "no required module provides package example.com/absent; to add it:\n\tgo get example.com/absent"
+		}
+	]
+}

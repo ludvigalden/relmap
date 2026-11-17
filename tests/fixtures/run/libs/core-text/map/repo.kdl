@@ -1,0 +1,6 @@
+// Text files the core library's hygiene checks read with the host's
+// own sh, grep and awk: no stub stands in for them.
+repo text {
+    import "$relmap/profiles/core/tools.kdl"
+    area "."
+}

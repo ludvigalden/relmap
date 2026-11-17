@@ -46,7 +46,7 @@ profile docs layer=ecosystem {
         about "Lints prose with Vale"
         on files {
             classes markdown prose-markup
-            not-tags generated
+            not-tags generated fixture
         }
         config ".vale.ini" "_vale.ini" "vale.ini" required=#true
         group config
