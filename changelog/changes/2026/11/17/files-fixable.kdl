@@ -1,0 +1,8 @@
+change files-fixable {
+    summary "Mark an owned file fixable only where fix writes it"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "94255a24a3a0e098a62fe6ee3fa36846b6b4c1ae"
+    detail "The files task marked every owned file that is not current fixable, though relmap fix writes neither one git shows modified and unstaged nor a committed file the map has not adopted. Only the files fix would write are fixable now."
+}

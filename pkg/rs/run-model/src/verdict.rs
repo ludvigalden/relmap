@@ -40,6 +40,11 @@ pub struct RunInput<'a> {
     pub map_local: &'a [String],
     /// What the suites of the run add to the verdict.
     pub cases: CaseInput,
+    /// The ids of the test actions' tasks the request asked for.
+    pub test_tasks: Vec<String>,
+    /// For `check` and `fix`: the files of the request no action in
+    /// effect selects. They do not change the state.
+    pub unchecked: Option<usize>,
 }
 
 /// What a run over suites adds to its verdict, beside what its tasks
@@ -120,9 +125,29 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         tests.add(task.tests);
     }
 
+    let threshold = input.fail_on.unwrap_or(Severity::Hint);
+    // A task skipped because a prerequisite failed was not verified.
+    // That is no loss when the prerequisite failed with findings that
+    // fail the run by themselves at the threshold, as for a gate.
+    let failing_prerequisite = |task: &TaskRecord| {
+        task.cause == Some(Cause::Skip(SkipReason::PrerequisiteFailed))
+            && task
+                .detail
+                .as_deref()
+                .and_then(crate::outcome::failed_prerequisite)
+                .and_then(|id| input.tasks.iter().find(|other| other.id == id))
+                .is_some_and(|prerequisite| {
+                    prerequisite.status == TaskStatus::Findings
+                        && findings.iter().any(|finding| {
+                            finding.action == prerequisite.action && finding.severity >= threshold
+                        })
+                })
+    };
     let prominent_task = |task: &&TaskRecord| match (&task.status, &task.cause) {
         (TaskStatus::Error | TaskStatus::Unverified, _) => true,
-        (TaskStatus::Skipped, Some(Cause::Skip(reason))) => reason.prominent(),
+        (TaskStatus::Skipped, Some(Cause::Skip(reason))) => {
+            reason.prominent() && !failing_prerequisite(task)
+        }
         _ => false,
     };
     let withholding_task = input
@@ -138,7 +163,6 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
     // A member a gate withheld was not verified by what the gate
     // blocked. That is no loss only when the finding that blocked it
     // fails the run by itself at the threshold.
-    let threshold = input.fail_on.unwrap_or(Severity::Hint);
     let withheld_member = input
         .tasks
         .iter()
@@ -154,6 +178,24 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .tasks
         .iter()
         .any(|task| task.status != TaskStatus::Skipped);
+    // Test tasks that were asked for and every one passed by with a
+    // reason that is no failure (a declared outcome skip such as "no
+    // tests collected", an opt-in, a disabled action): the run executed
+    // no test, so it vouches for none, whatever else ran beside them.
+    let passed_by = |task: &TaskRecord| {
+        task.status == TaskStatus::Skipped
+            && matches!(&task.cause, Some(Cause::Skip(reason))
+                if !reason.prominent() && *reason != SkipReason::BlockedBy)
+    };
+    let test_records: Vec<&TaskRecord> = input
+        .tasks
+        .iter()
+        .filter(|task| input.test_tasks.contains(&task.id))
+        .collect();
+    let tested_nothing = (!test_records.is_empty()
+        && test_records.iter().all(|task| passed_by(task))
+        && tests.passed + tests.failed == 0)
+        .then(|| test_records[0].cause.clone().unwrap_or(Cause::NoTasks));
     // A task killed before it finished leaves the run partial, whatever
     // ended it.
     let cut_short = input
@@ -180,6 +222,8 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
             .or(unselected)
             .or(first_skip)
             .unwrap_or(Cause::NoTasks);
+        (RunState::Vacuous, Some(cause))
+    } else if let Some(cause) = tested_nothing {
         (RunState::Vacuous, Some(cause))
     } else if let Some(cause) = cut_short {
         (RunState::Partial, Some(cause))
@@ -221,6 +265,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         failed_by_exit,
         extra: input.cases.extra,
         work: input.work,
+        unchecked: input.unchecked.map(|count| count as u64),
     };
     Verdict { findings, summary }
 }

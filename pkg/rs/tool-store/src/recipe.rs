@@ -1088,14 +1088,16 @@ impl Store {
             return Ok(adopt(meta.clone(), false, notes));
         }
         if self.opts.no_install {
-            return Err(Fail::soft(
+            let mut fail = Fail::soft(
                 Failure::Missing,
                 if present.is_some() {
                     "the store entry is damaged (no-install)"
                 } else {
                     "not in the store (no-install)"
                 },
-            ));
+            );
+            fail.installable = true;
+            return Err(fail);
         }
         let locked = self.locked(tool);
         if self.opts.frozen {

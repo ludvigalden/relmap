@@ -203,6 +203,10 @@ pub struct Options {
     /// each with its findings: reported first and counted in the
     /// verdict like any other.
     pub prelude: Vec<(TaskRecord, Vec<Finding>)>,
+    /// `--only` named built-in tasks alone (`files`, `commits`,
+    /// `committed-tests`): the prelude is the run, and no declared
+    /// action is planned.
+    pub prelude_only: bool,
     /// What each suite-bound action is to run, by the action's name.
     pub suites: BTreeMap<Ref, run_model::cases::SuiteRun>,
     /// The selection of a run over suites.
@@ -224,11 +228,11 @@ pub struct Options {
 }
 
 /// The `--max-tools` a run takes when none is given: the CPUs available
-/// to the process (its affinity and quota, where the platform says), at
-/// least one.
+/// to the process (its affinity and any cgroup quota considered), and 2,
+/// the former default, where that cannot be read.
 pub fn default_max_tools() -> u32 {
     std::thread::available_parallelism()
-        .map_or(1, |cpus| u32::try_from(cpus.get()).unwrap_or(u32::MAX))
+        .map_or(2, |cpus| u32::try_from(cpus.get()).unwrap_or(u32::MAX))
         .max(1)
 }
 
@@ -255,6 +259,7 @@ impl Default for Options {
             hook: false,
             cases_only: false,
             prelude: Vec::new(),
+            prelude_only: false,
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
                     Some((key.into_string().ok()?, value.into_string().ok()?))

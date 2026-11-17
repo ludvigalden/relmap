@@ -1,0 +1,28 @@
+// A lint of text files whose check hands its tool none of them: the
+// stub scans the whole tree from the repository's root, as a gate that
+// reads every source itself does. A second lint declares `narrow skip`.
+repo demo {
+    action scan kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        cwd repo
+        check "stub" "compile" "." {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action scan-skip kind=lint tool=demo.stub {
+        on files {
+            classes data
+        }
+        cwd repo
+        narrow skip
+        check "stub" "compile" "." {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

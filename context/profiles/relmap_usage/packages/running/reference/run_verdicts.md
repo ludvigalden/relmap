@@ -10,7 +10,7 @@ the state is not `complete`, and the exit code.
 | `complete` | 0 / 1 | everything planned ran and vouches for the request; 1 when something fails at the threshold |
 | `partial`  | 3     | the run was interrupted, or a task was killed at its time limit                             |
 | `withheld` | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
-| `vacuous`  | 3     | nothing ran                                                                                 |
+| `vacuous`  | 3     | nothing ran, or no test action asked for executed a test                                    |
 
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)
@@ -21,6 +21,10 @@ two formatters over one file, actions ordered in a circle) also exits
 2, with the cause `map-invalid`. A request that is well formed and selects nothing is not
 malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
 whatever the exit.
+
+Files of a `check` or `fix` request that no action in effect selects
+were checked by nothing. They do not change the state; the summary
+counts them (`unchecked`) and a note names the first few.
 
 ## Tasks and their causes
 
@@ -50,7 +54,11 @@ the repository keeps its message and loses its path.
 ## Widened tasks
 
 A task that runs on more than the request asks for (one file of a
-crate, with a tool that runs per crate) is `widened`: only its
+crate, with a tool that runs per crate; any file of a group whose
+form hands its tool none of its members, no `{files}`, `{dirs}` or
+`{members}`, so that the tool covers whatever it finds from the
+directory it runs in, when the request does not hold that directory)
+is `widened`: only its
 findings inside the request are kept, and a finding located on what
 contains the request (its package, its unit) is kept too. The filter
 applies to findings, never to the task's status: a widened task whose
@@ -75,7 +83,9 @@ serve to another action; the evidence names it and its signals),
 `credentials-missing` (a secret the task requires is yielded by no
 source and its tool keeps no login: `RELMAP-EXE030` names the secret,
 each source tried and the tool's login hint). A prominent
-skip withholds the verdict (exit 3); the others are listed and do not.
+skip withholds the verdict (exit 3), except a `prerequisite-failed`
+whose prerequisite's findings fail the run by themselves (Gates, below);
+the others are listed and do not.
 An action planned only because another one needs it, or as a gate, is
 listed only for a prominent skip: the install of a package manager that
 locks nothing here, or a type check of a unit without a configuration,
@@ -90,6 +100,16 @@ skipped, or a warning printed beside `running 0 tests`, do not make it
 green. Its findings are still listed. A test action must therefore
 read test verdicts; one whose parsers cannot (an `exit` parser alone)
 is refused by `vet map` (`RELMAP-RUN023`).
+
+A test action may pass itself by where its engine says there is
+nothing to run (an `outcome skip`, such as pytest's exit 5, "no tests
+collected"): its task is skipped with the declared reason, which
+withholds nothing. A run in which every test task asked for passed
+itself by so, or was skipped for any other reason that is no failure,
+executed no test and vouches for none: it is `vacuous`, exit 3, with
+the first such task's reason as its cause, whatever else (a build, an
+install) ran beside them. One test task that executed a test makes the
+run complete as usual, the skips listed beside it.
 
 A failed test the output gives no place (no file) is one test of one
 task: the same test name failing in two units is two failures, in the
@@ -170,6 +190,14 @@ the finding that blocked it fails the run by itself at the threshold:
 the run is `complete` and exits 1. When it does not (a gate with
 `level=warn` and `--fail-on error`, or a blocking finding outside the
 request), the verdict is `withheld` with the cause `blocked-by`, exit 3.
+
+The same holds for a task skipped because something it `needs` failed
+(`prerequisite-failed`): when the prerequisite failed with findings
+that fail the run by themselves at the threshold (a build that does
+not compile, for the self-check that runs what it builds), the skip
+withholds nothing and the run is `complete`, exit 1. A prerequisite
+that failed as a tool, or whose findings lie below the threshold,
+leaves the skip prominent: `withheld`, exit 3.
 
 A gating action is planned for the members the requested actions
 cover: asking only for a repository-level action attached to no unit

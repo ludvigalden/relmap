@@ -916,6 +916,8 @@ profile node layer=ecosystem {
             classes package-manifest
         }
         group config
+        // knip analyses the project as a whole.
+        narrow widen
         config "knip.json" "knip.jsonc" ".knip.json" ".knip.jsonc" "knip.ts" "knip.js" "knip.config.ts" "knip.config.js" required=#true
         needs node.install
         timeout "10m"

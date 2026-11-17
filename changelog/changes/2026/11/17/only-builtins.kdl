@@ -1,0 +1,8 @@
+change only-builtins {
+    summary "Let --only name the built-in tasks of check and fix"
+    category added
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec"
+    commit "c667b6f485e3398c35d54672a811cc83e7d74d93"
+    detail "check, fix and plan of them take --only files, --only commits and --only committed-tests: alone they are the run, beside actions both run. They were refused as actions no map declares."
+}

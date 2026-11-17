@@ -784,6 +784,24 @@ impl Action {
         }
     }
 
+    /// Whether the form hands the task's members to its tool
+    /// (`expand::hands_members`). A form the action does not declare
+    /// hands nothing; an action on units, workspaces or the repository
+    /// is not asked.
+    pub fn hands_members(&self, name: FormName) -> bool {
+        let Some(form) = self.form(name) else {
+            return false;
+        };
+        let argv: Vec<&str> = form.argv.iter().map(String::as_str).collect();
+        let group = |name: &str| {
+            self.args
+                .iter()
+                .find(|group| group.name == name)
+                .map(|group| group.argv.clone())
+        };
+        crate::expand::hands_members(&argv, self.on == On::Files, self.on == On::Dirs, &group)
+    }
+
     /// Whether a request that reaches nothing the action is attached to
     /// still runs it: a repository-level action with no `attach`, `inputs`
     /// or `outputs` runs whenever its verb runs anything.

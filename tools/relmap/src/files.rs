@@ -590,6 +590,30 @@ fn new_text(item: &Item) -> Result<(String, bool), String> {
     Ok((rendered.text.clone(), false))
 }
 
+/// Whether relmap may write the item, its state alone considered.
+fn allowed(item: &Item, force: bool) -> bool {
+    match &item.status {
+        Status::Current | Status::Broken | Status::Alternatives(_) | Status::NeedsGit(_) => false,
+        Status::Missing => true,
+        Status::Stale | Status::Unreadable(_) => item.writable(force),
+        // What relmap cannot read it never replaces unasked.
+        Status::NotText(_) => force,
+    }
+}
+
+/// The paths `relmap fix` would write (no `--force`): what its state
+/// allows, unless git shows it modified and unstaged.
+fn fix_writes(survey: &Survey) -> BTreeSet<String> {
+    survey
+        .items
+        .iter()
+        .filter(|item| allowed(item, false))
+        .filter(|item| !(item.present && unstaged(&survey.root, &item.instance.path)))
+        .filter(|item| item.rendered.is_ok())
+        .map(|item| item.instance.path.clone())
+        .collect()
+}
+
 /// Writes every item `wanted` selects that relmap may write; the
 /// problems that stopped a write, and what was written.
 pub(crate) fn write(
@@ -601,16 +625,7 @@ pub(crate) fn write(
     let mut problems = Vec::new();
     for item in survey.items.iter().filter(|item| wanted(item)) {
         let path = &item.instance.path;
-        let allowed = match &item.status {
-            Status::Current | Status::Broken | Status::Alternatives(_) | Status::NeedsGit(_) => {
-                false
-            }
-            Status::Missing => true,
-            Status::Stale | Status::Unreadable(_) => item.writable(force),
-            // What relmap cannot read it never replaces unasked.
-            Status::NotText(_) => force,
-        };
-        if !allowed {
+        if !allowed(item, force) {
             continue;
         }
         if item.present && !force && unstaged(&survey.root, path) {
@@ -979,12 +994,13 @@ pub(crate) fn fix(mapped: &Mapped, root: &Path, paths: &[String]) -> Vec<String>
 }
 
 /// The `files` task of `relmap check`: its findings, those under
-/// `paths` (every one when none is named).
+/// `paths` (every one when none is named), and the paths among them
+/// `relmap fix` would write.
 pub(crate) fn task_findings(
     mapped: &Mapped,
     root: &Path,
     paths: &[String],
-) -> (usize, Vec<Problem>) {
+) -> (usize, Vec<Problem>, BTreeSet<String>) {
     let survey = survey(mapped, root);
     let checked = survey
         .items
@@ -995,7 +1011,7 @@ pub(crate) fn task_findings(
         .into_iter()
         .filter(|problem| requested(paths, &problem.at) || is_site(&problem.at))
         .collect();
-    (checked, found)
+    (checked, found, fix_writes(&survey))
 }
 
 /// The paths the pre-commit check of owned files watches: every owned
@@ -1019,8 +1035,14 @@ pub(crate) fn watched(mapped: &Mapped, root: &Path) -> BTreeSet<String> {
     paths
 }
 
-/// A finding as a run's record shows it.
-pub(crate) fn as_finding(problem: &Problem) -> run_model::record::Finding {
+/// A finding as a run's record shows it: fixable where `relmap fix`
+/// writes the file (`fixed`, the paths it would write), which it does
+/// not for a file git shows modified and unstaged, nor for a committed
+/// file the map has not adopted.
+pub(crate) fn as_finding(
+    problem: &Problem,
+    fixed: &BTreeSet<String>,
+) -> run_model::record::Finding {
     let mut finding = run_model::record::Finding::new("files", None);
     finding.rule = Some(problem.code.code().to_owned());
     finding.severity = match problem.code.level() {
@@ -1030,7 +1052,8 @@ pub(crate) fn as_finding(problem: &Problem) -> run_model::record::Finding {
     };
     finding.message = problem.message.clone();
     finding.path = (!is_site(&problem.at)).then(|| problem.at.clone());
-    finding.fixable = matches!(problem.code.code(), "RELMAP-FILE001" | "RELMAP-FILE002");
+    finding.fixable = matches!(problem.code.code(), "RELMAP-FILE001" | "RELMAP-FILE002")
+        && fixed.contains(&problem.at);
     finding
 }
 

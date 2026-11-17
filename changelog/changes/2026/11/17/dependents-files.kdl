@@ -1,0 +1,8 @@
+change dependents-files {
+    summary "Keep formats and lints of files on the request under --dependents"
+    category performance
+    impact public
+    touches "pkg/rs/run-model"
+    commit "e65dba06211d67ac92d7c5964ab41b7aef483f7a"
+    detail "--dependents no longer carries format and lint actions on files to every file of the dependent units, whose verdict on a file reads that file alone; unit, workspace and directory actions, and file actions that type-check, build or test, still follow the edges."
+}

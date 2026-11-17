@@ -70,6 +70,8 @@ profile github layer=ecosystem {
         on files {
             classes github-workflow
         }
+        // act reads every workflow of the repository at once.
+        narrow widen
         check "act" "--list" {
             ok 0
             findings 1

@@ -177,6 +177,33 @@ pub fn sole_placeholder(template: &str) -> Option<String> {
     }
 }
 
+/// Whether an argv hands a task's members to its tool: an argument that
+/// is `{members}`, `{files}` (`files` true: an action on files) or
+/// `{dirs}` (`dirs` true: an action on directories), written directly or
+/// in an argument group the argv names (`group` answers a name with that
+/// group's argv; groups expand one level deep, as a task's argv does).
+/// An argv that hands none runs its tool over whatever the tool finds
+/// from its working directory, however narrow the request.
+pub fn hands_members(
+    argv: &[&str],
+    files: bool,
+    dirs: bool,
+    group: &dyn Fn(&str) -> Option<Vec<String>>,
+) -> bool {
+    let lists =
+        |name: &str| name == "members" || (files && name == "files") || (dirs && name == "dirs");
+    argv.iter()
+        .any(|template| match sole_placeholder(template) {
+            Some(name) if lists(&name) => true,
+            Some(name) => group(&name).is_some_and(|inner| {
+                inner
+                    .iter()
+                    .any(|template| sole_placeholder(template).is_some_and(|name| lists(&name)))
+            }),
+            None => false,
+        })
+}
+
 /// Expands one declared argument.
 pub fn expand(template: &str, lookup: &dyn Fn(&str) -> Lookup) -> Result<Arg, ExpandError> {
     fn push(out: &mut Vec<Piece>, text: &str) {

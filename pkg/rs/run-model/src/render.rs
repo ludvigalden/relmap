@@ -62,6 +62,56 @@ pub fn task_line(task: &TaskRecord, width: usize) -> String {
 }
 
 /// The task table: a header, one line per task, one per skipped action.
+/// How many skips of one action, for one reason, the human views list
+/// row by row; more are said in one row.
+pub const SKIP_ROWS: usize = 3;
+
+/// The rows the human views show for the skips, in their order: one per
+/// skip, except that more than [`SKIP_ROWS`] skips of one action for one
+/// reason that withholds nothing (the same `config-missing` in each of
+/// hundreds of modules) are one row, at the first of them, naming how
+/// many groups and the first one's evidence. A prominent skip is always
+/// its own row. Each row is the id shown and its note.
+pub fn skip_rows(skips: &[Skip]) -> Vec<(String, String)> {
+    let note = |skip: &Skip| {
+        if skip.evidence.is_empty() {
+            skip.reason.as_str().to_string()
+        } else {
+            format!("{}: {}", skip.reason.as_str(), skip.evidence)
+        }
+    };
+    let same = |left: &Skip, right: &Skip| {
+        left.action == right.action && left.reason == right.reason && !left.reason.prominent()
+    };
+    let mut rows = Vec::new();
+    let mut said = vec![false; skips.len()];
+    for (at, skip) in skips.iter().enumerate() {
+        if said[at] {
+            continue;
+        }
+        let alike: Vec<usize> = (at..skips.len())
+            .filter(|other| !said[*other] && same(skip, &skips[*other]))
+            .collect();
+        if alike.len() > SKIP_ROWS {
+            for other in &alike {
+                said[*other] = true;
+            }
+            rows.push((
+                skip.action.clone(),
+                format!(
+                    "{} (and {} more group(s) for the same reason)",
+                    note(skip),
+                    alike.len() - 1
+                ),
+            ));
+        } else {
+            said[at] = true;
+            rows.push((skip.id.clone(), note(skip)));
+        }
+    }
+    rows
+}
+
 pub fn tasks(tasks: &[TaskRecord], skips: &[Skip]) -> String {
     let width = tasks
         .iter()
@@ -93,15 +143,10 @@ pub fn tasks(tasks: &[TaskRecord], skips: &[Skip]) -> String {
             ));
         }
     }
-    for skip in skips {
-        let note = if skip.evidence.is_empty() {
-            skip.reason.as_str().to_string()
-        } else {
-            format!("{}: {}", skip.reason.as_str(), skip.evidence)
-        };
+    for (id, note) in skip_rows(skips) {
         out.push_str(&format!(
             "{:<width$}  {:<5} {:<10} {:>5} {:>5} {:>9} {:>7}  {}\n",
-            skip.id, "", "skipped", "", "", "", "", note
+            id, "", "skipped", "", "", "", "", note
         ));
     }
     out

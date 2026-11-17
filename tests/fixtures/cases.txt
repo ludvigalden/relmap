@@ -6663,6 +6663,27 @@ case run-max-tools-default
     exit 0
     overlap %case%/hold.log 2
 
+# Concurrency. With no --max-tools, as many as the processors the run may
+# use (its affinity and cgroup quota considered), as --help shows the default.
+case run-max-tools-default-help
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run sh auto.sh
+    exit 0
+    stdout peak is the default (capped at 5)
+
+# Concurrency. `--max-tools 2` holds two.
+case run-max-tools-two
+    kind relmap
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 2
+    exit 0
+    overlap %case%/hold.log 2
+
 # Concurrency. The default follows the CPUs: three, on three.
 case run-max-tools-default-cpus
     kind program
@@ -7379,16 +7400,26 @@ case run-tools-install-named-unknown
     stderr relmap: no tool is named demo.nope
 
 # `relmap tools doctor` says whether each tool in use can be had as
-# things stand, installing nothing.
+# things stand, installing nothing: one a recipe would install is
+# installable, which withholds nothing; one no provider has is missing.
 case run-tools-doctor-missing
     kind relmap
     fixture run/base
     layer run/provision
     run tools doctor
-    exit 3
-    errors RELMAP-TOOL001
+    exit 0
+    errors
     stdout platform
-    stdout tool demo.rt tool-missing
+    stdout tool demo.rt installable
+
+# A tool no provider has is missing, and withholds the doctor's exit.
+case run-tools-doctor-no-provider
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run tools doctor
+    exit 3
+    stdout tool demo.ghost tool-missing
 
 # Once installed, the doctor finds it.
 case run-tools-doctor-ok
@@ -8906,6 +8937,7 @@ case run-world-configure-plan
     fixture run/base
     layer run/world
     step stub cp variants/configure.kdl map/configure.kdl
+    env STUB_BIN %case%/bin/stub
     run plan check --only lib.listing --only lib.pages --json
     exit 0
     stdout "id":"lib.listing@.","action":"lib.listing","tool":"lib.echo","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":".","members":["crates/app/src/main.txt","crates/app/src/more.txt","crates/core/src/lib.txt"]
@@ -10530,7 +10562,8 @@ case libs-web-node-major-pin-default
     stdout tool node.node ok version 22.23.4
 
 # node.vitest: one task per configuration, from its directory; a
-# package that does not depend on vitest cannot run it, a skip.
+# package that does not depend on vitest cannot run it, a skip. A test
+# run that executed no test is vacuous, the skip's reason its cause.
 case libs-web-vitest-not-installed
     kind relmap
     fixture run/libs/web
@@ -10538,7 +10571,7 @@ case libs-web-vitest-not-installed
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome sh
     run test --only node.vitest --json
-    exit 0
+    exit 3
     records expect/vitest-not-installed.jsonl
 
 # node.install: a workspace that keeps no lockfile resolves afresh.
@@ -10852,7 +10885,8 @@ case libs-python-pytest-clean
     records expect/pytest-clean.jsonl
 
 # python.pytest: no test collected, exit 5: a project without tests is
-# passed by as a declared skip, not a tool error.
+# passed by as a declared skip, not a tool error; a test run that
+# executed no test at all is vacuous, exit 3.
 case libs-python-pytest-error
     kind relmap
     fixture run/libs/python
@@ -10860,7 +10894,7 @@ case libs-python-pytest-error
     env STUB_ROOT %tree%
     step stub link %case%/bin uv ruff sh
     run test --only python.pytest --json
-    exit 0
+    exit 3
     records expect/pytest-error.jsonl
 
 # python.pytest: uv sync --check says the environment is outdated: the suite is skipped.
@@ -11458,8 +11492,9 @@ case registry-network-allowed-skip
     stderr network-denied
 
 # `plan` asks each tool its version where it is to be had without
-# installing anything: an unmet requirement is the skip a run would
-# make, and a tool that is not to be had is said to be on its task.
+# installing anything, and shows what the run would make of it: an
+# unmet requirement, a tool no provider has and one at another version
+# than its pin, with nothing to install it, are the skips a run makes.
 case run-plan-probes-tools
     kind relmap
     fixture run/base
@@ -11468,8 +11503,8 @@ case run-plan-probes-tools
     exit 0
     stdout demo.with-old@.
     stdout tool-unusable: demo.old: needs stub 2 or newer
-    stdout demo.ghost is not to be had without installing: tool-missing: host: no-such-tool-anywhere is not on PATH
-    stdout demo.pinned is not to be had without installing: tool-pin-mismatch
+    stdout demo.with-ghost@.         skipped                   tool-missing: demo.ghost: host: no-such-tool-anywhere is not on PATH
+    stdout demo.with-pinned@.        skipped                   tool-pin-mismatch: demo.pinned: host: it is 1.2.3, the pin wants 9.9.9
 
 # --allow-skip lets only network-denied pass: a missing tool, an install
 # not done or a failed prerequisite never reads as a complete
@@ -25252,3 +25287,411 @@ case suite-capture-discovery-takes-no-case-placeholder
     exit 1
     errors RELMAP-TST030
     stderr discover engine of demo.scenarios names {cases}; its command takes {repo}, {relmap}, {scratch} and {capture.ACTION.KEY} of an action demo.scenarios needs
+
+# ---- verdict stream: an action that hands its tool no member ----
+# An action on files whose check names no {files} runs over its whole
+# working directory: a narrower request widens it, so a finding outside
+# the request is filtered, and a failure only outside it leaves the
+# task unverified, not a finding of the request.
+case run-unhanded-widened-outside
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run check u/a.txt --only demo.scan --json
+    exit 3
+    stdout "action":"demo.scan","form":"check","status":"unverified","cause":"outside-request"
+    stdout "widened":true
+    stdout-lacks "path":"u/b.txt"
+    stdout "state":"withheld","cause":"outside-request","exit":3
+
+# The finding inside the request is kept and fails the run.
+case run-unhanded-widened-inside
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run check u/b.txt --only demo.scan --json
+    exit 1
+    stdout "status":"findings"
+    stdout "widened":true
+    stdout "path":"u/b.txt"
+    stdout "state":"complete","cause":null,"exit":1
+
+# The whole repository is no narrower request: not widened.
+case run-unhanded-whole-not-widened
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run check --only demo.scan --json
+    exit 1
+    stdout "widened":false
+    stdout "path":"u/b.txt"
+
+# `plan` marks the task widened, and an action declared `narrow skip`
+# is skipped instead.
+case run-unhanded-plan
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run plan check u/a.txt c.dat
+    exit 0
+    stdout demo.scan@.
+    stdout [widened]
+    stdout cannot-narrow: the request is narrower than .
+
+# vet says which form hands its tool none of what it selects, and is
+# quiet about the one that says so with `narrow`.
+case run-unhanded-vet-warns
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run vet map
+    exit 0
+    errors
+    stderr warning[RELMAP-RUN025]: the check form of demo.scan hands its tool none of the files it selects
+    stderr-lacks of demo.scan-skip hands
+
+# ---- verdict stream: a prerequisite that fails with findings ----
+# A build that fails with a finding at the threshold fails the run by
+# itself: what it withholds from the lint that needs it is no loss, as
+# for a gate. The run is complete and exits 1.
+case run-needs-findings-complete
+    kind relmap
+    fixture run/base
+    layer run/needs-findings
+    run check --json
+    exit 1
+    stdout "action":"demo.build","form":"run","status":"findings"
+    stdout "action":"demo.lint","form":"check","status":"skipped","cause":"prerequisite-failed"
+    stdout "state":"complete","cause":null,"exit":1
+
+# The same failure below the threshold fails nothing by itself: the
+# lint it withheld leaves the run withheld.
+case run-needs-findings-below-threshold
+    kind relmap
+    fixture run/base
+    layer run/needs-findings
+    step stub cp replay/warn/stdout replay/build/stdout
+    run check --fail-on error --json
+    exit 3
+    stdout "action":"demo.lint","form":"check","status":"skipped","cause":"prerequisite-failed"
+    stdout "state":"withheld","cause":"prerequisite-failed","exit":3
+
+# ---- verdict stream: a test run that executed no test ----
+# Every test task asked for passed itself by (a declared outcome skip:
+# no test collected) while its build ran: the run executed no test and
+# vouches for none, so it is vacuous, not complete.
+case run-tests-none-vacuous
+    kind relmap
+    fixture run/base
+    layer run/tests-none
+    run test --json
+    exit 3
+    stdout "action":"demo.build","form":"run","status":"clean"
+    stdout "action":"demo.collect","form":"run","status":"skipped","cause":"no-tests-collected"
+    stdout "state":"vacuous","cause":"no-tests-collected","exit":3
+
+# A test that runs beside it makes the run complete; the skip is listed.
+case run-tests-none-beside-one-that-runs
+    kind relmap
+    fixture run/base
+    layer run/tests-none
+    step stub cp alt/on.kdl map/on.kdl
+    run test --json
+    exit 0
+    stdout "action":"demo.collect","form":"run","status":"skipped","cause":"no-tests-collected"
+    stdout "state":"complete","cause":null,"exit":0
+
+# ---- verdict stream: files of the request nothing checks ----
+# A file no action in effect selects was checked by nothing: the run
+# says so in a note and in its summary, and stays complete.
+case run-unchecked-noted
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    run check u --json
+    exit 0
+    stderr note: 1 file(s) of the request are selected by no action in effect, so nothing checked them: u/b.lst;
+    stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[],"unchecked":1
+
+# Nothing unchecked: no note, and the summary says 0.
+case run-unchecked-none
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    run check u/a.txt --json
+    exit 0
+    stderr-lacks selected by no action in effect
+    stdout "map_local":[],"unchecked":0
+
+# `test` is no check of files: it carries no such count.
+case run-unchecked-not-for-test
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    run test u --json
+    exit 3
+    stdout-lacks "unchecked"
+
+# ---- verdict stream: --dependents and actions on files ----
+# A format or lint of files reads the files it is given: --dependents
+# keeps it on the request, while an action on directories (a package a
+# compiler reads with what it is built from) and on units follows the
+# edges to the dependents.
+case run-world-plan-dependents-files-stay
+    kind relmap
+    fixture run/base
+    layer run/world
+    run plan check --dependents crates/core/src/lib.txt --only demo.fmt --only demo.notes --only demo.dirs
+    exit 0
+    stdout demo.fmt@crates/core       check requested        0     1  stub fmt-check src/lib.txt
+    stdout-lacks demo.fmt@crates/app
+    stdout-lacks demo.fmt@crates/cli
+    stdout demo.notes@.               check requested        1     1  stub echo crates/core/src/lib.txt
+    stdout demo.dirs@crates/app/src
+    stdout demo.dirs@crates/cli/src
+
+# ---- verdict stream: plan says what the run would do ----
+# A tool a recipe installs is not had yet: `plan` keeps its tasks and
+# says the run installs it first, as `check` then does.
+case run-plan-recipe-installs-first
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run plan check
+    exit 0
+    stdout demo.lint@.
+    stdout demo.rt is not had yet: the run installs it first (tool-missing: recipe: not in the store (no-install))
+    stdout-lacks tool-missing: demo.rt
+
+# Under --no-install the run would install nothing: plan shows the skip
+# `check --no-install` makes.
+case run-plan-recipe-no-install-skips
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run plan check --no-install
+    exit 0
+    stdout demo.lint@.
+    stdout tool-missing: demo.rt: recipe: not in the store (no-install)
+
+# `tools doctor` says a tool a recipe would install can be had, and
+# withholds nothing for it.
+case run-doctor-recipe-installable
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor
+    exit 0
+    errors
+    stdout tool demo.rt installable: recipe: not in the store (no-install)
+
+# A task that needs the network is planned as the run would run it: it
+# is skipped only when the run is offline.
+case registry-network-plan-online
+    kind relmap
+    fixture run/base
+    layer registry/network
+    run plan check
+    exit 0
+    stdout-lacks network-denied
+
+case registry-network-plan-offline
+    kind relmap
+    fixture run/base
+    layer registry/network
+    run plan check --offline
+    exit 0
+    stdout network-denied
+
+# ---- verdict stream: a version probe that panics ----
+# A probe runs with RUST_BACKTRACE=0 whatever the caller set, and its
+# failure is said in one line: what it said up to a backtrace.
+case run-probe-panic-one-line
+    kind relmap
+    fixture run/base
+    layer run/probe-panic
+    env RUST_BACKTRACE 1
+    run tools doctor
+    exit 3
+    stderr demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke
+    stderr-lacks stack backtrace
+    stderr-lacks frame_zero
+    stderr-lacks RUST_BACKTRACE=1
+
+case run-probe-panic-plan
+    kind relmap
+    fixture run/base
+    layer run/probe-panic
+    env RUST_BACKTRACE 1
+    run plan check
+    exit 0
+    stdout tool-missing: demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke
+    stdout-lacks frame_zero
+
+# ---- verdict stream: many skips of one action for one reason ----
+# More than three skips of one action for one reason that withholds
+# nothing are one row of the human view, at the first, saying how many
+# more there are; the JSON keeps one record each.
+case run-skips-many-one-row
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run check
+    exit 0
+    stderr demo.cfg           skipped
+    stderr skipped                                   config-missing: no lint.toml at or above d1 (and 4 more group(s) for the same reason)
+    stderr-lacks demo.cfg@d2
+    stderr-lacks demo.cfg@d5
+
+case run-skips-many-json-each
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run check --json
+    exit 0
+    stdout {"id":"demo.cfg@d5","action":"demo.cfg","reason":"config-missing","evidence":"no lint.toml at or above d5"}
+
+case run-skips-many-plan
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run plan check
+    exit 0
+    stdout config-missing: no lint.toml at or above d1 (and 4 more group(s) for the same reason)
+    stdout-lacks demo.cfg@d3
+    stdout skipped=5
+
+# Three are listed each.
+case run-skips-few-each
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run check d1 d2 d3
+    exit 0
+    stderr demo.cfg@d1
+    stderr demo.cfg@d3
+    stderr-lacks more group(s)
+
+# ---- verdict stream: --only names a built-in task ----
+# `--only files` runs the files task alone: no declared action.
+case files-check-only-files
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only files --json
+    exit 1
+    stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
+    stdout-lacks "action":"demo.fmt"
+    stdout "tasks":1,
+
+# Beside an action, both run.
+case files-check-only-files-and-action
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only files --only demo.fmt --json
+    exit 1
+    stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
+    stdout "action":"demo.fmt"
+
+# fix takes the name too: it writes the owned files and checks nothing
+# else again.
+case files-fix-only-files
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run fix --only files --json
+    exit 0
+    stdout-lacks "action":"demo.fmt"
+    file-lacks app.json 121
+
+# plan takes the name too, and plans no action for it.
+case files-plan-only-files
+    kind relmap
+    fixture files/base
+    run plan check --only files
+    exit 0
+    stdout plan: tasks=0 skipped=0
+
+# `test` has no files task: the name is an action it does not know.
+case files-test-only-files-unknown
+    kind relmap
+    fixture files/base
+    run test --only files
+    exit 2
+    stderr no action is named files
+
+# ---- verdict stream: an owned file fix would not write ----
+# An adopted file that is not current is fixable: fix writes it.
+case files-check-fixable-written
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only files --json
+    exit 1
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
+    stdout "fixable":true
+
+# The same file modified and not staged is no fix's to write without
+# --force: the finding is not fixable.
+case files-check-unstaged-not-fixable
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step git init -q -b main
+    step git add -A
+    step git -c user.name=t -c user.email=t@t commit -q -m base
+    step stub subst app.json 120 121
+    run check --only files --json
+    exit 1
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
+    stdout-lacks "fixable":true
+
+# ---- verdict stream: a first map, drafted into map/ ----
+# A map document that holds nothing is no map: `map suggest >
+# map/repo.kdl` makes the file before the draft is written, and the
+# draft is still the whole first map.
+case suggest-draft-into-empty-document
+    kind relmap
+    fixture suggest
+    step stub write map/repo.kdl
+    run map suggest
+    exit 0
+    errors
+    stdout // A first map, drafted from one walk of the repository
+    stdout import "$relmap/profiles/rust/tools.kdl"
+    stdout }
+
+# A .gitignore the repository writes by hand stays its own in the
+# draft; the .gitattributes it lacks relmap writes.
+case suggest-draft-keeps-handwritten-gitignore
+    kind relmap
+    fixture suggest
+    layer valid/suggest-handwritten
+    rename gitignore .gitignore
+    run map suggest
+    exit 0
+    stdout disable core.gitignore
+    stdout-lacks core.gitattributes
+    stdout relmap writes .gitattributes: run `relmap files` once
+
+# The draft, written into map/ as a shell writes it, vets.
+case suggest-draft-vets
+    kind relmap
+    fixture suggest
+    layer valid/suggest-handwritten
+    rename gitignore .gitignore
+    step sh scripts/draft.sh
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map

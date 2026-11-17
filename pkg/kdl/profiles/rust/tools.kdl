@@ -254,6 +254,8 @@ profile rust layer=ecosystem {
             classes rust-lock
         }
         group config
+        // cargo resolves the workspace as a whole.
+        narrow widen
         config "Cargo.toml"
         inputs "Cargo.toml"
         outputs "Cargo.lock"

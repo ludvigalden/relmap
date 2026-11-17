@@ -31,6 +31,8 @@ pub(crate) struct Fail {
     pub(crate) detail: String,
     /// A hard failure ends the search through the providers.
     pub(crate) hard: bool,
+    /// The provider would have installed it: only `no_install` refused.
+    pub(crate) installable: bool,
 }
 
 impl Fail {
@@ -40,6 +42,7 @@ impl Fail {
             cause: cause.into(),
             detail: String::new(),
             hard: false,
+            installable: false,
         }
     }
 
@@ -488,6 +491,7 @@ impl Store {
             kind,
             cause,
             detail,
+            installable: false,
         };
         let Some(decl) = self.tools.get(tool) else {
             return Err(fail(
@@ -508,11 +512,14 @@ impl Store {
         };
         for need in &decl.needs {
             if let Err(error) = self.resolve(need) {
-                return Err(fail(
-                    error.kind,
-                    format!("needs {need}: {}", error.cause),
-                    error.detail,
-                ));
+                return Err(Unresolved {
+                    installable: error.installable,
+                    ..fail(
+                        error.kind,
+                        format!("needs {need}: {}", error.cause),
+                        error.detail,
+                    )
+                });
             }
         }
         let host_only = [Provide::Host {
@@ -527,6 +534,7 @@ impl Store {
         let mut causes: Vec<(Failure, String)> = Vec::new();
         let mut detail = String::new();
         let mut found = None;
+        let mut installable = false;
         for provide in provides {
             let when = match provide {
                 Provide::Host { when, .. } | Provide::Env { when, .. } => when.as_deref(),
@@ -557,6 +565,7 @@ impl Store {
                     break;
                 }
                 Err(error) => {
+                    installable |= error.installable;
                     causes.push((error.kind, format!("{label}: {}", error.cause)));
                     if !error.detail.is_empty() {
                         detail = error.detail;
@@ -581,7 +590,10 @@ impl Store {
                 .into_iter()
                 .find(|kind| causes.iter().any(|(k, _)| k == kind))
                 .unwrap_or(Failure::Missing);
-            return Err(fail(kind, join_causes(&causes), detail));
+            return Err(Unresolved {
+                installable,
+                ..fail(kind, join_causes(&causes), detail)
+            });
         };
         for (_, cause) in &causes {
             draft.notes.push(format!("not {cause}"));
@@ -850,6 +862,7 @@ impl Store {
             .arg("--version")
             .env_clear()
             .envs(&self.opts.env)
+            .env("RUST_BACKTRACE", "0")
             .env("PATH", &self.path)
             .envs(decl.env.iter().map(|(k, v)| (k, v)))
             .current_dir(&self.repo)
@@ -858,7 +871,7 @@ impl Store {
         if done.ok() {
             Ok(())
         } else {
-            Err(format!("{}: {}", done.status(), done.tail(300)))
+            Err(format!("{}: {}", done.status(), done.gist(300)))
         }
     }
 
@@ -905,13 +918,15 @@ impl Store {
                 .args(&probe.argv[1..])
                 .env_clear()
                 .envs(&self.opts.env)
+                // A probe that panics says why in a line, not a backtrace.
+                .env("RUST_BACKTRACE", "0")
                 .env("PATH", &path)
                 .envs(decl.env.iter().map(|(k, v)| (k, v)))
                 .current_dir(&self.repo)
                 .stdin(Stdio::null());
             let done = proc::run(command, proc::limit::PROBE).map_err(|e| e.to_string())?;
             if !done.ok() {
-                return Err(format!("{}: {}", done.status(), done.tail(300)));
+                return Err(format!("{}: {}", done.status(), done.gist(300)));
             }
             let text = format!(
                 "{}\n{}",
@@ -921,7 +936,7 @@ impl Store {
             let Some(found) = regex.captures(&text) else {
                 return Err(format!(
                     "its output does not match `{pattern}`: {}",
-                    done.tail(200)
+                    done.gist(200)
                 ));
             };
             let mut facts = Facts::new();
@@ -1141,6 +1156,7 @@ impl Store {
                         kind: Failure::Declaration,
                         cause: e.message,
                         detail: String::new(),
+                        installable: false,
                     })?;
                 if cache.scope != CacheScope::Run
                     && let Some(lock) = cache_in_use(&dir)

@@ -1,0 +1,8 @@
+change skip-rows {
+    summary "List many like skips of one action as one row"
+    category changed
+    impact public
+    touches "tools/relmap" "pkg/rs/run-model"
+    commit "01358eb980b2105650bdc2cb5255221d4728f0d7"
+    detail "More than three skips of one action for one reason that withholds nothing are one row of the run's and plan's human view, with the first one's evidence and how many more there are; prominent skips keep their rows, and the JSON keeps one record each."
+}

@@ -429,6 +429,8 @@ profile python layer=ecosystem {
             glob "pixi.toml" "pixi.lock"
         }
         group config
+        // pixi installs the workspace as a whole.
+        narrow widen
         config "pixi.lock" required=#true
         network #true
         run "pixi" "install" "--locked" {

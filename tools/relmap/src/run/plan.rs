@@ -245,43 +245,60 @@ fn explained_line(explained: &Explained) -> String {
     }
 }
 
-/// The probes laid over the plan: a task whose tool or `require` is
-/// unmet is skipped as a run would (`tool-unusable`); one whose tool
-/// needs an install or fetch carries a note.
+/// The probes laid over the plan, as the run would meet them. A tool a
+/// run would install or fetch (planning does neither) keeps its tasks
+/// with a note; one the run could not have either, because no provider
+/// has it or the caller said `--no-install` or `--offline`, makes them
+/// the skip the run would make (`tool-missing`, `tool-pin-mismatch`,
+/// `tool-unusable`), as does an unmet `require`.
 fn probed(
     decls: &run_model::model::Decls,
     planned: &run_model::plan::PlanRequest,
     unavailable: &BTreeMap<String, tool_store::Unresolved>,
+    caller: (bool, bool),
     plan: &mut Plan,
 ) {
+    let (offline, no_install) = caller;
     let mut kept = Vec::new();
     for mut task in std::mem::take(&mut plan.tasks) {
         let Some(tool) = task.tool.clone() else {
             kept.push(task);
             continue;
         };
-        let why = match unavailable.get(&tool) {
-            Some(unresolved) if unresolved.kind == tool_store::Failure::Unusable => {
-                Some(format!("{tool}: {}", unresolved.cause))
-            }
+        let skip = match unavailable.get(&tool) {
             Some(unresolved) => {
-                task.notes.push(format!(
-                    "{tool} is not to be had without installing: {}: {}",
-                    unresolved.kind.code(),
-                    unresolved.cause
-                ));
-                None
+                // Planning fetches nothing and installs nothing; the run
+                // does both unless the caller forbade it.
+                let installed = unresolved.installable && !no_install;
+                let fetched = unresolved.kind == tool_store::Failure::OfflineRefused && !offline;
+                if installed || fetched {
+                    task.notes.push(format!(
+                        "{tool} is not had yet: the run {} it first{} ({}: {})",
+                        if installed { "installs" } else { "fetches" },
+                        if installed && offline {
+                            ", unless that needs the network"
+                        } else {
+                            ""
+                        },
+                        unresolved.kind.code(),
+                        unresolved.cause
+                    ));
+                    None
+                } else {
+                    Some(run_exec::tool_skip(unresolved))
+                }
             }
             None => planned
                 .facts
                 .get(&tool)
-                .and_then(|facts| run_model::plan::tool_unusable(decls, &task, facts)),
+                .and_then(|facts| run_model::plan::tool_unusable(decls, &task, facts))
+                .map(|evidence| (SkipReason::ToolUnusable, evidence)),
         };
-        match why {
-            Some(evidence) => plan.skips.push(Skip {
+        match skip {
+            Some((reason, evidence)) => plan.skips.push(Skip {
                 id: task.id.clone(),
                 action: task.action.clone(),
-                reason: SkipReason::ToolUnusable,
+                reason,
                 evidence,
             }),
             None => kept.push(task),
@@ -394,16 +411,11 @@ fn table(
     for row in &plan.work_rows {
         let _ = writeln!(out, "{}", row.line());
     }
-    for skip in &plan.skips {
-        let note = if skip.evidence.is_empty() {
-            skip.reason.as_str().to_owned()
-        } else {
-            format!("{}: {}", skip.reason.as_str(), skip.evidence)
-        };
+    for (id, note) in run_model::render::skip_rows(&plan.skips) {
         let _ = writeln!(
             out,
             "{:<width$}  {:<5} {:<12} {:>5} {:>5}  {note}",
-            skip.id, "", "skipped", "", ""
+            id, "", "skipped", "", ""
         );
     }
     for path in &plan.unselected {
@@ -423,7 +435,14 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     let mut options = flags.options();
     options.widen = request.widen;
     // Planning installs nothing: a tool is asked its version only where
-    // the host already has it.
+    // the host already has it. What the caller asked of the run (its own
+    // --offline and --no-install) is kept to plan by.
+    let caller = (options.offline, options.no_install);
+    // The built-in tasks `--only` may name are no declared action: named
+    // alone, they leave no action to plan.
+    if matches!(request.verb, super::Verb::Check | super::Verb::Fix) {
+        super::builtins(&mut options);
+    }
     options.no_install = true;
     options.offline = true;
     options.frozen = true;
@@ -502,6 +521,9 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     }
     let index = world.index();
     let mut planned = plan_request(&world, &options, &request, scope);
+    // An action that needs the network is skipped only where the run
+    // would be offline, not because planning fetches nothing.
+    planned.offline = caller.0;
     planned.batch = batch;
     planned.work = work;
     let mut plan = run_model::plan::plan(&world.decls, &index, &planned);
@@ -541,7 +563,12 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
             Err(exit) => return exit,
         }
         plan = run_model::plan::plan(&world.decls, &index, &planned);
-        probed(&world.decls, &planned, &unavailable, &mut plan);
+        probed(&world.decls, &planned, &unavailable, caller, &mut plan);
+    }
+    if options.prelude_only {
+        plan.tasks.clear();
+        plan.skips.clear();
+        plan.unselected.clear();
     }
     for error in &plan.errors {
         eprintln!(
