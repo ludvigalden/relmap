@@ -627,5 +627,7 @@ again after the last task. A path that entered or left the set, or whose
 content changed, is reported by a task record `tracked-tree` with the
 cause `tree-modified` (`RELMAP-EXE071`), and the run is withheld: an
 engine that rewrites a case file or a golden has not tested what is
-committed. `relmap discover` is held to the same: a discovery lists,
+committed. Every reading pass is held to the same guard
+(`reference/run_verdicts.md`, Reading passes leave the tree as it
+was); a test run over suites records the tree this early instead. `relmap discover` is held to the same: a discovery lists,
 and one that changed the tree ends withheld. Paths under `map.local/` are relmap's own and are left out.

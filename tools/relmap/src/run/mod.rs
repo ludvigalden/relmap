@@ -149,6 +149,10 @@ pub(crate) struct RunFlags {
     /// Keep the run's scratch directory and print its path
     #[arg(long)]
     pub(crate) keep_scratch: bool,
+    /// Run every format check, taking no clean verdict an earlier run
+    /// kept for the same inputs
+    #[arg(long)]
+    pub(crate) no_cache: bool,
     /// The most of one output stream of a task read back to judge it, in
     /// KiB; a task whose output is longer is withheld (output-truncated)
     #[arg(long, value_name = "KIB", default_value_t = 256 * 1024, value_parser = clap::value_parser!(u64).range(1..))]
@@ -193,6 +197,7 @@ impl RunFlags {
                 EnvArg::Clean => EnvMode::Clean,
             },
             keep_scratch: self.keep_scratch,
+            no_cache: self.no_cache,
             output_limit: usize::try_from(self.output_limit.saturating_mul(1024))
                 .unwrap_or(usize::MAX),
             json: self.json,
@@ -753,6 +758,24 @@ pub(crate) fn execute(
 fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
     let index = world.index();
     let plan = run_model::plan::plan(&world.decls, &index, planned);
+    // The passes that only read the tree are held to the tracked-write
+    // guard: the engine arms it before each and takes it after.
+    let mut guarded;
+    let options = if options.tree_guard.is_none() {
+        guarded = options.clone();
+        let root = world.root.clone();
+        guarded.tree_guard = Some(run_exec::TreeGuard(std::sync::Arc::new(move || {
+            let before = guard::snapshot(&root)?;
+            let root = root.clone();
+            Some(
+                Box::new(move || guard::verdict(&root, &before).map(|record| (record, Vec::new())))
+                    as run_exec::GuardVerdict,
+            )
+        })));
+        &guarded
+    } else {
+        options
+    };
     let session = Session {
         decls: &world.decls,
         index: &index,

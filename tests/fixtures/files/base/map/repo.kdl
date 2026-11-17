@@ -4,6 +4,7 @@
 repo demo {
     import "../lib/kinds.kdl"
     import "$relmap/profiles/core/files.kdl"
+    import "$relmap/profiles/core/parsers.kdl"
     // The git files have cases of their own (gitfiles/base).
     disable core.gitignore core.gitattributes
 
@@ -25,7 +26,13 @@ repo demo {
             classes json-config
         }
         batch 1
-        check "stub" "exit" "0"
+        // What the fix rewrites, the check finds: a line indented by
+        // two spaces.
+        check "sh" "-c" "if grep -l '^  [^ ]' \"$@\"; then exit 1; fi" "sh" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
         fix "stub" "subst" "{files}" "  " "    "
     }
 
