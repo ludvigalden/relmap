@@ -63,8 +63,9 @@ profile zig layer=ecosystem {
         }
     }
 
+    // zig fmt only parses: formatting does not wait for a typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 

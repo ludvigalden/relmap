@@ -112,8 +112,10 @@ profile node layer=ecosystem {
 
     // A package that does not type-check is neither linted nor tested.
     // Its formatting needs no types: the formatters run whatever tsc
-    // says.
-    gate typecheck {
+    // says. The gate is speculative: the linters (Biome's need no types
+    // at all) start beside tsc instead of after it, and what they found
+    // of a package tsc then fails is discarded.
+    gate typecheck speculative=#true {
         blocks lint test
     }
     fix-order generate lint format
