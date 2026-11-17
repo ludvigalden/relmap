@@ -25121,3 +25121,29 @@ case run-unhanded-vet-warns
     errors
     stderr warning[RELMAP-RUN025]: the check form of demo.scan hands its tool none of the files it selects
     stderr-lacks of demo.scan-skip hands
+
+# ---- verdict stream: a prerequisite that fails with findings ----
+# A build that fails with a finding at the threshold fails the run by
+# itself: what it withholds from the lint that needs it is no loss, as
+# for a gate. The run is complete and exits 1.
+case run-needs-findings-complete
+    kind relmap
+    fixture run/base
+    layer run/needs-findings
+    run check --json
+    exit 1
+    stdout "action":"demo.build","form":"run","status":"findings"
+    stdout "action":"demo.lint","form":"check","status":"skipped","cause":"prerequisite-failed"
+    stdout "state":"complete","cause":null,"exit":1
+
+# The same failure below the threshold fails nothing by itself: the
+# lint it withheld leaves the run withheld.
+case run-needs-findings-below-threshold
+    kind relmap
+    fixture run/base
+    layer run/needs-findings
+    step stub cp replay/warn/stdout replay/build/stdout
+    run check --fail-on error --json
+    exit 3
+    stdout "action":"demo.lint","form":"check","status":"skipped","cause":"prerequisite-failed"
+    stdout "state":"withheld","cause":"prerequisite-failed","exit":3
