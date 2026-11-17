@@ -1,0 +1,8 @@
+change json-writer {
+    summary "Write every --json document with keys in byte order"
+    category changed
+    impact public
+    touches "tools/relmap" "pkg/rs/diagnostics" "pkg/rs/release-model" "tests/tools/relmap-fixtures"
+    commit "880a0cf8a232bd49a81f24c7017ab7c81b0a1a99"
+    detail "Every verb's --json document, the version files and the exports go through one encoder: object keys sorted by their UTF-8 bytes at every level, two-space indentation, integers only, one LF at the end. Key order no longer follows how a dependency's JSON map keeps its keys, and a document the encoder cannot carry fails the verb instead of printing an empty line."
+}
