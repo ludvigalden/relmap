@@ -660,9 +660,11 @@ fn files_task(
     Vec<run_model::record::Finding>,
 ) {
     let started = std::time::Instant::now();
-    let (checked, problems) = crate::files::task_findings(&world.mapped, &world.root, paths);
-    let findings: Vec<run_model::record::Finding> =
-        problems.iter().map(crate::files::as_finding).collect();
+    let (checked, problems, fixed) = crate::files::task_findings(&world.mapped, &world.root, paths);
+    let findings: Vec<run_model::record::Finding> = problems
+        .iter()
+        .map(|problem| crate::files::as_finding(problem, &fixed))
+        .collect();
     let record = run_model::record::TaskRecord {
         id: "files".to_owned(),
         action: "files".to_owned(),
@@ -825,7 +827,7 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
     if paths.iter().any(|path| {
         path.starts_with("map/") || path.starts_with("map.local/") || watched.contains(path)
     }) {
-        let (_, problems) = crate::files::task_findings(&world.mapped, root, &[]);
+        let (_, problems, _) = crate::files::task_findings(&world.mapped, root, &[]);
         for problem in &problems {
             eprintln!("{}", problem.render());
         }
