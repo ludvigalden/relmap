@@ -572,13 +572,18 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
         .iter()
         .map(|path| world.rooted(path))
         .collect();
-    if request.verb == Verb::Fix && options.only.is_empty() && options.kinds.is_empty() {
+    // `--only` may name the built-in tasks beside the declared actions.
+    let named = if matches!(request.verb, Verb::Check | Verb::Fix) {
+        builtins(&mut options)
+    } else {
+        BTreeSet::new()
+    };
+    let all = options.only.is_empty() && options.kinds.is_empty() && !options.prelude_only;
+    let wants = |name: &str| all || named.contains(name);
+    if request.verb == Verb::Fix && wants("files") {
         crate::files::fix(&world.mapped, &world.root, &from_root);
     }
-    if matches!(request.verb, Verb::Check | Verb::Fix)
-        && options.only.is_empty()
-        && options.kinds.is_empty()
-    {
+    if matches!(request.verb, Verb::Check | Verb::Fix) && wants("files") {
         // Without an owned file in effect there is nothing to check,
         // and no task.
         let (record, findings) = files_task(&world, &from_root);
@@ -588,19 +593,16 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     }
     // The commit policy, checked over the commits since the base when
     // the whole check runs.
+    let lint = all || (options.only.is_empty() && options.kinds.contains(&ActionKind::Lint));
     if request.verb == Verb::Check
-        && options.only.is_empty()
-        && (options.kinds.is_empty() || options.kinds.contains(&ActionKind::Lint))
+        && (lint || named.contains("commits"))
         && let Some(task) = commits::policy_task(&world.root, &world.mapped.declared, &options)
     {
         options.prelude.push(task);
     }
     // What may be committed as a test, over the change being checked:
     // a reading of file text beside the linters, with the same reach.
-    if request.verb == Verb::Check
-        && options.only.is_empty()
-        && (options.kinds.is_empty() || options.kinds.contains(&ActionKind::Lint))
-    {
+    if request.verb == Verb::Check && (lint || named.contains(committed::TASK)) {
         let started = std::time::Instant::now();
         // A tracked file the owned-files task already said the
         // generated .gitignore hides is not said twice.
@@ -628,6 +630,24 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
         }
     }
     execute(&world, &options, &request, scope, &BTreeSet::new())
+}
+
+/// The built-in tasks of `check` and `fix` that `--only` may name beside
+/// the declared actions.
+const BUILTINS: [&str; 3] = ["files", "commits", committed::TASK];
+
+/// Takes the built-in task names out of `--only`, and answers them. When
+/// `--only` named nothing else, no declared action is planned.
+pub(crate) fn builtins(options: &mut Options) -> BTreeSet<&'static str> {
+    let named: BTreeSet<&'static str> = BUILTINS
+        .into_iter()
+        .filter(|name| options.only.iter().any(|only| only == name))
+        .collect();
+    if !named.is_empty() {
+        options.only.retain(|only| !named.contains(only.as_str()));
+        options.prelude_only = options.only.is_empty();
+    }
+    named
 }
 
 /// The `files` task: the owned files in effect under the request's
@@ -751,7 +771,13 @@ pub(crate) fn execute(
 /// Run the plan of a request already made.
 fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
     let index = world.index();
-    let plan = run_model::plan::plan(&world.decls, &index, planned);
+    let mut plan = run_model::plan::plan(&world.decls, &index, planned);
+    if options.prelude_only {
+        // `--only` named built-in tasks alone: they are the run.
+        plan.tasks.clear();
+        plan.skips.clear();
+        plan.unselected.clear();
+    }
     let session = Session {
         decls: &world.decls,
         index: &index,

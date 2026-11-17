@@ -438,6 +438,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     // the host already has it. What the caller asked of the run (its own
     // --offline and --no-install) is kept to plan by.
     let caller = (options.offline, options.no_install);
+    // The built-in tasks `--only` may name are no declared action: named
+    // alone, they leave no action to plan.
+    if matches!(request.verb, super::Verb::Check | super::Verb::Fix) {
+        super::builtins(&mut options);
+    }
     options.no_install = true;
     options.offline = true;
     options.frozen = true;
@@ -559,6 +564,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         }
         plan = run_model::plan::plan(&world.decls, &index, &planned);
         probed(&world.decls, &planned, &unavailable, caller, &mut plan);
+    }
+    if options.prelude_only {
+        plan.tasks.clear();
+        plan.skips.clear();
+        plan.unselected.clear();
     }
     for error in &plan.errors {
         eprintln!(
