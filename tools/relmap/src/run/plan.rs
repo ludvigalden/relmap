@@ -411,16 +411,11 @@ fn table(
     for row in &plan.work_rows {
         let _ = writeln!(out, "{}", row.line());
     }
-    for skip in &plan.skips {
-        let note = if skip.evidence.is_empty() {
-            skip.reason.as_str().to_owned()
-        } else {
-            format!("{}: {}", skip.reason.as_str(), skip.evidence)
-        };
+    for (id, note) in run_model::render::skip_rows(&plan.skips) {
         let _ = writeln!(
             out,
             "{:<width$}  {:<5} {:<12} {:>5} {:>5}  {note}",
-            skip.id, "", "skipped", "", ""
+            id, "", "skipped", "", ""
         );
     }
     for path in &plan.unselected {
