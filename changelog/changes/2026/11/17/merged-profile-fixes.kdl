@@ -1,0 +1,8 @@
+change merged-profile-fixes {
+    summary "Bring the profile library fixes together with the run verdicts"
+    category internal
+    impact internal
+    touches "input:library" "pkg/rs/run-model"
+    commit "5a79c1be3dc8c9ca01551e19ee42ae19e49c72a7"
+    detail "go.mod-tidy keeps narrow widen, as its form names no member, beside its generator form, and the library expectations carry both the profile changes and the run summary's unchecked count."
+}
