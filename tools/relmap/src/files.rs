@@ -1039,7 +1039,10 @@ pub(crate) fn watched(mapped: &Mapped, root: &Path) -> BTreeSet<String> {
 /// writes the file (`fixed`, the paths it would write), which it does
 /// not for a file git shows modified and unstaged, nor for a committed
 /// file the map has not adopted.
-pub(crate) fn as_finding(problem: &Problem, fixed: &BTreeSet<String>) -> run_model::record::Finding {
+pub(crate) fn as_finding(
+    problem: &Problem,
+    fixed: &BTreeSet<String>,
+) -> run_model::record::Finding {
     let mut finding = run_model::record::Finding::new("files", None);
     finding.rule = Some(problem.code.code().to_owned());
     finding.severity = match problem.code.level() {

@@ -1976,7 +1976,10 @@ impl Vet<'_> {
         // directory is handed by where the tool runs.
         if level == ScopeLevel::Dirs
             && action.group.is_none()
-            && action.cwd.as_ref().is_none_or(|cwd| cwd.as_str() == "group")
+            && action
+                .cwd
+                .as_ref()
+                .is_none_or(|cwd| cwd.as_str() == "group")
         {
             return;
         }
@@ -1985,9 +1988,19 @@ impl Vet<'_> {
                 .args
                 .iter()
                 .find(|group| group.name.as_str() == wanted)
-                .map(|group| group.args.iter().map(|arg| arg.as_str().to_owned()).collect())
+                .map(|group| {
+                    group
+                        .args
+                        .iter()
+                        .map(|arg| arg.as_str().to_owned())
+                        .collect()
+                })
         };
-        for (form, invocation) in [("check", &action.check), ("fix", &action.fix), ("run", &action.run)] {
+        for (form, invocation) in [
+            ("check", &action.check),
+            ("fix", &action.fix),
+            ("run", &action.run),
+        ] {
             let Some(invocation) = invocation else {
                 continue;
             };
@@ -2002,7 +2015,11 @@ impl Vet<'_> {
             ) {
                 continue;
             }
-            let lists = if level == ScopeLevel::Files { "{files}" } else { "{dirs}" };
+            let lists = if level == ScopeLevel::Files {
+                "{files}"
+            } else {
+                "{dirs}"
+            };
             self.report(
                 &diagnostics::MEMBERS_NOT_HANDED,
                 format!(
