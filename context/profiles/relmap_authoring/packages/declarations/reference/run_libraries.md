@@ -696,7 +696,7 @@ decryption) and `security.vault` (`vault kv get` of `arg key`, vars
 | ---------------------------- | ---- | --------------------------------------------------- | ------- | ------ | -------------------------------------------------------------------------------------------------------------- |
 | `security.archgate-check`    | lint | files, not generated, below a `.archgate` directory | on      | -      | archgate 0.61.0; one task per `.archgate`, which is required; read as SARIF                                    |
 | `security.gitleaks-check`    | lint | every file                                          | off     | -      | gitleaks 8.30.1; redacted; the nearest `.gitleaks.toml`                                                        |
-| `security.betterleaks-check` | lint | every file                                          | off     | -      | betterleaks 2.0.0-rc.7; redacted, no provider asked; the nearest `.betterleaks.toml`, or the one the map names |
+| `security.betterleaks-check` | lint | every file                                          | off     | -      | betterleaks 2.0.0-rc.7; redacted, no provider asked; the files copied into the task's scratch and scanned there as one directory; the nearest `.betterleaks.toml`, or the one the map names |
 | `security.trufflehog-check`  | lint | every file                                          | off     | -      | trufflehog 3.99.9; nothing verified with a provider; an unverified secret is a warning                         |
 | `security.trivy-fs`          | lint | the repository                                      | off     | -      | trivy 0.76.2; vulnerabilities, misconfigurations and secrets; needs the network; SARIF                         |
 

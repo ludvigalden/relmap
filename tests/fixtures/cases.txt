@@ -14272,6 +14272,26 @@ case libs-security-betterleaks-findings
     exit 1
     records expect/betterleaks-findings.jsonl
 
+# ---- profiles: security ----
+# security.betterleaks-check copies the files asked for into the task's
+# scratch directory and scans that copy as one directory: one target,
+# not one per file. The findings name ./PATH there, read back as PATH
+# here; a configuration named relative to the repository is handed over
+# by its absolute path, as the scan runs elsewhere.
+case libs-security-betterleaks-tree
+    kind relmap
+    fixture run/libs/security
+    layer run/libs/security-tree
+    env STUB_TOOLS %tree%/rec/betterleaks-tree:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin betterleaks
+    run check --only security.betterleaks-check --json
+    exit 1
+    stdout "rule":"generic-api-key","severity":"error"
+    stdout "path":"secrets/app.env","line":2
+    file-holds %case%/log betterleaks fs --no-banner --redact --output - --config %tree%/.betterleaks.toml .\n
+
 # security.betterleaks-check: a report of no finding.
 case libs-security-betterleaks-clean
     kind relmap
