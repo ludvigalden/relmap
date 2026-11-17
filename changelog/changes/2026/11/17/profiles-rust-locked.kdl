@@ -1,0 +1,8 @@
+change profiles-rust-locked {
+    summary "Never rewrite Cargo.lock from a check, and read cargo's own errors"
+    category fixed
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "96031e89388a2ee5915de87cdd5c26b6fac09ebd"
+    detail "cargo check, clippy, doc, test and build ran without --locked, so relmap check silently updated a committed Cargo.lock that no longer matched the manifests and exited 0. They run --locked; cargo's refusal is the fixable `lockfile` finding, on the workspace's directory. What cargo prints on stderr when it stops before the compiler (a manifest it cannot read) is a `cargo` finding at its position instead of nonzero-no-findings. rustfmt is handed only the files no other member reaches through `mod NAME;`, so no file is formatted twice, and its members are the whole crate (`narrow widen`)."
+}

@@ -1,0 +1,8 @@
+change profiles-betterleaks-tree {
+    summary "Scan the files asked for with betterleaks as one directory"
+    category performance
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "48606ee84373cf787f8024728ec4a378129524e7"
+    detail "betterleaks costs some forty milliseconds per target it is handed: 256-file batches took 85% of a warm check. The files asked for are copied into the task's scratch directory and scanned there as one directory, findings read back at their paths."
+}
