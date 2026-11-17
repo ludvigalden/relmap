@@ -6505,13 +6505,25 @@ case run-exclusive
     file-holds %case%/hold.log start h1\nend h1
     file-holds %case%/hold.log start h3\nend h3
 
-# Concurrency. By default two tool processes are alive at once.
+# Concurrency. By default as many tool processes are alive at once as
+# the run may use processors (its affinity and cgroup quota considered),
+# as --help shows the default.
 case run-max-tools-default
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run sh auto.sh
+    exit 0
+    stdout peak is the default (capped at 5)
+
+# Concurrency. `--max-tools 2` holds two.
+case run-max-tools-two
     kind relmap
     fixture run/base
     layer run/max-tools
     env HOLDLOG %case%/hold.log
-    run check
+    run check --max-tools 2
     exit 0
     overlap %case%/hold.log 2
 

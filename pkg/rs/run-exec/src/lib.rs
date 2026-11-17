@@ -35,7 +35,9 @@ use tool_store::Store;
 
 pub use earlier::Earlier;
 pub use exec::tool_skip;
-pub use options::{CasesContext, EnvMode, Options, Postlude, SuiteContext, Timeouts};
+pub use options::{
+    CasesContext, EnvMode, Options, Postlude, SuiteContext, Timeouts, default_max_tools,
+};
 
 /// Everything a run reads.
 pub struct Session<'a> {

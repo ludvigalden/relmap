@@ -212,7 +212,7 @@ impl Default for Options {
             dependents: false,
             widen: false,
             fail_on: None,
-            max_tools: 2,
+            max_tools: default_max_tools(),
             offline: false,
             no_install: false,
             frozen: false,
@@ -287,4 +287,13 @@ impl Options {
         options.frozen = self.frozen;
         options
     }
+}
+
+/// The default limit on live tool processes: the processors this
+/// process may use (its affinity and any cgroup quota considered), and 2
+/// where that cannot be read.
+pub fn default_max_tools() -> u32 {
+    std::thread::available_parallelism()
+        .map_or(2, |count| u32::try_from(count.get()).unwrap_or(u32::MAX))
+        .max(1)
 }

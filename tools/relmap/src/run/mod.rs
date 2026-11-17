@@ -124,8 +124,8 @@ pub(crate) struct RunFlags {
     #[arg(long, value_name = "SEVERITY")]
     pub(crate) fail_on: Option<SeverityArg>,
     /// The most tool processes alive at once, each weighted by its
-    /// action's slots
-    #[arg(long, value_name = "N", default_value_t = 2, value_parser = clap::value_parser!(u32).range(1..))]
+    /// action's slots (default: the processors this run may use)
+    #[arg(long, value_name = "N", default_value_t = run_exec::default_max_tools(), value_parser = clap::value_parser!(u32).range(1..))]
     pub(crate) max_tools: u32,
     /// Fetch nothing: a tool is used only where it is already had
     #[arg(long)]
