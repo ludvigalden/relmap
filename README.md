@@ -39,5 +39,16 @@ write a `[patch."https://github.com/ludvigalden/kdlith"]` table naming
 the path of each `kdlith-*` crate into an uncommitted file and pass it
 per command, for example `cargo build --config .cargo/kdlith-local.toml`.
 Nothing patches the build unless a command asks for it. A patched
-build rewrites the kdlith entries of `Cargo.lock`; restore the file
-before committing.
+build rewrites the kdlith entries of `Cargo.lock`, so it runs without
+`--locked`; restore the file before committing.
+
+The map's build action, which `relmap check` and `relmap test` run
+before the checks and the fixture suite, is the pipeline's build step:
+
+```sh
+cargo build --release --locked -p relmap -p relmap-fixtures -p relmap-stub
+```
+
+It never takes the local patch, and with `--locked` it refuses a lock
+a patched build has rewritten, so restore `Cargo.lock` before running
+either verb.

@@ -1,9 +1,10 @@
-# The gate on every change, run by the relmap built from the same tree:
-# `relmap check` runs the checks the map declares, and `relmap test`
-# runs its fixture suite, building the harness and the stub tool the
-# suite drives. relmap provisions the tools the map names (the schema
-# generator among them) into its own install store; nothing is cached
-# between runs.
+# The gate on every change, run by the relmap built from the same tree.
+# The build step makes relmap, the fixture harness and the stub tool
+# from the committed lock, as the map's build action does; `relmap
+# check` runs the checks the map declares, and `relmap test` runs the
+# fixture suite against those binaries. relmap provisions the tools
+# the map names (the schema generator among them) into its own install
+# store; nothing is cached between runs.
 name: gate
 
 on:
@@ -24,7 +25,7 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
       - name: Build relmap
-        run: cargo build --release --locked -p relmap
+        run: cargo build --release --locked -p relmap -p relmap-fixtures -p relmap-stub
       - name: Run the gate
         run: ./target/release/relmap check
       - name: Run the fixture suite

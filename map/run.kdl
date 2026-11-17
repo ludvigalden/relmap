@@ -70,12 +70,13 @@ repo relmap {
     // ---- the binaries under test --------------------------------------------
 
     // The suite and the self-checks run relmap as built from this tree,
-    // in the release profile the gate runs them in.
+    // in the release profile the gate runs them in, from the committed
+    // lock: the same build as the pipeline's.
     action bins kind=build tool=rust.cargo {
         about "Builds relmap, the fixture harness and the stub tool"
         on repo
         exclusive "cargo-build-dir"
-        run "cargo" "build" "--release" "--message-format=json" "-p" "relmap" "-p" "relmap-fixtures" "-p" "relmap-stub" {
+        run "cargo" "build" "--release" "--locked" "--message-format=json" "-p" "relmap" "-p" "relmap-fixtures" "-p" "relmap-stub" {
             ok 0
             findings 101
             parse rust.diagnostics
