@@ -7194,16 +7194,26 @@ case run-tools-install-named-unknown
     stderr relmap: no tool is named demo.nope
 
 # `relmap tools doctor` says whether each tool in use can be had as
-# things stand, installing nothing.
+# things stand, installing nothing: one a recipe would install is
+# installable, which withholds nothing; one no provider has is missing.
 case run-tools-doctor-missing
     kind relmap
     fixture run/base
     layer run/provision
     run tools doctor
-    exit 3
-    errors RELMAP-TOOL001
+    exit 0
+    errors
     stdout platform
-    stdout tool demo.rt tool-missing
+    stdout tool demo.rt installable
+
+# A tool no provider has is missing, and withholds the doctor's exit.
+case run-tools-doctor-no-provider
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run tools doctor
+    exit 3
+    stdout tool demo.ghost tool-missing
 
 # Once installed, the doctor finds it.
 case run-tools-doctor-ok
@@ -8712,6 +8722,7 @@ case run-world-configure-plan
     fixture run/base
     layer run/world
     step stub cp variants/configure.kdl map/configure.kdl
+    env STUB_BIN %case%/bin/stub
     run plan check --only lib.listing --only lib.pages --json
     exit 0
     stdout "id":"lib.listing@.","action":"lib.listing","tool":"lib.echo","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":".","members":["crates/app/src/main.txt","crates/app/src/more.txt","crates/core/src/lib.txt"]
@@ -10336,7 +10347,8 @@ case libs-web-node-major-pin-default
     stdout tool node.node ok version 22.23.4
 
 # node.vitest: one task per configuration, from its directory; a
-# package that does not depend on vitest cannot run it, a skip.
+# package that does not depend on vitest cannot run it, a skip. A test
+# run that executed no test is vacuous, the skip's reason its cause.
 case libs-web-vitest-not-installed
     kind relmap
     fixture run/libs/web
@@ -10344,7 +10356,7 @@ case libs-web-vitest-not-installed
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome sh
     run test --only node.vitest --json
-    exit 0
+    exit 3
     records expect/vitest-not-installed.jsonl
 
 # node.install: a workspace that keeps no lockfile resolves afresh.
@@ -10658,7 +10670,8 @@ case libs-python-pytest-clean
     records expect/pytest-clean.jsonl
 
 # python.pytest: no test collected, exit 5: a project without tests is
-# passed by as a declared skip, not a tool error.
+# passed by as a declared skip, not a tool error; a test run that
+# executed no test at all is vacuous, exit 3.
 case libs-python-pytest-error
     kind relmap
     fixture run/libs/python
@@ -10666,7 +10679,7 @@ case libs-python-pytest-error
     env STUB_ROOT %tree%
     step stub link %case%/bin uv ruff sh
     run test --only python.pytest --json
-    exit 0
+    exit 3
     records expect/pytest-error.jsonl
 
 # python.pytest: uv sync --check says the environment is outdated: the suite is skipped.
