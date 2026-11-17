@@ -1,0 +1,29 @@
+// A test action whose engine collects no test here and says so with
+// exit 5, which the action passes by; a second one runs a test only
+// where its file asks for it. Both need a build that runs.
+repo demo {
+    action build kind=build tool=demo.stub {
+        on repo
+        run "stub" "echo" "built"
+    }
+    action collect kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        needs demo.build
+        run "stub" "exit" "5" {
+            ok 0
+            findings 1
+            parse demo.tap
+            outcome skip exit=5 reason="no-tests-collected"
+        }
+    }
+    action other kind=test tool=demo.stub default=off {
+        on files {
+            classes data
+        }
+        run "stub" "exit" "0" "ok 1 - one" {
+            parse demo.tap
+        }
+    }
+}

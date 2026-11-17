@@ -10,7 +10,7 @@ the state is not `complete`, and the exit code.
 | `complete` | 0 / 1 | everything planned ran and vouches for the request; 1 when something fails at the threshold |
 | `partial`  | 3     | the run was interrupted, or a task was killed at its time limit                             |
 | `withheld` | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
-| `vacuous`  | 3     | nothing ran                                                                                 |
+| `vacuous`  | 3     | nothing ran, or no test action asked for executed a test                                   |
 
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)
@@ -96,6 +96,16 @@ skipped, or a warning printed beside `running 0 tests`, do not make it
 green. Its findings are still listed. A test action must therefore
 read test verdicts; one whose parsers cannot (an `exit` parser alone)
 is refused by `vet map` (`RELMAP-RUN023`).
+
+A test action may pass itself by where its engine says there is
+nothing to run (an `outcome skip`, such as pytest's exit 5, "no tests
+collected"): its task is skipped with the declared reason, which
+withholds nothing. A run in which every test task asked for passed
+itself by so, or was skipped for any other reason that is no failure,
+executed no test and vouches for none: it is `vacuous`, exit 3, with
+the first such task's reason as its cause, whatever else (a build, an
+install) ran beside them. One test task that executed a test makes the
+run complete as usual, the skips listed beside it.
 
 A failed test the output gives no place (no file) is one test of one
 task: the same test name failing in two units is two failures, in the
