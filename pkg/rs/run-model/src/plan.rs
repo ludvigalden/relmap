@@ -728,7 +728,16 @@ impl Cx<'_> {
         let except = GlobSet::new(&action.except);
         let globs = GlobSet::new(&action.select.globs);
         let inputs = GlobSet::new(&action.inputs);
-        let reach = self.reach(scope);
+        // A format or lint of files reads the files it is given: what
+        // their units are built from does not change its verdict, so
+        // `--dependents` does not carry it to the dependents' files.
+        let reach = if action.on == On::Files
+            && matches!(action.kind, ActionKind::Format | ActionKind::Lint)
+        {
+            BTreeSet::new()
+        } else {
+            self.reach(scope)
+        };
         match action.on {
             On::Files => {
                 let mut all: BTreeMap<String, Vec<String>> = BTreeMap::new();
