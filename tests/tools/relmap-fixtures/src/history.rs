@@ -442,7 +442,9 @@ fn compare_log(
             ));
         }
         let want_offset = format!("{}:{}", &row.offset[..3], &row.offset[3..]);
-        if !iso.ends_with(&want_offset) {
+        // git 2.45 and later render a UTC committer date with `Z`.
+        let utc = row.offset == "+0000" && iso.ends_with('Z');
+        if !utc && !iso.ends_with(&want_offset) {
             report.problems.push(format!(
                 "{}: committer date {iso}, expected offset {}",
                 row.hash, row.offset
