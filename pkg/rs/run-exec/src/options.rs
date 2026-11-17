@@ -69,6 +69,23 @@ impl std::fmt::Debug for Postlude {
     }
 }
 
+/// What the tree guard's arming returns: called once the pass has
+/// ended, it says whether the pass changed the work tree, as one task
+/// record with its findings.
+pub type GuardVerdict = Box<dyn FnOnce() -> Option<(TaskRecord, Vec<Finding>)> + Send>;
+
+/// The tracked-write guard of a reading pass: arming it records the work
+/// tree as it stands and returns the verdict to take once the pass has
+/// ended; `None` where there is nothing to compare (no git work tree).
+#[derive(Clone)]
+pub struct TreeGuard(pub std::sync::Arc<dyn Fn() -> Option<GuardVerdict> + Send + Sync>);
+
+impl std::fmt::Debug for TreeGuard {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("TreeGuard")
+    }
+}
+
 /// What a child process inherits (`--env`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum EnvMode {
@@ -194,6 +211,10 @@ pub struct Options {
     pub evidence: Option<std::sync::Arc<crate::evidence::Evidence>>,
     /// Checked once every task has ended.
     pub postlude: Option<Postlude>,
+    /// Armed before each pass that only reads the tree (`check`, `test`,
+    /// the re-check of `fix`), and taken when it ends: a reading pass
+    /// that changed the work tree is reported and withholds the verdict.
+    pub tree_guard: Option<TreeGuard>,
     /// What an earlier run of this invocation finished: a task of the
     /// plan that is one of those is not run again.
     pub earlier: Option<std::sync::Arc<crate::earlier::Earlier>>,
@@ -238,6 +259,7 @@ impl Default for Options {
             cases: None,
             evidence: None,
             postlude: None,
+            tree_guard: None,
             earlier: None,
         }
     }

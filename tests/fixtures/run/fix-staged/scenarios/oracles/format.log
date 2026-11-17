@@ -1,0 +1,6 @@
+tc
+lint
+fmt-fix
+tc
+tc
+lint

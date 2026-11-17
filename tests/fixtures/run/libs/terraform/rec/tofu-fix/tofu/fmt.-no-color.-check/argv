@@ -1,0 +1,7 @@
+@ROOT@
+fmt
+-no-color
+-check
+-list=true
+modules/net/dev.tfvars
+modules/net/main.tf

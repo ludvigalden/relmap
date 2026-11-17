@@ -163,11 +163,21 @@ plans no gate.
 
 ## Fixing
 
-`relmap fix` runs the writing forms one at a time over any file they
-share, in each library's `fix-order`, after their gates; a member that
-does not compile is handed to no fixer, and generated outputs are no
-fixer's to write. Then the check forms run again over the same
-request, and that check is the verdict. A fixer that breaks a member
+`relmap fix` first runs the check forms over the request, as `check`
+would. A fixer whose action's check tasks over its group all ended
+clean has nothing to fix and is not run (a note names it); a fixer
+whose check found something, or whose action has no check form, runs.
+The writing forms run one at a time over any file they share, in each
+library's `fix-order`, after their gates; a gate or prerequisite the
+first check already ran is taken as it ended there, not run again; a
+member that does not compile is handed to no fixer, and generated
+outputs are no fixer's to write. Then the check forms run again over
+the same request, and that check is the verdict: where no fixer wrote
+anything the first check is the verdict as it stands, and otherwise a
+format check over files none of whose files, configuration or claimed
+ignore files a fixer wrote is taken over from the first check, while
+every other check (type checks, lints, checks of units, workspaces and
+the repository, which read more than their members) runs again. A fixer that breaks a member
 which had passed its gate has the member put back (`fix-reverted`).
 Under a request narrower than a fixer's group, the fixer runs on the
 group and every file outside the request it changed is put back and
@@ -183,6 +193,29 @@ task fails with `fix-escape`. A write it made beside the repository,
 outside it, is reported the same way and cannot be put back. A fixer
 the run's interrupt ended has what it wrote put back, as a fix guard
 would, and says so.
+
+## Reading passes leave the tree as it was
+
+`check`, `test` and the re-check of `fix` only read the tree. In a git
+work tree, relmap records the paths git shows modified or untracked
+(ignored paths aside), each with a hash of its content, before such a
+pass, and reads them again when it ends: the whole of a `check` or a
+`test` run, and the re-check of a `fix` once its fixers have written,
+so what a fixer wrote stands and only what the re-check changed is
+held against it. A path that entered or left the set, or whose content
+changed, is reported by a task record `tracked-tree` with the cause
+`tree-modified` (`RELMAP-EXE071`), and the run is withheld: a check
+that rewrites what it checks (a linter obeying a `fix = true` of its
+own configuration, a build that updates a lockfile) has not checked
+what is there. The record names the tasks that ran over each changed
+path (`written while NS.ACTION@GROUP ran over it`); tasks run side by
+side, so these are suspects, and `--max-tools 1` runs them one at a
+time. What changed is reported, not put back. Paths under `map.local/`
+are relmap's own and are left out; outside a git work tree there is
+nothing to compare and no record. A test run over suites is held to
+the same guard from before its discovery (`reference/suite_runs.md`);
+`test --work` places its work tests in the tree and takes them out
+again, and is held to it only where it hands cases to a suite.
 
 ## Killed and cut-short tasks
 

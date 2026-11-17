@@ -709,7 +709,7 @@ pub(crate) fn run_form(
 }
 
 /// Whether a file belongs to a member of an action on `on`.
-fn holds(on: On, member: &str, file: &str) -> bool {
+pub(crate) fn holds(on: On, member: &str, file: &str) -> bool {
     match on {
         On::Files => member == file,
         On::Dirs => parent(file) == member,

@@ -6269,6 +6269,89 @@ case run-check-writes-nothing
     no-file %case%/fix.log
     stderr File is not formatted [fixable]
 
+# ---- engine: the tracked-write guard over reading passes ----
+# A check only reads: a check form that rewrites what it is given (a
+# linter obeying a `fix = true` of its own configuration) is caught by
+# the tracked-write guard, which names the task that ran over the path,
+# and the run is withheld.
+case run-check-form-writes-tracked-file
+    kind relmap
+    fixture run/base
+    layer run/check-writes
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --json
+    exit 3
+    errors RELMAP-EXE071
+    stderr tracked-tree: the run changed the work tree: src/b.dat (written while demo.scribble@. ran over it)
+    stdout "id":"tracked-tree","action":"tracked-tree","form":"check","status":"error","cause":"tree-modified"
+    stdout "state":"withheld","cause":"tree-modified","exit":3
+
+# A check form that writes nothing leaves the guard silent.
+case run-check-form-reads-only
+    kind relmap
+    fixture run/base
+    layer run/check-writes
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only demo.fmt --json
+    exit 0
+    stdout-lacks tracked-tree
+    stdout "state":"complete","cause":null,"exit":0
+
+# The re-check of a fix is a reading pass too: the guard is armed once
+# the fixers wrote, so the fixer's own write stands and only what the
+# re-check changed is reported.
+case run-fix-recheck-writes-tracked-file
+    kind relmap
+    fixture run/base
+    layer run/check-writes
+    step stub write src/a.txt BAD
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run fix --json
+    exit 3
+    errors RELMAP-EXE071
+    file-holds src/a.txt GOOD
+    stderr tracked-tree: the run changed the work tree: src/b.dat (written while demo.scribble@. ran over it)
+    stderr-lacks the run changed the work tree: src/a.txt
+    stdout "state":"withheld","cause":"tree-modified","exit":3
+
+# ---- engine: a fix checks first and fixes only what its check calls for ----
+# On a clean tree no fixer runs and nothing is checked twice: the first
+# check is the verdict, and a note names the fixers left out.
+case run-fix-clean-tree-runs-no-fixer
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    run fix --max-tools 1 --json
+    exit 0
+    env FIXLOG %case%/fix.log
+    written %case%/fix.log scenarios/oracles/clean.log
+    stderr note: fix: 2 fixer(s) not run, their check found nothing to fix: demo.lint@., demo.fmt@.
+    stdout-lacks "form":"fix"
+    stdout "state":"complete","cause":null,"exit":0
+
+# Only the formatter's check found something: only the formatter runs.
+# Its gate is taken from the first check, not run again before it; the
+# fix guard runs the gate over the member it wrote, and the re-check
+# runs the type check and the lint again, since they read more than
+# what was written.
+case run-fix-runs-only-called-for-fixers
+    kind relmap
+    fixture run/fix-staged
+    layer run/base
+    step stub write src/a.txt BAD
+    run fix --max-tools 1
+    exit 0
+    env FIXLOG %case%/fix.log
+    written %case%/fix.log scenarios/oracles/format.log
+    file-holds src/a.txt GOOD
+    stderr note: fix: 1 fixer(s) not run, their check found nothing to fix: demo.lint@.
+
 # E9. A fixer wider than the request runs, and every file outside the
 # request that it changed is put back and reported. The re-check cannot
 # vouch for the request: the unit still fails, outside it.
@@ -8213,11 +8296,12 @@ case run-code-writer-failed
     kind relmap
     fixture run/base
     layer run/codes
+    step stub write bad.txt BAD
     run fix --only demo.writer
     exit 3
     errors RELMAP-EXE013
     stderr writer-failed: exit 4 is not an ok exit of the write form
-    stderr demo.writer@.  check clean
+    stderr demo.writer@.  check findings
 
 # An `outcome error match=` rule turns a findings exit into a tool error.
 case run-code-outcome-error
@@ -8642,9 +8726,17 @@ case run-world-args-fix-and-version
     kind relmap
     fixture run/base
     layer run/world
-    run fix --only demo.flags crates/core --json
+    run plan fix --only demo.flags crates/core --json
     exit 0
-    stdout "argv":["stub","echo","--defaults","--write","--in-workspace","--modern"]
+    stdout "form":"fix","mode":"normal","role":"requested","phase":1,"cwd":"crates/core","members":["crates/core/src/lib.txt"],"widened":false,"config":null,"vars":{},"argv":["stub","echo","--defaults","--write","--in-workspace","--modern"]
+
+# The check form of the same action leaves `--write` out.
+case run-world-args-check-and-version
+    kind relmap
+    fixture run/base
+    layer run/world
+    run check --only demo.flags crates/core --json
+    exit 0
     stdout "argv":["stub","echo","--defaults","--in-workspace","--modern"]
 
 case run-world-args-old-version
@@ -15575,8 +15667,7 @@ case files-check-task-clean
     step relmap files
     run check
     exit 0
-    stderr files       check clean          0     0
-    stderr 9 owned file(s)
+    stderr check clean          0     0               0.0  9 owned file(s)
 
 # check --only or --kind runs no files task.
 case files-check-task-only
@@ -15586,8 +15677,8 @@ case files-check-task-only
     step relmap files
     step stub subst app.json 120 121
     run check --only demo.fmt
-    exit 0
-    stderr-lacks files       check
+    exit 1
+    stderr-lacks owned file(s)
 
 # fix writes what it may before the fixers run; the re-check is clean.
 case files-fix-writes-first

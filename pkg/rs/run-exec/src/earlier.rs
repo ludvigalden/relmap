@@ -61,6 +61,35 @@ impl Earlier {
             .clone()
     }
 
+    /// A closed copy holding the given finished tasks: a run it is
+    /// given to takes each of them once instead of running it.
+    pub(crate) fn closed(tasks: Vec<(Task, Finished)>) -> Earlier {
+        Earlier {
+            open: AtomicBool::new(false),
+            tasks: Mutex::new(tasks),
+            captures: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// Every finished task kept so far, as it ended.
+    pub(crate) fn finished(&self) -> Vec<(Task, Finished)> {
+        self.tasks
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .map(|(task, finished)| {
+                (
+                    task.clone(),
+                    Finished {
+                        record: finished.record.clone(),
+                        result: finished.result.clone(),
+                        discarded: false,
+                    },
+                )
+            })
+            .collect()
+    }
+
     pub(crate) fn keep(&self, task: &Task, finished: &Finished) {
         if !self.open.load(Ordering::SeqCst) {
             return;
