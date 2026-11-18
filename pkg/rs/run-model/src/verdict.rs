@@ -40,6 +40,8 @@ pub struct RunInput<'a> {
     pub map_local: &'a [String],
     /// What the suites of the run add to the verdict.
     pub cases: CaseInput,
+    /// The ids of the test actions' tasks the request asked for.
+    pub test_tasks: Vec<String>,
 }
 
 /// What a run over suites adds to its verdict, beside what its tasks
@@ -173,6 +175,24 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .tasks
         .iter()
         .any(|task| task.status != TaskStatus::Skipped);
+    // Test tasks that were asked for and every one passed by with a
+    // reason that is no failure (a declared outcome skip such as "no
+    // tests collected", an opt-in, a disabled action): the run executed
+    // no test, so it vouches for none, whatever else ran beside them.
+    let passed_by = |task: &TaskRecord| {
+        task.status == TaskStatus::Skipped
+            && matches!(&task.cause, Some(Cause::Skip(reason))
+                if !reason.prominent() && *reason != SkipReason::BlockedBy)
+    };
+    let test_records: Vec<&TaskRecord> = input
+        .tasks
+        .iter()
+        .filter(|task| input.test_tasks.contains(&task.id))
+        .collect();
+    let tested_nothing = (!test_records.is_empty()
+        && test_records.iter().all(|task| passed_by(task))
+        && tests.passed + tests.failed == 0)
+        .then(|| test_records[0].cause.clone().unwrap_or(Cause::NoTasks));
     // A task killed before it finished leaves the run partial, whatever
     // ended it.
     let cut_short = input
@@ -199,6 +219,8 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
             .or(unselected)
             .or(first_skip)
             .unwrap_or(Cause::NoTasks);
+        (RunState::Vacuous, Some(cause))
+    } else if let Some(cause) = tested_nothing {
         (RunState::Vacuous, Some(cause))
     } else if let Some(cause) = cut_short {
         (RunState::Partial, Some(cause))

@@ -25453,3 +25453,28 @@ case run-needs-findings-below-threshold
     exit 3
     stdout "action":"demo.lint","form":"check","status":"skipped","cause":"prerequisite-failed"
     stdout "state":"withheld","cause":"prerequisite-failed","exit":3
+
+# ---- verdict stream: a test run that executed no test ----
+# Every test task asked for passed itself by (a declared outcome skip:
+# no test collected) while its build ran: the run executed no test and
+# vouches for none, so it is vacuous, not complete.
+case run-tests-none-vacuous
+    kind relmap
+    fixture run/base
+    layer run/tests-none
+    run test --json
+    exit 3
+    stdout "action":"demo.build","form":"run","status":"clean"
+    stdout "action":"demo.collect","form":"run","status":"skipped","cause":"no-tests-collected"
+    stdout "state":"vacuous","cause":"no-tests-collected","exit":3
+
+# A test that runs beside it makes the run complete; the skip is listed.
+case run-tests-none-beside-one-that-runs
+    kind relmap
+    fixture run/base
+    layer run/tests-none
+    step stub cp alt/on.kdl map/on.kdl
+    run test --json
+    exit 0
+    stdout "action":"demo.collect","form":"run","status":"skipped","cause":"no-tests-collected"
+    stdout "state":"complete","cause":null,"exit":0

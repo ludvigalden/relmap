@@ -736,6 +736,15 @@ pub fn run(
         fail_on: options.fail_on.or(decls.fail_on),
         map_local: &decls.map_local,
         cases: case_input,
+        test_tasks: plan
+            .tasks
+            .iter()
+            .filter(|task| {
+                task.kind == run_model::model::ActionKind::Test
+                    && task.role == run_model::plan::Role::Requested
+            })
+            .map(|task| task.id.clone())
+            .collect(),
     });
     let mut notes = cx
         .notes
