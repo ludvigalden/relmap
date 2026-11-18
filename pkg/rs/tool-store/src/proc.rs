@@ -72,6 +72,52 @@ impl Captured {
         text[start..].to_owned()
     }
 
+    /// What the process said, on one line, for a cause: the lines of its
+    /// error stream (else its output) up to a backtrace, the last of
+    /// them that fit in `limit` bytes, joined with `; `.
+    pub(crate) fn gist(&self, limit: usize) -> String {
+        let text = if self.stderr.iter().any(|b| !b.is_ascii_whitespace()) {
+            &self.stderr
+        } else {
+            &self.stdout
+        };
+        let text = String::from_utf8_lossy(text);
+        let mut lines: Vec<&str> = Vec::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if line.starts_with("stack backtrace:")
+                || line.starts_with("note: run with `RUST_BACKTRACE")
+                || line.starts_with("note: Some details are omitted")
+            {
+                break;
+            }
+            if !line.is_empty() {
+                lines.push(line);
+            }
+        }
+        let mut kept: Vec<&str> = Vec::new();
+        let mut used = 0;
+        for line in lines.iter().rev() {
+            let cost = line.len() + if kept.is_empty() { 0 } else { 2 };
+            if used + cost > limit {
+                break;
+            }
+            used += cost;
+            kept.push(line);
+        }
+        if kept.is_empty()
+            && let Some(last) = lines.last()
+        {
+            let mut end = limit.min(last.len());
+            while !last.is_char_boundary(end) {
+                end -= 1;
+            }
+            return format!("{} …", &last[..end]);
+        }
+        kept.reverse();
+        kept.join("; ")
+    }
+
     pub(crate) fn status(&self) -> String {
         match (self.timed_out, self.code) {
             (true, _) => "timed out".to_owned(),

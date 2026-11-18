@@ -862,6 +862,7 @@ impl Store {
             .arg("--version")
             .env_clear()
             .envs(&self.opts.env)
+            .env("RUST_BACKTRACE", "0")
             .env("PATH", &self.path)
             .envs(decl.env.iter().map(|(k, v)| (k, v)))
             .current_dir(&self.repo)
@@ -870,7 +871,7 @@ impl Store {
         if done.ok() {
             Ok(())
         } else {
-            Err(format!("{}: {}", done.status(), done.tail(300)))
+            Err(format!("{}: {}", done.status(), done.gist(300)))
         }
     }
 
@@ -917,13 +918,15 @@ impl Store {
                 .args(&probe.argv[1..])
                 .env_clear()
                 .envs(&self.opts.env)
+                // A probe that panics says why in a line, not a backtrace.
+                .env("RUST_BACKTRACE", "0")
                 .env("PATH", &path)
                 .envs(decl.env.iter().map(|(k, v)| (k, v)))
                 .current_dir(&self.repo)
                 .stdin(Stdio::null());
             let done = proc::run(command, proc::limit::PROBE).map_err(|e| e.to_string())?;
             if !done.ok() {
-                return Err(format!("{}: {}", done.status(), done.tail(300)));
+                return Err(format!("{}: {}", done.status(), done.gist(300)));
             }
             let text = format!(
                 "{}\n{}",
@@ -933,7 +936,7 @@ impl Store {
             let Some(found) = regex.captures(&text) else {
                 return Err(format!(
                     "its output does not match `{pattern}`: {}",
-                    done.tail(200)
+                    done.gist(200)
                 ));
             };
             let mut facts = Facts::new();

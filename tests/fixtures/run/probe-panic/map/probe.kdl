@@ -1,0 +1,15 @@
+// A tool whose version probe panics.
+repo demo {
+    tool panicky {
+        version "sh" "tools/panicky.sh" match=#"(?<version>\d\S*)"#
+        provide host
+    }
+    action lint kind=lint tool=demo.panicky {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+}
