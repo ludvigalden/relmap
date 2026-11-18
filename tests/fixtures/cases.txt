@@ -25365,3 +25365,65 @@ case suite-capture-discovery-takes-no-case-placeholder
     exit 1
     errors RELMAP-TST030
     stderr discover engine of demo.scenarios names {cases}; its command takes {repo}, {relmap}, {scratch} and {capture.ACTION.KEY} of an action demo.scenarios needs
+
+# ---- verdict stream: an action that hands its tool no member ----
+# An action on files whose check names no {files} runs over its whole
+# working directory: a narrower request widens it, so a finding outside
+# the request is filtered, and a failure only outside it leaves the
+# task unverified, not a finding of the request.
+case run-unhanded-widened-outside
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run check u/a.txt --only demo.scan --json
+    exit 3
+    stdout "action":"demo.scan","form":"check","status":"unverified","cause":"outside-request"
+    stdout "widened":true
+    stdout-lacks "path":"u/b.txt"
+    stdout "state":"withheld","cause":"outside-request","exit":3
+
+# The finding inside the request is kept and fails the run.
+case run-unhanded-widened-inside
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run check u/b.txt --only demo.scan --json
+    exit 1
+    stdout "status":"findings"
+    stdout "widened":true
+    stdout "path":"u/b.txt"
+    stdout "state":"complete","cause":null,"exit":1
+
+# The whole repository is no narrower request: not widened.
+case run-unhanded-whole-not-widened
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run check --only demo.scan --json
+    exit 1
+    stdout "widened":false
+    stdout "path":"u/b.txt"
+
+# `plan` marks the task widened, and an action declared `narrow skip`
+# is skipped instead.
+case run-unhanded-plan
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run plan check u/a.txt c.dat
+    exit 0
+    stdout demo.scan@.
+    stdout [widened]
+    stdout cannot-narrow: the request is narrower than .
+
+# vet says which form hands its tool none of what it selects, and is
+# quiet about the one that says so with `narrow`.
+case run-unhanded-vet-warns
+    kind relmap
+    fixture run/base
+    layer run/unhanded
+    run vet map
+    exit 0
+    errors
+    stderr warning[RELMAP-RUN025]: the check form of demo.scan hands its tool none of the files it selects
+    stderr-lacks of demo.scan-skip hands

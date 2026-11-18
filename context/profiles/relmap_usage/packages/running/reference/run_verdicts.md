@@ -50,7 +50,11 @@ the repository keeps its message and loses its path.
 ## Widened tasks
 
 A task that runs on more than the request asks for (one file of a
-crate, with a tool that runs per crate) is `widened`: only its
+crate, with a tool that runs per crate; any file of a group whose
+form hands its tool none of its members, no `{files}`, `{dirs}` or
+`{members}`, so that the tool covers whatever it finds from the
+directory it runs in, when the request does not hold that directory)
+is `widened`: only its
 findings inside the request are kept, and a finding located on what
 contains the request (its package, its unit) is kept too. The filter
 applies to findings, never to the task's status: a widened task whose

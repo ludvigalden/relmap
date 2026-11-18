@@ -312,6 +312,8 @@ profile go layer=ecosystem {
             classes go-module-manifest go-lock
         }
         group go-module
+        // go mod tidy reads and writes the module as a whole.
+        narrow widen
         check "go" "mod" "tidy" "-diff" {
             ok 0
             findings 1

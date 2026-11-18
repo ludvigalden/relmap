@@ -430,6 +430,10 @@ codes! {
     /// does.
     RECIPE_INPUTS_EMPTY = "RELMAP-RUN024", "recipe-inputs-empty", Error,
         "provide recipe of <tool> keys its entry by inputs \"<glob>\", which selects no file of the repository";
+    /// An action on files or directories whose form hands its tool none
+    /// of them, so every run covers its whole group.
+    MEMBERS_NOT_HANDED = "RELMAP-RUN025", "members-not-handed", Warning,
+        "the <form> form of <action> hands its tool none of the files it selects: it runs over its whole group, and a narrower request is widened";
     // ---- tool choice: RUN040-RUN049 ----
     /// A `choose` names an action the map does not have in effect, or a
     /// concern no action in effect serves.
