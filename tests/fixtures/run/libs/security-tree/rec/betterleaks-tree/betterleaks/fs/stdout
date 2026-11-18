@@ -1,0 +1,64 @@
+{
+ "schema_version": "1",
+ "findings": [
+ {
+  "rule_id": "generic-api-key",
+  "rule_hash": "ecb3dcc9397e7db7fc460d4701800a044232a8013757dd720126c87d91582f23",
+  "description": "Detected a Generic API Key, potentially exposing access to various services and sensitive operations.",
+  "confidence": "low",
+  "match": {
+   "full": "api_key = \"REDACTED\"",
+   "value": "REDACTED",
+   "fingerprint": "faca881d974c20b30d4664c422b503f1d364aee30c262d19ca18318f4f653b33"
+  },
+  "attributes": {
+   "resource": "fs.content"
+  },
+  "location": {
+   "path": "./secrets/app.env",
+   "start_line": 2,
+   "end_line": 2,
+   "start_column": 1,
+   "end_column": 44
+  }
+ }
+]
+,
+ "scan": {
+  "state": "complete",
+  "source": {
+   "type": "filesystem",
+   "targets": [
+    "."
+   ]
+  },
+  "started": "2026-01-01T00:00:00Z",
+  "finished": "2026-01-01T00:00:01Z",
+  "betterleaks_version": "2.0.0-rc.7",
+  "config_hash": "b43613651a5af9bcb4b33623d686a0ee81573d888d7c9a579fbf27a6232b87b9",
+  "bytes_scanned": 2183,
+  "num_findings": 1,
+  "confidence_counts": {
+   "high": 0,
+   "medium": 0,
+   "low": 1,
+   "none": 0,
+   "other": 0
+  },
+  "severity_counts": {
+   "high": 0,
+   "medium": 0,
+   "unknown": 0,
+   "none": 1
+  },
+  "status_counts": {
+   "valid": 0,
+   "invalid": 0,
+   "revoked": 0,
+   "needs_validation": 0,
+   "unknown": 0,
+   "error": 0,
+   "none": 1
+  }
+ }
+}

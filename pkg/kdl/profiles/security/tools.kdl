@@ -495,18 +495,24 @@ profile security layer=ecosystem {
     }
     // Every file asked for, as betterleaks' filesystem scan reads it,
     // redacted, with nothing sent to a provider. The nearest
-    // .betterleaks.toml is the configuration. Each file named is a scan
-    // target of its own, which costs betterleaks some tens of
-    // milliseconds: batches let a whole tree's run in parallel.
+    // .betterleaks.toml is the configuration. betterleaks spends some
+    // forty milliseconds on each target it is handed (256 files take
+    // about ten seconds) and a fraction of that per megabyte of a
+    // directory it walks, but a directory scan reads what it finds,
+    // ignored build output included: the files asked for are copied,
+    // at the paths they have here, into the task's scratch directory
+    // (tar, which both userlands have) and that copy is scanned as one
+    // directory. Its findings name ./PATH, read back as PATH here.
     action betterleaks-check kind=lint tool=security.betterleaks default=off {
         about "Finds secrets in files with betterleaks"
         on files {
             glob "*"
         }
-        batch 256
+        // The command line stays well within an argument list's limit.
+        batch 4096
         config ".betterleaks.toml"
         args conf "--config" "{config}" when="config"
-        check "betterleaks" "fs" "--no-banner" "--redact" "--output" "-" "{conf}" "{files}" {
+        check "sh" "-c" #"d=$1; shift; c=; if [ "${{1-}}" = --config ]; then c=$2; shift 2; fi; case $c in ""|/*) ;; *) c=$PWD/$c ;; esac; rm -rf "$d" && mkdir -p "$d" && tar -cf - "$@" | (cd "$d" && tar -xf -) && cd "$d" && exec betterleaks fs --no-banner --redact --output - ${{c:+--config "$c"}} ."# "sh" "{scratch}/tree" "{conf}" "{files}" {
             ok 0
             findings 1
             parse security.betterleaks
