@@ -211,6 +211,9 @@ pub struct Options {
     pub evidence: Option<std::sync::Arc<crate::evidence::Evidence>>,
     /// Checked once every task has ended.
     pub postlude: Option<Postlude>,
+    /// `--no-cache`: run every format check, taking no clean verdict an
+    /// earlier run kept for the same inputs.
+    pub no_cache: bool,
     /// Armed before each pass that only reads the tree (`check`, `test`,
     /// the re-check of `fix`), and taken when it ends: a reading pass
     /// that changed the work tree is reported and withholds the verdict.
@@ -269,6 +272,7 @@ impl Default for Options {
             evidence: None,
             postlude: None,
             tree_guard: None,
+            no_cache: false,
             earlier: None,
         }
     }

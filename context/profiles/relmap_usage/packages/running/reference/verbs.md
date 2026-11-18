@@ -288,6 +288,7 @@ flags:
 | `--env inherit\|clean` | what a task inherits of the caller's environment (default `inherit`); `reference/tools_and_store.md`                                                                                       |
 | `--env-allow NAME`     | pass this variable of the caller's environment to every task, in both modes: one `--env clean` leaves out, or a credential `--env inherit` withholds; repeatable or comma-separated        |
 | `--keep-scratch`       | keep the run's scratch directory and print its path                                                                                                                                        |
+| `--no-cache`           | run every format check, taking no clean verdict an earlier run kept for the same inputs (`reference/run_verdicts.md`, Remembered format verdicts)                                                                   |
 | `--output-limit KIB`   | the most of one output stream of a task read back to judge it (default 262144, 256 MiB); a longer one is `output-truncated`                                                                |
 | `--json`               | one JSON record per task and finding, then a summary record, on stdout                                                                                                                     |
 | `--base REF`           | where an action `on commits` starts its range, and where the change the `committed-tests` task checks starts (default: the merge base with the branch's upstream, else with `origin/HEAD`) |

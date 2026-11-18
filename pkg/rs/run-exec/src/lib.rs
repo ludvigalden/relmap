@@ -9,6 +9,7 @@ mod engine;
 mod env;
 pub mod evidence;
 mod exec;
+mod memo;
 pub mod options;
 pub mod proc;
 mod providers;
