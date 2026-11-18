@@ -281,7 +281,7 @@ flags:
 | `--with LABEL`         | also run the actions that carry this label; repeatable                                                                                                                                     |
 | `--dependents`         | also run on every unit that depends, by map edge, on a requested one                                                                                                                       |
 | `--fail-on SEVERITY`   | the lowest finding severity that fails the run: `error`, `warn`, `info` or `hint` (default: the map's `fail-on`, else any finding)                                                         |
-| `--max-tools N`        | the most tool processes alive at once, each weighted by its action's `slots` (default 2)                                                                                                   |
+| `--max-tools N`        | the most tool processes alive at once, each weighted by its action's `slots` (default: the CPUs available to relmap, as its CPU affinity and quota allow)                                  |
 | `--offline`            | fetch nothing: a tool is used only where it is already had                                                                                                                                 |
 | `--no-install`         | run no tool recipe: a tool is used only where it is installed                                                                                                                              |
 | `--frozen`             | do not rewrite `map.local/tools.lock.kdl`; resolving a tool it records to anything else fails (`RELMAP-TOOL005`); a tool it does not record resolves as usual                              |

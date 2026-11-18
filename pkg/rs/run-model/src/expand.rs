@@ -23,6 +23,9 @@ pub enum Late {
     /// A path inside the task's scratch directory (`{work.overlay}`,
     /// `{work.dir}`).
     InScratch(String),
+    /// `{slots}`: the process slots the task holds, its `slots` within
+    /// `--max-tools`.
+    Slots,
 }
 
 impl fmt::Display for Late {
@@ -34,6 +37,7 @@ impl fmt::Display for Late {
             Late::Fact { name, .. } => write!(out, "{{fact.{name}}}"),
             Late::Scratch => write!(out, "{{scratch}}"),
             Late::InScratch(path) => write!(out, "{{scratch}}/{path}"),
+            Late::Slots => write!(out, "{{slots}}"),
         }
     }
 }

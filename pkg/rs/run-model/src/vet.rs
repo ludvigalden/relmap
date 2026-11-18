@@ -1282,6 +1282,7 @@ impl Vet<'_> {
             "group.root",
             "group.id",
             "base",
+            "slots",
         ]);
         if action.config.is_some() || !action.config_keys.is_empty() {
             common.insert("config".to_owned());

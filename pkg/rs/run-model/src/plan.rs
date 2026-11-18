@@ -62,6 +62,9 @@ impl Verb {
 #[derive(Clone, Debug)]
 pub struct PlanRequest {
     pub verb: Verb,
+    /// `--max-tools`: the most slots a task may hold, what `{slots}`
+    /// gives a task that names no number of its own.
+    pub max_tools: u32,
     pub scope: Scope,
     /// `--only NS.A`; for [`Verb::Run`] exactly the action to run.
     pub only: Vec<Ref>,
@@ -153,6 +156,7 @@ impl PlanRequest {
     pub fn new(verb: Verb, scope: Scope) -> PlanRequest {
         PlanRequest {
             verb,
+            max_tools: 1,
             scope,
             only: Vec::new(),
             kinds: Vec::new(),
@@ -2622,6 +2626,7 @@ fn task_lookup(
             };
         }
         "scratch" => return Lookup::Late(Late::Scratch),
+        "slots" => return Lookup::Late(Late::Slots),
         "work.test-filter" | "work.test-names" | "work.files" | "work.overlay" | "work.dir"
         | "work.source-dir"
             if task.work.is_some() =>
@@ -3275,6 +3280,18 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
             arg.lates()
                 .any(|late| matches!(late, Late::Scratch | Late::InScratch(_)))
         });
+    // A task told how many slots it holds, and given no number of its
+    // own, takes every slot the run allows: its tool spreads its work
+    // over them.
+    let told = argv
+        .iter()
+        .chain(env.iter().map(|(_, value)| value))
+        .any(|arg| arg.lates().any(|late| *late == Late::Slots));
+    task.slots = match action.slots {
+        Some(slots) => slots,
+        None if told => req.max_tools.max(1),
+        None => 1,
+    };
     task.argv = argv;
     task.probe_argv = probe_argv;
     task.env = env;
