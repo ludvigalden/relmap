@@ -14,7 +14,9 @@ on:
 
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    # Pinned, not latest: some fixture cases run the host's own tools
+    # (grep) and record the versions they report.
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
