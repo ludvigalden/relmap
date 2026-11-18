@@ -6777,6 +6777,27 @@ case run-max-tools-default
     exit 0
     overlap %case%/hold.log 2
 
+# Concurrency. With no --max-tools, as many as the processors the run may
+# use (its affinity and cgroup quota considered), as --help shows the default.
+case run-max-tools-default-help
+    kind program
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run sh auto.sh
+    exit 0
+    stdout peak is the default (capped at 5)
+
+# Concurrency. `--max-tools 2` holds two.
+case run-max-tools-two
+    kind relmap
+    fixture run/base
+    layer run/max-tools
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 2
+    exit 0
+    overlap %case%/hold.log 2
+
 # Concurrency. The default follows the CPUs: three, on three.
 case run-max-tools-default-cpus
     kind program
@@ -7493,16 +7514,26 @@ case run-tools-install-named-unknown
     stderr relmap: no tool is named demo.nope
 
 # `relmap tools doctor` says whether each tool in use can be had as
-# things stand, installing nothing.
+# things stand, installing nothing: one a recipe would install is
+# installable, which withholds nothing; one no provider has is missing.
 case run-tools-doctor-missing
     kind relmap
     fixture run/base
     layer run/provision
     run tools doctor
-    exit 3
-    errors RELMAP-TOOL001
+    exit 0
+    errors
     stdout platform
-    stdout tool demo.rt tool-missing
+    stdout tool demo.rt installable
+
+# A tool no provider has is missing, and withholds the doctor's exit.
+case run-tools-doctor-no-provider
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run tools doctor
+    exit 3
+    stdout tool demo.ghost tool-missing
 
 # Once installed, the doctor finds it.
 case run-tools-doctor-ok
@@ -9020,6 +9051,7 @@ case run-world-configure-plan
     fixture run/base
     layer run/world
     step stub cp variants/configure.kdl map/configure.kdl
+    env STUB_BIN %case%/bin/stub
     run plan check --only lib.listing --only lib.pages --json
     exit 0
     stdout "id":"lib.listing@.","action":"lib.listing","tool":"lib.echo","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":".","members":["crates/app/src/main.txt","crates/app/src/more.txt","crates/core/src/lib.txt"]
@@ -9795,7 +9827,7 @@ case libs-python-script-ruff
     layer run/libs/python-script
     run plan check --only python.ruff-check scripts/report
     exit 0
-    stdout ruff check --output-format=json --no-cache --force-exclude --color=never scripts/report
+    stdout ruff check --no-fix --output-format=json --force-exclude --color=never scripts/report
 
 # A repository-level action attached to a unit needs the prerequisite
 # tasks of that unit's line only: the build of its own workspace.
@@ -10413,81 +10445,6 @@ case libs-node-tsc-findings
     exit 1
     records expect/tsc-findings.jsonl
 
-# ---- tsc stream: node.tsc checks incrementally ----
-# A typecheck script that is one plain tsc is handed the incremental
-# flags through pnpm run; one that sets an environment variable runs as
-# written; a package with no script is checked by tsc itself,
-# incrementally.
-case libs-node-tsc-plan-forms
-    kind relmap
-    fixture run/libs/node
-    layer run/libs/node-tsc
-    env STUB_TOOLS %tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin node pnpm biome sh
-    run plan check --only node.tsc
-    exit 0
-    stdout node.tsc@packages/scripted
-    stdout exec pnpm "$@" sh incremental run typecheck
-    stdout node.tsc@packages/envscript
-    stdout exec pnpm "$@" sh as-written run typecheck
-    stdout exec pnpm "$@" sh incremental exec tsc --noEmit --pretty false -p .
-
-# The direct form, through the wrapper with the host's sh: tsc is
-# handed --incremental and a build-information file the tool store
-# keeps for the checkout, never one in the tree.
-case libs-node-tsc-incremental-direct
-    kind relmap
-    fixture run/libs/node
-    layer run/libs/node-tsc
-    env STUB_TOOLS %tree%/rec/inc:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_LOG %case%/log
-    step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
-    run check --only node.tsc packages/broken
-    exit 1
-    stderr TS2322
-    file-holds %case%/log pnpm exec tsc --noEmit --pretty false -p . --incremental --tsBuildInfoFile
-    file-holds %case%/log /cache/node.pnpm/tsbuildinfo/co-
-    file-holds %case%/log /packages/broken/tsconfig.tsbuildinfo\n
-    no-file packages/broken/tsconfig.tsbuildinfo
-
-# A plain tsc script: pnpm run passes the flags on to it.
-case libs-node-tsc-incremental-script
-    kind relmap
-    fixture run/libs/node
-    layer run/libs/node-tsc
-    env STUB_TOOLS %tree%/rec/inc:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_LOG %case%/log
-    step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
-    run check --only node.tsc packages/scripted
-    exit 0
-    file-holds %case%/log pnpm run typecheck --incremental --tsBuildInfoFile
-    file-holds %case%/log /packages/scripted/tsconfig.tsbuildinfo\n
-
-# A TypeScript that cannot check incrementally without emitting (3.x:
-# TS5053) is run again without the flags, and its findings are those
-# of that run; what it said of the flags is no finding.
-case libs-node-tsc-incremental-fallback
-    kind relmap
-    fixture run/libs/node
-    layer run/libs/node-tsc
-    env STUB_TOOLS %tree%/rec/fallback:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_STATE %case%/stub-applied
-    env STUB_LOG %case%/log
-    step stub link %case%/bin node pnpm biome
-    step stub write node_modules/.pnpm/lock.yaml installed
-    run check --only node.tsc packages/broken
-    exit 1
-    stderr TS2322
-    stderr-lacks TS5053
-    file-holds %case%/log pnpm exec tsc --noEmit --pretty false -p . --incremental --tsBuildInfoFile
-    file-holds %case%/log pnpm exec tsc --noEmit --pretty false -p .\n
-
 # node.tsc: an error of the project itself, with no file, is a finding.
 case libs-node-tsc-project
     kind relmap
@@ -10807,10 +10764,9 @@ case libs-web-unit-id-per-kind
     exit 0
     stdout -p sample_kit
 
-# node.tsc: the site's manifest has a typecheck script, which checks it
-# as written, since it does more than run tsc; the shop is checked by
-# tsc, incrementally, with its member that borrows its tsconfig.json in
-# the same task.
+# node.tsc: the site's manifest has a typecheck script, which checks it;
+# the shop is checked by tsc, with its member that borrows its
+# tsconfig.json in the same task.
 case libs-web-tsc-plan
     kind relmap
     fixture run/libs/web
@@ -10820,9 +10776,9 @@ case libs-web-tsc-plan
     run plan check --only node.tsc
     exit 0
     stdout node.tsc@apps/site
-    stdout exec pnpm "$@" sh as-written run typecheck
+    stdout pnpm run typecheck
     stdout node.tsc@apps/shop
-    stdout exec pnpm "$@" sh incremental exec tsc --noEmit --pretty false -p .
+    stdout pnpm exec tsc --noEmit --pretty false -p .
     stdout-lacks node.tsc@apps/shop/ext/one
 
 case libs-web-tsc-script
@@ -10905,7 +10861,8 @@ case libs-web-node-major-pin-default
     stdout tool node.node ok version 22.23.4
 
 # node.vitest: one task per configuration, from its directory; a
-# package that does not depend on vitest cannot run it, a skip.
+# package that does not depend on vitest cannot run it, a skip. A test
+# run that executed no test is vacuous, the skip's reason its cause.
 case libs-web-vitest-not-installed
     kind relmap
     fixture run/libs/web
@@ -10913,7 +10870,7 @@ case libs-web-vitest-not-installed
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome sh
     run test --only node.vitest --json
-    exit 0
+    exit 3
     records expect/vitest-not-installed.jsonl
 
 # node.install: a workspace that keeps no lockfile resolves afresh.
@@ -11163,7 +11120,7 @@ case libs-python-mypy-findings
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 1
     records expect/mypy-findings.jsonl
@@ -11175,7 +11132,7 @@ case libs-python-mypy-clean
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 0
     records expect/mypy-clean.jsonl
@@ -11187,7 +11144,7 @@ case libs-python-mypy-syntax
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-syntax:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 1
     records expect/mypy-syntax.jsonl
@@ -11199,7 +11156,7 @@ case libs-python-mypy-error
     layer run/libs/python-mypy
     env STUB_TOOLS %tree%/rec/mypy-error:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin uv ruff sh
+    step stub link %case%/bin uv ruff
     run check --only python.mypy --json
     exit 3
     records expect/mypy-error.jsonl
@@ -11215,6 +11172,304 @@ case libs-python-pytest-findings
     exit 1
     records expect/pytest-findings.jsonl
 
+# ---- profiles: python ----
+# A uv workspace has one lockfile and one environment, at its root: only
+# a project holding a lockfile installs, syncing every member
+# (--all-packages); a project with no test file plans no pytest, and so
+# no install to learn that pytest collects nothing.
+case libs-python-nested-plan
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    run plan test
+    exit 0
+    stdout python.install@.             check prerequisite:probe
+    stdout uv sync --check --locked --all-packages --quiet
+    stdout python.pytest@examples/demo
+    stdout-lacks python.install@examples
+    stdout-lacks python.pytest@examples/plain
+
+# A project below a lockfile that is no member of its workspace has no
+# lockfile to run from: its tests are a skip that says so, not an error;
+# the run executed no test, so it is vacuous.
+case libs-python-nested-no-lockfile
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/nested-nolock:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest examples/demo --json
+    exit 3
+    stdout "id":"python.pytest@examples/demo","action":"python.pytest","form":"run","status":"skipped","cause":"no-lockfile: the project keeps no uv.lock and is no member of the workspace whose lockfile lies above it"
+
+# A request for test files narrower than the project hands pytest those
+# files (with the host's sh: the stub stands for uv alone). The recorded
+# pytest collects nothing, so the run is vacuous.
+case libs-python-pytest-request-test-file
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-logged:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest tests/test_add.py
+    exit 3
+    stderr no-tests-collected
+    file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
+    file-holds %case%/log /junit.xml tests/test_add.py\n
+
+# ---- pytest stream: {slots} ----
+# `{slots}` is the slots a task holds: one that names no number of its
+# own takes every slot the run allows; one that declares `slots` holds
+# that many, within --max-tools.
+case run-slots-placeholder-four
+    kind relmap
+    fixture run/base
+    layer run/slots-told
+    env SLOTLOG %case%/slots.log
+    run check --max-tools 4
+    exit 0
+    file-holds %case%/slots.log told 4\n
+    file-holds %case%/slots.log pair 2\n
+
+case run-slots-placeholder-one
+    kind relmap
+    fixture run/base
+    layer run/slots-told
+    env SLOTLOG %case%/slots.log
+    run check --max-tools 1
+    exit 0
+    file-holds %case%/slots.log told 1\n
+    file-holds %case%/slots.log pair 1\n
+
+# The plan says how many each takes.
+case run-slots-planned
+    kind relmap
+    fixture run/base
+    layer run/slots-told
+    run plan check --max-tools 3 --json
+    exit 0
+    stdout "id":"demo.pair@.","action":"demo.pair","tool":"demo.stub","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":".","members":[],"widened":false,"config":null,"vars":{},"argv":["sh","-c","echo \"pair $0\" >> \"$SLOTLOG\"","{slots}"],"env":[],"timeout":null,"slots":2,
+    stdout "argv":["sh","-c","echo \"told $0\" >> \"$SLOTLOG\"","{slots}"],"env":[],"timeout":null,"slots":3,
+
+# ---- pytest stream: pytest-randomly and pytest-xdist ----
+# Neither plugin in the project's environment (the probe before pytest
+# finds neither): pytest runs as it would without them, no flag added.
+case libs-python-pytest-plugins-absent
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-plugins
+    env STUB_TOOLS %tree%/rec/none:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest
+    exit 3
+    file-holds %case%/log uv run --no-sync --locked python -c
+    file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
+    file-lacks %case%/log --randomly-seed
+    file-holds %case%/log /junit.xml\n
+
+# pytest-randomly in the environment: its seed is pinned, 1 by default,
+# so a verdict is the same run after run.
+case libs-python-pytest-randomly-seeded
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-plugins
+    env STUB_TOOLS %tree%/rec/randomly:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest
+    exit 3
+    file-holds %case%/log /junit.xml -p randomly --randomly-seed=1\n
+
+# The map sets the seed through the action's environment, which plan
+# shows.
+case libs-python-pytest-randomly-seed-configured
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-seed
+    env STUB_TOOLS %tree%/rec/randomly:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=7\n
+
+case libs-python-pytest-randomly-seed-planned
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-seed
+    run plan test --only python.pytest --json
+    exit 0
+    stdout ["RELMAP_PYTEST_SEED","7"]
+
+# pytest-xdist named by the project: the task takes every slot the run
+# allows and runs that many workers; seeded as above.
+case libs-python-pytest-xdist-four
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 4\n
+
+case libs-python-pytest-xdist-two
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 2
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 2\n
+
+# One slot: one process (-n 0), whatever the project's addopts ask.
+case libs-python-pytest-xdist-one
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 1
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 0\n
+
+# The project turns pytest-randomly off itself (`-p no:randomly` in its
+# addopts or PYTEST_ADDOPTS), so pytest's plugin manager reports xdist
+# alone: relmap passes no randomly flag, which would turn it back on,
+# and the order stays the project's own.
+case libs-python-pytest-randomly-disabled-by-project
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/randomly-off:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log /junit.xml -n 4\n
+    file-lacks %case%/log --randomly-seed
+
+# The project turns pytest-xdist off (`-p no:xdist`): `-n` would be an
+# option pytest does not know, so none is passed; the seed still is.
+case libs-python-pytest-xdist-disabled-by-project
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/xdist-off:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log /junit.xml -p randomly --randomly-seed=1\n
+
+# The plan shows the slots the task takes, and `{slots}` in its command.
+case libs-python-pytest-xdist-planned
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    run plan test --only python.pytest --max-tools 3 --json
+    exit 0
+    stdout "--relmap-xdist","{slots}"
+    stdout "slots":3,
+
+# xdist in the environment though the project does not name it: the
+# task holds one slot, so its tests run in one process.
+case libs-python-pytest-xdist-unforeseen
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-plugins
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 0\n
+
+# Without xdist named the task holds one slot.
+case libs-python-pytest-one-slot-planned
+    kind relmap
+    fixture run/libs/python
+    run plan test --only python.pytest --max-tools 3 --json
+    exit 0
+    stdout-lacks "--relmap-xdist","{slots}"
+    stdout "slots":1,
+
+# A request for a source file runs the whole suite: the tests that
+# exercise it lie elsewhere.
+case libs-python-pytest-request-source-file
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-logged:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest src/sample/lint.py
+    exit 3
+    file-holds %case%/log /junit.xml\n
+    file-lacks %case%/log relmap-request
+    file-lacks %case%/log src/sample
+
+# The report is xunit1, whose cases name their file: a failure is placed
+# at the last line of its own file its text names, and is kept under a
+# request for a source file, which the failing test exercises.
+case libs-python-pytest-located
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-nested
+    env STUB_TOOLS %tree%/rec/pytest-xunit1:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin uv ruff sh
+    run test --only python.pytest src/sample/lint.py --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: tests.test_add.test_fails"
+    stdout "path":"tests/test_add.py","line":9
+    stdout "state":"complete","cause":null,"exit":1
+
+# python.mypy is handed the project's directory unless its configuration
+# names its own `files`, which a target on the command line would
+# replace (with the host's sh: the stub stands for uv alone).
+case libs-python-mypy-default-target
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run check --only python.mypy
+    exit 0
+    file-holds %case%/log --no-color-output --no-error-summary .\n
+
+case libs-python-mypy-configured-files
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-mypy-files
+    env STUB_TOOLS %tree%/rec/mypy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run check --only python.mypy
+    exit 0
+    file-holds %case%/log --no-color-output --no-error-summary\n
+
 # python.pytest: two passes.
 case libs-python-pytest-clean
     kind relmap
@@ -11227,7 +11482,8 @@ case libs-python-pytest-clean
     records expect/pytest-clean.jsonl
 
 # python.pytest: no test collected, exit 5: a project without tests is
-# passed by as a declared skip, not a tool error.
+# passed by as a declared skip, not a tool error; a test run that
+# executed no test at all is vacuous, exit 3.
 case libs-python-pytest-error
     kind relmap
     fixture run/libs/python
@@ -11235,7 +11491,7 @@ case libs-python-pytest-error
     env STUB_ROOT %tree%
     step stub link %case%/bin uv ruff sh
     run test --only python.pytest --json
-    exit 0
+    exit 3
     records expect/pytest-error.jsonl
 
 # python.pytest: uv sync --check says the environment is outdated: the suite is skipped.
@@ -12814,77 +13070,6 @@ case libs-build-configure
 
 # ---- php library ----
 
-# ---- tests: php ----
-# php.phpunit: the package's own PHPUnit, run by the resolved PHP, its
-# JUnit log read: each test at its file and line.
-case libs-php-phpunit-pass
-    kind relmap
-    fixture run/libs/php
-    layer run/libs/php-tests
-    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin php composer
-    run test --only php.phpunit --json
-    exit 0
-    stdout "id":"php.phpunit@.","action":"php.phpunit","form":"run","status":"clean"
-    stdout "tests":{"passed":2,"failed":0,"skipped":0}
-
-# A failure is placed at the line its trace names in the test's file.
-case libs-php-phpunit-failure
-    kind relmap
-    fixture run/libs/php
-    layer run/libs/php-tests
-    env STUB_TOOLS %tree%/rec/tests-phpunit-fail:%tree%/rec/composer-held:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin php composer
-    run test --only php.phpunit --json
-    exit 1
-    stdout "rule":"test-failed","severity":"error","message":"test failed: CalcTest.testSubtracts"
-    stdout "path":"tests/CalcTest.php","line":14
-
-# No test executed: the task vouches for nothing.
-case libs-php-phpunit-no-tests
-    kind relmap
-    fixture run/libs/php
-    layer run/libs/php-tests
-    env STUB_TOOLS %tree%/rec/tests-phpunit-none:%tree%/rec/composer-held:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin php composer
-    run test --only php.phpunit --json
-    exit 3
-    stdout "state":"withheld","cause":"vacuous","exit":3
-
-# Pest stands in for PHPUnit where the package has a tests/Pest.php and
-# Pest installed.
-case libs-php-phpunit-pest
-    kind relmap
-    fixture run/libs/php
-    layer run/libs/php-tests
-    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_LOG %case%/log
-    step stub write tests/Pest.php <?php
-    step stub write vendor/bin/pest #!/usr/bin/env php
-    step stub link %case%/bin php composer
-    run test --only php.phpunit --json
-    exit 0
-    file-holds %case%/log php -d display_errors=stderr vendor/bin/pest --colors=never --do-not-cache-result --log-junit
-    file-lacks %case%/log vendor/bin/phpunit
-
-# A package that does not have PHPUnit installed runs nothing: a skip
-# that says so.
-case libs-php-phpunit-not-installed
-    kind relmap
-    fixture run/libs/php
-    layer run/libs/php-tests
-    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    remove vendor/bin/phpunit
-    step stub link %case%/bin php composer
-    run test --only php.phpunit --json
-    exit 3
-    stdout "id":"php.phpunit@.","action":"php.phpunit","form":"run","status":"skipped","cause":"no-phpunit"
-
 # php.php-lint: php -l's parse error (exit 255).
 
 case libs-php-lint-findings
@@ -13079,102 +13264,6 @@ case libs-ruby-bundle-installed
     run install --only ruby.bundle-install --json
     exit 0
     records expect/bundle-installed.jsonl
-
-# ---- tests: ruby ----
-# ruby.rspec: RSpec's JSON report, turned into JUnit, read as JUnit.
-case libs-ruby-rspec-pass
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-rspec-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.rspec --json
-    exit 0
-    stdout "id":"ruby.rspec@.","action":"ruby.rspec","form":"run","status":"clean"
-    stdout "tests":{"passed":2,"failed":0,"skipped":0}
-
-# A failed example is placed at the first frame of its own file.
-case libs-ruby-rspec-failure
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-rspec-fail:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.rspec --json
-    exit 1
-    stdout "rule":"test-failed","severity":"error","message":"test failed: spec/calc_spec.rb.calc subtracts"
-    stdout "path":"spec/calc_spec.rb","line":9
-
-# A spec file that did not load is a finding at that file; no example ran.
-case libs-ruby-rspec-load-error
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-rspec-load:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.rspec --json
-    exit 3
-    stdout "rule":"spec-load","severity":"error","message":"the spec file did not load","detail":null,"path":"spec/calc_spec.rb"
-    stdout "state":"withheld","cause":"vacuous","exit":3
-
-# A bundle whose lockfile holds no rspec-core runs no RSpec: a skip that
-# says so.
-case libs-ruby-rspec-not-in-bundle
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-rspec-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub write Gemfile.lock GEM "  specs:" "    rake (13.2.1)"
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.rspec --json
-    exit 3
-    stdout "id":"ruby.rspec@.","action":"ruby.rspec","form":"run","status":"skipped","cause":"no-rspec"
-
-# ruby.minitest: the Rakefile's test task, its results written by the
-# reporter relmap loads (RUBYOPT) and read as JUnit.
-case libs-ruby-minitest-pass
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-minitest-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.minitest --json
-    exit 0
-    stdout "id":"ruby.minitest@.","action":"ruby.minitest","form":"run","status":"clean"
-    stdout "tests":{"passed":2,"failed":0,"skipped":0}
-
-# A failure is placed at the line Minitest locates it at.
-case libs-ruby-minitest-failure
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-minitest-fail:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.minitest --json
-    exit 1
-    stdout "rule":"test-failed","severity":"error","message":"test failed: CalcTest.test_subtracts"
-    stdout "path":"test/calc_test.rb","line":9
-
-# Without a Rakefile test task, the test files are loaded directly.
-case libs-ruby-minitest-direct
-    kind relmap
-    fixture run/libs/ruby
-    layer run/libs/ruby-tests
-    env STUB_TOOLS %tree%/rec/tests-minitest-direct:%tree%/rec/bundle-installed:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_LOG %case%/log
-    step stub link %case%/bin ruby bundle
-    run test --only ruby.minitest --json
-    exit 0
-    file-holds %case%/log bundle exec ruby -Itest -Ilib -rminitest/autorun -e
-    file-lacks %case%/log bundle exec rake test
-    stdout "tests":{"passed":1,"failed":0,"skipped":0}
 
 case libs-ruby-vet
     kind relmap
@@ -13410,103 +13499,6 @@ case libs-jvm-configure
     run list tools
     exit 0
     stdout tool jvm.gradle provide [host recipe] prune [.gradle build] configured [repo]
-
-# ---- tests: maven ----
-# jvm.maven-test: the reactor runs once from its root; the module's own
-# task is a skip that names the reactor; the Surefire reports this run
-# wrote are read, one document per test class, every one of them (the
-# stale one the fixture holds is not).
-case libs-maven-test-pass
-    kind relmap
-    fixture run/libs/maven
-    env STUB_TOOLS %tree%/rec/maven-pass:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_STATE %case%/stub-applied
-    step stub link %case%/bin mvn java
-    run test --json
-    exit 0
-    stdout "id":"jvm.maven-test@.","action":"jvm.maven-test","form":"run","status":"clean"
-    stdout "tests":{"passed":2,"failed":0,"skipped":1}
-    stdout "id":"jvm.maven-test@core","action":"jvm.maven-test","form":"run","status":"skipped","cause":"reactor-module"
-    stdout-lacks ex.core.Stale
-
-# A failure Surefire reports with no file is placed by the stack frame
-# of its own class, at the source its package names.
-case libs-maven-test-failure-placed
-    kind relmap
-    fixture run/libs/maven
-    env STUB_TOOLS %tree%/rec/maven-fail:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_STATE %case%/stub-applied
-    step stub link %case%/bin mvn java
-    run test --json
-    exit 1
-    stdout "rule":"test-failed","severity":"error","message":"test failed: ex.core.CoreTest.adds"
-    stdout "path":"core/src/test/java/ex/core/CoreTest.java","line":9
-    stdout-lacks "rule":"maven-goal"
-    stdout "tests":{"passed":1,"failed":1,"skipped":0}
-
-# A compiler error is a finding at its position, once though Maven prints
-# it twice; the compiler goal's own failure line adds nothing.
-case libs-maven-test-compile-error
-    kind relmap
-    fixture run/libs/maven
-    env STUB_TOOLS %tree%/rec/maven-compile:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin mvn java
-    run test --json
-    exit 3
-    stdout "rule":"compile","severity":"error","message":"cannot find symbol","detail":null,"path":"core/src/main/java/ex/core/Core.java","line":5,"column":16
-    stdout-lacks "rule":"maven-goal"
-    stdout "counts":{"error":1,
-
-# A goal that failed for another reason (a licence check) is a finding in
-# Maven's words; no test ran, a tool error that withholds the run.
-case libs-maven-test-goal-failed
-    kind relmap
-    fixture run/libs/maven
-    env STUB_TOOLS %tree%/rec/maven-goal:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin mvn java
-    run test --json
-    exit 3
-    stdout "rule":"maven-goal","severity":"error","message":"org.apache.rat:apache-rat-plugin:0.18:check (rat-check) on project parent: Counter(s) UNAPPROVED exceeded minimum or maximum values."
-    stdout "state":"withheld","cause":"vacuous","exit":3
-
-# A run that wrote no report ran no test: the report an earlier run left
-# in target/ is not read, and the task ran no test: withheld, vacuous.
-case libs-maven-test-stale-report-not-read
-    kind relmap
-    fixture run/libs/maven
-    env STUB_TOOLS %tree%/rec/maven-none:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    step stub link %case%/bin mvn java
-    run test --json
-    exit 3
-    stdout-lacks ex.core.Stale
-    stdout "state":"withheld","cause":"vacuous","exit":3
-
-# A request inside a module runs that module and what it is built from,
-# from the reactor's root; the reactor's own task is not planned.
-case libs-maven-test-module-request
-    kind relmap
-    fixture run/libs/maven
-    env STUB_TOOLS %tree%/rec/maven-pass:%tree%/rec/versions
-    env STUB_ROOT %tree%
-    env STUB_STATE %case%/stub-applied
-    env STUB_LOG %case%/log
-    step stub link %case%/bin mvn java
-    run test core/src/test/java/ex/core/CoreTest.java --json
-    exit 0
-    file-holds %case%/log mvn -B -ntp -fae -pl core -am test
-    stdout "id":"jvm.maven-test@core","action":"jvm.maven-test","form":"run","status":"clean"
-    stdout-lacks "id":"jvm.maven-test@."
-
-case libs-maven-vet
-    kind relmap
-    fixture run/libs/maven
-    run vet map
-    exit 0
 
 # ---- swift library ----
 # The Flutter and Swift SDKs are over a gigabyte each: their actions
@@ -16150,7 +16142,7 @@ case work-libs-vitest
     env STUB_TOOLS %tree%/rec/work-vitest:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome sh
-    run test --work %tree%/.work-tests/main --only node.vitest --json --max-tools 1
+    run test --work %tree%/.work-tests/main --only node.vitest --json
     exit 1
     records expect/work-vitest.jsonl
 
@@ -26267,6 +26259,19 @@ case files-check-only-files-and-action
     exit 1
     stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
     stdout "action":"demo.fmt"
+
+# fix takes the name too: it writes the owned files and checks nothing
+# else again.
+case files-fix-only-files
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run fix --only files --json
+    exit 0
+    stdout-lacks "action":"demo.fmt"
+    file-lacks app.json 121
 
 # plan takes the name too, and plans no action for it.
 case files-plan-only-files

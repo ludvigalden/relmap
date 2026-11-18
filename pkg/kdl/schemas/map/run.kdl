@@ -1497,12 +1497,14 @@ schema map version="0" {
             when property=level equals=commits
         }
         // Classes and globs select files; kinds select units and
-        // workspaces; tags select files and units; the repository takes
-        // no term.
+        // workspaces; tags select files and units; on units, classes
+        // keep the units that hold a file of one of them; the repository
+        // takes no term.
         children classes max-occurs=0 {
             when-any {
                 when property=level equals=files
                 when property=level equals=dirs
+                when property=level equals=units
             }
         }
         children glob max-occurs=0 {

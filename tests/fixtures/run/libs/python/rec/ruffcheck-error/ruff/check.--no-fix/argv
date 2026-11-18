@@ -1,7 +1,7 @@
 @ROOT@
 check
+--no-fix
 --output-format=json
---no-cache
 --force-exclude
 --color=never
-src/sample/broken.py
+src/sample/__init__.py

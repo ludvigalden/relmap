@@ -1312,10 +1312,12 @@ impl Vet<'_> {
             common.extend(plain(member));
         }
         let lists: &[&str] = match level {
-            ScopeLevel::Files => &["members", "files"],
-            ScopeLevel::Dirs => &["members", "dirs"],
-            ScopeLevel::Units | ScopeLevel::Workspaces | ScopeLevel::Commits => &["members"],
-            ScopeLevel::Repo => &[],
+            ScopeLevel::Files => &["members", "files", "request"],
+            ScopeLevel::Dirs => &["members", "dirs", "request"],
+            ScopeLevel::Units | ScopeLevel::Workspaces | ScopeLevel::Commits => {
+                &["members", "request"]
+            }
+            ScopeLevel::Repo => &["request"],
         };
         for group in &action.args {
             let reserved = group.name.as_str();

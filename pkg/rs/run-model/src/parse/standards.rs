@@ -81,70 +81,10 @@ fn failure_line(text: &str, file: &str) -> Option<u32> {
         .filter_map(|line| line.trim_start().strip_prefix(&prefix))
         .find_map(|rest| {
             let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-            // `FILE:LINE: …` (pytest) or `FILE:LINE` closing the line
-            // (PHPUnit's trace).
-            let after = rest[digits.len()..].trim_end();
-            (!digits.is_empty() && (after.is_empty() || after.starts_with(':')))
+            (!digits.is_empty() && rest[digits.len()..].starts_with(':'))
                 .then(|| digits.parse().ok())
                 .flatten()
         })
-}
-
-/// Where a JVM stack trace places a failure of the test class `class`:
-/// the first frame `at CLASS.method(FILE:LINE)` of that class (or of a
-/// class nested in it), its file the indexed one at the class's
-/// package path under the task's directory, else anywhere; `None` when
-/// no frame names the class or no single file answers.
-fn jvm_frame(detail: &str, class: &str, cx: &ParseCx<'_>) -> Option<(String, u32)> {
-    if class.is_empty() {
-        return None;
-    }
-    let outer = |name: &str| name.split('$').next().unwrap_or(name).to_string();
-    let wanted = outer(class);
-    for line in detail.lines() {
-        let Some(frame) = line.trim_start().strip_prefix("at ") else {
-            continue;
-        };
-        let Some(open) = frame.find('(') else { continue };
-        let Some(method_at) = frame[..open].rfind('.') else {
-            continue;
-        };
-        if outer(&frame[..method_at]) != wanted {
-            continue;
-        }
-        let inside = frame[open + 1..].trim_end_matches(')');
-        let Some((file, number)) = inside.rsplit_once(':') else {
-            continue;
-        };
-        let Ok(number) = number.parse::<u32>() else {
-            continue;
-        };
-        let package = wanted.rsplit_once('.').map_or("", |(package, _)| package);
-        let suffix = if package.is_empty() {
-            file.to_string()
-        } else {
-            format!("{}/{file}", package.replace('.', "/"))
-        };
-        let ends = |path: &str| path == suffix || path.ends_with(&format!("/{suffix}"));
-        let found: Vec<&str> = cx
-            .index
-            .files()
-            .iter()
-            .map(|entry| entry.path.as_str())
-            .filter(|path| ends(path))
-            .collect();
-        let inside_task: Vec<&str> = found
-            .iter()
-            .copied()
-            .filter(|path| crate::glob::under(path, cx.cwd))
-            .collect();
-        let pick = match (inside_task.as_slice(), found.as_slice()) {
-            ([one], _) | ([], [one]) => *one,
-            _ => return None,
-        };
-        return Some((pick.to_string(), number));
-    }
-    None
 }
 
 pub fn junit(
@@ -160,20 +100,16 @@ pub fn junit(
     let start = text
         .find('<')
         .ok_or_else(|| ParseError::Unreadable("no JUnit document in the output".to_string()))?;
-    // One report per test class (Surefire, Gradle) comes as several
-    // documents one after another: every one is read.
-    let roots = xml::parse_all(&text[start..])
+    let root = xml::parse(&text[start..])
         .map_err(|error| ParseError::Unreadable(format!("the output is not XML: {error}")))?;
-    let mut cases = Vec::new();
-    for root in &roots {
-        if !matches!(root.local_name(), "testsuites" | "testsuite") {
-            return Err(ParseError::Unreadable(format!(
-                "<{}> is not a JUnit report",
-                root.name
-            )));
-        }
-        root.descendants("testcase", &mut cases);
+    if !matches!(root.local_name(), "testsuites" | "testsuite") {
+        return Err(ParseError::Unreadable(format!(
+            "<{}> is not a JUnit report",
+            root.name
+        )));
     }
+    let mut cases = Vec::new();
+    root.descendants("testcase", &mut cases);
     for case in cases {
         let class = case.attribute("classname").unwrap_or("");
         let name = case.attribute("name").unwrap_or("");
@@ -206,15 +142,6 @@ pub fn junit(
             record.line = file
                 .and_then(|file| failure_line(detail, file))
                 .or_else(|| case.attribute("line").and_then(|line| line.parse().ok()));
-            // A JVM report (Surefire, Gradle) names no file: the failure
-            // is placed by the stack frame of the case's own class, its
-            // source found by its package's path among the indexed files.
-            if record.path.is_none()
-                && let Some((path, line)) = jvm_frame(detail, class, cx)
-            {
-                record.path = Some(path);
-                record.line = Some(line);
-            }
         } else if case.child("skipped").is_some() {
             record.status = TestStatus::Skipped;
         }

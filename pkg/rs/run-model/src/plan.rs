@@ -283,11 +283,10 @@ pub struct Task {
     pub needs: Vec<String>,
     /// Tasks whose findings may withhold members of this one.
     pub gated_by: Vec<String>,
-    /// Tasks that must have ended, however they ended, before this one
-    /// starts, beside its `needs`: its firm gates, the writers before it
-    /// in plan order, every task that reads the tree before a fixer, and
-    /// the generators before a task that reads what they generate. The
-    /// run starts a task as soon as these and its `needs` are done.
+    /// Tasks that must have ended before this one starts, beside its
+    /// `needs`: firm gates, earlier writers, readers before a fixer,
+    /// generators before their readers. A task starts as soon as these
+    /// and its `needs` are done.
     pub after: Vec<String>,
     /// The (library, kind) pairs the task gates as: its own, and those of
     /// the actions it subsumes.
@@ -890,6 +889,23 @@ impl Cx<'_> {
             }
             On::Units | On::Workspaces => {
                 let select = &action.select;
+                // `classes` on units: the units nearest to a file of one
+                // of the classes, among the units of each kind.
+                let holding: BTreeSet<&str> = if select.classes.is_empty() {
+                    BTreeSet::new()
+                } else {
+                    self.index
+                        .files()
+                        .iter()
+                        .filter(|file| {
+                            file.class
+                                .as_ref()
+                                .is_some_and(|class| select.classes.contains(class))
+                                && !except.matches(&file.path)
+                        })
+                        .flat_map(|file| file.units.iter().map(String::as_str))
+                        .collect()
+                };
                 let candidates: Vec<(String, &[String])> = if action.on == On::Units {
                     self.index
                         .units()
@@ -898,6 +914,8 @@ impl Cx<'_> {
                             (select.tags.is_empty()
                                 || unit.tags.iter().any(|tag| select.tags.contains(tag)))
                                 && !unit.tags.iter().any(|tag| select.not_tags.contains(tag))
+                                && (select.classes.is_empty()
+                                    || holding.contains(unit.root.as_str()))
                         })
                         .map(|unit| (unit.root.clone(), unit.kinds.as_slice()))
                         .collect()
@@ -1275,10 +1293,9 @@ impl Cx<'_> {
                 members.dedup();
                 widened = true;
             }
-            // An action on files or directories whose form hands its tool
-            // none of them runs over whatever the tool finds from its
-            // working directory: under a request that does not hold that
-            // directory it is widened, and only what lies inside the
+            // A form that hands its tool no member runs over whatever
+            // the tool finds, so a request that does not hold that
+            // directory is widened, and only what lies inside the
             // request is kept.
             if matches!(action.on, On::Files | On::Dirs)
                 && !widened
@@ -2985,6 +3002,20 @@ fn expand_argv(
                 out.extend(values.iter().map(|value| Arg::lit(value)));
                 continue;
             }
+        }
+        // The request's paths under the task's group, one argument each:
+        // what a tool that narrows itself (a test runner given test
+        // files) is handed of the request. A whole-repository request
+        // has none.
+        if sole.as_deref() == Some("request") {
+            out.extend(
+                req.scope
+                    .paths
+                    .iter()
+                    .filter(|path| under(path, &task.group))
+                    .map(|path| Arg::lit(&dash_safe(relative(path, &task.cwd)))),
+            );
+            continue;
         }
         // The cases a suite-bound task is handed: one argument each.
         if sole.as_deref() == Some("cases") && decls.suite_actions.contains_key(&task.action) {
