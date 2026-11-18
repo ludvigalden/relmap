@@ -1,0 +1,8 @@
+change phpunit-result-cache {
+    summary "Keep PHPUnit's result cache out of the tree"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "725877c89bacf04a10ef02ec18066659c2d850ac"
+    detail "php.phpunit wrote .phpunit.result.cache into the package, and the tracked-write guard withheld the run; it now passes --do-not-cache-result."
+}

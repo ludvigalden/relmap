@@ -1,0 +1,8 @@
+change scratch-names {
+    summary "Name each task's scratch directory by the task, not by its start"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec"
+    commit "4f1fe62070cafcca8f660c03063e116a88073bef"
+    detail "A task's scratch directory was numbered in the order the run started tasks, which the dependency-driven scheduler leaves free, so a path a task handed its tool (a JUnit report, a placed work test) differed between runs of one plan. The number now counts the directories given to that task's name in the run."
+}
