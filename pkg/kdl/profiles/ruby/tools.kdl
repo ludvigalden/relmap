@@ -58,7 +58,7 @@ profile ruby layer=ecosystem {
         about "Checks the syntax of Ruby sources with ruby -wc"
         on files {
             classes ruby-source
-            not-tags generated
+            not-tags generated fixture
         }
         batch 1
         check "ruby" "-wc" "{files}" {

@@ -55,7 +55,7 @@ profile wasm layer=ecosystem {
         concern format
         on files {
             classes grain-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "sh" "-c" #"r=0; for f; do if ! out=$(grain format "$f"); then r=2; elif ! printf '%s\n' "$out" | cmp -s - "$f"; then echo "$f"; [ $r = 2 ] || r=1; fi; done; exit $r"# "sh" "{files}" {
             ok 0

@@ -69,6 +69,7 @@ profile github layer=ecosystem {
         about "Checks that act can read every workflow and plan its jobs"
         on files {
             classes github-workflow
+            not-tags fixture
         }
         // act reads every workflow of the repository at once.
         narrow widen

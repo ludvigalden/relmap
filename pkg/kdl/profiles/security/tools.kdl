@@ -289,7 +289,7 @@ profile security layer=ecosystem {
         about "Checks the rules of architecture decision records with archgate"
         on files {
             glob "*"
-            not-tags generated
+            not-tags generated fixture
         }
         config ".archgate" required=#true
         group config

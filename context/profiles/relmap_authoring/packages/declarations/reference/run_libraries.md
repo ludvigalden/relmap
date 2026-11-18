@@ -136,9 +136,11 @@ profile classifies typeset documents: `typst-source` (`*.typ`),
 `latex-source` (`*.tex`, `*.sty`, `*.cls`, `*.bib`) and
 `lilypond-source` (`*.ly`, `*.ily`).
 
-The whitespace, final-newline and conflict-marker checks pass by every
-file of an area declared `role=fixture` (the `fixture` tag), so a
-fixer never rewrites a test's input.
+Every formatter and linter of the libraries passes by every file of
+an area declared `role=fixture` (the `fixture` tag), so a fixer never
+rewrites a test's input and a test's input is never held to the
+repository's style; the security scanners (`core.private-keys`,
+`core.large-files`, the secret scanners) still read it.
 
 ## rust
 

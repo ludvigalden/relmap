@@ -122,7 +122,7 @@ profile dart layer=ecosystem {
         concern format
         on files {
             classes dart-source dart-test
-            not-tags generated
+            not-tags generated fixture
         }
         check "dart" "format" "--output=none" "--set-exit-if-changed" "{files}" {
             ok 0

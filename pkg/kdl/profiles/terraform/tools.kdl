@@ -236,7 +236,7 @@ profile terraform layer=ecosystem {
         concern format
         on files {
             classes tf-source tf-vars
-            not-tags generated
+            not-tags generated fixture
         }
         check "terraform" "fmt" "-no-color" "-check" "-list=true" "{files}" {
             ok 0
@@ -253,7 +253,7 @@ profile terraform layer=ecosystem {
         concern format
         on files {
             classes tf-source tf-vars
-            not-tags generated
+            not-tags generated fixture
         }
         check "tofu" "fmt" "-no-color" "-check" "-list=true" "{files}" {
             ok 0
@@ -270,7 +270,7 @@ profile terraform layer=ecosystem {
         concern format
         on files {
             classes terragrunt-config
-            not-tags generated
+            not-tags generated fixture
         }
         member "--file" "{path}"
         batch 1
@@ -293,6 +293,7 @@ profile terraform layer=ecosystem {
         about "Lints Terraform modules with tflint"
         on dirs {
             classes tf-source
+            not-tags fixture
         }
         config ".tflint.hcl"
         args conf "--config={config}" when="config"

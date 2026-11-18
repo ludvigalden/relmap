@@ -96,7 +96,7 @@ profile zig layer=ecosystem {
         concern format
         on files {
             classes zig-source zig-manifest
-            not-tags generated
+            not-tags generated fixture
         }
         // 1: files differ (named on stdout), or one does not parse (on
         // stderr).

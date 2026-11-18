@@ -209,7 +209,7 @@ profile cloud layer=ecosystem {
         concern format
         on files {
             classes packer-template
-            not-tags generated
+            not-tags generated fixture
         }
         check "packer" "fmt" "-check" "{files}" {
             ok 0

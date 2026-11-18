@@ -80,7 +80,7 @@ profile gleam layer=ecosystem {
         concern format
         on files {
             classes gleam-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "gleam" "format" "--check" "{files}" {
             ok 0

@@ -131,7 +131,7 @@ profile python layer=ecosystem {
         about "Lints Python sources with ruff"
         on files {
             classes python-source python-script python-test
-            not-tags generated
+            not-tags generated fixture
         }
         check "ruff" "check" "--output-format=json" "--no-cache" "--force-exclude" "--color=never" "{files}" {
             ok 0
@@ -152,7 +152,7 @@ profile python layer=ecosystem {
         concern format
         on files {
             classes python-source python-script python-test markdown
-            not-tags generated
+            not-tags generated fixture
         }
         // 1: files would be reformatted; 2: a file does not parse, in the
         // same array. Any other failure prints no array.
@@ -380,7 +380,7 @@ profile python layer=ecosystem {
         concern format
         on files {
             classes python-source python-script python-test
-            not-tags generated
+            not-tags generated fixture
         }
         subsumes python.ruff-format
         check "black" "--check" "--no-color" "{files}" {

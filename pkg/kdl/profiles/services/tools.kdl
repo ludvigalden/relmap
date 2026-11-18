@@ -171,7 +171,7 @@ profile services layer=ecosystem {
         concern format
         on files {
             classes caddyfile
-            not-tags generated
+            not-tags generated fixture
         }
         member "{path}"
         batch 1

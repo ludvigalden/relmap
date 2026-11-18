@@ -217,7 +217,7 @@ profile api layer=ecosystem {
         about "Compiles Protocol Buffers sources with protoc"
         on files {
             classes proto-source
-            not-tags generated
+            not-tags generated fixture
         }
         check "protoc" "--proto_path=." "--descriptor_set_out={scratch}/descriptors.pb" "{files}" {
             ok 0
@@ -231,6 +231,7 @@ profile api layer=ecosystem {
         concern format
         on files {
             classes hurl-file
+            not-tags fixture
         }
         // 3: files would be reformatted; a file that does not parse is
         // `error: …` then `--> PATH:LINE:COLUMN`.
@@ -284,6 +285,7 @@ profile api layer=ecosystem {
         about "Reports breaking changes to OpenAPI documents"
         on files {
             classes openapi-spec openapi-spec-json
+            not-tags fixture
         }
         batch 1
         check "openapi-changes" "summary" "--no-color" "--no-logo" "." "{files}" {
@@ -408,7 +410,7 @@ profile api layer=ecosystem {
         about "Lints OpenAPI documents with the repository's Spectral ruleset"
         on files {
             classes openapi-spec openapi-spec-json
-            not-tags generated
+            not-tags generated fixture
         }
         group config
         config ".spectral.yaml" ".spectral.yml" ".spectral.json" required=#true
