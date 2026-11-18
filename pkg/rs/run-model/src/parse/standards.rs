@@ -105,7 +105,9 @@ fn jvm_frame(detail: &str, class: &str, cx: &ParseCx<'_>) -> Option<(String, u32
         let Some(frame) = line.trim_start().strip_prefix("at ") else {
             continue;
         };
-        let Some(open) = frame.find('(') else { continue };
+        let Some(open) = frame.find('(') else {
+            continue;
+        };
         let Some(method_at) = frame[..open].rfind('.') else {
             continue;
         };
