@@ -1,0 +1,6 @@
+@ROOT@
+--config.verify-deps-before-run=error
+exec
+node
+-e
+0

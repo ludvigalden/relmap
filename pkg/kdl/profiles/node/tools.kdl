@@ -61,6 +61,9 @@ profile node layer=ecosystem {
         env npm_config_update_notifier "false"
         env COREPACK_ENABLE_STRICT "0"
         cache store env=npm_config_store_dir scope=user
+        // Where node.tsc keeps tsc's incremental build information, per
+        // checkout: never in the tree, whatever a tsconfig.json says.
+        cache tsbuildinfo env=RELMAP_TSBUILDINFO scope=checkout
         // Credentials: a registry token, which an .npmrc names as
         // ${NPM_TOKEN}, or the login in ~/.npmrc.
         secret-name NPM_TOKEN NODE_AUTH_TOKEN
@@ -415,10 +418,22 @@ profile node layer=ecosystem {
     // it runs what must be in place first (declarations a generator
     // writes and the repository does not commit) before its tsc, whose
     // report is read the same way. tsc exits 2 when it reports errors,
-    // TypeScript 7's native tsc 1; pnpm passes a script's exit on. For
-    // tool choice it serves the type-checking of its packages' sources.
+    // 1 when an incremental run replays them, and TypeScript 7's native
+    // tsc 1; pnpm passes a script's exit on. For tool choice it serves
+    // the type-checking of its packages' sources.
+    //
+    // tsc runs incrementally where relmap hands it the flags: the direct
+    // form, and a `typecheck` script that is one plain `tsc` (`tsc
+    // --noEmit`, `tsc -p tsconfig.json`), to which pnpm appends them.
+    // The build information is kept in the tool store per checkout and
+    // per project directory, so a tsconfig.json's own `tsBuildInfoFile`
+    // or `composite` writes nothing in the tree. A script that does
+    // anything else runs as written. A TypeScript that cannot check
+    // incrementally without emitting (before 4.0: TS5053), does not know
+    // the options (TS5023), or a script that builds (`tsc -b`: TS5094)
+    // is run again without them.
     action tsc kind=typecheck tool=node.pnpm {
-        about "Type-checks TypeScript projects, by a package's typecheck script where it has one"
+        about "Type-checks TypeScript projects incrementally, by a package's typecheck script where it has one"
         on units {
             kinds node-package
         }
@@ -430,9 +445,15 @@ profile node layer=ecosystem {
         var script {
             read json "package.json" "/scripts/typecheck"
         }
-        args tsc "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." unless="var script"
-        args script "run" "typecheck" when="var script"
-        check "pnpm" "{tsc}" "{script}" {
+        // The arguments of a script that is one plain tsc: words of
+        // options and paths, no shell syntax, no environment.
+        var plain-tsc {
+            read line "package.json" #"^\s*"typecheck"\s*:\s*"(?<value>tsc(?:\s+[A-Za-z0-9_./=:@+,-]+)*)"\s*,?\s*$"#
+        }
+        args tsc "incremental" "exec" "tsc" "--noEmit" "--pretty" "false" "-p" "." unless="var script"
+        args plain "incremental" "run" "typecheck" when="var plain-tsc"
+        args script "as-written" "run" "typecheck" when="var script and not var plain-tsc"
+        check "sh" "-c" #"mode=$1; shift; f=${{RELMAP_TSBUILDINFO:+$RELMAP_TSBUILDINFO$PWD/tsconfig.tsbuildinfo}}; if [ "$mode" = incremental ] && [ -n "$f" ] && d=$(mktemp -d); then o=$d/out; e=$d/err; pnpm "$@" --incremental --tsBuildInfoFile "$f" >"$o" 2>"$e"; s=$?; if ! grep -q -e "error TS5053: Option 'noEmit' cannot be specified with option 'incremental'" -e "error TS5023: Unknown compiler option '--incremental'" -e "error TS5094: Compiler option '--tsBuildInfoFile' may not be used with '--build'" "$o" "$e"; then cat "$o"; cat "$e" >&2; exit $s; fi; fi; exec pnpm "$@""# "sh" "{tsc}" "{plain}" "{script}" {
             ok 0
             findings 1 2
             parse node.tsc

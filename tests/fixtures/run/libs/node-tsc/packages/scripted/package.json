@@ -1,0 +1,7 @@
+{
+  "name": "@sample/scripted",
+  "version": "1.0.0",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

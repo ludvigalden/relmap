@@ -1,0 +1,7 @@
+{
+  "name": "@sample/envscript",
+  "version": "1.0.0",
+  "scripts": {
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit"
+  }
+}
