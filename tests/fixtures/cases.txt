@@ -11141,6 +11141,132 @@ case run-slots-planned
     stdout "id":"demo.pair@.","action":"demo.pair","tool":"demo.stub","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":".","members":[],"widened":false,"config":null,"vars":{},"argv":["sh","-c","echo \"pair $0\" >> \"$SLOTLOG\"","{slots}"],"env":[],"timeout":null,"slots":2,
     stdout "argv":["sh","-c","echo \"told $0\" >> \"$SLOTLOG\"","{slots}"],"env":[],"timeout":null,"slots":3,
 
+# ---- pytest stream: pytest-randomly and pytest-xdist ----
+# Neither plugin in the project's environment (the probe before pytest
+# finds neither): pytest runs as it would without them, no flag added.
+case libs-python-pytest-plugins-absent
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-plugins
+    env STUB_TOOLS %tree%/rec/none:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest
+    exit 3
+    file-holds %case%/log uv run --no-sync --locked python -c
+    file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
+    file-lacks %case%/log --randomly-seed
+    file-holds %case%/log /junit.xml\n
+
+# pytest-randomly in the environment: its seed is pinned, 1 by default,
+# so a verdict is the same run after run.
+case libs-python-pytest-randomly-seeded
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-plugins
+    env STUB_TOOLS %tree%/rec/randomly:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest
+    exit 3
+    file-holds %case%/log /junit.xml -p randomly --randomly-seed=1\n
+
+# The map sets the seed through the action's environment, which plan
+# shows.
+case libs-python-pytest-randomly-seed-configured
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-seed
+    env STUB_TOOLS %tree%/rec/randomly:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=7\n
+
+case libs-python-pytest-randomly-seed-planned
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-seed
+    run plan test --only python.pytest --json
+    exit 0
+    stdout ["RELMAP_PYTEST_SEED","7"]
+
+# pytest-xdist named by the project: the task takes every slot the run
+# allows and runs that many workers; seeded as above.
+case libs-python-pytest-xdist-four
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 4\n
+
+case libs-python-pytest-xdist-two
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 2
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 2\n
+
+# One slot: one process (-n 0), whatever the project's addopts ask.
+case libs-python-pytest-xdist-one
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 1
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 0\n
+
+# The plan shows the slots the task takes, and `{slots}` in its command.
+case libs-python-pytest-xdist-planned
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    run plan test --only python.pytest --max-tools 3 --json
+    exit 0
+    stdout "--relmap-xdist","{slots}"
+    stdout "slots":3,
+
+# xdist in the environment though the project does not name it: the
+# task holds one slot, so its tests run in one process.
+case libs-python-pytest-xdist-unforeseen
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-plugins
+    env STUB_TOOLS %tree%/rec/both:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log -p randomly --randomly-seed=1 -n 0\n
+
+# Without xdist named the task holds one slot.
+case libs-python-pytest-one-slot-planned
+    kind relmap
+    fixture run/libs/python
+    run plan test --only python.pytest --max-tools 3 --json
+    exit 0
+    stdout-lacks "--relmap-xdist","{slots}"
+    stdout "slots":1,
+
 # A request for a source file runs the whole suite: the tests that
 # exercise it lie elsewhere.
 case libs-python-pytest-request-source-file

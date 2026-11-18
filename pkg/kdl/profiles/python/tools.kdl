@@ -223,6 +223,22 @@ profile python layer=ecosystem {
     // a directory, a conftest.py) runs the whole suite. The report is
     // xunit1, whose cases name their file, and a failure is placed at
     // the last line of its own file that the failure's text names.
+    //
+    // Two plugins change how a suite runs, and relmap holds both to its
+    // own terms where the project's environment has them, as one probe
+    // of that environment says before pytest starts:
+    // - pytest-randomly shuffles the tests and reseeds `random` with a
+    //   seed of its own each run: the run is given the seed
+    //   RELMAP_PYTEST_SEED (1 unless a `configure` of the action sets
+    //   its env), so a verdict is the same run after run and a failure
+    //   reruns as it failed; the plugin prints the seed in its header.
+    // - pytest-xdist spreads the tests over worker processes: where the
+    //   project's pyproject.toml or uv.lock names it, the task takes every
+    //   slot the run allows (`{slots}`, within --max-tools) and runs that
+    //   many workers; where the plan did not foresee it, the task holds
+    //   one slot and its tests run in one process (`-n 0`). Either way
+    //   relmap's -n stands over a project's own addopts, which pytest
+    //   reads before the command line.
     action pytest kind=test tool=python.uv {
         about "Runs a Python project's pytest suite"
         on units {
@@ -231,8 +247,14 @@ profile python layer=ecosystem {
         }
         needs python.install
         env PYTHONPYCACHEPREFIX "{scratch}/pycache"
+        env RELMAP_PYTEST_SEED "1"
+        var xdist {
+            read line "pyproject.toml" #"["']pytest-xdist(?:[\[<>=!~;,\s"']|$)"#
+            read line "uv.lock" #"^name = "pytest-xdist"$"#
+        }
+        args xdist "--relmap-xdist" "{slots}" when="var xdist"
         args narrowed-to "--relmap-request" "{request}" when="narrowed and not work"
-        run "sh" "-c" #"if [ "${{1-}}" = --relmap-request ]; then shift; for f do case ${{f##*/}} in test_*.py|*_test.py) ;; *) set --; break ;; esac; done; fi; uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{narrowed-to}" "{work-paths}" {
+        run "sh" "-c" #"x=1; if [ "${{1-}}" = --relmap-xdist ]; then x=$2; shift 2; fi; if [ "${{1-}}" = --relmap-request ]; then shift; for f do case ${{f##*/}} in test_*.py|*_test.py) ;; *) set --; break ;; esac; done; fi; p=$(uv run --no-sync --locked python -c 'import importlib.util as u; print(*[n for n in ("xdist", "pytest_randomly") if u.find_spec(n)])' 2>/dev/null); case " $p " in *" xdist "*) if [ "$x" -gt 1 ]; then set -- -n "$x" "$@"; else set -- -n 0 "$@"; fi ;; esac; case " $p " in *" pytest_randomly "*) set -- -p randomly "--randomly-seed=${{RELMAP_PYTEST_SEED:-1}}" "$@" ;; esac; uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml="$0" "$@" >&2; s=$?; cat "$0" 2>/dev/null; exit $s"# "{scratch}/junit.xml" "{xdist}" "{narrowed-to}" "{work-paths}" {
             ok 0
             findings 1
             // pytest exits 5 when it collects no test: a project
