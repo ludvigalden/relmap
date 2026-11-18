@@ -10,7 +10,7 @@ the state is not `complete`, and the exit code.
 | `complete` | 0 / 1 | everything planned ran and vouches for the request; 1 when something fails at the threshold |
 | `partial`  | 3     | the run was interrupted, or a task was killed at its time limit                             |
 | `withheld` | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
-| `vacuous`  | 3     | nothing ran, or no test action asked for executed a test                                   |
+| `vacuous`  | 3     | nothing ran, or no test action asked for executed a test                                    |
 
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)

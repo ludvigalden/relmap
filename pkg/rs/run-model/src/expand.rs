@@ -194,16 +194,18 @@ pub fn hands_members(
     dirs: bool,
     group: &dyn Fn(&str) -> Option<Vec<String>>,
 ) -> bool {
-    let lists = |name: &str| name == "members" || (files && name == "files") || (dirs && name == "dirs");
-    argv.iter().any(|template| match sole_placeholder(template) {
-        Some(name) if lists(&name) => true,
-        Some(name) => group(&name).is_some_and(|inner| {
-            inner
-                .iter()
-                .any(|template| sole_placeholder(template).is_some_and(|name| lists(&name)))
-        }),
-        None => false,
-    })
+    let lists =
+        |name: &str| name == "members" || (files && name == "files") || (dirs && name == "dirs");
+    argv.iter()
+        .any(|template| match sole_placeholder(template) {
+            Some(name) if lists(&name) => true,
+            Some(name) => group(&name).is_some_and(|inner| {
+                inner
+                    .iter()
+                    .any(|template| sole_placeholder(template).is_some_and(|name| lists(&name)))
+            }),
+            None => false,
+        })
 }
 
 /// Expands one declared argument.
