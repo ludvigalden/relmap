@@ -14,4 +14,4 @@
 {"type":"finding","tool":"demo.stub","action":"demo.fb","rule":"format","severity":"error","message":"File is not formatted","detail":null,"path":"sub/e.dat","line":null,"column":null,"end_line":null,"end_column":null,"unit":null,"fixable":true}
 {"type":"finding","tool":"demo.stub","action":"demo.fb","rule":"format","severity":"error","message":"File is not formatted","detail":null,"path":"sub/f.dat","line":null,"column":null,"end_line":null,"end_column":null,"unit":null,"fixable":true}
 {"type":"finding","tool":"demo.stub","action":"demo.fa","rule":"format","severity":"error","message":"File is not formatted","detail":null,"path":"sub2/h.txt","line":null,"column":null,"end_line":null,"end_column":null,"unit":null,"fixable":true}
-{"type":"summary","counts":{"error":8,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":8,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":[]}
+{"type":"summary","counts":{"error":8,"warn":0,"info":0,"hint":0},"tests":{"passed":0,"failed":0,"skipped":0},"tasks":8,"state":"complete","cause":null,"exit":1,"skipped":[],"map_local":[],"unchecked":12}
