@@ -9886,6 +9886,9 @@ case libs-rust-clippy-dual-kind-id
     kind relmap
     fixture run/libs/rust
     layer run/libs/rust-dual
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
     run plan check --only rust.clippy crates/good
     exit 0
     stdout --message-format=json -p good
@@ -10835,6 +10838,9 @@ case libs-web-nested-workspace
 case libs-web-unit-id-per-kind
     kind relmap
     fixture run/libs/web
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
     run plan check --only rust.clippy
     exit 0
     stdout -p sample_kit
