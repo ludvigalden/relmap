@@ -25,6 +25,10 @@ pub struct Scratch {
     root: PathBuf,
     keep: bool,
     counter: AtomicUsize,
+    /// How many directories each task name was given so far: a task's
+    /// directory is named by its id and that count, not by the order the
+    /// run started tasks in, which the dependencies leave free.
+    given: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
     /// Held for the life of the run; released when the root is dropped.
     _lock: File,
     /// What happened while the root was made: a refused base, swept
@@ -244,6 +248,7 @@ impl Scratch {
                 root,
                 keep,
                 counter: AtomicUsize::new(0),
+                given: std::sync::Mutex::new(std::collections::BTreeMap::new()),
                 _lock: lock,
                 notes,
             });
@@ -273,7 +278,16 @@ impl Scratch {
             })
             .take(60)
             .collect();
-        let root = self.root.join(format!("t{number}-{safe}"));
+        let occurrence = {
+            let mut given = self
+                .given
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let count = given.entry(safe.clone()).or_insert(0);
+            *count += 1;
+            *count - 1
+        };
+        let root = self.root.join(format!("t{occurrence}-{safe}"));
         let dirs = TaskDirs {
             tmp: self.root.join(number.to_string()),
             scratch: root.join("scratch"),

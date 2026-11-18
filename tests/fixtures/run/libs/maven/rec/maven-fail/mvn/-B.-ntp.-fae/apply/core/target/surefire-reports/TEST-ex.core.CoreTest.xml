@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="ex.core.CoreTest" time="0.02" tests="2" errors="0" skipped="0" failures="1">
+  <testcase name="adds" classname="ex.core.CoreTest" time="0.01">
+    <failure message="expected: &lt;2&gt; but was: &lt;3&gt;" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: expected: <2> but was: <3>
+	at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)
+	at org.junit.jupiter.api.AssertEquals.assertEquals(AssertEquals.java:150)
+	at ex.core.CoreTest.adds(CoreTest.java:9)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+]]></failure>
+  </testcase>
+  <testcase name="one" classname="ex.core.CoreTest" time="0.001"/>
+</testsuite>
