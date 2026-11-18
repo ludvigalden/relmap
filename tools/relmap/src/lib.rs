@@ -1043,7 +1043,7 @@ pub fn run(cli: Cli) -> Exit {
             "--trace"
         };
         eprintln!(
-            "relmap: {flag} steers the changelog index, which this verb does not read; it applies to vet, list changelog, list releases, list refs, refs, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
+            "relmap: {flag} steers the changelog index, which this verb never runs; it applies to vet, list changelog, list releases, list refs, refs, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
         );
         return Exit::Usage;
     }

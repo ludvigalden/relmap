@@ -1597,7 +1597,24 @@ case invalid-index-jobs-on-check
     fixture tern
     run --jobs 2 check
     exit 2
-    stderr --jobs steers the changelog index, which this verb does not read
+    stderr --jobs steers the changelog index, which this verb never runs
+
+# config and latest read the changelog configuration and the release
+# documents themselves, never through the index, so the index options
+# are a usage error before them too.
+case invalid-index-trace-on-config
+    kind relmap
+    fixture tern
+    run --trace config
+    exit 2
+    stderr --trace steers the changelog index, which this verb never runs
+
+case invalid-index-jobs-on-latest
+    kind relmap
+    fixture tern
+    run --jobs 2 latest
+    exit 2
+    stderr --jobs steers the changelog index, which this verb never runs
 
 case index-flags-not-in-verb-help
     kind relmap

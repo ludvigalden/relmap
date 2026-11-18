@@ -26,12 +26,14 @@ document carries the same paths as `map_local`.
 
 Two options steer the changelog index. They are written before the
 verb (`relmap --jobs 4 vet changelog`), are not listed in any verb's
-own help, and are accepted only before a verb that reads the
-changelog: `vet`, `list changelog`, `list releases`, `list refs`,
+own help, and are accepted only before a verb that can run the
+changelog index: `vet`, `list changelog`, `list releases`, `list refs`,
 `refs`, `affected`, `fingerprint`, `pending`, `versions`, `version`,
 `coverage`, `map` (not `map suggest`), `decide`, `explain`, `export`,
 `lock suggest` and `hook run`. Before any other verb (`check`,
-`tools`, `store`, …) either is a usage error (exit 2).
+`tools`, `store`, …) either is a usage error (exit 2); so is it before
+`config` and `latest`, which read the changelog configuration and the
+release documents themselves and never run the index.
 
 | Option       | Does                                                                                                       |
 | ------------ | ---------------------------------------------------------------------------------------------------------- |
