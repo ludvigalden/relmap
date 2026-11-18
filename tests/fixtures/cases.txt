@@ -10103,6 +10103,54 @@ case libs-go-build-findings
     exit 1
     records expect/build-findings.jsonl
 
+# ---- profiles: go ----
+# go.build: a package importing what no requirement provides fails at
+# its own import line: an error there. A package whose dependency does
+# not compile is withheld by information, beside that dependency's own
+# compile error (above): one error, not two.
+case libs-go-build-import
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-import
+    env STUB_TOOLS %tree%/rec/build-import:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.build good --json
+    exit 1
+    stdout "rule":"dependency-does-not-compile","severity":"error","message":"no required module provides package example.com/absent; to add it:\n\tgo get example.com/absent","detail":null,"path":"good/good.go","line":3,"column":8
+
+# go.mod-tidy is the module's generator of its requirements: the fix
+# runs go mod tidy over the module's directory, and the go.sum it makes
+# there is its own output, not a write outside what it was given.
+case libs-go-tidy-fix-makes-sum
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-import
+    env STUB_TOOLS %tree%/rec/tidy-fix:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run fix --only go.mod-tidy --json
+    exit 0
+    stdout "id":"go.mod-tidy@.","action":"go.mod-tidy","form":"run","status":"changed"
+    stdout "changed":["go.sum"]
+    file-holds go.sum example.com/absent v1.0.0
+
+# go mod tidy writes a `go` line where go.mod has none, which -diff does
+# not show: the check reports it, so that check and fix agree. (The
+# toolchain line pins the go the stub stands for.)
+case libs-go-tidy-no-go-line
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-nogo
+    env STUB_TOOLS %tree%/rec/tidy-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --only go.mod-tidy --json
+    exit 1
+    stdout "rule":"mod-tidy","severity":"error","message":"go mod tidy would change this file","detail":null,"path":"go.mod"
+
+
 # go.build: records without errors.
 case libs-go-build-clean
     kind relmap
@@ -10306,7 +10354,8 @@ case libs-go-tidy-clean
     exit 0
     records expect/tidy-clean.jsonl
 
-# go.mod-tidy: a go.mod that does not parse exits 1 with no diff.
+# go.mod-tidy: a go.mod that does not parse exits 1 with no diff; the
+# error go prints is the finding, at its line.
 case libs-go-tidy-error
     kind relmap
     fixture run/libs/go
@@ -10314,7 +10363,7 @@ case libs-go-tidy-error
     env STUB_ROOT %tree%
     step stub link %case%/bin go gofmt gofumpt golangci-lint
     run check --only go.mod-tidy go.mod --json
-    exit 3
+    exit 1
     records expect/tidy-error.jsonl
 
 # go.test: go test -json: verdicts by package and test, a failure located in its output.
