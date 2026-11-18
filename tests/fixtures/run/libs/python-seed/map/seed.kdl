@@ -1,0 +1,6 @@
+// The seed the cases of pytest-randomly expect, set by the map.
+repo sample {
+    configure python.pytest {
+        env RELMAP_PYTEST_SEED "7"
+    }
+}

@@ -258,6 +258,7 @@ fn launch(
                 .and_then(|resolved| resolved.facts.get(fact).cloned()),
             Late::Scratch => Some(dirs.scratch.to_string_lossy().into_owned()),
             Late::InScratch(path) => Some(dirs.scratch.join(path).to_string_lossy().into_owned()),
+            Late::Slots => Some(task.slots.clamp(1, cx.options.max_tools.max(1)).to_string()),
         }
     };
     let missing = |late: Late| match late {
