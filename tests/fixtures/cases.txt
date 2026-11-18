@@ -11030,6 +11030,9 @@ case libs-web-editorconfig
 case libs-web-markdown-whitespace
     kind relmap
     fixture run/libs/web
+    env STUB_TOOLS %tree%/rec/md-whitespace:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin grep
     run check --only core.markdown-trailing-whitespace --only core.trailing-whitespace docs --json
     exit 1
     records expect/markdown-whitespace.jsonl
