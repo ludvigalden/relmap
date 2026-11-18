@@ -30,8 +30,17 @@ profile gleam layer=ecosystem {
         }
     }
 
+    // Erlang/OTP from the host: what gleam compiles the dependencies of
+    // an Erlang-target project with (escript), and what its tests run
+    // on. relmap installs no Erlang: without one, those tasks are the
+    // prominent tool-missing skip rather than a failed compile.
+    tool escript {
+        about "Erlang/OTP's escript, from the host"
+        provide host
+    }
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
@@ -96,6 +105,7 @@ profile gleam layer=ecosystem {
             kinds gleam-project
         }
         network #true
+        needs-tool gleam.escript when=#"not toml gleam.toml /target equals="javascript""#
         check "gleam" "check" {
             ok 0
             findings 1
@@ -109,6 +119,7 @@ profile gleam layer=ecosystem {
             kinds gleam-project
         }
         network #true
+        needs-tool gleam.escript when=#"not toml gleam.toml /target equals="javascript""#
         run "gleam" "test" {
             ok 0
             findings 1

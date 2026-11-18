@@ -78,6 +78,9 @@ target/
 !/tests/fixtures/run/base/scenarios/hook-tests-local-staged/map.local/
 !/tests/fixtures/run/choice-local/map.local/
 !/tests/fixtures/run/fix-group-local/map.local/
+!/tests/fixtures/run/libs/maven/core/target/
+!/tests/fixtures/run/libs/maven/rec/maven-fail/mvn/-B.-ntp.-fae/apply/core/target/
+!/tests/fixtures/run/libs/maven/rec/maven-pass/mvn/-B.-ntp.-fae/apply/core/target/
 !/tests/fixtures/run/secrets/env.local
 !/tests/fixtures/valid/areas-include/map.local/
 !/tests/fixtures/valid/areas-local/map.local/

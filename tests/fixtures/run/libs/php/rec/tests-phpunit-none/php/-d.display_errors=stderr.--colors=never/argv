@@ -1,0 +1,7 @@
+@ROOT@
+-d
+display_errors=stderr
+vendor/bin/phpunit
+--colors=never
+--log-junit
+RELMAP_PHPUNIT_JUNIT

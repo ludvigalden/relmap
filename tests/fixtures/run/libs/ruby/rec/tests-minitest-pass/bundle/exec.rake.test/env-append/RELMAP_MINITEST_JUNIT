@@ -1,0 +1,4 @@
+<testsuite name="minitest" tests="2">
+<testcase classname="CalcTest" name="test_adds" file="test/calc_test.rb" line="4"/>
+<testcase classname="CalcTest" name="test_subtracts" file="test/calc_test.rb" line="8"/>
+</testsuite>

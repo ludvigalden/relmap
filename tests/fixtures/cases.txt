@@ -12084,6 +12084,20 @@ case libs-zig-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# ---- profiles: zig ----
+# zig.zig-test: a package whose build script declares no test step has
+# no tests to run: a skip of its own, not an unexpected exit. Recorded
+# from zig 0.17.1.
+case libs-zig-test-no-step
+    kind relmap
+    fixture run/libs/zig
+    env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin zig
+    run test --only zig.zig-test --json
+    exit 3
+    stdout "status":"skipped","cause":"no-test-step"
+
 # The zig library vets clean; it declares no opt-in action.
 case libs-zig-vet
     kind relmap
@@ -12153,7 +12167,7 @@ case libs-gleam-format-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/format-findings:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-format --json
     exit 1
     records expect/format-findings.jsonl
@@ -12163,7 +12177,7 @@ case libs-gleam-format-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/format-clean:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-format app/src/hello.gleam --json
     exit 0
     records expect/format-clean.jsonl
@@ -12174,7 +12188,7 @@ case libs-gleam-check-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-findings:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 1
     records expect/check-findings.jsonl
@@ -12184,10 +12198,26 @@ case libs-gleam-check-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 0
     records expect/check-clean.jsonl
+
+# ---- profiles: gleam ----
+# gleam.gleam-check of an Erlang-target project compiles its
+# dependencies with the host's escript, which relmap does not install:
+# without one it is the prominent tool-missing skip, not a failed
+# compile.
+case libs-gleam-check-no-erlang
+    kind relmap
+    fixture run/libs/gleam
+    path-without escript
+    env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin gleam
+    run check --only gleam.gleam-check --json
+    exit 3
+    stdout "status":"skipped","cause":"tool-missing","detail":"gleam.escript: host: escript is not on PATH"
 
 # gleam.gleam-check needs the network: offline it is a prominent skip.
 case libs-gleam-check-offline
@@ -12195,7 +12225,7 @@ case libs-gleam-check-offline
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --offline --json
     exit 3
     stdout network-denied
@@ -12206,7 +12236,7 @@ case libs-gleam-test-findings
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-findings:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 1
     records expect/test-findings.jsonl
@@ -12216,7 +12246,7 @@ case libs-gleam-test-clean
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 0
     records expect/test-clean.jsonl
@@ -12227,7 +12257,7 @@ case libs-gleam-test-none
     fixture run/libs/gleam
     env STUB_TOOLS %tree%/rec/test-none:%tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run test --only gleam.gleam-test --json
     exit 3
     errors RELMAP-EXE004
@@ -12246,7 +12276,7 @@ case libs-gleam-configure
     layer run/libs/gleam-configure
     env STUB_TOOLS %tree%/rec/check-clean:%tree%/rec/versions
     env STUB_ROOT %tree%
-    step stub link %case%/bin gleam
+    step stub link %case%/bin gleam escript
     run check --only gleam.gleam-check --json
     exit 0
     stdout "argv":["gleam","check","--target","javascript"]
@@ -12784,6 +12814,77 @@ case libs-build-configure
 
 # ---- php library ----
 
+# ---- tests: php ----
+# php.phpunit: the package's own PHPUnit, run by the resolved PHP, its
+# JUnit log read: each test at its file and line.
+case libs-php-phpunit-pass
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 0
+    stdout "id":"php.phpunit@.","action":"php.phpunit","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":0}
+
+# A failure is placed at the line its trace names in the test's file.
+case libs-php-phpunit-failure
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-fail:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: CalcTest.testSubtracts"
+    stdout "path":"tests/CalcTest.php","line":14
+
+# No test executed: the task vouches for nothing.
+case libs-php-phpunit-no-tests
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-none:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 3
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# Pest stands in for PHPUnit where the package has a tests/Pest.php and
+# Pest installed.
+case libs-php-phpunit-pest
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub write tests/Pest.php <?php
+    step stub write vendor/bin/pest #!/usr/bin/env php
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 0
+    file-holds %case%/log php -d display_errors=stderr vendor/bin/pest --colors=never --do-not-cache-result --log-junit
+    file-lacks %case%/log vendor/bin/phpunit
+
+# A package that does not have PHPUnit installed runs nothing: a skip
+# that says so.
+case libs-php-phpunit-not-installed
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    remove vendor/bin/phpunit
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 3
+    stdout "id":"php.phpunit@.","action":"php.phpunit","form":"run","status":"skipped","cause":"no-phpunit"
+
 # php.php-lint: php -l's parse error (exit 255).
 
 case libs-php-lint-findings
@@ -12918,7 +13019,8 @@ case libs-php-configure
 
 # ---- ruby library ----
 
-# ruby.ruby-syntax: a syntax error and a warning, one file a task.
+# ruby.ruby-syntax: a syntax error and a warning, reported as ruby -wc
+# reports them.
 
 case libs-ruby-syntax-findings
     kind relmap
@@ -12929,6 +13031,20 @@ case libs-ruby-syntax-findings
     run check --only ruby.ruby-syntax lib/bad.rb --json
     exit 1
     records expect/syntax-findings.jsonl
+
+# ---- profiles: ruby ----
+# ruby -c checks only the first file it is given: the batch is compiled
+# by one ruby, every file of it, instead of one ruby per file.
+case libs-ruby-syntax-one-process
+    kind relmap
+    fixture run/libs/ruby
+    step stub link %case%/bin ruby
+    env STUB_TOOLS %tree%/rec/versions
+    run plan check --only ruby.ruby-syntax
+    exit 0
+    stdout ruby.ruby-syntax@.
+    stdout lib/bad.rb lib/good.rb
+    stdout-lacks ruby.ruby-syntax@.#2
 
 case libs-ruby-syntax-clean
     kind relmap
@@ -12963,6 +13079,102 @@ case libs-ruby-bundle-installed
     run install --only ruby.bundle-install --json
     exit 0
     records expect/bundle-installed.jsonl
+
+# ---- tests: ruby ----
+# ruby.rspec: RSpec's JSON report, turned into JUnit, read as JUnit.
+case libs-ruby-rspec-pass
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 0
+    stdout "id":"ruby.rspec@.","action":"ruby.rspec","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":0}
+
+# A failed example is placed at the first frame of its own file.
+case libs-ruby-rspec-failure
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-fail:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: spec/calc_spec.rb.calc subtracts"
+    stdout "path":"spec/calc_spec.rb","line":9
+
+# A spec file that did not load is a finding at that file; no example ran.
+case libs-ruby-rspec-load-error
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-load:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 3
+    stdout "rule":"spec-load","severity":"error","message":"the spec file did not load","detail":null,"path":"spec/calc_spec.rb"
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# A bundle whose lockfile holds no rspec-core runs no RSpec: a skip that
+# says so.
+case libs-ruby-rspec-not-in-bundle
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub write Gemfile.lock GEM "  specs:" "    rake (13.2.1)"
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 3
+    stdout "id":"ruby.rspec@.","action":"ruby.rspec","form":"run","status":"skipped","cause":"no-rspec"
+
+# ruby.minitest: the Rakefile's test task, its results written by the
+# reporter relmap loads (RUBYOPT) and read as JUnit.
+case libs-ruby-minitest-pass
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-minitest-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.minitest --json
+    exit 0
+    stdout "id":"ruby.minitest@.","action":"ruby.minitest","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":0}
+
+# A failure is placed at the line Minitest locates it at.
+case libs-ruby-minitest-failure
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-minitest-fail:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.minitest --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: CalcTest.test_subtracts"
+    stdout "path":"test/calc_test.rb","line":9
+
+# Without a Rakefile test task, the test files are loaded directly.
+case libs-ruby-minitest-direct
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-minitest-direct:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.minitest --json
+    exit 0
+    file-holds %case%/log bundle exec ruby -Itest -Ilib -rminitest/autorun -e
+    file-lacks %case%/log bundle exec rake test
+    stdout "tests":{"passed":1,"failed":0,"skipped":0}
 
 case libs-ruby-vet
     kind relmap
@@ -13198,6 +13410,103 @@ case libs-jvm-configure
     run list tools
     exit 0
     stdout tool jvm.gradle provide [host recipe] prune [.gradle build] configured [repo]
+
+# ---- tests: maven ----
+# jvm.maven-test: the reactor runs once from its root; the module's own
+# task is a skip that names the reactor; the Surefire reports this run
+# wrote are read, one document per test class, every one of them (the
+# stale one the fixture holds is not).
+case libs-maven-test-pass
+    kind relmap
+    fixture run/libs/maven
+    env STUB_TOOLS %tree%/rec/maven-pass:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin mvn java
+    run test --json
+    exit 0
+    stdout "id":"jvm.maven-test@.","action":"jvm.maven-test","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":1}
+    stdout "id":"jvm.maven-test@core","action":"jvm.maven-test","form":"run","status":"skipped","cause":"reactor-module"
+    stdout-lacks ex.core.Stale
+
+# A failure Surefire reports with no file is placed by the stack frame
+# of its own class, at the source its package names.
+case libs-maven-test-failure-placed
+    kind relmap
+    fixture run/libs/maven
+    env STUB_TOOLS %tree%/rec/maven-fail:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    step stub link %case%/bin mvn java
+    run test --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: ex.core.CoreTest.adds"
+    stdout "path":"core/src/test/java/ex/core/CoreTest.java","line":9
+    stdout-lacks "rule":"maven-goal"
+    stdout "tests":{"passed":1,"failed":1,"skipped":0}
+
+# A compiler error is a finding at its position, once though Maven prints
+# it twice; the compiler goal's own failure line adds nothing.
+case libs-maven-test-compile-error
+    kind relmap
+    fixture run/libs/maven
+    env STUB_TOOLS %tree%/rec/maven-compile:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin mvn java
+    run test --json
+    exit 3
+    stdout "rule":"compile","severity":"error","message":"cannot find symbol","detail":null,"path":"core/src/main/java/ex/core/Core.java","line":5,"column":16
+    stdout-lacks "rule":"maven-goal"
+    stdout "counts":{"error":1,
+
+# A goal that failed for another reason (a licence check) is a finding in
+# Maven's words; no test ran, a tool error that withholds the run.
+case libs-maven-test-goal-failed
+    kind relmap
+    fixture run/libs/maven
+    env STUB_TOOLS %tree%/rec/maven-goal:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin mvn java
+    run test --json
+    exit 3
+    stdout "rule":"maven-goal","severity":"error","message":"org.apache.rat:apache-rat-plugin:0.18:check (rat-check) on project parent: Counter(s) UNAPPROVED exceeded minimum or maximum values."
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# A run that wrote no report ran no test: the report an earlier run left
+# in target/ is not read, and the task ran no test: withheld, vacuous.
+case libs-maven-test-stale-report-not-read
+    kind relmap
+    fixture run/libs/maven
+    env STUB_TOOLS %tree%/rec/maven-none:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin mvn java
+    run test --json
+    exit 3
+    stdout-lacks ex.core.Stale
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# A request inside a module runs that module and what it is built from,
+# from the reactor's root; the reactor's own task is not planned.
+case libs-maven-test-module-request
+    kind relmap
+    fixture run/libs/maven
+    env STUB_TOOLS %tree%/rec/maven-pass:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    env STUB_LOG %case%/log
+    step stub link %case%/bin mvn java
+    run test core/src/test/java/ex/core/CoreTest.java --json
+    exit 0
+    file-holds %case%/log mvn -B -ntp -fae -pl core -am test
+    stdout "id":"jvm.maven-test@core","action":"jvm.maven-test","form":"run","status":"clean"
+    stdout-lacks "id":"jvm.maven-test@."
+
+case libs-maven-vet
+    kind relmap
+    fixture run/libs/maven
+    run vet map
+    exit 0
 
 # ---- swift library ----
 # The Flutter and Swift SDKs are over a gigabyte each: their actions

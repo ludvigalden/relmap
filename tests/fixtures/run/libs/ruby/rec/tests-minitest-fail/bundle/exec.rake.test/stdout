@@ -1,0 +1,8 @@
+.F
+
+  1) Failure:
+CalcTest#test_subtracts [test/calc_test.rb:9]:
+Expected: 0
+  Actual: 1
+
+2 runs, 2 assertions, 1 failures, 0 errors, 0 skips

@@ -230,3 +230,23 @@ pub fn parse(text: &str) -> Result<Element, String> {
     }
     reader.element(0)
 }
+
+/// Every document of a text that holds several one after another, as a
+/// tool that writes one report per test class gives them when they are
+/// printed together: each document's own declaration is skipped, and
+/// text between documents that is not markup ends the reading.
+pub fn parse_all(text: &str) -> Result<Vec<Element>, String> {
+    let mut reader = Reader { text, at: 0 };
+    let mut out = Vec::new();
+    loop {
+        reader.skip_misc()?;
+        if !reader.rest().starts_with('<') {
+            break;
+        }
+        out.push(reader.element(0)?);
+    }
+    if out.is_empty() {
+        return Err("no XML element in the output".to_string());
+    }
+    Ok(out)
+}

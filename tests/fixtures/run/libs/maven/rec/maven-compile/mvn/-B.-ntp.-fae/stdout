@@ -1,0 +1,5 @@
+[ERROR] COMPILATION ERROR : 
+[ERROR] @ROOT@/core/src/main/java/ex/core/Core.java:[5,16] cannot find symbol
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.maven.plugins:maven-compiler-plugin:3.14.0:compile (default-compile) on project core: Compilation failure
+[ERROR] @ROOT@/core/src/main/java/ex/core/Core.java:[5,16] cannot find symbol

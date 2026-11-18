@@ -1,0 +1,9 @@
+<testsuite name="rspec" tests="2">
+<testcase classname="spec/calc_spec.rb" name="calc adds" file="spec/calc_spec.rb" line="4"/>
+<testcase classname="spec/calc_spec.rb" name="calc subtracts" file="spec/calc_spec.rb" line="9"><failure message="RSpec::Expectations::ExpectationNotMetError">
+expected: 0
+     got: 1
+
+(compared using ==)
+  from spec/calc_spec.rb:9:in &apos;block (2 levels) in &lt;top (required)&gt;&apos;</failure></testcase>
+</testsuite>

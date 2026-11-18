@@ -1,5 +1,6 @@
 // The PHP run library: a static PHP build and its syntax check,
-// Composer run by it, and Mago, the linter, formatter and analyzer. A map that imports this document
+// Composer run by it, Mago, the linter, formatter and analyzer, and
+// PHPUnit (or Pest) from a package's own dependencies. A map that imports this document
 // has its actions in effect; each is named php.NAME, here too.
 //
 // The PHP recipe installs a static build of the CLI with a fixed set of
@@ -175,6 +176,35 @@ profile php layer=ecosystem {
         run "composer" "install" "--no-ansi" "--no-progress" {
             ok 0
             parse core.exit
+        }
+    }
+
+    // ---- test ---------------------------------------------------------------
+
+    // PHPUnit, where a package configures it (phpunit.xml, its .dist
+    // forms), from the package's own vendor/bin and run by the resolved
+    // PHP; Pest in its place where the package has a tests/Pest.php and
+    // Pest installed, as Pest takes the same configuration and flags. Its
+    // JUnit log, written into the run's scratch, is read: each test at
+    // its file and line, a failure at the line its trace names in that
+    // file. A package without either installed is a `no-phpunit` skip.
+    // PHPUnit exits 1 when a test fails and 2 when it cannot run.
+    // --do-not-cache-result keeps PHPUnit's result cache
+    // (.phpunit.result.cache) out of the tree: a test run writes nothing
+    // there. Verified against PHPUnit 11 and 12's JUnit logs, and run
+    // with PHPUnit 9.6.
+    action phpunit kind=test tool=php.php {
+        about "Runs a Composer package's PHPUnit (or Pest) tests"
+        on units {
+            kinds composer-package
+        }
+        config "phpunit.xml" "phpunit.xml.dist" "phpunit.dist.xml" required=#true
+        needs php.composer-install
+        run "sh" "-c" #"export RELMAP_PHPUNIT_JUNIT="$0"; r=vendor/bin/phpunit; if [ -f tests/Pest.php ] && [ -f vendor/bin/pest ]; then r=vendor/bin/pest; fi; if [ ! -f "$r" ]; then echo "$r is not installed" >&2; exit 77; fi; php -d display_errors=stderr "$r" --colors=never --do-not-cache-result --log-junit "$RELMAP_PHPUNIT_JUNIT" >&2; s=$?; cat "$RELMAP_PHPUNIT_JUNIT" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
+            ok 0
+            findings 1
+            parse core.junit
+            outcome skip exit=77 reason="no-phpunit"
         }
     }
 
