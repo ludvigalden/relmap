@@ -11234,6 +11234,37 @@ case libs-python-pytest-xdist-one
     exit 3
     file-holds %case%/log -p randomly --randomly-seed=1 -n 0\n
 
+# The project turns pytest-randomly off itself (`-p no:randomly` in its
+# addopts or PYTEST_ADDOPTS), so pytest's plugin manager reports xdist
+# alone: relmap passes no randomly flag, which would turn it back on,
+# and the order stays the project's own.
+case libs-python-pytest-randomly-disabled-by-project
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/randomly-off:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log /junit.xml -n 4\n
+    file-lacks %case%/log --randomly-seed
+
+# The project turns pytest-xdist off (`-p no:xdist`): `-n` would be an
+# option pytest does not know, so none is passed; the seed still is.
+case libs-python-pytest-xdist-disabled-by-project
+    kind relmap
+    fixture run/libs/python
+    layer run/libs/python-xdist
+    env STUB_TOOLS %tree%/rec/xdist-off:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin uv ruff
+    run test --only python.pytest --max-tools 4
+    exit 3
+    file-holds %case%/log /junit.xml -p randomly --randomly-seed=1\n
+
 # The plan shows the slots the task takes, and `{slots}` in its command.
 case libs-python-pytest-xdist-planned
     kind relmap
