@@ -12766,6 +12766,77 @@ case libs-build-configure
 
 # ---- php library ----
 
+# ---- tests: php ----
+# php.phpunit: the package's own PHPUnit, run by the resolved PHP, its
+# JUnit log read: each test at its file and line.
+case libs-php-phpunit-pass
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 0
+    stdout "id":"php.phpunit@.","action":"php.phpunit","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":0}
+
+# A failure is placed at the line its trace names in the test's file.
+case libs-php-phpunit-failure
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-fail:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: CalcTest.testSubtracts"
+    stdout "path":"tests/CalcTest.php","line":14
+
+# No test executed: the task vouches for nothing.
+case libs-php-phpunit-no-tests
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-none:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 3
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# Pest stands in for PHPUnit where the package has a tests/Pest.php and
+# Pest installed.
+case libs-php-phpunit-pest
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub write tests/Pest.php <?php
+    step stub write vendor/bin/pest #!/usr/bin/env php
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 0
+    file-holds %case%/log php -d display_errors=stderr vendor/bin/pest --colors=never --log-junit
+    file-lacks %case%/log vendor/bin/phpunit
+
+# A package that does not have PHPUnit installed runs nothing: a skip
+# that says so.
+case libs-php-phpunit-not-installed
+    kind relmap
+    fixture run/libs/php
+    layer run/libs/php-tests
+    env STUB_TOOLS %tree%/rec/tests-phpunit-pass:%tree%/rec/composer-held:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    remove vendor/bin/phpunit
+    step stub link %case%/bin php composer
+    run test --only php.phpunit --json
+    exit 3
+    stdout "id":"php.phpunit@.","action":"php.phpunit","form":"run","status":"skipped","cause":"no-phpunit"
+
 # php.php-lint: php -l's parse error (exit 255).
 
 case libs-php-lint-findings
