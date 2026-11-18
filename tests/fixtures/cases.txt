@@ -13087,7 +13087,7 @@ case libs-php-phpunit-pest
     step stub link %case%/bin php composer
     run test --only php.phpunit --json
     exit 0
-    file-holds %case%/log php -d display_errors=stderr vendor/bin/pest --colors=never --log-junit
+    file-holds %case%/log php -d display_errors=stderr vendor/bin/pest --colors=never --do-not-cache-result --log-junit
     file-lacks %case%/log vendor/bin/phpunit
 
 # A package that does not have PHPUnit installed runs nothing: a skip

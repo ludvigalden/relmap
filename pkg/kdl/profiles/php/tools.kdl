@@ -189,7 +189,10 @@ profile php layer=ecosystem {
     // its file and line, a failure at the line its trace names in that
     // file. A package without either installed is a `no-phpunit` skip.
     // PHPUnit exits 1 when a test fails and 2 when it cannot run.
-    // Verified against PHPUnit 11 and 12's JUnit logs.
+    // --do-not-cache-result keeps PHPUnit's result cache
+    // (.phpunit.result.cache) out of the tree: a test run writes nothing
+    // there. Verified against PHPUnit 11 and 12's JUnit logs, and run
+    // with PHPUnit 9.6.
     action phpunit kind=test tool=php.php {
         about "Runs a Composer package's PHPUnit (or Pest) tests"
         on units {
@@ -197,7 +200,7 @@ profile php layer=ecosystem {
         }
         config "phpunit.xml" "phpunit.xml.dist" "phpunit.dist.xml" required=#true
         needs php.composer-install
-        run "sh" "-c" #"export RELMAP_PHPUNIT_JUNIT="$0"; r=vendor/bin/phpunit; if [ -f tests/Pest.php ] && [ -f vendor/bin/pest ]; then r=vendor/bin/pest; fi; if [ ! -f "$r" ]; then echo "$r is not installed" >&2; exit 77; fi; php -d display_errors=stderr "$r" --colors=never --log-junit "$RELMAP_PHPUNIT_JUNIT" >&2; s=$?; cat "$RELMAP_PHPUNIT_JUNIT" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
+        run "sh" "-c" #"export RELMAP_PHPUNIT_JUNIT="$0"; r=vendor/bin/phpunit; if [ -f tests/Pest.php ] && [ -f vendor/bin/pest ]; then r=vendor/bin/pest; fi; if [ ! -f "$r" ]; then echo "$r is not installed" >&2; exit 77; fi; php -d display_errors=stderr "$r" --colors=never --do-not-cache-result --log-junit "$RELMAP_PHPUNIT_JUNIT" >&2; s=$?; cat "$RELMAP_PHPUNIT_JUNIT" 2>/dev/null; exit $s"# "{scratch}/junit.xml" {
             ok 0
             findings 1
             parse core.junit
