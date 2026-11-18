@@ -38,7 +38,9 @@ A tool that cannot be had makes every task that needs it a prominent
 skip (`tool-missing`, `tool-unusable` or `tool-pin-mismatch`, with the
 `RELMAP-TOOL*` code of the failure), which withholds the verdict;
 `relmap tools doctor` says, tool by tool, whether it can be had and
-why not, installing nothing.
+why not, installing nothing: a tool a recipe would install is
+`installable`, which is no failure (a run installs it first), and only
+a tool no provider has, or not at its pin, withholds its exit.
 
     $ relmap tools list
     tool demo.stub pin - from - version 1.2.3 provenance host:/usr/local/bin/stub used yes

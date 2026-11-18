@@ -31,6 +31,8 @@ pub(crate) struct Fail {
     pub(crate) detail: String,
     /// A hard failure ends the search through the providers.
     pub(crate) hard: bool,
+    /// The provider would have installed it: only `no_install` refused.
+    pub(crate) installable: bool,
 }
 
 impl Fail {
@@ -40,6 +42,7 @@ impl Fail {
             cause: cause.into(),
             detail: String::new(),
             hard: false,
+            installable: false,
         }
     }
 
@@ -488,6 +491,7 @@ impl Store {
             kind,
             cause,
             detail,
+            installable: false,
         };
         let Some(decl) = self.tools.get(tool) else {
             return Err(fail(
@@ -508,11 +512,14 @@ impl Store {
         };
         for need in &decl.needs {
             if let Err(error) = self.resolve(need) {
-                return Err(fail(
-                    error.kind,
-                    format!("needs {need}: {}", error.cause),
-                    error.detail,
-                ));
+                return Err(Unresolved {
+                    installable: error.installable,
+                    ..fail(
+                        error.kind,
+                        format!("needs {need}: {}", error.cause),
+                        error.detail,
+                    )
+                });
             }
         }
         let host_only = [Provide::Host {
@@ -527,6 +534,7 @@ impl Store {
         let mut causes: Vec<(Failure, String)> = Vec::new();
         let mut detail = String::new();
         let mut found = None;
+        let mut installable = false;
         for provide in provides {
             let when = match provide {
                 Provide::Host { when, .. } | Provide::Env { when, .. } => when.as_deref(),
@@ -557,6 +565,7 @@ impl Store {
                     break;
                 }
                 Err(error) => {
+                    installable |= error.installable;
                     causes.push((error.kind, format!("{label}: {}", error.cause)));
                     if !error.detail.is_empty() {
                         detail = error.detail;
@@ -581,7 +590,10 @@ impl Store {
                 .into_iter()
                 .find(|kind| causes.iter().any(|(k, _)| k == kind))
                 .unwrap_or(Failure::Missing);
-            return Err(fail(kind, join_causes(&causes), detail));
+            return Err(Unresolved {
+                installable,
+                ..fail(kind, join_causes(&causes), detail)
+            });
         };
         for (_, cause) in &causes {
             draft.notes.push(format!("not {cause}"));
@@ -1141,6 +1153,7 @@ impl Store {
                         kind: Failure::Declaration,
                         cause: e.message,
                         detail: String::new(),
+                        installable: false,
                     })?;
                 if cache.scope != CacheScope::Run
                     && let Some(lock) = cache_in_use(&dir)

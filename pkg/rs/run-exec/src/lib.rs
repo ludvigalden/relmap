@@ -36,8 +36,10 @@ use run_model::verdict::{self, EXIT_USAGE, RunInput};
 use tool_store::Store;
 
 pub use earlier::Earlier;
+pub use exec::tool_skip;
 pub use options::{
     CasesContext, EnvMode, GuardVerdict, Options, Postlude, SuiteContext, Timeouts, TreeGuard,
+    default_max_tools,
 };
 
 /// Everything a run reads.
@@ -348,7 +350,9 @@ pub fn run(
     if !plan.errors.is_empty() {
         return refuse_plan(session, plan, stdout, stderr);
     }
-    let recheck = (session.request.verb == Verb::Fix).then(|| {
+    // A fix whose `--only` named built-in tasks alone checks nothing
+    // again: those tasks are the run.
+    let recheck = (session.request.verb == Verb::Fix && !options.prelude_only).then(|| {
         let mut request = session.request.clone();
         request.verb = Verb::Check;
         (plan::plan(decls, index, &request), request)
@@ -866,12 +870,9 @@ fn fixers_called_for(
     (kept, left_out)
 }
 
-/// Whether what the fixers wrote cannot have changed a check task's
-/// verdict, so the first check's result stands: nothing was written, or
-/// it formats the files it was given, none of which, nor its
-/// configuration, was written. A type check, a lint and anything over a
-/// unit, a workspace or the repository reads more than its members and
-/// runs again.
+/// Whether the fixers' writes cannot have changed a check task's
+/// verdict: only a format of exactly the files it read (and its
+/// configuration) leaves the first check standing.
 fn untouched(task: &Task, written: &BTreeSet<String>) -> bool {
     if written.is_empty() {
         return true;
@@ -904,11 +905,9 @@ fn shown(ids: &[String]) -> String {
     }
 }
 
-/// The guard's record of a reading pass that changed the tree, with the
-/// tasks that could have written each changed path named: those that
-/// ran over it, else those whose group holds it. Tasks run side by
-/// side, so this names suspects, not a culprit; `--max-tools 1` runs
-/// them one at a time.
+/// The guard's record of a reading pass that changed the tree, naming
+/// the tasks that could have written each path. Tasks run side by
+/// side, so these are suspects, not a culprit.
 fn suspected(
     (mut record, found): (TaskRecord, Vec<Finding>),
     tasks: &[Task],

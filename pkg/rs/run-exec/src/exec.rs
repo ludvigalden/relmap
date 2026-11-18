@@ -79,7 +79,7 @@ impl Cx<'_> {
 }
 
 /// How a store failure reads as a skip.
-pub(crate) fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
+pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     let reason = match unresolved.kind {
         Failure::PinMismatch => SkipReason::ToolPinMismatch,
         Failure::Unusable | Failure::Declaration | Failure::LicenceRefused => {

@@ -394,6 +394,23 @@ fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
                     eprintln!("note: {name}: {note}");
                 }
             }
+            // Asked without installing (doctor), a tool a recipe would
+            // install can be had: said so, and no failure.
+            Err(error) if error.installable => {
+                if json {
+                    println!(
+                        "{}",
+                        json!({
+                            "type": "tool",
+                            "name": name,
+                            "state": "installable",
+                            "cause": error.cause,
+                        })
+                    );
+                } else {
+                    println!("tool {name} installable: {}", error.cause);
+                }
+            }
             Err(error) => {
                 exit = Exit::Withheld;
                 if json {

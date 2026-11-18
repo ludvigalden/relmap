@@ -401,8 +401,14 @@ every tool a task uses its version where the tool is to be had so (on
 the host, or already in the store), so `when="version …"` arguments are
 decided as a run would decide them, and a task whose tool or action
 `require` is unmet is listed as the `tool-unusable` skip a run would
-make. A tool that is not to be had without installing is said so in its
-tasks' notes (`… is not to be had without installing: tool-missing: …`).
+make. It plans what the run would do with each tool: one the run
+would install or fetch first keeps its tasks, with a note saying so
+(`… is not had yet: the run installs it first (tool-missing: …)`); one
+the run could not have either (no provider has it, it is not at its
+pin, or `--no-install` or `--offline`, given to `plan` as to the run,
+forbid what would get it) makes its tasks the skip the run would make.
+An action that needs the network is a `network-denied` skip only under
+`--offline`.
 It exits 0 when the request can be planned, 2 when it cannot (cause
 `usage` or `map-invalid`).
 
