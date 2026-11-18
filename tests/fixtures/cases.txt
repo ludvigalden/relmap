@@ -25692,3 +25692,32 @@ case files-test-only-files-unknown
     run test --only files
     exit 2
     stderr no action is named files
+
+# ---- verdict stream: an owned file fix would not write ----
+# An adopted file that is not current is fixable: fix writes it.
+case files-check-fixable-written
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only files --json
+    exit 1
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
+    stdout "fixable":true
+
+# The same file modified and not staged is no fix's to write without
+# --force: the finding is not fixable.
+case files-check-unstaged-not-fixable
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step git init -q -b main
+    step git add -A
+    step git -c user.name=t -c user.email=t@t commit -q -m base
+    step stub subst app.json 120 121
+    run check --only files --json
+    exit 1
+    stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
+    stdout-lacks "fixable":true

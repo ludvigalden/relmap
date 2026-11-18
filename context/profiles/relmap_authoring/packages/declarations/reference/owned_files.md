@@ -204,7 +204,10 @@ replaces it, adopted or not. A file declared `commit #false` that git
 tracks is taken over as a committed one: the run verbs never write it
 before they plan, and it is written only when absent, current, adopted
 or forced. A write over any existing file git shows modified and
-unstaged is refused (`RELMAP-FILE018`) unless forced.
+unstaged is refused (`RELMAP-FILE018`) unless forced. The `files` task
+marks a finding fixable only where `relmap fix`, which never forces,
+would write the file: not over unstaged changes, nor a committed file
+the map has not adopted.
 relmap writes, replaces (a temporary file and a rename in the same
 directory) and removes only regular files in the repository: a path
 that is a link, a device or a pipe, or that lies below a link, is
