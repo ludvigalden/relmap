@@ -1,0 +1,9 @@
+@ROOT@
+exec
+rspec
+--format
+progress
+--format
+json
+--out
+RELMAP_RSPEC_JSON

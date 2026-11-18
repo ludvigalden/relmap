@@ -12961,6 +12961,102 @@ case libs-ruby-bundle-installed
     exit 0
     records expect/bundle-installed.jsonl
 
+# ---- tests: ruby ----
+# ruby.rspec: RSpec's JSON report, turned into JUnit, read as JUnit.
+case libs-ruby-rspec-pass
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 0
+    stdout "id":"ruby.rspec@.","action":"ruby.rspec","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":0}
+
+# A failed example is placed at the first frame of its own file.
+case libs-ruby-rspec-failure
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-fail:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: spec/calc_spec.rb.calc subtracts"
+    stdout "path":"spec/calc_spec.rb","line":9
+
+# A spec file that did not load is a finding at that file; no example ran.
+case libs-ruby-rspec-load-error
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-load:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 3
+    stdout "rule":"spec-load","severity":"error","message":"the spec file did not load","detail":null,"path":"spec/calc_spec.rb"
+    stdout "state":"withheld","cause":"vacuous","exit":3
+
+# A bundle whose lockfile holds no rspec-core runs no RSpec: a skip that
+# says so.
+case libs-ruby-rspec-not-in-bundle
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-rspec-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub write Gemfile.lock GEM "  specs:" "    rake (13.2.1)"
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.rspec --json
+    exit 3
+    stdout "id":"ruby.rspec@.","action":"ruby.rspec","form":"run","status":"skipped","cause":"no-rspec"
+
+# ruby.minitest: the Rakefile's test task, its results written by the
+# reporter relmap loads (RUBYOPT) and read as JUnit.
+case libs-ruby-minitest-pass
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-minitest-pass:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.minitest --json
+    exit 0
+    stdout "id":"ruby.minitest@.","action":"ruby.minitest","form":"run","status":"clean"
+    stdout "tests":{"passed":2,"failed":0,"skipped":0}
+
+# A failure is placed at the line Minitest locates it at.
+case libs-ruby-minitest-failure
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-minitest-fail:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.minitest --json
+    exit 1
+    stdout "rule":"test-failed","severity":"error","message":"test failed: CalcTest.test_subtracts"
+    stdout "path":"test/calc_test.rb","line":9
+
+# Without a Rakefile test task, the test files are loaded directly.
+case libs-ruby-minitest-direct
+    kind relmap
+    fixture run/libs/ruby
+    layer run/libs/ruby-tests
+    env STUB_TOOLS %tree%/rec/tests-minitest-direct:%tree%/rec/bundle-installed:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin ruby bundle
+    run test --only ruby.minitest --json
+    exit 0
+    file-holds %case%/log bundle exec ruby -Itest -Ilib -rminitest/autorun -e
+    file-lacks %case%/log bundle exec rake test
+    stdout "tests":{"passed":1,"failed":0,"skipped":0}
+
 case libs-ruby-vet
     kind relmap
     fixture run/libs/ruby

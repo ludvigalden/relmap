@@ -1,0 +1,9 @@
+
+An error occurred while loading ./spec/calc_spec.rb.
+Failure/Error: require "calc"
+
+LoadError:
+  cannot load such file -- calc
+
+Finished in 0.00002 seconds
+0 examples, 0 failures, 1 error occurred outside of examples

@@ -456,12 +456,15 @@ profile maps a package by its `composer.json` (`composer-package`) with
 
 A portable Ruby build with gem, bundle, irb and rake, pinned by
 `.ruby-version`; the profile maps a bundle by its `Gemfile`
-(`ruby-bundle`) with `ruby-source`.
+(`ruby-bundle`) with `ruby-source`. Its tests run through the bundle,
+RSpec and Minitest each where the bundle's lockfile holds it.
 
-| Action                | Kind    | Selects                                   | Default | Labels | Notes                                                                                                              |
-| --------------------- | ------- | ----------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------ |
-| `ruby.ruby-syntax`    | lint    | `ruby-source`                             | off     | -      | ruby 4.0.9; every file of a batch compiled, and not run, by one ruby under `-w`, reported as `ruby -wc` reports it |
-| `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock` | on      | -      | network; probed with `bundle check`                                                                                |
+| Action                | Kind    | Selects                                                             | Default | Labels | Notes                                                                                                                                                                                                                                                                                                                 |
+| --------------------- | ------- | ------------------------------------------------------------------- | ------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ruby.ruby-syntax`    | lint    | `ruby-source`                                                       | off     | -      | ruby 4.0.9; every file of a batch compiled, and not run, by one ruby under `-w`, reported as `ruby -wc` reports it                                                                                                                                                                                                    |
+| `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock`                           | on      | -      | network; probed with `bundle check`                                                                                                                                                                                                                                                                                   |
+| `ruby.rspec`          | test    | `ruby-bundle` units with a `.rspec` or a `spec/`, which is required | on      | -      | `bundle exec rspec`; its JSON report turned into JUnit, a failure at the first frame of its backtrace in its own file; a spec file that does not load is a finding; needs `ruby.bundle-install`; a bundle whose lockfile holds no rspec-core is a `no-rspec` skip                                                     |
+| `ruby.minitest`       | test    | `ruby-bundle` units with a `test/`, which is required               | on      | -      | the Rakefile's `test` task, else every `test/**/*_test.rb`, `test_*.rb`, `spec_*.rb`, through the bundle; a reporter relmap loads into the run (`RUBYOPT`) writes JUnit, a failure at the line Minitest locates it at; needs `ruby.bundle-install`; a bundle whose lockfile holds no minitest is a `no-minitest` skip |
 
 ## jvm
 
