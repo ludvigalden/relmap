@@ -25721,3 +25721,43 @@ case files-check-unstaged-not-fixable
     exit 1
     stdout "rule":"RELMAP-FILE001","severity":"error","message":"app.json is not what the map declares"
     stdout-lacks "fixable":true
+
+# ---- verdict stream: a first map, drafted into map/ ----
+# A map document that holds nothing is no map: `map suggest >
+# map/repo.kdl` makes the file before the draft is written, and the
+# draft is still the whole first map.
+case suggest-draft-into-empty-document
+    kind relmap
+    fixture suggest
+    step stub write map/repo.kdl
+    run map suggest
+    exit 0
+    errors
+    stdout // A first map, drafted from one walk of the repository
+    stdout import "$relmap/profiles/rust/tools.kdl"
+    stdout }
+
+# A .gitignore the repository writes by hand stays its own in the
+# draft; the .gitattributes it lacks relmap writes.
+case suggest-draft-keeps-handwritten-gitignore
+    kind relmap
+    fixture suggest
+    layer valid/suggest-handwritten
+    rename gitignore .gitignore
+    run map suggest
+    exit 0
+    stdout disable core.gitignore
+    stdout-lacks core.gitattributes
+    stdout relmap writes .gitattributes: run `relmap files` once
+
+# The draft, written into map/ as a shell writes it, vets.
+case suggest-draft-vets
+    kind relmap
+    fixture suggest
+    layer valid/suggest-handwritten
+    rename gitignore .gitignore
+    step sh scripts/draft.sh
+    run vet map
+    exit 0
+    errors
+    stdout ok: vet map
