@@ -1,0 +1,8 @@
+change one-session {
+    summary "Read the map, configuration and changelog once per run"
+    category performance
+    impact public
+    touches "tools/relmap" "pkg/rs/diagnostics"
+    commit "d22198a9fbaf45b016207741439345c257a368d6"
+    detail "Every verb that decides from the map and the changelog runs over one loaded session: the map, its classification, the changelog configuration and the changelog index are each read at most once and only when the verb asks for them, so decide, version and export no longer index the changelog or classify the map several times. --trace ends with one line saying how often each was read. A load failure now carries a code of its own: RELMAP-LOAD001 to LOAD004 for declarations that cannot be read, a family with no document, a tree that cannot be walked and a configuration that settles nothing, and RELMAP-OUT001 for a document the JSON encoding cannot carry."
+}
