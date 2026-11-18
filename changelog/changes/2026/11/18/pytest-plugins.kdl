@@ -1,0 +1,8 @@
+change pytest-plugins {
+    summary "Seed pytest-randomly and size pytest-xdist to the run's slots"
+    category changed
+    impact public
+    touches "input:library"
+    commit "7a11f332a2ca835f2775798b1df4f7d29d45baba"
+    detail "python.pytest seeds pytest-randomly with RELMAP_PYTEST_SEED (1 unless a configure of the action's env sets another), so the order and the random values repeat run after run, and runs pytest-xdist with -n {slots}, every slot the run allows where pyproject.toml or uv.lock names the plugin, -n 0 where it does not; relmap's -n stands over the project's addopts."
+}
