@@ -261,6 +261,7 @@ fn refuse(
             failed_by_exit: Vec::new(),
             extra: Vec::new(),
             work: session.request.work.as_ref().map(|work| work.scope(&[])),
+            unchecked: None,
         },
         peak_slots: 0,
         scratch: None,
@@ -715,6 +716,10 @@ pub fn run(
             allowed(reason);
         }
     }
+    // Files of the request that no action in effect selects are checked
+    // by nothing: said beside the verdict, which they do not change.
+    let unchecked = matches!(session.request.verb, Verb::Check | Verb::Fix)
+        .then(|| run_model::plan::unselected_files(decls, index, &session.request.scope));
     let verdict = verdict::derive(RunInput {
         tasks: &tasks,
         findings,
@@ -745,6 +750,7 @@ pub fn run(
             })
             .map(|task| task.id.clone())
             .collect(),
+        unchecked: unchecked.as_ref().map(Vec::len),
     });
     let mut notes = cx
         .notes
@@ -764,6 +770,16 @@ pub fn run(
         && let Some(note) = vault.withheld_note()
     {
         notes.push(note);
+    }
+    if let Some(files) = unchecked.as_ref().filter(|files| !files.is_empty()) {
+        let shown: Vec<&str> = files.iter().take(5).map(String::as_str).collect();
+        notes.push(format!(
+            "{} file(s) of the request are selected by no action in effect, so nothing checked them: {}{}; `relmap plan {} --explain` says what each action leaves out",
+            files.len(),
+            shown.join(", "),
+            if files.len() > shown.len() { " …" } else { "" },
+            session.request.verb.as_str(),
+        ));
     }
     let redactor = vault.redactor();
     drop(vault);

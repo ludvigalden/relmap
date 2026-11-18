@@ -481,6 +481,9 @@ pub struct SummaryRecord {
     /// For a work run: that it was one, and what it was over. Written
     /// for a work run only.
     pub work: Option<crate::work::WorkScope>,
+    /// For `check` and `fix`: how many files of the request no action in
+    /// effect selects. Written for those verbs only.
+    pub unchecked: Option<u64>,
 }
 
 impl SummaryRecord {
@@ -506,6 +509,9 @@ impl SummaryRecord {
             .collect();
         out.raw("skipped", &format!("[{}]", skipped.join(",")));
         out.raw("map_local", &strings(&self.map_local));
+        if let Some(unchecked) = self.unchecked {
+            out.raw("unchecked", &unchecked.to_string());
+        }
         for (key, json) in &self.extra {
             out.raw(key, json);
         }

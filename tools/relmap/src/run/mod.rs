@@ -269,6 +269,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         failed_by_exit: Vec::new(),
         extra: Vec::new(),
         work: None,
+        unchecked: None,
     };
     println!("{}", summary.to_json());
 }

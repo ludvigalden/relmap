@@ -25478,3 +25478,34 @@ case run-tests-none-beside-one-that-runs
     exit 0
     stdout "action":"demo.collect","form":"run","status":"skipped","cause":"no-tests-collected"
     stdout "state":"complete","cause":null,"exit":0
+
+# ---- verdict stream: files of the request nothing checks ----
+# A file no action in effect selects was checked by nothing: the run
+# says so in a note and in its summary, and stays complete.
+case run-unchecked-noted
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    run check u --json
+    exit 0
+    stderr note: 1 file(s) of the request are selected by no action in effect, so nothing checked them: u/b.lst;
+    stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[],"unchecked":1
+
+# Nothing unchecked: no note, and the summary says 0.
+case run-unchecked-none
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    run check u/a.txt --json
+    exit 0
+    stderr-lacks selected by no action in effect
+    stdout "map_local":[],"unchecked":0
+
+# `test` is no check of files: it carries no such count.
+case run-unchecked-not-for-test
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    run test u --json
+    exit 3
+    stdout-lacks "unchecked"

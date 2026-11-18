@@ -42,6 +42,9 @@ pub struct RunInput<'a> {
     pub cases: CaseInput,
     /// The ids of the test actions' tasks the request asked for.
     pub test_tasks: Vec<String>,
+    /// For `check` and `fix`: the files of the request no action in
+    /// effect selects. They do not change the state.
+    pub unchecked: Option<usize>,
 }
 
 /// What a run over suites adds to its verdict, beside what its tasks
@@ -262,6 +265,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         failed_by_exit,
         extra: input.cases.extra,
         work: input.work,
+        unchecked: input.unchecked.map(|count| count as u64),
     };
     Verdict { findings, summary }
 }
