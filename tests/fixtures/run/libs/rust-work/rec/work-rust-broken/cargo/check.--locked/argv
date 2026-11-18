@@ -1,4 +1,5 @@
 check
+--locked
 --keep-going
 --all-targets
 --message-format=json

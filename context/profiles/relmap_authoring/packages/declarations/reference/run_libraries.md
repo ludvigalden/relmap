@@ -159,16 +159,24 @@ newest release, `beta`, `nightly`, `nightly-DATE`) is handed to rustup
 as written. Each checkout has its own target
 directory outside the tree, and `target` is never walked. cargo's
 tasks share that directory, so they run one at a time (the exclusive
-key `cargo-build-dir`).
+key `cargo-build-dir`). Every cargo command that resolves the
+workspace runs with `--locked`, so no check, lint, test or build
+rewrites `Cargo.lock`: a lock that no longer matches the manifests is
+the `lockfile` finding (`fixable`, by `relmap fix`, whose
+`rust.lockfile` lets cargo record the change), placed on the
+workspace's directory so that a request inside the workspace keeps
+it; what cargo says on standard error when it stops before the
+compiler (a manifest it cannot read, a build script that failed) is a
+`cargo` finding at the position it names.
 
 | Action               | Kind      | Selects                                                | Default | Labels    | Notes                                                                                                                                                                                                  |
 | -------------------- | --------- | ------------------------------------------------------ | ------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `rust.rustfmt`       | format    | `rust-source` files, not generated, one task per crate | on      | -         | the crate's edition; fix form                                                                                                                                                                          |
+| `rust.rustfmt`       | format    | `rust-source` files, not generated, every file of the crate (`narrow widen`), one task per crate | on      | -         | the crate's edition; handed only the files no other member reaches through `mod NAME;`, as cargo fmt hands it the targets' roots; not gated by the typecheck; fix form |
 | `rust.check`         | typecheck | `rust-crate` units, one task per workspace             | on      | -         | `--keep-going`, all targets; subsumed by clippy                                                                                                                                                        |
 | `rust.clippy`        | lint      | `rust-crate` units, one task per workspace             | on      | -         | subsumes `rust.check` and gates in its place; fix form                                                                                                                                                 |
 | `rust.doc`           | lint      | `rust-crate` units, one task per workspace             | on      | `doc`     | runs with `--with doc` or when named                                                                                                                                                                   |
-| `rust.lockfile`      | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -         | check `cargo metadata --locked`; run `cargo update --workspace`                                                                                                                                        |
-| `rust.test`          | test      | `rust-crate` units, one task per workspace             | on      | -         | libtest's totals cross-checked; work tests in a work copy (`reference/work_tests.md`), one under `tests/` declared as a `[[test]]` target of its crate so a crate with `autotests = false` runs it too |
+| `rust.lockfile`      | generate  | `rust-lock` files, beside their `Cargo.toml`           | on      | -         | check `cargo metadata --locked`; run `cargo update --workspace`; a manifest cargo cannot read is a `cargo` finding at its position |
+| `rust.test`          | test      | `rust-crate` units, one task per workspace             | on      | -         | `--locked`; libtest's totals cross-checked; work tests in a work copy (`reference/work_tests.md`), one under `tests/` declared as a `[[test]]` target of its crate so a crate with `autotests = false` runs it too |
 | `rust.build`         | build     | `rust-crate` units, one task per workspace             | on      | -         | runs when named or needed; each executable as `{capture.build.NAME}`                                                                                                                                   |
 | `rust.cargo-publish` | run       | `rust-crate` units, from each unit's root              | on      | `publish` | `cargo publish`; needs the network and `CARGO_REGISTRY_TOKEN`, unless `~/.cargo/credentials.toml` holds a login                                                                                        |
 | `rust.cargo-run`     | run       | the repository                                         | on      | -         | `relmap run rust.cargo-run -- ARGS`                                                                                                                                                                    |
