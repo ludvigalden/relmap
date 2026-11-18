@@ -38,6 +38,9 @@ profile dotnet layer=ecosystem {
         }
     }
 
+    // Unlike the other libraries' formatters, `dotnet format` loads the
+    // project through MSBuild (its analyzers and code-style rules need
+    // the compilation): a project that does not build is not formatted.
     gate typecheck {
         blocks format lint test
     }

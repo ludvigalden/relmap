@@ -24,9 +24,12 @@ codes and output shapes were verified against; a tool is pinned where
 its output decides the verdict, and the pin is what a recipe installs
 into the tool store when the host has another version (see
 `relmap tools`). A library with a `typecheck` action gates its own
-actions: a member with an error of that kind is not formatted, linted
-or tested (`gate typecheck { blocks format lint test }`; go's gate is
-at `level=info`; node's leaves formatting out, which needs no types). The libraries with fixers or generators order them
+actions: a member with an error of that kind is not linted or tested
+(`gate typecheck { blocks lint test }`; go's gate is at `level=info`;
+node's is speculative, its linters starting beside tsc). Formatting is
+not gated: a formatter only parses, so a member that does not compile
+is still formatted, save in dotnet, whose `dotnet format` builds the
+project. The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
 bun, docs, git, github, interactive, jvm, security and utilities
 declare neither a gate nor an order, and cloud, containers,

@@ -51,8 +51,9 @@ profile python layer=ecosystem {
 
     // A project that does not type-check is neither linted nor tested;
     // the type checker is opt-in, so the gate holds only where it runs.
+    // Formatting only parses, so it does not wait for the type checker.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 

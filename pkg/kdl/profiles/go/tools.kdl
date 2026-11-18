@@ -81,13 +81,15 @@ profile go layer=ecosystem {
         }
     }
 
-    // A package that does not compile is neither formatted, linted nor
-    // tested: one package that does not load makes go vet and
+    // A package that does not compile is neither linted nor tested
+    // (gofmt only parses, so it is formatted all the same): one package
+    // that does not load makes go vet and
     // golangci-lint report nothing for every other package they were
     // given. A package the toolchain cannot load is withheld even when
     // the reason is not an error.
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck level=info {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 

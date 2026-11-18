@@ -42,11 +42,11 @@ profile deno layer=ecosystem {
         }
     }
 
-    // A project that does not type-check is neither formatted, linted
-    // nor tested; the type checker is opt-in, so the gate holds only
-    // where it runs.
+    // A project that does not type-check is neither linted nor tested;
+    // the type checker is opt-in, so the gate holds only where it runs.
+    // Formatting only parses: it does not wait for the typecheck.
     gate typecheck {
-        blocks format lint test
+        blocks lint test
     }
     fix-order generate lint format
 
