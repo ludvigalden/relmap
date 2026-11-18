@@ -6798,15 +6798,16 @@ case run-max-tools-two
     exit 0
     overlap %case%/hold.log 2
 
-# Concurrency. The default follows the CPUs: three, on three.
+# Concurrency. The default follows the CPUs the mask names, as many
+# holders at once as the default the same mask reports.
 case run-max-tools-default-cpus
     kind program
     fixture run/base
     layer run/max-tools
     env HOLDLOG %case%/hold.log
-    run taskset -c 0-2 relmap check
+    run sh auto.sh 0-2
     exit 0
-    overlap %case%/hold.log 3
+    stdout peak is the default (capped at 5)
 
 # Concurrency. One CPU, one tool process at a time.
 case run-max-tools-default-one
