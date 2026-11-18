@@ -287,6 +287,7 @@ impl Options {
     /// The plan request these options ask for.
     pub fn plan_request(&self, verb: Verb, scope: Scope, repo_root: &Path) -> PlanRequest {
         let mut request = PlanRequest::new(verb, scope);
+        request.max_tools = self.max_tools.max(1);
         request.only = self.only.clone();
         request.kinds = self.kinds.clone();
         request.with = self.with.clone();

@@ -11107,6 +11107,40 @@ case libs-python-pytest-request-test-file
     file-holds %case%/log uv run --locked --no-sync pytest -p no:cacheprovider -q --color=no -o junit_family=xunit1 --junitxml=
     file-holds %case%/log /junit.xml tests/test_add.py\n
 
+# ---- pytest stream: {slots} ----
+# `{slots}` is the slots a task holds: one that names no number of its
+# own takes every slot the run allows; one that declares `slots` holds
+# that many, within --max-tools.
+case run-slots-placeholder-four
+    kind relmap
+    fixture run/base
+    layer run/slots-told
+    env SLOTLOG %case%/slots.log
+    run check --max-tools 4
+    exit 0
+    file-holds %case%/slots.log told 4\n
+    file-holds %case%/slots.log pair 2\n
+
+case run-slots-placeholder-one
+    kind relmap
+    fixture run/base
+    layer run/slots-told
+    env SLOTLOG %case%/slots.log
+    run check --max-tools 1
+    exit 0
+    file-holds %case%/slots.log told 1\n
+    file-holds %case%/slots.log pair 1\n
+
+# The plan says how many each takes.
+case run-slots-planned
+    kind relmap
+    fixture run/base
+    layer run/slots-told
+    run plan check --max-tools 3 --json
+    exit 0
+    stdout "id":"demo.pair@.","action":"demo.pair","tool":"demo.stub","kind":"lint","form":"check","mode":"normal","role":"requested","phase":0,"cwd":".","members":[],"widened":false,"config":null,"vars":{},"argv":["sh","-c","echo \"pair $0\" >> \"$SLOTLOG\"","{slots}"],"env":[],"timeout":null,"slots":2,
+    stdout "argv":["sh","-c","echo \"told $0\" >> \"$SLOTLOG\"","{slots}"],"env":[],"timeout":null,"slots":3,
+
 # A request for a source file runs the whole suite: the tests that
 # exercise it lie elsewhere.
 case libs-python-pytest-request-source-file
