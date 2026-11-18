@@ -1,0 +1,8 @@
+change incremental-tsc {
+    summary "Type-check TypeScript incrementally, the build information in the store"
+    category performance
+    impact public
+    touches "input:library"
+    commit "237dced029af5d7722be02e327c8634219d9322a"
+    detail "node.tsc hands tsc --incremental and a build-information file the tool store keeps per checkout and project, never in the tree: in its direct form and through a typecheck script that is one plain tsc. A script that does more runs as written; a TypeScript that cannot check incrementally without emitting, does not know the options, or a script that builds is run again without them."
+}

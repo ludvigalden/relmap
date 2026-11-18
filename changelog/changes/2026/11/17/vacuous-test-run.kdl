@@ -1,0 +1,8 @@
+change vacuous-test-run {
+    summary "Make a test run that executed no test vacuous"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "19dad94f9e2989f61918b0779116c200806bec29"
+    detail "When every test task of a relmap test request passed itself by (pytest's exit 5, vitest not installed), the run ended complete, exit 0, having executed no test. It is now vacuous, exit 3, with the first test task's reason as its cause."
+}

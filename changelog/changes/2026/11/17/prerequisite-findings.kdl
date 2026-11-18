@@ -1,0 +1,8 @@
+change prerequisite-findings {
+    summary "Do not withhold a run over a prerequisite whose findings fail it"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model"
+    commit "c0596e7aeabe004efed3e4323e17e97d6cc18c27"
+    detail "A task skipped because its prerequisite failed no longer withholds the run when that prerequisite ended with findings at or above the threshold: a type error that breaks a build a self-check needs ends complete, exit 1, as a member a gate withholds does."
+}

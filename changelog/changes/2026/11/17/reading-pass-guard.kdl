@@ -1,0 +1,8 @@
+change reading-pass-guard {
+    summary "Withhold a check, test or fix re-check that changes the work tree"
+    category fixed
+    impact public
+    touches "pkg/rs/run-exec" "tools/relmap"
+    commit "d16d6434667c673f9f44b8f9c61dc87ffac2093e"
+    detail "The tracked-write guard of suite runs now covers every reading pass: the whole of check and of a test run, and the re-check of fix once its fixers wrote. A pass that changes a tracked or untracked file is withheld with tree-modified (RELMAP-EXE071), and the record names the tasks that ran over each changed path."
+}

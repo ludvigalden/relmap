@@ -1,0 +1,8 @@
+change format-verdict-memo {
+    summary "Remember clean format verdicts of unchanged inputs; --no-cache runs all"
+    category performance
+    impact public
+    touches "pkg/rs/run-exec" "tools/relmap"
+    commit "c372742c91627776cd83ac26befac5862d0285ee"
+    detail "A format check over files that ended clean is clean again, without running, while relmap's build, the task, its tools and the content of its files, configuration and the files above them are what they were. Only clean verdicts are kept, per checkout in the tool store; --no-cache runs every format check."
+}

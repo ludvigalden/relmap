@@ -1,0 +1,8 @@
+change junit-reports {
+    summary "Read every JUnit report a test action prints, and place JVM failures"
+    category fixed
+    impact public
+    touches "pkg/rs/run-model" "input:library"
+    commit "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+    detail "core.junit read only the first of the reports a tool printed one after another, so jvm.gradle-test and build.bazel-test counted the tests of one class or target alone. Every report is read now. A failure a JVM report gives no file is placed by its own class's stack frame at the source its package names, and a failure text closing a line with FILE:LINE places it at that line."
+}

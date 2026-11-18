@@ -1,0 +1,8 @@
+change profiles-format-ungated {
+    summary "Format without waiting for the type checker"
+    category performance
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "2bb37ea7e4a088d02359396a411befc6f827559e"
+    detail "The typecheck gates of api, config, dart, deno, go, ocaml, php, python, ruby, swift, wasm and zig blocked formatting, so `--kind format` planned a whole typecheck and every formatter started after it; a formatter only parses, and the gates now block lint and test only (dotnet keeps formatting gated: dotnet format builds the project). node's gate is speculative: its linters start beside tsc and what they found of a package tsc fails is discarded."
+}

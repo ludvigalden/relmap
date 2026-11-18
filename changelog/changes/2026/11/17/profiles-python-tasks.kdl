@@ -1,0 +1,8 @@
+change profiles-python-tasks {
+    summary "Check Python without writing; install and run pytest only where needed"
+    category fixed
+    impact public
+    touches "input:library" "tools/relmap" "pkg/rs/run-model"
+    commit "8e2a50bf1fcd11f0ee11298c633562c5e4c02a7d"
+    detail "ruff check runs --no-fix, so a configuration's `fix = true` no longer makes relmap check write. python.install runs only in a project holding a lockfile and syncs every workspace member; a project below a lockfile it is no member of is a `no-lockfile` skip. pytest runs only for projects holding a test file, is handed the requested test files where the request is narrower and made of them (the new `{request}` placeholder), keeps a failing test wherever it lies, and places it at its line. mypy is handed the project's directory only where its configuration names no `files`. `on units` takes `classes`."
+}

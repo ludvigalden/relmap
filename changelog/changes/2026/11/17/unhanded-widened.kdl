@@ -1,0 +1,8 @@
+change unhanded-widened {
+    summary "Widen a task whose form hands its tool no file"
+    category fixed
+    impact public
+    touches "tools/relmap" "pkg/rs/run-model" "pkg/rs/diagnostics" "input:library"
+    commit "59c81d4574408436bc868b9f9003049f03852e17"
+    detail "An action on files or directories whose form names no {files}, {dirs} or {members} runs its tool over its whole working directory. Under a narrower request its task is now widened, so findings outside the request are filtered instead of failing it; vet map warns of such a form (RELMAP-RUN025) unless the action declares narrow, and the library actions that check a group as a whole declare narrow widen."
+}

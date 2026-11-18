@@ -1,0 +1,8 @@
+change profiles-core-text-hygiene {
+    summary "Keep the whitespace fix out of code, check final newlines in one process"
+    category fixed
+    impact public
+    touches "input:library" "tools/relmap"
+    commit "23d2f532fe545929efd85073c2b641b8de4401b8"
+    detail "core.trailing-whitespace stripped trailing blanks from string literals and changed programs; it now passes by files tagged code, which their formatters keep, and the opt-in core.code-trailing-whitespace reports code's trailing blanks without a fix. core.final-newline forked tail and wc per file (10,156 processes, 197 s, on 5,080 files); one awk reads each batch. Where rumdl is configured it judges markdown's trailing whitespace instead of the grep check, and keeps its cache in the store."
+}

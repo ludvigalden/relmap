@@ -1,0 +1,8 @@
+change suggest-first-map {
+    summary "Draft a first map that vets where map/ holds an empty file"
+    category fixed
+    impact public
+    touches "tools/relmap"
+    commit "435873b34057c2efce8624df57388b5b6a147938"
+    detail "map suggest takes a map document that holds nothing for no map, so relmap map suggest > map/repo.kdl drafts the whole first map. The draft leaves a hand-written .gitignore or .gitattributes to the repository and says to run relmap files once for the one it lacks, so the first check does not fail on them."
+}

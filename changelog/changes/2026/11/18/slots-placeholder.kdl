@@ -1,0 +1,8 @@
+change slots-placeholder {
+    summary "Tell a task how many process slots it holds with {slots}"
+    category added
+    impact public
+    touches "pkg/rs/run-model" "pkg/rs/run-exec"
+    commit "fd71ff96a65804cdb8b92eee119de13f2517d83d"
+    detail "{slots} expands, when a task starts, to the process slots it holds: its slots within --max-tools. An action that names it and declares no slots takes every slot the run allows, so a tool that spreads its work over processes of its own runs within the run's budget."
+}
