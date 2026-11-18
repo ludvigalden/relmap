@@ -3,15 +3,16 @@
 //! named; the changelog is indexed in parallel, then read whole and
 //! linked to the map.
 
-use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use changelog_model::{
     ChangeFacts, ConfigProblem, Families, Index, IndexError, MapNames, Problem, ReadingError,
     Releases, Rewrites, Settled,
 };
+use diagnostics::{ExitClass, Failure};
 use kdlith_diagnostic::{DiagnosticRecord, ExitStatus};
 use kdlith_engine::{
     CheckScope, Definition, Extensions, LAYERED, Layered, ReadOptions, Reading, Source, TypedReader,
@@ -21,6 +22,7 @@ use run_model::Declarations;
 
 use crate::library;
 use crate::paths;
+use crate::session::{Facet, Session, Shown};
 use crate::{Exit, Indexing};
 
 /// The sources manifest a repository may keep at its root, naming where
@@ -58,34 +60,38 @@ impl Family {
     }
 }
 
-/// Vet the whole `family` of the repository at `root` (the current
-/// directory when `None`); each of `named` must be a document of the
-/// family and is read as part of it.
-pub(crate) fn run(
-    family: Family,
-    root: Option<PathBuf>,
-    named: &[PathBuf],
-    indexing: &Indexing,
-) -> Exit {
-    let set = match DocumentSet::open(family, root, named) {
-        Ok(set) => set,
-        Err(exit) => return exit,
-    };
+/// Vet the whole `family` of the session's repository; each of `named`
+/// must be a document of the family and is read as part of it.
+pub(crate) fn run(session: &Session<'_>, family: Family, named: &[PathBuf]) -> Exit {
+    match vetted(session, family, named) {
+        Ok(exit) => exit,
+        Err(failure) => failure.into(),
+    }
+}
+
+fn vetted(session: &Session<'_>, family: Family, named: &[PathBuf]) -> Result<Exit, Failure> {
+    let set = DocumentSet::open(family, session.root()?.clone(), named, session.shown())?;
     let (exit, counts) = match family {
-        Family::Map => match set.classified(Strictness::Vet) {
-            Ok(map) => (
-                Exit::Clean,
-                format!(
-                    " files={} components={} parts={} edges={}",
-                    map.classified.files().count(),
-                    map.classified.components().count(),
-                    map.classified.parts().count(),
-                    map.graph.edges().count()
+        Family::Map => {
+            session.loaded(Facet::Map);
+            match set.classified(Strictness::Vet, &|| session.settled()) {
+                Ok(map) => (
+                    Exit::Clean,
+                    format!(
+                        " files={} components={} parts={} edges={}",
+                        map.classified.files().count(),
+                        map.classified.components().count(),
+                        map.classified.parts().count(),
+                        map.graph.edges().count()
+                    ),
                 ),
-            ),
-            Err(exit) => (exit, String::new()),
+                Err(failure) => (Exit::from(failure), String::new()),
+            }
+        }
+        Family::Changelog => match set.changelog(session) {
+            Ok(exit) => (exit, String::new()),
+            Err(failure) => (Exit::from(failure), String::new()),
         },
-        Family::Changelog => (set.changelog(indexing), String::new()),
     };
     let verdict = if exit == Exit::Clean { "ok" } else { "failed" };
     println!(
@@ -93,21 +99,25 @@ pub(crate) fn run(
         family.dir(),
         set.entries.len()
     );
-    exit
+    Ok(exit)
 }
 
 /// The map model of the repository at `root` classified against its
-/// files, its identifiers resolved, and its dependency graph built,
-/// with every diagnostic of its reading, building, classifying,
-/// identifying, connecting, and linking written to stderr; the exit to
-/// end with when an error is among them.
+/// files, for a caller outside the deciding verbs: a session of its own,
+/// read once.
 pub(crate) fn classified(root: Option<PathBuf>) -> Result<Mapped, Exit> {
-    DocumentSet::open(Family::Map, root, &[])?.classified(Strictness::Use)
+    let quiet = Indexing {
+        jobs: 1,
+        trace: false,
+    };
+    Session::new(root, &quiet, Families::All)
+        .into_mapped()
+        .map_err(Exit::from)
 }
 
 /// How much of what the map leaves unsaid a reading reports.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Strictness {
+pub(crate) enum Strictness {
     /// `vet map`: a file no class claims is reported at the severity
     /// the map's policy gives it.
     Vet,
@@ -115,144 +125,18 @@ enum Strictness {
     Use,
 }
 
-/// The declared changes and releases of the repository at `root`, with
-/// its settled changelog configuration. The whole changelog is read
-/// except rewrite records: nothing here resolves a commit reference.
-pub(crate) fn declared(root: Option<PathBuf>, indexing: &Indexing) -> Result<Declared, Exit> {
-    DocumentSet::open(Family::Changelog, root, &[])?.declared(indexing)
-}
-
-/// The changelog index of the repository at `root`, the `families`
-/// asked for read, rewrite records first, with the root it was read
-/// under.
-pub(crate) fn indexed(
-    root: Option<PathBuf>,
-    families: Families,
-    indexing: &Indexing,
-) -> Result<(PathBuf, Index), Exit> {
-    let set = DocumentSet::open(Family::Changelog, root, &[])?;
-    let definition = set.report_loaded(changelog_schema())?;
-    let index = set.index(&definition, families, indexing)?;
-    Ok((set.root, index))
-}
-
-/// The release index of `root`, records newest first, with its
-/// problems rendered. Rewrites are read before the set; any error
-/// finding fails the run.
-fn release_set(
-    root: Option<PathBuf>,
-    families: Families,
-    indexing: &Indexing,
-) -> Result<(PathBuf, Index, Releases), Exit> {
-    let set = DocumentSet::open(Family::Changelog, root, &[])?;
-    let definition = set.report_loaded(changelog_schema())?;
-    let index = set.index(&definition, families, indexing)?;
-    let (releases, found) = release_problems(&set.root, &index);
-    set.whole(&definition, &index)?;
-    if found
-        .iter()
-        .any(|problem| problem.code().level() == Level::Error)
-    {
-        return Err(Exit::Findings);
-    }
-    Ok((set.root, index, releases))
-}
-
-/// The release index of the repository at `root`, each line's records
-/// newest first. The changelog is vetted as `vet changelog` vets it,
-/// rewrite records left unread, and every finding is written to
-/// stderr; the exit to end with when there is one. The names the
-/// changelog uses and its text limits are left to `vet changelog`.
-pub(crate) fn releases(
-    root: Option<PathBuf>,
-    indexing: &Indexing,
-) -> Result<(PathBuf, Releases), Exit> {
-    release_set(root, Families::WithoutRewrites, indexing)
-        .map(|(root, _, releases)| (root, releases))
-}
-
-/// The changelog index of the repository at `root` with every family
-/// read, rewrite records first, and its rewrite index. The changelog is
-/// vetted as `vet changelog` vets it, apart from the names it uses and
-/// its text limits, and every finding is written to stderr; the exit to
-/// end with when there is one.
-pub(crate) fn rewritten(
-    root: Option<PathBuf>,
-    indexing: &Indexing,
-) -> Result<(PathBuf, Index, Rewrites), Exit> {
-    let (root, index, _) = release_set(root, Families::All, indexing)?;
-    let (rewrites, problems) = rewrite_problems(&root, &index);
-    if problems
-        .iter()
-        .any(|problem| problem.code().level() == Level::Error)
-    {
-        return Err(Exit::Findings);
-    }
-    Ok((root, index, rewrites))
-}
-
-/// The changelog index of the repository at `root` with every family
-/// read but the change records, rewrite records first, and its rewrite
-/// index; the change records are left to the caller. Each document is
-/// read on its own, so the references between documents are not
-/// checked; every finding of a document, of the release records, and of
-/// the rewrite records is written to stderr, and the exit to end with
-/// when one is an error.
-pub(crate) fn without_changes(
-    root: Option<PathBuf>,
-    changes: &ChangeFacts,
-    indexing: &Indexing,
-) -> Result<(PathBuf, Index, Releases, Rewrites), Exit> {
-    let set = DocumentSet::open(Family::Changelog, root, &[])?;
-    let definition = set.report_loaded(changelog_schema())?;
-    let index = set.index(&definition, Families::WithoutChanges, indexing)?;
-    let mut failed = false;
-    for entry in index.entries() {
-        for record in entry.diagnostics() {
-            let rendered = relative_to(&set.root, record.clone()).render();
-            if set.shown.borrow_mut().insert(rendered.clone()) {
-                eprintln!("{rendered}");
-            }
-        }
-        failed |= entry.failed();
-    }
-    let (releases, mut found) = changelog_model::releases_with(&index, changes);
-    let (rewrites, problems) = changelog_model::rewrites_with(&index, changes);
-    found.extend(problems);
-    found.sort();
-    render_problems(&set.root, &found);
-    if failed
-        || found
-            .iter()
-            .any(|problem| problem.code().level() == Level::Error)
-    {
-        return Err(Exit::Findings);
-    }
-    Ok((set.root, index, releases, rewrites))
-}
-
-/// The changelog configuration of the repository at `root`, its layers
-/// merged over the built-in core layer; only the configuration is read.
-pub(crate) fn settled(root: Option<PathBuf>) -> Result<Settled, Exit> {
-    let root = paths::open_root(root.as_deref())?;
-    let set = DocumentSet {
-        dir: root.join(Family::Changelog.dir()),
-        root,
-        entries: Vec::new(),
-        draft: None,
-        local: Vec::new(),
-        shown: RefCell::new(BTreeSet::new()),
-        quiet: false,
-    };
-    set.settled()
-}
-
 pub(crate) use changelog_model::Declared;
 
 /// The run declarations of the map at `root`, read without walking the
 /// tree; `None` when they cannot be read.
 pub(crate) fn declarations(root: &Path) -> Option<Declarations> {
-    let mut set = DocumentSet::open(Family::Map, Some(root.to_path_buf()), &[]).ok()?;
+    let mut set = DocumentSet::open(
+        Family::Map,
+        root.canonicalize().ok()?,
+        &[],
+        Shown::default(),
+    )
+    .ok()?;
     set.quiet = true;
     let (map, _, _) = set.read_map().ok()?;
     Some(Declarations::read(&map))
@@ -298,7 +182,9 @@ pub(crate) struct Surveyed {
 
 /// The survey of the repository at `root`; see [`Surveyed`].
 pub(crate) fn surveyed(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
-    DocumentSet::open(Family::Map, root, &[])?.surveyed()
+    let root = paths::open_root(root.as_deref())?;
+    let set = DocumentSet::open(Family::Map, root, &[], Shown::default())?;
+    Ok(set.surveyed()?)
 }
 
 /// Whether the repository at `root` has a map to read: a `map/`
@@ -314,16 +200,8 @@ pub(crate) fn has_map(root: Option<&Path>) -> bool {
 /// no map yet.
 pub(crate) fn surveyed_draft(root: Option<PathBuf>) -> Result<Surveyed, Exit> {
     let root = paths::open_root(root.as_deref())?;
-    let set = DocumentSet {
-        dir: root.join(Family::Map.dir()),
-        draft: Some(library::draft_map_entry("map/draft.kdl")),
-        root,
-        entries: Vec::new(),
-        local: Vec::new(),
-        shown: RefCell::new(BTreeSet::new()),
-        quiet: false,
-    };
-    set.surveyed()
+    let set = DocumentSet::draft(root, library::draft_map_entry("map/draft.kdl"));
+    Ok(set.surveyed()?)
 }
 
 /// The run declarations of `document`, a map held in memory read over
@@ -332,8 +210,177 @@ pub(crate) fn declared_draft(
     root: Option<PathBuf>,
     document: Source,
 ) -> Result<Declarations, Exit> {
-    let (map, _, _) = DocumentSet::draft(root, document)?.read_map()?;
+    let root = paths::open_root(root.as_deref())?;
+    let (map, _, _) = DocumentSet::draft(root, document).read_map()?;
     Ok(Declarations::read(&map))
+}
+
+/// The changelog as the deciding verbs read it: the index of the
+/// session's families, its release records newest first per line, and
+/// its rewrite index when rewrite records are among the families.
+pub(crate) struct Changelog {
+    pub(crate) index: Index,
+    pub(crate) releases: Releases,
+    pub(crate) rewrites: Rewrites,
+    /// The indexed documents read as one linked set; `None` when the
+    /// change records were left unread.
+    reading: Option<Reading<changelog_kdl::ItemKind>>,
+}
+
+/// The session's map, read and classified; see [`Session::mapped`].
+pub(crate) fn map_of(session: &Session<'_>) -> Result<Mapped, Failure> {
+    session.loaded(Facet::Map);
+    let set = DocumentSet::open(Family::Map, session.root()?.clone(), &[], session.shown())?;
+    set.classified(Strictness::Use, &|| session.settled())
+}
+
+/// The session's changelog index, vetted as `vet changelog` vets it
+/// apart from the names it uses and its text limits; see
+/// [`Session::changelog`].
+pub(crate) fn changelog_of(session: &Session<'_>) -> Result<Changelog, Failure> {
+    session.loaded(Facet::Index);
+    let set = DocumentSet::open(
+        Family::Changelog,
+        session.root()?.clone(),
+        &[],
+        session.shown(),
+    )?;
+    let definition = set.report_loaded(changelog_schema())?;
+    let index = set.index(&definition, session.families(), session.indexing())?;
+    let (releases, found) = release_problems(&set.root, &index);
+    // A verb that reads the declarations alone stops at a broken release
+    // record before the set is read whole; one that resolves commits
+    // reports the whole reading's findings too.
+    let whole = session.families() == Families::All;
+    if !whole && failed(&found) {
+        return Err(Failure::reported(ExitClass::Findings));
+    }
+    let reading = set.whole(&definition, &index)?;
+    if failed(&found) {
+        return Err(Failure::reported(ExitClass::Findings));
+    }
+    let rewrites = if whole {
+        let (rewrites, problems) = rewrite_problems(&set.root, &index);
+        if failed(&problems) {
+            return Err(Failure::reported(ExitClass::Findings));
+        }
+        rewrites
+    } else {
+        Rewrites::default()
+    };
+    Ok(Changelog {
+        index,
+        releases,
+        rewrites,
+        reading: Some(reading),
+    })
+}
+
+/// The changes, releases and configuration the session's changelog
+/// declares, read whole from its one index; see [`Session::declared`].
+pub(crate) fn declared_of(session: &Session<'_>) -> Result<Declared, Failure> {
+    let changelog = session.changelog()?;
+    let reading = changelog
+        .reading
+        .as_ref()
+        .expect("the session's changelog is read whole");
+    let config = session.settled()?.clone();
+    let mut declared = changelog_model::declared(reading, Some(config))
+        .map_err(|problem| config_problem(&problem))?;
+    declared.records = changelog.releases.clone();
+    Ok(declared)
+}
+
+/// The changelog index of the repository at `root` with every family
+/// read but the change records, rewrite records first, and its rewrite
+/// index; the change records are left to the caller. Each document is
+/// read on its own, so the references between documents are not
+/// checked; every finding of a document, of the release records, and of
+/// the rewrite records is written to stderr, and the exit to end with
+/// when one is an error.
+pub(crate) fn without_changes(
+    session: &Session<'_>,
+    changes: &ChangeFacts,
+) -> Result<Changelog, Failure> {
+    session.loaded(Facet::Index);
+    let set = DocumentSet::open(
+        Family::Changelog,
+        session.root()?.clone(),
+        &[],
+        session.shown(),
+    )?;
+    let definition = set.report_loaded(changelog_schema())?;
+    let index = set.index(&definition, Families::WithoutChanges, session.indexing())?;
+    let mut broken = false;
+    for entry in index.entries() {
+        for record in entry.diagnostics() {
+            let rendered = relative_to(&set.root, record.clone()).render();
+            if set.shown.borrow_mut().insert(rendered.clone()) {
+                eprintln!("{rendered}");
+            }
+        }
+        broken |= entry.failed();
+    }
+    let (releases, mut found) = changelog_model::releases_with(&index, changes);
+    let (rewrites, problems) = changelog_model::rewrites_with(&index, changes);
+    found.extend(problems);
+    found.sort();
+    render_problems(&set.root, &found);
+    if broken || failed(&found) {
+        return Err(Failure::reported(ExitClass::Findings));
+    }
+    Ok(Changelog {
+        index,
+        releases,
+        rewrites,
+        reading: None,
+    })
+}
+
+/// The session's changelog index with every family read, rewrite
+/// records first, its documents checked against the schema one by one
+/// and nothing more.
+pub(crate) fn indexed(session: &Session<'_>) -> Result<Index, Failure> {
+    session.loaded(Facet::Index);
+    let set = DocumentSet::open(
+        Family::Changelog,
+        session.root()?.clone(),
+        &[],
+        session.shown(),
+    )?;
+    let definition = set.report_loaded(changelog_schema())?;
+    set.index(&definition, Families::All, session.indexing())
+}
+
+/// The session's root, changelog index and rewrite index: what every
+/// verb that resolves a commit reference starts from.
+pub(crate) fn rewritten<'s>(
+    session: &'s Session<'_>,
+) -> Result<(&'s PathBuf, &'s Index, &'s Rewrites), Failure> {
+    let changelog = session.changelog()?;
+    Ok((session.root()?, &changelog.index, &changelog.rewrites))
+}
+
+/// Whether an error is among `problems`.
+fn failed(problems: &[Problem]) -> bool {
+    problems
+        .iter()
+        .any(|problem| problem.code().level() == Level::Error)
+}
+
+/// The changelog configuration of the repository at `root`, its layers
+/// merged over the built-in core layer; only the configuration is read.
+pub(crate) fn settle(root: &Path, shown: &Shown) -> Result<Settled, Failure> {
+    DocumentSet {
+        dir: root.join(Family::Changelog.dir()),
+        root: root.to_path_buf(),
+        entries: Vec::new(),
+        draft: None,
+        local: Vec::new(),
+        shown: Rc::clone(shown),
+        quiet: false,
+    }
+    .settled()
 }
 
 /// Write `document` to stdout as the one JSON document of a verb, with
@@ -355,23 +402,26 @@ pub(crate) fn print_document(document: &serde_json::Value) -> Result<(), Exit> {
             print!("{text}");
             Ok(())
         }
-        Err(error) => {
-            eprintln!("relmap: cannot encode the JSON document: {error}");
-            Err(Exit::Findings)
-        }
+        Err(error) => Err(unencodable("the JSON document", &error).into()),
     }
 }
 
 /// `record`'s version file contents; a record the encoding cannot
 /// carry is named and fails the verb.
 pub(crate) fn rendered(record: &release_model::Record) -> Result<String, Exit> {
-    record.render().map_err(|error| {
-        eprintln!(
-            "relmap: cannot encode version file {}: {error}",
-            record.file()
-        );
-        Exit::Findings
-    })
+    record
+        .render()
+        .map_err(|error| unencodable(&format!("version file {}", record.file()), &error).into())
+}
+
+/// The failure of encoding `what`, sited at the output.
+pub(crate) fn unencodable(what: &str, error: &diagnostics::json::EncodeError) -> Failure {
+    Failure::new(
+        &diagnostics::UNENCODABLE_DOCUMENT,
+        format!("cannot encode {what}: {error}"),
+        "the output",
+        ExitClass::Findings,
+    )
 }
 
 /// The `map_local` member of a JSON document: `null` when the verb read
@@ -442,29 +492,37 @@ struct DocumentSet {
     local: Vec<String>,
     /// Each diagnostic already written: a second reading of the same
     /// sources repeats their notes, which are shown once.
-    shown: RefCell<BTreeSet<String>>,
+    shown: Shown,
     /// Write no diagnostic: the caller only wants a declaration of a map
     /// another step has vetted and reported.
     quiet: bool,
 }
 
 impl DocumentSet {
-    /// The documents of `family` under `root`, each of `named` checked
-    /// to be one of them.
-    fn open(family: Family, root: Option<PathBuf>, named: &[PathBuf]) -> Result<Self, Exit> {
-        let root = paths::open_root(root.as_deref())?;
+    /// The documents of `family` under the canonical `root`, each of
+    /// `named` checked to be one of them.
+    fn open(
+        family: Family,
+        root: PathBuf,
+        named: &[PathBuf],
+        shown: Shown,
+    ) -> Result<Self, Failure> {
         let dir = root.join(family.dir());
-        let mut entries = changelog_model::documents(&dir).map_err(|error| {
-            eprintln!("relmap: cannot read {}/: {error}", family.dir());
-            Exit::Findings
-        })?;
+        let unreadable = |dir: &str, error: std::io::Error| {
+            Failure::new(
+                &diagnostics::UNREADABLE_DECLARATIONS,
+                format!("cannot read {dir}/: {}", relative_error(&root, &error)),
+                format!("{dir}/"),
+                ExitClass::Findings,
+            )
+        };
+        let mut entries =
+            changelog_model::documents(&dir).map_err(|error| unreadable(family.dir(), error))?;
         let mut local = Vec::new();
         let local_dir = root.join(MAP_LOCAL);
         if family == Family::Map && local_dir.is_dir() {
-            let documents = changelog_model::documents(&local_dir).map_err(|error| {
-                eprintln!("relmap: cannot read {MAP_LOCAL}/: {error}");
-                Exit::Findings
-            })?;
+            let documents = changelog_model::documents(&local_dir)
+                .map_err(|error| unreadable(MAP_LOCAL, error))?;
             for document in documents {
                 if document.strip_prefix(&local_dir).ok() == Some(Path::new(TOOLS_LOCK)) {
                     continue;
@@ -474,8 +532,12 @@ impl DocumentSet {
             }
         }
         if entries.is_empty() {
-            eprintln!("relmap: {}/ holds no .kdl documents", family.dir());
-            return Err(Exit::Findings);
+            return Err(Failure::new(
+                &diagnostics::EMPTY_FAMILY,
+                format!("{}/ holds no .kdl documents", family.dir()),
+                format!("{}/", family.dir()),
+                ExitClass::Findings,
+            ));
         }
         if let Some(file) = named.iter().find(|file| !names_member(file, &entries)) {
             eprintln!(
@@ -483,7 +545,7 @@ impl DocumentSet {
                 file.display(),
                 family.dir()
             );
-            return Err(Exit::Usage);
+            return Err(Failure::reported(ExitClass::Usage));
         }
         Ok(Self {
             root,
@@ -491,57 +553,47 @@ impl DocumentSet {
             entries,
             draft: None,
             local,
-            shown: RefCell::new(BTreeSet::new()),
+            shown,
             quiet: false,
         })
     }
 
     /// The map family as `document` alone, a map held in memory, over
-    /// the repository at `root`; no document under `map/` or
-    /// `map.local/` is read.
-    fn draft(root: Option<PathBuf>, document: Source) -> Result<Self, Exit> {
-        let root = paths::open_root(root.as_deref())?;
-        Ok(Self {
+    /// the repository at the canonical `root`; no document under `map/`
+    /// or `map.local/` is read.
+    fn draft(root: PathBuf, document: Source) -> Self {
+        Self {
             dir: root.join(Family::Map.dir()),
             root,
             entries: Vec::new(),
             draft: Some(document),
             local: Vec::new(),
-            shown: RefCell::new(BTreeSet::new()),
+            shown: Shown::default(),
             quiet: false,
-        })
+        }
     }
 
     /// Index the changelog family, read it whole over the indexed
     /// documents, resolve the names it uses against the map and the
     /// configuration, check its texts against the configured limits,
     /// and report every finding.
-    fn changelog(&self, indexing: &Indexing) -> Exit {
-        let definition = match self.report_loaded(changelog_schema()) {
-            Ok(definition) => definition,
-            Err(exit) => return exit,
-        };
-        let index = match self.index(&definition, Families::All, indexing) {
-            Ok(index) => index,
-            Err(exit) => return exit,
-        };
+    fn changelog(&self, session: &Session<'_>) -> Result<Exit, Failure> {
+        session.loaded(Facet::Index);
+        let definition = self.report_loaded(changelog_schema())?;
+        let index = self.index(&definition, Families::All, session.indexing())?;
         let mut found = release_problems(&self.root, &index).1;
         found.extend(rewrite_problems(&self.root, &index).1);
-        if let Err(exit) = self.whole(&definition, &index) {
-            return exit;
-        }
-        let settled = match self.settled() {
-            Ok(settled) => settled,
-            Err(exit) => return exit,
+        self.whole(&definition, &index)?;
+        let settled = session.settled()?;
+        let mapped = if self.root.join(Family::Map.dir()).is_dir() {
+            Some(session.mapped()?)
+        } else {
+            None
         };
-        let mapped = match self.mapped() {
-            Ok(mapped) => mapped,
-            Err(exit) => return exit,
-        };
-        let names = mapped.as_ref().map(|mapped| mapped as &dyn MapNames);
-        let mut crossing = changelog_model::links(&index, &settled, names);
-        crossing.extend(changelog_model::limits(&index, &settled));
-        let lines: Option<Vec<String>> = mapped.as_ref().map(|mapped| {
+        let names = mapped.map(|mapped| mapped as &dyn MapNames);
+        let mut crossing = changelog_model::links(&index, settled, names);
+        crossing.extend(changelog_model::limits(&index, settled));
+        let lines: Option<Vec<String>> = mapped.map(|mapped| {
             mapped
                 .model
                 .lines()
@@ -550,7 +602,7 @@ impl DocumentSet {
         });
         crossing.extend(
             changelog_model::Exemptions::new(
-                &settled,
+                settled,
                 &self.root.join(CHANGELOG_CONFIG),
                 lines.as_deref(),
             )
@@ -558,56 +610,11 @@ impl DocumentSet {
         );
         crossing.sort();
         render_problems(&self.root, &crossing);
-        let failed = |problems: &[Problem]| {
-            problems
-                .iter()
-                .any(|problem| problem.code().level() == Level::Error)
-        };
-        if failed(&found) || failed(&crossing) {
+        Ok(if failed(&found) || failed(&crossing) {
             Exit::Findings
         } else {
             Exit::Clean
-        }
-    }
-
-    /// The repository's map, classified, when it has a `map/` directory;
-    /// its findings are reported as `vet map` reports them.
-    fn mapped(&self) -> Result<Option<Mapped>, Exit> {
-        if !self.root.join(Family::Map.dir()).is_dir() {
-            return Ok(None);
-        }
-        let map = DocumentSet::open(Family::Map, Some(self.root.clone()), &[])?;
-        map.shown.replace(self.shown.borrow().clone());
-        map.classified(Strictness::Use).map(Some)
-    }
-
-    /// Index every change, release, and configuration document, leaving
-    /// rewrite records unread, read them whole, and report every
-    /// finding.
-    fn declared(&self, indexing: &Indexing) -> Result<Declared, Exit> {
-        let definition = self.report_loaded(changelog_schema())?;
-        let index = self.index(&definition, Families::WithoutRewrites, indexing)?;
-        let (records, found) = release_problems(&self.root, &index);
-        if found
-            .iter()
-            .any(|problem| problem.code().level() == Level::Error)
-        {
-            return Err(Exit::Findings);
-        }
-        let reading = self.whole(&definition, &index)?;
-        // A changelog without its own configuration reads under the
-        // core layer alone, which no document of the set contributes.
-        let config = if self.root.join(CHANGELOG_CONFIG).is_file() {
-            None
-        } else {
-            Some(self.settled()?)
-        };
-        let mut declared = changelog_model::declared(&reading, config).map_err(|problem| {
-            config_problem(&problem);
-            Exit::Findings
-        })?;
-        declared.records = records;
-        Ok(declared)
+        })
     }
 
     /// Index the changelog's `families` with the run's worker count,
@@ -617,7 +624,15 @@ impl DocumentSet {
         definition: &Definition,
         families: Families,
         indexing: &Indexing,
-    ) -> Result<Index, Exit> {
+    ) -> Result<Index, Failure> {
+        let unreadable = |what: String, at: String, error: &dyn std::fmt::Display| {
+            Failure::new(
+                &diagnostics::UNREADABLE_DECLARATIONS,
+                format!("cannot read {what}: {}", relative_error(&self.root, error)),
+                at,
+                ExitClass::Findings,
+            )
+        };
         let index = changelog_model::index_locked(
             &self.dir,
             families,
@@ -626,26 +641,28 @@ impl DocumentSet {
             indexing.jobs,
             lock_model::compat(env!("CARGO_PKG_VERSION")),
         )
-        .map_err(|error| {
-            match error {
-                IndexError::Walk(error) => eprintln!("relmap: cannot read changelog/: {error}"),
-                IndexError::Reader(records) => {
-                    for record in records {
-                        eprintln!("{}", relative_to(&self.root, record).render());
-                    }
-                }
-                IndexError::Read { path, error } => {
-                    eprintln!(
-                        "relmap: cannot read {}: {error}",
-                        paths::shown(&self.root, &path)
-                    );
-                }
-                IndexError::Pool(error) => {
-                    eprintln!("relmap: cannot start the index workers: {error}");
-                }
-                _ => eprintln!("relmap: cannot index changelog/"),
+        .map_err(|error| match error {
+            IndexError::Walk(error) => {
+                unreadable("changelog/".to_owned(), "changelog/".to_owned(), &error)
             }
-            Exit::Findings
+            IndexError::Read { path, error } => {
+                let shown = paths::shown(&self.root, &path);
+                unreadable(shown.clone(), shown, &error)
+            }
+            IndexError::Reader(records) => {
+                for record in records {
+                    eprintln!("{}", relative_to(&self.root, record).render());
+                }
+                Failure::reported(ExitClass::Findings)
+            }
+            IndexError::Pool(error) => {
+                eprintln!("relmap: cannot start the index workers: {error}");
+                Failure::reported(ExitClass::Findings)
+            }
+            _ => {
+                eprintln!("relmap: cannot index changelog/");
+                Failure::reported(ExitClass::Findings)
+            }
         })?;
         if indexing.trace {
             trace(&self.root, &index);
@@ -714,19 +731,24 @@ impl DocumentSet {
     /// repository's areas against it, resolve every identifier, build
     /// the dependency graph, link every unit and channel the map names,
     /// and report every finding.
-    fn classified(&self, strictness: Strictness) -> Result<Mapped, Exit> {
+    fn classified<'s>(
+        &self,
+        strictness: Strictness,
+        settled: &dyn Fn() -> Result<&'s Settled, Failure>,
+    ) -> Result<Mapped, Failure> {
         let (map, model, catalog) = self.read_map()?;
         let declared = Declarations::read(&map);
-        let tree = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(|error| {
-            eprintln!("relmap: cannot walk the repository: {error}");
-            Exit::Findings
-        })?;
+        let tree = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(unwalkable)?;
         let areas = map_model::areas(&model, &tree);
         if areas.iter().any(|finding| finding.level() == Level::Error) {
             self.render_all(&areas);
-            return Err(Exit::Findings);
+            return Err(Failure::reported(ExitClass::Findings));
         }
-        let channels = self.channels()?;
+        let channels: BTreeSet<String> = settled()?
+            .channel_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
         let classified = map_model::classify(&model, &catalog, &tree);
         let identities = map_model::identify(&model, &catalog, &tree, &classified);
         let graph = map_model::connect(&model, &catalog, &tree, &classified, &identities);
@@ -789,7 +811,7 @@ impl DocumentSet {
             .iter()
             .any(|finding| finding.level() == Level::Error)
         {
-            return Err(Exit::Findings);
+            return Err(Failure::reported(ExitClass::Findings));
         }
         Ok(Mapped {
             model,
@@ -808,17 +830,11 @@ impl DocumentSet {
     /// Read the map family and walk the whole repository as one area,
     /// with the exclusions the area walk applies, classified against
     /// the map; beside it, the walk of the areas the map declares.
-    fn surveyed(&self) -> Result<Surveyed, Exit> {
+    fn surveyed(&self) -> Result<Surveyed, Failure> {
         let (map, model, catalog) = self.read_map()?;
         let declared = Declarations::read(&map);
-        let walked = |tree: std::io::Result<Tree>| {
-            tree.map_err(|error| {
-                eprintln!("relmap: cannot walk the repository: {error}");
-                Exit::Findings
-            })
-        };
-        let whole = walked(Tree::whole(&self.root, &model))?;
-        let areas = walked(Tree::walk(&self.root, &model, &catalog.anchor_names()))?;
+        let whole = Tree::whole(&self.root, &model).map_err(unwalkable)?;
+        let areas = Tree::walk(&self.root, &model, &catalog.anchor_names()).map_err(unwalkable)?;
         let classified = map_model::classify(&model, &catalog, &whole);
         Ok(Surveyed {
             model,
@@ -830,21 +846,10 @@ impl DocumentSet {
         })
     }
 
-    /// The channel names the repository's changelog configuration
-    /// settles on.
-    fn channels(&self) -> Result<BTreeSet<String>, Exit> {
-        let settled = self.settled()?;
-        Ok(settled
-            .channel_names()
-            .into_iter()
-            .map(str::to_owned)
-            .collect())
-    }
-
     /// The changelog configuration of the repository, its layers
     /// merged; the built-in core layer alone when the repository has no
     /// configuration. Only the configuration is read.
-    fn settled(&self) -> Result<Settled, Exit> {
+    fn settled(&self) -> Result<Settled, Failure> {
         let path = self.root.join(CHANGELOG_CONFIG);
         let loaded = changelog_schema();
         let config = [library::core_changelog_entry(CHANGELOG_CONFIG)];
@@ -858,10 +863,7 @@ impl DocumentSet {
             )
         };
         let reading = self.report(read(loaded, changelog_kdl::reader, options, entries))?;
-        changelog_model::settle(&reading).map_err(|problem| {
-            config_problem(&problem);
-            Exit::Findings
-        })
+        changelog_model::settle(&reading).map_err(|problem| config_problem(&problem))
     }
 
     fn render_all(&self, findings: &[Finding]) {
@@ -1153,14 +1155,39 @@ fn trace(root: &Path, index: &Index) {
     );
 }
 
-/// Write why the configuration does not settle to stderr.
-fn config_problem(problem: &ConfigProblem) {
-    match problem {
+/// Why the configuration does not settle.
+fn config_problem(problem: &ConfigProblem) -> Failure {
+    let message = match problem {
         ConfigProblem::Unsettled(mismatch) => {
-            eprintln!("relmap: {CHANGELOG_CONFIG} does not settle: {mismatch:?}");
+            format!("{CHANGELOG_CONFIG} does not settle: {mismatch:?}")
         }
-        _ => eprintln!("relmap: {CHANGELOG_CONFIG} settles no configuration"),
-    }
+        _ => format!("{CHANGELOG_CONFIG} settles no configuration"),
+    };
+    Failure::new(
+        &diagnostics::UNSETTLED_CONFIG,
+        message,
+        CHANGELOG_CONFIG,
+        ExitClass::Findings,
+    )
+}
+
+/// `error` as text with the repository root left out of every path it
+/// names, so a diagnostic reads the same wherever the checkout is.
+fn relative_error(root: &Path, error: &dyn std::fmt::Display) -> String {
+    let text = error.to_string();
+    let prefix = format!("{}/", root.display());
+    let text = text.replace(&prefix, "");
+    text.replace(&root.display().to_string(), ".")
+}
+
+/// The failure of walking the repository's areas.
+fn unwalkable(error: std::io::Error) -> Failure {
+    Failure::new(
+        &diagnostics::UNWALKABLE_TREE,
+        format!("cannot walk the repository: {error}"),
+        "the repository",
+        ExitClass::Findings,
+    )
 }
 
 /// The release index of `index`, and its problems, each written to

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use release_model::Legs;
 use serde_json::Value;
 
-use crate::vet;
-use crate::{Exit, Indexing, force, version};
+use crate::session::Session;
+use crate::{Exit, force, version};
 
 /// The `state` fields a `relmap version` document carries.
 const FIELDS: [&str; 5] = [
@@ -40,10 +40,10 @@ impl Source {
     }
 }
 
-pub(crate) fn state(source: &Source, root: &Path, indexing: &Indexing) -> Result<Value, Exit> {
+pub(crate) fn state(session: &Session<'_>, source: &Source) -> Result<Value, Exit> {
     match source {
         Source::File(path) => from_file(path),
-        Source::Component(component) => computed(root, component, indexing),
+        Source::Component(component) => computed(session, component),
         Source::None => {
             let legs = Legs {
                 unreleased: None,
@@ -94,19 +94,18 @@ fn from_file(path: &Path) -> Result<Value, Exit> {
 }
 
 /// The state of a build of `component`: the declared leg and this
-/// device's forced-build state, which is read and never written; the
-/// undeclared-commit leg is reported not evaluated, so the build is
-/// unknown, as `relmap version` presents a build git cannot look at.
-fn computed(root: &Path, component: &str, indexing: &Indexing) -> Result<Value, Exit> {
-    let mapped = vet::classified(Some(root.to_path_buf()))?;
-    let line = version::line_of(&mapped, component)?;
-    let declared = vet::declared(Some(root.to_path_buf()), indexing)?;
-    let declaring = version::declaring(&mapped, &declared, component, line.name.as_str())?;
-    let canonical = crate::paths::open_root(Some(root))?;
+/// device's forced-build state, read and never written. Undeclared
+/// commits are not looked for, so the build is unknown, as `relmap
+/// version` shows a build git cannot look at.
+fn computed(session: &Session<'_>, component: &str) -> Result<Value, Exit> {
+    let mapped = session.mapped()?;
+    let line = version::line_of(mapped, component)?;
+    let declared = session.declared()?;
+    let declaring = version::declaring(mapped, declared, component, line.name.as_str())?;
     let legs = Legs {
-        unreleased: version::short_hash(&declared, &declaring.unreleased),
+        unreleased: version::short_hash(declared, &declaring.unreleased),
         undeclared: true,
-        forced: force::held(&canonical, component, &declaring.requiring),
+        forced: force::held(session.root()?, component, &declaring.requiring),
     };
     let marker = release_model::marker(&legs);
     Ok(version::state(&legs, &marker, false, &[]))

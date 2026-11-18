@@ -8,15 +8,10 @@ use std::path::{Path, PathBuf};
 use map_kdl::types::VersionFile;
 use serde_json::Value;
 
+use crate::Exit;
 use crate::paths;
-use crate::vet::{self, Mapped};
-use crate::{Exit, Indexing};
-
-/// What to ask, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
-    pub(crate) indexing: &'a Indexing,
-}
+use crate::session::Session;
+use crate::vet::Mapped;
 
 /// One manifest's verdict against the changelog.
 struct Verdict {
@@ -30,16 +25,20 @@ struct Verdict {
 /// version files, and one per version file, with a drift diagnostic
 /// for every manifest that disagrees. The changelog's version is the
 /// one every output states.
-pub(crate) fn run(args: Args) -> Exit {
-    let mapped = match vet::classified(args.root.clone()) {
+pub(crate) fn run(session: &Session<'_>) -> Exit {
+    let mapped = match session.mapped() {
         Ok(mapped) => mapped,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let declared = match vet::declared(args.root.clone(), args.indexing) {
+    let declared = match session.declared() {
         Ok(declared) => declared,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let root = args.root.clone().unwrap_or_default().canonicalize().ok();
+    let root = session
+        .asked()
+        .unwrap_or_else(|| std::path::Path::new(""))
+        .canonicalize()
+        .ok();
     let mut exit = Exit::Clean;
     for line in mapped.model.lines() {
         if line.version_files.is_empty() {
@@ -52,7 +51,7 @@ pub(crate) fn run(args: Args) -> Exit {
             .map(|release| release.version().to_owned());
         println!("line {name} {}", latest.as_deref().unwrap_or("no release"));
         for file in &line.version_files {
-            for manifest in manifests(&mapped, &root, file) {
+            for manifest in manifests(mapped, &root, file) {
                 let version = read_version(&manifest, file);
                 let verdict = Verdict {
                     line: name.to_owned(),

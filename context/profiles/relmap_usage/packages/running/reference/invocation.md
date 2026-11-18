@@ -41,7 +41,12 @@ changelog: `vet`, `list changelog`, `list releases`, `list refs`,
 `--trace` lines start with `trace:`; a run of the changelog index
 prints, for example, `trace: index phase 1 of 2: rewrites workers=8
 documents=3`, one `trace: index worker=<n> family=<family>
-path=<path>` line per document, and a closing summary. `--help` (or
+path=<path>` line per document, and a closing summary. A verb that
+reads the map or the changelog loads each of them once and only when
+it needs it; `--trace` ends with `trace: session map=<n> config=<n>
+index=<n>`, how many times the run read the map (its documents, the
+walk of its areas and their classification), the changelog
+configuration and the changelog index, each `0` or `1`. `--help` (or
 `-h`) and `--version` (or `-V`) print and exit 0.
 
 ## Output

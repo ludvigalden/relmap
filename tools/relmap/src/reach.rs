@@ -3,30 +3,29 @@
 //! reaches is shown with its impact, line, and path, and every edge it
 //! stopped at with its kind.
 
-use std::path::PathBuf;
-
 use map_model::{FileClass, Impact, Reach};
 use serde_json::{Value, json};
 
 use crate::Exit;
+use crate::session::Session;
 use crate::vet::{self, Mapped};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
 /// Walk from each of `paths` with `impact`.
-pub(crate) fn run(root: Option<PathBuf>, impact: &str, json: bool, paths: &[String]) -> Exit {
+pub(crate) fn run(session: &Session<'_>, impact: &str, json: bool, paths: &[String]) -> Exit {
     let Some(impact) = Impact::parse(impact) else {
         eprintln!("relmap: impact {impact} is not one of none, internal, public, breaking");
         return Exit::Usage;
     };
-    let mapped = match vet::classified(root) {
+    let mapped = match session.mapped() {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     let mut seeds = Vec::new();
     for path in paths {
-        let units = seed(&mapped, path);
+        let units = seed(mapped, path);
         if units.is_empty() {
             eprintln!("relmap: {path} belongs to no component or input of the map");
             return Exit::Usage;
@@ -35,7 +34,7 @@ pub(crate) fn run(root: Option<PathBuf>, impact: &str, json: bool, paths: &[Stri
     }
     let reach = mapped.graph.reach(&seeds);
     if json {
-        if let Err(exit) = print_json(&mapped, &reach, paths, impact) {
+        if let Err(exit) = print_json(mapped, &reach, paths, impact) {
             return exit;
         }
     } else {

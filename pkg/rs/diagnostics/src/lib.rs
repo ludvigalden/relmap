@@ -230,6 +230,23 @@ codes! {
     /// The runtime edges between lines order them in a cycle.
     DELIVERY_CYCLE = "RELMAP-DEC003", "delivery-cycle", Error,
         "the lines cannot be delivered in order: <cycle>";
+    /// A declaration family, one of its documents, or the changelog
+    /// index cannot be read from disk.
+    UNREADABLE_DECLARATIONS = "RELMAP-LOAD001", "unreadable-declarations", Error,
+        "cannot read <what>: <reason>";
+    /// A declaration family's directory holds no document.
+    EMPTY_FAMILY = "RELMAP-LOAD002", "empty-family", Error,
+        "<family>/ holds no .kdl documents";
+    /// The repository's areas cannot be walked.
+    UNWALKABLE_TREE = "RELMAP-LOAD003", "unwalkable-tree", Error,
+        "cannot walk the repository: <reason>";
+    /// The changelog configuration reads but settles no configuration.
+    UNSETTLED_CONFIG = "RELMAP-LOAD004", "unsettled-config", Error,
+        "changelog/config.kdl <does not settle: <mismatch>|settles no configuration>";
+    /// A document relmap writes holds a value its one JSON encoding
+    /// cannot carry.
+    UNENCODABLE_DOCUMENT = "RELMAP-OUT001", "unencodable-document", Error,
+        "cannot encode <what>: <reason>";
     /// A text is longer than the changelog configuration allows.
     TEXT_OVER_LIMIT = "RELMAP-LEN001", "text-over-limit", Error,
         "the <field> of <what> is <n> graphemes, over the limit of <max>";
@@ -1041,6 +1058,93 @@ codes! {
     /// and `advisory`.
     MEMORY_SHAPE = "RELMAP-TST040", "memory-shape", Error,
         "action <action> declares <what>";
+}
+
+/// The exit stratum a failure ends a run in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ExitClass {
+    /// `1`: the run found an error, or could not read what it was asked
+    /// about.
+    Findings,
+    /// `2`: the command line asked for something that cannot be.
+    Usage,
+    /// `3`: the run could not produce the result it was asked for, so
+    /// it cannot vouch for it.
+    Withheld,
+}
+
+impl ExitClass {
+    /// The process exit status.
+    pub fn code(self) -> u8 {
+        match self {
+            ExitClass::Findings => 1,
+            ExitClass::Usage => 2,
+            ExitClass::Withheld => 3,
+        }
+    }
+}
+
+/// A failure that ends a verb: its registered code, what it says, where
+/// it is sited, and the exit stratum it ends the run in. A failure
+/// whose diagnostics were already written carries none of its own.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct Failure {
+    said: Option<Said>,
+    class: ExitClass,
+}
+
+#[derive(Debug)]
+struct Said {
+    code: &'static Code,
+    message: String,
+    at: String,
+}
+
+impl Failure {
+    /// A failure of `code` at `at`, ending the run in `class`.
+    pub fn new(
+        code: &'static Code,
+        message: impl Into<String>,
+        at: impl Into<String>,
+        class: ExitClass,
+    ) -> Self {
+        Self {
+            said: Some(Said {
+                code,
+                message: message.into(),
+                at: at.into(),
+            }),
+            class,
+        }
+    }
+
+    /// A failure whose diagnostics were already written to stderr.
+    pub fn reported(class: ExitClass) -> Self {
+        Self { said: None, class }
+    }
+
+    /// The same failure, ending the run in `class` instead.
+    pub fn in_class(self, class: ExitClass) -> Self {
+        Self { class, ..self }
+    }
+
+    pub fn class(&self) -> ExitClass {
+        self.class
+    }
+
+    /// The registered code, unless the failure was reported already.
+    pub fn code(&self) -> Option<&'static Code> {
+        self.said.as_ref().map(|said| said.code)
+    }
+
+    /// The failure as a diagnostic line, unless it was reported already.
+    pub fn rendered(&self) -> Option<String> {
+        self.said
+            .as_ref()
+            .map(|said| render(said.code.level, said.code, &said.message, &said.at, None))
+    }
 }
 
 /// One diagnostic of `code` at `level`, sited at `at` (a path, with

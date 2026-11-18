@@ -14,10 +14,11 @@ mod state;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use changelog_model::{Index, Releases, Rewrites, Settled};
+use changelog_model::{Index, Releases, Settled};
 use serde_json::Value;
 
-use crate::{Exit, Indexing, vet};
+use crate::session::Session;
+use crate::{Exit, vet};
 
 use plan::{Changes, Plan, Target};
 use state::Source;
@@ -26,8 +27,7 @@ use state::Source;
 const SCHEMA: u32 = 1;
 
 /// What to export, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) out: PathBuf,
     pub(crate) targets: Vec<String>,
     pub(crate) include_pending: bool,
@@ -42,10 +42,10 @@ pub(crate) struct Args<'a> {
     pub(crate) branch: Option<String>,
     /// Also write each kept release to a markdown file of its own.
     pub(crate) tree: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
-pub(crate) fn run(args: Args<'_>) -> Exit {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let trace = session.indexing().trace;
     let mut options = Vec::new();
     if args.include_pending {
         options.push(plan::INCLUDE_PENDING);
@@ -78,14 +78,13 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
             return Exit::Usage;
         }
     };
-    if args.indexing.trace {
+    if trace {
         trace_plan(&plan, &args, &source);
     }
-    let root = match crate::paths::open_root(args.root.as_deref()) {
-        Ok(root) => root,
-        Err(exit) => return exit,
-    };
-    let state = match state::state(&source, &root, args.indexing) {
+    if let Err(failure) = session.root() {
+        return failure.into();
+    }
+    let state = match state::state(session, &source) {
         Ok(state) => state,
         Err(exit) => return exit,
     };
@@ -93,27 +92,20 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         components: args.components.iter().cloned().collect(),
         direct_only: args.direct_only,
     };
-    let read = match read(&root, plan.changes, args.indexing) {
+    let read = match read(session, plan.changes) {
         Ok(read) => read,
         Err(exit) => return exit,
     };
-    let branch = select::branch(&read.index, &read.config, args.branch.as_deref());
-    if args.indexing.trace {
+    let branch = select::branch(&read.changelog().index, read.config, args.branch.as_deref());
+    if trace {
         trace_branch(&branch);
     }
-    let model = match model(
-        &read,
-        &plan,
-        args.include_pending,
-        filter,
-        branch,
-        args.indexing,
-    ) {
+    let model = match model(session, &read, &plan, args.include_pending, filter, branch) {
         Ok(model) => model,
         Err(exit) => return exit,
     };
     let window = if plan.targets.contains(&Target::Metadata) {
-        match metadata::window_size(&read.config) {
+        match metadata::window_size(read.config) {
             Ok(size) => size,
             Err(message) => {
                 eprintln!("relmap: {message}");
@@ -123,17 +115,13 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
     } else {
         0
     };
-    if args.indexing.trace && !plan.targets.contains(&Target::Ndjson) {
+    if trace && !plan.targets.contains(&Target::Ndjson) {
         eprintln!("trace: export ndjson skipped");
     }
-    let files = match render(&plan, &model, &state, window, args.indexing.trace) {
+    let files = match render(&plan, &model, &state, window, trace) {
         Ok(files) => files,
         Err((target, error)) => {
-            eprintln!(
-                "relmap: cannot encode the {} target: {error}",
-                target.name()
-            );
-            return Exit::Findings;
+            return vet::unencodable(&format!("the {} target", target.name()), &error).into();
         }
     };
     if let Err(error) = std::fs::create_dir_all(&args.out) {
@@ -159,7 +147,7 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
         };
         match made.and_then(|()| publish(&path, bytes.as_bytes())) {
             Ok(()) => {
-                if args.indexing.trace {
+                if trace {
                     eprintln!("trace: export wrote {file} bytes={}", bytes.len());
                 }
             }
@@ -176,7 +164,7 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
 /// at `path` from the root: the bytes the default selection renders,
 /// with no branch and no filter, so the file reads the same on every
 /// branch. Nothing spawns git.
-pub(crate) fn committed(root: &Path, path: &str, indexing: &Indexing) -> Result<String, Exit> {
+pub(crate) fn committed(session: &Session<'_>, path: &str) -> Result<String, Exit> {
     if !inside(path) {
         eprintln!(
             "{}",
@@ -192,21 +180,25 @@ pub(crate) fn committed(root: &Path, path: &str, indexing: &Indexing) -> Result<
         );
         return Err(Exit::Findings);
     }
-    // The render is a step of another verb, so its own trace stays off.
-    let quiet = Indexing {
-        jobs: indexing.jobs,
-        trace: false,
-    };
     let plan = plan::plan(&[Target::Markdown.name().to_owned()], &[]).map_err(|error| {
         eprintln!("relmap: {error}");
         Exit::Findings
     })?;
-    let read = read(root, plan.changes, &quiet)?;
+    let read = read(session, plan.changes)?;
     let filter = ndjson::Filter {
         components: BTreeSet::new(),
         direct_only: false,
     };
-    let model = model(&read, &plan, false, filter, select::Branch::none(), &quiet)?;
+    // The render is a step of another verb, so its own trace stays off.
+    let model = model_traced(
+        session,
+        &read,
+        &plan,
+        false,
+        filter,
+        select::Branch::none(),
+        false,
+    )?;
     Ok(markdown::render(&model, false))
 }
 
@@ -223,22 +215,42 @@ fn inside(path: &str) -> bool {
 /// settled configuration: every family vetted when change records are
 /// written; otherwise every family but the change records, of which
 /// only the commit refs are scanned.
-struct Read {
-    root: PathBuf,
-    index: Index,
-    rewrites: Rewrites,
-    config: Settled,
-    releases: Releases,
+struct Read<'s> {
+    root: &'s PathBuf,
+    config: &'s Settled,
+    changelog: Held<'s>,
     scanned: Option<refs::Scanned>,
 }
 
-fn read(root: &Path, changes: Changes, indexing: &Indexing) -> Result<Read, Exit> {
-    let (root, index, releases, rewrites, scanned) = match changes {
-        Changes::Bodies => {
-            let (root, index, rewrites) = vet::rewritten(Some(root.to_path_buf()), indexing)?;
-            let (releases, _) = changelog_model::releases(&index);
-            (root, index, releases, rewrites, None)
+/// The session's whole changelog, or one read without change records,
+/// which the session does not keep.
+enum Held<'s> {
+    Session(&'s vet::Changelog),
+    Own(Box<vet::Changelog>),
+}
+
+impl Read<'_> {
+    fn changelog(&self) -> &vet::Changelog {
+        match &self.changelog {
+            Held::Session(changelog) => changelog,
+            Held::Own(changelog) => changelog,
         }
+    }
+}
+
+/// The changelog as `changes` asks for it: the session's whole one when
+/// change bodies are written, or when the session holds it already;
+/// else one read without them.
+fn read<'s>(session: &'s Session<'_>, changes: Changes) -> Result<Read<'s>, Exit> {
+    let root = session.root()?;
+    let config = session.settled()?;
+    let changes = if session.holds_changelog() {
+        Changes::Bodies
+    } else {
+        changes
+    };
+    let (changelog, scanned) = match changes {
+        Changes::Bodies => (Held::Session(session.changelog()?), None),
         Changes::Refs => {
             let scanned = refs::scan(root).map_err(|message| {
                 eprintln!("relmap: {message}");
@@ -250,25 +262,21 @@ fn read(root: &Path, changes: Changes, indexing: &Indexing) -> Result<Read, Exit
                     facts.insert(slug, date, refs);
                 }
             }
-            let (root, index, releases, rewrites) =
-                vet::without_changes(Some(root.to_path_buf()), &facts, indexing)?;
-            undeclared_changes(&releases, &scanned)?;
-            if indexing.trace {
+            let owned = vet::without_changes(session, &facts)?;
+            undeclared_changes(&owned.releases, &scanned)?;
+            if session.indexing().trace {
                 eprintln!(
                     "trace: export changes refs-only documents={}",
                     scanned.documents
                 );
             }
-            (root, index, releases, rewrites, Some(scanned))
+            (Held::Own(Box::new(owned)), Some(scanned))
         }
     };
-    let config = vet::settled(Some(root.clone()))?;
     Ok(Read {
         root,
-        index,
-        rewrites,
         config,
-        releases,
+        changelog,
         scanned,
     })
 }
@@ -315,30 +323,45 @@ pub(crate) struct Model<'r> {
 }
 
 fn model<'r>(
-    read: &'r Read,
+    session: &Session<'_>,
+    read: &'r Read<'_>,
     plan: &Plan,
     include_pending: bool,
     filter: ndjson::Filter,
     branch: select::Branch,
-    indexing: &Indexing,
 ) -> Result<Model<'r>, Exit> {
-    let root = &read.root;
-    let selection = select::select(&read.releases, &read.config, &branch).map_err(|message| {
+    let trace = session.indexing().trace;
+    model_traced(session, read, plan, include_pending, filter, branch, trace)
+}
+
+fn model_traced<'r>(
+    session: &Session<'_>,
+    read: &'r Read<'_>,
+    plan: &Plan,
+    include_pending: bool,
+    filter: ndjson::Filter,
+    branch: select::Branch,
+    trace: bool,
+) -> Result<Model<'r>, Exit> {
+    let root = read.root;
+    let changelog = read.changelog();
+    let (index, releases, rewrites) = (&changelog.index, &changelog.releases, &changelog.rewrites);
+    let selection = select::select(releases, read.config, &branch).map_err(|message| {
         eprintln!("relmap: {message}");
         Exit::Findings
     })?;
     let (commits, dates) = match &read.scanned {
         Some(scanned) => (
-            select::commits(&scanned.refs, &read.rewrites),
+            select::commits(&scanned.refs, rewrites),
             scanned.dates.clone(),
         ),
         None => (
-            select::commits(&select::written_refs(&read.index), &read.rewrites),
-            select::change_dates(&read.index),
+            select::commits(&select::written_refs(index), rewrites),
+            select::change_dates(index),
         ),
     };
     let pending = if include_pending {
-        select::pending(&read.index, &read.releases, &read.config, &branch)
+        select::pending(index, releases, read.config, &branch)
     } else {
         Default::default()
     };
@@ -347,11 +370,11 @@ fn model<'r>(
         || (plan.targets.contains(&Target::Markdown) && !filter.components.is_empty());
     let needs_map = !filter.components.is_empty() || !pending.is_empty();
     let mapped = if reach && needs_map {
-        Some(vet::classified(Some(root.clone()))?)
+        Some(session.mapped()?)
     } else {
         None
     };
-    if let Some(mapped) = &mapped {
+    if let Some(mapped) = mapped {
         let known: BTreeSet<&str> = mapped
             .classified
             .components()
@@ -371,10 +394,10 @@ fn model<'r>(
             eprintln!("relmap: {message}");
             Exit::Findings
         })?;
-        let walked = match &mapped {
+        let walked = match mapped {
             Some(mapped) if !pending.is_empty() => {
-                let declared = vet::declared(Some(root.clone()), indexing)?;
-                select::walked(mapped, &declared, &pending).map_err(|message| {
+                let declared = session.declared()?;
+                select::walked(mapped, declared, &pending).map_err(|message| {
                     eprintln!("relmap: {message}");
                     Exit::Findings
                 })?
@@ -387,9 +410,9 @@ fn model<'r>(
     };
     let model = Model {
         root,
-        index: &read.index,
-        config: &read.config,
-        releases: &read.releases,
+        index,
+        config: read.config,
+        releases,
         selection,
         commits,
         dates,
@@ -400,7 +423,7 @@ fn model<'r>(
         filter,
         branch,
     };
-    if indexing.trace {
+    if trace {
         trace_model(&model, plan.targets.contains(&Target::Ndjson));
     }
     Ok(model)
@@ -486,7 +509,7 @@ fn trace_branch(branch: &select::Branch) {
     eprintln!("trace: export branch {name} owns={}", owned.join(","));
 }
 
-fn trace_plan(plan: &Plan, args: &Args<'_>, source: &Source) {
+fn trace_plan(plan: &Plan, args: &Args, source: &Source) {
     let targets: Vec<&str> = plan.targets.iter().map(|target| target.name()).collect();
     eprintln!(
         "trace: export plan targets={} changes={} pending={} state={}",

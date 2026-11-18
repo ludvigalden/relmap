@@ -4,7 +4,6 @@
 //! declarations alone.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use changelog_kdl::types::Change;
 use map_kdl::types::ArtifactKind;
@@ -13,20 +12,19 @@ use map_model::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::Exit;
+use crate::session::Session;
 use crate::vet::{self, Declared, Mapped};
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
 /// What to judge, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) change: Option<String>,
     pub(crate) paths: Vec<String>,
     pub(crate) impact: Option<String>,
     pub(crate) category: Option<String>,
-    pub(crate) indexing: &'a Indexing,
 }
 
 /// One change, resolved to what the walk needs.
@@ -36,14 +34,14 @@ pub(crate) struct Judged {
     pub(crate) category: String,
 }
 
-pub(crate) fn run(args: Args) -> Exit {
-    let mapped = match vet::classified(args.root.clone()) {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let mapped = match session.mapped() {
         Ok(mapped) => mapped,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let declared = match vet::declared(args.root.clone(), args.indexing) {
+    let declared = match session.declared() {
         Ok(declared) => declared,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     let change = match &args.change {
         Some(id) => match declared.changes.get(id) {
@@ -55,14 +53,14 @@ pub(crate) fn run(args: Args) -> Exit {
         },
         None => None,
     };
-    let judged = match judge(&declared, change, &args) {
+    let judged = match judge(declared, change, &args) {
         Ok(judged) => judged,
         Err(message) => {
             eprintln!("relmap: {message}");
             return Exit::Usage;
         }
     };
-    let request = match request(&mapped, &declared, &judged) {
+    let request = match request(mapped, declared, &judged) {
         Ok(request) => request,
         Err(message) => {
             eprintln!("relmap: {message}");
@@ -70,8 +68,8 @@ pub(crate) fn run(args: Args) -> Exit {
         }
     };
     let affected = map_model::affected(&mapped.model, &mapped.graph, &request);
-    let document = render(&mapped, &declared, &args, &judged, &request, &affected);
-    if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+    let document = render(mapped, declared, &args, &judged, &request, &affected);
+    if let Err(exit) = vet::print_json(document, Some(mapped)) {
         return exit;
     }
     Exit::Clean
@@ -216,15 +214,10 @@ pub(crate) fn walk(
     change: &Change,
 ) -> Result<Affected, String> {
     let args = Args {
-        root: None,
         change: Some(id.to_owned()),
         paths: Vec::new(),
         impact: None,
         category: None,
-        indexing: &Indexing {
-            jobs: 1,
-            trace: false,
-        },
     };
     let judged = judge(declared, Some(change), &args)
         .map_err(|message| format!("change {id}: {message}"))?;

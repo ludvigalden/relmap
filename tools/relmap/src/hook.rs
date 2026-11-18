@@ -8,13 +8,16 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use changelog_kdl::ItemKind;
-use changelog_model::{Family, GitError, Index, Probe, Rewrites, Settled, Staged, Verdict};
+use changelog_model::{
+    Families, Family, GitError, Index, Probe, Rewrites, Settled, Staged, Verdict,
+};
 use diagnostics::{Code, Level};
 
 use crate::coverage;
 use crate::lock;
 use crate::map;
 use crate::paths;
+use crate::session::Session;
 use crate::vet::{self, Mapped};
 use crate::{Exit, Indexing};
 
@@ -213,8 +216,9 @@ struct Run<'a> {
     refusals: usize,
     /// The files written or deleted, from the root, to stage.
     touched: Vec<String>,
-    /// The regeneration plan, kept for the markdown duty after it.
-    plan: Option<map::Plan>,
+    /// The regeneration plan, kept for the markdown duty after it, with
+    /// the session it was planned over.
+    plan: Option<(map::Plan, Session<'a>)>,
 }
 
 /// The repository's declarations, read once a duty needs them.
@@ -283,12 +287,11 @@ impl Run<'_> {
     /// The repository's declarations, read and vetted on first use.
     fn loaded(&mut self) -> Result<&mut Loaded, Exit> {
         if self.loaded.is_none() {
-            let (_, index, rewrites) = vet::rewritten(Some(self.root.clone()), self.indexing)?;
-            let settled = vet::settled(Some(self.root.clone()))?;
-            let mapped = vet::classified(Some(self.root.clone()))?;
+            let session = Session::new(Some(self.root.clone()), self.indexing, Families::All);
+            let (changelog, settled, mapped) = session.into_loaded()?;
             self.loaded = Some(Loaded {
-                index,
-                rewrites,
+                index: changelog.index,
+                rewrites: changelog.rewrites,
                 settled,
                 mapped,
                 coverage: None,
@@ -371,7 +374,8 @@ fn validate(run: &mut Run) -> Step {
         &[vet::Family::Map]
     };
     for &family in families {
-        let exit = vet::run(family, Some(run.root.clone()), &[], run.indexing);
+        let session = Session::new(Some(run.root.clone()), run.indexing, Families::All);
+        let exit = vet::run(&session, family, &[]);
         if exit != Exit::Clean {
             return Step::Stop(exit);
         }
@@ -793,7 +797,8 @@ fn locks(run: &mut Run) -> Step {
 /// Step 7: every per-version file derived in memory; only the files
 /// whose bytes differ are written, and orphans are deleted.
 fn regenerate(run: &mut Run) -> Step {
-    let plan = match map::plan(Some(run.root.clone()), run.indexing) {
+    let session = Session::new(Some(run.root.clone()), run.indexing, Families::All);
+    let plan = match map::plan(&session) {
         Ok(plan) => plan,
         Err(exit) => return Step::Stop(exit),
     };
@@ -803,7 +808,7 @@ fn regenerate(run: &mut Run) -> Step {
             Err(exit) => return Step::Stop(exit),
         }
     }
-    run.plan = Some(plan);
+    run.plan = Some((plan, session));
     Step::Next
 }
 
@@ -811,10 +816,10 @@ fn regenerate(run: &mut Run) -> Step {
 /// no branch and no filter, and written only when its bytes differ. A
 /// repository that configures none has nothing to do here.
 fn markdown(run: &mut Run) -> Step {
-    let Some(plan) = &run.plan else {
+    let Some((plan, session)) = &run.plan else {
         return Step::Next;
     };
-    let found = match plan.markdown(run.indexing) {
+    let found = match plan.markdown(session) {
         Ok(Some(found)) => found,
         Ok(None) => return Step::Next,
         Err(exit) => return Step::Stop(exit),

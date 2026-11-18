@@ -11,14 +11,13 @@ use changelog_model::{Family, Index};
 use diagnostics::{Code, Level};
 use release_model::{Inputs, LEGACY_PINS_DIR, PINS_DIR, Pins};
 
+use crate::session::Session;
 use crate::vet;
-use crate::{Exit, Indexing, export};
+use crate::{Exit, export};
 
 /// What to do, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) check: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
 /// How one version file stands against what the changelog derives.
@@ -31,12 +30,12 @@ enum Drift {
     Moved(String),
 }
 
-pub(crate) fn run(args: Args) -> Exit {
-    let plan = match plan(args.root.clone(), args.indexing) {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let plan = match plan(session) {
         Ok(plan) => plan,
         Err(exit) => return exit,
     };
-    let markdown = match plan.markdown(args.indexing) {
+    let markdown = match plan.markdown(session) {
         Ok(markdown) => markdown,
         Err(exit) => return exit,
     };
@@ -93,8 +92,9 @@ impl Markdown {
 
 /// The markdown changelog kept at `path` rendered and compared with
 /// the written file.
-fn markdown(root: &Path, path: &str, indexing: &Indexing) -> Result<Markdown, Exit> {
-    let bytes = export::committed(root, path, indexing)?;
+fn markdown(session: &Session<'_>, path: &str) -> Result<Markdown, Exit> {
+    let root = session.root()?;
+    let bytes = export::committed(session, path)?;
     let path = path.to_owned();
     let drift = match std::fs::read(root.join(&path)) {
         Ok(written) if written == bytes.as_bytes() => None,
@@ -145,29 +145,29 @@ impl Plan {
     /// The configured markdown changelog rendered in memory and compared
     /// with the written file; `None`, reading nothing more, when the
     /// configuration keeps no such file.
-    pub(crate) fn markdown(&self, indexing: &Indexing) -> Result<Option<Markdown>, Exit> {
+    pub(crate) fn markdown(&self, session: &Session<'_>) -> Result<Option<Markdown>, Exit> {
         let Some(path) = &self.markdown else {
             return Ok(None);
         };
-        markdown(&self.root, path, indexing).map(Some)
+        markdown(session, path).map(Some)
     }
 }
 
 /// Derive every per-version file of the repository at `root` and
 /// compare it with what is written; every finding is reported, and a
 /// sealed release's orphan refuses the plan.
-pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, Exit> {
-    let (root, index, rewrites) = vet::rewritten(root, indexing)?;
-    let settled = vet::settled(Some(root.clone()))?;
-    let mapped = vet::classified(Some(root.clone()))?;
-    let (resolution, ancestry) = match release_model::read_ancestry(&root, &index, &rewrites) {
+pub(crate) fn plan(session: &Session<'_>) -> Result<Plan, Exit> {
+    let (root, index, rewrites) = vet::rewritten(session)?;
+    let settled = session.settled()?;
+    let mapped = session.mapped()?;
+    let (resolution, ancestry) = match release_model::read_ancestry(root, index, rewrites) {
         Ok(read) => read,
         Err(error) => {
             eprintln!("relmap: {error}");
             return Err(Exit::Findings);
         }
     };
-    let pins = match Pins::read(&root) {
+    let pins = match Pins::read(root) {
         Ok(pins) => pins,
         Err(message) => {
             report(&diagnostics::UNREADABLE_RELEASE_FILE, &message, PINS_DIR);
@@ -175,13 +175,13 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
         }
     };
     let derived = release_model::derive(&Inputs {
-        root: &root,
+        root,
         model: &mapped.model,
         classified: &mapped.classified,
         identities: &mapped.identities,
         graph: &mapped.graph,
-        index: &index,
-        config: &settled,
+        index,
+        config: settled,
         resolution: &resolution,
         ancestry: &ancestry,
         pins: &pins,
@@ -203,7 +203,7 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
     for record in &derived.records {
         wanted.insert(record.file(), vet::rendered(record)?);
     }
-    let present = match present(&root) {
+    let present = match present(root) {
         Ok(present) => present,
         Err(message) => {
             report(&diagnostics::UNREADABLE_RELEASE_FILE, &message, PINS_DIR);
@@ -226,14 +226,14 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
             }
         }
     }
-    let sealed = sealed_records(&index, &root);
+    let sealed = sealed_records(index, root);
     let mut refused = false;
     for (file, held) in present
         .iter()
         .filter(|(file, _)| !wanted.contains_key(*file))
     {
         let file = held.legacy.as_ref().unwrap_or(file);
-        let release = release_of(&root, file);
+        let release = release_of(root, file);
         if let Some(release) = release.as_ref().filter(|release| sealed.contains(*release)) {
             report(
                 &diagnostics::SEALED_RELEASE_FILE_ORPHANED,
@@ -254,7 +254,7 @@ pub(crate) fn plan(root: Option<PathBuf>, indexing: &Indexing) -> Result<Plan, E
         .filter_map(|(file, held)| Some((file.clone(), held.legacy.clone()?)))
         .collect();
     Ok(Plan {
-        root,
+        root: root.clone(),
         wanted,
         drift,
         legacy,

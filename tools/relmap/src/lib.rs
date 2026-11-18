@@ -28,6 +28,7 @@ mod pending;
 mod reach;
 mod refs;
 mod run;
+mod session;
 mod suggest;
 mod test_layer;
 mod version;
@@ -36,6 +37,7 @@ mod vet;
 
 use std::path::PathBuf;
 
+use changelog_model::Families;
 use clap::{Parser, Subcommand};
 
 use vet::Family;
@@ -63,6 +65,16 @@ impl Exit {
         }
     }
 
+    /// The stratum a failure of this exit ends a run in; `Clean` is no
+    /// failure and reads as findings.
+    pub(crate) fn class(self) -> diagnostics::ExitClass {
+        match self {
+            Exit::Usage => diagnostics::ExitClass::Usage,
+            Exit::Withheld => diagnostics::ExitClass::Withheld,
+            Exit::Clean | Exit::Findings => diagnostics::ExitClass::Findings,
+        }
+    }
+
     /// The stratum of a run's exit status.
     pub(crate) fn from_code(code: u8) -> Self {
         match code {
@@ -71,6 +83,28 @@ impl Exit {
             2 => Exit::Usage,
             _ => Exit::Withheld,
         }
+    }
+}
+
+/// A failure ends the run in its stratum, its diagnostic written to
+/// stderr unless it was written already.
+impl From<diagnostics::Failure> for Exit {
+    fn from(failure: diagnostics::Failure) -> Self {
+        if let Some(line) = failure.rendered() {
+            eprintln!("{line}");
+        }
+        match failure.class() {
+            diagnostics::ExitClass::Usage => Exit::Usage,
+            diagnostics::ExitClass::Withheld => Exit::Withheld,
+            _ => Exit::Findings,
+        }
+    }
+}
+
+/// An exit whose diagnostics were written is a failure already said.
+impl From<Exit> for diagnostics::Failure {
+    fn from(exit: Exit) -> Self {
+        diagnostics::Failure::reported(exit.class())
     }
 }
 
@@ -1020,85 +1054,13 @@ pub fn run(cli: Cli) -> Exit {
         ),
         trace: cli.trace,
     };
+    if let Some((root, families)) = session_of(&cli.command) {
+        let session = session::Session::new(root, &indexing, families);
+        let exit = decide_verb(cli.command, &session);
+        session.trace();
+        return exit;
+    }
     match cli.command {
-        Command::Vet(VetCommand::Map(args)) => {
-            let root = args.vet.root.clone();
-            let exit = vet::run(Family::Map, args.vet.root, &args.vet.files, &indexing);
-            if args.probe && exit == Exit::Clean {
-                run::probe(root)
-            } else {
-                exit
-            }
-        }
-        Command::Vet(VetCommand::Changelog(args)) => {
-            vet::run(Family::Changelog, args.root, &args.files, &indexing)
-        }
-        Command::List(ListCommand::Parts(args)) => list::parts(args.root),
-        Command::List(ListCommand::Components(args)) => list::components(args.root),
-        Command::List(ListCommand::Profiles(args)) => list::profiles(args.root),
-        Command::List(ListCommand::Selectors(args)) => list::selectors(args.root),
-        Command::List(ListCommand::Edges(args)) => list::edges(args.root),
-        Command::List(ListCommand::Areas(args)) => list::areas(args.root),
-        Command::List(ListCommand::Units(args)) => list::units(args.root),
-        Command::List(ListCommand::Actions(args)) => list::actions(args.root),
-        Command::List(ListCommand::Tools(args)) => list::tools(args.root),
-        Command::List(ListCommand::Suites(args)) => list::suites(args.root),
-        Command::List(ListCommand::Providers(args)) => list::providers(args.root),
-        Command::List(ListCommand::Cases(args)) => test_layer::list_cases(args.root, &args.suites),
-        Command::List(ListCommand::Targets(args)) => list::targets(args.root, &args.paths),
-        Command::List(ListCommand::Changelog(args)) => list::changelog(args.root, &indexing),
-        Command::List(ListCommand::Releases(args)) => list::releases(args.root, &indexing),
-        Command::List(ListCommand::Refs(args)) => refs::run(args.root, &indexing),
-        Command::Refs(RefsCommand::Check(args)) => refs::check(
-            refs::CheckArgs {
-                root: args.root,
-                json: args.json,
-            },
-            &indexing,
-        ),
-        Command::Reach(args) => reach::run(args.root, &args.impact, args.json, &args.paths),
-        Command::Affected(args) => affected::run(affected::Args {
-            root: args.root,
-            change: args.change,
-            paths: args.paths,
-            impact: args.impact,
-            category: args.category,
-            indexing: &indexing,
-        }),
-        Command::Fingerprint(args) => {
-            fingerprint::run(args.root, &args.component, args.json, &indexing)
-        }
-        Command::Config(args) => config::run(args.root, args.json),
-        Command::Latest(args) => latest::run(latest::Args {
-            root: args.root,
-            line: args.line,
-            channel: args.channel,
-            json: args.json,
-        }),
-        Command::Pending(args) => pending::run(pending::Args {
-            root: args.root,
-            line: args.line,
-            channel: args.channel,
-            json: args.json,
-            indexing: &indexing,
-        }),
-        Command::Versions(args) => versions::run(versions::Args {
-            root: args.root,
-            indexing: &indexing,
-        }),
-        Command::Version(args) => version::run(version::Args {
-            root: args.root,
-            component: args.component,
-            channel: args.channel,
-            json: args.json,
-            force: args.force,
-            indexing: &indexing,
-        }),
-        Command::Coverage(args) => coverage::run(coverage::Args {
-            root: args.root,
-            json: args.json,
-            indexing: &indexing,
-        }),
         Command::Map(MapArgs {
             command: Some(MapCommand::Suggest(args)),
             ..
@@ -1109,11 +1071,7 @@ pub fn run(cli: Cli) -> Exit {
                 areas::suggest(args.root)
             }
         }
-        Command::Map(args) => map::run(map::Args {
-            root: args.root,
-            check: args.check,
-            indexing: &indexing,
-        }),
+        Command::List(ListCommand::Cases(args)) => test_layer::list_cases(args.root, &args.suites),
         Command::Files(FilesArgs {
             command: Some(FilesCommand::Adopt(args)),
             ..
@@ -1129,37 +1087,6 @@ pub fn run(cli: Cli) -> Exit {
             diff: args.diff,
             force: args.force,
             prune: args.prune,
-        }),
-        Command::Decide(args) => decide::run(decide::Args {
-            root: args.root,
-            branch: args.branch,
-            remote: args.remote,
-            assume_covered: args.assume_covered,
-            json: args.json,
-            indexing: &indexing,
-        }),
-        Command::Explain(args) => explain::run(explain::Args {
-            root: args.root,
-            target: args.target,
-            version: args.version,
-            channel: args.channel,
-            branch: args.branch,
-            remote: args.remote,
-            assume_covered: args.assume_covered,
-            json: args.json,
-            indexing: &indexing,
-        }),
-        Command::Export(args) => export::run(export::Args {
-            root: args.root,
-            out: args.out,
-            targets: args.targets,
-            include_pending: args.include_pending,
-            components: args.components,
-            direct_only: args.direct_only,
-            state: args.state,
-            branch: args.branch,
-            tree: args.tree,
-            indexing: &indexing,
         }),
         Command::Hook(HookCommand::Run(args)) => {
             hook::run(args.hook, args.root, args.args, !args.no_checks, &indexing)
@@ -1306,18 +1233,183 @@ pub fn run(cli: Cli) -> Exit {
             all: args.all,
             targets: args.targets,
         }),
+        Command::Lock(args) => lock::check(args.root, args.json),
+        Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),
+        _ => unreachable!("every deciding verb runs over its session"),
+    }
+}
+
+/// The root and the changelog families of a verb that decides from the
+/// map and the changelog, which runs over one loaded session; `None`
+/// for any other verb.
+fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
+    let all = Families::All;
+    let without = Families::WithoutRewrites;
+    Some(match command {
+        Command::Vet(VetCommand::Map(args)) => (args.vet.root.clone(), all),
+        Command::Vet(VetCommand::Changelog(args)) => (args.root.clone(), all),
+        Command::List(list) => match list {
+            ListCommand::Cases(_) => return None,
+            ListCommand::Targets(args) => (args.root.clone(), all),
+            ListCommand::Changelog(args)
+            | ListCommand::Releases(args)
+            | ListCommand::Refs(args)
+            | ListCommand::Parts(args)
+            | ListCommand::Components(args)
+            | ListCommand::Profiles(args)
+            | ListCommand::Selectors(args)
+            | ListCommand::Edges(args)
+            | ListCommand::Areas(args)
+            | ListCommand::Units(args)
+            | ListCommand::Actions(args)
+            | ListCommand::Tools(args)
+            | ListCommand::Suites(args)
+            | ListCommand::Providers(args) => (args.root.clone(), all),
+        },
+        Command::Refs(RefsCommand::Check(args)) => (args.root.clone(), all),
+        Command::Classify(args) => (args.root.clone(), all),
+        Command::Identity(args) => (args.root.clone(), all),
+        Command::Reach(args) => (args.root.clone(), all),
+        // These read the declarations alone: rewrite records are never
+        // read, so an unreadable one cannot stop them.
+        Command::Affected(args) => (args.root.clone(), without),
+        Command::Fingerprint(args) => (args.root.clone(), without),
+        Command::Pending(args) => (args.root.clone(), without),
+        Command::Versions(args) => (args.root.clone(), without),
+        Command::Config(args) => (args.root.clone(), all),
+        Command::Latest(args) => (args.root.clone(), all),
+        Command::Version(args) => (args.root.clone(), all),
+        Command::Coverage(args) => (args.root.clone(), all),
+        Command::Map(MapArgs {
+            command: Some(MapCommand::Suggest(_)),
+            ..
+        }) => return None,
+        Command::Map(args) => (args.root.clone(), all),
+        Command::Decide(args) => (args.root.clone(), all),
+        Command::Explain(args) => (args.root.clone(), all),
+        Command::Export(args) => (args.root.clone(), all),
         Command::Lock(LockArgs {
             command: Some(LockCommand::Suggest(args)),
             ..
-        }) => suggest::run(suggest::Args {
-            root: args.root,
-            json: args.json,
-            indexing: &indexing,
-        }),
-        Command::Lock(args) => lock::check(args.root, args.json),
-        Command::Classify(args) => classify::run(args.root, &args.paths),
-        Command::Identity(args) => identity::run(args.root, args.json, &args.paths),
-        Command::Library(LibraryCommand::Check { dir }) => library::check(&dir),
+        }) => (args.root.clone(), all),
+        _ => return None,
+    })
+}
+
+/// Run a deciding verb over `session`.
+fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
+    match command {
+        Command::Vet(VetCommand::Map(args)) => {
+            let root = args.vet.root.clone();
+            let exit = vet::run(session, Family::Map, &args.vet.files);
+            if args.probe && exit == Exit::Clean {
+                run::probe(root)
+            } else {
+                exit
+            }
+        }
+        Command::Vet(VetCommand::Changelog(args)) => {
+            vet::run(session, Family::Changelog, &args.files)
+        }
+        Command::List(ListCommand::Parts(_)) => list::parts(session),
+        Command::List(ListCommand::Components(_)) => list::components(session),
+        Command::List(ListCommand::Profiles(_)) => list::profiles(session),
+        Command::List(ListCommand::Selectors(_)) => list::selectors(session),
+        Command::List(ListCommand::Edges(_)) => list::edges(session),
+        Command::List(ListCommand::Areas(_)) => list::areas(session),
+        Command::List(ListCommand::Units(_)) => list::units(session),
+        Command::List(ListCommand::Actions(_)) => list::actions(session),
+        Command::List(ListCommand::Tools(_)) => list::tools(session),
+        Command::List(ListCommand::Suites(_)) => list::suites(session),
+        Command::List(ListCommand::Providers(_)) => list::providers(session),
+        Command::List(ListCommand::Targets(args)) => list::targets(session, &args.paths),
+        Command::List(ListCommand::Changelog(_)) => list::changelog(session),
+        Command::List(ListCommand::Releases(_)) => list::releases(session),
+        Command::List(ListCommand::Refs(_)) => refs::run(session),
+        Command::Refs(RefsCommand::Check(args)) => {
+            refs::check(session, refs::CheckArgs { json: args.json })
+        }
+        Command::Classify(args) => classify::run(session, &args.paths),
+        Command::Identity(args) => identity::run(session, args.json, &args.paths),
+        Command::Reach(args) => reach::run(session, &args.impact, args.json, &args.paths),
+        Command::Affected(args) => affected::run(
+            session,
+            affected::Args {
+                change: args.change,
+                paths: args.paths,
+                impact: args.impact,
+                category: args.category,
+            },
+        ),
+        Command::Fingerprint(args) => fingerprint::run(session, &args.component, args.json),
+        Command::Config(args) => config::run(session, args.json),
+        Command::Latest(args) => latest::run(
+            session,
+            latest::Args {
+                line: args.line,
+                channel: args.channel,
+                json: args.json,
+            },
+        ),
+        Command::Pending(args) => pending::run(
+            session,
+            pending::Args {
+                line: args.line,
+                channel: args.channel,
+                json: args.json,
+            },
+        ),
+        Command::Versions(_) => versions::run(session),
+        Command::Version(args) => version::run(
+            session,
+            version::Args {
+                component: args.component,
+                channel: args.channel,
+                json: args.json,
+                force: args.force,
+            },
+        ),
+        Command::Coverage(args) => coverage::run(session, coverage::Args { json: args.json }),
+        Command::Map(args) => map::run(session, map::Args { check: args.check }),
+        Command::Decide(args) => decide::run(
+            session,
+            decide::Args {
+                branch: args.branch,
+                remote: args.remote,
+                assume_covered: args.assume_covered,
+                json: args.json,
+            },
+        ),
+        Command::Explain(args) => explain::run(
+            session,
+            explain::Args {
+                target: args.target,
+                version: args.version,
+                channel: args.channel,
+                branch: args.branch,
+                remote: args.remote,
+                assume_covered: args.assume_covered,
+                json: args.json,
+            },
+        ),
+        Command::Export(args) => export::run(
+            session,
+            export::Args {
+                out: args.out,
+                targets: args.targets,
+                include_pending: args.include_pending,
+                components: args.components,
+                direct_only: args.direct_only,
+                state: args.state,
+                branch: args.branch,
+                tree: args.tree,
+            },
+        ),
+        Command::Lock(LockArgs {
+            command: Some(LockCommand::Suggest(args)),
+            ..
+        }) => suggest::run(session, suggest::Args { json: args.json }),
+        _ => unreachable!("session_of names every deciding verb"),
     }
 }
 

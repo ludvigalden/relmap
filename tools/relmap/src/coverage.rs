@@ -3,7 +3,7 @@
 //! fixed number of batched processes and fails, naming git, without it.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use changelog_model::{
     Commit, Exemptions, Fact, GitError, Inputs, MapNames, Merge, Outcome, Probe, Report, Verdict,
@@ -12,8 +12,10 @@ use changelog_model::{
 use diagnostics::Level;
 use serde_json::{Map, Value, json};
 
+use crate::Exit;
+use crate::session::Session;
 use crate::vet::{self, Mapped};
-use crate::{Exit, Indexing};
+use diagnostics::Failure;
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
@@ -23,34 +25,34 @@ const SCHEMA: u32 = 1;
 const CHANGELOG_CONFIG: &str = "changelog/config.kdl";
 
 /// What to ask, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) json: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
 /// Run `relmap coverage`. Uncovered commits fail the run under the
 /// `error` policy and are reported as warnings under `warn`; a
 /// same-commit-code error or an exemption the configuration declares
 /// wrongly fails it under any policy.
-pub(crate) fn run(args: Args) -> Exit {
-    let (root, index, rewrites) = match vet::rewritten(args.root.clone(), args.indexing) {
-        Ok(found) => found,
-        Err(exit) => return exit,
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let loaded = (|| {
+        let changelog = session.changelog()?;
+        Ok::<_, Failure>((
+            session.root()?,
+            changelog,
+            session.settled()?,
+            session.mapped()?,
+        ))
+    })();
+    let (root, changelog, settled, mapped) = match loaded {
+        Ok(loaded) => loaded,
+        Err(failure) => return failure.into(),
     };
-    let settled = match vet::settled(Some(root.clone())) {
-        Ok(settled) => settled,
-        Err(exit) => return exit,
-    };
-    let mapped = match vet::classified(Some(root.clone())) {
-        Ok(mapped) => mapped,
-        Err(exit) => return exit,
-    };
-    let (mut report, read) = match assess(&root, &index, &rewrites, &settled, &mapped, None) {
+    let (index, rewrites) = (&changelog.index, &changelog.rewrites);
+    let (mut report, read) = match assess(root, index, rewrites, settled, mapped, None) {
         Ok(assessed) => assessed,
         Err(exit) => return exit,
     };
-    if args.indexing.trace {
+    if session.indexing().trace {
         for probe in &read.probes {
             eprintln!(
                 "trace: coverage git {} names={}",
@@ -64,7 +66,7 @@ pub(crate) fn run(args: Args) -> Exit {
             read.probes.len()
         );
     }
-    let units_of = |path: &str| units(&mapped, path);
+    let units_of = |path: &str| units(mapped, path);
     let claims = |path: &str| mapped.claims(path);
     let scoped: BTreeSet<&str> = report
         .in_scope
@@ -78,11 +80,10 @@ pub(crate) fn run(args: Args) -> Exit {
         .map(copy)
         .collect();
     report.touches_warnings =
-        changelog_model::touches_warnings(&report, &in_scope, &index, &|path| {
+        changelog_model::touches_warnings(&report, &in_scope, index, &|path| {
             map_model::seed(&mapped.model, &mapped.classified, &mapped.graph, path)
         });
-    let same_commit =
-        changelog_model::same_commit_code(&in_scope, &root, &index, &rewrites, &settled);
+    let same_commit = changelog_model::same_commit_code(&in_scope, root, index, rewrites, settled);
     let mut exit = Exit::Clean;
     for found in &same_commit {
         eprintln!(
@@ -140,7 +141,7 @@ pub(crate) fn run(args: Args) -> Exit {
         }
     }
     if args.json {
-        if let Err(exit) = vet::print_json(document(&report, &units_of, &claims), Some(&mapped)) {
+        if let Err(exit) = vet::print_json(document(&report, &units_of, &claims), Some(mapped)) {
             return exit;
         }
     } else {

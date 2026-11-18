@@ -2,36 +2,33 @@
 //! never touched and rewrite records are never read, so the answer
 //! follows the declarations alone.
 
-use std::path::PathBuf;
-
 use serde_json::{Map, Value, json};
 
+use crate::Exit;
 use crate::affected;
+use crate::session::Session;
 use crate::vet::{self, Declared, Mapped};
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
 /// What to ask, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) line: Option<String>,
     pub(crate) channel: Option<String>,
     pub(crate) json: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
 /// Run `relmap pending`: every change included in no release record of
 /// the lines and channels asked for. A deferral never includes: a
 /// change a record defers stays pending.
-pub(crate) fn run(args: Args) -> Exit {
-    let declared = match vet::declared(args.root.clone(), args.indexing) {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let declared = match session.declared() {
         Ok(declared) => declared,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     let mapped = match &args.line {
-        Some(line) => match vet::classified(args.root.clone()) {
+        Some(line) => match session.mapped() {
             Ok(mapped) => {
                 if mapped
                     .model
@@ -43,18 +40,18 @@ pub(crate) fn run(args: Args) -> Exit {
                 }
                 Some(mapped)
             }
-            Err(exit) => return exit,
+            Err(failure) => return failure.into(),
         },
         None => None,
     };
     let mut pending: Vec<String> = Vec::new();
     for slug in declared.changes.keys() {
-        if pending_change(&declared, slug, args.channel.as_deref()) {
+        if pending_change(declared, slug, args.channel.as_deref()) {
             pending.push(slug.clone());
         }
     }
-    if let (Some(line), Some(map)) = (&args.line, mapped.as_ref()) {
-        pending.retain(|slug| reaches(map, &declared, slug, line));
+    if let (Some(line), Some(map)) = (&args.line, mapped) {
+        pending.retain(|slug| reaches(map, declared, slug, line));
     }
     if args.json {
         let mut document = Map::new();
@@ -64,7 +61,7 @@ pub(crate) fn run(args: Args) -> Exit {
             document.insert("line".into(), json!(line));
         }
         document.insert("changes".into(), json!(pending));
-        if let Err(exit) = vet::print_json(Value::Object(document), mapped.as_ref()) {
+        if let Err(exit) = vet::print_json(Value::Object(document), mapped) {
             return exit;
         }
     } else {

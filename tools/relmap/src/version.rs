@@ -12,11 +12,12 @@ use map_model::Outcome;
 use release_model::{ChannelError, Legs, Marker, Presented};
 use serde_json::{Value, json};
 
+use crate::Exit;
 use crate::affected;
 use crate::coverage::{self, Stop};
 use crate::force::{Held, Slot};
+use crate::session::Session;
 use crate::vet::{self, Declared};
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
@@ -30,22 +31,20 @@ const UNRELEASED_DOMAIN: &str = "relmap unreleased v1";
 const SHORT_HASH_LEN: usize = 12;
 
 /// What to present, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) component: String,
     pub(crate) channel: Option<String>,
     pub(crate) json: bool,
     pub(crate) force: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
-pub(crate) fn run(args: Args<'_>) -> Exit {
-    let mapped = match vet::classified(args.root.clone()) {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let mapped = match session.mapped() {
         Ok(mapped) => mapped,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     let component = args.component.as_str();
-    let line = match line_of(&mapped, component) {
+    let line = match line_of(mapped, component) {
         Ok(line) => line,
         Err(exit) => return exit,
     };
@@ -73,9 +72,9 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
             return Exit::Usage;
         }
     };
-    let declared = match vet::declared(args.root.clone(), args.indexing) {
+    let declared = match session.declared() {
         Ok(declared) => declared,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     let base = release_model::base(
         &declared.records,
@@ -87,31 +86,26 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
     let Declaring {
         requiring,
         unreleased,
-    } = match declaring(&mapped, &declared, component, line.name.as_str()) {
+    } = match declaring(mapped, declared, component, line.name.as_str()) {
         Ok(declaring) => declaring,
         Err(exit) => return exit,
     };
-    let root = match crate::paths::open_root(args.root.as_deref()) {
+    let root = match session.root() {
         Ok(root) => root,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let undeclared = match undeclared(
-        Some(root.clone()),
-        args.indexing,
-        &mapped,
-        line.name.as_str(),
-    ) {
+    let undeclared = match undeclared(session, mapped, line.name.as_str()) {
         Ok(undeclared) => undeclared,
         Err(exit) => return exit,
     };
     let evaluated = undeclared.is_some();
     let undeclared = undeclared.unwrap_or_default();
-    let forced = match forced(&root, component, &requiring, args.force) {
+    let forced = match forced(root, component, &requiring, args.force) {
         Ok(forced) => forced,
         Err(exit) => return exit,
     };
     let legs = Legs {
-        unreleased: short_hash(&declared, &unreleased),
+        unreleased: short_hash(declared, &unreleased),
         undeclared: !evaluated || !undeclared.is_empty(),
         forced,
     };
@@ -132,7 +126,7 @@ pub(crate) fn run(args: Args<'_>) -> Exit {
             "presented": presented.to_string(),
             "state": state(&legs, &marker, evaluated, &undeclared),
         });
-        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+        if let Err(exit) = vet::print_json(document, Some(mapped)) {
             return exit;
         }
     } else {
@@ -229,18 +223,17 @@ pub(crate) fn unreleased_by_line(
 /// subjects, whatever the coverage policy (it decides failure, not
 /// content). `None` when git is unavailable; any other stop is an exit.
 fn undeclared(
-    root: Option<PathBuf>,
-    indexing: &Indexing,
+    session: &Session<'_>,
     mapped: &vet::Mapped,
     line: &str,
 ) -> Result<Option<Vec<(String, String)>>, Exit> {
-    let (root, index, rewrites) = vet::rewritten(root, indexing)?;
-    let settled = vet::settled(Some(root.clone()))?;
-    let report = match coverage::assess_unread(&root, &index, &rewrites, &settled, mapped, None) {
+    let (root, index, rewrites) = vet::rewritten(session)?;
+    let settled = session.settled()?;
+    let report = match coverage::assess_unread(root, index, rewrites, settled, mapped, None) {
         Ok((report, _)) => report,
         Err(Stop::Exit(exit)) => return Err(exit),
         Err(Stop::Git(error)) => {
-            if let Some(why) = unavailable(&root, &error) {
+            if let Some(why) = unavailable(root, &error) {
                 eprintln!(
                     "relmap: note: {why}, so undeclared commits were not looked for and the build is unknown"
                 );

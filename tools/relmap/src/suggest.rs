@@ -3,25 +3,25 @@
 //! only to date the line boundaries and HEAD.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use changelog_kdl::types::LockGranularity;
 use changelog_model::{Family, GitError, Identity};
 use lock_model::Period;
 use serde_json::json;
 
+use diagnostics::Failure;
+
+use crate::Exit;
 use crate::pending;
+use crate::session::Session;
 use crate::vet;
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
 /// What to ask, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) json: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
 /// One period with documents, judged.
@@ -33,22 +33,20 @@ struct Judged {
 
 /// A period is closed when it ends before every line's boundary, holds
 /// no pending change and no unsealed release, and is not HEAD's period.
-pub(crate) fn run(args: Args) -> Exit {
-    let root = match crate::paths::open_root(args.root.as_deref()) {
-        Ok(root) => root,
-        Err(exit) => return exit,
-    };
-    let (root, index, rewrites) = match vet::rewritten(Some(root), args.indexing) {
-        Ok(found) => found,
-        Err(exit) => return exit,
-    };
-    let declared = match vet::declared(Some(root.clone()), args.indexing) {
-        Ok(declared) => declared,
-        Err(exit) => return exit,
-    };
-    let mapped = match vet::classified(Some(root.clone())) {
-        Ok(mapped) => mapped,
-        Err(exit) => return exit,
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let loaded = (|| {
+        let (root, index, rewrites) = vet::rewritten(session)?;
+        Ok::<_, Failure>((
+            root,
+            index,
+            rewrites,
+            session.declared()?,
+            session.mapped()?,
+        ))
+    })();
+    let (root, index, rewrites, declared, mapped) = match loaded {
+        Ok(loaded) => loaded,
+        Err(failure) => return failure.into(),
     };
     let mut lines: Vec<String> = mapped
         .model
@@ -56,14 +54,14 @@ pub(crate) fn run(args: Args) -> Exit {
         .map(|line| line.name.as_str().to_owned())
         .collect();
     lines.sort();
-    let facts = match crate::coverage::release_facts(&root) {
+    let facts = match crate::coverage::release_facts(root) {
         Ok(facts) => facts,
         Err(message) => {
             eprintln!("relmap: {message}");
             return Exit::Findings;
         }
     };
-    let resolution = match changelog_model::resolve(&root, &index, &rewrites) {
+    let resolution = match changelog_model::resolve(root, index, rewrites) {
         Ok(resolution) => resolution,
         Err(error) => {
             git_error(&error);
@@ -75,7 +73,7 @@ pub(crate) fn run(args: Args) -> Exit {
     wanted.extend(boundaries.per_line().iter().map(|row| row.commit.clone()));
     wanted.sort();
     wanted.dedup();
-    let dates = match changelog_model::committer_dates(&root, &wanted) {
+    let dates = match changelog_model::committer_dates(root, &wanted) {
         Ok((dates, _)) => dates,
         Err(error) => {
             git_error(&error);
@@ -125,7 +123,7 @@ pub(crate) fn run(args: Args) -> Exit {
             periods.push(period);
         }
     }
-    let held = holdings(&index, &declared);
+    let held = holdings(index, declared);
     let judged: Vec<Judged> = periods
         .into_iter()
         .map(|period| {
@@ -165,7 +163,7 @@ pub(crate) fn run(args: Args) -> Exit {
             "locked": locked,
             "not_closed": rows,
         });
-        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+        if let Err(exit) = vet::print_json(document, Some(mapped)) {
             return exit;
         }
     } else {

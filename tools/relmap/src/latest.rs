@@ -3,7 +3,7 @@
 //! the first match and reads nothing else. Git, rewrites, and the
 //! changes family are never touched.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use changelog_model::{Fact, Target, Walk};
 use map_kdl::types::Line;
@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::Exit;
 use crate::paths;
+use crate::session::Session;
 use crate::vet::{self, Mapped};
 
 /// The JSON document's shape version.
@@ -21,7 +22,6 @@ const NOTE: &str = "each walk lists years, months, then days in descending order
 
 /// What to ask, as the command line gives it.
 pub(crate) struct Args {
-    pub(crate) root: Option<PathBuf>,
     pub(crate) line: Option<String>,
     pub(crate) channel: Option<String>,
     pub(crate) json: bool,
@@ -63,21 +63,20 @@ impl Row {
 
 /// Run `relmap latest`: the rows of the lines asked for, or of every
 /// line the map declares with a release record.
-pub(crate) fn run(args: Args) -> Exit {
-    let root = match paths::open_root(args.root.as_deref()) {
-        Ok(root) => root,
-        Err(exit) => return exit,
-    };
-    let settled = match vet::settled(Some(root.clone())) {
-        Ok(settled) => settled,
-        Err(exit) => return exit,
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let (root, settled) = match session
+        .root()
+        .and_then(|root| Ok((root, session.settled()?)))
+    {
+        Ok(found) => found,
+        Err(failure) => return failure.into(),
     };
     // The map names the channels each line releases on; a repository
     // without one answers only a named `--channel`.
     let mapped = if root.join("map").is_dir() {
-        match vet::classified(Some(root.clone())) {
+        match session.mapped() {
             Ok(mapped) => Some(mapped),
-            Err(exit) => return exit,
+            Err(failure) => return failure.into(),
         }
     } else {
         None
@@ -109,7 +108,7 @@ pub(crate) fn run(args: Args) -> Exit {
     let ephemeral = |channel: &str| settled.ephemeral(channel);
     let releases = root.join("changelog").join("releases");
     let read = |path: &Path| -> Result<Vec<Fact>, String> {
-        Ok(vet::one_file(&root, path)?
+        Ok(vet::one_file(root, path)?
             .iter()
             .map(|record| Fact::of(record, path))
             .collect())
@@ -208,7 +207,7 @@ pub(crate) fn run(args: Args) -> Exit {
             });
         }
     }
-    match print(&rows, &root, args.json, mapped.as_ref()) {
+    match print(&rows, root, args.json, mapped) {
         Ok(()) => Exit::Clean,
         Err(exit) => exit,
     }

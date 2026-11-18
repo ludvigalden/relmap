@@ -2,19 +2,20 @@
 //! sorted, so the output is stable across runs and checkouts. Each set
 //! is written in brackets, so a reader can match it whole.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use changelog_model::{Families, Family, Identity};
+use changelog_model::{Family, Identity};
 
+use crate::Exit;
 use crate::paths;
+use crate::session::Session;
 use crate::vet;
-use crate::{Exit, Indexing};
 
 /// `part <path> components [<component>...]` for every part.
-pub(crate) fn parts(root: Option<PathBuf>) -> Exit {
-    let classified = match vet::classified(root) {
-        Ok(found) => found.classified,
-        Err(exit) => return exit,
+pub(crate) fn parts(session: &Session<'_>) -> Exit {
+    let classified = match session.mapped() {
+        Ok(found) => &found.classified,
+        Err(failure) => return failure.into(),
     };
     for (part, within) in classified.parts() {
         let within: Vec<&str> = within.collect();
@@ -24,10 +25,10 @@ pub(crate) fn parts(root: Option<PathBuf>) -> Exit {
 }
 
 /// `component <path> kinds [<kind>...]` for every component.
-pub(crate) fn components(root: Option<PathBuf>) -> Exit {
-    let classified = match vet::classified(root) {
-        Ok(found) => found.classified,
-        Err(exit) => return exit,
+pub(crate) fn components(session: &Session<'_>) -> Exit {
+    let classified = match session.mapped() {
+        Ok(found) => &found.classified,
+        Err(failure) => return failure.into(),
     };
     for (path, component) in classified.components() {
         let kinds: Vec<&str> = component.kinds().collect();
@@ -37,10 +38,10 @@ pub(crate) fn components(root: Option<PathBuf>) -> Exit {
 }
 
 /// `profile <name> on|off [<reason>...]` for every built-in profile.
-pub(crate) fn profiles(root: Option<PathBuf>) -> Exit {
-    let classified = match vet::classified(root) {
-        Ok(found) => found.classified,
-        Err(exit) => return exit,
+pub(crate) fn profiles(session: &Session<'_>) -> Exit {
+    let classified = match session.mapped() {
+        Ok(found) => &found.classified,
+        Err(failure) => return failure.into(),
     };
     for (name, why) in classified.profiles() {
         let state = if why.is_empty() { "off" } else { "on" };
@@ -51,10 +52,10 @@ pub(crate) fn profiles(root: Option<PathBuf>) -> Exit {
 
 /// `selector <form> <pattern> components [<component>...]` for every
 /// distinct selector the map writes.
-pub(crate) fn selectors(root: Option<PathBuf>) -> Exit {
-    let classified = match vet::classified(root) {
-        Ok(found) => found.classified,
-        Err(exit) => return exit,
+pub(crate) fn selectors(session: &Session<'_>) -> Exit {
+    let classified = match session.mapped() {
+        Ok(found) => &found.classified,
+        Err(failure) => return failure.into(),
     };
     for selection in classified.selections() {
         let picked: Vec<&str> = selection.components().collect();
@@ -70,10 +71,10 @@ pub(crate) fn selectors(root: Option<PathBuf>) -> Exit {
 
 /// `area <path> role <role> files <count>` for every file or directory
 /// an area matches.
-pub(crate) fn areas(root: Option<PathBuf>) -> Exit {
-    let index = match vet::classified(root) {
-        Ok(found) => found.index,
-        Err(exit) => return exit,
+pub(crate) fn areas(session: &Session<'_>) -> Exit {
+    let index = match session.mapped() {
+        Ok(found) => &found.index,
+        Err(failure) => return failure.into(),
     };
     for (area, fixture) in index.areas() {
         let files = index
@@ -90,10 +91,10 @@ pub(crate) fn areas(root: Option<PathBuf>) -> Exit {
 
 /// `unit <root> kinds [<kind>...] id <id> workspaces [<kind>:<root>...]
 /// tags [<tag>...]` for every unit of the index.
-pub(crate) fn units(root: Option<PathBuf>) -> Exit {
-    let index = match vet::classified(root) {
-        Ok(found) => found.index,
-        Err(exit) => return exit,
+pub(crate) fn units(session: &Session<'_>) -> Exit {
+    let index = match session.mapped() {
+        Ok(found) => &found.index,
+        Err(failure) => return failure.into(),
     };
     for unit in index.units() {
         let kinds: Vec<&str> = unit.kinds.iter().map(String::as_str).collect();
@@ -119,10 +120,10 @@ pub(crate) fn units(root: Option<PathBuf>) -> Exit {
 /// on <level> forms [<form>...] except [<pattern>...] timeout <limit>
 /// configured [<layer>...]` for every action the map and its libraries
 /// declare, as it stands once each configure is laid over it.
-pub(crate) fn actions(root: Option<PathBuf>) -> Exit {
-    let declared = match vet::classified(root) {
-        Ok(found) => found.declared,
-        Err(exit) => return exit,
+pub(crate) fn actions(session: &Session<'_>) -> Exit {
+    let declared = match session.mapped() {
+        Ok(found) => &found.declared,
+        Err(failure) => return failure.into(),
     };
     for (name, _) in declared.actions() {
         let Some(effective) = declared.action(name) else {
@@ -169,10 +170,10 @@ pub(crate) fn actions(root: Option<PathBuf>) -> Exit {
 /// protocol <n|-> roots [<root>...] requires [<provider>...] tags
 /// [<tag>...] labels [<label>...] excludes <n> whole <policy>` for
 /// every suite.
-pub(crate) fn suites(root: Option<PathBuf>) -> Exit {
-    let tests = match vet::classified(root) {
-        Ok(found) => found.tests,
-        Err(exit) => return exit,
+pub(crate) fn suites(session: &Session<'_>) -> Exit {
+    let tests = match session.mapped() {
+        Ok(found) => &found.tests,
+        Err(failure) => return failure.into(),
     };
     for (name, suite) in &tests.suites {
         let discover = match &suite.enumerator {
@@ -211,10 +212,10 @@ pub(crate) fn suites(root: Option<PathBuf>) -> Exit {
 /// `provider <name> kind <kind> needs [<provider>...] platforms
 /// [<platform>...] checks [<check>...] claims [<claim>...] states
 /// [<scope>:<share>...] inputs [<pattern>...]` for every provider.
-pub(crate) fn providers(root: Option<PathBuf>) -> Exit {
-    let tests = match vet::classified(root) {
-        Ok(found) => found.tests,
-        Err(exit) => return exit,
+pub(crate) fn providers(session: &Session<'_>) -> Exit {
+    let tests = match session.mapped() {
+        Ok(found) => &found.tests,
+        Err(failure) => return failure.into(),
     };
     for (name, provider) in &tests.providers {
         let checks: Vec<&str> = [
@@ -248,10 +249,10 @@ pub(crate) fn providers(root: Option<PathBuf>) -> Exit {
 
 /// `tool <name> provide [<method>...] prune [<dir>...] configured
 /// [<layer>...]` for every tool the map and its libraries declare.
-pub(crate) fn tools(root: Option<PathBuf>) -> Exit {
-    let declared = match vet::classified(root) {
-        Ok(found) => found.declared,
-        Err(exit) => return exit,
+pub(crate) fn tools(session: &Session<'_>) -> Exit {
+    let declared = match session.mapped() {
+        Ok(found) => &found.declared,
+        Err(failure) => return failure.into(),
     };
     for (name, _) in declared.tools() {
         let Some(effective) = declared.tool(name) else {
@@ -282,11 +283,13 @@ pub(crate) fn tools(root: Option<PathBuf>) -> Exit {
 /// workspaces [<kind>:<root>...] inputs [<name>...]` for each named
 /// path: what a request for it selects. A path that does not exist, or
 /// that no area holds, is a usage error.
-pub(crate) fn targets(root: Option<PathBuf>, paths: &[String]) -> Exit {
-    let at = root.clone().unwrap_or_else(|| PathBuf::from("."));
-    let index = match vet::classified(root) {
-        Ok(found) => found.index,
-        Err(exit) => return exit,
+pub(crate) fn targets(session: &Session<'_>, paths: &[String]) -> Exit {
+    let at = session
+        .asked()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let index = match session.mapped() {
+        Ok(found) => &found.index,
+        Err(failure) => return failure.into(),
     };
     for path in paths {
         let targets = match index.resolve(&at, ".", path) {
@@ -328,10 +331,10 @@ pub(crate) fn targets(root: Option<PathBuf>, paths: &[String]) -> Exit {
 /// `edge <consumer> <dependency> kind <kind> from [<origin>...]` for
 /// every edge of the graph, with ` ordering <order>` where a binding
 /// orders delivery.
-pub(crate) fn edges(root: Option<PathBuf>) -> Exit {
-    let graph = match vet::classified(root) {
-        Ok(found) => found.graph,
-        Err(exit) => return exit,
+pub(crate) fn edges(session: &Session<'_>) -> Exit {
+    let graph = match session.mapped() {
+        Ok(found) => &found.graph,
+        Err(failure) => return failure.into(),
     };
     for edge in graph.edges() {
         let origins: Vec<&str> = edge.origins.iter().map(String::as_str).collect();
@@ -354,10 +357,13 @@ pub(crate) fn edges(root: Option<PathBuf>) -> Exit {
 /// `document <family> <date|-> <identity|-> <path>` for every document
 /// the changelog index holds, rewrite records among them, in path
 /// order; then `family <family> documents=<n>` for every family.
-pub(crate) fn changelog(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
-    let (root, index) = match vet::indexed(root, Families::All, indexing) {
+pub(crate) fn changelog(session: &Session<'_>) -> Exit {
+    let (root, index) = match session
+        .root()
+        .and_then(|root| Ok((root, vet::indexed(session)?)))
+    {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     for entry in index.entries() {
         let identity = match entry.identity() {
@@ -374,7 +380,7 @@ pub(crate) fn changelog(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
             "document {} {} {identity} {}",
             entry.family().as_str(),
             entry.date().unwrap_or("-"),
-            paths::shown(&root, entry.path())
+            paths::shown(root, entry.path())
         );
     }
     for family in Family::ALL {
@@ -392,10 +398,13 @@ pub(crate) fn changelog(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
 /// version within a day. Then `release <line> <version> date <date>
 /// channel <channel> sealed <commit|-> <path>` for each record, in the
 /// same order.
-pub(crate) fn releases(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
-    let (root, releases) = match vet::releases(root, indexing) {
+pub(crate) fn releases(session: &Session<'_>) -> Exit {
+    let (root, releases) = match session
+        .root()
+        .and_then(|root| Ok((root, &session.changelog()?.releases)))
+    {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     for (line, records) in releases.lines() {
         let versions: Vec<&str> = records.iter().map(|record| record.version()).collect();
@@ -409,7 +418,7 @@ pub(crate) fn releases(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
                 record.date(),
                 record.channel(),
                 record.sealed().unwrap_or("-"),
-                paths::shown(&root, record.path())
+                paths::shown(root, record.path())
             );
         }
     }

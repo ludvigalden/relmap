@@ -10,6 +10,7 @@ use changelog_model::{GitError, Owner, Resolution, Rewrites, Via};
 use serde_json::{Map, Value, json};
 
 use crate::paths;
+use crate::session::Session;
 use crate::vet;
 use crate::{Exit, Indexing};
 
@@ -26,12 +27,13 @@ use crate::{Exit, Indexing};
 /// - `refs total=<n> resolved=<n> unresolved=<n>`.
 ///
 /// Any unresolved ref or fallback target fails the run.
-pub(crate) fn run(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
-    let (root, index, rewrites) = match vet::rewritten(root, indexing) {
+pub(crate) fn run(session: &Session<'_>) -> Exit {
+    let (root, index, rewrites) = match vet::rewritten(session) {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let resolution = match changelog_model::resolve(&root, &index, &rewrites) {
+    let indexing = session.indexing();
+    let resolution = match changelog_model::resolve(root, index, rewrites) {
         Ok(resolution) => resolution,
         Err(error) => {
             git_error(&error);
@@ -51,7 +53,7 @@ pub(crate) fn run(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
             resolution.probes().len()
         );
     }
-    let mut exit = print(&root, &resolution, &rewrites);
+    let mut exit = print(root, &resolution, rewrites);
     for (record, target, why) in resolution.unresolved_targets() {
         let code = &diagnostics::UNRESOLVED_FALLBACK;
         let at = rewrites
@@ -60,7 +62,7 @@ pub(crate) fn run(root: Option<PathBuf>, indexing: &Indexing) -> Exit {
             .find(|fallback| fallback.record() == record)
             .map_or_else(
                 || "changelog/rewrites".to_owned(),
-                |fallback| paths::shown(&root, fallback.path()),
+                |fallback| paths::shown(root, fallback.path()),
             );
         eprintln!(
             "{}",
@@ -155,7 +157,6 @@ const SCHEMA: u32 = 1;
 
 /// What to ask, as the command line gives it.
 pub(crate) struct CheckArgs {
-    pub(crate) root: Option<PathBuf>,
     pub(crate) json: bool,
 }
 
@@ -174,26 +175,27 @@ struct Unresolved {
 /// command that proposes the correction, and each replace pair no ref
 /// names as a note. The misplaced-file check this once shared is gone:
 /// a rewrite never re-dates a change, so no file is misplaced.
-pub(crate) fn check(args: CheckArgs, indexing: &Indexing) -> Exit {
-    let (root, index, rewrites) = match vet::rewritten(args.root.clone(), indexing) {
+pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
+    let (root, index, rewrites) = match vet::rewritten(session) {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let resolution = match changelog_model::resolve(&root, &index, &rewrites) {
+    let indexing = session.indexing();
+    let resolution = match changelog_model::resolve(root, index, rewrites) {
         Ok(resolution) => resolution,
         Err(error) => {
             git_error(&error);
             return Exit::Findings;
         }
     };
-    let unresolved: Vec<Unresolved> = match unresolved(&root, &resolution, indexing) {
+    let unresolved: Vec<Unresolved> = match unresolved(root, &resolution, indexing) {
         Ok(unresolved) => unresolved,
         Err(error) => {
             git_error(&error);
             return Exit::Findings;
         }
     };
-    let unused: Vec<&changelog_model::Replacement> = changelog_model::unused(&index, &rewrites);
+    let unused: Vec<&changelog_model::Replacement> = changelog_model::unused(index, rewrites);
     let failed = !unresolved.is_empty() || !resolution.unresolved_targets().is_empty();
     if args.json {
         let mut document = Map::new();

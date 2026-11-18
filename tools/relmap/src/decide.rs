@@ -13,30 +13,29 @@ use release_model::decide::{
 use release_model::{Ancestry, Inputs, PINS_DIR, Pins, Record};
 use serde_json::{Map, Value, json};
 
+use crate::Exit;
 use crate::coverage;
+use crate::session::Session;
 use crate::vet;
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
 
 /// What to ask, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     pub(crate) branch: String,
     pub(crate) remote: String,
     /// A commit an earlier run already judged coverage at.
     pub(crate) assume_covered: Option<String>,
     pub(crate) json: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
 /// Everything one decide run read and judged, for a renderer.
-pub(crate) struct Evaluated {
-    pub(crate) root: PathBuf,
-    pub(crate) index: changelog_model::Index,
-    pub(crate) settled: changelog_model::Settled,
-    pub(crate) mapped: vet::Mapped,
+pub(crate) struct Evaluated<'s> {
+    pub(crate) root: &'s PathBuf,
+    pub(crate) index: &'s changelog_model::Index,
+    pub(crate) settled: &'s changelog_model::Settled,
+    pub(crate) mapped: &'s vet::Mapped,
     /// Every derived per-version record.
     pub(crate) records: Vec<Record>,
     /// Coverage at HEAD, as the gate judged it.
@@ -53,8 +52,8 @@ pub(crate) struct Evaluated {
     pub(crate) watermark: Option<String>,
 }
 
-pub(crate) fn run(args: Args) -> Exit {
-    let evaluated = match evaluate(&args) {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
+    let evaluated = match evaluate(session, &args) {
         Ok(evaluated) => evaluated,
         Err(exit) => return exit,
     };
@@ -67,7 +66,7 @@ pub(crate) fn run(args: Args) -> Exit {
                 evaluated.watermark.as_deref(),
                 &evaluated.decisions,
             ),
-            Some(&evaluated.mapped),
+            Some(evaluated.mapped),
         ) {
             return exit;
         }
@@ -95,7 +94,7 @@ pub(crate) fn run(args: Args) -> Exit {
 /// Run every step of a decision up to its rendering: the remote's tags,
 /// the coverage gate, the derivation, the plan, the freshness check and
 /// the judgement. Every finding that stops it is written to stderr.
-pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
+pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Evaluated<'s>, Exit> {
     if args.remote.is_empty()
         || args.remote.starts_with('-')
         || args.remote.contains(|byte: char| byte.is_whitespace())
@@ -106,10 +105,10 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         );
         return Err(Exit::Usage);
     }
-    let (root, index, rewrites) = vet::rewritten(args.root.clone(), args.indexing)?;
+    let (root, index, rewrites) = vet::rewritten(session)?;
     // The remote is asked first: git's absence and an unknown or
     // unreachable remote fail before any history is walked.
-    let (listed, probe) = match changelog_model::remote_tags(&root, &args.remote) {
+    let (listed, probe) = match changelog_model::remote_tags(root, &args.remote) {
         Ok(found) => found,
         Err(error) => {
             remote_error(&error, &args.remote);
@@ -119,18 +118,12 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
     // The watermark must name a commit before any history is walked.
     let watermark = match &args.assume_covered {
         None => None,
-        Some(name) => Some(watermark_of(&root, name)?),
+        Some(name) => Some(watermark_of(root, name)?),
     };
-    let settled = vet::settled(Some(root.clone()))?;
-    let mapped = vet::classified(Some(root.clone()))?;
-    let (assessed, read) = coverage::assess(
-        &root,
-        &index,
-        &rewrites,
-        &settled,
-        &mapped,
-        watermark.as_deref(),
-    )?;
+    let settled = session.settled()?;
+    let mapped = session.mapped()?;
+    let (assessed, read) =
+        coverage::assess(root, index, rewrites, settled, mapped, watermark.as_deref())?;
     if let (Some(name), Some(commit)) = (&args.assume_covered, &watermark)
         && !behind_head(&read.commits, read.resolution.head(), commit)
     {
@@ -163,7 +156,7 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
             .map(|commit| (commit.hash.clone(), commit.parents.clone()))
             .collect(),
     );
-    let pins = match Pins::read(&root) {
+    let pins = match Pins::read(root) {
         Ok(pins) => pins,
         Err(message) => {
             report(&diagnostics::UNREADABLE_RELEASE_FILE, &message, PINS_DIR);
@@ -171,13 +164,13 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         }
     };
     let derived = release_model::derive(&Inputs {
-        root: &root,
+        root,
         model: &mapped.model,
         classified: &mapped.classified,
         identities: &mapped.identities,
         graph: &mapped.graph,
-        index: &index,
-        config: &settled,
+        index,
+        config: settled,
         resolution: &read.resolution,
         ancestry: &ancestry,
         pins: &pins,
@@ -201,8 +194,8 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         .filter(|row| row.verdict == changelog_model::Verdict::Uncovered)
         .map(|row| (row.commit.clone(), row.lines.clone()))
         .collect();
-    let declared = vet::declared(Some(root.clone()), args.indexing)?;
-    let unreleased = match crate::version::unreleased_by_line(&mapped, &declared) {
+    let declared = session.declared()?;
+    let unreleased = match crate::version::unreleased_by_line(mapped, declared) {
         Ok(unreleased) => unreleased,
         Err(message) => {
             eprintln!("relmap: {message}");
@@ -213,8 +206,8 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         branch: &args.branch,
         model: &mapped.model,
         graph: &mapped.graph,
-        config: &settled,
-        index: &index,
+        config: settled,
+        index,
         records: &derived.records,
         uncovered: &uncovered,
         unreleased: &unreleased,
@@ -237,7 +230,7 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
     };
     // A decision cites the identity of a version file, so the written
     // files must be what the changelog derives.
-    fresh(&root, &candidates, &derived.records)?;
+    fresh(root, &candidates, &derived.records)?;
     let wanted = release_model::decide::tags(&candidates);
     let mut remote: BTreeMap<String, Tag> = BTreeMap::new();
     let mut unannotated: Vec<String> = Vec::new();
@@ -254,7 +247,7 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
     }
     annotated.sort();
     annotated.dedup();
-    let (objects, tag_probe) = match changelog_model::tag_objects(&root, &annotated) {
+    let (objects, tag_probe) = match changelog_model::tag_objects(root, &annotated) {
         Ok(found) => found,
         Err(error) => {
             remote_error(&error, &args.remote);
@@ -323,7 +316,7 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
         }
         return Err(Exit::Findings);
     }
-    if args.indexing.trace {
+    if session.indexing().trace {
         for history in &read.probes {
             eprintln!(
                 "trace: decide coverage git {} names={}",
@@ -346,7 +339,7 @@ pub(crate) fn evaluate(args: &Args) -> Result<Evaluated, Exit> {
     }
     let head = read.resolution.head().to_owned();
     let decisions = release_model::decide::decide(candidates, &remote, &order);
-    let channels = release_model::decide::channels(&settled, &args.branch);
+    let channels = release_model::decide::channels(settled, &args.branch);
     Ok(Evaluated {
         root,
         index,

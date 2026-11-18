@@ -981,8 +981,8 @@ case ignore-include-cycle
     config-home invalid/ignore-include-cycle
     run vet map
     exit 1
-    errors
-    stderr relmap: cannot walk the repository:
+    errors RELMAP-LOAD003
+    stderr error[RELMAP-LOAD003]: cannot walk the repository:
     stderr more than 10 levels deep
 
 case ignore-include-cycle-without-git
@@ -993,9 +993,45 @@ case ignore-include-cycle-without-git
     path-without git
     run vet map
     exit 1
-    errors
-    stderr relmap: cannot walk the repository:
+    errors RELMAP-LOAD003
+    stderr error[RELMAP-LOAD003]: cannot walk the repository:
     stderr more than 10 levels deep
+
+# A changelog/ that cannot be read is a load failure with its own code.
+case load-changelog-not-a-directory
+    kind relmap
+    fixture areas
+    layer invalid/changelog-not-a-directory
+    rename changelog.txt changelog
+    run vet changelog
+    exit 1
+    errors RELMAP-LOAD001
+    stderr error[RELMAP-LOAD001]: cannot read changelog/:
+    stdout-lacks ok: vet changelog
+
+# A changelog/ that holds no document has nothing to vet.
+case load-changelog-no-documents
+    kind relmap
+    fixture areas
+    layer invalid/changelog-no-documents
+    run vet changelog
+    exit 1
+    errors RELMAP-LOAD002
+    stderr error[RELMAP-LOAD002]: changelog/ holds no .kdl documents
+
+# A document relmap writes must carry integers only: a state whose
+# undeclared list holds 1.5 fails the export with its own code, and no
+# file is written.
+case encode-state-not-integer
+    kind relmap
+    fixture tern
+    layer invalid/state-not-integer
+    path-without git
+    run export --target metadata --state state.json --out out
+    exit 1
+    errors RELMAP-OUT001
+    stderr error[RELMAP-OUT001]: cannot encode the metadata target: 1.5 is not an integer
+    no-file out/changelog.metadata.json
 
 # Overrides win over inference: a declared component kind replaces the
 # kind a marker gave, and an applied profile places its component where
@@ -1494,6 +1530,53 @@ case tern-index-trace-fingerprint-no-rewrites
     stderr trace: index phase 1 of 1: documents workers=4 documents=32
     stderr-lacks rewrites
     errors
+
+# One session per run: the map (its documents, the walk of its areas
+# and their classification), the changelog configuration and the
+# changelog index are each read at most once, and only when the verb
+# needs them. `--trace` closes with how often each was read. decide
+# reads all three for its coverage, derivation and pending counts.
+case session-once-decide
+    kind relmap
+    fixture tern
+    in-history
+    remote-tags fixtures/tags.txt
+    run --trace decide --branch main --json
+    exit 1
+    errors
+    json expected/decide-main.json
+    stderr trace: session map=1 config=1 index=1
+
+# version reads the declared changes and the coverage walk from the
+# one index the session holds.
+case session-once-version
+    kind relmap
+    fixture tern
+    in-history
+    run --trace version tools/tern --json
+    exit 0
+    json expected/version-tern.json
+    stderr trace: session map=1 config=1 index=1
+
+# The computed state, the component filter and the records share the
+# session's one map and one index.
+case session-once-export-component
+    kind relmap
+    fixture tern
+    path-without git
+    run --trace export --target ndjson --component services/api --out out
+    exit 0
+    written out/changelog.ndjson expected/export-api.ndjson
+    stderr trace: session map=1 config=1 index=1
+
+# pending reads no map unless --line asks for one.
+case session-on-demand-pending
+    kind relmap
+    fixture tern
+    run --trace pending
+    exit 0
+    stderr trace: session map=0 config=1 index=1
+    stderr-lacks map=1
 
 # One worker reads the same set with the same verdict; the trace is
 # off unless asked for.

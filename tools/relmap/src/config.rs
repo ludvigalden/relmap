@@ -1,13 +1,12 @@
 //! `relmap config`: the changelog configuration in effect, its layers
 //! merged, with the layer each value was taken from.
 
-use std::path::PathBuf;
-
 use changelog_kdl::Value;
 use changelog_model::{Setting, Settled};
 use serde_json::{Map, Number, Value as Json, json};
 
 use crate::Exit;
+use crate::session::Session;
 use crate::vet;
 
 /// The JSON document's shape version.
@@ -17,13 +16,13 @@ const SCHEMA: u32 = 1;
 /// so the declaration order survives.
 const KEYED: [&str; 3] = ["categories", "channels", "exemptions"];
 
-pub(crate) fn run(root: Option<PathBuf>, json: bool) -> Exit {
-    let settled = match vet::settled(root) {
+pub(crate) fn run(session: &Session<'_>, json: bool) -> Exit {
+    let settled = match session.settled() {
         Ok(settled) => settled,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     if json {
-        if let Err(exit) = vet::print_document(&document(&settled)) {
+        if let Err(exit) = vet::print_document(&document(settled)) {
             return exit;
         }
     } else {

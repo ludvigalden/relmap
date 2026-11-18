@@ -2,13 +2,12 @@
 //! declaration moves: a change reaching the component, the edges its
 //! build reads through, or its identity. Undeclared edits never move it.
 
-use std::path::PathBuf;
-
 use serde_json::{Value, json};
 
+use crate::Exit;
 use crate::affected;
+use crate::session::Session;
 use crate::vet::{self, Declared, Mapped};
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
@@ -17,14 +16,14 @@ const SCHEMA: u32 = 1;
 /// equals a hash taken for another purpose over the same bytes.
 const DOMAIN: &str = "relmap buildprint v1";
 
-pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: &Indexing) -> Exit {
-    let mapped = match vet::classified(root.clone()) {
+pub(crate) fn run(session: &Session<'_>, component: &str, json: bool) -> Exit {
+    let mapped = match session.mapped() {
         Ok(mapped) => mapped,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
-    let declared = match vet::declared(root, indexing) {
+    let declared = match session.declared() {
         Ok(declared) => declared,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     if mapped
         .classified
@@ -34,14 +33,14 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: 
         eprintln!("relmap: {component} is not a component of the map");
         return Exit::Usage;
     }
-    let reaching = match affected::reaching(&mapped, &declared, component) {
+    let reaching = match affected::reaching(mapped, declared, component) {
         Ok(reaching) => reaching,
         Err(message) => {
             eprintln!("relmap: {message}");
             return Exit::Findings;
         }
     };
-    let input = canonical(&mapped, &declared, component, &reaching);
+    let input = canonical(mapped, declared, component, &reaching);
     let mut hasher = blake3::Hasher::new();
     hasher.update(DOMAIN.as_bytes());
     hasher.update(&[0]);
@@ -55,7 +54,7 @@ pub(crate) fn run(root: Option<PathBuf>, component: &str, json: bool, indexing: 
             "buildprint": buildprint,
             "changes": reaching,
         });
-        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+        if let Err(exit) = vet::print_json(document, Some(mapped)) {
             return exit;
         }
     } else {

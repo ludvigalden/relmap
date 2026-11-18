@@ -2,12 +2,11 @@
 //! kind reads by dimension, so an override shows what it overrides;
 //! each part's id. `--json` writes one JSON document.
 
-use std::path::PathBuf;
-
 use map_model::{PartIdentity, UnitIdentity};
 use serde_json::{Value, json};
 
 use crate::Exit;
+use crate::session::Session;
 use crate::vet;
 
 /// The JSON document's shape version.
@@ -15,10 +14,10 @@ const SCHEMA: u32 = 1;
 
 /// Print the identifiers of each named component and part, or of every
 /// one when none is named.
-pub(crate) fn run(root: Option<PathBuf>, json: bool, paths: &[String]) -> Exit {
-    let mapped = match vet::classified(root) {
+pub(crate) fn run(session: &Session<'_>, json: bool, paths: &[String]) -> Exit {
+    let mapped = match session.mapped() {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     let identities = &mapped.identities;
     let wanted = |path: &str| paths.is_empty() || paths.iter().any(|p| p == path);
@@ -38,7 +37,7 @@ pub(crate) fn run(root: Option<PathBuf>, json: bool, paths: &[String]) -> Exit {
         return Exit::Usage;
     }
     if json {
-        if let Err(exit) = print_json(&mapped, &units, &parts) {
+        if let Err(exit) = print_json(mapped, &units, &parts) {
             return exit;
         }
     } else {

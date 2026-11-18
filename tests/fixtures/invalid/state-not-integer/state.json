@@ -1,0 +1,10 @@
+{
+  "query": "version",
+  "schema": 1,
+  "state": {
+    "dirty": false,
+    "undeclared": [1.5],
+    "undeclared_evaluated": false,
+    "unknown": true
+  }
+}

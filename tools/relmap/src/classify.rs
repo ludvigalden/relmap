@@ -2,16 +2,15 @@
 //! it, or why it is excluded, untracked or outside every area. A
 //! missing value is `-`; a set is in brackets.
 
-use std::path::PathBuf;
-
 use map_model::{Classification, FileClass, Index, Model, Placement};
 
 use crate::Exit;
+use crate::session::Session;
 use crate::vet;
 
 /// Classify each of `paths`, or every file of the tree when none is
 /// named.
-pub(crate) fn run(root: Option<PathBuf>, paths: &[String]) -> Exit {
+pub(crate) fn run(session: &Session<'_>, paths: &[String]) -> Exit {
     let mut named = Vec::new();
     for path in paths {
         match normalize(path) {
@@ -27,20 +26,17 @@ pub(crate) fn run(root: Option<PathBuf>, paths: &[String]) -> Exit {
         classified,
         index,
         ..
-    } = match vet::classified(root) {
+    } = match session.mapped() {
         Ok(found) => found,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     if named.is_empty() {
         for (path, placed) in classified.files() {
-            println!("file {path} {}", placement(placed, &index, path));
+            println!("file {path} {}", placement(placed, index, path));
         }
     } else {
         for path in &named {
-            println!(
-                "file {path} {}",
-                describe(&model, &classified, &index, path)
-            );
+            println!("file {path} {}", describe(model, classified, index, path));
         }
     }
     Exit::Clean

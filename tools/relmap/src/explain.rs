@@ -3,7 +3,6 @@
 //! per-version derivation already holds; explain only renders it.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
 
 use changelog_kdl::ItemKind;
 use diagnostics::Level;
@@ -14,8 +13,11 @@ use serde_json::{Map, Value, json};
 
 use crate::coverage;
 use crate::decide::{self, Evaluated};
+use diagnostics::Failure;
+
+use crate::Exit;
+use crate::session::Session;
 use crate::vet;
-use crate::{Exit, Indexing};
 
 /// The JSON document's shape version.
 const SCHEMA: u32 = 1;
@@ -24,8 +26,7 @@ const SCHEMA: u32 = 1;
 const CHAIN: &str = " ← ";
 
 /// What to explain, as the command line gives it.
-pub(crate) struct Args<'a> {
-    pub(crate) root: Option<PathBuf>,
+pub(crate) struct Args {
     /// A line, or with `version` a component.
     pub(crate) target: String,
     pub(crate) version: Option<String>,
@@ -34,18 +35,17 @@ pub(crate) struct Args<'a> {
     pub(crate) remote: String,
     pub(crate) assume_covered: Option<String>,
     pub(crate) json: bool,
-    pub(crate) indexing: &'a Indexing,
 }
 
-pub(crate) fn run(args: Args) -> Exit {
+pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     match &args.version {
-        Some(version) => version_file(&args, version),
-        None => line(&args),
+        Some(version) => version_file(session, &args, version),
+        None => line(session, &args),
     }
 }
 
 /// Explain each decision `decide` makes for the line.
-fn line(args: &Args) -> Exit {
+fn line(session: &Session<'_>, args: &Args) -> Exit {
     let Some(branch) = &args.branch else {
         eprintln!(
             "relmap: explain {} needs --branch: a line's decisions depend on the branch; name a version to explain one version file",
@@ -55,9 +55,9 @@ fn line(args: &Args) -> Exit {
     };
     // A line the map does not declare is a usage error before the
     // repository is asked anything.
-    let mapped = match vet::classified(args.root.clone()) {
+    let mapped = match session.mapped() {
         Ok(mapped) => mapped,
-        Err(exit) => return exit,
+        Err(failure) => return failure.into(),
     };
     if !mapped
         .model
@@ -68,14 +68,12 @@ fn line(args: &Args) -> Exit {
         return Exit::Usage;
     }
     let decide_args = decide::Args {
-        root: args.root.clone(),
         branch: branch.clone(),
         remote: args.remote.clone(),
         assume_covered: args.assume_covered.clone(),
         json: args.json,
-        indexing: args.indexing,
     };
-    let evaluated = match decide::evaluate(&decide_args) {
+    let evaluated = match decide::evaluate(session, &decide_args) {
         Ok(evaluated) => evaluated,
         Err(exit) => return exit,
     };
@@ -125,7 +123,7 @@ fn line(args: &Args) -> Exit {
                     .collect::<Vec<_>>()
             ),
         );
-        if let Err(exit) = vet::print_json(Value::Object(document), Some(&evaluated.mapped)) {
+        if let Err(exit) = vet::print_json(Value::Object(document), Some(evaluated.mapped)) {
             return exit;
         }
     } else {
@@ -389,7 +387,7 @@ fn no_release(
     value: &mut Map<String, Value>,
     text: &mut Vec<String>,
 ) {
-    let (ordered, _) = changelog_model::releases(&evaluated.index);
+    let (ordered, _) = changelog_model::releases(evaluated.index);
     let releases: Vec<Value> = ordered
         .line(line)
         .iter()
@@ -397,7 +395,7 @@ fn no_release(
             json!({
                 "version": release.version(),
                 "channel": release.channel(),
-                "release": crate::paths::shown(&evaluated.root, release.path()),
+                "release": crate::paths::shown(evaluated.root, release.path()),
             })
         })
         .collect();
@@ -422,7 +420,7 @@ fn blocked(
     value: &mut Map<String, Value>,
     text: &mut Vec<String>,
 ) {
-    let units_of = |path: &str| coverage::units(&evaluated.mapped, path);
+    let units_of = |path: &str| coverage::units(evaluated.mapped, path);
     let mut rows: Vec<Value> = Vec::new();
     for commit in commits {
         let Some(row) = evaluated
@@ -497,7 +495,7 @@ fn chain(path: &[String]) -> String {
 
 /// The categories of the record's changes and the bump each sets.
 fn categories(evaluated: &Evaluated, record: &Record) -> Vec<(String, String, String)> {
-    file_categories(&evaluated.index, &evaluated.settled, record)
+    file_categories(evaluated.index, evaluated.settled, record)
 }
 
 /// Every declared change, by slug, with its category when it names one.
@@ -526,7 +524,7 @@ fn basis(index: &changelog_model::Index, record: &Record) -> Basis {
 }
 
 fn record_json(evaluated: &Evaluated, record: &Record) -> Map<String, Value> {
-    record_value(&evaluated.index, &categories(evaluated, record), record)
+    record_value(evaluated.index, &categories(evaluated, record), record)
 }
 
 fn record_value(
@@ -579,7 +577,7 @@ fn record_value(
 
 fn record_text(evaluated: &Evaluated, record: &Record, text: &mut Vec<String>) {
     record_lines(
-        &evaluated.index,
+        evaluated.index,
         &categories(evaluated, record),
         record,
         text,
@@ -638,7 +636,7 @@ fn record_lines(
 
 /// Explain one version file: the record the derivation gives the
 /// component's version, which must be the one written.
-fn version_file(args: &Args, version: &str) -> Exit {
+fn version_file(session: &Session<'_>, args: &Args, version: &str) -> Exit {
     if args.channel.is_some() || args.branch.is_some() || args.assume_covered.is_some() {
         eprintln!(
             "relmap: explain {} {version} explains one version file; --channel, --branch and --assume-covered explain a line's decisions",
@@ -646,26 +644,22 @@ fn version_file(args: &Args, version: &str) -> Exit {
         );
         return Exit::Usage;
     }
-    let (root, index, rewrites) = match vet::rewritten(args.root.clone(), args.indexing) {
-        Ok(found) => found,
-        Err(exit) => return exit,
+    let loaded = (|| {
+        let (root, index, rewrites) = vet::rewritten(session)?;
+        Ok::<_, Failure>((root, index, rewrites, session.settled()?, session.mapped()?))
+    })();
+    let (root, index, rewrites, settled, mapped) = match loaded {
+        Ok(loaded) => loaded,
+        Err(failure) => return failure.into(),
     };
-    let settled = match vet::settled(Some(root.clone())) {
-        Ok(settled) => settled,
-        Err(exit) => return exit,
-    };
-    let mapped = match vet::classified(Some(root.clone())) {
-        Ok(mapped) => mapped,
-        Err(exit) => return exit,
-    };
-    let (resolution, ancestry) = match release_model::read_ancestry(&root, &index, &rewrites) {
+    let (resolution, ancestry) = match release_model::read_ancestry(root, index, rewrites) {
         Ok(read) => read,
         Err(error) => {
             eprintln!("relmap: {error}");
             return Exit::Findings;
         }
     };
-    let pins = match Pins::read(&root) {
+    let pins = match Pins::read(root) {
         Ok(pins) => pins,
         Err(message) => {
             report(&diagnostics::UNREADABLE_RELEASE_FILE, &message, PINS_DIR);
@@ -673,13 +667,13 @@ fn version_file(args: &Args, version: &str) -> Exit {
         }
     };
     let derived = release_model::derive(&Inputs {
-        root: &root,
+        root,
         model: &mapped.model,
         classified: &mapped.classified,
         identities: &mapped.identities,
         graph: &mapped.graph,
-        index: &index,
-        config: &settled,
+        index,
+        config: settled,
         resolution: &resolution,
         ancestry: &ancestry,
         pins: &pins,
@@ -742,9 +736,9 @@ fn version_file(args: &Args, version: &str) -> Exit {
             return Exit::Findings;
         }
     }
-    let categories = file_categories(&index, &settled, record);
+    let categories = file_categories(index, settled, record);
     if args.json {
-        let mut value = record_value(&index, &categories, record);
+        let mut value = record_value(index, &categories, record);
         value.insert("line".into(), json!(record.line));
         value.insert("channel".into(), json!(record.channel));
         value.insert("release".into(), json!(record.release));
@@ -754,7 +748,7 @@ fn version_file(args: &Args, version: &str) -> Exit {
             "query": "explain",
             "version_file": Value::Object(value),
         });
-        if let Err(exit) = vet::print_json(document, Some(&mapped)) {
+        if let Err(exit) = vet::print_json(document, Some(mapped)) {
             return exit;
         }
     } else {
@@ -771,7 +765,7 @@ fn version_file(args: &Args, version: &str) -> Exit {
                 .map(|promotes| format!(" promotes {promotes}"))
                 .unwrap_or_default()
         )];
-        record_lines(&index, &categories, record, &mut text);
+        record_lines(index, &categories, record, &mut text);
         text.push(format!(
             "artifacts {} {} [{}]",
             record.component,
