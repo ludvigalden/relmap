@@ -1,0 +1,8 @@
+change phpunit {
+    summary "Run a Composer package's PHPUnit or Pest tests: php.phpunit"
+    category added
+    impact public
+    touches "input:library"
+    commit "8f252ce80d061f64c26ba42a1f96ac4ac7a4fcd8"
+    detail "Where phpunit.xml or its .dist forms configure a package, php.phpunit runs its own vendor/bin/phpunit, or Pest where tests/Pest.php is, by the resolved PHP and reads the JUnit log, each failure at the line its trace names."
+}

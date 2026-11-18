@@ -444,36 +444,45 @@ run by it through a launcher (`php.composer`), and Mago. The php
 profile maps a package by its `composer.json` (`composer-package`) with
 `php-source`. Mago runs only where a `mago.toml` is found.
 
-| Action                 | Kind      | Selects                                         | Default | Labels | Notes                                                               |
-| ---------------------- | --------- | ----------------------------------------------- | ------- | ------ | ------------------------------------------------------------------- |
-| `php.php-lint`         | lint      | `php-source`, not generated                     | on      | -      | php 8.5.8; `php -l`                                                 |
-| `php.mago-lint`        | lint      | `php-source`, per `mago.toml`                   | on      | -      | mago 1.59.0; read as SARIF; fix form                                |
-| `php.mago-format`      | format    | `php-source`, per `mago.toml`                   | on      | -      | fix form                                                            |
-| `php.mago-analyze`     | typecheck | `composer-package` units                        | off     | -      | `mago.toml` required; read as SARIF; gates the others where enabled |
-| `php.composer-install` | install   | `composer-package` units with a `composer.lock` | on      | -      | network; the dry run says whether anything is missing               |
+| Action                 | Kind      | Selects                                                                                                    | Default | Labels | Notes                                                                                                                                                                                                                                                              |
+| ---------------------- | --------- | ---------------------------------------------------------------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `php.php-lint`         | lint      | `php-source`, not generated                                                                                | on      | -      | php 8.5.8; `php -l`                                                                                                                                                                                                                                                |
+| `php.mago-lint`        | lint      | `php-source`, per `mago.toml`                                                                              | on      | -      | mago 1.59.0; read as SARIF; fix form                                                                                                                                                                                                                               |
+| `php.mago-format`      | format    | `php-source`, per `mago.toml`                                                                              | on      | -      | fix form                                                                                                                                                                                                                                                           |
+| `php.mago-analyze`     | typecheck | `composer-package` units                                                                                   | off     | -      | `mago.toml` required; read as SARIF; gates the others where enabled                                                                                                                                                                                                |
+| `php.composer-install` | install   | `composer-package` units with a `composer.lock`                                                            | on      | -      | network; the dry run says whether anything is missing                                                                                                                                                                                                              |
+| `php.phpunit`          | test      | `composer-package` units with a `phpunit.xml`, `phpunit.xml.dist` or `phpunit.dist.xml`, which is required | on      | -      | the package's own `vendor/bin/phpunit`, or Pest where it has `tests/Pest.php` and Pest installed, run by `php.php`; its JUnit log, each failure at the line its trace names; needs `php.composer-install`; a package with neither installed is a `no-phpunit` skip |
 
 ## ruby
 
 A portable Ruby build with gem, bundle, irb and rake, pinned by
 `.ruby-version`; the profile maps a bundle by its `Gemfile`
-(`ruby-bundle`) with `ruby-source`.
+(`ruby-bundle`) with `ruby-source`. Its tests run through the bundle,
+RSpec and Minitest each where the bundle's lockfile holds it.
 
-| Action                | Kind    | Selects                                   | Default | Labels | Notes                                                                                                              |
-| --------------------- | ------- | ----------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------ |
-| `ruby.ruby-syntax`    | lint    | `ruby-source`                             | off     | -      | ruby 4.0.9; every file of a batch compiled, and not run, by one ruby under `-w`, reported as `ruby -wc` reports it |
-| `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock` | on      | -      | network; probed with `bundle check`                                                                                |
+| Action                | Kind    | Selects                                                             | Default | Labels | Notes                                                                                                                                                                                                                                                                                                                 |
+| --------------------- | ------- | ------------------------------------------------------------------- | ------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ruby.ruby-syntax`    | lint    | `ruby-source`                                                       | off     | -      | ruby 4.0.9; every file of a batch compiled, and not run, by one ruby under `-w`, reported as `ruby -wc` reports it                                                                                                                                                                                                    |
+| `ruby.bundle-install` | install | `ruby-bundle` units with a `Gemfile.lock`                           | on      | -      | network; probed with `bundle check`                                                                                                                                                                                                                                                                                   |
+| `ruby.rspec`          | test    | `ruby-bundle` units with a `.rspec` or a `spec/`, which is required | on      | -      | `bundle exec rspec`; its JSON report turned into JUnit, a failure at the first frame of its backtrace in its own file; a spec file that does not load is a finding; needs `ruby.bundle-install`; a bundle whose lockfile holds no rspec-core is a `no-rspec` skip                                                     |
+| `ruby.minitest`       | test    | `ruby-bundle` units with a `test/`, which is required               | on      | -      | the Rakefile's `test` task, else every `test/**/*_test.rb`, `test_*.rb`, `spec_*.rb`, through the bundle; a reporter relmap loads into the run (`RUBYOPT`) writes JUnit, a failure at the line Minitest locates it at; needs `ruby.bundle-install`; a bundle whose lockfile holds no minitest is a `no-minitest` skip |
 
 ## jvm
 
 `jvm.java` (Temurin through the foojay discovery API, pinned by
 `.java-version` or `.sdkmanrc`), `jvm.openjdk` (the same builds through
 Adoptium's API), `jvm.kotlin` and `jvm.gradle`, which run on
-`jvm.java`. The profile maps a Gradle build by its settings script
-(`gradle-project`, `gradle-project-groovy`).
+`jvm.java`, and `jvm.maven` (from the Apache archive, pinned by the Maven
+wrapper's distribution where a project has one), which does too. The
+profile maps a Gradle build by its settings script (`gradle-project`,
+`gradle-project-groovy`) and a Maven project by its `pom.xml`
+(`maven-project`: a multi-module build's aggregator and each of its
+modules), whose `target/` its ignore set `maven-artifacts` ignores.
 
-| Action            | Kind | Selects       | Default | Labels | Notes                                |
-| ----------------- | ---- | ------------- | ------- | ------ | ------------------------------------ |
-| `jvm.gradle-test` | test | Gradle builds | off     | -      | gradle 9.9.1; network; read as JUnit |
+| Action            | Kind | Selects               | Default | Labels | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ---- | --------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `jvm.gradle-test` | test | Gradle builds         | off     | -      | gradle 9.9.1; network; read as JUnit                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `jvm.maven-test`  | test | `maven-project` units | on      | -      | maven 3.9.11; network; `mvn -B -ntp -fae test`: a whole request runs each reactor once from its root, its modules' tasks `reactor-module` skips, and a request inside a module runs it and what it is built from (`-pl MODULE -am`) from the reactor's root; the Surefire reports this run wrote, read as JUnit, a failure at its own class's stack frame; a compiler error at its position, a goal that failed otherwise a `maven-goal` finding |
 
 ## dart
 

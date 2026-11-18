@@ -149,7 +149,8 @@ fn overlay(from: &Path, to: &Path) -> Result<(), String> {
 /// root holding it (KEY: the first three arguments that hold no `/`
 /// joined by `.`, else the first two, else the first argument, else
 /// `_`), applies `apply/`, prefers KEY.after, and logs one line to
-/// $STUB_LOG when set. The three-word key tells a tool's check from its
+/// $STUB_LOG when set; `env-append/NAME` is appended to the file the
+/// variable NAME names. The three-word key tells a tool's check from its
 /// fix where both start alike (`fmt -check` beside `fmt`).
 fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     let roots =
@@ -205,6 +206,40 @@ fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
             if apply.is_dir() {
                 overlay(&apply, Path::new("."))?;
                 fs::write(&marker, "").map_err(|error| error.to_string())?;
+            }
+            // What a tool writes to a file its caller names in the
+            // environment (a report under the run's scratch):
+            // env-append/NAME is appended to the file $NAME names.
+            let appends = dir.join("env-append");
+            if appends.is_dir() {
+                let mut names: Vec<_> = fs::read_dir(&appends)
+                    .map_err(|error| error.to_string())?
+                    .flatten()
+                    .map(|entry| entry.file_name())
+                    .collect();
+                names.sort();
+                for name in names {
+                    let Some(target) = std::env::var_os(&name) else {
+                        return Err(format!(
+                            "{}: {} is not set",
+                            appends.display(),
+                            name.to_string_lossy()
+                        ));
+                    };
+                    let bytes = fs::read(appends.join(&name)).map_err(|error| error.to_string())?;
+                    let text = String::from_utf8_lossy(&bytes);
+                    let text = match std::env::var("STUB_ROOT") {
+                        Ok(root) => text.replace("@ROOT@", &root),
+                        Err(_) => text.into_owned(),
+                    };
+                    let mut file = fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&target)
+                        .map_err(|error| error.to_string())?;
+                    file.write_all(text.as_bytes())
+                        .map_err(|error| error.to_string())?;
+                }
             }
             return replay_rooted(&dir, std::env::var("STUB_ROOT").ok().as_deref());
         }

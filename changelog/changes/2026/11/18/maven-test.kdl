@@ -1,0 +1,8 @@
+change maven-test {
+    summary "Run Maven projects' tests: jvm.maven and jvm.maven-test"
+    category added
+    impact public
+    touches "input:library"
+    commit "88b2be5028587ffd4e3f79cc1cc7a0c9968dfc3f"
+    detail "A pom.xml marks a maven-project unit. jvm.maven-test runs mvn -B -ntp -fae test once per reactor from its root, a module's own request with -pl MODULE -am, and reads the Surefire reports that run wrote as JUnit; compiler errors and failed goals are findings. jvm.maven comes from the host or the Apache archive, pinned by the Maven wrapper's distribution."
+}

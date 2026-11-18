@@ -1,0 +1,8 @@
+change ruby-tests {
+    summary "Run a bundle's RSpec and Minitest suites: ruby.rspec, ruby.minitest"
+    category added
+    impact public
+    touches "input:library"
+    commit "2ba1c6ff5bdfaa224a8e9a6aa14dcf6368bf7dce"
+    detail "Where a bundle has a .rspec or spec/ and rspec-core in its lockfile, ruby.rspec runs bundle exec rspec and reads its JSON report as JUnit; where it has a test/ and minitest, ruby.minitest runs the Rakefile's test task or the test files with a reporter relmap loads, read as JUnit. Each failure is placed at the line its framework names."
+}

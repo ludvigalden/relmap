@@ -294,7 +294,15 @@ documents one after another with other text between them skipped);
 `incomplete=#true` (every finding of the parser means the tool did not
 see everything it was given: the findings are kept and the task is a
 tool error); `tool=NS.T` (adapter only). A `sarif` or `junit` parser
-takes no child: the standard says where everything is.
+takes no child: the standard says where everything is. A `junit`
+parser reads every report of the output, several documents one after
+another included (one per test class, as Surefire and Gradle write
+them). A failed case is placed at its `file`, at the line its failure
+text names in that file (`FILE:LINE:` or `FILE:LINE` closing a line),
+else at its `line`; a case with no `file` (a JVM report) is placed by
+the first stack frame of its own class, `at CLASS.method(FILE:LINE)`,
+at the indexed source that the class's package path and that file
+name name, the one under the task's directory where several do.
 
 ### lines
 

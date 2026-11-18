@@ -1,0 +1,8 @@
+@ROOT@
+exec
+ruby
+-Itest
+-Ilib
+-rminitest/autorun
+-e
+LOADER

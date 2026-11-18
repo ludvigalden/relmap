@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="default" tests="2" assertions="2" errors="0" failures="1" skipped="0" time="0.004">
+    <testsuite name="CalcTest" file="@ROOT@/tests/CalcTest.php" tests="2" assertions="2" errors="0" failures="1" skipped="0" time="0.004">
+      <testcase name="testAdds" file="@ROOT@/tests/CalcTest.php" line="7" class="CalcTest" classname="CalcTest" assertions="1" time="0.001"/>
+      <testcase name="testSubtracts" file="@ROOT@/tests/CalcTest.php" line="12" class="CalcTest" classname="CalcTest" assertions="1" time="0.001">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">CalcTest::testSubtracts
+Failed asserting that 1 is identical to 0.
+
+@ROOT@/tests/CalcTest.php:14</failure>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

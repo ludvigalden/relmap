@@ -1,0 +1,4 @@
+<testsuite name="rspec" tests="2">
+<testcase classname="spec/calc_spec.rb" name="calc adds" file="spec/calc_spec.rb" line="4"/>
+<testcase classname="spec/calc_spec.rb" name="calc subtracts" file="spec/calc_spec.rb" line="8"/>
+</testsuite>
