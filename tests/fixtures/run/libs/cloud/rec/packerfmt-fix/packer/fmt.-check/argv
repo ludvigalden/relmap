@@ -1,0 +1,4 @@
+@ROOT@
+fmt
+-check
+images/bad/build.pkr.hcl

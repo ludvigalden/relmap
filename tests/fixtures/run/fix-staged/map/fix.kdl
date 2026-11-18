@@ -1,0 +1,40 @@
+// A type check that gates a formatter and a linter, each logging every
+// run of its check, and a formatter whose fix logs too: what a fix
+// runs, and how often, is read from the log.
+repo demo {
+    gate typecheck {
+        blocks format lint
+    }
+    action tc kind=typecheck tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "sh" "-c" "echo tc >> \"$FIXLOG\"" "sh" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action lint kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "sh" "-c" "echo lint >> \"$FIXLOG\"" "sh" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+        fix "sh" "-c" "echo lint-fix >> \"$FIXLOG\"" "sh" "{files}"
+    }
+    action fmt kind=format tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "fmt-check" "{files}" {
+            ok 0
+            findings 1
+            parse core.paths rule="format" severity=error message="File is not formatted" fixable=#true
+        }
+        fix "sh" "-c" "echo fmt-fix >> \"$FIXLOG\"; stub fmt-fix \"$@\"" "sh" "{files}"
+    }
+}

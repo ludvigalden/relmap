@@ -16,10 +16,10 @@ repo demo {
         on files {
             classes text
         }
-        check "stub" "replay" "replay/clean" "{files}" {
+        check "stub" "fmt-check" "{files}" {
             ok 0
             findings 1
-            parse demo.gcc
+            parse core.paths rule="lint" severity=error message="Lint finding" fixable=#true
         }
         fix "sh" "-c" "echo 'start lint' >> $FIXLOG; sleep 0.4; echo 'end lint' >> $FIXLOG" "sh" "{files}"
     }

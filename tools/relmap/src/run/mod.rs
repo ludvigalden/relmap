@@ -753,6 +753,24 @@ pub(crate) fn execute(
 fn execute_planned(world: &World, options: &Options, store: &Store, planned: &PlanRequest) -> Exit {
     let index = world.index();
     let plan = run_model::plan::plan(&world.decls, &index, planned);
+    // The passes that only read the tree are held to the tracked-write
+    // guard: the engine arms it before each and takes it after.
+    let mut guarded;
+    let options = if options.tree_guard.is_none() {
+        guarded = options.clone();
+        let root = world.root.clone();
+        guarded.tree_guard = Some(run_exec::TreeGuard(std::sync::Arc::new(move || {
+            let before = guard::snapshot(&root)?;
+            let root = root.clone();
+            Some(
+                Box::new(move || guard::verdict(&root, &before).map(|record| (record, Vec::new())))
+                    as run_exec::GuardVerdict,
+            )
+        })));
+        &guarded
+    } else {
+        options
+    };
     let session = Session {
         decls: &world.decls,
         index: &index,

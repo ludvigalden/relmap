@@ -146,8 +146,11 @@ fn overlay(from: &Path, to: &Path) -> Result<(), String> {
 }
 
 /// Answers as tool `name`: replays ROOT/NAME/KEY from the first STUB_TOOLS
-/// root holding it (KEY: first argument, else `_`), applies `apply/`,
-/// prefers KEY.after, and logs one line to $STUB_LOG when set.
+/// root holding it (KEY: the first three arguments that hold no `/`
+/// joined by `.`, else the first two, else the first argument, else
+/// `_`), applies `apply/`, prefers KEY.after, and logs one line to
+/// $STUB_LOG when set. The three-word key tells a tool's check from its
+/// fix where both start alike (`fmt -check` beside `fmt`).
 fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     let roots =
         std::env::var("STUB_TOOLS").map_err(|_| format!("{name}: STUB_TOOLS is not set"))?;
@@ -171,6 +174,15 @@ fn as_tool(name: &str, args: &[String]) -> Result<u8, String> {
     };
     let first = word(0).unwrap_or("_");
     let mut candidates = Vec::new();
+    let words: Vec<&str> = args
+        .iter()
+        .filter(|arg| !arg.is_empty() && !arg.contains('/'))
+        .map(String::as_str)
+        .take(3)
+        .collect();
+    if let [one, two, three] = words.as_slice() {
+        candidates.push(format!("{one}.{two}.{three}"));
+    }
     if let (Some(first), Some(second)) = (word(0), word(1)) {
         candidates.push(format!("{first}.{second}"));
     }

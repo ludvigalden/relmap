@@ -19,9 +19,10 @@ pub mod tree;
 mod work;
 mod workcases;
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use run_model::codes;
 use run_model::index::Index;
@@ -29,12 +30,14 @@ use run_model::model::Decls;
 use run_model::plan::{self, Plan, PlanRequest, Task, Verb};
 use run_model::record::{Counts, Finding, SummaryRecord, TaskRecord, TestCounts};
 use run_model::render;
-use run_model::status::{Cause, RunState, Skip, SkipReason};
+use run_model::status::{Cause, RunState, Skip, SkipReason, TaskStatus};
 use run_model::verdict::{self, EXIT_USAGE, RunInput};
 use tool_store::Store;
 
 pub use earlier::Earlier;
-pub use options::{CasesContext, EnvMode, Options, Postlude, SuiteContext, Timeouts};
+pub use options::{
+    CasesContext, EnvMode, GuardVerdict, Options, Postlude, SuiteContext, Timeouts, TreeGuard,
+};
 
 /// Everything a run reads.
 pub struct Session<'a> {
@@ -433,6 +436,18 @@ pub fn run(
         linger: options.linger,
     };
     let vault = secrets::Vault::new(decls, options, store, &repo, &scratch, limits);
+    // A fix checks first, then runs only the fixers that check calls
+    // for, and re-checks only what their writes can have changed: each
+    // pass is told what the passes before it finished. A caller that
+    // hands the run finished tasks of its own keeps the plain order.
+    let staged_fix = recheck.is_some() && options.earlier.is_none();
+    let collected = Arc::new(Earlier::collecting());
+    let reading_options = Options {
+        earlier: Some(Arc::clone(&collected)),
+        ..options.clone()
+    };
+    let writing_options: Options;
+    let rechecking_options: Options;
     let mut cx = exec::Cx {
         decls,
         index,
@@ -467,7 +482,68 @@ pub fn run(
             .collect()
     };
 
-    let first = engine::run_pass(&cx, expand(&cx, &plan.tasks));
+    // A pass that only reads the tree is held to leaving it as it was:
+    // a check, a test run (unless the caller guards the whole run
+    // itself), the first check of a fix and its re-check, armed once its
+    // fixers wrote. The writing pass of a fix, an install and a run
+    // write by design.
+    let arm = || options.tree_guard.as_ref().and_then(|TreeGuard(arm)| arm());
+    let mut guarded: Vec<(TaskRecord, Vec<Finding>)> = Vec::new();
+    let mut fix_tasks: Vec<Task> = plan.tasks.clone();
+    let mut read_first: Option<(engine::PassOutput, Vec<(Task, exec::Finished)>)> = None;
+    if staged_fix && let Some((recheck_plan, _)) = &recheck {
+        cx.options = &reading_options;
+        cx.request.verb = Verb::Check;
+        let guard = arm();
+        let read = engine::run_pass(&cx, expand(&cx, &recheck_plan.tasks));
+        collected.close();
+        cx.request.verb = Verb::Fix;
+        if let Some(verdict) = guard
+            && let Some(changed) = verdict()
+        {
+            guarded.push(suspected(changed, &recheck_plan.tasks, &read.records));
+        }
+        let finished = collected.finished();
+        let (kept, left_out) = fixers_called_for(&plan.tasks, &finished);
+        if !left_out.is_empty() {
+            cx.note(format!(
+                "fix: {} fixer(s) not run, their check found nothing to fix: {}",
+                left_out.len(),
+                shown(&left_out)
+            ));
+        }
+        fix_tasks = if signals::interrupted() {
+            Vec::new()
+        } else {
+            kept
+        };
+        // What the first check finished is taken, not run again, where
+        // the write pass plans the same task as a gate or prerequisite.
+        writing_options = Options {
+            earlier: Some(Arc::new(Earlier::closed(collected.finished()))),
+            ..options.clone()
+        };
+        cx.options = &writing_options;
+        read_first = Some((read, finished));
+    }
+    let guards_first = match session.request.verb {
+        Verb::Check => true,
+        // A work run places its work tests in the tree and takes them
+        // out again; the caller guards it where it hands cases to a
+        // suite.
+        Verb::Test => options.postlude.is_none() && session.request.work.is_none(),
+        _ => false,
+    };
+    let first_guard = if guards_first { arm() } else { None };
+    let first = if read_first.is_some() && fix_tasks.is_empty() {
+        engine::PassOutput {
+            records: Vec::new(),
+            findings: Vec::new(),
+            peak: 0,
+        }
+    } else {
+        engine::run_pass(&cx, expand(&cx, &fix_tasks))
+    };
     if let Some(earlier) = &options.earlier {
         earlier.keep_captures(&cx.captures);
     }
@@ -476,11 +552,56 @@ pub fn run(
     let mut skips = plan.skips.clone();
     let mut unselected = plan.unselected.clone();
     let mut peak = first.peak;
+    if let Some(verdict) = first_guard
+        && let Some(changed) = verdict()
+    {
+        guarded.push(suspected(changed, &plan.tasks, &tasks));
+    }
+    // An interrupted fix still reports what its first check found.
     if let Some((recheck, request)) = recheck
-        && !signals::interrupted()
+        && (!signals::interrupted() || read_first.is_some())
     {
         cx.request.verb = request.verb;
-        let second = engine::run_pass(&cx, expand(&cx, &recheck.tasks));
+        let written: BTreeSet<String> = tasks
+            .iter()
+            .flat_map(|record| record.changed.iter().cloned())
+            .collect();
+        let second = match read_first {
+            // Nothing was written: the first check is the verdict.
+            Some((read, _)) if written.is_empty() => read,
+            Some((read, finished)) => {
+                // What no write can have changed is taken over from the
+                // first check; the rest runs again.
+                let untouched: Vec<(Task, exec::Finished)> = finished
+                    .into_iter()
+                    .filter(|(task, _)| untouched(task, &written))
+                    .collect();
+                peak = peak.max(read.peak);
+                rechecking_options = Options {
+                    earlier: Some(Arc::new(Earlier::closed(untouched))),
+                    ..options.clone()
+                };
+                cx.options = &rechecking_options;
+                let guard = arm();
+                let second = engine::run_pass(&cx, expand(&cx, &recheck.tasks));
+                if let Some(verdict) = guard
+                    && let Some(changed) = verdict()
+                {
+                    guarded.push(suspected(changed, &recheck.tasks, &second.records));
+                }
+                second
+            }
+            None => {
+                let guard = arm();
+                let second = engine::run_pass(&cx, expand(&cx, &recheck.tasks));
+                if let Some(verdict) = guard
+                    && let Some(changed) = verdict()
+                {
+                    guarded.push(suspected(changed, &recheck.tasks, &second.records));
+                }
+                second
+            }
+        };
         tasks.extend(second.records);
         // The re-check is the verdict: what the gates of the write pass
         // found is superseded by it.
@@ -502,6 +623,10 @@ pub fn run(
     for (record, found) in options.prelude.iter().rev() {
         tasks.insert(0, record.clone());
         findings.extend(found.iter().cloned());
+    }
+    for (record, found) in guarded {
+        tasks.push(record);
+        findings.extend(found);
     }
     // What the caller checks once everything ran comes last.
     if let Some(Postlude(check)) = &options.postlude
@@ -665,6 +790,145 @@ pub fn run(
         let _ = evidence.finish(&summary);
     }
     outcome
+}
+
+/// The tasks of a fix plan worth running once the check has run: every
+/// fixer, unless each check task of its action over its group ended
+/// clean (there is then nothing for it to fix), and what the fixers
+/// kept need or are gated by. Also the fixers left out.
+fn fixers_called_for(
+    fix_tasks: &[Task],
+    checked: &[(Task, exec::Finished)],
+) -> (Vec<Task>, Vec<String>) {
+    let called_for = |fixer: &Task| {
+        let mut counterparts = checked
+            .iter()
+            .filter(|(task, _)| task.action == fixer.action && task.group == fixer.group)
+            .peekable();
+        counterparts.peek().is_none()
+            || counterparts.any(|(_, finished)| finished.result.status != TaskStatus::Clean)
+    };
+    let mut left_out = Vec::new();
+    let mut wanted: BTreeSet<&str> = BTreeSet::new();
+    let mut stack: Vec<&Task> = Vec::new();
+    for task in fix_tasks {
+        if task.role != plan::Role::Requested {
+            continue;
+        }
+        if task.writer && !called_for(task) {
+            left_out.push(task.id.clone());
+            continue;
+        }
+        if wanted.insert(task.id.as_str()) {
+            stack.push(task);
+        }
+    }
+    while let Some(task) = stack.pop() {
+        for id in task.needs.iter().chain(&task.gated_by) {
+            if let Some(dep) = fix_tasks.iter().find(|other| &other.id == id)
+                && wanted.insert(dep.id.as_str())
+            {
+                stack.push(dep);
+            }
+        }
+    }
+    let kept = fix_tasks
+        .iter()
+        .filter(|task| wanted.contains(task.id.as_str()))
+        .cloned()
+        .collect();
+    (kept, left_out)
+}
+
+/// Whether what the fixers wrote cannot have changed a check task's
+/// verdict, so the first check's result stands: nothing was written, or
+/// it formats the files it was given, none of which, nor its
+/// configuration, was written. A type check, a lint and anything over a
+/// unit, a workspace or the repository reads more than its members and
+/// runs again.
+fn untouched(task: &Task, written: &BTreeSet<String>) -> bool {
+    if written.is_empty() {
+        return true;
+    }
+    if task.writer
+        || task.mode != plan::Mode::Normal
+        || task.kind != run_model::model::ActionKind::Format
+        || !matches!(
+            task.on,
+            run_model::model::On::Files | run_model::model::On::Dirs
+        )
+    {
+        return false;
+    }
+    let read = |path: &str| written.contains(path);
+    !(task.members.iter().chain(&task.extent).any(|member| {
+        written
+            .iter()
+            .any(|path| exec::holds(task.on, member, path))
+    }) || task.config.as_deref().is_some_and(read)
+        || task.claims.values().flatten().any(|path| read(path)))
+}
+
+fn shown(ids: &[String]) -> String {
+    let some: Vec<&str> = ids.iter().take(6).map(String::as_str).collect();
+    if ids.len() > some.len() {
+        format!("{} and {} more", some.join(", "), ids.len() - some.len())
+    } else {
+        some.join(", ")
+    }
+}
+
+/// The guard's record of a reading pass that changed the tree, with the
+/// tasks that could have written each changed path named: those that
+/// ran over it, else those whose group holds it. Tasks run side by
+/// side, so this names suspects, not a culprit; `--max-tools 1` runs
+/// them one at a time.
+fn suspected(
+    (mut record, found): (TaskRecord, Vec<Finding>),
+    tasks: &[Task],
+    records: &[TaskRecord],
+) -> (TaskRecord, Vec<Finding>) {
+    let ran: BTreeSet<&str> = records
+        .iter()
+        .filter(|record| record.status != run_model::status::TaskStatus::Skipped)
+        .map(|record| record.id.as_str())
+        .collect();
+    let mut named: Vec<&str> = Vec::new();
+    for path in &record.changed {
+        let candidates: Vec<&Task> = tasks
+            .iter()
+            .filter(|task| ran.contains(task.id.as_str()))
+            .filter(|task| run_model::glob::under(path, &task.group))
+            .collect();
+        let given: Vec<&Task> = candidates
+            .iter()
+            .copied()
+            .filter(|task| {
+                task.members
+                    .iter()
+                    .any(|member| run_model::glob::under(path, member))
+            })
+            .collect();
+        for task in if given.is_empty() { candidates } else { given } {
+            if !named.contains(&task.id.as_str()) {
+                named.push(task.id.as_str());
+            }
+        }
+    }
+    if !named.is_empty() {
+        let shown: Vec<&str> = named.iter().take(4).copied().collect();
+        let more = if named.len() > shown.len() {
+            format!(" and {} more", named.len() - shown.len())
+        } else {
+            String::new()
+        };
+        let detail = record.detail.take().unwrap_or_default();
+        record.detail = Some(format!(
+            "{detail} (written while {}{more} ran over it)",
+            shown.join(", ")
+        ));
+    }
+    (record, found)
 }
 
 /// The `suite` record of each candidate suite: what was known of it
