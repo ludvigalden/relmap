@@ -52,10 +52,14 @@ pub(crate) struct Evaluated<'s> {
     pub(crate) watermark: Option<String>,
 }
 
+/// Run `relmap decide`. Decisions that hold an error exit 1; a run
+/// that could not decide at all prints no decision and exits 3, since
+/// it cannot vouch for what the branch must publish.
 pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     let evaluated = match evaluate(session, &args) {
         Ok(evaluated) => evaluated,
-        Err(exit) => return exit,
+        Err(Exit::Usage) => return Exit::Usage,
+        Err(_) => return Exit::Withheld,
     };
     if args.json {
         if let Err(exit) = vet::print_json(

@@ -3018,7 +3018,7 @@ case decide-without-git
     fixture tern
     path-without git
     run decide --branch main
-    exit 1
+    exit 3
     stderr git cannot be run
     stderr decide needs git to read the tags of origin
     stdout-lacks decision
@@ -3028,7 +3028,7 @@ case decide-no-such-remote
     fixture tern
     in-history
     run decide --branch main
-    exit 1
+    exit 3
     stderr relmap: cannot read the tags of remote origin: git ls-remote --tags origin failed
     stderr decide reads tags through git and never fetches
     stdout-lacks decision
@@ -3039,7 +3039,7 @@ case decide-unreachable-remote
     in-history
     remote-tags fixtures/tags.txt
     run decide --branch main --remote file:///relmap-fixtures-no-such-remote.git
-    exit 1
+    exit 3
     stderr relmap: cannot read the tags of remote file:///relmap-fixtures-no-such-remote.git
     stdout-lacks decision
 
@@ -3049,7 +3049,7 @@ case decide-tag-objects-not-fetched
     in-history
     remote-tags fixtures/tags.txt unfetched
     run decide --branch main
-    exit 1
+    exit 3
     errors RELMAP-TAG001 RELMAP-TAG001 RELMAP-TAG001 RELMAP-TAG001 RELMAP-TAG001
     stderr the repository does not hold the object of tag tern-v0.3.0
     stderr run git fetch --tags origin first: relmap reads tags and never fetches
@@ -3064,7 +3064,7 @@ case decide-stale-version-file
     in-history
     remote-tags fixtures/tags.txt
     run decide --branch main
-    exit 1
+    exit 3
     errors RELMAP-GEN001
     stderr version file changelog/versions/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
     stdout-lacks decision
@@ -3167,7 +3167,7 @@ case decide-assume-covered-not-ancestor
     in-history
     remote-tags fixtures/tags.txt
     run decide --branch main --assume-covered refs/fixture/c0ffee0000000000000000000000000000000017
-    exit 1
+    exit 3
     errors RELMAP-DEC002
     stderr names commit c0ffee0000000000000000000000000000000017, which is no ancestor of HEAD
     stdout-lacks decision
@@ -3178,7 +3178,7 @@ case decide-assume-covered-unknown
     in-history
     remote-tags fixtures/tags.txt
     run decide --branch main --assume-covered no-such-commit
-    exit 1
+    exit 3
     errors RELMAP-DEC001
     stderr --assume-covered no-such-commit names no commit of the repository
     stdout-lacks decision
@@ -3192,9 +3192,22 @@ case decide-delivery-cycle
     in-history
     remote-tags fixtures/tags.txt
     run decide --branch main
-    exit 1
+    exit 3
     errors RELMAP-DEC003
     stderr api after notify (services/api runtime services/notify callee-first), notify after api (services/notify runtime services/api)
+    stdout-lacks decision
+
+# decide distinguishes deciding from not deciding: decisions that hold
+# an error exit 1 (tern-decide-main), and a run that could not decide
+# at all prints no decision and exits 3. Here one release record is out
+# of order, so the changelog does not load.
+case decide-could-not-decide
+    kind relmap
+    fixture tern
+    layer invalid/release-out-of-order
+    run decide --branch main
+    exit 3
+    errors RELMAP-REL002
     stdout-lacks decision
 
 # relmap explain. The line form runs the same decision decide runs and

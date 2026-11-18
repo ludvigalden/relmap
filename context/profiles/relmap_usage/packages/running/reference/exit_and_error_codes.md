@@ -7,7 +7,7 @@
 | 0    | clean    | the run found nothing to report, or reported only warnings and info                                                                                                                                                                                                                                                                                                         |
 | 1    | findings | any error-level diagnostic (a schema violation, an uncovered commit under the error policy, a drifted version file, a lock that must be re-created), or a load failure: a declaration that cannot be read, a git command that failed                                                                                                                                        |
 | 2    | usage    | the command line was wrong: an unknown verb, subcommand or flag, a missing required argument (`relmap export` without `--out`, `relmap lock` with neither `--check` nor a subcommand, `relmap decide` without `--branch`), a target relmap does not export, or an argument naming no usable path (a `--root` that cannot be opened, a line the branch publishes nothing on) |
-| 3    | withheld | the result cannot vouch for what was asked (`check`, `fix`, `test`, `install`, `run`, `plan`, `tools`): a tool error, a prominent skip, a cut-short or interrupted task, a request nothing selects, or a tool that cannot be had                                                                                                                                            |
+| 3    | withheld | the result cannot vouch for what was asked (`check`, `fix`, `test`, `install`, `run`, `plan`, `tools`, `decide`): a tool error, a prominent skip, a cut-short or interrupted task, a request nothing selects, a tool that cannot be had, or a `decide` that could not decide                                                                                                |
 
 The run verbs (`check`, `fix`, `test`, `install`, `run`) exit 0 or 1
 only when their verdict is complete, and 3 otherwise;
@@ -18,6 +18,13 @@ runs among them) or the map cannot be planned from (cause
 actions are ordered in a circle). `relmap tools` exits 3 when a tool cannot be had, and
 `tools outdated` 1 when a lock is behind; `relmap store verify` exits
 1 when an entry is no longer what was installed.
+
+`relmap decide` exits 1 when it decided and a decision is `error`, and
+3 when it could not decide at all and printed no decision: the map or
+the changelog does not load, the remote's tags cannot be read, the
+coverage walk, the derivation or the delivery order stops, or a
+version file a decision cites is stale. A malformed command line is
+still 2.
 
 `--help` and `--version` exit 0.
 

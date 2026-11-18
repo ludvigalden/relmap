@@ -251,6 +251,10 @@ release record includes yet is `none` with the reason `unreleased
 changes need a release record` and their count, as `pending N` (in
 JSON, `pending`), on each of its channels; this holds for a line that
 delivers no artifact too, which `decide` never publishes.
+`decide` exits 0 when no decision is `error` and 1 when one is; a run
+that could not decide at all (the remote's tags, the coverage walk,
+the derivation or the version files stopped it) prints no decision and
+exits 3, since it cannot vouch for what the branch must publish.
 `--assume-covered <COMMIT>` starts the coverage walk after a commit an
 earlier run already checked.
 
