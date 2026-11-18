@@ -468,12 +468,17 @@ A portable Ruby build with gem, bundle, irb and rake, pinned by
 `jvm.java` (Temurin through the foojay discovery API, pinned by
 `.java-version` or `.sdkmanrc`), `jvm.openjdk` (the same builds through
 Adoptium's API), `jvm.kotlin` and `jvm.gradle`, which run on
-`jvm.java`. The profile maps a Gradle build by its settings script
-(`gradle-project`, `gradle-project-groovy`).
+`jvm.java`, and `jvm.maven` (from the Apache archive, pinned by the Maven
+wrapper's distribution where a project has one), which does too. The
+profile maps a Gradle build by its settings script (`gradle-project`,
+`gradle-project-groovy`) and a Maven project by its `pom.xml`
+(`maven-project`: a multi-module build's aggregator and each of its
+modules), whose `target/` its ignore set `maven-artifacts` ignores.
 
-| Action            | Kind | Selects       | Default | Labels | Notes                                |
-| ----------------- | ---- | ------------- | ------- | ------ | ------------------------------------ |
-| `jvm.gradle-test` | test | Gradle builds | off     | -      | gradle 9.9.1; network; read as JUnit |
+| Action            | Kind | Selects               | Default | Labels | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ---- | --------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `jvm.gradle-test` | test | Gradle builds         | off     | -      | gradle 9.9.1; network; read as JUnit                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `jvm.maven-test`  | test | `maven-project` units | on      | -      | maven 3.9.11; network; `mvn -B -ntp -fae test`: a whole request runs each reactor once from its root, its modules' tasks `reactor-module` skips, and a request inside a module runs it and what it is built from (`-pl MODULE -am`) from the reactor's root; the Surefire reports this run wrote, read as JUnit, a failure at its own class's stack frame; a compiler error at its position, a goal that failed otherwise a `maven-goal` finding |
 
 ## dart
 

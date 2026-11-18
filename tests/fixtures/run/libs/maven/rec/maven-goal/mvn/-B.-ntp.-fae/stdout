@@ -1,0 +1,2 @@
+[INFO] BUILD FAILURE
+[ERROR] Failed to execute goal org.apache.rat:apache-rat-plugin:0.18:check (rat-check) on project parent: Counter(s) UNAPPROVED exceeded minimum or maximum values. -> [Help 1]

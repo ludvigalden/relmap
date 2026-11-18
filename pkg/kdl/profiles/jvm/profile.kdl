@@ -1,7 +1,8 @@
 // The jvm profile: Gradle builds, each marked by its settings script,
-// and their Java and Kotlin sources.
+// Maven projects, each marked by its pom.xml, and their Java and Kotlin
+// sources.
 profile jvm layer=ecosystem {
-    about "Gradle builds and their Java and Kotlin sources"
+    about "Gradle builds, Maven projects and their Java and Kotlin sources"
     import "../core/profile.kdl" repeated=coalesce
 
     facet ecosystem {
@@ -21,6 +22,11 @@ profile jvm layer=ecosystem {
         glob "build.gradle" "build.gradle.kts" "settings.gradle" "settings.gradle.kts" "gradle.properties"
         overrides kotlin-source
     }
+    class maven-build {
+        tags jvm manifest
+        glob "pom.xml"
+        overrides xml-config
+    }
     class java-version {
         tags jvm config
         glob ".java-version" ".sdkmanrc" ".kotlin-version"
@@ -39,11 +45,26 @@ profile jvm layer=ecosystem {
         manifests gradle-build
     }
 
+    // Every pom.xml marks a project: a multi-module build's aggregator
+    // and each of its modules alike. Which of them is a reactor's root
+    // is the test action's to find, by the modules the poms list.
+    component maven-project {
+        tags jvm
+        marker "pom.xml"
+        contains java-source kotlin-source
+        manifests maven-build
+    }
+
     // ---- git: what the ecosystem never commits, what it tracks ----------
     // An ignore set names only what the ecosystem never commits; a
     // directory a tool merely does not walk is no ignore line.
     ignore-set artifacts {
         about "build output and the build tools' caches"
         ignore ".gradle/" "build/" ".kotlin/" "*.class"
+    }
+    ignore-set maven-artifacts {
+        about "Maven's build output"
+        when "file pom.xml"
+        ignore "target/"
     }
 }
