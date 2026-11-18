@@ -25650,3 +25650,45 @@ case run-skips-few-each
     stderr demo.cfg@d1
     stderr demo.cfg@d3
     stderr-lacks more group(s)
+
+# ---- verdict stream: --only names a built-in task ----
+# `--only files` runs the files task alone: no declared action.
+case files-check-only-files
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only files --json
+    exit 1
+    stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
+    stdout-lacks "action":"demo.fmt"
+    stdout "tasks":1,
+
+# Beside an action, both run.
+case files-check-only-files-and-action
+    kind relmap
+    fixture files/base
+    layer files/adopted
+    step relmap files
+    step stub subst app.json 120 121
+    run check --only files --only demo.fmt --json
+    exit 1
+    stdout {"type":"task","id":"files","action":"files","form":"check","status":"findings"
+    stdout "action":"demo.fmt"
+
+# plan takes the name too, and plans no action for it.
+case files-plan-only-files
+    kind relmap
+    fixture files/base
+    run plan check --only files
+    exit 0
+    stdout plan: tasks=0 skipped=0
+
+# `test` has no files task: the name is an action it does not know.
+case files-test-only-files-unknown
+    kind relmap
+    fixture files/base
+    run test --only files
+    exit 2
+    stderr no action is named files

@@ -245,12 +245,9 @@ fn explained_line(explained: &Explained) -> String {
     }
 }
 
-/// The probes laid over the plan, as the run would meet them. A tool a
-/// run would install or fetch (planning does neither) keeps its tasks
-/// with a note; one the run could not have either, because no provider
-/// has it or the caller said `--no-install` or `--offline`, makes them
-/// the skip the run would make (`tool-missing`, `tool-pin-mismatch`,
-/// `tool-unusable`), as does an unmet `require`.
+/// The probes laid over the plan as the run would meet them: a tool the
+/// run would install keeps its tasks with a note, one it could not have
+/// makes them the skip the run would make, as does an unmet `require`.
 fn probed(
     decls: &run_model::model::Decls,
     planned: &run_model::plan::PlanRequest,
@@ -438,6 +435,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
     // the host already has it. What the caller asked of the run (its own
     // --offline and --no-install) is kept to plan by.
     let caller = (options.offline, options.no_install);
+    // The built-in tasks `--only` may name are no declared action: named
+    // alone, they leave no action to plan.
+    if matches!(request.verb, super::Verb::Check | super::Verb::Fix) {
+        super::builtins(&mut options);
+    }
     options.no_install = true;
     options.offline = true;
     options.frozen = true;
@@ -559,6 +561,11 @@ pub(crate) fn plan(flags: &RunFlags, request: Request, batch: Option<u32>, expla
         }
         plan = run_model::plan::plan(&world.decls, &index, &planned);
         probed(&world.decls, &planned, &unavailable, caller, &mut plan);
+    }
+    if options.prelude_only {
+        plan.tasks.clear();
+        plan.skips.clear();
+        plan.unselected.clear();
     }
     for error in &plan.errors {
         eprintln!(

@@ -203,6 +203,10 @@ pub struct Options {
     /// each with its findings: reported first and counted in the
     /// verdict like any other.
     pub prelude: Vec<(TaskRecord, Vec<Finding>)>,
+    /// `--only` named built-in tasks alone (`files`, `commits`,
+    /// `committed-tests`): the prelude is the run, and no declared
+    /// action is planned.
+    pub prelude_only: bool,
     /// What each suite-bound action is to run, by the action's name.
     pub suites: BTreeMap<Ref, run_model::cases::SuiteRun>,
     /// The selection of a run over suites.
@@ -255,6 +259,7 @@ impl Default for Options {
             hook: false,
             cases_only: false,
             prelude: Vec::new(),
+            prelude_only: false,
             env: std::env::vars_os()
                 .filter_map(|(key, value)| {
                     Some((key.into_string().ok()?, value.into_string().ok()?))
