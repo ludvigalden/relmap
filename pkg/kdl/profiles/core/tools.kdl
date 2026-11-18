@@ -65,11 +65,19 @@ profile core layer=core {
     // grep exits 0 when a line matched, 1 when none did and 2 on an
     // error; -I skips binary files, -H names the file even when one is
     // given. Verified against GNU grep 3.11.
+    //
+    // Code (the `code` tag) is passed by: whether a trailing blank is
+    // whitespace or part of a string literal (a multi-line string, a raw
+    // string, a heredoc) only the language can tell, and stripping it
+    // from a literal changes the program. Its formatter strips it where
+    // it is whitespace (rustfmt, gofmt, ruff format, biome, prettier);
+    // a repository with code no formatter keeps may turn on
+    // core.code-trailing-whitespace, which reports and never fixes.
     action trailing-whitespace kind=lint tool=core.grep {
-        about "Finds lines that end in spaces or tabs"
+        about "Finds lines that end in spaces or tabs, outside code"
         on files {
             tags source config docs test manifest
-            not-tags generated fixture
+            not-tags generated fixture code
         }
         // Markdown spells a line break as two trailing spaces: the
         // action below judges it.
@@ -86,12 +94,28 @@ profile core layer=core {
         // change where there is none.
         fix "sh" "-c" #"t=$(mktemp) || exit 2; for f; do grep -qIE '[[:blank:]]+$' "$f" || continue; sed -e 's/[[:blank:]]*$//' "$f" > "$t" && cat "$t" > "$f" || exit 2; done; rm -f "$t""# "sh" "{files}"
     }
+    action code-trailing-whitespace kind=lint tool=core.grep default=off {
+        about "Reports lines of code that end in spaces or tabs, without fixing them"
+        on files {
+            tags code
+            not-tags generated fixture
+        }
+        check "grep" "-nHIE" "[[:blank:]]+$" "{files}" {
+            ok 1
+            findings 0
+            parse core.matched-lines rule="trailing-whitespace" severity=warn message="Trailing whitespace (in a string literal it is part of the program)"
+        }
+    }
     // Markdown: two spaces after the text are a line break, and stay; a
     // single space, three or more blanks, or a line of blanks alone is
     // trailing whitespace. The fix removes it and keeps a break as two
     // spaces.
+    // Where rumdl lints a file (markdown-lint, configured), its MD009 is
+    // the trailing-whitespace check, by the file's own configuration:
+    // both serve the concern, and rumdl is preferred.
     action markdown-trailing-whitespace kind=lint tool=core.grep {
         about "Finds trailing whitespace in markdown that is no line break"
+        concern trailing-whitespace
         on files {
             glob "*.md" "*.mdx" "*.markdown"
             not-tags generated fixture
@@ -127,20 +151,25 @@ profile core layer=core {
             parse core.matched-lines rule="private-key" severity=error message="Private key"
         }
     }
-    // A text file whose last byte is not a line feed. The shell lists
-    // each such file and exits 1 when there is one.
+    // A text file whose last byte is not a line feed. One awk reads the
+    // batch: with a record separator no text holds (\001), a file is one
+    // record that keeps its line feeds, and awk lists each file whose
+    // last record does not end in one, exiting 1 when there is one; an
+    // empty file has no record and passes. A name awk would read as an
+    // assignment (it holds `=`) is handed over as ./NAME. Verified
+    // against mawk 1.3.4 and the POSIX awk semantics BSD awk keeps.
     action final-newline kind=lint tool=core.sh {
         about "Finds text files that do not end in a line break"
         on files {
             tags source config docs test manifest
             not-tags generated fixture
         }
-        check "sh" "-c" #"s=0; for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '%s\n' "$f"; s=1; fi; done; exit $s"# "sh" "{files}" {
+        check "sh" "-c" #"n=$#; for f do case $f in *=*) f=./$f ;; esac; set -- "$@" "$f"; done; shift "$n"; exec awk 'BEGIN {{ RS = "\001" }} FNR == 1 && NR > 1 && last !~ /\n$/ {{ print prev; s = 1 }} {{ last = $0; prev = FILENAME }} END {{ if (NR > 0 && last !~ /\n$/) {{ print prev; s = 1 }} exit s }}' "$@""# "sh" "{files}" {
             ok 0
             findings 1
             parse core.paths rule="final-newline" severity=warn message="No line break at the end of the file" fixable=#true
         }
-        fix "sh" "-c" #"for f; do if [ -s "$f" ] && [ "$(tail -c 1 -- "$f" | wc -l)" -eq 0 ]; then printf '\n' >> "$f"; fi; done"# "sh" "{files}"
+        fix "sh" "-c" #"n=$#; for f do case $f in *=*) f=./$f ;; esac; set -- "$@" "$f"; done; shift "$n"; awk 'BEGIN {{ RS = "\001" }} FNR == 1 && NR > 1 && last !~ /\n$/ {{ print prev; s = 1 }} {{ last = $0; prev = FILENAME }} END {{ if (NR > 0 && last !~ /\n$/) {{ print prev; s = 1 }} exit s }}' "$@" | while IFS= read -r f; do printf '\n' >> "$f"; done"# "sh" "{files}"
     }
     // A file over 1 MiB; find prints each and exits 0 either way.
     // The limit is find's -size test, 1 MiB unless a map sets its own:
@@ -294,6 +323,9 @@ profile core layer=core {
         pin "0.3.4"
         versions git "https://github.com/rvben/rumdl" require-asset=#true
         default-version "0.3.4"
+        // rumdl keeps what it found per file, keyed by the file's content
+        // and the configuration: per checkout, outside the tree.
+        cache lint env=RUMDL_CACHE_DIR scope=checkout
         provide host
         provide recipe {
             fetch "https://github.com/rvben/rumdl/releases/download/v{version}/rumdl-v{version}-{arch}-{os}.tar.gz" {
@@ -320,6 +352,7 @@ profile core layer=core {
     }
     action markdown-lint kind=lint tool=core.rumdl default=off {
         about "Lints markdown where rumdl is configured"
+        concern trailing-whitespace
         on files {
             classes markdown
             not-tags generated fixture
@@ -327,12 +360,12 @@ profile core layer=core {
         group config
         config ".rumdl.toml" "rumdl.toml" required=#true
         // Exit 1 when a file has a finding, 2 on a configuration error.
-        check "rumdl" "check" "--no-cache" "--color" "never" "--output-format" "json" "{files}" {
+        check "rumdl" "check" "--color" "never" "--output-format" "json" "{files}" {
             ok 0
             findings 1
             parse core.rumdl-json
         }
-        fix "rumdl" "check" "--fix" "--no-cache" "--color" "never" "{files}" {
+        fix "rumdl" "check" "--fix" "--color" "never" "{files}" {
             ok 0 1
         }
     }
@@ -585,6 +618,11 @@ profile core layer=core {
     // over one that formats by default; the node library ranks Biome,
     // oxfmt and prettier among themselves.
     prefer format core.prettier-format core.dprint-format core.taplo-format {
+        signal config
+    }
+    // rumdl, where it is configured, judges a markdown file's trailing
+    // whitespace by that configuration (MD009).
+    prefer trailing-whitespace core.markdown-lint core.markdown-trailing-whitespace {
         signal config
     }
 

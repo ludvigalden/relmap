@@ -41,7 +41,7 @@ profile api layer=ecosystem {
     }
     // A k6 load test: a script that imports k6.
     class k6-script {
-        tags api test
+        tags api code test
         glob "*.js" "*.ts"
         content #"from\s+['"]k6(/[a-z/-]+)?['"]"#
     }

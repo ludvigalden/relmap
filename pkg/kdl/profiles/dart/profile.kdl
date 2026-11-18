@@ -13,7 +13,7 @@ profile dart layer=ecosystem {
         glob "*.dart"
     }
     class dart-test {
-        tags dart test
+        tags dart code test
         glob "*_test.dart"
         overrides dart-source
     }

@@ -36,7 +36,7 @@ profile python layer=ecosystem {
         content #"\A#!\s*(?:/usr)?/bin/(?:env\s+)?python[0-9.]*\b"#
     }
     class python-test {
-        tags python test
+        tags python code test
         glob "test_*.py" "*_test.py" "conftest.py"
         overrides python-source
     }

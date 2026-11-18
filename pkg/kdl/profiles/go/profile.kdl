@@ -25,7 +25,7 @@ profile go layer=ecosystem {
         glob "*.go"
     }
     class go-test {
-        tags go test
+        tags go code test
         glob "*_test.go"
         overrides go-source
     }
