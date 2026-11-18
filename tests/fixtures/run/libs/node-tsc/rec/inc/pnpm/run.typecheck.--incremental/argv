@@ -1,0 +1,6 @@
+@ROOT@/packages/scripted
+run
+typecheck
+--incremental
+--tsBuildInfoFile
+…/tsconfig.tsbuildinfo
