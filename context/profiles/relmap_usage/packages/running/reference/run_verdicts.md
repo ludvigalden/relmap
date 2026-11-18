@@ -79,7 +79,9 @@ serve to another action; the evidence names it and its signals),
 `credentials-missing` (a secret the task requires is yielded by no
 source and its tool keeps no login: `RELMAP-EXE030` names the secret,
 each source tried and the tool's login hint). A prominent
-skip withholds the verdict (exit 3); the others are listed and do not.
+skip withholds the verdict (exit 3), except a `prerequisite-failed`
+whose prerequisite's findings fail the run by themselves (Gates, below);
+the others are listed and do not.
 An action planned only because another one needs it, or as a gate, is
 listed only for a prominent skip: the install of a package manager that
 locks nothing here, or a type check of a unit without a configuration,
@@ -174,6 +176,14 @@ the finding that blocked it fails the run by itself at the threshold:
 the run is `complete` and exits 1. When it does not (a gate with
 `level=warn` and `--fail-on error`, or a blocking finding outside the
 request), the verdict is `withheld` with the cause `blocked-by`, exit 3.
+
+The same holds for a task skipped because something it `needs` failed
+(`prerequisite-failed`): when the prerequisite failed with findings
+that fail the run by themselves at the threshold (a build that does
+not compile, for the self-check that runs what it builds), the skip
+withholds nothing and the run is `complete`, exit 1. A prerequisite
+that failed as a tool, or whose findings lie below the threshold,
+leaves the skip prominent: `withheld`, exit 3.
 
 A gating action is planned for the members the requested actions
 cover: asking only for a repository-level action attached to no unit

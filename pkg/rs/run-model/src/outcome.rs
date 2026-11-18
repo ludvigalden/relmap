@@ -571,6 +571,15 @@ fn filter(scope: &Scope, task: &Task, findings: Vec<Finding>) -> (Vec<Finding>, 
     })
 }
 
+/// The prerequisite a `prerequisite-failed` skip names, read back from
+/// the evidence `prerequisite_cause` wrote (`ID (STATUS[, CAUSE])`);
+/// `None` for any other evidence.
+pub fn failed_prerequisite(detail: &str) -> Option<&str> {
+    let body = detail.strip_suffix(')')?;
+    let at = body.rfind(" (")?;
+    Some(&body[..at])
+}
+
 /// Why a task cannot run because of what it needs: the first of its
 /// prerequisites (`needs`, as the planner linked them) that did not
 /// deliver. An unsatisfied install probe is `needs-install`; a

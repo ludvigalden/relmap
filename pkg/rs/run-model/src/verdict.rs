@@ -120,9 +120,29 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         tests.add(task.tests);
     }
 
+    let threshold = input.fail_on.unwrap_or(Severity::Hint);
+    // A task skipped because a prerequisite failed was not verified.
+    // That is no loss when the prerequisite failed with findings that
+    // fail the run by themselves at the threshold, as for a gate.
+    let failing_prerequisite = |task: &TaskRecord| {
+        task.cause == Some(Cause::Skip(SkipReason::PrerequisiteFailed))
+            && task
+                .detail
+                .as_deref()
+                .and_then(crate::outcome::failed_prerequisite)
+                .and_then(|id| input.tasks.iter().find(|other| other.id == id))
+                .is_some_and(|prerequisite| {
+                    prerequisite.status == TaskStatus::Findings
+                        && findings.iter().any(|finding| {
+                            finding.action == prerequisite.action && finding.severity >= threshold
+                        })
+                })
+    };
     let prominent_task = |task: &&TaskRecord| match (&task.status, &task.cause) {
         (TaskStatus::Error | TaskStatus::Unverified, _) => true,
-        (TaskStatus::Skipped, Some(Cause::Skip(reason))) => reason.prominent(),
+        (TaskStatus::Skipped, Some(Cause::Skip(reason))) => {
+            reason.prominent() && !failing_prerequisite(task)
+        }
         _ => false,
     };
     let withholding_task = input
@@ -138,7 +158,6 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
     // A member a gate withheld was not verified by what the gate
     // blocked. That is no loss only when the finding that blocked it
     // fails the run by itself at the threshold.
-    let threshold = input.fail_on.unwrap_or(Severity::Hint);
     let withheld_member = input
         .tasks
         .iter()
