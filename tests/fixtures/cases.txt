@@ -25606,3 +25606,47 @@ case run-probe-panic-plan
     exit 0
     stdout tool-missing: demo.panicky: host: the version probe failed: exit 101: thread 'main' panicked at src/main.rs:1:1:; it broke
     stdout-lacks frame_zero
+
+# ---- verdict stream: many skips of one action for one reason ----
+# More than three skips of one action for one reason that withholds
+# nothing are one row of the human view, at the first, saying how many
+# more there are; the JSON keeps one record each.
+case run-skips-many-one-row
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run check
+    exit 0
+    stderr demo.cfg           skipped
+    stderr skipped                                   config-missing: no lint.toml at or above d1 (and 4 more group(s) for the same reason)
+    stderr-lacks demo.cfg@d2
+    stderr-lacks demo.cfg@d5
+
+case run-skips-many-json-each
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run check --json
+    exit 0
+    stdout {"id":"demo.cfg@d5","action":"demo.cfg","reason":"config-missing","evidence":"no lint.toml at or above d5"}
+
+case run-skips-many-plan
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run plan check
+    exit 0
+    stdout config-missing: no lint.toml at or above d1 (and 4 more group(s) for the same reason)
+    stdout-lacks demo.cfg@d3
+    stdout skipped=5
+
+# Three are listed each.
+case run-skips-few-each
+    kind relmap
+    fixture run/base
+    layer run/skips-many
+    run check d1 d2 d3
+    exit 0
+    stderr demo.cfg@d1
+    stderr demo.cfg@d3
+    stderr-lacks more group(s)
