@@ -25509,3 +25509,21 @@ case run-unchecked-not-for-test
     run test u --json
     exit 3
     stdout-lacks "unchecked"
+
+# ---- verdict stream: --dependents and actions on files ----
+# A format or lint of files reads the files it is given: --dependents
+# keeps it on the request, while an action on directories (a package a
+# compiler reads with what it is built from) and on units follows the
+# edges to the dependents.
+case run-world-plan-dependents-files-stay
+    kind relmap
+    fixture run/base
+    layer run/world
+    run plan check --dependents crates/core/src/lib.txt --only demo.fmt --only demo.notes --only demo.dirs
+    exit 0
+    stdout demo.fmt@crates/core       check requested        0     1  stub fmt-check src/lib.txt
+    stdout-lacks demo.fmt@crates/app
+    stdout-lacks demo.fmt@crates/cli
+    stdout demo.notes@.               check requested        1     1  stub echo crates/core/src/lib.txt
+    stdout demo.dirs@crates/app/src
+    stdout demo.dirs@crates/cli/src
