@@ -1,0 +1,8 @@
+@ROOT@/packages/lint
+exec
+tsc
+--noEmit
+--pretty
+false
+-p
+.

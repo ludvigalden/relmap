@@ -10332,6 +10332,81 @@ case libs-node-tsc-findings
     exit 1
     records expect/tsc-findings.jsonl
 
+# ---- tsc stream: node.tsc checks incrementally ----
+# A typecheck script that is one plain tsc is handed the incremental
+# flags through pnpm run; one that sets an environment variable runs as
+# written; a package with no script is checked by tsc itself,
+# incrementally.
+case libs-node-tsc-plan-forms
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-tsc
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run plan check --only node.tsc
+    exit 0
+    stdout node.tsc@packages/scripted
+    stdout exec pnpm "$@" sh incremental run typecheck
+    stdout node.tsc@packages/envscript
+    stdout exec pnpm "$@" sh as-written run typecheck
+    stdout exec pnpm "$@" sh incremental exec tsc --noEmit --pretty false -p .
+
+# The direct form, through the wrapper with the host's sh: tsc is
+# handed --incremental and a build-information file the tool store
+# keeps for the checkout, never one in the tree.
+case libs-node-tsc-incremental-direct
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-tsc
+    env STUB_TOOLS %tree%/rec/inc:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin node pnpm biome
+    step stub write node_modules/.pnpm/lock.yaml installed
+    run check --only node.tsc packages/broken
+    exit 1
+    stderr TS2322
+    file-holds %case%/log pnpm exec tsc --noEmit --pretty false -p . --incremental --tsBuildInfoFile
+    file-holds %case%/log /cache/node.pnpm/tsbuildinfo/co-
+    file-holds %case%/log /packages/broken/tsconfig.tsbuildinfo\n
+    no-file packages/broken/tsconfig.tsbuildinfo
+
+# A plain tsc script: pnpm run passes the flags on to it.
+case libs-node-tsc-incremental-script
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-tsc
+    env STUB_TOOLS %tree%/rec/inc:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin node pnpm biome
+    step stub write node_modules/.pnpm/lock.yaml installed
+    run check --only node.tsc packages/scripted
+    exit 0
+    file-holds %case%/log pnpm run typecheck --incremental --tsBuildInfoFile
+    file-holds %case%/log /packages/scripted/tsconfig.tsbuildinfo\n
+
+# A TypeScript that cannot check incrementally without emitting (3.x:
+# TS5053) is run again without the flags, and its findings are those
+# of that run; what it said of the flags is no finding.
+case libs-node-tsc-incremental-fallback
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-tsc
+    env STUB_TOOLS %tree%/rec/fallback:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_STATE %case%/stub-applied
+    env STUB_LOG %case%/log
+    step stub link %case%/bin node pnpm biome
+    step stub write node_modules/.pnpm/lock.yaml installed
+    run check --only node.tsc packages/broken
+    exit 1
+    stderr TS2322
+    stderr-lacks TS5053
+    file-holds %case%/log pnpm exec tsc --noEmit --pretty false -p . --incremental --tsBuildInfoFile
+    file-holds %case%/log pnpm exec tsc --noEmit --pretty false -p .\n
+
 # node.tsc: an error of the project itself, with no file, is a finding.
 case libs-node-tsc-project
     kind relmap
@@ -10651,9 +10726,10 @@ case libs-web-unit-id-per-kind
     exit 0
     stdout -p sample_kit
 
-# node.tsc: the site's manifest has a typecheck script, which checks it;
-# the shop is checked by tsc, with its member that borrows its
-# tsconfig.json in the same task.
+# node.tsc: the site's manifest has a typecheck script, which checks it
+# as written, since it does more than run tsc; the shop is checked by
+# tsc, incrementally, with its member that borrows its tsconfig.json in
+# the same task.
 case libs-web-tsc-plan
     kind relmap
     fixture run/libs/web
@@ -10663,9 +10739,9 @@ case libs-web-tsc-plan
     run plan check --only node.tsc
     exit 0
     stdout node.tsc@apps/site
-    stdout pnpm run typecheck
+    stdout exec pnpm "$@" sh as-written run typecheck
     stdout node.tsc@apps/shop
-    stdout pnpm exec tsc --noEmit --pretty false -p .
+    stdout exec pnpm "$@" sh incremental exec tsc --noEmit --pretty false -p .
     stdout-lacks node.tsc@apps/shop/ext/one
 
 case libs-web-tsc-script
@@ -16029,7 +16105,7 @@ case work-libs-vitest
     env STUB_TOOLS %tree%/rec/work-vitest:%tree%/rec/versions
     env STUB_ROOT %tree%
     step stub link %case%/bin node pnpm biome sh
-    run test --work %tree%/.work-tests/main --only node.vitest --json
+    run test --work %tree%/.work-tests/main --only node.vitest --json --max-tools 1
     exit 1
     records expect/work-vitest.jsonl
 

@@ -1,0 +1,1 @@
+error TS5053: Option 'noEmit' cannot be specified with option 'incremental'.

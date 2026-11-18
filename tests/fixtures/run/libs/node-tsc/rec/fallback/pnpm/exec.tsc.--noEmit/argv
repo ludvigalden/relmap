@@ -1,0 +1,11 @@
+@ROOT@/packages/broken
+exec
+tsc
+--noEmit
+--pretty
+false
+-p
+.
+--incremental
+--tsBuildInfoFile
+…/tsconfig.tsbuildinfo
