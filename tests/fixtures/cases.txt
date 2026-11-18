@@ -6638,6 +6638,23 @@ case run-max-tools-flag
     exit 0
     overlap %case%/hold.log 5
 
+# ---- sched: dependency-driven scheduling ----
+
+# Scheduling. A task starts as soon as what it needs is done: the task
+# that needs a quick one runs while an unrelated slow one is still
+# running, instead of waiting for everything planned before it.
+case run-schedule-unrelated
+    kind relmap
+    fixture run/base
+    layer run/schedule
+    env HOLDLOG %case%/hold.log
+    run check --max-tools 4
+    exit 0
+    file-holds %case%/hold.log end prep\nstart after\nend after\nend slow
+    stderr demo.after@.  check clean
+
+# ---- end sched ----
+
 # Concurrency. `slots` is how much of the limit one invocation takes: a
 # task weighing all of it runs alone, the others share it.
 case run-slots

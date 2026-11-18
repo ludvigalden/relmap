@@ -1,6 +1,6 @@
-//! The run loop: tools provisioned, then tasks scheduled phase by phase
-//! under the limit on live tool processes, with gates narrowing what
-//! follows them.
+//! The run loop: tools provisioned, then each task started as soon as
+//! what it is after is done, under the limit on live tool processes,
+//! with gates narrowing what follows them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -98,6 +98,20 @@ struct Pass<'a, 'c> {
     by_id: BTreeMap<String, usize>,
     gate: GateState,
     peak: u32,
+    /// Each task's `after`, by position; tasks outside the pass left out.
+    after: Vec<Vec<usize>>,
+    /// Each task's `needs`, by position.
+    needs: Vec<Vec<usize>>,
+    /// Whether the task is to run: every task but a prerequisite, which
+    /// is wanted once a task that needs it is about to run.
+    wanted: Vec<bool>,
+    /// The gates the task is after have been applied to it.
+    admitted: Vec<bool>,
+    /// Tasks that started while this prerequisite was not wanted, though
+    /// they are after it: if it comes to be wanted, it waits for them.
+    deferred: Vec<Vec<usize>>,
+    /// Queued or running.
+    started: Vec<bool>,
 }
 
 fn judged(result: &TaskResult) -> bool {
@@ -179,23 +193,82 @@ impl Pass<'_, '_> {
         }
     }
 
-    /// The prerequisites the tasks wait for that have not run, theirs
-    /// included.
-    fn needed(&self, of: &[usize]) -> BTreeSet<usize> {
-        let mut out = BTreeSet::new();
-        let mut stack = of.to_vec();
-        while let Some(at) = stack.pop() {
-            for id in &self.tasks[at].needs {
-                if let Some(dep) = self.by_id.get(id)
-                    && self.done[*dep].is_none()
-                    && self.tasks[*dep].role == Role::Prerequisite
-                    && out.insert(*dep)
-                {
-                    stack.push(*dep);
+    /// Whether a task another one waits for has ended for good: it is
+    /// done, and, if every gate over it is speculative, those gates are
+    /// done too, so its result can no longer be discarded and run again.
+    fn settled(&self, dep: usize) -> bool {
+        self.done[dep].is_some()
+            && (!self.tasks[dep].speculative
+                || self.tasks[dep]
+                    .gated_by
+                    .iter()
+                    .filter_map(|id| self.by_id.get(id))
+                    .all(|gate| self.done[*gate].is_some()))
+    }
+
+    /// Whether what the task is after (beside its `needs`) lets it start.
+    /// A prerequisite nothing wants does not hold it back: it runs, if
+    /// it comes to be wanted, only once the task has ended, as it would
+    /// have where its needer comes later.
+    fn after_done(&self, at: usize) -> bool {
+        self.after[at]
+            .iter()
+            .all(|dep| self.settled(*dep) || (!self.wanted[*dep] && !self.started[*dep]))
+            && self.deferred[at]
+                .iter()
+                .all(|dep| self.done[*dep].is_some())
+    }
+
+    /// Moves every task that can start now onto the queue, in plan order,
+    /// and settles those the gates or their prerequisites leave out.
+    /// Answers whether anything changed.
+    fn advance(&mut self, queue: &mut Vec<usize>) -> bool {
+        let mut changed = false;
+        loop {
+            let mut moved = false;
+            for at in 0..self.tasks.len() {
+                if self.done[at].is_some() || self.started[at] || !self.wanted[at] {
+                    continue;
                 }
+                if !self.after_done(at) {
+                    continue;
+                }
+                if !self.admitted[at] {
+                    self.admitted[at] = true;
+                    moved = true;
+                    if !self.admit(at) {
+                        continue;
+                    }
+                }
+                // Prerequisites run only for the tasks the gates let
+                // through, once such a task is about to run.
+                for dep in self.needs[at].clone() {
+                    if !self.wanted[dep] && self.tasks[dep].role == Role::Prerequisite {
+                        self.wanted[dep] = true;
+                        moved = true;
+                    }
+                }
+                if !self.needs[at].iter().all(|dep| self.settled(*dep)) {
+                    continue;
+                }
+                moved = true;
+                if !self.ready(at) {
+                    continue;
+                }
+                for dep in self.after[at].clone() {
+                    if self.done[dep].is_none() && !self.started[dep] && !self.wanted[dep] {
+                        self.deferred[dep].push(at);
+                    }
+                }
+                self.started[at] = true;
+                Self::enqueue(queue, at);
             }
+            if !moved {
+                break;
+            }
+            changed = true;
         }
-        out
+        changed
     }
 
     /// A task nothing may run beside: a generator compared in place
@@ -349,15 +422,16 @@ impl Pass<'_, '_> {
         }
     }
 
-    /// Runs a set of tasks with no order between them.
-    fn execute(&mut self, set: Vec<usize>) {
-        let mut queue = set;
-        queue.sort_unstable();
+    /// Runs the tasks: each starts once what it is after is done and the
+    /// limits let it, until nothing is left that can start.
+    fn run(&mut self) {
+        let mut queue: Vec<usize> = Vec::new();
         let mut running: BTreeMap<usize, Live> = BTreeMap::new();
         let (report, reports) = mpsc::channel::<(usize, Finished)>();
         std::thread::scope(|scope| {
             loop {
                 if !signals::interrupted() {
+                    self.advance(&mut queue);
                     let mut at_queue = 0;
                     while at_queue < queue.len() {
                         let at = queue[at_queue];
@@ -377,7 +451,10 @@ impl Pass<'_, '_> {
                     }
                 }
                 if running.is_empty() {
-                    break;
+                    if signals::interrupted() || queue.is_empty() {
+                        break;
+                    }
+                    continue;
                 }
                 if let Ok((at, finished)) = reports.recv_timeout(Duration::from_millis(50))
                     && let Some(live) = running.remove(&at)
@@ -386,51 +463,6 @@ impl Pass<'_, '_> {
                 }
             }
         });
-    }
-
-    fn run(&mut self) {
-        let phases: BTreeSet<u32> = self.tasks.iter().map(|task| task.phase).collect();
-        for phase in phases {
-            if signals::interrupted() {
-                break;
-            }
-            let wave: Vec<usize> = (0..self.tasks.len())
-                .filter(|at| {
-                    let task = &self.tasks[*at];
-                    task.phase == phase
-                        && task.role != Role::Prerequisite
-                        && self.done[*at].is_none()
-                })
-                .collect();
-            let mut candidates = Vec::new();
-            for at in wave {
-                if self.admit(at) {
-                    candidates.push(at);
-                }
-            }
-            // Prerequisites run only now, for the tasks the gates let
-            // through, theirs first.
-            let mut by_phase: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-            for at in self.needed(&candidates) {
-                by_phase.entry(self.tasks[at].phase).or_default().push(at);
-            }
-            for group in by_phase.into_values() {
-                let mut set = Vec::new();
-                for at in group {
-                    if self.admit(at) && self.ready(at) {
-                        set.push(at);
-                    }
-                }
-                self.execute(set);
-            }
-            let mut set = Vec::new();
-            for at in candidates {
-                if self.done[at].is_none() && self.ready(at) {
-                    set.push(at);
-                }
-            }
-            self.execute(set);
-        }
     }
 }
 
@@ -450,7 +482,33 @@ pub(crate) fn run_pass(cx: &Cx<'_>, tasks: Vec<Task>) -> PassOutput {
         by_id,
         gate: GateState::new(),
         peak: 0,
+        after: Vec::new(),
+        needs: Vec::new(),
+        wanted: Vec::new(),
+        admitted: vec![false; count],
+        deferred: vec![Vec::new(); count],
+        started: vec![false; count],
     };
+    let positions = |ids: &[String]| -> Vec<usize> {
+        ids.iter()
+            .filter_map(|id| pass.by_id.get(id).copied())
+            .collect()
+    };
+    pass.after = pass
+        .tasks
+        .iter()
+        .map(|task| positions(&task.after))
+        .collect();
+    pass.needs = pass
+        .tasks
+        .iter()
+        .map(|task| positions(&task.needs))
+        .collect();
+    pass.wanted = pass
+        .tasks
+        .iter()
+        .map(|task| task.role != Role::Prerequisite)
+        .collect();
     pass.run();
     let interrupted = signals::interrupted();
     let mut output = PassOutput {
