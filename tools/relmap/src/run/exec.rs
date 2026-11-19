@@ -75,11 +75,12 @@ pub(crate) struct ToolsShimsArgs {
     /// A repository root whose tools get a shim; repeatable (default:
     /// the nearest directory at or above the current one that holds
     /// map/)
-    // `--roots PATTERN` (roots named by a pattern, as the run verbs take
-    // them) is not here: pattern expansion is another change's, and the
-    // coordinator adds the flag at the merge, feeding `roots` below.
     #[arg(long = "root", value_name = "DIR")]
     roots: Vec<PathBuf>,
+    /// Roots named by a pattern: an absolute path with exactly one `*`,
+    /// matching the directories that hold map/; repeatable
+    #[arg(long = "roots", value_name = "PATTERN")]
+    patterns: Vec<String>,
 }
 
 /// What an executable name means in a map.
@@ -856,10 +857,15 @@ fn write_executable(path: &Path, text: &str) -> std::io::Result<()> {
 /// any more are removed, and a file relmap did not write is left alone
 /// and said.
 pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
-    let roots: Vec<Option<PathBuf>> = if args.roots.is_empty() {
+    // One shim directory serves every root named: the roots are read
+    // here, in this process, and never fanned out to one run each.
+    let roots: Vec<Option<PathBuf>> = if args.roots.is_empty() && args.patterns.is_empty() {
         vec![None]
     } else {
-        args.roots.iter().cloned().map(Some).collect()
+        match crate::roots::expand(&args.roots, &args.patterns, crate::roots::Marker::Map) {
+            Ok(roots) => roots.into_iter().map(Some).collect(),
+            Err(exit) => return exit,
+        }
     };
     let mut names: BTreeSet<String> = BTreeSet::new();
     let mut host_only: BTreeSet<String> = BTreeSet::new();

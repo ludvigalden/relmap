@@ -27668,3 +27668,19 @@ case env-tools-shims-host-only
     stdout names=1 written=1 unchanged=0 removed=0 foreign=0 host-only=1
     file-holds shims/rt tools exec --shim 'rt'
     no-file shims/stub
+
+# ---- environments: merge ----
+
+# `tools shims` takes roots by pattern as the verbs over several roots
+# do, and reads them itself: one shim directory serves them all.
+case env-tools-shims-pattern
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh shim-pattern.sh
+    exit 0
+    stdout a: rt 3.1.4
+    stdout b: rt 4.0.0
+    stdout top: rt 3.1.4
+    stdout relative pattern: exit 2
+    stdout nothing written
