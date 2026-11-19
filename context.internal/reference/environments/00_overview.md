@@ -1,16 +1,18 @@
 # relmap for developer environments
 
-Status: **proposal, revision 2.** Nothing here describes shipped
-behaviour. It is independent of the older proposal under
-`../proposal/`, which it neither extends nor replaces.
+Status: **built, revision 3.** E1 to E9 are implemented on this
+branch, with E5 step 2 deferred. It is independent of the older
+proposal under `../proposal/`, which it neither extends nor replaces.
 
 Revision 1 marked what it assumed without reading the code as
 "confirm". Revision 2 read the code and ran the binary for each of
 those points (`10_verified.md`), turned every recommendation into a
-design a developer can build from, and added one change the reading
-turned up (E9). Syntax in this revision follows the schemas under
-`pkg/kdl/schemas/`; a node or flag that does not exist yet is said to
-be new where it first appears.
+design, and added one change the reading turned up (E9). The owner
+ruled it as recommended and it was built; `80_built.md` says where the
+code differs from the design text and what was not exercised. The
+design files keep the reasoning and describe relmap as it was before
+("Today"); the usage and authoring profiles under `context/` are the
+reference for what relmap does now.
 
 | File                   | What it holds                                                  |
 | ---------------------- | -------------------------------------------------------------- |
@@ -23,6 +25,7 @@ be new where it first appears.
 | `30_release.md`        | E7: getting relmap onto a machine                              |
 | `40_changelog.md`      | E8 and E9: change records for a branch; shallow checkouts      |
 | `70_sequence.md`       | the order of work                                              |
+| `80_built.md`          | where the code differs from the design, and what was not exercised|
 | `90_open-questions.md` | the nine rulings, and what remains open                        |
 
 ## Why
