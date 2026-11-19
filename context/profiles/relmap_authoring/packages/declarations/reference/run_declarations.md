@@ -117,6 +117,14 @@ tool cargo {
 | `provide env "VAR"`                                                                                                                   | a path the named environment variable holds                                                                                                                                                             |
 | `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                              |
 
+The names a tool's `provide host` nodes list and the `bin` names of its
+recipes are the executable names the tool provides outside a run:
+`relmap tools path`, `relmap tools exec` and the shims of `relmap tools
+shims` take them (`reference/tools_and_store.md` in the usage profile).
+A name two tools in use provide must be asked for by the tool's
+`NS.TOOL` (`RELMAP-REQ019`), so give each executable to one tool. A
+directory of shims is never searched by `provide host`.
+
 A recipe's steps run in the order written:
 
 | Step                                                                             | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |

@@ -1,0 +1,14 @@
+// A root of its own under the tree: its map pins rt by its own file and
+// declares nothing else, the stub least of all.
+repo nested {
+    area "."
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        pin line "rt.pin" #"^rt=(?<wanted>\S+)$"# capture=wanted
+        provide recipe {
+            run "sh" "{repo}/../tools/install.sh" "{prefix}" "{version}"
+            bin rt "bin/rt"
+            bin rt-extra "bin/rt-extra"
+        }
+    }
+}

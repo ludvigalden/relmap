@@ -33,7 +33,10 @@ pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
 pub use maint::{Entry, GcOptions, GcReport, WORK_CHECKOUT_MARKER};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
 pub use proc::prepare_children;
-pub use store::{Store, TaskEnv, checkout_cache, location, record_checkout};
+pub use store::{
+    SHIM_MARKER, Store, TaskEnv, checkout_cache, exec_answers, hold_cache, keep_across_exec,
+    location, mark_entry_used, record_checkout, which_without_shims, without_shims,
+};
 pub use versions::{Listed, Listing, Outdated};
 
 /// An error of the store itself (not of one tool).

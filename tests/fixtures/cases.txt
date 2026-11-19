@@ -7464,8 +7464,9 @@ case run-tools-list-resolved
     step relmap tools install
     run tools list --json
     exit 0
-    stdout {"type":"tool","name":"demo.rt","pin":"3.1","pin_source":"declared","version":"3.1.4","provenance":"store:
-    stdout {"type":"tool","name":"demo.stub","pin":null,"pin_source":null,"version":null,"provenance":null,"size":null,"used":false}
+    stdout {"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":
+    stdout {"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:
+    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[]}
 
 # `relmap tools install` resolves every tool an action in effect uses,
 # installing what a recipe provides, and writes the lock.
@@ -27262,3 +27263,408 @@ case roots-interrupt-both
     no-file repos/alpha/late.marker
     no-file repos/beta/late.marker
     no-files-below %case%/tmp
+# ---- environments: tools ----
+
+# ==== tools: the relmap-tools/1 stream ====
+
+# One stream for `tools list`, `tools install`, `tools doctor` and
+# `tools path` under --json: a header line, then one record per tool
+# with the same fields whatever the verb and the state. `tools list`
+# resolves nothing: its state is `recorded`.
+case env-tools-json-list
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step relmap tools install
+    run tools list --json
+    exit 0
+    records scenarios/records/env-tools-list.jsonl
+
+case env-tools-json-install
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools install --json
+    exit 0
+    stderr note: demo.rt: pin 3.1.4 from rt.pin
+    records scenarios/records/env-tools-install.jsonl
+
+# The doctor's record of a tool a recipe would install says so in its
+# state and gives the cause, where the text form prints one line.
+case env-tools-json-doctor
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools doctor --json
+    exit 0
+    records scenarios/records/env-tools-doctor.jsonl
+
+# A tool that cannot be had: its failure code is the state, and the
+# cause stderr gives is in the record too.
+case env-tools-json-doctor-missing
+    kind relmap
+    fixture run/base
+    layer run/e5
+    run tools doctor --json
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL002 RELMAP-TOOL003
+    stderr   | 1.2.3 is older than 2.0
+    records scenarios/records/env-tools-doctor-missing.jsonl
+
+case env-tools-json-path
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools path --json
+    exit 0
+    records scenarios/records/env-tools-path.jsonl
+
+# Every record of every verb has exactly the contract's fields, and a
+# reader that knows three of them reads the stream.
+case env-tools-json-fields
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh record-fields.sh
+    exit 0
+    stdout tool records, each with exactly the 17 fields
+    stdout headers: 5
+    stdout demo.rt installable
+    stdout demo.rt ok
+    stdout demo.rt recorded
+    stdout demo.hosty tool-missing
+    stdout-lacks fields: {
+    stdout-lacks no 
+
+# The text form of the three older verbs is what it was.
+case env-tools-text-unchanged
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step relmap tools install
+    run tools doctor
+    exit 0
+    stdout store %case%/home/.cache/relmap/store/v1
+    stdout tool demo.rt ok version 3.1.4 provenance store:
+    stdout tool demo.stub ok version 1.2.3 provenance host:
+    stdout-lacks header
+
+# ==== tools path ====
+
+# `tools path` resolves as a run does and prints one line per
+# executable: with no name, of every tool in use.
+case env-tools-path
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools path
+    exit 0
+    stdout exe rt tool demo.rt version 3.1.4 provenance store:
+    stdout exe rt-extra tool demo.rt version 3.1.4 provenance store:
+    stdout /bin/rt-extra
+    stdout exe stub tool demo.stub version 1.2.3 provenance host:
+    stdout-lacks hosty
+    file-holds map.local/tools.lock.kdl tool "demo.rt"
+
+# A name is an executable or a tool. An executable two tools provide
+# means the one in use: demo.spare provides rt too, and nothing uses it.
+case env-tools-path-named
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools path rt-extra demo.stub rt
+    exit 0
+    stdout exe rt-extra tool demo.rt version 3.1.4
+    stdout exe stub tool demo.stub version 1.2.3
+    stdout exe rt tool demo.rt version 3.1.4
+    stdout-lacks demo.spare
+
+# --no-install installs nothing: a tool only a recipe provides is not
+# to be had, and the exit is withheld.
+case env-tools-path-no-install
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools path --no-install rt
+    exit 3
+    errors RELMAP-TOOL001
+    stderr demo.rt: recipe: not in the store (no-install)
+    stdout-lacks exe rt
+
+case env-tools-path-unknown
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools path nothing-like-it
+    exit 2
+    stderr relmap: no tool or executable is named nothing-like-it
+
+# An executable two tools in use provide is ambiguous, and the request
+# is refused; the tool's own name settles it.
+case env-tools-path-ambiguous
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/ambiguous.kdl map/ambiguous.kdl
+    run tools path twin
+    exit 2
+    errors RELMAP-REQ019
+    stderr twin is an executable several tools provide (demo.one, demo.two); name one as NS.TOOL
+
+case env-tools-path-ambiguous-settled
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/ambiguous.kdl map/ambiguous.kdl
+    step stub cp %tree%/tools/hosty %tree%/bin/twin
+    step stub chmod 755 %tree%/bin/twin
+    run tools path demo.stub
+    exit 0
+    errors
+    stdout exe stub tool demo.stub version 1.2.3 provenance host:
+
+# ==== tools exec ====
+
+# `tools exec` runs the executable the map resolves, with the caller's
+# arguments, and its exit code is the tool's.
+case env-tools-exec
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools exec rt -- echo ran with --plain
+    exit 0
+    stdout --plain
+
+case env-tools-exec-exit-code
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools exec rt -- exit 7
+    exit 7
+
+# The nearest root at or above the current directory decides, and the
+# tool runs in the current directory.
+case env-tools-exec-nearest-root
+    kind relmap
+    fixture run/base
+    layer run/exec
+    cwd b
+    run tools exec rt -- --version
+    exit 0
+    stdout rt 4.0.0
+
+# relmap's own failures are one line and exit 3: a name the map does
+# not provide, and a tool that cannot be had.
+case env-tools-exec-not-provided
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools exec nothing-like-it -- x
+    exit 3
+    stderr relmap: nothing-like-it: the map at %tree% provides no executable of that name
+
+case env-tools-exec-cannot-be-had
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools exec hosty -- x
+    exit 3
+    stderr relmap: hosty: demo.hosty cannot be had (tool-missing): env: HOSTY_BIN is not set
+
+case env-tools-exec-ambiguous
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub cp variants/ambiguous.kdl map/ambiguous.kdl
+    run tools exec twin -- x
+    exit 3
+    errors RELMAP-REQ019
+
+# The tool gets the cache a check task of it gets and the tool's
+# declared environment; --plain sets PATH and nothing else.
+case env-tools-exec-cache
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh exec-cache.sh
+    exit 0
+    stdout exec: the task's cache
+    stdout exec: RT_MODE=pinned
+    stdout exec: RT_DROPPED is not set
+    stdout plain: RT_BUILD is not set
+    stdout plain: RT_MODE is not set
+    stdout plain: RT_DROPPED=1
+    stdout plain: rt 3.1.4
+
+# The answer file: an untouched checkout resolves nothing the second
+# time, and an edited pin file voids what was kept.
+case env-tools-exec-answers
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh exec-answers.sh
+    exit 0
+    stdout hosty ran: third
+    stdout probes after the first call: 0
+    stderr relmap: hosty: demo.hosty cannot be had (tool-pin-mismatch)
+    stdout pin edited: exit 3
+    stdout hosty ran: fifth
+    stdout resolved again after the edits
+    stdout rt 3.1.4
+    stdout rt 3.2.0
+
+# `store gc` removes the answer file of a checkout that is gone, as it
+# removes that checkout's caches; that of a live checkout stays.
+case env-tools-exec-answers-gc
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step relmap tools exec rt -- --version
+    step mv map map.away
+    run store gc
+    exit 0
+    stdout removed exec co-
+    stdout checkout-gone=%tree%
+    stdout exec=1
+    no-files-below %case%/home/.cache/relmap/store/v1/exec
+
+case env-tools-exec-answers-gc-live
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step relmap tools exec rt -- --version
+    run store gc
+    exit 0
+    stdout-lacks removed exec
+    stdout exec=0
+
+# ==== tools shims ====
+
+# One shim per executable name the root's tools provide, each naming
+# the relmap that wrote it, and the marker. A name only a tool the host
+# alone provides has (spare-only) gets none and is counted: relmap could
+# only hand back the host's own executable.
+case env-tools-shims
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools shims --out %tree%/shims
+    exit 0
+    stdout shim rt
+    stdout shim rt-extra
+    stdout shim hosty
+    stdout shim stub
+    stdout names=4 written=4 unchanged=0 removed=0 foreign=0 host-only=1
+    no-file shims/spare-only
+    file-holds shims/rt #!/bin/sh\nexec '
+    file-holds shims/rt relmap' tools exec --shim 'rt' -- "$@"
+    file-holds shims/.relmap-shims Shims written by relmap tools shims
+
+# Run again it changes nothing; a shim of a name no root provides any
+# more goes, as does one of a name only a host tool provides now (the
+# stub, once the tool that could build one is gone), and a file it did
+# not write stays and is said.
+case env-tools-shims-again
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step relmap tools shims --out %tree%/shims --root %tree% --root %tree%/a
+    step stub write shims/notes.txt mine
+    step stub rm map/exec.kdl
+    run tools shims --out %tree%/shims --root %tree% --root %tree%/a
+    exit 0
+    stdout removed hosty
+    stdout foreign notes.txt
+    stderr notes.txt was not written by relmap tools shims; it is left alone
+    stdout names=2 written=0 unchanged=2 removed=2 foreign=1 host-only=1
+    no-file shims/stub
+    file-holds shims/notes.txt mine
+    no-file shims/hosty
+
+# A file of its own under a name a shim is needed for is left alone
+# too, and the verb says no shim stands for the name.
+case env-tools-shims-foreign-name
+    kind relmap
+    fixture run/base
+    layer run/exec
+    step stub write shims/.relmap-shims marker
+    step stub write shims/rt mine
+    run tools shims --out %tree%/shims
+    exit 1
+    stderr no shim stands for that name
+    file-holds shims/rt mine
+
+# A directory that is not empty and holds no marker is not one of
+# shims: nothing is written into it.
+case env-tools-shims-refuses-unmarked
+    kind relmap
+    fixture run/base
+    layer run/exec
+    run tools shims --out %tree%/src
+    exit 2
+    stderr is not empty and holds no .relmap-shims marker
+    no-file src/rt
+
+# Two roots that pin different versions of one tool: with the shim
+# directory first on PATH, the bare name runs the right one in each.
+case env-tools-shims-two-roots
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh shim-roots.sh
+    exit 0
+    stdout a: rt 3.1.4
+    stdout a/src: rt 3.1.4
+    stdout b: rt 4.0.0
+    stdout b extra: rt 4.0.0
+    stdout top: rt 3.1.4
+
+# Outside any root, and in a root whose map does not provide the name,
+# a shim runs the next executable of that name on PATH; with none it
+# says so and exits 3. In a root that provides the name, a tool that
+# cannot be had is an error though another one is on PATH.
+case env-tools-shims-fall-through
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh shim-fall-through.sh
+    exit 0
+    stdout outside: stub 1.2.3
+    stdout outside: the other hosty
+    stdout root without it: stub 1.2.3
+    stdout root without it, again: stub 1.2.3
+    stderr relmap: rt: no map at or above %case%/home provides it, and no other rt is on PATH
+    stdout outside, no other: exit 3
+    stderr relmap: hosty: demo.hosty cannot be had (tool-missing)
+    stdout root that provides it: exit 3
+    stdout-lacks root that provides it: the other hosty
+
+# A shim directory first on PATH is never where the store finds a
+# tool: the doctor and the lock name the host's own executable, and a
+# task's program is the tool, not its shim.
+case env-tools-shims-host-probe
+    kind program
+    fixture run/base
+    layer run/exec
+    run sh shim-host.sh
+    exit 0
+    stdout first on PATH: %tree%/shims/stub
+    stdout tool demo.stub ok version 1.2.3 provenance host:
+    stdout tool demo.stub pin - from - version 1.2.3 provenance host:
+    stdout-lacks host:%tree%/shims
+    file-lacks map.local/tools.lock.kdl shims
+    stdout check passed
+
+# A map with one recipe tool and one host-only tool: a shim for the
+# first, none for the second.
+case env-tools-shims-host-only
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools shims --out %tree%/shims
+    exit 0
+    stdout shim rt
+    stdout-lacks shim stub
+    stdout names=1 written=1 unchanged=0 removed=0 foreign=0 host-only=1
+    file-holds shims/rt tools exec --shim 'rt'
+    no-file shims/stub

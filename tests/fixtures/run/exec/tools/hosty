@@ -1,0 +1,10 @@
+#!/bin/sh
+# A tool an environment variable names. It logs each version probe, so
+# a case can count how often relmap resolved it.
+here=$(dirname "$0")
+if [ "$1" = --version ]; then
+    echo probe >> "$here/../probes.log"
+    echo "hosty 1.0"
+else
+    echo "hosty ran: $*"
+fi
