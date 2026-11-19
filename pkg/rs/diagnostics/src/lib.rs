@@ -122,6 +122,16 @@ codes! {
     /// would match no directory.
     EXCLUDE_DIR_NOT_A_NAME = "RELMAP-MAP013", "exclude-dir-not-a-name", Error,
         "exclude dir \"<value>\" is no directory name; dir matches one name at any depth, so name one directory, or write path \"<value>\" for a path from the root";
+    /// A manifest names a dependency by a path that leaves the
+    /// repository, and no `repository` declares a checkout at the path
+    /// or above it.
+    UNDECLARED_REPOSITORY = "RELMAP-MAP014", "undeclared-repository", Warning,
+        "<manifest> takes a dependency from <path>, which leaves the repository, and no repository declares a checkout there; declare repository NAME { origin git=\"URL\"; checkout \"PATH\"; reason \"…\" } with that path, or the directory above it that holds the checkout";
+    /// A `repository` declares what the schema cannot refuse: a
+    /// checkout that is absolute or stays inside the repository, or an
+    /// origin that names no host and repository.
+    REPOSITORY_DECLARATION = "RELMAP-MAP015", "repository-declaration", Error,
+        "repository <name> has <checkout|origin> \"<value>\", which <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

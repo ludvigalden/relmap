@@ -45,4 +45,11 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo"])
         .record()
         .ty("Untracked"),
+    NodeShape::new("repository")
+        .under(&["repo"])
+        .declaration()
+        .ty("Repository"),
+    NodeShape::new("origin")
+        .under(&["repository"])
+        .ty("RepositoryOrigin"),
 ];

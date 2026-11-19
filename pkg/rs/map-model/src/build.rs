@@ -30,6 +30,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         applies: Vec::new(),
         excludes: Vec::new(),
         untracked: Vec::new(),
+        repositories: BTreeMap::new(),
         areas: Vec::new(),
         includes: Vec::new(),
         prune: BTreeSet::new(),
@@ -209,6 +210,12 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                 model.excludes.push(exclude.clone());
             }
             Item::Untracked(untracked) => model.untracked.push(untracked.clone()),
+            Item::Repository(repository) => {
+                if let Some(declared) = crate::repository::declare(repository, &site, &mut findings)
+                {
+                    model.repositories.insert(declared.name.clone(), declared);
+                }
+            }
             Item::Area(area) => {
                 for pattern in area.paths.iter().filter(|pattern| !is_area(pattern)) {
                     findings.push(Finding::new(
