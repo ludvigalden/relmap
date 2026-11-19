@@ -1,7 +1,7 @@
 # Verbs
 
 The verb set, with each verb's own flags (`--root` is accepted by every
-verb but `store`; `--jobs` and `--trace` are written before a verb that
+verb but `store`, and more than once by the verbs under Several roots; `--jobs` and `--trace` are written before a verb that
 can run the changelog index, `reference/invocation.md`; none is repeated). Verbs marked _reads git_ fail closed without a usable
 repository; `reference/presented_version.md` covers the one
 degradation.
@@ -66,6 +66,22 @@ pretty-printed exports (`reference/exports.md`): object keys sorted by
 their UTF-8 bytes at every level, two-space indentation, integers
 only, and one LF at the end. A reader must not depend on key order
 beyond that. The run verbs' records keep their own form.
+
+## Several roots
+
+`install`, `check`, `test`, `coverage`, `tools install`, `tools
+doctor`, `tools list`, `vet map`, `vet changelog`, `refs check` and
+`list repositories` take `--root DIR` more than once, `--roots
+PATTERN` (an absolute path with one `*`, matched within one path
+segment; repeatable) and `--max-roots N`. Named one root, by any of
+them, each is the verb described here. Named two or more, it runs
+once per root, each in a process of its own, takes no positional path,
+writes each root's output under a `root <DIR>` line on stderr and a
+closing `roots total=… clean=… findings=… withheld=… unopened=…` line,
+and under `--json` adds `"root"` to every record and ends with a
+`{"type":"roots",…}` record. `reference/invocation.md`, Several roots,
+has the patterns, the output and the exit rule. `fix`, `run`, `hook`
+and `store` refuse several roots.
 
 ## Shapes
 
