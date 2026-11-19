@@ -203,6 +203,10 @@ codes! {
     /// history does not hold.
     UNKNOWN_SINCE_COMMIT = "RELMAP-COV009", "unknown-since-commit", Error,
         "coverage {{ since \"<commit>\" }} names commit <commit>, which the repository's history does not hold";
+    /// `coverage --base` names no commit, or one that shares no history
+    /// with HEAD.
+    UNKNOWN_BASE = "RELMAP-COV010", "unknown-base", Error,
+        "--base <ref> <names no commit of the repository|shares no history with HEAD>; coverage cannot be bounded at it";
     /// A staged change or rewrite record names a commit that is not an
     /// ancestor of HEAD.
     STAGED_REF_NOT_ANCESTOR = "RELMAP-HOOK001", "staged-ref-not-ancestor", Error,
@@ -268,6 +272,16 @@ codes! {
     /// name.
     RELEASE_PATH_MISMATCH = "RELMAP-PATH002", "release-path-mismatch", Error,
         "release record declares <line> <version>, but its path names <line> <version>";
+    /// A change or rewrite record is not filed under a date directory.
+    RECORD_NOT_DATED = "RELMAP-PATH003", "record-not-dated", Error,
+        "<change|rewrite> record <path> is not at changelog/<family>/YYYY/MM/DD/<slug>.kdl";
+    /// A record's date directories do not name a calendar day.
+    NO_SUCH_DATE = "RELMAP-PATH004", "no-such-date", Error,
+        "<path> is filed under <YYYY/MM/DD>, which is no calendar day";
+    /// A change record's date directory is not the UTC day of the
+    /// newest commit it names.
+    CHANGE_MISFILED = "RELMAP-PATH005", "change-misfiled", Error,
+        "change record <path> belongs in <directory>: its newest commit <commit> was committed <timestamp>";
     /// A release is dated before a change it includes.
     RELEASE_PREDATES_CHANGE = "RELMAP-REL001", "release-predates-change", Error,
         "release <line> <version> is dated <date>, before change <slug> it includes (dated <date>)";

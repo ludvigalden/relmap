@@ -8,6 +8,22 @@ place is decided by the commits it names, never edited after the fact:
 a rewrite record corrects a ref without moving or re-dating the change
 file that carries it.
 
+Stated once: a change record's date is the UTC calendar day of the
+newest committer timestamp among the commits it names as written; a
+named commit the repository does not hold takes the `committed`
+timestamp its rewrite record stores. The rule is enforced. `relmap vet
+changelog` fails a change or rewrite record outside a date directory
+(`RELMAP-PATH003`) and any record under directories that name no
+calendar day (`RELMAP-PATH004`); `relmap refs check` and the pre-commit
+hook, which read the commits, fail a change record under another day
+than its own (`RELMAP-PATH005`) and name the directory it belongs in.
+`relmap changes place --write` moves every such record, and `relmap
+changes draft --base REF --write` writes the records of a branch's
+uncovered commits where they belong, each with an empty `summary` for
+the author (`running/reference/verbs.md` in the usage profile). A
+record that gains a newer commit moves with it: edit the record, then
+run `relmap changes place --write`.
+
 ```kdl
 change add-console-widget {
     summary "Add a widget to the console"

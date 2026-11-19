@@ -64,7 +64,7 @@
         "go-sdk",
         "tern"
       ],
-      "suggest": "declare commit c0ffee0000000000000000000000000000000000 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches Cargo.toml go.mod pnpm-workspace.yaml"
+      "suggest": "declare commit c0ffee0000000000000000000000000000000000 in changelog/changes/2026/09/20/<slug>.kdl with touches Cargo.toml go.mod pnpm-workspace.yaml, or draft it: relmap changes draft --base REF"
     }
   ],
   "touches_warnings": [],

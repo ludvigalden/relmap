@@ -200,21 +200,26 @@ pub fn candidates(
     graph: &[(String, Vec<String>)],
     head: &str,
 ) -> BTreeSet<String> {
-    candidates_from(boundaries, lines, graph, head, None)
+    candidates_from(boundaries, lines, graph, head, &[])
 }
 
-/// [`candidates`] with every line's boundary floored at `watermark`: a
-/// commit the watermark reaches was already judged, so only the commits
-/// after it are walked.
+/// [`candidates`] with every line's boundary floored at each of
+/// `watermarks`: a commit a watermark reaches is out of the question
+/// (already judged, or behind the base the question is bounded at), so
+/// only the commits no watermark reaches are walked.
 pub fn candidates_from(
     boundaries: &Boundaries,
     lines: &[String],
     graph: &[(String, Vec<String>)],
     head: &str,
-    watermark: Option<&str>,
+    watermarks: &[String],
 ) -> BTreeSet<String> {
     let mut found = reachable_in(graph, head);
-    for floor in boundaries.since().into_iter().chain(watermark) {
+    for floor in boundaries
+        .since()
+        .into_iter()
+        .chain(watermarks.iter().map(String::as_str))
+    {
         if graph.iter().any(|(commit, _)| commit == floor) {
             for behind in reachable_in(graph, floor) {
                 found.remove(&behind);
@@ -250,19 +255,20 @@ pub fn report(
     lines: &[String],
     inputs: &Inputs<'_>,
 ) -> Report {
-    report_from(facts, resolution, config, lines, inputs, None)
+    report_from(facts, resolution, config, lines, inputs, &[])
 }
 
-/// [`report`] with every line's boundary floored at `watermark`: the
-/// watermark and its ancestors are out of scope, as an earlier run at
-/// the watermark already judged them.
+/// [`report`] with every line's boundary floored at each of
+/// `watermarks`: a watermark and its ancestors are out of scope, as an
+/// earlier run at it already judged them or the question leaves them
+/// out.
 pub fn report_from(
     facts: &[Fact],
     resolution: &Resolution,
     config: &Settled,
     lines: &[String],
     inputs: &Inputs<'_>,
-    watermark: Option<&str>,
+    watermarks: &[String],
 ) -> Report {
     let boundaries = boundaries(facts, resolution, config, lines);
     let whole_history = boundaries.per_line.is_empty();
@@ -276,7 +282,7 @@ pub fn report_from(
     let floored: BTreeSet<String> = boundaries
         .since()
         .into_iter()
-        .chain(watermark)
+        .chain(watermarks.iter().map(String::as_str))
         .filter_map(|floor| commits.get(floor).copied())
         .flat_map(|floor| ancestors(&commits, floor.hash.as_str()))
         .collect();

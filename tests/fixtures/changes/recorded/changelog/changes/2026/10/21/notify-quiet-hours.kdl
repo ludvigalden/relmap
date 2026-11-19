@@ -1,0 +1,8 @@
+// Committed 2026-10-21 23:30 +0200, which is still 2026-10-21 in UTC.
+change notify-quiet-hours {
+    summary "Hold digests during quiet hours"
+    category added
+    impact public
+    touches "services/notify"
+    commit "beef000000000000000000000000000000000001"
+}

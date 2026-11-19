@@ -590,6 +590,11 @@ impl DocumentSet {
         let index = self.index(&definition, Families::All, session.indexing())?;
         let mut found = release_problems(&self.root, &index).1;
         found.extend(rewrite_problems(&self.root, &index).1);
+        // Where each dated record is filed: no git is read, so whether
+        // a change's directory is its commits' day is `refs check`'s.
+        let placed = changelog_model::placement(&index);
+        render_problems(&self.root, &placed);
+        found.extend(placed);
         self.whole(&definition, &index)?;
         let settled = session.settled()?;
         let mapped = if self.root.join(Family::Map.dir()).is_dir() {

@@ -7,7 +7,7 @@
 | 0    | clean    | the run found nothing to report, or reported only warnings and info                                                                                                                                                                                                                                                                                                         |
 | 1    | findings | any error-level diagnostic (a schema violation, an uncovered commit under the error policy, a drifted version file, a lock that must be re-created), or a load failure: a declaration that cannot be read, a git command that failed                                                                                                                                        |
 | 2    | usage    | the command line was wrong: an unknown verb, subcommand or flag, a missing required argument (`relmap export` without `--out`, `relmap lock` with neither `--check` nor a subcommand, `relmap decide` without `--branch`), a target relmap does not export, or an argument naming no usable path (a `--root` that cannot be opened, a line the branch publishes nothing on) |
-| 3    | withheld | the result cannot vouch for what was asked (`check`, `fix`, `test`, `install`, `run`, `plan`, `tools`, `decide`): a tool error, a prominent skip, a cut-short or interrupted task, a request nothing selects, a tool that cannot be had, or a `decide` that could not decide                                                                                                |
+| 3    | withheld | the result cannot vouch for what was asked (`check`, `fix`, `test`, `install`, `run`, `plan`, `tools`, `decide`, and the verbs that read commits in a shallow checkout): a tool error, a prominent skip, a cut-short or interrupted task, a request nothing selects, a tool that cannot be had, or a `decide` that could not decide                                         |
 
 The run verbs (`check`, `fix`, `test`, `install`, `run`) exit 0 or 1
 only when their verdict is complete, and 3 otherwise;
@@ -27,6 +27,13 @@ the changelog does not load, the remote's tags cannot be read, the
 coverage walk, the derivation or the delivery order stops, or a
 version file a decision cites is stale. A malformed command line is
 still 2.
+
+`relmap refs check` and `relmap list refs` exit 3 instead of 1 when
+the only refs that do not resolve are behind the cut of a shallow
+checkout; `coverage`, `decide`, `explain`, `changes draft`, `changes
+place` and `lock suggest` exit 3 instead of 0 when the cut keeps them
+from seeing what they judge. Each ends with the line that says so
+(`reference/verbs.md`, "Shallow checkouts").
 
 `--help` and `--version` exit 0.
 
@@ -75,6 +82,7 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-COV007  | warning | a referenced commit changes a unit no change referencing it touches                                                                                                                                                                |
 | RELMAP-COV008  | error   | an in-scope commit that reaches a release line is accounted for by no change and no exemption                                                                                                                                      |
 | RELMAP-COV009  | error   | the configured coverage floor names a commit the repository's history does not hold                                                                                                                                                |
+| RELMAP-COV010  | error   | `coverage --base` or `changes draft --base` names no commit, or one that shares no history with HEAD                                                                                                                               |
 | RELMAP-HOOK001 | error   | a staged change or rewrite record names a commit that is not an ancestor of HEAD                                                                                                                                                   |
 | RELMAP-HOOK002 | error   | a change record is staged together with a path it touches                                                                                                                                                                          |
 | RELMAP-HOOK003 | error   | a release record is staged while its line has uncovered commits                                                                                                                                                                    |
@@ -100,6 +108,9 @@ the condition's severity itself; `error` fails the run, `warning` and
 | RELMAP-LEN001  | error   | a text is longer than the changelog configuration allows                                                                                                                                                                           |
 | RELMAP-PATH001 | error   | a release record sits in a directory named by a bare version instead of `<line>-<version>`                                                                                                                                         |
 | RELMAP-PATH002 | error   | a release record declares a line or version its path does not name                                                                                                                                                                 |
+| RELMAP-PATH003 | error   | a change or rewrite record is not filed at `<family>/YYYY/MM/DD/<slug>.kdl`                                                                                                                                                        |
+| RELMAP-PATH004 | error   | a record's date directories do not name a calendar day                                                                                                                                                                             |
+| RELMAP-PATH005 | error   | a change record's date directory is not the UTC day of the newest commit it names                                                                                                                                                  |
 | RELMAP-REL001  | error   | a release is dated before a change it includes                                                                                                                                                                                     |
 | RELMAP-REL002  | error   | a release is not greater than a release dated earlier in its line and channel                                                                                                                                                      |
 | RELMAP-REL003  | error   | a prerelease is not greater than the line's stable releases dated earlier                                                                                                                                                          |

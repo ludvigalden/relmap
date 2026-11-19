@@ -82,6 +82,7 @@ hint: rust.cargo: rustup toolchain install 1.94.1 --profile minimal --component 
 a pin that is no version (`stable`, a range), the version the local
 lock recorded for it. A hint that names `{version}` is left out while
 neither says one.
+
 ## Records (`--json`)
 
 `tools list`, `tools install`, `tools doctor` and `tools path` write

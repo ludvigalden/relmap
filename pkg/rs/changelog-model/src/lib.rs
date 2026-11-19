@@ -14,6 +14,7 @@ mod index;
 mod latest;
 mod links;
 mod locks;
+mod placement;
 mod problem;
 mod range;
 mod reading;
@@ -40,16 +41,17 @@ pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, ind
 pub use latest::{Fact, Target, Walk, scan, walk};
 pub use links::{MapNames, limits, links};
 pub use locks::{LockUse, Passed};
+pub use placement::{Misfiled, calendar_day, dated, misfiled, placement};
 pub use problem::Problem;
 pub use reading::{ReadingError, read, read_index};
 pub use releases::{Release, Releases, releases, releases_with};
 pub use remote::{RemoteTag, TagObject, remote_tags, tag_objects};
 pub use resolve::{
-    GitError, Owner, Probe, Ref, Resolution, Unresolved, Via, Walked, adders, resolve,
+    GitError, Owner, Probe, Ref, Resolution, Unresolved, Via, Walked, adders, merge_bases, resolve,
     resolve_walking,
 };
 pub use rewrites::{
-    Fallback, MAX_CHAIN, Replaced, Replacement, Rewrites, rewrites, rewrites_with, unused,
+    Fallback, MAX_CHAIN, Replaced, Replacement, Rewrites, covers, rewrites, rewrites_with, unused,
 };
 pub use version::{Bump, Version, next_on};
 pub use walk::documents;

@@ -311,6 +311,10 @@ fn run_case(
                 translate::into_version_files(&dir.join(at), &map)
                     .map_err(|message| vec![message])?;
             }
+            if let Some(depth) = case.shallow {
+                history::make_shallow(&options.git, &dir, &root.case_dir(index), depth)
+                    .map_err(|message| vec![message])?;
+            }
             if let Some(remote) = &case.remote_tags {
                 history::serve_remote(
                     &options.git,
@@ -346,9 +350,16 @@ fn run_case(
         Kind::Relmap | Kind::Kdlith | Kind::Program => {
             let case_dir = root.case_dir(index);
             // What `%tree%` and `%case%` stand for in a case's words.
+            // In a materialised history a fixture hash stands for its
+            // real commit, as it does in the changelog's documents.
             let spelled = |word: &str| -> String {
-                word.replace("%tree%", &dir.to_string_lossy())
-                    .replace("%case%", &case_dir.to_string_lossy())
+                let word = word
+                    .replace("%tree%", &dir.to_string_lossy())
+                    .replace("%case%", &case_dir.to_string_lossy());
+                match &history {
+                    Some(map) => translate::into_word(&word, map),
+                    None => word,
+                }
             };
             let command_line: Vec<String> = case.command.iter().map(|word| spelled(word)).collect();
             let (program, args) = match case.kind {
