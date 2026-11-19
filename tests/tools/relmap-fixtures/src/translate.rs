@@ -128,3 +128,30 @@ fn replace<'a>(text: &str, pairs: impl Iterator<Item = (&'a String, &'a String)>
     }
     out
 }
+
+/// One word of a case's command line with every fixture hash replaced
+/// by its real commit, so a case can hand relmap a commit by the name
+/// the fixture gives it. A hash that follows `refs/fixture/` stays: it
+/// is the name of a ref the materialised repository holds.
+pub(crate) fn into_word(word: &str, map: &BTreeMap<String, String>) -> String {
+    const FIXTURE_REF: &str = "refs/fixture/";
+    let mut out = String::new();
+    let mut rest = word;
+    'scan: while !rest.is_empty() {
+        for (fixture, real) in map {
+            if rest.starts_with(fixture.as_str()) {
+                out.push_str(if out.ends_with(FIXTURE_REF) {
+                    fixture
+                } else {
+                    real
+                });
+                rest = &rest[fixture.len()..];
+                continue 'scan;
+            }
+        }
+        let next = rest.chars().next().map_or(1, char::len_utf8);
+        out.push_str(&rest[..next]);
+        rest = &rest[next..];
+    }
+    out
+}
