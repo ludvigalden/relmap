@@ -16,7 +16,9 @@ request is malformed (cause `usage`: an action with no form the verb
 runs among them) or the map cannot be planned from (cause
 `map-invalid`: it does not read or vet, two formatters select one file,
 actions are ordered in a circle). `relmap tools` exits 3 when a tool cannot be had, and
-`tools outdated` 1 when a lock is behind; `relmap store verify` exits
+`tools outdated` 1 when a lock is behind; `relmap tools exec` exits
+with the code of the tool it runs, and 3, never 1 or 2, for every
+failure of relmap's own; `relmap store verify` exits
 1 when an entry is no longer what was installed.
 
 `relmap decide` exits 1 when it decided and a decision is `error`, and
@@ -172,6 +174,7 @@ exit 2 unless the row says otherwise:
 | RELMAP-REQ005 | error | the verb does not run the kind asked for (`--kind`), or the kind of the action asked for, or `--kind` leaves out the kind of an action named with `--only` |
 | RELMAP-REQ006 | error | the action asked for declares no form the verb runs (the plan cannot run: exit 2)                                                                          |
 | RELMAP-REQ007 | error | `relmap run` names a tool that more than one `run` action runs; the message names them                                                                     |
+| RELMAP-REQ019 | error | `tools path` or `tools exec` names an executable several tools provide: `ambiguous-executable`; the message names them (`tools exec`: exit 3)              |
 | RELMAP-REQ030 | error | `--work` is given no argument: `work-needs-argument`                                                                                                       |
 | RELMAP-REQ031 | error | the resolver refused a work reference; its diagnostic is passed on: `work-unresolved`                                                                      |
 | RELMAP-REQ032 | error | a work reference is given and the map declares no resolver: `work-resolver-undeclared`                                                                     |

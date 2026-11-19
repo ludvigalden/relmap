@@ -8,8 +8,9 @@ directory, except for the run verbs (`check`, `fix`, `test`,
 `install`, `run`, `plan`) and `relmap tools`, which take the nearest
 directory at or above the current one that holds `map/`, so they can
 be run from anywhere inside the repository; their paths are read from
-the current directory. `relmap store` reads no repository and takes no
-`--root`. A `--root` that cannot be opened is a usage error: the run
+the current directory. `relmap tools exec` takes no `--root`: it runs
+from the nearest root, which is what a shim relies on. `relmap store`
+reads no repository and takes no `--root`. A `--root` that cannot be opened is a usage error: the run
 prints `relmap: cannot open root <DIR>: <reason>` and exits 2.
 
 ## What a run reads
