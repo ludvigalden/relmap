@@ -569,3 +569,11 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
     output.seconds = started.elapsed().as_secs_f64();
     Ok(output)
 }
+
+/// Asks the process group `child` leads to end, or with `kill` ends it
+/// without appeal. For a child started with `process_group(0)` and not
+/// yet reaped: once it is, the group's id may be another's.
+pub fn signal_group(child: &Child, kill: bool) {
+    let signal = if kill { Signal::KILL } else { Signal::TERM };
+    let _ = kill_process_group(Pid::from_child(child), signal);
+}
