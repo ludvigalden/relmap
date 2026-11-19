@@ -51,8 +51,10 @@ degradation.
 Every verb that reads the map reads the files of its areas and nothing
 else, and fails with `RELMAP-AREA001` on a map that declares none.
 Only `vet map` reports a file no class claims; the others read past
-it. `vet map` also checks the run declarations (the `RELMAP-RUN*`
-codes), tool choice over the whole tree among them; `vet map --probe`
+it. `vet map` also evaluates the map's dependency rules and its
+`check cycles` (the `RELMAP-RULE*` codes) and checks the run
+declarations (the `RELMAP-RUN*` codes), tool choice over the whole tree
+among them; `vet map --probe`
 then runs each action's claim probe, which asks the tool what it would
 touch, and warns where that differs from what the declared claims keep
 (`RELMAP-RUN044`). When `map.local/` holds documents, each such verb says so on

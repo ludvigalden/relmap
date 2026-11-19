@@ -781,6 +781,7 @@ impl DocumentSet {
             test_model::vet(&declared, &catalog, &index, &self.root, &tests, &shapes);
         test_findings.sort();
         if strictness == Strictness::Vet {
+            findings.extend(map_model::rules(&model, &graph));
             findings.extend(test_findings.iter().cloned());
             // The cases relmap enumerates itself are vetted with the
             // map; a layer that does not read is reported above.

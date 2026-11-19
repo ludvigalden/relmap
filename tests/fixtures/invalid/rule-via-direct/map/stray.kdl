@@ -1,0 +1,5 @@
+// The console calling the notify service itself: a direct edge to a
+// forbidden unit is never through the rule's via.
+repo tern {
+    edge "apps/console" "services/notify" kind=runtime
+}

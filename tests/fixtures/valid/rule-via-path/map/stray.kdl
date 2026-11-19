@@ -1,0 +1,5 @@
+// The generated client calls the api: the console reaches the api, and
+// the notify service behind it, only through the client.
+repo tern {
+    edge "pkg/es/client" "services/api" kind=runtime
+}

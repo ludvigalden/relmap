@@ -26,6 +26,8 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
         artifacts: Vec::new(),
         targets: BTreeMap::new(),
         vias: Vec::new(),
+        rules: Vec::new(),
+        checks: Vec::new(),
         imported: BTreeSet::new(),
         applies: Vec::new(),
         excludes: Vec::new(),
@@ -194,7 +196,9 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                         pattern,
                         site: site.clone(),
                     }));
+                model.rules.push(Declared::new(rule.clone(), site));
             }
+            Item::Check(check) => model.checks.push(Declared::new(check.clone(), site)),
             Item::Apply(apply) => model.applies.push((apply.clone(), site)),
             Item::Exclude(exclude) => {
                 for value in exclude.dirs.iter().filter(|value| !is_dir_name(value)) {

@@ -230,6 +230,16 @@ codes! {
     /// The runtime edges between lines order them in a cycle.
     DELIVERY_CYCLE = "RELMAP-DEC003", "delivery-cycle", Error,
         "the lines cannot be delivered in order: <cycle>";
+    /// A dependency path the map's rule forbids exists.
+    RULE_VIOLATION = "RELMAP-RULE001", "rule-violation", Error,
+        "rule <name>: <consumer> reaches <dependency> along <path>, which the rule forbids (<reason>)";
+    /// Units depend on one another in a circle over the checked edge
+    /// kinds.
+    DEPENDENCY_CYCLE = "RELMAP-RULE002", "dependency-cycle", Error,
+        "dependency cycle over <kind>...: <unit> -<kind>-> ... -<kind>-> <unit>";
+    /// The map enables a built-in check relmap does not evaluate.
+    CHECK_NOT_EVALUATED = "RELMAP-RULE003", "check-not-evaluated", Warning,
+        "check <check> is not evaluated: <reason>";
     /// A declaration family, one of its documents, or the changelog
     /// index cannot be read from disk.
     UNREADABLE_DECLARATIONS = "RELMAP-LOAD001", "unreadable-declarations", Error,

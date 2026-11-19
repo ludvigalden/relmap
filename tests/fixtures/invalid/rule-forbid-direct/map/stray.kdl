@@ -1,0 +1,5 @@
+// A library crate that needs the tern binary at run time: a runtime
+// edge, outside the cycle check's kinds, that the libraries rule forbids.
+repo tern {
+    edge "pkg/rs/report" "tools/tern" kind=runtime
+}

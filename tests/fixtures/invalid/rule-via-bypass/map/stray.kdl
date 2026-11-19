@@ -1,0 +1,6 @@
+// The client calls the api, and the console calls it too: the direct
+// edge bypasses the client, and so does every path behind it.
+repo tern {
+    edge "pkg/es/client" "services/api" kind=runtime
+    edge "apps/console" "services/api" kind=runtime
+}

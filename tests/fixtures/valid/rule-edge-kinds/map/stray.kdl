@@ -1,0 +1,5 @@
+// The console reading data the notify service publishes: a data edge,
+// outside the kinds the apps rule checks.
+repo tern {
+    edge "apps/console" "services/notify" kind=data
+}

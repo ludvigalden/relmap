@@ -1,0 +1,14 @@
+// The apps rule alone: apps reach services only through the client.
+repo tern {
+    rule apps-via-client {
+        reason "apps reach services only through the generated client"
+        from {
+            under "apps"
+        }
+        forbid {
+            under "services"
+        }
+        via "pkg/es/client"
+        edges build runtime
+    }
+}

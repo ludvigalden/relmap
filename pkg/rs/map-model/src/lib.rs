@@ -16,6 +16,7 @@ mod ignored;
 mod index;
 mod infer;
 mod link;
+mod rules;
 mod template;
 mod tree;
 mod wildmatch;
@@ -23,8 +24,8 @@ mod wildmatch;
 use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
-    Apply, Area, Artifact, Edge as EdgeDecl, Exclude, Input, Line, Severity, Suppress, Target,
-    Unit, Untracked, Workspace,
+    Apply, Area, Artifact, Check, Edge as EdgeDecl, Exclude, Input, Line, Rule, Severity, Suppress,
+    Target, Unit, Untracked, Workspace,
 };
 
 pub use affected::{
@@ -49,6 +50,7 @@ pub use index::{
     Unresolved,
 };
 pub use link::{areas, channels, link};
+pub use rules::rules;
 pub use tree::Tree;
 
 /// A resolved map. Every collection is keyed and ordered by its
@@ -68,6 +70,8 @@ pub struct Model {
     targets: BTreeMap<String, Declared<Target>>,
     /// Each unit a rule requires its edges to pass through.
     vias: Vec<Declared<String>>,
+    rules: Vec<Declared<Rule>>,
+    checks: Vec<Declared<Check>>,
     imported: BTreeSet<String>,
     applies: Vec<(Apply, Site)>,
     excludes: Vec<Exclude>,
