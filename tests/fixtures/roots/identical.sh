@@ -10,6 +10,10 @@ relmap "$@" --roots "$tree/repos/b*" >pattern.out 2>pattern.err
 echo "$?" >pattern.exit
 relmap "$@" --root "$tree/repos/beta" --root "$tree/repos/../repos/beta" >twice.out 2>twice.err
 echo "$?" >twice.exit
+# A tool record says how long resolving took, which no two runs share.
+for out in root.out pattern.out twice.out; do
+    sed 's/"seconds":[0-9.e-]*/"seconds":0/g' "$out" >"$out.levelled" && mv "$out.levelled" "$out"
+done
 for way in pattern twice; do
     for part in out err exit; do
         cmp "root.$part" "$way.$part" || exit 1
