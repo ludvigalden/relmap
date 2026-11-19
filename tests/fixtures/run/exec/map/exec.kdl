@@ -1,0 +1,42 @@
+// Tools for `tools path`, `tools exec` and `tools shims`: one a recipe
+// builds at the version a file pins, with a declared environment and a
+// cache; one an environment variable names; the stub from the host, in
+// use; and one nothing uses that also provides `rt`.
+repo demo {
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        pin line "rt.pin" #"^rt=(?<wanted>\S+)$"# capture=wanted
+        env RT_MODE "pinned"
+        env-drop RT_DROPPED
+        cache build env=RT_BUILD scope=checkout
+        cache scratch env=RT_SCRATCH scope=run
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "{version}"
+            bin rt "bin/rt"
+            bin rt-extra "bin/rt-extra"
+        }
+    }
+    tool hosty {
+        version "hosty" "--version" match=#"hosty (?<version>\S+)"#
+        pin line "hosty.pin" #"^hosty=(?<wanted>\S+)$"# capture=wanted
+        provide env "HOSTY_BIN"
+    }
+    tool spare {
+        provide host "rt"
+    }
+    action build-dir kind=lint tool=demo.rt {
+        on repo
+        env OUT "{repo}/build.log"
+        check "sh" "-c" "echo \"RT_BUILD=$RT_BUILD\" > \"$OUT\""
+    }
+    action stubbed kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+}

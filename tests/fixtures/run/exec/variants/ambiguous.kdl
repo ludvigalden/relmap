@@ -1,0 +1,18 @@
+// Two tools in use that both provide the executable `twin`, and each
+// one more of its own.
+repo demo {
+    tool one {
+        provide host "stub" "twin"
+    }
+    tool two {
+        provide host "stub" "twin"
+    }
+    action with-one kind=lint tool=demo.one {
+        on repo
+        check "stub" "exit" "0"
+    }
+    action with-two kind=lint tool=demo.two {
+        on repo
+        check "stub" "exit" "0"
+    }
+}

@@ -1,0 +1,5 @@
+{"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":"*","store":"%case%/home/.cache/relmap/store/v1","map_local":[]}
+{"type":"tool","name":"demo.hosty","used":false,"pin":"1.0","pin_source":"hosty.pin","state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"cause":null,"detail":null,"notes":[],"hints":[]}
+{"type":"tool","name":"demo.rt","used":true,"pin":"3.1.4","pin_source":"rt.pin","state":"recorded","version":"3.1.4","provenance":"store:*","key":"*","bins":[],"installed":false,"size":null,"cause":null,"detail":null,"notes":[],"hints":[]}
+{"type":"tool","name":"demo.spare","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"cause":null,"detail":null,"notes":[],"hints":[]}
+{"type":"tool","name":"demo.stub","used":true,"pin":null,"pin_source":null,"state":"recorded","version":"1.2.3","provenance":"host:%case%/bin/stub","key":null,"bins":[],"installed":false,"size":null,"cause":null,"detail":null,"notes":[],"hints":[]}
