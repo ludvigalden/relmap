@@ -227,6 +227,19 @@ schema map version="0" {
             // and where it keeps a login of its own.
             field secret-names "list<EnvName>"
             field logins "list<Login>"
+            // Commands that make the host provide the tool; shown, never
+            // run.
+            field hints "list<ToolHint>"
+        }
+        // `hint "COMMAND" [when=COND]` on a tool: a command a person or
+        // a provisioner runs to make the host provide the tool. relmap
+        // shows the hints whose condition holds, in the order written,
+        // where the tool did not resolve from the host, and never runs
+        // one. The command takes `{version}` (the pin) and `{exe}`.
+        object ToolHint {
+            field command Text
+            // In effect only where every condition holds.
+            field when "optional<ProvideCondition>"
         }
         // The versions of a tool: tags of a git repository, or values of
         // a JSON document. `tag` reads a version out of
@@ -828,6 +841,11 @@ schema map version="0" {
                 children login
             }
         }
+        field hints {
+            from {
+                children hint
+            }
+        }
         children about max-occurs=1
         children version max-occurs=1
         children versions max-occurs=1
@@ -909,6 +927,11 @@ schema map version="0" {
         field at-most property=at-most
         field equals property=equals
         field why property=why
+        field when property=when
+    }
+
+    node hint type=ToolHint parent=tool {
+        field command arg=0
         field when property=when
     }
 

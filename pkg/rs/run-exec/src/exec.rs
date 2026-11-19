@@ -78,7 +78,9 @@ impl Cx<'_> {
     }
 }
 
-/// How a store failure reads as a skip.
+/// How a store failure reads as a skip. The evidence ends with the
+/// hints in effect of the tool that failed, each as
+/// `hint: NS.TOOL: COMMAND`: what would make the host provide it.
 pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
     let reason = match unresolved.kind {
         Failure::PinMismatch => SkipReason::ToolPinMismatch,
@@ -95,7 +97,7 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
         | Failure::VerifierMissing
         | Failure::NoVersion => SkipReason::ToolMissing,
     };
-    let evidence = if unresolved.kind.code() == reason.as_str() {
+    let mut evidence = if unresolved.kind.code() == reason.as_str() {
         format!("{}: {}", unresolved.tool, unresolved.cause)
     } else {
         format!(
@@ -105,6 +107,9 @@ pub fn tool_skip(unresolved: &Unresolved) -> (SkipReason, String) {
             unresolved.cause
         )
     };
+    for hint in &unresolved.hints {
+        evidence.push_str(&format!("; hint: {}: {hint}", unresolved.tool));
+    }
     (reason, evidence)
 }
 

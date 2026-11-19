@@ -27,6 +27,7 @@ mod paths;
 mod pending;
 mod reach;
 mod refs;
+mod repositories;
 mod roots;
 mod run;
 mod session;
@@ -729,9 +730,15 @@ enum ListCommand {
     /// configure it
     Actions(RootArgs),
     /// Every tool the map and its libraries declare, with how it is
-    /// provided, the directories it creates, and the layers that
-    /// configure it
+    /// provided, the directories it creates, the layers that
+    /// configure it, and how many hints it declares
     Tools(RootArgs),
+    /// Every repository the map says this one needs, with what is at
+    /// its checkout path on this machine: present, other (a checkout
+    /// of another origin), absent, or unchecked (no checkout is
+    /// declared; nothing is fetched). Exit 1 when one that is not
+    /// optional is absent or other; reads git
+    Repositories(RepositoriesArgs),
     /// Every suite of the test layer, with the action it binds, how its
     /// cases are found, what its engine can be told to run, its roots,
     /// the providers it requires and its whole-suite policy
@@ -970,6 +977,16 @@ struct RootArgs {
     /// The repository root holding map/ (default: the current directory)
     #[arg(long, value_name = "DIR")]
     root: Option<PathBuf>,
+}
+
+#[derive(Debug, clap::Args)]
+struct RepositoriesArgs {
+    /// The repository root holding map/ (default: the current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document instead of one line per repository
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -1265,6 +1282,7 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
         Command::List(list) => match list {
             ListCommand::Cases(_) => return None,
             ListCommand::Targets(args) => (args.root.clone(), all),
+            ListCommand::Repositories(args) => (args.root.clone(), all),
             ListCommand::Changelog(args)
             | ListCommand::Releases(args)
             | ListCommand::Refs(args)
@@ -1334,6 +1352,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
         Command::List(ListCommand::Units(_)) => list::units(session),
         Command::List(ListCommand::Actions(_)) => list::actions(session),
         Command::List(ListCommand::Tools(_)) => list::tools(session),
+        Command::List(ListCommand::Repositories(args)) => repositories::run(session, args.json),
         Command::List(ListCommand::Suites(_)) => list::suites(session),
         Command::List(ListCommand::Providers(_)) => list::providers(session),
         Command::List(ListCommand::Targets(args)) => list::targets(session, &args.paths),

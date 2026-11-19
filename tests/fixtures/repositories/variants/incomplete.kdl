@@ -1,0 +1,13 @@
+// A declaration without an origin, and one without a reason.
+repo rig {
+    import "$relmap/profiles/core/profile.kdl"
+
+    area "."
+
+    repository no-origin {
+        reason "comes from nowhere"
+    }
+    repository no-reason {
+        origin git="https://github.com/example/no-reason"
+    }
+}

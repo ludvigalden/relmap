@@ -1,0 +1,8 @@
+// A hint whose condition names nothing a provider's condition can.
+repo demo {
+    tool cc {
+        version "no-such-cc-anywhere" "--version" match=#"(?<version>\S+)"#
+        provide host
+        hint "apt-get install -y build-essential" when="planet mars"
+    }
+}

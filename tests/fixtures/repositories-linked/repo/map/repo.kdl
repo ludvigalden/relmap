@@ -1,0 +1,14 @@
+// A repository that lies one directory down in its fixture, so a case
+// can make its sibling a symbolic link: the layout of a machine that
+// attaches checkouts somewhere else and links them into place.
+repo rig {
+    import "$relmap/profiles/core/profile.kdl"
+
+    area "."
+
+    repository toolkit-go {
+        origin git="https://github.com/example/toolkit-go"
+        checkout "../toolkit-go"
+        reason "go.mod replaces the module with this path"
+    }
+}

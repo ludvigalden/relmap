@@ -679,7 +679,67 @@ impl Store {
             let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
             Arc::clone(memo.entry(tool.to_owned()).or_default())
         };
-        cell.get_or_init(|| self.resolve_fresh(tool)).clone()
+        cell.get_or_init(|| {
+            self.resolve_fresh(tool).map_err(|mut unresolved| {
+                // A failure of a needed tool carries that tool's hints.
+                if unresolved.hints.is_empty() && !unresolved.cause.starts_with("needs ") {
+                    unresolved.hints = self.hints(tool);
+                }
+                unresolved
+            })
+        })
+        .clone()
+    }
+
+    /// The hints of a tool in effect on this host, rendered, in the
+    /// order written: those whose `when` holds or that have none. A hint
+    /// that names `{version}` is left out while the tool has no pin
+    /// that says a version (none at all, or a moving pin or range the
+    /// lock has not recorded): no command is better than a wrong one.
+    /// What is asked is what the declaration says, whatever the tool
+    /// resolved from; nothing is probed and nothing is fetched.
+    pub fn hints(&self, tool: &str) -> Vec<String> {
+        let Some(decl) = self.tools.get(tool) else {
+            return Vec::new();
+        };
+        if decl.hints.is_empty() {
+            return Vec::new();
+        }
+        let version = self.hint_version(decl);
+        let exe = Self::exe_name(decl);
+        let mut out = Vec::new();
+        for hint in &decl.hints {
+            if let Some(when) = &hint.when
+                && !self.holds(when, version.as_deref()).unwrap_or(false)
+            {
+                continue;
+            }
+            let Ok(template) = Template::parse(&hint.command) else {
+                continue;
+            };
+            let lookup = |name: &str| match name {
+                "version" => version.clone(),
+                "exe" => Some(exe.clone()),
+                _ => None,
+            };
+            if let Ok(command) = template.finish(&lookup) {
+                out.push(command);
+            }
+        }
+        out
+    }
+
+    /// The version a hint's `{version}` stands for: the pin as written
+    /// when it is a version, else what the lock recorded for it.
+    fn hint_version(&self, decl: &ToolDecl) -> Option<String> {
+        let pin = self.declared_pin(decl).ok()??;
+        if !pin.range && versions::pin_kind(&pin.value) == PinKind::Literal {
+            return Some(pin.value);
+        }
+        self.locked(&decl.name)
+            .filter(|entry| entry.pin.as_deref() == Some(&pin.value))
+            .and_then(|entry| entry.listed.or(Some(entry.version)))
+            .filter(|version| !version.is_empty())
     }
 
     fn resolve_fresh(&self, tool: &str) -> Outcome {
@@ -690,6 +750,7 @@ impl Store {
             cause,
             detail,
             installable: false,
+            hints: Vec::new(),
         };
         let Some(decl) = self.tools.get(tool) else {
             return Err(fail(
@@ -712,6 +773,7 @@ impl Store {
             if let Err(error) = self.resolve(need) {
                 return Err(Unresolved {
                     installable: error.installable,
+                    hints: error.hints,
                     ..fail(
                         error.kind,
                         format!("needs {need}: {}", error.cause),
@@ -1375,6 +1437,7 @@ impl Store {
                         cause: e.message,
                         detail: String::new(),
                         installable: false,
+                        hints: Vec::new(),
                     })?;
                 if cache.scope != CacheScope::Run
                     && let Some(lock) = cache_in_use(&dir)

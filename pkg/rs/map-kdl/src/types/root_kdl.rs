@@ -204,6 +204,29 @@ object_type! {
     }
 }
 
+object_type! {
+    exhaustive;
+    pub struct Repository {
+        "name" => name: Name,
+        "origin" => origin: RepositoryOrigin,
+        "checkout" => checkout: ::core::option::Option<Text>,
+        "reason" => reason: Text,
+        "optional" => optional: bool,
+    }
+}
+
+impl Repository {
+    /// The identity domain its declarations register in.
+    pub const DOMAIN: &str = "repositories";
+}
+
+object_type! {
+    exhaustive;
+    pub struct RepositoryOrigin {
+        "git" => git: Text,
+    }
+}
+
 reference_type! {
     pub struct TagRef => Tag {
         lookup: "tags",
@@ -244,6 +267,8 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Attribute as ::kdlith_engine::Shaped>::SHAPE,
     <Exclude as ::kdlith_engine::Shaped>::SHAPE,
     <Untracked as ::kdlith_engine::Shaped>::SHAPE,
+    <Repository as ::kdlith_engine::Shaped>::SHAPE,
+    <RepositoryOrigin as ::kdlith_engine::Shaped>::SHAPE,
     <TagRef as ::kdlith_engine::Shaped>::SHAPE,
     <ClassRef as ::kdlith_engine::Shaped>::SHAPE,
 ];

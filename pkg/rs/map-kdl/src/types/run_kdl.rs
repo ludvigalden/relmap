@@ -252,12 +252,21 @@ object_type! {
         "licence" => licence: ::core::option::Option<Licence>,
         "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
         "logins" => logins: ::std::vec::Vec<Login>,
+        "hints" => hints: ::std::vec::Vec<ToolHint>,
     }
 }
 
 impl Tool {
     /// The identity domain its declarations register in.
     pub const DOMAIN: &str = "tools";
+}
+
+object_type! {
+    exhaustive;
+    pub struct ToolHint {
+        "command" => command: Text,
+        "when" => when: ::core::option::Option<ProvideCondition>,
+    }
 }
 
 object_type! {
@@ -860,6 +869,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <QualifiedSpelling as ::kdlith_engine::Shaped>::SHAPE,
     <GroupBy as ::kdlith_engine::Shaped>::SHAPE,
     <Tool as ::kdlith_engine::Shaped>::SHAPE,
+    <ToolHint as ::kdlith_engine::Shaped>::SHAPE,
     <VersionSource as ::kdlith_engine::Shaped>::SHAPE,
     <VersionAlias as ::kdlith_engine::Shaped>::SHAPE,
     <Licence as ::kdlith_engine::Shaped>::SHAPE,

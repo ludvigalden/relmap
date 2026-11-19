@@ -48,6 +48,13 @@ repo relmap {
         glob "kdlith-manifest"
     }
 
+    // cargo fetches the kdlith crates the generated readers depend on:
+    // the repository must be reachable, and nothing is checked out.
+    repository kdlith {
+        origin git="https://github.com/ludvigalden/kdlith"
+        reason "Cargo.toml takes the kdlith crates from git"
+    }
+
     // The schemas and the profile library are compiled into the binary.
     input library kind=data {
         path "pkg/kdl"

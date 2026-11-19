@@ -616,7 +616,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=99
+    stdout ok: library check files=100
     errors
 
 # Classification controls.
@@ -3984,7 +3984,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=99
+    stdout ok: library check files=100
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -14151,7 +14151,7 @@ case libs-rust-eco-configure
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run run rust.cargo-run --json -- --version
     exit 3
-    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0"
+    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy"
 
 # A name the listing neither knows as an alias nor as latest or stable
 # (a channel such as nightly) is not resolved against the listed
@@ -27684,3 +27684,474 @@ case env-tools-shims-pattern
     stdout top: rt 3.1.4
     stdout relative pattern: exit 2
     stdout nothing written
+# ---- environments: schema ----
+
+# E4. A tool may carry hints: commands that would make the host provide
+# it. `tools doctor` prints the hints in effect after the tool's line
+# when the tool did not resolve from the host: the one whose `when`
+# holds and the one with none, in the order written, with `{exe}` and
+# `{version}` (the pin) filled; not the one for another system.
+case env-hint-doctor-in-effect
+    kind relmap
+    fixture run/base
+    layer run/hints
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    run tools doctor
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL001
+    stdout tool demo.cc tool-missing
+    stderr hint: demo.cc: apt-get install -y build-essential
+    stderr hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand
+    stderr-lacks xcode-select
+
+# On another distribution the hint for ubuntu is not in effect; the
+# unconditional one still is.
+case env-hint-doctor-not-in-effect
+    kind relmap
+    fixture run/base
+    layer run/hints
+    env RELMAP_OS_RELEASE %tree%/etc/os-release.fedora
+    run tools doctor
+    exit 3
+    stderr-lacks apt-get
+    stderr-lacks xcode-select
+    stderr hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand
+
+# A tool the host provides has no hint line: nothing is left to do.
+case env-hint-host-present-silent
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run tools doctor
+    exit 3
+    stdout tool demo.here ok version 1.2.3 provenance host:
+    stderr-lacks hint: demo.here
+    stderr-lacks never said
+
+# A hint that names `{version}` is left out while the tool has no pin;
+# the tool's other hints are shown.
+case env-hint-version-needs-pin
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run tools doctor
+    exit 3
+    stderr hint: demo.unpinned: get no-such-unpinned-anywhere
+    stderr-lacks needs a pin
+
+# A tool a recipe would install after the host was refused shows its
+# hints: they say how to stop using the store's copy.
+case env-hint-doctor-installable
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run tools doctor
+    exit 3
+    stdout tool demo.rt installable: host: rt is not on PATH; recipe: not in the store (no-install)
+    stderr hint: demo.rt: host-rt-setup 3.1
+
+# Installed from the recipe, the tool still did not resolve from the
+# host: the note says why the host was refused and the hint what would
+# make it acceptable.
+case env-hint-resolved-from-recipe
+    kind relmap
+    fixture run/base
+    layer run/hints
+    try relmap tools install
+    run tools doctor
+    exit 3
+    stdout tool demo.rt ok version 3.1.4 provenance store:
+    stderr note: demo.rt: not host: rt is not on PATH
+    stderr hint: demo.rt: host-rt-setup 3.1
+
+# A run's tool-missing skip carries the same hints in its evidence, in
+# the table and in the record.
+case env-hint-skip-evidence
+    kind relmap
+    fixture run/base
+    layer run/hints
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    run check --json
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL001
+    stderr tool-missing: demo.cc: host: no-such-cc-anywhere is not on PATH; hint: demo.cc: apt-get install -y build-essential; hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand
+    stdout "cause":"tool-missing","detail":"demo.cc: host: no-such-cc-anywhere is not on PATH; hint: demo.cc: apt-get install -y build-essential; hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand"
+    stderr demo.with-here@.      check clean
+    stderr-lacks never said
+    stderr-lacks xcode-select
+
+# The plan says the same skip before anything runs.
+case env-hint-plan-skip
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run plan check
+    exit 0
+    stdout tool-missing: demo.unpinned: host: no-such-unpinned-anywhere is not on PATH; hint: demo.unpinned: get no-such-unpinned-anywhere
+
+# A `when` that names no condition a provider's `when` takes fails
+# `vet map`, as a provider's does.
+case env-hint-unknown-condition
+    kind relmap
+    fixture run/base
+    layer run/hints
+    step stub cp variants/unknown.kdl map/hints.kdl
+    run vet map
+    exit 1
+    errors KDLITH-BND003
+    stderr hint.when expects ProvideCondition, found string "planet mars"
+
+# A hint takes `{version}` and `{exe}` and nothing else.
+case env-hint-unknown-placeholder
+    kind relmap
+    fixture run/base
+    layer run/hints
+    step stub cp variants/placeholder.kdl map/hints.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN003
+    stderr a hint of tool demo.cc uses {prefix}, which names nothing expanded here; this place expands {exe} {version}
+
+# `list tools` counts a tool's hints.
+case env-hint-list-tools
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run list tools
+    exit 0
+    stdout tool demo.cc provide [host] prune [] configured [] hints 3
+    stdout tool demo.rt provide [host recipe] prune [] configured [] hints 1
+    stdout tool demo.stub provide [host] prune [] configured [] hints 0
+
+# E3. A map declares the repositories its repository needs. `vet map`
+# reads the declarations and never looks at a sibling path: with no
+# sibling checked out the map is sound, and the manifest paths that
+# leave the repository (a go.mod replace, single-line and in a block,
+# and Cargo path dependencies, inline and as a table) are silent,
+# because a `repository` declares a checkout at each or above it.
+case env-repositories-vet-without-siblings
+    kind relmap
+    fixture repositories
+    run vet map
+    exit 0
+    errors
+    stderr-lacks RELMAP-MAP014
+    stdout ok: vet map documents=1 files=14 components=4 parts=3 edges=2
+
+# The same result with the siblings checked out: what a machine holds
+# is no fact of the map.
+case env-repositories-vet-with-siblings
+    kind relmap
+    fixture repositories
+    step git init -q %case%/tests/fixtures/toolkit-go
+    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/shared
+    step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/another
+    run vet map
+    exit 0
+    errors
+    stderr-lacks RELMAP-MAP014
+    stdout ok: vet map documents=1 files=14 components=4 parts=3 edges=2
+
+# `list repositories` says what is at each checkout path. Nothing is
+# there: `absent`, which fails the verb for a declaration that is not
+# optional; a declaration without a checkout is `unchecked`.
+case env-repositories-absent
+    kind relmap
+    fixture repositories
+    run list repositories
+    exit 1
+    errors
+    stdout repository extras origin https://github.com/example/extras checkout ../extras state absent optional
+    stdout repository kdlith origin https://github.com/example/kdlith checkout - state unchecked
+    stdout repository shared origin https://github.com/example/shared checkout ../shared state absent
+    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state absent
+
+# The JSON document: the usual envelope and one object per declaration,
+# every member always there.
+case env-repositories-absent-json
+    kind relmap
+    fixture repositories
+    run list repositories --json
+    exit 1
+    json-fixture expected/absent.json
+
+# Work trees whose origin names the declared repository are `present`,
+# with where the path lands; an optional declaration that is absent
+# fails nothing.
+case env-repositories-present
+    kind relmap
+    fixture repositories
+    step git init -q %case%/tests/fixtures/toolkit-go
+    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/shared
+    step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/shared
+    run list repositories
+    exit 0
+    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state present at %case%/tests/fixtures/toolkit-go
+    stdout repository shared origin https://github.com/example/shared checkout ../shared state present at %case%/tests/fixtures/shared
+    stdout repository extras origin https://github.com/example/extras checkout ../extras state absent optional
+
+# An SSH and an HTTPS remote of one repository agree: the scheme, the
+# `git@` form, a trailing `.git` and letter case are dropped, and so
+# are a user and a port.
+case env-repositories-ssh-and-https-agree
+    kind relmap
+    fixture repositories
+    step git init -q %case%/tests/fixtures/toolkit-go
+    step git -C %case%/tests/fixtures/toolkit-go remote add origin git@GitHub.com:Example/Toolkit-Go.git
+    step git init -q %case%/tests/fixtures/shared
+    step git -C %case%/tests/fixtures/shared remote add origin ssh://git@github.com:22/example/shared.git/
+    run list repositories --json
+    exit 0
+    stdout "state": "present"
+    stdout "remote": "git@GitHub.com:Example/Toolkit-Go.git"
+    stdout "at": "%case%/tests/fixtures/toolkit-go"
+    stdout-lacks "state": "other"
+
+# A checkout of another origin at the path is `other`, and the line
+# names what is there; so is a work tree with no origin at all.
+case env-repositories-other
+    kind relmap
+    fixture repositories
+    step git init -q %case%/tests/fixtures/toolkit-go
+    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go-fork
+    step git init -q %case%/tests/fixtures/shared
+    step git init -q %case%/tests/fixtures/extras
+    step git -C %case%/tests/fixtures/extras remote add origin https://gitlab.com/example/extras
+    run list repositories
+    exit 1
+    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state other at %case%/tests/fixtures/toolkit-go remote https://github.com/example/toolkit-go-fork
+    stdout repository shared origin https://github.com/example/shared checkout ../shared state other at %case%/tests/fixtures/shared remote -
+    stdout repository extras origin https://github.com/example/extras checkout ../extras state other at %case%/tests/fixtures/extras remote https://gitlab.com/example/extras optional
+
+# An optional declaration that is `other` fails nothing either.
+case env-repositories-optional-other
+    kind relmap
+    fixture repositories
+    step git init -q %case%/tests/fixtures/toolkit-go
+    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/shared
+    step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/shared
+    step git init -q %case%/tests/fixtures/extras
+    run list repositories
+    exit 0
+    stdout checkout ../extras state other at %case%/tests/fixtures/extras remote - optional
+
+# A directory that is no git work tree is `absent`: the path holds no
+# checkout, whatever repository lies above it.
+case env-repositories-plain-directory
+    kind relmap
+    fixture repositories
+    step mkdir -p %case%/tests/fixtures/toolkit-go/src
+    step git init -q %case%/tests/fixtures/shared
+    step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/shared
+    step mkdir -p %case%/tests/fixtures/shared/crates/wire
+    run list repositories
+    exit 1
+    stdout checkout ../toolkit-go state absent
+    stdout checkout ../shared state present at %case%/tests/fixtures/shared
+
+# A sibling linked into place (the cloud layout) is `present`, and `at`
+# names the real directory. The repository lies one directory down in
+# this fixture, so its sibling can be a link of the fixture.
+case env-repositories-symlinked-sibling
+    kind relmap
+    fixture repositories-linked
+    symlink toolkit-go attached/toolkit-go
+    step git init -q %tree%/attached/toolkit-go
+    step git -C %tree%/attached/toolkit-go remote add origin https://github.com/example/toolkit-go
+    cwd repo
+    run list repositories
+    exit 0
+    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state present at %tree%/attached/toolkit-go
+
+# The link dangling, nothing is there.
+case env-repositories-symlinked-sibling-dangling
+    kind relmap
+    fixture repositories-linked
+    symlink toolkit-go attached/toolkit-go
+    cwd repo
+    run list repositories
+    exit 1
+    stdout checkout ../toolkit-go state absent
+
+# `--root` names the repository; the checkout paths are read from it.
+case env-repositories-root
+    kind relmap
+    fixture repositories
+    step git init -q %case%/tests/fixtures/toolkit-go
+    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    cwd svc/api
+    run list repositories --root %tree%
+    exit 1
+    stdout checkout ../toolkit-go state present at %case%/tests/fixtures/toolkit-go
+    stdout checkout ../shared state absent
+
+# The states are read with git; a path where nothing lies needs none.
+case env-repositories-without-git
+    kind relmap
+    fixture repositories
+    path-without git
+    run list repositories
+    exit 1
+    stdout checkout ../toolkit-go state absent
+
+# A checkout that stays inside the repository, or is absolute, fails
+# `vet map`, and so does an origin that names no repository; a path
+# whose plain form leaves the repository is sound.
+case env-repositories-checkout-inside-or-absolute
+    kind relmap
+    fixture repositories
+    step stub cp variants/inside.kdl map/repo.kdl
+    run vet map
+    exit 1
+    errors RELMAP-MAP015 RELMAP-MAP015 RELMAP-MAP015 RELMAP-MAP015
+    stderr repository inside has checkout "pkg/inside", which stays inside the repository; a checkout is relative to the repository root and leaves it: it starts with ..
+    stderr repository back-inside has checkout "pkg/../svc", which stays inside the repository
+    stderr repository absolute has checkout "/srv/absolute", which is absolute
+    stderr repository nowhere has origin git="toolkit", which names no host and repository
+    stderr-lacks round-trip
+
+# Names are unique among a map's repositories.
+case env-repositories-duplicate-name
+    kind relmap
+    fixture repositories
+    step stub cp variants/duplicate.kdl map/repo.kdl
+    run vet map
+    exit 1
+    errors KDLITH-REF002
+    stderr repositories toolkit-go declared more than once
+
+# An origin and a reason are required.
+case env-repositories-origin-and-reason-required
+    kind relmap
+    fixture repositories
+    step stub cp variants/incomplete.kdl map/repo.kdl
+    run vet map
+    exit 1
+    errors KDLITH-BND004 KDLITH-BND004
+    stderr repository is missing required origin
+    stderr repository is missing required reason
+
+# A map that declares none lists none.
+case env-repositories-none-declared
+    kind relmap
+    fixture repositories
+    step stub cp variants/undeclared.kdl map/repo.kdl
+    run list repositories --json
+    exit 0
+    stdout "repositories": []
+
+# E3, the undeclared path. A manifest dependency whose path leaves the
+# repository with no `repository` declaring a checkout there is a
+# warning of `vet map`, once per manifest and path: the go.mod replace
+# of the root module and of the nested one (a block), and the three
+# Cargo path dependencies. A replacement by another module, a path
+# that stays inside and a dependency by version are none. A warning
+# fails nothing, and no edge is made.
+case env-repositories-undeclared-path
+    kind relmap
+    fixture repositories
+    step stub cp variants/undeclared.kdl map/repo.kdl
+    run vet map
+    exit 0
+    errors
+    stderr warning[RELMAP-MAP014]: go.mod takes a dependency from ../toolkit-go, which leaves the repository, and no repository declares a checkout there
+    stderr warning[RELMAP-MAP014]: svc/api/go.mod takes a dependency from ../toolkit-go, which leaves the repository
+    stderr warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared/crates/wire, which leaves the repository
+    stderr warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared/crates/testing, which leaves the repository
+    stderr warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared, which leaves the repository
+    stderr-lacks example.test/new
+    stderr-lacks ../core
+    stdout ok: vet map documents=1 files=14 components=4 parts=3 edges=2
+
+# E7. relmap is a tool like any other: the relmap library declares it
+# with the recipe that reads a release's archive and digest list. A
+# repository that pins it vets clean, with the default asset base.
+case env-release-tool-vets
+    kind relmap
+    fixture run/libs/relmap
+    run vet map
+    exit 0
+    errors
+
+case env-release-tool-listed
+    kind relmap
+    fixture run/libs/relmap
+    run list tools
+    exit 0
+    stdout tool relmap.relmap provide [host recipe] prune [] configured [repo] hints 0
+
+# The host's relmap is not at the pin, so the plan installs the release
+# first; nothing is fetched to say so.
+case env-release-tool-plans
+    kind relmap
+    fixture run/libs/relmap
+    run plan check
+    exit 0
+    stdout demo.relmap-version@.
+    stdout relmap.relmap is not had yet: the run installs it first (tool-pin-mismatch: host: it is
+    stdout the pin wants 9.9.9; recipe: not in the store (no-install))
+
+case env-release-tool-doctor-installable
+    kind relmap
+    fixture run/libs/relmap
+    run tools doctor
+    exit 0
+    errors
+    stdout tool relmap.relmap installable: host: it is
+
+# The asset base is a value of the recipe a map sets. With a release
+# made as the release workflow makes one (an archive per target holding
+# `relmap` at its top level, and the sha256sum list of the archives)
+# served from a directory, the pinned relmap installs from the archive
+# of this platform, checked against the list, and the check runs it.
+case env-release-tool-installs-from-release
+    kind relmap
+    fixture run/libs/relmap
+    layer run/libs/relmap-release
+    step sh release.sh 9.9.9
+    run tools install
+    exit 0
+    errors
+    stdout tool relmap.relmap ok version 9.9.9 provenance store:
+    stdout installed
+    stderr note: relmap.relmap: not host: it is
+    file-holds map.local/tools.lock.kdl /dist/v9.9.9/relmap-9.9.9-
+    file-holds map.local/tools.lock.kdl origin=upstream
+
+case env-release-tool-runs
+    kind relmap
+    fixture run/libs/relmap
+    layer run/libs/relmap-release
+    step sh release.sh 9.9.9
+    run check --json
+    exit 0
+    errors
+    stdout "id":"demo.relmap-version@.","action":"demo.relmap-version","form":"check","status":"clean"
+    stdout "version":"9.9.9"
+
+# An archive that is not the one the list names installs nothing.
+case env-release-tool-digest-mismatch
+    kind relmap
+    fixture run/libs/relmap
+    layer run/libs/relmap-release
+    step sh release.sh 9.9.9
+    step sh tamper.sh 9.9.9
+    run tools install
+    exit 3
+    errors RELMAP-TOOL006
+    stdout tool relmap.relmap tool-checksum-mismatch
+    stderr the upstream digest is sha256:00000000
+    stderr nothing was installed
+
+# A version the release does not hold has no archive to install.
+case env-release-tool-no-such-release
+    kind relmap
+    fixture run/libs/relmap
+    layer run/libs/relmap-release
+    step sh release.sh 9.9.8
+    run tools install
+    exit 3
+    stdout tool relmap.relmap
