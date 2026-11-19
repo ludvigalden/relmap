@@ -39,6 +39,14 @@ rewrite feature-squash mode=fallback {
   a fallback never reaches beyond the changes it names. `replaced`
   lists each replaced commit with its committer date.
 
+`relmap rewrites add NAME` writes either shape, reading each replaced
+commit's committer timestamp from git while git still holds it:
+`--replace OLD=NEW...` for a manual record, `--fallback NEW --changes
+PATTERN...` for a fallback that lists every ref of the named changes
+that does not resolve today. `relmap refs check` prints the command
+for each ref it cannot resolve. A replaced commit the repository no
+longer holds is given with `--committed HASH=TIMESTAMP`.
+
 Where an operator could map refs one by one, the manual record wins
 over a fallback: prefer explicit pairs, and keep the fallback for the
 refs nobody mapped. A rewrite record replacing a commit no change or

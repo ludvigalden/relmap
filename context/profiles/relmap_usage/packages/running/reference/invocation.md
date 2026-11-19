@@ -28,7 +28,7 @@ Two options steer the changelog index. They are written before the
 verb (`relmap --jobs 4 vet changelog`), are not listed in any verb's
 own help, and are accepted only before a verb that can run the
 changelog index: `vet`, `list changelog`, `list releases`, `list refs`,
-`refs`, `affected`, `fingerprint`, `pending`, `versions`, `version`,
+`refs`, `changes`, `rewrites`, `affected`, `fingerprint`, `pending`, `versions`, `version`,
 `coverage`, `map` (not `map suggest`), `decide`, `explain`, `export`,
 `lock suggest` and `hook run`. Before any other verb (`check`,
 `tools`, `store`, …) either is a usage error (exit 2); so is it before
@@ -54,7 +54,8 @@ configuration and the changelog index, each `0` or `1`. `--help` (or
 ## Output
 
 Verbs that report facts write one line per fact, sorted, and end with
-a summary line (`refs check total=27 resolved=27 unresolved=0`,
+a summary line (`refs check total=27 resolved=27 unresolved=0 unused=0
+misfiled=0`,
 `pending 5 changes`). Where a verb accepts `--json`, it instead
 writes one JSON document carrying every fact; the document opens with
 a `"schema"` and a `"query"` envelope naming the verb, and a verb that
@@ -70,12 +71,12 @@ records alone, one JSON record per line under `--json`
 
 ## Exit codes
 
-| Code | Meaning                                                                                                            |
-| ---- | ------------------------------------------------------------------------------------------------------------------ |
-| 0    | the run is clean, or a test run whose every test action the map disables                                           |
-| 1    | findings, or a load failure (an unreadable declaration, a git command that failed, a file that must be re-created) |
-| 2    | a usage error: clap's own, or an argument naming no usable path                                                    |
-| 3    | a run verb's verdict is withheld, partial or vacuous: the result cannot vouch for what was asked                   |
+| Code | Meaning                                                                                                                                                               |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | the run is clean, or a test run whose every test action the map disables                                                                                              |
+| 1    | findings, or a load failure (an unreadable declaration, a git command that failed, a file that must be re-created)                                                    |
+| 2    | a usage error: clap's own, or an argument naming no usable path                                                                                                       |
+| 3    | a run verb's verdict is withheld, partial or vacuous, or a verb that reads commits ran into the cut of a shallow checkout: the result cannot vouch for what was asked |
 
 ## Diagnostics
 
@@ -103,4 +104,6 @@ A verb that needs git fails closed when git cannot serve it: the run
 prints `relmap: <git failure>` (coverage appends `; coverage needs
 git`, decide and explain append `; decide reads tags through git and
 never fetches`) and exits 1. `relmap version` alone degrades instead
-of failing — see `reference/presented_version.md`.
+of failing — see `reference/presented_version.md`. A shallow checkout
+is not a git failure: the verbs that read commits say what they could
+not see and exit 3 (`reference/verbs.md`, "Shallow checkouts").
