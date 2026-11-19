@@ -1,0 +1,13 @@
+// A slow linter that marks when it has started and, left to finish,
+// leaves a second marker. The cases interrupt the invocation first.
+repo demo {
+    action slow kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "sh" "-c" "stub mark started.marker 1; stub write late.marker late" {
+            ok 0
+            parse demo.gcc
+        }
+    }
+}

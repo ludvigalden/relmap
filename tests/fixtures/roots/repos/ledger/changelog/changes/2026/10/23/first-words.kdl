@@ -1,0 +1,7 @@
+change first-words {
+    summary "Say the first words"
+    category added
+    impact public
+    touches "src/a.txt"
+    commit "2a1430caaa64714418a9eb6af6d55efba27d7601"
+}

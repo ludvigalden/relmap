@@ -27,6 +27,7 @@ mod paths;
 mod pending;
 mod reach;
 mod refs;
+mod roots;
 mod run;
 mod session;
 mod suggest;
@@ -1033,6 +1034,19 @@ fn indexes(command: &Command) -> bool {
         Command::Lock(args) => matches!(args.command, Some(LockCommand::Suggest(_))),
         _ => false,
     }
+}
+
+/// Run the command line `args`, the program's name first: in this
+/// process when it names at most one root, else once per root, each in
+/// a process of its own (`--root` repeated, `--roots PATTERN`).
+pub fn run_args(args: impl IntoIterator<Item = std::ffi::OsString>) -> Exit {
+    roots::dispatch(args.into_iter().collect())
+}
+
+/// Whether `--jobs` or `--trace` is written before a verb that never
+/// indexes the changelog, which `run` refuses before anything else.
+pub(crate) fn misplaced_steering(cli: &Cli) -> bool {
+    (cli.jobs.is_some() || cli.trace) && !indexes(&cli.command)
 }
 
 pub fn run(cli: Cli) -> Exit {
