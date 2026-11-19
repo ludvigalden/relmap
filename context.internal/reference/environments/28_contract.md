@@ -1,4 +1,4 @@
-# E6. One JSON contract for the tools verbs — recommended
+# E6. One JSON contract for the tools verbs — ruled
 
 ## Today (verified)
 

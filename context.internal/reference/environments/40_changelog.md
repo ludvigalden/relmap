@@ -46,7 +46,7 @@ What already exists and is reused below:
 - an uncovered row of `coverage` carries the commit's date, its paths
   and the units they belong to.
 
-## E8. Design — recommended
+## E8. Design — ruled
 
 ### 1. Enforce the date folder
 
@@ -157,7 +157,7 @@ too early, not a filing mistake, and it is said as such.
   `declare commit … in changelog/changes/2026/11/18/<slug>.kdl`, and
   names `relmap changes draft`.
 - `refs check`'s `suggest relmap rewrites add …` either becomes a real
-  verb or stops being printed as a command. Recommended: build
+  verb or stops being printed as a command. Ruled: build
   `relmap rewrites add NAME (--replace OLD=NEW… | --fallback NEW
 --changes PATTERN…)`, which writes the record the suggestion
   describes, with each replaced commit's `committed` timestamp read
@@ -191,7 +191,7 @@ record template and the date-path instructions go.
 - `changes place --write` after a record gains a newer commit: the
   file moves, `refs check` and `lock --check` pass.
 
-## E9. Shallow checkouts — recommended (new)
+## E9. Shallow checkouts — ruled
 
 A checkout whose history is cut is not something relmap can repair,
 and it is not something it should misreport either.

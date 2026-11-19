@@ -1,4 +1,4 @@
-# E3. Repositories a repository needs — recommended
+# E3. Repositories a repository needs — ruled
 
 ## Today (verified)
 

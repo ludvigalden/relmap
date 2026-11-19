@@ -1,6 +1,6 @@
 # E4 and E5. Tools relmap finds but never installs
 
-## E4. A hint for a tool only the machine can provide — recommended
+## E4. A hint for a tool only the machine can provide — ruled
 
 ### Today (verified)
 
@@ -82,7 +82,7 @@ reports them in `CLAUDE.md`.
 - a `when` naming an unknown condition fails `vet map` as a provider's
   does.
 
-## E5. Reusing a toolchain the machine already has — recommended in two steps
+## E5. Reusing a toolchain the machine already has — step 1 ruled, step 2 deferred
 
 ### Today (verified)
 

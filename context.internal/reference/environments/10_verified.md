@@ -36,6 +36,14 @@ whose date directory does not match its newest commit.
   So the slug and its uniqueness are held; the date is not, not even
   that it is a date.
 
+- A check of this kind existed before the first commit of `refs.rs`
+  and was removed on purpose; its doc comment says "the misplaced-file
+  check this once shared is gone: a rewrite never re-dates a change, so
+  no file is misplaced". That argues only that a rewrite cannot
+  misplace a file. It does not cover a record written into the wrong
+  folder, which is what happened 27 times. The check designed in
+  `40_changelog.md` dates a record by the commits as written and the
+  dates rewrite records store, so it agrees with that decision.
 - `vet changelog` reads no git at all: in a shallow clone it passes
   while `refs check` cannot resolve commits. A check that compares a
   folder with a commit's date therefore cannot live in `vet changelog`.

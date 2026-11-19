@@ -1,4 +1,4 @@
-# E7. Getting relmap onto a machine — recommended
+# E7. Getting relmap onto a machine — ruled
 
 ## Today (verified)
 

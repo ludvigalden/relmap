@@ -1,4 +1,4 @@
-# E2. Using the resolved tools outside a run — recommended
+# E2. Using the resolved tools outside a run — ruled
 
 ## Today (verified)
 

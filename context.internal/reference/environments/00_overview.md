@@ -23,7 +23,7 @@ be new where it first appears.
 | `30_release.md`        | E7: getting relmap onto a machine                              |
 | `40_changelog.md`      | E8 and E9: change records for a branch; shallow checkouts      |
 | `70_sequence.md`       | the order of work                                              |
-| `90_open-questions.md` | what awaits the owner's ruling, each with a recommendation     |
+| `90_open-questions.md` | the nine rulings, and what remains open                        |
 
 ## Why
 
@@ -62,8 +62,10 @@ repositories to clone.
 ## Marks
 
 - **directed**: the owner's direction, taken as given.
-- **recommended**: a position awaiting the owner's ruling. Each one is
-  now a concrete design; the ruling is whether to build it.
+- **ruled**: the owner's ruling. On 2026-11-19 the owner ruled every
+  recommendation of revision 2 as recommended, the nine open questions
+  included (`90_open-questions.md`), and directed that all of it be
+  built.
 - **deferred**: no consumer needs it yet; the trigger is stated.
 - **verified**: read in the code or observed by running relmap 0.1.1
   (commit `84beb47`); `10_verified.md` says how.
@@ -72,17 +74,17 @@ repositories to clone.
 
 ## The changes
 
-| Change | What                                             | Mark                         | File                 |
-| ------ | ------------------------------------------------ | ---------------------------- | -------------------- |
-| E1     | several roots in one invocation                  | directed                     | `20_roots.md`        |
-| E2     | `tools path`, `tools exec`, `tools shims`        | recommended                  | `22_tools.md`        |
-| E3     | the repositories a repository needs              | recommended                  | `24_repositories.md` |
-| E4     | hints for tools relmap finds but never installs  | recommended                  | `26_host-tools.md`   |
-| E5     | reusing a toolchain the machine already has      | recommended, step 2 deferred | `26_host-tools.md`   |
-| E6     | one JSON contract for the tools verbs            | recommended                  | `28_contract.md`     |
-| E7     | release binaries                                 | recommended                  | `30_release.md`      |
-| E8     | change records for a branch, and their placement | recommended                  | `40_changelog.md`    |
-| E9     | shallow checkouts                                | recommended (new)            | `40_changelog.md`    |
+| Change | What                                             | Mark                   | File                 |
+| ------ | ------------------------------------------------ | ---------------------- | -------------------- |
+| E1     | several roots in one invocation                  | directed               | `20_roots.md`        |
+| E2     | `tools path`, `tools exec`, `tools shims`        | ruled                  | `22_tools.md`        |
+| E3     | the repositories a repository needs              | ruled                  | `24_repositories.md` |
+| E4     | hints for tools relmap finds but never installs  | ruled                  | `26_host-tools.md`   |
+| E5     | reusing a toolchain the machine already has      | ruled, step 2 deferred | `26_host-tools.md`   |
+| E6     | one JSON contract for the tools verbs            | ruled                  | `28_contract.md`     |
+| E7     | release binaries                                 | ruled                  | `30_release.md`      |
+| E8     | change records for a branch, and their placement | ruled                  | `40_changelog.md`    |
+| E9     | shallow checkouts                                | ruled                  | `40_changelog.md`    |
 
 Numbers are stable identifiers, not an order; the order is in
 `70_sequence.md`.
