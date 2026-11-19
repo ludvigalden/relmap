@@ -41,6 +41,9 @@
 #                      with HEAD at the fixture commit HASH (detached)
 #                      or at main. Every fixture hash in the changelog
 #                      is replaced by its real commit before the run,
+#                      as is one in a word of `run`, `step`, `try` or
+#                      `env` (but after `refs/fixture/`, where it names
+#                      the ref the repository holds for that commit),
 #                      and every real commit in stdout and stderr is
 #                      mapped back before the expectations are checked
 #   remote-tags FILE [unfetched]
@@ -53,6 +56,12 @@
 #                      identity as its message. The work tree fetches
 #                      the tags unless `unfetched` is given, so their
 #                      objects exist only on the remote
+#   shallow DEPTH      optional, in-history cases: the materialised
+#                      history becomes a shallow checkout, as `git clone
+#                      --depth DEPTH` leaves one: every branch, and a
+#                      detached HEAD, is cut at DEPTH commits and the
+#                      objects behind the cut are absent, the fixture
+#                      refs that keep rewritten commits alive with them
 #   step PROGRAM ARG...
 #                      optional, repeatable: a command run in the
 #                      composed tree before the case's own, in the order
@@ -2460,7 +2469,7 @@ case tern-coverage-text
     stdout commit c0ffee0000000000000000000000000000000024 lines [site-docs] exempt docs
     stdout commit c0ffee0000000000000000000000000000000029 lines [api] uncovered
     stdout uncovered c0ffee0000000000000000000000000000000029 2026-10-21 lines [api] units [@repo apps/console]
-    stdout suggest declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches apps/console/package.json
+    stdout suggest declare commit c0ffee0000000000000000000000000000000029 in changelog/changes/2026/10/21/<slug>.kdl with touches apps/console/package.json pnpm-lock.yaml, or draft it: relmap changes draft --base REF
     stdout coverage verdict=fail policy=error in-scope=10 uncovered=1 touches-warnings=0
     stderr error[RELMAP-COV008]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) reaches api but no change references it and no exemption covers it
 
@@ -26776,3 +26785,763 @@ case run-tests-only-default-off
     exit 3
     stdout "reason":"disabled","evidence":"declared default=off and not enabled"
     stdout "state":"vacuous","cause":"disabled","exit":3
+
+# ---- environments: changelog ----
+
+# Where a dated record is filed. `vet changelog` reads no git: it holds
+# that a change or rewrite record sits in a date directory and that the
+# directory names a day. Whether the day is the record's is `refs
+# check`'s to say, which reads the commits.
+case changelog-record-not-dated
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/tern-gen-theme-tokens.kdl
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH003
+    stderr error[RELMAP-PATH003]: change record changelog/changes/tern-gen-theme-tokens.kdl is not at changelog/changes/YYYY/MM/DD/<slug>.kdl
+    stderr --> changelog/changes/tern-gen-theme-tokens.kdl
+
+case changelog-rewrite-not-dated
+    kind relmap
+    fixture tern
+    rename changelog/rewrites/2026/10/15/rc1-amend.kdl changelog/rewrites/2026/10/rc1-amend.kdl
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH003
+    stderr error[RELMAP-PATH003]: rewrite record changelog/rewrites/2026/10/rc1-amend.kdl is not at changelog/rewrites/YYYY/MM/DD/<slug>.kdl
+
+case changelog-no-such-date
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/13/45/tern-gen-theme-tokens.kdl
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH004
+    stderr error[RELMAP-PATH004]: changelog/changes/2026/13/45/tern-gen-theme-tokens.kdl is filed under 2026/13/45, which is no calendar day
+
+# Any family: a release record under the 31st of November.
+case changelog-no-such-date-release
+    kind relmap
+    fixture tern
+    rename changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl changelog/releases/2026/11/31/tern-0.4.0-rc.2.kdl
+    run vet changelog
+    exit 1
+    errors RELMAP-PATH004
+    stderr error[RELMAP-PATH004]: changelog/releases/2026/11/31/tern-0.4.0-rc.2.kdl is filed under 2026/11/31, which is no calendar day
+
+# A real day that is not the record's: nothing `vet changelog` can see.
+case changelog-misfiled-vet-reads-no-git
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+    run vet changelog
+    exit 0
+    errors
+
+# The misfiling table: the record of c0ffee...0028, committed 2026-10-21
+# UTC, filed earlier, later, under no day and under no date at all.
+case changelog-misfiled-earlier
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+    in-history
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21 (newest commit c0ffee0000000000000000000000000000000028 committed 2026-10-21T08:00:00Z)
+    stdout refs check total=27 resolved=27 unresolved=0 unused=0 misfiled=1
+    stderr error[RELMAP-PATH005]: change record changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21: its newest commit c0ffee0000000000000000000000000000000028 was committed 2026-10-21T08:00:00Z
+    stderr --> changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+
+case changelog-misfiled-later
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2027/01/01/tern-gen-theme-tokens.kdl
+    in-history
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2027/01/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21 (newest commit c0ffee0000000000000000000000000000000028 committed
+    stdout unresolved=0 unused=0 misfiled=1
+
+case changelog-misfiled-no-such-day
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/13/45/tern-gen-theme-tokens.kdl
+    in-history
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/13/45/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21
+
+case changelog-misfiled-not-dated
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/tern-gen-theme-tokens.kdl
+    in-history
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21
+
+case changelog-misfiled-json
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+    in-history
+    run refs check --json
+    exit 1
+    errors RELMAP-PATH005
+    stdout "misfiled": [
+    stdout "file": "changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl"
+    stdout "belongs": "changelog/changes/2026/10/21"
+    stdout "newest": "c0ffee0000000000000000000000000000000028"
+
+# A rewrite never re-dates a record. ledger-internal-cache names
+# c0ffee...0017, committed 2026-10-13 and amended into c0ffee...0018 of
+# 2026-10-15: the record belongs under the 13th, where it is, and not
+# under the day of the commit that replaced the one it names.
+case changelog-misfiled-rewrite-does-not-redate
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/13/ledger-internal-cache.kdl changelog/changes/2026/10/15/ledger-internal-cache.kdl
+    in-history
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/15/ledger-internal-cache.kdl belongs in changelog/changes/2026/10/13 (newest commit c0ffee0000000000000000000000000000000017 committed 2026-10-13T22:40:00Z)
+
+# The same record once the amended commit is gone: a clone keeps no
+# object only the fixture's refs reached (the depth is past the whole
+# history, so the checkout is not shallow). The record is dated by the
+# `committed` its rewrite record stores, and stays where it is.
+case changelog-rewrite-stored-date-commit-gone
+    kind relmap
+    fixture tern
+    in-history
+    shallow 1000
+    run refs check
+    exit 0
+    errors
+    stdout refs check total=27 resolved=27 unresolved=0 unused=0 misfiled=0
+    stderr-lacks shallow
+
+case changelog-rewrite-stored-date-commit-gone-refs
+    kind relmap
+    fixture tern
+    in-history
+    shallow 1000
+    run list refs
+    exit 0
+    stdout replaced c0ffee0000000000000000000000000000000017 stored 2026-10-13T22:40:00Z repository - absent
+
+case changelog-rewrite-stored-date-commit-gone-misfiled
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/13/ledger-internal-cache.kdl changelog/changes/2026/10/15/ledger-internal-cache.kdl
+    in-history
+    shallow 1000
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/15/ledger-internal-cache.kdl belongs in changelog/changes/2026/10/13 (newest commit c0ffee0000000000000000000000000000000017 committed 2026-10-13T22:40:00Z)
+
+# The UTC day, not the local one. c0ffee...0016 is 2026-10-14 00:30
+# +0200; the branch layer adds 23:30 +0200 (the same UTC day), 00:30
+# +0200 (the day before) and 23:30 -0500 (the day after).
+case changelog-misfiled-local-day-east
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/13/ledger-rounding.kdl changelog/changes/2026/10/14/ledger-rounding.kdl
+    in-history
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/14/ledger-rounding.kdl belongs in changelog/changes/2026/10/13 (newest commit c0ffee0000000000000000000000000000000016 committed 2026-10-13T22:30:00Z)
+
+case changes-branch-history
+    kind history
+    fixture tern
+    layer changes/recorded
+    exit 0
+
+case changes-recorded-refs-check
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    run refs check
+    exit 0
+    errors
+    stdout refs check total=30 resolved=30 unresolved=0 unused=0 misfiled=0
+
+case changelog-misfiled-utc-day-before
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    rename changelog/changes/2026/10/22/syncd-flush.kdl changelog/changes/2026/10/23/syncd-flush.kdl
+    in-history beef000000000000000000000000000000000005
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/23/syncd-flush.kdl belongs in changelog/changes/2026/10/22 (newest commit beef000000000000000000000000000000000004 committed 2026-10-22T22:30:00Z)
+
+case changelog-misfiled-utc-day-after
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    rename changelog/changes/2026/10/23/report-xlsx.kdl changelog/changes/2026/10/22/report-xlsx.kdl
+    in-history beef000000000000000000000000000000000005
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/22/report-xlsx.kdl belongs in changelog/changes/2026/10/23 (newest commit beef000000000000000000000000000000000005 committed 2026-10-23T04:30:00Z)
+
+# The pre-commit hook refuses a staged change record that is misfiled.
+case changelog-misfiled-staged
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+    in-history
+    step git add changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+    run hook run pre-commit --no-checks
+    exit 1
+    errors RELMAP-PATH005
+    stderr error[RELMAP-PATH005]: change record changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21
+    stdout hook pre-commit: refused
+
+# `coverage --base REF`: only the commits of REF..HEAD. Branch `work`
+# left main at c0ffee...0028 and merged main back in, so its merge base
+# with main is c0ffee...0030 although main has moved on to c0ffee...0031:
+# main's own uncovered c0ffee...0029 is not the branch's to answer for.
+case coverage-base-merged-branch
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    run coverage --base main
+    exit 1
+    errors RELMAP-COV008 RELMAP-COV008 RELMAP-COV008
+    stdout base main at c0ffee0000000000000000000000000000000030
+    stdout commit beef000000000000000000000000000000000001 lines [notify] uncovered
+    stdout commit beef000000000000000000000000000000000002 lines [site-docs] exempt docs
+    stdout commit beef000000000000000000000000000000000003 lines [api] exempt clean-merge
+    stdout commit beef000000000000000000000000000000000004 lines [go-sdk] uncovered
+    stdout commit beef000000000000000000000000000000000005 lines [tern] uncovered
+    stdout suggest declare commit beef000000000000000000000000000000000004 in changelog/changes/2026/10/22/<slug>.kdl with touches tools/syncd/flush.go, or draft it: relmap changes draft --base main
+    stdout coverage verdict=fail policy=error in-scope=5 uncovered=3 touches-warnings=0
+    stdout-lacks c0ffee0000000000000000000000000000000029
+    stdout-lacks c0ffee0000000000000000000000000000000028
+
+# Without the base the same branch answers for main's commit too.
+case coverage-without-base-on-branch
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    run coverage
+    exit 1
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] uncovered
+    stdout uncovered=4
+    stdout-lacks base main
+
+# A base ahead of the branch: before the merge, main is two commits
+# past the fork. The floor is the merge base, c0ffee...0028.
+case coverage-base-ahead-of-branch
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000002
+    run coverage --base main --json
+    exit 1
+    errors RELMAP-COV008
+    stdout "ref": "main"
+    stdout "c0ffee0000000000000000000000000000000028"
+    stdout "commit": "beef000000000000000000000000000000000001"
+    stdout "commit": "beef000000000000000000000000000000000002"
+    stdout-lacks c0ffee0000000000000000000000000000000029
+    stdout-lacks c0ffee0000000000000000000000000000000027
+
+case coverage-base-recorded
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    run coverage --base main
+    exit 0
+    errors
+    stdout base main at c0ffee0000000000000000000000000000000030
+    stdout commit beef000000000000000000000000000000000001 lines [notify] referenced by [notify-quiet-hours]
+    stdout coverage verdict=pass policy=error in-scope=5 uncovered=0 touches-warnings=0
+
+case coverage-base-unknown
+    kind relmap
+    fixture tern
+    in-history
+    run coverage --base no-such-branch
+    exit 1
+    errors RELMAP-COV010
+    stderr error[RELMAP-COV010]: --base no-such-branch names no commit of the repository; coverage cannot be bounded at it
+
+# decide's --assume-covered keeps its own rule: HEAD or an ancestor.
+case coverage-base-leaves-assume-covered
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000002
+    remote-tags fixtures/tags.txt
+    run decide --branch main --assume-covered main
+    exit 3
+    errors RELMAP-DEC002
+
+# `changes draft`: one record per distinct set of units the uncovered
+# commits of the branch change. The docs commit is exempt and the merge
+# is clean, so neither is drafted, and main's commits are out of scope.
+# Each draft is filed by its commit's UTC day.
+case changes-draft
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    run changes draft --base main
+    exit 0
+    errors
+    stdout base main at c0ffee0000000000000000000000000000000030
+    stdout draft changelog/changes/2026/10/21/draft-notify-
+    stdout draft changelog/changes/2026/10/22/draft-syncd-
+    stdout draft changelog/changes/2026/10/23/draft-report-
+    stdout units [. tools/syncd]
+    stdout     // feat(notify): quiet hours
+    stdout     summary ""
+    stdout     touches "." "tools/syncd"
+    stdout     commit "beef000000000000000000000000000000000004"
+    stdout changes draft base=main uncovered=3 drafts=3 written=0
+    stdout-lacks quiet-hours.md
+    stdout-lacks beef000000000000000000000000000000000002
+    stdout-lacks beef000000000000000000000000000000000003
+    stdout-lacks c0ffee0000000000000000000000000000000029
+    no-files-below changelog/changes/2026/10/22
+    no-files-below changelog/changes/2026/10/23
+
+case changes-draft-json
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    run changes draft --base main --json
+    exit 0
+    stdout "query": "changes draft"
+    stdout "ref": "main"
+    stdout "date": "2026/10/23"
+    stdout "written": false
+
+# A draft does not vet until its summary is written.
+case changes-draft-does-not-vet
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    step relmap changes draft --base main --write
+    run vet changelog
+    exit 1
+    stderr draft-notify-
+    stderr summary
+
+case changes-draft-write
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    run changes draft --base main --write
+    exit 0
+    stdout wrote changelog/changes/2026/10/21/draft-notify-
+    stdout changes draft base=main uncovered=3 drafts=3 written=3
+
+# Edited, the drafts vet, cover the branch and are filed where their
+# commits date them.
+case changes-draft-edited-vets
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    step relmap changes draft --base main --write
+    step sh fixtures/fill-drafts.sh
+    run vet changelog
+    exit 0
+    errors
+
+case changes-draft-edited-covers
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    step relmap changes draft --base main --write
+    step sh fixtures/fill-drafts.sh
+    run coverage --base main
+    exit 0
+    errors
+    stdout coverage verdict=pass policy=error in-scope=5 uncovered=0 touches-warnings=0
+
+case changes-draft-edited-refs-check
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    step relmap changes draft --base main --write
+    step sh fixtures/fill-drafts.sh
+    run refs check
+    exit 0
+    errors
+    stdout unresolved=0 unused=0 misfiled=0
+
+# Drafted once, nothing is left to draft.
+case changes-draft-again
+    kind relmap
+    fixture tern
+    layer changes/branch
+    in-history beef000000000000000000000000000000000005
+    step relmap changes draft --base main --write
+    step sh fixtures/fill-drafts.sh
+    run changes draft --base main --write
+    exit 0
+    stdout changes draft base=main uncovered=0 drafts=0 written=0
+
+case changes-draft-unknown-base
+    kind relmap
+    fixture tern
+    in-history
+    run changes draft --base no-such-branch
+    exit 1
+    errors RELMAP-COV010
+
+# `changes place`: a record that gained a newer commit is listed with
+# where it belongs, and moved with --write; the standing lock of its
+# month is re-created, and `refs check` and `lock --check` pass.
+case changes-place-lists
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    step sh fixtures/gain-commit.sh beef000000000000000000000000000000000004
+    run changes place
+    exit 1
+    stdout misfiled changelog/changes/2026/10/21/notify-quiet-hours.kdl belongs in changelog/changes/2026/10/22 (newest commit beef000000000000000000000000000000000004 committed 2026-10-22T22:30:00Z)
+    stdout changes place misfiled=1 moved=0 refused=0
+    file-holds changelog/changes/2026/10/21/notify-quiet-hours.kdl notify-quiet-hours
+
+case changes-place-write
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    step sh fixtures/gain-commit.sh beef000000000000000000000000000000000004
+    step relmap lock regenerate changes/2026/10
+    run changes place --write
+    exit 0
+    stdout moved changelog/changes/2026/10/21/notify-quiet-hours.kdl to changelog/changes/2026/10/22/notify-quiet-hours.kdl
+    stdout wrote changelog/changes/2026/10.lock
+    stdout changes place misfiled=1 moved=1 refused=0
+    file-holds changelog/changes/2026/10/22/notify-quiet-hours.kdl notify-quiet-hours
+    no-file changelog/changes/2026/10/21/notify-quiet-hours.kdl
+
+case changes-place-write-refs-check
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    step sh fixtures/gain-commit.sh beef000000000000000000000000000000000004
+    step relmap lock regenerate changes/2026/10
+    step relmap changes place --write
+    run refs check
+    exit 0
+    errors
+    stdout unresolved=0 unused=0 misfiled=0
+
+case changes-place-write-lock-check
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    step sh fixtures/gain-commit.sh beef000000000000000000000000000000000004
+    step relmap lock regenerate changes/2026/10
+    step relmap changes place --write
+    run lock --check
+    exit 0
+    errors
+
+# The only record of its day moves: the emptied date directory goes.
+case changes-place-removes-emptied-directory
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/11/02/tern-gen-theme-tokens.kdl
+    in-history
+    run changes place --write --json
+    exit 0
+    stdout "moved": true
+    stdout "to": "changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl"
+    no-files-below changelog/changes/2026/11
+    file-holds changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl tern-gen-theme-tokens
+
+case changes-place-clean
+    kind relmap
+    fixture tern
+    in-history
+    run changes place
+    exit 0
+    stdout changes place misfiled=0 moved=0 refused=0
+
+# A release dated before the day its change's commits give it is no
+# filing mistake: the move would break RELMAP-REL001, and is refused.
+case changes-place-refuses-past-release
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/05/notify-digest.kdl changelog/changes/2026/10/04/notify-digest.kdl
+    rename changelog/releases/2026/10/05/notify-1.0.0.kdl changelog/releases/2026/10/04/notify-1.0.0.kdl
+    in-history
+    run changes place --write
+    exit 1
+    stdout misfiled changelog/changes/2026/10/04/notify-digest.kdl belongs in changelog/changes/2026/10/05
+    stdout changes place misfiled=1 moved=0 refused=1
+    stderr relmap: changelog/changes/2026/10/04/notify-digest.kdl is not moved: release notify 1.0.0 (dated 2026/10/04) includes change notify-digest, whose newest commit dates it 2026/10/05; the release is dated too early, which is not a filing mistake
+    file-holds changelog/changes/2026/10/04/notify-digest.kdl notify-digest
+
+# `rewrites add` writes the records `refs check` suggests, by the
+# commands it prints (compare expected/refs-check-before-correction.json):
+# the fallback for the change refs the squash orphaned, and a replace
+# pair for the release ref a fallback never covers. Each replaced commit
+# carries the committer timestamp git still reports for it.
+case rewrites-add-fallback
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    in-history c0ffee0000000000000000000000000000000024
+    run rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes ledger-v2-*
+    exit 0
+    stdout wrote changelog/rewrites/2026/10/19/ledger-v2-squash.kdl mode=fallback replaced=3
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-squash.kdl rewrite ledger-v2-squash mode=fallback {
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-squash.kdl changes "ledger-v2-*"
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-squash.kdl committed="2026-10-17T09:00:00Z"
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-squash.kdl committed="2026-10-17T15:00:00Z"
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-squash.kdl committed="2026-10-18T09:00:00Z"
+
+case rewrites-add-replace
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    in-history c0ffee0000000000000000000000000000000024
+    run rewrites add ledger-v2-explicit --replace f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023
+    exit 0
+    stdout wrote changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl mode=manual replaced=1
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl rewrite ledger-v2-explicit mode=manual {
+    file-holds changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl committed="2026-10-18T12:00:00Z"
+
+case rewrites-add-then-refs-check
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    in-history c0ffee0000000000000000000000000000000024
+    step relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes ledger-v2-*
+    step relmap rewrites add ledger-v2-explicit --replace f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023
+    run refs check
+    exit 0
+    errors
+    stdout unresolved=0 unused=0 misfiled=0
+
+case rewrites-add-then-vet
+    kind relmap
+    fixture tern
+    overlay feature-ledger-v2
+    remove changelog/rewrites/2026/10/19/ledger-v2-explicit.kdl
+    remove changelog/rewrites/2026/10/19/ledger-v2-squash.kdl
+    remove changelog/changes/2026/10/20/api-contract-pagination.kdl
+    remove changelog/changes/2026/10/20/syncd-batch-size.kdl
+    remove changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl
+    in-history c0ffee0000000000000000000000000000000024
+    step relmap rewrites add ledger-v2-squash --fallback c0ffee0000000000000000000000000000000023 --changes ledger-v2-*
+    step relmap rewrites add ledger-v2-explicit --replace f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023
+    run vet changelog
+    exit 0
+    errors
+
+# A replaced commit the repository no longer holds cannot be dated by
+# git: the verb says so and takes the timestamp from the author.
+case rewrites-add-undatable
+    kind relmap
+    fixture tern
+    in-history
+    run rewrites add lost-commit --replace dead000000000000000000000000000000000001=HEAD
+    exit 1
+    stderr relmap: git cannot date dead000000000000000000000000000000000001: the repository does not hold it. Give its committer timestamp: --committed dead000000000000000000000000000000000001=YYYY-MM-DDTHH:MM:SSZ
+    no-files-below changelog/rewrites/2026/10/21
+
+case rewrites-add-committed
+    kind relmap
+    fixture tern
+    in-history
+    run rewrites add lost-commit --replace dead000000000000000000000000000000000001=HEAD --committed dead000000000000000000000000000000000001=2026-10-20T08:00:00Z --reason lost-in-a-rebase
+    exit 0
+    stdout wrote changelog/rewrites/2026/10/21/lost-commit.kdl mode=manual replaced=1
+    file-holds changelog/rewrites/2026/10/21/lost-commit.kdl reason "lost-in-a-rebase"
+    file-holds changelog/rewrites/2026/10/21/lost-commit.kdl committed="2026-10-20T08:00:00Z"
+
+case rewrites-add-nothing-unresolved
+    kind relmap
+    fixture tern
+    in-history
+    run rewrites add again --fallback HEAD --changes ledger-v2-*
+    exit 1
+    stderr relmap: every ref of the changes ledger-v2-* resolves; a fallback has nothing to re-point
+
+case rewrites-add-name-taken
+    kind relmap
+    fixture tern
+    in-history
+    run rewrites add rc1-amend --replace c0ffee0000000000000000000000000000000017=c0ffee0000000000000000000000000000000018
+    exit 1
+    stderr relmap: a rewrite record named rc1-amend exists already
+
+case rewrites-add-needs-a-mode
+    kind relmap
+    fixture tern
+    run rewrites add some-name
+    exit 2
+
+# A shallow checkout: a commit behind the cut is not called missing, no
+# rewrite record is suggested for it, the run says the checkout is
+# shallow, and a run whose only failures are of that kind exits 3. The
+# same history whole passes (tern-refs-check).
+case shallow-refs-check
+    kind relmap
+    fixture tern
+    in-history
+    shallow 2
+    run refs check
+    exit 3
+    errors
+    stdout (not in this shallow clone)
+    stdout-lacks no such commit
+    stdout-lacks suggest
+    stderr relmap: this checkout is shallow (2 commits); refs and coverage cannot be judged past its boundary. Deepen it: git fetch --unshallow
+
+case shallow-refs-check-json
+    kind relmap
+    fixture tern
+    in-history
+    shallow 2
+    run refs check --json
+    exit 3
+    stdout "reason": "not in this shallow clone"
+    stdout "shallow": {
+    stdout-lacks "suggest"
+
+case shallow-list-refs
+    kind relmap
+    fixture tern
+    in-history
+    shallow 2
+    run list refs
+    exit 3
+    stdout unresolved not in this shallow clone
+    stdout-lacks no such commit
+    stderr relmap: this checkout is shallow (2 commits)
+
+# A misfiled record is still a finding there: exit 1, with the line.
+case shallow-refs-check-misfiled
+    kind relmap
+    fixture tern
+    rename changelog/changes/2026/10/21/tern-gen-theme-tokens.kdl changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl
+    in-history
+    shallow 4
+    run refs check
+    exit 1
+    errors RELMAP-PATH005
+    stdout misfiled changelog/changes/2026/10/01/tern-gen-theme-tokens.kdl belongs in changelog/changes/2026/10/21
+    stderr relmap: this checkout is shallow (4 commits)
+
+# Coverage whose scope reaches the cut vouches for nothing: every seal
+# is behind it, so the lines are unbounded and the walk ends at the cut.
+case shallow-coverage
+    kind relmap
+    fixture tern
+    in-history c0ffee0000000000000000000000000000000028
+    shallow 2
+    run coverage
+    exit 3
+    errors
+    stdout commit c0ffee0000000000000000000000000000000027 lines [] referenced by [syncd-batch-size]
+    stdout coverage verdict=pass
+    stderr relmap: this checkout is shallow (2 commits); refs and coverage cannot be judged past its boundary. Deepen it: git fetch --unshallow
+
+# What it does see uncovered is still a finding.
+case shallow-coverage-uncovered
+    kind relmap
+    fixture tern
+    in-history
+    shallow 3
+    run coverage
+    exit 1
+    errors RELMAP-COV008
+    stdout commit c0ffee0000000000000000000000000000000028 lines [] referenced by [tern-gen-theme-tokens]
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] uncovered
+    stderr relmap: this checkout is shallow (3 commits)
+
+# With a base whose merge bases are inside the depth, and the branch's
+# commits too, the scope is whole and coverage judges normally.
+case shallow-coverage-base
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    shallow 6
+    run coverage --base main
+    exit 0
+    errors
+    stdout base main at c0ffee0000000000000000000000000000000030
+    stdout coverage verdict=pass policy=error in-scope=5 uncovered=0 touches-warnings=0
+    stderr-lacks shallow
+
+# Cut inside the branch, the scope is not whole.
+case shallow-coverage-base-cut
+    kind relmap
+    fixture tern
+    layer changes/recorded
+    in-history beef000000000000000000000000000000000005
+    shallow 4
+    run coverage --base main
+    exit 3
+    stderr relmap: this checkout is shallow (
+
+case shallow-lock-suggest
+    kind relmap
+    fixture tern
+    in-history
+    shallow 2
+    run lock suggest
+    exit 3
+    stderr relmap: this checkout is shallow (2 commits)
+
+case shallow-changes-place
+    kind relmap
+    fixture tern
+    in-history
+    shallow 2
+    run changes place
+    exit 3
+    stdout changes place misfiled=0 moved=0 refused=0
+    stderr relmap: this checkout is shallow (2 commits)

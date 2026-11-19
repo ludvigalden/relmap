@@ -1,0 +1,8 @@
+// Committed 2026-10-23 00:30 +0200: 2026-10-22 in UTC, which files it.
+change syncd-flush {
+    summary "Flush the pending batch when syncd exits"
+    category fixed
+    impact public
+    touches "." "tools/syncd"
+    commit "beef000000000000000000000000000000000004"
+}
