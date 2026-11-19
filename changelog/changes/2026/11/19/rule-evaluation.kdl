@@ -1,0 +1,8 @@
+change rule-evaluation {
+    summary "Evaluate dependency rules and the cycle check in vet map"
+    category added
+    impact public
+    touches "pkg/rs/map-model" "tools/relmap" "pkg/rs/diagnostics"
+    commit "1092d69b09d724d13a79481a8d648a1be6283332"
+    detail "relmap vet map now evaluates every rule the map declares over the dependency graph, suppressed edges left out. A rule is broken by any path from a unit its from selects to a unit it forbids, over its edge kinds, that passes through none of its via units, so a direct edge to a forbidden unit always breaks it; each pair is reported once with its shortest such path (RELMAP-RULE001). check cycles reports each set of units that reach one another over its edge kinds (RELMAP-RULE002). check undeclared-import is not evaluated, and vet map warns that it is not (RELMAP-RULE003)."
+}
