@@ -34,6 +34,20 @@ pub struct ToolDecl {
     /// The tool's licence, when installing it needs the repository to
     /// accept it.
     pub licence: Option<Licence>,
+    /// Commands that make the host provide the tool, in the order
+    /// written. The store shows them and never runs one.
+    pub hints: Vec<Hint>,
+}
+
+/// `hint "COMMAND" [when=COND]`: a command a person or a provisioner
+/// runs to make the host provide a tool.
+#[derive(Clone, Debug, Default)]
+pub struct Hint {
+    /// Template; takes `{version}` (the pin) and `{exe}` (the name the
+    /// tool's own executable is called by).
+    pub command: String,
+    /// In effect only where the condition holds, as a provider's is.
+    pub when: Option<String>,
 }
 
 /// A tool's licence.

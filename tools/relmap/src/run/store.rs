@@ -218,6 +218,14 @@ fn unresolved(error: &Unresolved) {
     }
 }
 
+/// The hints in effect of a tool that did not resolve from the host, one
+/// `hint: NS.TOOL: COMMAND` line each on stderr.
+fn hint_lines(store: &Store, name: &str) {
+    for hint in store.hints(name) {
+        eprintln!("hint: {name}: {hint}");
+    }
+}
+
 /// The tools a whole-repository `check`, `fix`, `test` or `install`
 /// would use, with what they need. Actions that select nothing, lack
 /// their configuration or run only when named are left out.
@@ -393,6 +401,9 @@ fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
                 for note in &resolved.notes {
                     eprintln!("note: {name}: {note}");
                 }
+                if !matches!(resolved.provenance, tool_store::Provenance::Host(_)) {
+                    hint_lines(store, name);
+                }
             }
             // Asked without installing (doctor), a tool a recipe would
             // install can be had: said so, and no failure.
@@ -410,6 +421,7 @@ fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
                 } else {
                     println!("tool {name} installable: {}", error.cause);
                 }
+                hint_lines(store, name);
             }
             Err(error) => {
                 exit = Exit::Withheld;
@@ -427,6 +439,7 @@ fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
                     println!("tool {name} {}", error.kind.code());
                 }
                 unresolved(&error);
+                hint_lines(store, name);
             }
         }
     }

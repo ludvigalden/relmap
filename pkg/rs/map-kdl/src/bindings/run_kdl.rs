@@ -27,6 +27,7 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("require")
         .under(&["tool", "action", "configure"])
         .ty("Requirement"),
+    NodeShape::new("hint").under(&["tool"]).ty("ToolHint"),
     NodeShape::new("cache")
         .under(&["tool", "configure"])
         .ty("Cache"),
