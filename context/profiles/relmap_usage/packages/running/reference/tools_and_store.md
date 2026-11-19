@@ -49,6 +49,39 @@ a tool no provider has, or not at its pin, withholds its exit.
     platform linux-x64-gnu
     tool demo.stub ok version 1.2.3 provenance host:/usr/local/bin/stub
 
+### Hints
+
+A tool may declare hints: commands a person or a provisioner runs to
+make the host provide it (`hint "COMMAND" [when=COND]`,
+`reference/run_declarations.md` of the authoring profile). relmap shows
+them and never runs one. The hints in effect are those whose `when`
+holds on this host and those that have none, in the order written; they
+are alternatives. They are shown only for a tool that did not resolve
+from the host:
+
+- `relmap tools doctor` and `relmap tools install` print one
+  `hint: NS.TOOL: COMMAND` line on stderr per hint, after the tool's
+  line. That includes a tool a recipe installed, or would install, once
+  the host's copy was refused: the `note:` line says why the host was
+  refused, and the hint what would make it acceptable, after which the
+  store's entry is no longer used and `relmap store gc` collects it;
+- a run's `tool-missing`, `tool-pin-mismatch` or `tool-unusable` skip
+  ends its evidence with `; hint: NS.TOOL: COMMAND` per hint, in the
+  table, the error line and the task record's `detail`.
+
+```
+$ relmap tools doctor
+tool rust.cargo ok version 1.94.1 provenance store:784c9bc9c7afa7b999ee2df862d7abe3
+note: rust.cargo: pin 1.94.1 from rust-toolchain.toml
+note: rust.cargo: not host: rustfmt does not run: exit 1: …
+hint: rust.cargo: rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
+```
+
+`{version}` in a hint is the tool's pin: the version as pinned, or, for
+a pin that is no version (`stable`, a range), the version the local
+lock recorded for it. A hint that names `{version}` is left out while
+neither says one.
+
 ## The local lock
 
 `map.local/tools.lock.kdl` records what this host resolved, per tool

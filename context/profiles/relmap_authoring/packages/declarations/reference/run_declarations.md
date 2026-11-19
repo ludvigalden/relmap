@@ -83,6 +83,7 @@ tool cargo {
     prune "target"
     cache target env=CARGO_TARGET_DIR scope=checkout
     provide host
+    hint "rustup toolchain install {version} --profile minimal"
     provide env "CARGO_BIN"
     provide recipe {
         fetch "https://example.org/{version}/tool-{os}-{arch}.tar.gz" {
@@ -116,6 +117,7 @@ tool cargo {
 | `provide host ["EXE"…]`                                                                                                               | found on PATH; with names, every one of them must be on PATH and the ones after the first must answer `--version` (a shim for a missing component does not), else the next `provide` is tried           |
 | `provide env "VAR"`                                                                                                                   | a path the named environment variable holds                                                                                                                                                             |
 | `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                              |
+| `hint "COMMAND" [when=COND]`                                                                                                          | a command that makes the host provide the tool, shown where the tool did not resolve from the host and never run (below)                                                                                |
 
 A recipe's steps run in the order written:
 
@@ -174,6 +176,29 @@ macOS what `sysctl` reports in `machdep.cpu.features`,
 `machdep.cpu.leaf7_features` and the `hw.optional` keys set to 1,
 lower case) and `file PATH`, each of which `not` negates:
 `when="arch x64 and not cpu avx2"`.
+
+A `hint` is a command a person or a provisioner runs to make the host
+provide the tool: a system package for a tool only the machine can
+provide (`provide host` alone), or what makes a host toolchain
+acceptable where a recipe would otherwise install a second copy.
+
+```kdl
+tool cc {
+    about "A C compiler"
+    version "cc" "--version" match=#"(?<version>\d+\.\d+(\.\d+)?)"#
+    provide host
+    hint "apt-get install -y build-essential" when="distro ubuntu"
+    hint "xcode-select --install" when="os macos"
+}
+```
+
+A hint is in effect where its `when` holds (the conditions above), or
+it has none; several may be, as alternatives in the order written. The
+command is text relmap neither parses nor runs. It takes `{version}`
+(the pin) and `{exe}` (the program of the tool's `version` probe, else
+the tool's name) and no other placeholder (`RELMAP-RUN003`); a literal
+brace is doubled. A `configure` does not take a `hint`. Where the hints
+appear is in `reference/tools_and_store.md` of the usage profile.
 
 A signature is checked by `minisign` or `gpg`, found where the
 recipe's `run` steps look (the tools it `requires`, then the host's

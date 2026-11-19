@@ -97,7 +97,7 @@ A finding replaces `ok:` with `failed:` and exits 1.
     $ relmap list actions
     action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo]
     $ relmap list tools
-    tool rust.cargo provide [host] prune [target] configured []
+    tool rust.cargo provide [host] prune [target] configured [] hints 1
     $ relmap list suites
     suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [tests/scenarios] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole deny
     $ relmap list providers
