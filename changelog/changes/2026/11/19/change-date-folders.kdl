@@ -1,0 +1,10 @@
+change change-date-folders {
+    summary "Hold every change record to the date folder of its newest commit"
+    category changed
+    impact public
+    touches "pkg/rs/changelog-model" "pkg/rs/diagnostics" "tests/tools/relmap-fixtures" "tools/relmap" "@repo"
+    commit "21b24d0a9f0122d3969eff64236973be37581bc6"
+    commit "433a2e35198cedc42ab775ad78331c0e422b41d4"
+    detail "A change record's date is the UTC day of the newest committer timestamp among the commits it names as written; a commit the repository no longer holds takes the timestamp its rewrite record stores. Nothing checked the folder before. vet changelog now fails a change or rewrite document outside a YYYY/MM/DD folder (RELMAP-PATH003) and a folder that names no calendar day (RELMAP-PATH004). refs check and the pre-commit hook fail a record filed under another day than its date (RELMAP-PATH005), naming the folder it belongs in; refs check's summary line ends with misfiled=N."
+    migration "Run relmap changes place --write once to move every misfiled record, then commit the moves."
+}
