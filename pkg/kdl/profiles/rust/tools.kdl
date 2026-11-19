@@ -65,6 +65,10 @@ profile rust layer=ecosystem {
             hint "cargo login"
         }
         provide host "cargo" "rustfmt" "cargo-clippy"
+        // What makes a host rustup acceptable: the pinned toolchain
+        // with both components. On a toolchain rustup already has, it
+        // adds the components that are missing.
+        hint "rustup toolchain install {version} --profile minimal --component rustfmt --component clippy"
         provide recipe {
             requires rust.rustup
             run "rustup" "toolchain" "install" "{version}" "--profile" "minimal" "--component" "clippy" "--component" "rustfmt" "--no-self-update" {
