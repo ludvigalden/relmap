@@ -77,6 +77,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/python/files.kdl",
     "profiles/python/profile.kdl",
     "profiles/python/tools.kdl",
+    "profiles/relmap/tools.kdl",
     "profiles/ruby/profile.kdl",
     "profiles/ruby/tools.kdl",
     "profiles/rust/files.kdl",

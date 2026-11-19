@@ -1,0 +1,51 @@
+// The relmap run library: relmap itself, as a tool a repository pins.
+// A repository whose checks must run with one relmap says which
+// (`configure relmap.relmap { pin "X.Y.Z" }`); the host's relmap is
+// taken when it is at the pin, and otherwise the release is installed
+// into the store like any other tool. What it declares is named
+// relmap.NAME, here too. A repository named `relmap` cannot import a
+// library of its own name, and has no use for it: relmap's own
+// repository runs the relmap it builds.
+//
+// A release of relmap is one archive per platform, named
+// relmap-VERSION-TRIPLE.tar.gz and holding `relmap` at its top level,
+// beside a SHA256SUMS list of the archives, all published under
+// BASE/vVERSION/ by the release workflow. BASE is the template's `base`
+// argument: the releases repository unless a map says otherwise,
+//
+//   configure relmap.relmap {
+//       versions git "https://git.example/mirror/relmap" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+//       provide host
+//       provide recipe from=relmap.release {
+//           arg base "https://git.example/mirror/relmap/releases/download"
+//           bin relmap "relmap"
+//       }
+//   }
+//
+// The recipe reads the archive and digest list the release workflow of
+// relmap's repository writes; the fixture suite installs from a
+// release made the same way and served from a directory.
+profile relmap layer=ecosystem {
+    // Where a release's assets lie: BASE/vVERSION/ASSET. `{triple}` is
+    // spelled as the store spells it, which is how the release names
+    // its archives: x86_64-unknown-linux-gnu, aarch64-unknown-linux-musl,
+    // aarch64-apple-darwin and the like.
+    recipe-template release {
+        arg base default="https://github.com/ludvigalden/relmap-releases/releases/download"
+        fetch "{arg.base}/v{version}/relmap-{version}-{triple}.tar.gz" {
+            sha256-from "{arg.base}/v{version}/SHA256SUMS" format=list
+        }
+        unpack tar
+    }
+
+    tool relmap {
+        about "relmap, at the version the repository pins"
+        version "relmap" "--version" match=#"^relmap (?<version>\S+)"#
+        // A release is a vX.Y.Z tag of the releases repository.
+        versions git "https://github.com/ludvigalden/relmap-releases" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+        provide host
+        provide recipe from=relmap.release {
+            bin relmap "relmap"
+        }
+    }
+}
