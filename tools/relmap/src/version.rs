@@ -229,7 +229,7 @@ fn undeclared(
 ) -> Result<Option<Vec<(String, String)>>, Exit> {
     let (root, index, rewrites) = vet::rewritten(session)?;
     let settled = session.settled()?;
-    let report = match coverage::assess_unread(root, index, rewrites, settled, mapped, None) {
+    let report = match coverage::assess_unread(root, index, rewrites, settled, mapped, &[]) {
         Ok((report, _)) => report,
         Err(Stop::Exit(exit)) => return Err(exit),
         Err(Stop::Git(error)) => {

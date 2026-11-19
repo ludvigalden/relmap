@@ -6,9 +6,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use changelog_model::{GitError, Owner, Resolution, Rewrites, Via};
+use changelog_model::{GitError, Misfiled, Owner, Resolution, Rewrites, Unresolved as Why, Via};
 use serde_json::{Map, Value, json};
 
+use crate::git::{self, Shallow};
 use crate::paths;
 use crate::session::Session;
 use crate::vet;
@@ -26,7 +27,11 @@ use crate::{Exit, Indexing};
 ///   commit;
 /// - `refs total=<n> resolved=<n> unresolved=<n>`.
 ///
-/// Any unresolved ref or fallback target fails the run.
+/// Any unresolved ref or fallback target fails the run. In a shallow
+/// checkout a commit the repository does not hold reads `not in this
+/// shallow clone`; when nothing else failed the run ends saying so and
+/// exits 3, since it could not look; a commit HEAD does not reach is
+/// treated alike, the history that would reach it being cut.
 pub(crate) fn run(session: &Session<'_>) -> Exit {
     let (root, index, rewrites) = match vet::rewritten(session) {
         Ok(found) => found,
@@ -53,7 +58,16 @@ pub(crate) fn run(session: &Session<'_>) -> Exit {
             resolution.probes().len()
         );
     }
-    let mut exit = print(root, &resolution, rewrites);
+    let shallow = cut(root, &resolution);
+    let mut cut_short = false;
+    let mut exit = Exit::Clean;
+    for unresolved in print(root, &resolution, rewrites, shallow.as_ref()) {
+        if git::beyond(unresolved, shallow.as_ref()) {
+            cut_short = true;
+        } else {
+            exit = Exit::Findings;
+        }
+    }
     for (record, target, why) in resolution.unresolved_targets() {
         let code = &diagnostics::UNRESOLVED_FALLBACK;
         let at = rewrites
@@ -71,20 +85,62 @@ pub(crate) fn run(session: &Session<'_>) -> Exit {
                 code,
                 &format!(
                     "rewrite {record} falls back to {target}, which does not resolve: {}",
-                    why.reason()
+                    git::reason(*why, shallow.as_ref())
                 ),
                 &at,
                 None,
             )
         );
-        exit = Exit::Findings;
+        if git::beyond(*why, shallow.as_ref()) {
+            cut_short = true;
+        } else {
+            exit = Exit::Findings;
+        }
     }
-    exit
+    closing(exit, cut_short, shallow.as_ref())
 }
 
-fn print(root: &Path, resolution: &Resolution, rewrites: &Rewrites) -> Exit {
+/// The shallow probe, asked only when the resolution met a commit the
+/// repository does not hold or HEAD does not reach: what a cut history
+/// cannot say.
+pub(crate) fn cut(root: &Path, resolution: &Resolution) -> Option<Shallow> {
+    let unsure = |why: Why| matches!(why, Why::Missing | Why::NotAncestor);
+    let missing = resolution
+        .refs()
+        .iter()
+        .any(|found| found.outcome().err().is_some_and(unsure))
+        || resolution
+            .unresolved_targets()
+            .iter()
+            .any(|(_, _, why)| unsure(*why));
+    if missing { git::shallow(root) } else { None }
+}
+
+/// The exit of a run that met commits a shallow checkout does not hold:
+/// the closing line, and exit 3 where nothing else failed.
+fn closing(exit: Exit, cut_short: bool, shallow: Option<&Shallow>) -> Exit {
+    match shallow {
+        Some(shallow) if cut_short => {
+            shallow.say();
+            if exit == Exit::Clean {
+                Exit::Withheld
+            } else {
+                exit
+            }
+        }
+        _ => exit,
+    }
+}
+
+/// Print the refs; why each unresolved one does not resolve.
+fn print(
+    root: &Path,
+    resolution: &Resolution,
+    rewrites: &Rewrites,
+    shallow: Option<&Shallow>,
+) -> Vec<Why> {
     println!("head {}", resolution.head());
-    let mut unresolved = 0usize;
+    let mut unresolved = Vec::new();
     for found in resolution.refs() {
         let shown = paths::shown(root, found.path());
         let field = found.owner().field();
@@ -95,11 +151,11 @@ fn print(root: &Path, resolution: &Resolution, rewrites: &Rewrites) -> Exit {
                 via_text(via)
             ),
             Err(why) => {
-                unresolved += 1;
+                unresolved.push(why);
                 println!(
                     "ref {shown} {field} {} unresolved {}",
                     found.raw(),
-                    why.reason()
+                    git::reason(why, shallow)
                 );
             }
         }
@@ -128,14 +184,11 @@ fn print(root: &Path, resolution: &Resolution, rewrites: &Rewrites) -> Exit {
     }
     let total = resolution.refs().len();
     println!(
-        "refs total={total} resolved={} unresolved={unresolved}",
-        total - unresolved
+        "refs total={total} resolved={} unresolved={}",
+        total - unresolved.len(),
+        unresolved.len()
     );
-    if unresolved > 0 {
-        Exit::Findings
-    } else {
-        Exit::Clean
-    }
+    unresolved
 }
 
 fn via_text(via: &Via) -> String {
@@ -166,15 +219,53 @@ struct Unresolved {
     field: Option<&'static str>,
     raw: String,
     reason: &'static str,
-    suggest: String,
+    /// Whether a shallow checkout cannot say it: the commit, or the
+    /// history that reaches it, is behind the cut.
+    beyond: bool,
+    /// The `relmap rewrites add` command that writes the correction;
+    /// none for a commit a shallow checkout does not hold, which needs
+    /// a deeper checkout and no record.
+    suggest: Option<String>,
+}
+
+/// The `misfiled` line of one record, as `refs check` and `changes
+/// place` print it.
+pub(crate) fn misfiled_line(root: &Path, found: &Misfiled) -> String {
+    format!(
+        "misfiled {} belongs in changelog/changes/{} (newest commit {} committed {})",
+        paths::shown(root, found.path()),
+        found.belongs(),
+        found.newest(),
+        found.committed()
+    )
+}
+
+/// The `RELMAP-PATH005` message of one record.
+pub(crate) fn misfiled_message(root: &Path, found: &Misfiled) -> String {
+    format!(
+        "change record {} belongs in changelog/changes/{}: its newest commit {} was committed {}",
+        paths::shown(root, found.path()),
+        found.belongs(),
+        found.newest(),
+        found.committed()
+    )
 }
 
 /// Run `relmap refs check`: every ref of the changelog followed through
 /// the rewrites and resolved against the repository's history; each
 /// unresolved ref with the reason and the `relmap rewrites add`
-/// command that proposes the correction, and each replace pair no ref
-/// names as a note. The misplaced-file check this once shared is gone:
-/// a rewrite never re-dates a change, so no file is misplaced.
+/// command that writes the correction, each change record filed under
+/// another directory than its date (`RELMAP-PATH005`), and each replace
+/// pair no ref names as a note.
+///
+/// A record's date is the UTC day of the newest committer timestamp
+/// among the commits it names as written, a commit the repository does
+/// not hold taking the timestamp its rewrite record stores; a rewrite
+/// never re-dates a change, and a record with a commit that cannot be
+/// dated is not judged. In a shallow checkout a commit the repository
+/// does not hold reads `not in this shallow clone`, one HEAD does not
+/// reach `ancestry not in this shallow clone`, and neither takes a
+/// suggestion; when those are the only failures the run exits 3.
 pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
     let (root, index, rewrites) = match vet::rewritten(session) {
         Ok(found) => found,
@@ -188,15 +279,41 @@ pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
             return Exit::Findings;
         }
     };
-    let unresolved: Vec<Unresolved> = match unresolved(root, &resolution, indexing) {
-        Ok(unresolved) => unresolved,
-        Err(error) => {
-            git_error(&error);
-            return Exit::Findings;
-        }
-    };
+    let shallow = cut(root, &resolution);
+    let unresolved: Vec<Unresolved> =
+        match unresolved(root, &resolution, indexing, shallow.as_ref()) {
+            Ok(unresolved) => unresolved,
+            Err(error) => {
+                git_error(&error);
+                return Exit::Findings;
+            }
+        };
+    let misfiled = changelog_model::misfiled(index, rewrites, &resolution);
     let unused: Vec<&changelog_model::Replacement> = changelog_model::unused(index, rewrites);
-    let failed = !unresolved.is_empty() || !resolution.unresolved_targets().is_empty();
+    let beyond = |why: &Why| git::beyond(*why, shallow.as_ref());
+    let cut_short = unresolved.iter().any(|found| found.beyond)
+        || resolution
+            .unresolved_targets()
+            .iter()
+            .any(|(_, _, why)| beyond(why));
+    let failed = unresolved.iter().any(|found| !found.beyond)
+        || resolution
+            .unresolved_targets()
+            .iter()
+            .any(|(_, _, why)| !beyond(why))
+        || !misfiled.is_empty();
+    for found in &misfiled {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                diagnostics::Level::Error,
+                &diagnostics::CHANGE_MISFILED,
+                &misfiled_message(root, found),
+                &paths::shown(root, found.path()),
+                None,
+            )
+        );
+    }
     if args.json {
         let mut document = Map::new();
         document.insert("schema".into(), json!(SCHEMA));
@@ -212,11 +329,25 @@ pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
                     value.insert("field".into(), json!(field));
                 }
                 value.insert("reason".into(), json!(found.reason));
-                value.insert("suggest".into(), json!(found.suggest));
+                if let Some(suggest) = &found.suggest {
+                    value.insert("suggest".into(), json!(suggest));
+                }
                 Value::Object(value)
             })
             .collect();
         document.insert("unresolved_refs".into(), json!(refs));
+        let filed: Vec<Value> = misfiled
+            .iter()
+            .map(|found| {
+                json!({
+                    "file": paths::shown(root, found.path()),
+                    "belongs": format!("changelog/changes/{}", found.belongs()),
+                    "newest": found.newest(),
+                    "committed": found.committed(),
+                })
+            })
+            .collect();
+        document.insert("misfiled".into(), json!(filed));
         let unused: Vec<Value> = unused
             .iter()
             .map(|pair| {
@@ -227,6 +358,9 @@ pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
             })
             .collect();
         document.insert("unused".into(), json!(unused));
+        if let Some(shallow) = &shallow {
+            document.insert("shallow".into(), json!({ "commits": shallow.commits() }));
+        }
         if let Err(exit) = vet::print_document(&Value::Object(document)) {
             return exit;
         }
@@ -238,30 +372,43 @@ pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
                 "unresolved {} {field} {} ({})",
                 found.file, found.raw, found.reason
             );
-            println!("suggest {}", found.suggest);
+            if let Some(suggest) = &found.suggest {
+                println!("suggest {suggest}");
+            }
+        }
+        for found in &misfiled {
+            println!("{}", misfiled_line(root, found));
         }
         for pair in &unused {
             println!("unused replacement {} of {}", pair.from(), pair.record());
         }
         println!(
-            "refs check total={} resolved={} unresolved={} unused={}",
+            "refs check total={} resolved={} unresolved={} unused={} misfiled={}",
             resolution.refs().len(),
             resolution.refs().len() - unresolved.len(),
             unresolved.len(),
-            unused.len()
+            unused.len(),
+            misfiled.len()
         );
     }
-    if failed { Exit::Findings } else { Exit::Clean }
+    closing(
+        if failed { Exit::Findings } else { Exit::Clean },
+        cut_short,
+        shallow.as_ref(),
+    )
 }
 
 /// Every unresolved ref, with the correction proposal its group
 /// suggests: the first commit of the repository's first-parent history
 /// that added each document, which is the commit a squash or replace
-/// correction names.
+/// correction names. Each proposal is a `relmap rewrites add` command
+/// that runs as printed, but for a replaced commit git can no longer
+/// date: its `--committed` takes the timestamp only the author knows.
 fn unresolved(
     root: &Path,
     resolution: &Resolution,
     indexing: &Indexing,
+    shallow: Option<&Shallow>,
 ) -> Result<Vec<Unresolved>, GitError> {
     let docs: Vec<PathBuf> = resolution
         .refs()
@@ -293,44 +440,89 @@ fn unresolved(
             groups.entry(adder).or_default().push(found);
         }
     }
+    // A commit git cannot date needs its timestamp from the author.
+    let undated = |raw: &str| -> String {
+        if resolution.committed(raw).is_some() {
+            String::new()
+        } else {
+            format!(" --committed {raw}=YYYY-MM-DDTHH:MM:SSZ")
+        }
+    };
     let mut proposed = Vec::new();
     for (adder, refs) in &groups {
-        let slugs: Vec<&str> = refs
+        let mut slugs: Vec<&str> = refs
             .iter()
             .filter_map(|found| match found.owner() {
                 Owner::Change(slug) => Some(slug.as_str()),
                 _ => None,
             })
             .collect();
+        slugs.sort_unstable();
+        slugs.dedup();
         let prefix = shared_prefix(&slugs);
+        let short = &adder[..adder.len().min(12)];
+        let fallback = {
+            let listed = || {
+                slugs
+                    .iter()
+                    .map(|slug| format!("'{slug}'"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            let pattern = format!("{prefix}-*");
+            let (slug, scope) = if prefix.is_empty() {
+                (format!("squash-{short}"), listed())
+            } else if slugs.len() > 1
+                && slugs
+                    .iter()
+                    .all(|slug| changelog_model::covers(std::slice::from_ref(&pattern), slug))
+            {
+                (format!("{prefix}-squash"), format!("'{pattern}'"))
+            } else {
+                (format!("{prefix}-squash"), listed())
+            };
+            let mut raws: Vec<&str> = refs
+                .iter()
+                .filter(|found| matches!(found.owner(), Owner::Change(_)))
+                .map(|found| found.raw())
+                .collect();
+            raws.sort_unstable();
+            raws.dedup();
+            let committed: String = raws.iter().map(|raw| undated(raw)).collect();
+            format!("relmap rewrites add {slug} --fallback {adder} --changes {scope}{committed}")
+        };
         for found in refs {
+            let Err(why) = found.outcome() else {
+                continue;
+            };
             let field = match found.owner() {
                 Owner::Change(_) => None,
                 _ => Some("sealed at"),
             };
+            let beyond = git::beyond(why, shallow);
             let suggest = match field {
-                None => {
-                    let slug = format!("{prefix}-squash");
-                    let scope = if slugs.len() > 1 {
-                        format!("{prefix}-*")
+                _ if beyond => None,
+                None => Some(fallback.clone()),
+                // A changes-scoped fallback does not cover release refs.
+                Some(_) => {
+                    let slug = if prefix.is_empty() {
+                        format!("explicit-{short}")
                     } else {
-                        slugs.first().copied().unwrap_or(prefix).to_owned()
+                        format!("{prefix}-explicit")
                     };
-                    format!("relmap rewrites add {slug} --fallback {adder} --changes '{scope}'")
+                    Some(format!(
+                        "relmap rewrites add {slug} --replace {}={adder}{}",
+                        found.raw(),
+                        undated(found.raw())
+                    ))
                 }
-                Some(_) => format!(
-                    "relmap rewrites add {prefix}-explicit --replace {}={adder}: a changes-scoped fallback does not cover release refs",
-                    found.raw()
-                ),
-            };
-            let Err(reason) = found.outcome() else {
-                continue;
             };
             proposed.push(Unresolved {
                 file: paths::shown(root, found.path()),
                 field,
                 raw: found.raw().to_owned(),
-                reason: reason.reason(),
+                reason: git::reason(why, shallow),
+                beyond,
                 suggest,
             });
         }
@@ -343,7 +535,7 @@ fn unresolved(
 /// one slug there is.
 fn shared_prefix<'a>(slugs: &[&'a str]) -> &'a str {
     let Some(first) = slugs.first() else {
-        return "rewrite";
+        return "";
     };
     let mut prefix = *first;
     for slug in &slugs[1..] {
@@ -358,7 +550,7 @@ fn shared_prefix<'a>(slugs: &[&'a str]) -> &'a str {
 }
 
 /// Write why the repository could not be asked; it always names git.
-fn git_error(error: &GitError) {
+pub(crate) fn git_error(error: &GitError) {
     match error {
         GitError::Spawn(error) => {
             eprintln!("relmap: git cannot be run ({error}); resolving commit refs needs git");

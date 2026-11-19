@@ -187,7 +187,16 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             not_closed.len()
         );
     }
-    Exit::Clean
+    // A commit a shallow checkout does not hold bounds nothing: the
+    // periods were judged without it, which is said and vouches for
+    // nothing.
+    match crate::refs::cut(root, &resolution) {
+        Some(shallow) => {
+            shallow.say();
+            Exit::Withheld
+        }
+        None => Exit::Clean,
+    }
 }
 
 /// What each dated document holds that keeps its period open, by

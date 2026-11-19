@@ -412,6 +412,12 @@ fn chains(rewrites: &Rewrites) -> Vec<Problem> {
     problems
 }
 
+/// Whether one of `patterns`, change slugs or slug patterns as a
+/// fallback's scope writes them, covers the change `slug`.
+pub fn covers(patterns: &[String], slug: &str) -> bool {
+    patterns.iter().any(|pattern| matches(pattern, slug))
+}
+
 /// Whether `slug` matches `pattern`, where `*` stands for any run of
 /// characters and every other character for itself.
 fn matches(pattern: &str, slug: &str) -> bool {

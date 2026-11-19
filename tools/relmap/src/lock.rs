@@ -114,6 +114,8 @@ fn standing(changelog: &Path) -> Result<Vec<Period>, Exit> {
 enum Quiet {
     No,
     Unchanged,
+    /// Nothing is reported on stdout: the caller reports what changed.
+    All,
 }
 
 /// Regenerate `periods`, then remove the month locks of each regenerated
@@ -132,7 +134,8 @@ fn write(root: &Path, changelog: &Path, periods: &[Period], quiet: Quiet) -> (Ex
                     touched.push(shown);
                 }
                 if quiet == Quiet::No
-                    || matches!(outcome, Outcome::Written { .. } | Outcome::Deleted)
+                    || quiet == Quiet::Unchanged
+                        && matches!(outcome, Outcome::Written { .. } | Outcome::Deleted)
                 {
                     report(root, changelog, period, &outcome);
                 }
@@ -147,7 +150,7 @@ fn write(root: &Path, changelog: &Path, periods: &[Period], quiet: Quiet) -> (Ex
             }
         }
         if period.month_name().is_none() {
-            match remove_months(root, changelog, period) {
+            match remove_months(root, changelog, period, quiet) {
                 Ok(removed) => touched.extend(removed),
                 Err(()) => exit = Exit::Findings,
             }
@@ -161,9 +164,16 @@ fn write(root: &Path, changelog: &Path, periods: &[Period], quiet: Quiet) -> (Ex
 /// year's lock; never create one. Which locks change is decided by
 /// re-hashing their sources. Returns every lock written or deleted.
 pub(crate) fn refresh(root: &Path) -> Result<Vec<String>, Exit> {
+    refresh_quietly(root, false)
+}
+
+/// [`refresh`], reporting nothing on stdout when `silent`: for a caller
+/// whose stdout is one document.
+pub(crate) fn refresh_quietly(root: &Path, silent: bool) -> Result<Vec<String>, Exit> {
     let changelog = root.join("changelog");
     let periods = standing(&changelog)?;
-    match write(root, &changelog, &periods, Quiet::Unchanged) {
+    let quiet = if silent { Quiet::All } else { Quiet::Unchanged };
+    match write(root, &changelog, &periods, quiet) {
         (Exit::Clean, touched) => Ok(touched),
         (exit, _) => Err(exit),
     }
@@ -171,7 +181,12 @@ pub(crate) fn refresh(root: &Path) -> Result<Vec<String>, Exit> {
 
 /// Delete every month lock of `year`'s family and year: the year lock
 /// now holds them. Returns the removed locks, from the root.
-fn remove_months(root: &Path, changelog: &Path, year: &Period) -> Result<Vec<String>, ()> {
+fn remove_months(
+    root: &Path,
+    changelog: &Path,
+    year: &Period,
+    quiet: Quiet,
+) -> Result<Vec<String>, ()> {
     let standing = lock_model::existing(changelog).map_err(|error| {
         eprintln!("relmap: cannot list the locks under changelog/: {error}");
     })?;
@@ -186,7 +201,9 @@ fn remove_months(root: &Path, changelog: &Path, year: &Period) -> Result<Vec<Str
         let shown = paths::shown(root, &lock);
         match std::fs::remove_file(&lock) {
             Ok(()) => {
-                println!("removed {shown}: {year_lock} holds {year}");
+                if quiet != Quiet::All {
+                    println!("removed {shown}: {year_lock} holds {year}");
+                }
                 removed.push(shown);
             }
             Err(error) => {

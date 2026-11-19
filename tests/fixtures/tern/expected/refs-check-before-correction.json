@@ -26,7 +26,7 @@
       "ref": "f00d000000000000000000000000000000000004",
       "field": "sealed at",
       "reason": "not an ancestor of HEAD",
-      "suggest": "relmap rewrites add ledger-v2-explicit --replace f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023: a changes-scoped fallback does not cover release refs"
+      "suggest": "relmap rewrites add ledger-v2-explicit --replace f00d000000000000000000000000000000000004=c0ffee0000000000000000000000000000000023"
     }
   ]
 }

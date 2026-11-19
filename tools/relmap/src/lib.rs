@@ -5,6 +5,7 @@
 
 mod affected;
 mod areas;
+mod changes;
 mod classify;
 mod config;
 mod coverage;
@@ -27,6 +28,7 @@ mod paths;
 mod pending;
 mod reach;
 mod refs;
+mod rewrites;
 mod run;
 mod session;
 mod suggest;
@@ -157,6 +159,14 @@ enum Command {
     /// and the repository's history
     #[command(subcommand)]
     Refs(RefsCommand),
+    /// Draft the change records of a branch from its uncovered commits,
+    /// and file change records under the date of their commits
+    #[command(subcommand)]
+    Changes(ChangesCommand),
+    /// Write the rewrite records that re-point commit refs a squash,
+    /// rebase or amend left dangling
+    #[command(subcommand)]
+    Rewrites(RewritesCommand),
     /// Show where each named path sits in the map: its class, part,
     /// components, workspaces, and inputs; every file when none is named
     Classify(ClassifyArgs),
@@ -197,9 +207,9 @@ enum Command {
     /// unreleased or a commit on its line undeclared (or git is absent),
     /// dirty while forced on this device
     Version(VersionArgs),
-    /// Show every commit since each line's last sealed release that no
-    /// declared change accounts for, and fail when one is uncovered
-    /// under the error policy; reads git
+    /// Show every commit since each line's last sealed release, or of
+    /// REF..HEAD with --base, that no declared change accounts for, and
+    /// fail when one is uncovered under the error policy; reads git
     Coverage(CoverageArgs),
     /// Regenerate the per-version files under changelog/versions/
     /// and the markdown changelog from the map, changelog and git;
@@ -701,8 +711,99 @@ struct MapSuggestArgs {
 #[derive(Debug, Subcommand)]
 enum RefsCommand {
     /// Resolve every ref and report the ones that do not, each with the
-    /// correction record that would resolve it; reads git
+    /// `relmap rewrites add` command that writes its correction, and
+    /// every change record filed under another directory than its
+    /// commits date it; reads git
     Check(CheckArgs),
+}
+
+#[derive(Debug, Subcommand)]
+enum ChangesCommand {
+    /// Propose a change record for each distinct set of units the
+    /// uncovered commits of BASE..HEAD change: its commits, the units as
+    /// touches, its date directory, and an empty summary to write; a
+    /// draft does not vet until it is edited; reads git
+    Draft(ChangesDraftArgs),
+    /// List every change record filed under another directory than the
+    /// UTC day of the newest commit it names, with where it belongs;
+    /// with --write, move them and re-create the standing locks of the
+    /// periods they moved between; reads git
+    Place(ChangesPlaceArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct ChangesDraftArgs {
+    /// The repository root holding map/ and changelog/ (default: the
+    /// current directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Draft for the commits of REF..HEAD: those no merge base of HEAD
+    /// and REF reaches
+    #[arg(long, value_name = "REF")]
+    base: String,
+    /// Write each draft to its path, creating its date directory; a
+    /// path that exists is refused and nothing is written
+    #[arg(long)]
+    write: bool,
+    /// Write one JSON document instead of the drafts as text
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct ChangesPlaceArgs {
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Move each misfiled record to its date directory, remove a date
+    /// directory the move emptied, and re-create the standing locks
+    /// whose sources moved; stages and commits nothing
+    #[arg(long)]
+    write: bool,
+    /// Write one JSON document instead of one line per record
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, Subcommand)]
+enum RewritesCommand {
+    /// Write the rewrite record NAME under changelog/rewrites/, filed
+    /// by its newest replacing commit: replace pairs, or a fallback for
+    /// every unresolved ref of the named changes; each replaced commit's
+    /// committer timestamp is read from git; reads git
+    Add(RewritesAddArgs),
+}
+
+#[derive(Debug, clap::Args)]
+#[command(group(clap::ArgGroup::new("mode").required(true).args(["replace", "fallback"])))]
+struct RewritesAddArgs {
+    /// The repository root holding changelog/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// A replaced commit, by its full hash, and the commit that
+    /// replaces it; repeat or list several. Writes a manual record
+    #[arg(long, value_name = "OLD=NEW", num_args = 1.., conflicts_with_all = ["fallback", "changes"])]
+    replace: Vec<String>,
+    /// The commit every unresolved ref of the --changes re-points to.
+    /// Writes a fallback record
+    #[arg(long, value_name = "NEW", requires = "changes")]
+    fallback: Option<String>,
+    /// The change slugs or slug patterns (`*` for any run of
+    /// characters) the fallback covers
+    #[arg(long, value_name = "PATTERN", num_args = 1.., requires = "fallback")]
+    changes: Vec<String>,
+    /// The committer timestamp (YYYY-MM-DDTHH:MM:SSZ) of a replaced
+    /// commit the repository no longer holds, which git cannot date
+    #[arg(long, value_name = "HASH=TIMESTAMP", num_args = 1..)]
+    committed: Vec<String>,
+    /// The record's reason (default: one naming this verb)
+    #[arg(long, value_name = "TEXT")]
+    reason: Option<String>,
+    /// The record's slug, which names its file
+    #[arg(value_name = "NAME")]
+    name: String,
 }
 
 #[derive(Debug, Subcommand)]
@@ -897,6 +998,10 @@ struct CoverageArgs {
     /// Write one JSON document instead of one line per fact
     #[arg(long)]
     json: bool,
+    /// Judge only the commits of REF..HEAD: those no merge base of
+    /// HEAD and REF reaches
+    #[arg(long, value_name = "REF")]
+    base: Option<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1015,6 +1120,8 @@ fn indexes(command: &Command) -> bool {
     match command {
         Command::Vet(_)
         | Command::Refs(_)
+        | Command::Changes(_)
+        | Command::Rewrites(_)
         | Command::Affected(_)
         | Command::Fingerprint(_)
         | Command::Pending(_)
@@ -1043,7 +1150,7 @@ pub fn run(cli: Cli) -> Exit {
             "--trace"
         };
         eprintln!(
-            "relmap: {flag} steers the changelog index, which this verb never runs; it applies to vet, list changelog, list releases, list refs, refs, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
+            "relmap: {flag} steers the changelog index, which this verb never runs; it applies to vet, list changelog, list releases, list refs, refs, changes, rewrites, affected, fingerprint, pending, versions, version, coverage, map, decide, explain, export, lock suggest and hook run"
         );
         return Exit::Usage;
     }
@@ -1267,6 +1374,9 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
             | ListCommand::Providers(args) => (args.root.clone(), all),
         },
         Command::Refs(RefsCommand::Check(args)) => (args.root.clone(), all),
+        Command::Changes(ChangesCommand::Draft(args)) => (args.root.clone(), all),
+        Command::Changes(ChangesCommand::Place(args)) => (args.root.clone(), all),
+        Command::Rewrites(RewritesCommand::Add(args)) => (args.root.clone(), all),
         Command::Classify(args) => (args.root.clone(), all),
         Command::Identity(args) => (args.root.clone(), all),
         Command::Reach(args) => (args.root.clone(), all),
@@ -1329,6 +1439,32 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
         Command::Refs(RefsCommand::Check(args)) => {
             refs::check(session, refs::CheckArgs { json: args.json })
         }
+        Command::Changes(ChangesCommand::Draft(args)) => changes::draft(
+            session,
+            &changes::DraftArgs {
+                base: args.base,
+                write: args.write,
+                json: args.json,
+            },
+        ),
+        Command::Changes(ChangesCommand::Place(args)) => changes::place(
+            session,
+            &changes::PlaceArgs {
+                write: args.write,
+                json: args.json,
+            },
+        ),
+        Command::Rewrites(RewritesCommand::Add(args)) => rewrites::add(
+            session,
+            &rewrites::AddArgs {
+                name: args.name,
+                replace: args.replace,
+                fallback: args.fallback,
+                changes: args.changes,
+                committed: args.committed,
+                reason: args.reason,
+            },
+        ),
         Command::Classify(args) => classify::run(session, &args.paths),
         Command::Identity(args) => identity::run(session, args.json, &args.paths),
         Command::Reach(args) => reach::run(session, &args.impact, args.json, &args.paths),
@@ -1369,7 +1505,13 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 force: args.force,
             },
         ),
-        Command::Coverage(args) => coverage::run(session, coverage::Args { json: args.json }),
+        Command::Coverage(args) => coverage::run(
+            session,
+            coverage::Args {
+                json: args.json,
+                base: args.base,
+            },
+        ),
         Command::Map(args) => map::run(session, map::Args { check: args.check }),
         Command::Decide(args) => decide::run(
             session,

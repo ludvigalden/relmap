@@ -176,7 +176,9 @@ impl Resolution {
     }
 
     /// The repository's committer date of `hash` in UTC, when it holds
-    /// that commit; asked for every commit a rewrite record replaces.
+    /// that commit: known for every ref as a record writes it, every
+    /// name a ref follows to, every fallback target and every commit a
+    /// rewrite record replaces.
     pub fn committed(&self, hash: &str) -> Option<&str> {
         self.dates.get(hash).and_then(Option::as_deref)
     }
@@ -243,6 +245,9 @@ fn resolve_in(
     let written = written(index);
     let mut names: BTreeSet<String> = BTreeSet::new();
     for (_, _, raw) in &written {
+        // The ref as written dates its record; the name it follows to
+        // is the one that must resolve.
+        names.insert(raw.clone());
         names.insert(rewrites.follow(raw).0.to_owned());
     }
     for fallback in rewrites.fallbacks() {
@@ -310,15 +315,14 @@ fn resolve_in(
             }
         })
         .collect();
-    let dates = rewrites
-        .replaced()
+    let dates = objects
         .iter()
-        .map(|replaced| {
-            let date = match objects.get(replaced.hash()) {
-                Some(Object::Commit(commit)) => Some(commit.committed.clone()),
+        .map(|(name, object)| {
+            let date = match object {
+                Object::Commit(commit) => Some(commit.committed.clone()),
                 _ => None,
             };
-            (replaced.hash().to_owned(), date)
+            (name.clone(), date)
         })
         .collect();
     Ok((
@@ -655,6 +659,32 @@ pub fn adders(
         }
     }
     Ok((found, probes))
+}
+
+/// Every merge base of HEAD and `commit`: one `git merge-base --all`.
+/// Empty when the two share no history.
+pub fn merge_bases(root: &Path, commit: &str) -> Result<(Vec<String>, Probe), GitError> {
+    const MERGE_BASE: &str = "merge-base --all";
+    let probe = Probe::new(MERGE_BASE, 2);
+    match git(root, &["merge-base", "--all", "HEAD", commit], b"") {
+        Ok(output) => {
+            let text = String::from_utf8(output).map_err(|_| GitError::Output {
+                command: MERGE_BASE.to_owned(),
+                detail: "non-UTF-8 output".to_owned(),
+            })?;
+            let mut bases: Vec<String> = text
+                .lines()
+                .filter(|line| !line.is_empty())
+                .map(str::to_owned)
+                .collect();
+            bases.sort();
+            Ok((bases, probe))
+        }
+        // `merge-base` fails without a word when there is no base; any
+        // other failure is git's own.
+        Err(GitError::Failed { stderr, .. }) if stderr.is_empty() => Ok((Vec::new(), probe)),
+        Err(error) => Err(error),
+    }
 }
 
 /// Run `git -C root ARGS` with `input` on stdin; its stdout.

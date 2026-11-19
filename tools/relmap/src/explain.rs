@@ -144,11 +144,12 @@ fn line(session: &Session<'_>, args: &Args) -> Exit {
         .iter()
         .filter(|decision| decision.outcome.word() == "error")
         .count();
-    if errors > 0 {
+    let exit = if errors > 0 {
         Exit::Findings
     } else {
         Exit::Clean
-    }
+    };
+    decide::cut_short(evaluated.shallow.as_ref(), exit)
 }
 
 /// One decision explained, in both forms.
