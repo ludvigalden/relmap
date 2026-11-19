@@ -1,0 +1,4 @@
+repo demo {
+    disable demo.first
+    disable demo.second
+}

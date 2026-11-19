@@ -72,7 +72,7 @@ records alone, one JSON record per line under `--json`
 
 | Code | Meaning                                                                                                            |
 | ---- | ------------------------------------------------------------------------------------------------------------------ |
-| 0    | the run is clean                                                                                                   |
+| 0    | the run is clean, or a test run whose every test action the map disables                                           |
 | 1    | findings, or a load failure (an unreadable declaration, a git command that failed, a file that must be re-created) |
 | 2    | a usage error: clap's own, or an argument naming no usable path                                                    |
 | 3    | a run verb's verdict is withheld, partial or vacuous: the result cannot vouch for what was asked                   |

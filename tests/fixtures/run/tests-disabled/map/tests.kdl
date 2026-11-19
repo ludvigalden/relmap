@@ -1,0 +1,28 @@
+// Two test actions, each of which runs one passing test; the documents
+// under alt/ disable one or both.
+repo demo {
+    action first kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "exit" "0" "ok 1 - one" {
+            parse demo.tap
+        }
+    }
+    action second kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "exit" "0" "ok 1 - two" {
+            parse demo.tap
+        }
+    }
+    action extra kind=test tool=demo.stub default=off {
+        on files {
+            classes text
+        }
+        run "stub" "exit" "0" "ok 1 - three" {
+            parse demo.tap
+        }
+    }
+}

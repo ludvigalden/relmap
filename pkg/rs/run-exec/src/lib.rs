@@ -755,6 +755,17 @@ pub fn run(
             .map(|task| task.id.clone())
             .collect(),
         unchecked: unchecked.as_ref().map(Vec::len),
+        // Only a `disable` in the map counts: a `default=off` action
+        // named and not enabled is skipped as disabled too, and is not.
+        disabled_only: session.request.verb == Verb::Test
+            && session.request.work.is_none()
+            && skips.iter().all(|skip| {
+                skip.reason == SkipReason::Disabled
+                    && decls
+                        .actions
+                        .get(&skip.action)
+                        .is_some_and(|resolved| resolved.disabled)
+            }),
     });
     let mut notes = cx
         .notes

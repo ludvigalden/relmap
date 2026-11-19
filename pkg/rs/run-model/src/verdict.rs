@@ -45,6 +45,9 @@ pub struct RunInput<'a> {
     /// For `check` and `fix`: the files of the request no action in
     /// effect selects. They do not change the state.
     pub unchecked: Option<usize>,
+    /// A test run whose every skip is an action the map disables: when
+    /// nothing else planned, ran or withholds, the run is `disabled`.
+    pub disabled_only: bool,
 }
 
 /// What a run over suites adds to its verdict, beside what its tasks
@@ -91,8 +94,8 @@ pub fn sort(findings: &mut [Finding]) {
 }
 
 /// The exit code that follows from a state and the counts: `0` complete
-/// and nothing at or above the threshold, `1` complete with findings,
-/// `3` any other state. A task whose exit says it found something fails
+/// and nothing at or above the threshold, or disabled; `1` complete with
+/// findings; `3` any other state. A task whose exit says it found something fails
 /// a complete run even when its findings lie below the threshold: the
 /// tool's own verdict is never turned green.
 pub fn exit_code(
@@ -101,7 +104,9 @@ pub fn exit_code(
     fail_on: Option<Severity>,
     failed_by_exit: bool,
 ) -> u8 {
-    if state != RunState::Complete {
+    if state == RunState::Disabled {
+        0
+    } else if state != RunState::Complete {
         3
     } else if counts.at_least(fail_on.unwrap_or(Severity::Hint)) > 0 || failed_by_exit {
         1
@@ -111,7 +116,9 @@ pub fn exit_code(
 }
 
 /// Derives the verdict. Precedence of states: an interrupted run is
-/// partial; a run in which no task got past "skipped" is vacuous; a
+/// partial; a test run that planned no task because the map disables
+/// every test action asked for is disabled; a run in which no task got
+/// past "skipped" is vacuous; a
 /// timeout makes it partial; a tool error, an unverified task, a
 /// prominent skip or (outside the hook) a request path nothing selects
 /// withholds it; otherwise it is complete. The cause is the first reason
@@ -204,8 +211,20 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .find(|task| task.partial || task.cause == Some(Cause::Timeout))
         .map(|task| task.cause.clone().unwrap_or(Cause::Timeout));
 
+    let disabled = input.disabled_only
+        && input.tasks.is_empty()
+        && !input.skips.is_empty()
+        && input.unselected.is_empty()
+        && input.vacuous_work == 0
+        && input.skipped_work == 0
+        && input.cases.selection.is_none()
+        && input.cases.unrun.is_none()
+        && !input.cases.empty;
+
     let (state, cause) = if input.interrupted {
         (RunState::Partial, Some(Cause::Interrupted))
+    } else if disabled {
+        (RunState::Disabled, None)
     } else if !attempted {
         let first_task = input.tasks.iter().find_map(|task| task.cause.clone());
         let first_skip = input

@@ -11,6 +11,7 @@ the state is not `complete`, and the exit code.
 | `partial`  | 3     | the run was interrupted, or a task was killed at its time limit                             |
 | `withheld` | 3     | a tool error, a prominent skip or a withheld member means the result cannot vouch for it    |
 | `vacuous`  | 3     | nothing ran, or no test action asked for executed a test                                    |
+| `disabled` | 0     | a `test` run planned nothing because the map disables every test action it asks for         |
 
 A malformed request (an unknown flag, a path outside the repository or
 missing, an action that does not exist, a kind the verb does not run)
@@ -113,6 +114,17 @@ executed no test and vouches for none: it is `vacuous`, exit 3, with
 the first such task's reason as its cause, whatever else (a build, an
 install) ran beside them. One test task that executed a test makes the
 run complete as usual, the skips listed beside it.
+
+A `relmap test` run in which every test action the request asks for
+is taken out of effect by the map's own `disable`, and nothing else
+was planned, ran or withholds, is `disabled`, exit 0, with no cause:
+the repository says it runs no tests, and the run reports that rather
+than a tool error. The disabled actions are listed as skips. A run
+that is empty for any other reason stays `vacuous`, exit 3: a map with
+no test action at all, a request path or `--only` no test action in
+effect selects, an action declared `default=off` that nobody enabled,
+or a test task that passed itself by. Work runs (`--work`) and the
+other run verbs have no `disabled` state.
 
 A failed test the output gives no place (no file) is one test of one
 task: the same test name failing in two units is two failures, in the

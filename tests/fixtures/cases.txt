@@ -26707,3 +26707,72 @@ case suggest-draft-vets
     exit 0
     errors
     stdout ok: vet map
+
+# ---- verdict stream: a test run whose every test action is disabled ----
+# The map disables every test action the request asks for: nothing ran,
+# and the repository says so. The run is disabled, exit 0.
+case run-tests-all-disabled
+    kind relmap
+    fixture run/base
+    layer run/tests-disabled
+    step stub cp alt/off-both.kdl map/off.kdl
+    run test --json
+    exit 0
+    errors
+    stdout "tasks":0,"state":"disabled","cause":null,"exit":0,"skipped":[{"id":"demo.first","action":"demo.first","reason":"disabled","evidence":"disabled by the repository"},{"id":"demo.second","action":"demo.second","reason":"disabled","evidence":"disabled by the repository"}]
+
+case run-tests-all-disabled-human
+    kind relmap
+    fixture run/base
+    layer run/tests-disabled
+    step stub cp alt/off-both.kdl map/off.kdl
+    run test
+    exit 0
+    stderr disabled: disabled by the repository
+    stderr 0 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); disabled; exit 0
+
+# One test action disabled and one that runs: the run is complete as
+# usual, the disabled one listed.
+case run-tests-some-disabled
+    kind relmap
+    fixture run/base
+    layer run/tests-disabled
+    step stub cp alt/off-one.kdl map/off.kdl
+    run test --json
+    exit 0
+    stdout "reason":"disabled","evidence":"disabled by the repository"
+    stdout "action":"demo.second","form":"run","status":"clean"
+    stdout "state":"complete","cause":null,"exit":0
+
+# A map that declares no test action at all: still vacuous.
+case run-tests-none-declared
+    kind relmap
+    fixture run/base
+    run test --json
+    exit 3
+    errors RELMAP-EXE019
+    stdout "state":"vacuous","cause":"no-tasks","exit":3
+
+# A request path no test action selects, beside actions all disabled:
+# still vacuous.
+case run-tests-all-disabled-path-selects-nothing
+    kind relmap
+    fixture run/base
+    layer run/tests-disabled
+    step stub cp alt/off-both.kdl map/off.kdl
+    run test src/b.dat --json
+    exit 3
+    stdout "state":"vacuous"
+    stdout-lacks "state":"disabled"
+
+# --only naming an action declared default=off and not enabled: it is
+# skipped as disabled, but the map did not disable it, so the run stays
+# vacuous.
+case run-tests-only-default-off
+    kind relmap
+    fixture run/base
+    layer run/tests-disabled
+    run test --only demo.extra --json
+    exit 3
+    stdout "reason":"disabled","evidence":"declared default=off and not enabled"
+    stdout "state":"vacuous","cause":"disabled","exit":3

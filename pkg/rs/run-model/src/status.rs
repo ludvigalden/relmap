@@ -315,6 +315,9 @@ pub enum RunState {
     Withheld,
     /// Nothing ran.
     Vacuous,
+    /// A test run in which the map disabled every test action asked
+    /// for: nothing ran, and the repository said so.
+    Disabled,
 }
 
 impl RunState {
@@ -324,6 +327,7 @@ impl RunState {
             RunState::Partial => "partial",
             RunState::Withheld => "withheld",
             RunState::Vacuous => "vacuous",
+            RunState::Disabled => "disabled",
         }
     }
 }
