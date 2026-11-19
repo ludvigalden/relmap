@@ -1,0 +1,4 @@
+#!/bin/sh
+# What a release archive holds at its top level: the executable. This
+# one only answers --version, as the release's smoke test asks it to.
+echo "relmap 9.9.9"
