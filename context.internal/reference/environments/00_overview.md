@@ -14,19 +14,19 @@ design files keep the reasoning and describe relmap as it was before
 ("Today"); the usage and authoring profiles under `context/` are the
 reference for what relmap does now.
 
-| File                   | What it holds                                                  |
-| ---------------------- | -------------------------------------------------------------- |
-| `10_verified.md`       | what was checked against the code, how, and what it showed     |
-| `20_roots.md`          | E1: several roots in one invocation                            |
-| `22_tools.md`          | E2: the resolved tools outside a run (`path`, `exec`, `shims`) |
-| `24_repositories.md`   | E3: the repositories a repository needs                        |
-| `26_host-tools.md`     | E4 and E5: hints for tools relmap does not install; toolchains |
-| `28_contract.md`       | E6: the JSON records an environment reads                      |
-| `30_release.md`        | E7: getting relmap onto a machine                              |
-| `40_changelog.md`      | E8 and E9: change records for a branch; shallow checkouts      |
-| `70_sequence.md`       | the order of work                                              |
-| `80_built.md`          | where the code differs from the design, and what was not exercised|
-| `90_open-questions.md` | the nine rulings, and what remains open                        |
+| File                   | What it holds                                                      |
+| ---------------------- | ------------------------------------------------------------------ |
+| `10_verified.md`       | what was checked against the code, how, and what it showed         |
+| `20_roots.md`          | E1: several roots in one invocation                                |
+| `22_tools.md`          | E2: the resolved tools outside a run (`path`, `exec`, `shims`)     |
+| `24_repositories.md`   | E3: the repositories a repository needs                            |
+| `26_host-tools.md`     | E4 and E5: hints for tools relmap does not install; toolchains     |
+| `28_contract.md`       | E6: the JSON records an environment reads                          |
+| `30_release.md`        | E7: getting relmap onto a machine                                  |
+| `40_changelog.md`      | E8 and E9: change records for a branch; shallow checkouts          |
+| `70_sequence.md`       | the order of work                                                  |
+| `80_built.md`          | where the code differs from the design, and what was not exercised |
+| `90_open-questions.md` | the nine rulings, and what remains open                            |
 
 ## Why
 

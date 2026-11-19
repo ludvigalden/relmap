@@ -56,7 +56,7 @@ Each was needed to make the design work on real input.
   not only what follows them.
 - `tools exec` without `--shim` outside any root exits 3. An ambiguous
   name is `RELMAP-REQ019`, exit 2 from `tools path` and 3 from `tools
-  exec`.
+exec`.
 - `tools shims` takes `--roots PATTERN` and reads every root itself.
   A foreign file at a name a shim is needed for fails the verb (exit
   1); a stray foreign file is reported.
@@ -77,7 +77,7 @@ Each was needed to make the design work on real input.
   on a tool that did resolve, carries no hints.
 - A hint that names `{version}` is left out when no version is known.
 - `rust.cargo`'s hint is `rustup toolchain install {version} --profile
-  minimal --component rustfmt --component clippy`. No other library
+minimal --component rustfmt --component clippy`. No other library
   tool has one: none has a command that is right on every
   distribution.
 
@@ -123,7 +123,7 @@ Each was needed to make the design work on real input.
   it: git reports the whole tree as that commit's change.
 - Exit 3 for "the cut stopped me" also applies to `list refs`,
   `decide`, `explain`, `lock suggest`, `changes draft` and `changes
-  place`.
+place`.
 - `changes place` without `--write` exits 1 when a record is misfiled.
 - An unedited draft stops every verb that reads the changelog, a
   second `changes draft` included.

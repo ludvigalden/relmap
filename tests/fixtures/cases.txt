@@ -27219,7 +27219,7 @@ case roots-refs-check
     exit 0
     stderr root %tree%/repos/ledger
     stderr root %tree%/repos/notes
-    stdout {"head":"2a1430caaa64714418a9eb6af6d55efba27d7601","query":"refs check","schema":1,"unresolved_refs":[],"unused":[],"root":"%tree%/repos/ledger"}
+    stdout {"head":"2a1430caaa64714418a9eb6af6d55efba27d7601","misfiled":[],"query":"refs check","schema":1,"unresolved_refs":[],"unused":[],"root":"%tree%/repos/ledger"}
     stdout "unused":[],"root":"%tree%/repos/notes"}
     stdout {"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/ledger","exit":0},{"root":"%tree%/repos/notes","exit":0}]}
 
