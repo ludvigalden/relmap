@@ -1,0 +1,4 @@
+// A map that does not read: the repository cannot be opened for a run.
+repo demo {
+    area "."
+    action lint kind=lint tool=demo.missing {

@@ -1,0 +1,5 @@
+{"type":"tool","name":"demo.rt","state":"ok","pin":"3.1","version":"3.1.4","provenance":"store:*","installed":true,"size":null,"root":"%tree%/repos/alpha"}
+{"type":"tool","name":"demo.stub","state":"ok","pin":null,"version":"1.2.3","provenance":"host:%case%/bin/stub","installed":false,"size":null,"root":"%tree%/repos/alpha"}
+{"type":"tool","name":"demo.rt","state":"ok","pin":"3.1","version":"3.1.4","provenance":"store:*","installed":false,"size":null,"root":"%tree%/repos/beta"}
+{"type":"tool","name":"demo.stub","state":"ok","pin":null,"version":"1.2.3","provenance":"host:%case%/bin/stub","installed":false,"size":null,"root":"%tree%/repos/beta"}
+{"type":"roots","exit":0,"roots":[{"root":"%tree%/repos/alpha","exit":0},{"root":"%tree%/repos/beta","exit":0}]}
