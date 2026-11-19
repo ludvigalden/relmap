@@ -587,6 +587,18 @@ impl Store {
         names
     }
 
+    /// Whether relmap can deliver the tool from somewhere other than
+    /// the caller's PATH: it has a `provide recipe` or a `provide env`.
+    /// A tool whose providers are all `host`, or that has none (which
+    /// means the host), is only ever the host's own executable.
+    pub fn deliverable(&self, tool: &str) -> bool {
+        self.tools.get(tool).is_some_and(|decl| {
+            decl.provides
+                .iter()
+                .any(|provide| matches!(provide, Provide::Recipe(_) | Provide::Env { .. }))
+        })
+    }
+
     /// The files of the repository a declared tool reads its pin from,
     /// whether or not they exist.
     pub fn pin_files(&self, tool: &str) -> Vec<PathBuf> {

@@ -27056,7 +27056,9 @@ case env-tools-exec-answers-gc-live
 # ==== tools shims ====
 
 # One shim per executable name the root's tools provide, each naming
-# the relmap that wrote it, and the marker.
+# the relmap that wrote it, and the marker. A name only a tool the host
+# alone provides has (spare-only) gets none and is counted: relmap could
+# only hand back the host's own executable.
 case env-tools-shims
     kind relmap
     fixture run/base
@@ -27067,13 +27069,16 @@ case env-tools-shims
     stdout shim rt-extra
     stdout shim hosty
     stdout shim stub
-    stdout names=4 written=4 unchanged=0 removed=0 foreign=0
+    stdout names=4 written=4 unchanged=0 removed=0 foreign=0 host-only=1
+    no-file shims/spare-only
     file-holds shims/rt #!/bin/sh\nexec '
     file-holds shims/rt relmap' tools exec --shim 'rt' -- "$@"
     file-holds shims/.relmap-shims Shims written by relmap tools shims
 
 # Run again it changes nothing; a shim of a name no root provides any
-# more goes, and a file it did not write stays and is said.
+# more goes, as does one of a name only a host tool provides now (the
+# stub, once the tool that could build one is gone), and a file it did
+# not write stays and is said.
 case env-tools-shims-again
     kind relmap
     fixture run/base
@@ -27086,7 +27091,8 @@ case env-tools-shims-again
     stdout removed hosty
     stdout foreign notes.txt
     stderr notes.txt was not written by relmap tools shims; it is left alone
-    stdout names=3 written=0 unchanged=3 removed=1 foreign=1
+    stdout names=2 written=0 unchanged=2 removed=2 foreign=1 host-only=1
+    no-file shims/stub
     file-holds shims/notes.txt mine
     no-file shims/hosty
 
@@ -27163,3 +27169,17 @@ case env-tools-shims-host-probe
     stdout-lacks host:%tree%/shims
     file-lacks map.local/tools.lock.kdl shims
     stdout check passed
+
+# A map with one recipe tool and one host-only tool: a shim for the
+# first, none for the second.
+case env-tools-shims-host-only
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools shims --out %tree%/shims
+    exit 0
+    stdout shim rt
+    stdout-lacks shim stub
+    stdout names=1 written=1 unchanged=0 removed=0 foreign=0 host-only=1
+    file-holds shims/rt tools exec --shim 'rt'
+    no-file shims/stub

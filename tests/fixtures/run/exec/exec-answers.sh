@@ -2,6 +2,7 @@
 # nothing (the tool's version probe is not run again), and editing a
 # pin file voids it.
 set -u
+chmod +x tools/hosty
 HOSTY_BIN=tools/hosty
 export HOSTY_BIN
 count() { wc -l < probes.log | tr -d ' '; }

@@ -849,10 +849,12 @@ fn write_executable(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 /// `relmap tools shims --out DIR`: one shim per executable name a tool
-/// of the named roots provides, the marker that keeps the directory out
-/// of every tool lookup, and nothing else: shims of names no root
-/// provides any more are removed, and a file relmap did not write is
-/// left alone and said.
+/// of the named roots provides that relmap can deliver (a tool with a
+/// recipe or an environment provider; a name only host tools provide
+/// gets none and is counted), the marker that keeps the directory out
+/// of every tool lookup, and nothing else: shims of names that get none
+/// any more are removed, and a file relmap did not write is left alone
+/// and said.
 pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
     let roots: Vec<Option<PathBuf>> = if args.roots.is_empty() {
         vec![None]
@@ -860,6 +862,7 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
         args.roots.iter().cloned().map(Some).collect()
     };
     let mut names: BTreeSet<String> = BTreeSet::new();
+    let mut host_only: BTreeSet<String> = BTreeSet::new();
     let options = Options {
         no_install: true,
         frozen: true,
@@ -876,14 +879,21 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
         };
         let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
         for tool in &tools {
-            names.extend(
-                store
-                    .executables(tool)
-                    .into_iter()
-                    .filter(|name| shimmable(name)),
-            );
+            let provided = store
+                .executables(tool)
+                .into_iter()
+                .filter(|name| shimmable(name));
+            if store.deliverable(tool) {
+                names.extend(provided);
+            } else {
+                host_only.extend(provided);
+            }
         }
     }
+    // A name only host tools provide gets no shim: relmap could only
+    // hand back the host's own executable, at the price of standing
+    // between the caller and every `sh` and `grep` of the machine.
+    host_only.retain(|name| !names.contains(name));
     let relmap = match std::env::current_exe() {
         Ok(relmap) => relmap.to_string_lossy().into_owned(),
         Err(error) => {
@@ -975,9 +985,10 @@ pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
         }
     }
     println!(
-        "shims: dir={} names={} written={written} unchanged={unchanged} removed={removed} foreign={foreign}",
+        "shims: dir={} names={} written={written} unchanged={unchanged} removed={removed} foreign={foreign} host-only={}",
         dir.display(),
-        names.len()
+        names.len(),
+        host_only.len()
     );
     if blocked { Exit::Findings } else { Exit::Clean }
 }

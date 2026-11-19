@@ -1,7 +1,9 @@
 // Tools for `tools path`, `tools exec` and `tools shims`: one a recipe
 // builds at the version a file pins, with a declared environment and a
 // cache; one an environment variable names; the stub from the host, in
-// use; and one nothing uses that also provides `rt`.
+// use; one nothing uses that also provides `rt`, from the host alone, with
+// a name of its own; and one nothing uses that could build a `stub`, so
+// that name is one relmap can deliver and gets a shim.
 repo demo {
     tool rt {
         version "rt" "--version" match=#"rt (?<version>\S+)"#
@@ -22,7 +24,14 @@ repo demo {
         provide env "HOSTY_BIN"
     }
     tool spare {
-        provide host "rt"
+        provide host "rt" "spare-only"
+    }
+    tool both {
+        provide host "stub"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "0"
+            bin stub "bin/rt"
+        }
     }
     action build-dir kind=lint tool=demo.rt {
         on repo
