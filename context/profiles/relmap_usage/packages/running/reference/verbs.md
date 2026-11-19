@@ -98,6 +98,9 @@ A finding replaces `ok:` with `failed:` and exits 1.
     action rust.rustfmt kind format state on tool rust.cargo on files forms [check fix] except [vendor/**] timeout 5m configured [repo]
     $ relmap list tools
     tool rust.cargo provide [host] prune [target] configured [] hints 1
+    $ relmap list repositories
+    repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state present at /home/me/toolkit-go
+    repository kdlith origin https://github.com/ludvigalden/kdlith checkout - state unchecked
     $ relmap list suites
     suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [tests/scenarios] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole deny
     $ relmap list providers
@@ -127,6 +130,50 @@ lists the layer of each configure applied, lowest first. A file in an
 area declared `role=fixture` ends its `classify` line with `role
 fixture`; one in an area that the walk left out (ignored, excluded,
 pruned, a symbolic link) is `absent`.
+
+`list repositories [--json]` prints every `repository` the map declares
+(`reference/map_tree.md` of the authoring profile), by name, with what
+is at its `checkout` path on this machine. `state` is:
+
+| State       | When                                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `present`   | the path is the root of a git work tree whose `origin` remote names the same host and path as the declared origin            |
+| `other`     | it is the root of a git work tree with another `origin`, or none; the line ends `remote URL`, or `remote -`                  |
+| `absent`    | nothing is there, or no git work tree has its root there                                                                     |
+| `unchecked` | the declaration has no `checkout`: the repository must only be reachable, and relmap never fetches, so it does not test that |
+
+Two remotes are compared without the scheme, a user (`git@`), a port,
+a trailing `/` or `.git`, and letter case, so an SSH and an HTTPS
+remote of one repository agree. The path is followed through symbolic
+links, and `at` says where it lands. A line of an optional declaration
+ends with `optional`. The verb exits 1 when a declaration that is not
+optional is `absent` or `other`, and 0 otherwise; it reads the origin
+of a work tree with git, and needs none where nothing lies at a path.
+With `--json` it writes one document:
+
+```json
+{
+  "map_local": null,
+  "query": "list repositories",
+  "repositories": [
+    {
+      "at": "/home/me/toolkit-go",
+      "checkout": "../toolkit-go",
+      "name": "toolkit-go",
+      "optional": false,
+      "origin": "https://github.com/example/toolkit-go",
+      "reason": "go.mod replaces the module with this path",
+      "remote": "git@github.com:example/toolkit-go.git",
+      "state": "present"
+    }
+  ],
+  "schema": 1
+}
+```
+
+Every member is always there: `checkout` is `null` for a declaration
+without one, `at` unless a work tree was found, and `remote` (the URL
+of the work tree's `origin`) unless it has one.
 
 `list suites` and `list providers` show the test layer as declared:
 a suite's `discover` is `none`, `engine`, `static:<enumerator>` or
