@@ -88,6 +88,15 @@ Writes into `DIR`, creating it:
 
 It refuses a `DIR` that exists, is not empty and holds no marker.
 
+A host-only tool gets no shim. relmap's core library declares `grep`,
+`find`, `sh`, `python3` and `npm` as tools with `provide host` alone;
+a shim for them would route every `grep` on the machine through relmap
+to hand back the host's own executable. A name gets a shim only when a
+tool providing it has a provider relmap can deliver from (`provide
+recipe` or `provide env`). `tools exec` and `tools path` still resolve
+a host-only tool when asked by name. (Added while building: by the first design, the shim set of relmap's
+own map would have held `sh`.)
+
 Re-run it after a root is added or a map gains a tool; devenv runs it
 after `tools install`.
 
