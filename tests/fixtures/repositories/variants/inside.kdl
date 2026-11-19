@@ -1,0 +1,32 @@
+// Checkouts that do not leave the repository, one that is absolute,
+// and an origin that names no repository.
+repo rig {
+    import "$relmap/profiles/core/profile.kdl"
+
+    area "."
+
+    repository inside {
+        origin git="https://github.com/example/inside"
+        checkout "pkg/inside"
+        reason "stays inside"
+    }
+    repository round-trip {
+        origin git="https://github.com/example/round-trip"
+        checkout "../repositories/../x/../.."
+        reason "leaves: the plain form is .."
+    }
+    repository back-inside {
+        origin git="https://github.com/example/back-inside"
+        checkout "pkg/../svc"
+        reason "stays inside after all"
+    }
+    repository absolute {
+        origin git="https://github.com/example/absolute"
+        checkout "/srv/absolute"
+        reason "is absolute"
+    }
+    repository nowhere {
+        origin git="toolkit"
+        reason "names no host"
+    }
+}

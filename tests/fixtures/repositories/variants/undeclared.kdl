@@ -1,0 +1,9 @@
+// The same repository with nothing declared: each manifest path that
+// leaves it is reported.
+repo rig {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+
+    area "."
+}

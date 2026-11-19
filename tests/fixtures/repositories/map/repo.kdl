@@ -1,0 +1,30 @@
+// A repository that needs others: a checkout at a sibling path its
+// go.mod replaces a module with, one that must only be reachable, and
+// an optional one.
+repo rig {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/go/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+
+    area "."
+
+    repository toolkit-go {
+        origin git="https://github.com/example/toolkit-go"
+        checkout "../toolkit-go"
+        reason "go.mod replaces the module with this path"
+    }
+    repository kdlith {
+        origin git="https://github.com/example/kdlith"
+        reason "Cargo.toml takes the kdlith crates from git"
+    }
+    repository extras optional=#true {
+        origin git="https://github.com/example/extras"
+        checkout "../extras"
+        reason "the examples build against it when it is there"
+    }
+    repository shared {
+        origin git="https://github.com/example/shared"
+        checkout "../shared"
+        reason "the app crate takes two crates from this checkout"
+    }
+}
