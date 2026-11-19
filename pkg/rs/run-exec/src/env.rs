@@ -111,7 +111,9 @@ fn is_executable(path: &Path) -> bool {
 
 /// The executable a program name means: a path with a slash is taken
 /// relative to the working directory, a bare name is searched on the
-/// task's PATH.
+/// task's PATH. A directory of shims (`relmap tools shims`) is passed
+/// over, as the store passes it over: a task's program is the tool the
+/// map resolves, never the shim that would ask relmap for it again.
 pub fn which(program: &str, cwd: &Path, path: &str) -> Option<PathBuf> {
     if program.contains('/') {
         let candidate = cwd.join(program);
@@ -119,6 +121,7 @@ pub fn which(program: &str, cwd: &Path, path: &str) -> Option<PathBuf> {
     }
     path.split(':')
         .filter(|dir| !dir.is_empty())
+        .filter(|dir| !Path::new(dir).join(tool_store::SHIM_MARKER).is_file())
         .map(|dir| Path::new(dir).join(program))
         .find(|candidate| is_executable(candidate))
 }

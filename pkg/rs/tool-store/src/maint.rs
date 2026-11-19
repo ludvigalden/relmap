@@ -85,6 +85,10 @@ pub struct GcReport {
     /// Work copies of a gone checkout left alone because a run holds
     /// them.
     pub busy_work: Vec<String>,
+    /// Answer files of `relmap tools exec` removed because their
+    /// checkout is gone: each one's name under the store's `exec/`, and
+    /// the checkout.
+    pub answers: Vec<(String, String)>,
     /// Bytes freed.
     pub bytes: u64,
 }
@@ -322,6 +326,7 @@ impl Store {
                 report.gone.insert(cache.name.clone(), gone.clone());
             }
         }
+        collect_answers(&self.root.join("exec"), options.dry_run, &mut report);
         if let Some(work) = &options.work_copies {
             collect_work_copies(work, options.dry_run, &mut report).map_err(io)?;
         }
@@ -389,6 +394,40 @@ impl Store {
             report.leftovers += 1;
         }
         Ok(report)
+    }
+}
+
+/// Removes the answer files of `relmap tools exec` under `dir`
+/// (`co-KEY.json`, each recording its checkout as `root`) whose checkout
+/// is gone, as the caches of that checkout are removed. A file that
+/// does not read is left alone: the next `tools exec` rewrites it.
+fn collect_answers(dir: &Path, dry_run: bool, report: &mut GcReport) {
+    let Ok(files) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut found: Vec<(String, PathBuf)> = files
+        .flatten()
+        .map(|file| (file.file_name().to_string_lossy().into_owned(), file.path()))
+        .filter(|(name, _)| name.starts_with("co-") && name.ends_with(".json"))
+        .collect();
+    found.sort();
+    for (name, path) in found {
+        let Some(root) = fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|answers| answers.get("root")?.as_str().map(str::to_owned))
+        else {
+            continue;
+        };
+        if Path::new(&root).join("map").is_dir() {
+            continue;
+        }
+        let bytes = fs::metadata(&path).map_or(0, |meta| meta.len());
+        if !dry_run && fs::remove_file(&path).is_err() {
+            continue;
+        }
+        report.bytes += bytes;
+        report.answers.push((name, root));
     }
 }
 
