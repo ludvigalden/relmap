@@ -1,0 +1,8 @@
+change disabled-test-run {
+    summary "Pass a test run whose every test action the map disables"
+    category changed
+    impact public
+    touches "pkg/rs/run-exec" "pkg/rs/run-model"
+    commit "602c6b60157982c9f4d86c820a4187356c6a6f23"
+    detail "A relmap test run in which the map's own disable takes every test action the request asks for out of effect, and nothing else was planned, ran or withholds, ended vacuous, exit 3. It now ends disabled, exit 0, with no cause, the disabled actions listed as skips. A run that is empty for any other reason (no test action declared, a path or --only nothing selects, an action declared default=off and not enabled, a test that passed itself by) stays vacuous, exit 3."
+}
