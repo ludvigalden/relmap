@@ -14150,7 +14150,7 @@ case libs-rust-eco-configure
     step stub link %case%/bin cargo rustfmt cargo-clippy
     run run rust.cargo-run --json -- --version
     exit 3
-    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0"
+    stdout "cause":"tool-pin-mismatch","detail":"rust.cargo: host: it is 1.97.0, the pin wants 1.96.0; hint: rust.cargo: rustup toolchain install 1.96.0 --profile minimal --component rustfmt --component clippy"
 
 # A name the listing neither knows as an alias nor as latest or stable
 # (a channel such as nightly) is not resolved against the listed
@@ -26776,3 +26776,142 @@ case run-tests-only-default-off
     exit 3
     stdout "reason":"disabled","evidence":"declared default=off and not enabled"
     stdout "state":"vacuous","cause":"disabled","exit":3
+
+# ---- environments: schema ----
+
+# E4. A tool may carry hints: commands that would make the host provide
+# it. `tools doctor` prints the hints in effect after the tool's line
+# when the tool did not resolve from the host: the one whose `when`
+# holds and the one with none, in the order written, with `{exe}` and
+# `{version}` (the pin) filled; not the one for another system.
+case env-hint-doctor-in-effect
+    kind relmap
+    fixture run/base
+    layer run/hints
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    run tools doctor
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL001
+    stdout tool demo.cc tool-missing
+    stderr hint: demo.cc: apt-get install -y build-essential
+    stderr hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand
+    stderr-lacks xcode-select
+
+# On another distribution the hint for ubuntu is not in effect; the
+# unconditional one still is.
+case env-hint-doctor-not-in-effect
+    kind relmap
+    fixture run/base
+    layer run/hints
+    env RELMAP_OS_RELEASE %tree%/etc/os-release.fedora
+    run tools doctor
+    exit 3
+    stderr-lacks apt-get
+    stderr-lacks xcode-select
+    stderr hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand
+
+# A tool the host provides has no hint line: nothing is left to do.
+case env-hint-host-present-silent
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run tools doctor
+    exit 3
+    stdout tool demo.here ok version 1.2.3 provenance host:
+    stderr-lacks hint: demo.here
+    stderr-lacks never said
+
+# A hint that names `{version}` is left out while the tool has no pin;
+# the tool's other hints are shown.
+case env-hint-version-needs-pin
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run tools doctor
+    exit 3
+    stderr hint: demo.unpinned: get no-such-unpinned-anywhere
+    stderr-lacks needs a pin
+
+# A tool a recipe would install after the host was refused shows its
+# hints: they say how to stop using the store's copy.
+case env-hint-doctor-installable
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run tools doctor
+    exit 3
+    stdout tool demo.rt installable: host: rt is not on PATH; recipe: not in the store (no-install)
+    stderr hint: demo.rt: host-rt-setup 3.1
+
+# Installed from the recipe, the tool still did not resolve from the
+# host: the note says why the host was refused and the hint what would
+# make it acceptable.
+case env-hint-resolved-from-recipe
+    kind relmap
+    fixture run/base
+    layer run/hints
+    try relmap tools install
+    run tools doctor
+    exit 3
+    stdout tool demo.rt ok version 3.1.4 provenance store:
+    stderr note: demo.rt: not host: rt is not on PATH
+    stderr hint: demo.rt: host-rt-setup 3.1
+
+# A run's tool-missing skip carries the same hints in its evidence, in
+# the table and in the record.
+case env-hint-skip-evidence
+    kind relmap
+    fixture run/base
+    layer run/hints
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    run check --json
+    exit 3
+    errors RELMAP-TOOL001 RELMAP-TOOL001
+    stderr tool-missing: demo.cc: host: no-such-cc-anywhere is not on PATH; hint: demo.cc: apt-get install -y build-essential; hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand
+    stdout "cause":"tool-missing","detail":"demo.cc: host: no-such-cc-anywhere is not on PATH; hint: demo.cc: apt-get install -y build-essential; hint: demo.cc: install no-such-cc-anywhere at 12.2 by hand"
+    stderr demo.with-here@.      check clean
+    stderr-lacks never said
+    stderr-lacks xcode-select
+
+# The plan says the same skip before anything runs.
+case env-hint-plan-skip
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run plan check
+    exit 0
+    stdout tool-missing: demo.unpinned: host: no-such-unpinned-anywhere is not on PATH; hint: demo.unpinned: get no-such-unpinned-anywhere
+
+# A `when` that names no condition a provider's `when` takes fails
+# `vet map`, as a provider's does.
+case env-hint-unknown-condition
+    kind relmap
+    fixture run/base
+    layer run/hints
+    step stub cp variants/unknown.kdl map/hints.kdl
+    run vet map
+    exit 1
+    errors KDLITH-BND003
+    stderr hint.when expects ProvideCondition, found string "planet mars"
+
+# A hint takes `{version}` and `{exe}` and nothing else.
+case env-hint-unknown-placeholder
+    kind relmap
+    fixture run/base
+    layer run/hints
+    step stub cp variants/placeholder.kdl map/hints.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN003
+    stderr a hint of tool demo.cc uses {prefix}, which names nothing expanded here; this place expands {exe} {version}
+
+# `list tools` counts a tool's hints.
+case env-hint-list-tools
+    kind relmap
+    fixture run/base
+    layer run/hints
+    run list tools
+    exit 0
+    stdout tool demo.cc provide [host] prune [] configured [] hints 3
+    stdout tool demo.rt provide [host recipe] prune [] configured [] hints 1
+    stdout tool demo.stub provide [host] prune [] configured [] hints 0
