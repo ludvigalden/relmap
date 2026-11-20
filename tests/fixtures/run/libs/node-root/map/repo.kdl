@@ -1,0 +1,10 @@
+// A package whose only checked file is its root manifest, under a
+// Biome configuration that covers the whole repository. The recorded
+// tool outputs the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/node/tools.kdl"
+    area "."
+    exclude "recorded tool outputs" {
+        path "rec" "expect"
+    }
+}

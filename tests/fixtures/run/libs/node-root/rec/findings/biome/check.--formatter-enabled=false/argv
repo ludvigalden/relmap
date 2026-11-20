@@ -1,0 +1,8 @@
+@ROOT@
+check
+--formatter-enabled=false
+--linter-enabled=false
+--reporter=github
+--colors=off
+--no-errors-on-unmatched
+package.json

@@ -1,0 +1,6 @@
+@ROOT@
+format
+--reporter=github
+--colors=off
+--no-errors-on-unmatched
+package.json
