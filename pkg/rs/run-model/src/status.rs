@@ -238,6 +238,9 @@ pub enum Cause {
     WorkUnavailable,
     /// The resolver's answer is not one relmap reads.
     WorkResolveProtocol,
+    /// A file of a `check` request no action in effect selects, under
+    /// the map's `unchecked withhold` policy.
+    Unchecked,
     /// A skip, with its reason.
     Skip(SkipReason),
 }
@@ -293,6 +296,7 @@ impl Cause {
             Cause::WorkSkipped => "work-skipped",
             Cause::WorkUnavailable => "work-unavailable",
             Cause::WorkResolveProtocol => "work-resolve-protocol",
+            Cause::Unchecked => "unchecked",
             Cause::Skip(reason) => reason.as_str(),
         }
     }

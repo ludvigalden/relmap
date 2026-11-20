@@ -43,8 +43,12 @@ pub struct RunInput<'a> {
     /// The ids of the test actions' tasks the request asked for.
     pub test_tasks: Vec<String>,
     /// For `check` and `fix`: the files of the request no action in
-    /// effect selects. They do not change the state.
+    /// effect selects. They do not change the state unless
+    /// `withhold_unchecked` says so.
     pub unchecked: Option<usize>,
+    /// The map's `unchecked withhold` policy holds for this `check`
+    /// (never for the hook): an unchecked file withholds the verdict.
+    pub withhold_unchecked: bool,
     /// A test run whose every skip is an action the map disables: when
     /// nothing else planned, ran or withholds, the run is `disabled`.
     pub disabled_only: bool,
@@ -178,6 +182,9 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .then_some(Cause::Skip(SkipReason::BlockedBy));
     let unselected =
         (!input.unselected.is_empty() && !input.hook).then_some(Cause::Skip(SkipReason::NoTargets));
+    let unchecked =
+        (input.withhold_unchecked && !input.hook && input.unchecked.is_some_and(|count| count > 0))
+            .then_some(Cause::Unchecked);
     let vacuous_work = (input.vacuous_work > 0)
         .then_some(Cause::Vacuous)
         .or((input.skipped_work > 0).then_some(Cause::WorkSkipped));
@@ -239,6 +246,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
             .or(input.cases.empty.then_some(Cause::NothingSelected))
             .or(first_task)
             .or(unselected)
+            .or(unchecked.clone())
             .or(first_skip)
             .unwrap_or(Cause::NoTasks);
         (RunState::Vacuous, Some(cause))
@@ -253,6 +261,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .or(input.cases.selection.clone())
         .or(input.cases.unrun.clone())
         .or(unselected)
+        .or(unchecked)
     {
         (RunState::Withheld, Some(cause))
     } else {

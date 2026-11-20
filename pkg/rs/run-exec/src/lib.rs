@@ -78,6 +78,9 @@ pub struct Outcome {
     pub unrun: Vec<run_model::cases::CaseRecord>,
     /// One `suite` record per candidate suite, as JSON.
     pub suites: Vec<String>,
+    /// The files of the request nothing checked, where the map's
+    /// `unchecked withhold` policy has them withhold the verdict.
+    pub withheld_unchecked: Vec<String>,
 }
 
 impl Outcome {
@@ -188,6 +191,7 @@ fn emit_plain(
         &outcome.tasks,
         &outcome.summary,
         unselected,
+        &outcome.withheld_unchecked,
         options.hook,
     );
     // Each line goes before the ones so far: the rows are taken last
@@ -272,6 +276,7 @@ fn refuse(
         work: Vec::new(),
         unrun: Vec::new(),
         suites: Vec::new(),
+        withheld_unchecked: Vec::new(),
     };
     // The reasons are already said: the human view does not repeat
     // them, and the record carries the cause.
@@ -721,7 +726,8 @@ pub fn run(
         }
     }
     // Files of the request that no action in effect selects are checked
-    // by nothing: said beside the verdict, which they do not change.
+    // by nothing: said beside the verdict, which they change only where
+    // the map's policy has them withhold it.
     let unchecked = matches!(session.request.verb, Verb::Check | Verb::Fix)
         .then(|| run_model::plan::unselected_files(decls, index, &session.request.scope));
     let verdict = verdict::derive(RunInput {
@@ -755,6 +761,7 @@ pub fn run(
             .map(|task| task.id.clone())
             .collect(),
         unchecked: unchecked.as_ref().map(Vec::len),
+        withhold_unchecked: options.withhold_unchecked,
         // Only a `disable` in the map counts: a `default=off` action
         // named and not enabled is skipped as disabled too, and is not.
         disabled_only: session.request.verb == Verb::Test
@@ -814,6 +821,11 @@ pub fn run(
         work: plan.work_rows.clone(),
         unrun,
         suites,
+        withheld_unchecked: if options.withhold_unchecked && !options.hook {
+            unchecked.unwrap_or_default()
+        } else {
+            Vec::new()
+        },
     };
     emit(session, &outcome, &unselected, &redactor, stdout, stderr);
     if let Some(evidence) = &options.evidence {

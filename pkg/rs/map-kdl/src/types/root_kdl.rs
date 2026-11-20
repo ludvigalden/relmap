@@ -54,6 +54,13 @@ enum_type! {
 
 enum_type! {
     exhaustive;
+    pub enum Unchecked {
+        "withhold" => Withhold,
+    }
+}
+
+enum_type! {
+    exhaustive;
     pub enum ProfileLayer {
         "core" => Core,
         "ecosystem" => Ecosystem,
@@ -131,6 +138,7 @@ object_type! {
         "part-edges" => part_edges: ::core::option::Option<::std::vec::Vec<Name>>,
         "hook-tests" => hook_tests: ::core::option::Option<HookTests>,
         "committed-tests" => committed_tests: ::core::option::Option<CommittedTests>,
+        "unchecked" => unchecked: ::core::option::Option<Unchecked>,
     }
 }
 
@@ -250,6 +258,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <RepeatedImport as ::kdlith_engine::Shaped>::SHAPE,
     <VersionAuthority as ::kdlith_engine::Shaped>::SHAPE,
     <HookTests as ::kdlith_engine::Shaped>::SHAPE,
+    <Unchecked as ::kdlith_engine::Shaped>::SHAPE,
     <ProfileLayer as ::kdlith_engine::Shaped>::SHAPE,
     <EdgeKind as ::kdlith_engine::Shaped>::SHAPE,
     <NameSpelling as ::kdlith_engine::Shaped>::SHAPE,

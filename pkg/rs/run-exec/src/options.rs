@@ -177,6 +177,9 @@ pub struct Options {
 
     /// The request came from the hook: paths nothing selects do not fail.
     pub hook: bool,
+    /// The map's `unchecked withhold` policy, for a `check`: a file of
+    /// the request no action in effect selects withholds the verdict.
+    pub withhold_unchecked: bool,
     /// The request names cases only: an action bound to no suite has
     /// none to run.
     pub cases_only: bool,
@@ -257,6 +260,7 @@ impl Default for Options {
             base: None,
             allow_skip: Vec::new(),
             hook: false,
+            withhold_unchecked: false,
             cases_only: false,
             prelude: Vec::new(),
             prelude_only: false,

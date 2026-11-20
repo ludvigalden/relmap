@@ -213,7 +213,13 @@ declare what the repository checks, fixes, tests and runs;
   code `relmap check` refuses: what the change being checked adds (the
   default), all of it, or none. `reference/committed_tests.md` is its
   reference, with the `tests allow` exceptions a map declares beside
-  it.
+  it;
+- `unchecked withhold` — files of a `relmap check` request that no
+  action in effect selects withhold its verdict (cause `unchecked`,
+  exit 3, each file named with `RELMAP-EXE026`). Without the line
+  they are counted and noted and change nothing; `fix`, `plan` and the
+  pre-commit hook are unaffected. A line under `map.local/` stands on
+  that machine, as the one value only tightens the check.
 
 ## Facets, tags and file classes
 

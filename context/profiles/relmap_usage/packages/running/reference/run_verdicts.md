@@ -24,8 +24,13 @@ malformed: it is `vacuous` (`no-targets`), exit 3. Findings are listed
 whatever the exit.
 
 Files of a `check` or `fix` request that no action in effect selects
-were checked by nothing. They do not change the state; the summary
-counts them (`unchecked`) and a note names the first few.
+were checked by nothing. By default they do not change the state; the
+summary counts them (`unchecked`) and a note names the first few. A
+map that writes `policy { unchecked withhold }` has them withhold the
+verdict of `relmap check`: the run is `withheld` with the cause
+`unchecked`, exit 3, never `complete`, and each such file is named
+with `RELMAP-EXE026`. The policy is for `check` alone: `fix`, `plan`
+and the pre-commit hook keep the count and the note.
 
 ## Tasks and their causes
 

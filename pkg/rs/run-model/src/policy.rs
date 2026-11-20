@@ -28,6 +28,18 @@ impl HookTests {
     }
 }
 
+/// What files of a `check` request no action in effect selects do to
+/// its verdict.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Unchecked {
+    /// They are counted and noted, and change nothing. The default:
+    /// the absence of the line.
+    #[default]
+    Report,
+    /// They withhold the verdict, each named.
+    Withhold,
+}
+
 /// One policy line in effect: its value and where it is written, or
 /// nowhere when the default stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,6 +122,18 @@ fn read_hook_tests(policy: &Policy) -> Option<HookTests> {
 /// The `hook-tests` line in effect.
 pub fn hook_tests(declared: &Declarations) -> Stated<HookTests> {
     stated(declared, read_hook_tests)
+}
+
+fn read_unchecked(policy: &Policy) -> Option<Unchecked> {
+    policy.unchecked.map(|mode| match mode {
+        map_kdl::types::Unchecked::Withhold => Unchecked::Withhold,
+    })
+}
+
+/// The `unchecked` line in effect. Its one value only tightens the
+/// check, so a line under `map.local/` stands like any other.
+pub fn unchecked(declared: &Declarations) -> Stated<Unchecked> {
+    stated(declared, read_unchecked)
 }
 
 /// What the schema cannot say about the policy lines.

@@ -562,6 +562,10 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
         );
     }
     let scope = sourced.scope.clone();
+    // A check whose map has files nothing checked withhold its verdict.
+    options.withhold_unchecked = request.verb == Verb::Check
+        && run_model::policy::unchecked(&world.mapped.declared).value
+            == run_model::policy::Unchecked::Withhold;
     // Owned files: those git does not keep are written before any verb
     // plans; fix writes the others it may before its fixers run, and
     // check and fix report the `files` task.

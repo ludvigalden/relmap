@@ -670,6 +670,10 @@ codes! {
     /// stream whose spill file could not be written.
     OUTPUT_TRUNCATED = "RELMAP-EXE025", "output-truncated", Error,
         "<task>: <detail>";
+    /// A file of a `check` request no action in effect selects, under
+    /// the map's `unchecked withhold` policy.
+    UNCHECKED = "RELMAP-EXE026", "unchecked", Error,
+        "<path> is selected by no action in effect, so nothing checked it; the map's policy (unchecked withhold) withholds the verdict";
     /// A secret a task requires is yielded by no source, and its tool
     /// keeps no login.
     CREDENTIALS_MISSING = "RELMAP-EXE030", "credentials-missing", Error,

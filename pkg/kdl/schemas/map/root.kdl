@@ -53,6 +53,12 @@ schema map version="0" {
             member never description="No test: the duty runs the checks alone; the default"
             member staged description="The test actions the staged paths select, after the checks"
         }
+        // What files of a `check` request that no action in effect
+        // selects do to its verdict. Without the line they are counted
+        // and noted, and change nothing.
+        enum Unchecked {
+            member withhold description="They withhold the verdict: the check exits 3 and names each one"
+        }
         enum ProfileLayer {
             member core
             member ecosystem
@@ -111,6 +117,7 @@ schema map version="0" {
             field part-edges "optional<list<Name>>"
             field hook-tests "optional<HookTests>"
             field committed-tests "optional<CommittedTests>"
+            field unchecked "optional<Unchecked>"
         }
         object Facet {
             field name Name
@@ -344,8 +351,16 @@ schema map version="0" {
                 }
             }
         }
+        field unchecked {
+            from {
+                child unchecked {
+                    argument 0
+                }
+            }
+        }
         children hook-tests max-occurs=1
         children committed-tests max-occurs=1
+        children unchecked max-occurs=1
     }
 
     // A facet groups tags. Facets repeat across profiles and the map; a

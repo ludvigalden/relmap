@@ -602,7 +602,9 @@ number of files of the request no action in effect selects);
 `reference/run_verdicts.md` says how the summary is reached. Where
 that number is not 0 the human view says so in a note naming the first
 few, as `plan`'s `unchecked=` does: those files were checked by
-nothing, which the verdict alone does not show.
+nothing, which the verdict alone does not show unless the map's
+`policy { unchecked withhold }` has them withhold a `check` (cause
+`unchecked`, exit 3, each file named with `RELMAP-EXE026`).
 
 `plan` writes its table to stdout, one row per task with its form, why
 it is planned (`requested`, or the action that needs it), its phase,

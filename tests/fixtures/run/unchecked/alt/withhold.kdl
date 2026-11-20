@@ -1,0 +1,6 @@
+// A file of a check nothing selects withholds the verdict.
+repo demo {
+    policy {
+        unchecked withhold
+    }
+}

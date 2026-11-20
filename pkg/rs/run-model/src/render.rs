@@ -229,13 +229,15 @@ fn output_tail(output: &str) -> Vec<String> {
 
 /// The coded diagnostics of a run: one for each task that failed as a
 /// tool or could not be verified, each skip that withholds the verdict,
-/// each requested path nothing selects (outside the hook), and a run
-/// that planned nothing.
+/// each requested path nothing selects (outside the hook), each file
+/// of the request nothing checked where the map's policy has it
+/// withhold the verdict, and a run that planned nothing.
 pub fn problems(
     decls: &Decls,
     tasks: &[TaskRecord],
     summary: &SummaryRecord,
     unselected: &[String],
+    unchecked: &[String],
     hook: bool,
 ) -> String {
     let site = |action: &str, fallback: &str| -> String {
@@ -321,6 +323,16 @@ pub fn problems(
                 "",
             );
         }
+    }
+    for path in unchecked {
+        say(
+            &diagnostics::UNCHECKED,
+            &format!(
+                "{path} is selected by no action in effect, so nothing checked it; the map's policy (unchecked withhold) withholds the verdict"
+            ),
+            path,
+            "",
+        );
     }
     match &summary.cause {
         Some(Cause::NoTasks) => say(&diagnostics::NO_TASKS, "the run planned no task", "map", ""),

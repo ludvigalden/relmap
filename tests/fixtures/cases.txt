@@ -26714,7 +26714,8 @@ case run-tests-none-beside-one-that-runs
 
 # ---- verdict stream: files of the request nothing checks ----
 # A file no action in effect selects was checked by nothing: the run
-# says so in a note and in its summary, and stays complete.
+# says so in a note and in its summary, and, without the map's
+# `unchecked withhold` policy, stays complete.
 case run-unchecked-noted
     kind relmap
     fixture run/base
@@ -26723,6 +26724,7 @@ case run-unchecked-noted
     exit 0
     stderr note: 1 file(s) of the request are selected by no action in effect, so nothing checked them: u/b.lst;
     stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[],"unchecked":1
+    stderr-lacks RELMAP-EXE026
 
 # Nothing unchecked: no note, and the summary says 0.
 case run-unchecked-none
@@ -26742,6 +26744,45 @@ case run-unchecked-not-for-test
     run test u --json
     exit 3
     stdout-lacks "unchecked"
+
+# Under the map's `unchecked withhold` policy a file of the check
+# nothing selects withholds the verdict: each one is named with its
+# code, and the run never reports complete.
+case run-unchecked-withheld
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    step stub cp alt/withhold.kdl map/withhold.kdl
+    step stub write u/c.lst LISTED
+    run check u --json
+    exit 3
+    stdout "tasks":1,"state":"withheld","cause":"unchecked","exit":3,"skipped":[],"map_local":[],"unchecked":2
+    stdout-lacks "state":"complete"
+    stderr error[RELMAP-EXE026]: u/b.lst is selected by no action in effect, so nothing checked it; the map's policy (unchecked withhold) withholds the verdict
+    stderr error[RELMAP-EXE026]: u/c.lst is selected by no action in effect, so nothing checked it
+    stderr withheld (unchecked); exit 3
+
+# The policy changes nothing where every file of the request is checked.
+case run-unchecked-withhold-served
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    step stub cp alt/withhold.kdl map/withhold.kdl
+    run check u/a.txt --json
+    exit 0
+    stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[],"unchecked":0
+    stderr-lacks RELMAP-EXE026
+
+# A line under map.local/ stands on that machine: it only tightens.
+case run-unchecked-withhold-local
+    kind relmap
+    fixture run/base
+    layer run/unchecked
+    step stub cp alt/withhold.kdl map.local/withhold.kdl
+    run check u --json
+    exit 3
+    stdout "state":"withheld","cause":"unchecked","exit":3,"skipped":[],"map_local":["map.local/withhold.kdl"],"unchecked":1
+    stderr error[RELMAP-EXE026]: u/b.lst is selected by no action in effect
 
 # ---- verdict stream: --dependents and actions on files ----
 # A format or lint of files reads the files it is given: --dependents
