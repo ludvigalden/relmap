@@ -80,11 +80,14 @@ jobs:
         id: version
         run: |
           version="${GITHUB_REF_NAME#v}"
-          sealed="$(./target/release/relmap latest --json | jq -r '[.results[] | select(.line == "relmap" and .sealed) | .version] | join(" ")')"
+          sealed="$(./target/release/relmap latest --json | jq -r '
+            [.results[] | select(.line == "relmap" and .sealed) | .version]
+            | join(" ")')"
           case " $sealed " in
             *" $version "*) ;;
             *)
-              echo "::error::the tag $GITHUB_REF_NAME is not the latest sealed release of the relmap line, which the changelog states as: ${sealed:-none}"
+              echo "::error::the tag $GITHUB_REF_NAME is not the latest sealed" \
+                "release of the relmap line, which the changelog states as: ${sealed:-none}"
               exit 1
               ;;
           esac
@@ -179,4 +182,9 @@ jobs:
           sha256sum "$@" > SHA256SUMS
           cat SHA256SUMS
       - name: Create the release
-        run: gh release create "v$VERSION" --repo "$REPOSITORY" --title "relmap $VERSION" --notes "relmap $VERSION for Linux and macOS, x64 and arm64. SHA256SUMS lists the digest of each archive." relmap-"$VERSION"-*.tar.gz SHA256SUMS
+        run: |
+          notes="relmap $VERSION for Linux and macOS, x64 and arm64."
+          notes="$notes SHA256SUMS lists the digest of each archive."
+          gh release create "v$VERSION" --repo "$REPOSITORY" \
+            --title "relmap $VERSION" --notes "$notes" \
+            relmap-"$VERSION"-*.tar.gz SHA256SUMS
