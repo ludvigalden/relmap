@@ -40,17 +40,10 @@
 # runner itself, an Alpine container for musl, and Rosetta 2 for the
 # x64 macOS build (GitHub's Intel macOS runners are being withdrawn).
 #
-# Where the release goes. While this repository is private its release
-# assets are served only to a caller with access, which a bootstrap
-# that holds no credential is not. So the release is written to the
-# repository the variable RELEASES_REPOSITORY names (`OWNER/NAME`; the
-# public, releases-only `ludvigalden/relmap-releases`), with the token
-# in the secret RELEASES_TOKEN, which needs contents write access to
-# that repository: the workflow's own GITHUB_TOKEN reaches this
-# repository only. With the variable unset the release goes to this
-# repository, with GITHUB_TOKEN and no secret; that is all there is to
-# change when relmap itself becomes public. `gh release create` makes
-# the tag in a releases repository that does not have it yet.
+# The release is made in this repository with the workflow's own
+# token. While the repository is private, its release assets are served
+# only to a caller with read access to it: a consumer downloads them
+# with a read-only token.
 name: release
 
 on:
@@ -161,12 +154,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      # The release, when it goes to this repository.
       contents: write
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      REPOSITORY: ${{ vars.RELEASES_REPOSITORY || github.repository }}
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -185,6 +176,6 @@ jobs:
         run: |
           notes="relmap $VERSION for Linux and macOS, x64 and arm64."
           notes="$notes SHA256SUMS lists the digest of each archive."
-          gh release create "v$VERSION" --repo "$REPOSITORY" \
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" \
             --title "relmap $VERSION" --notes "$notes" \
             relmap-"$VERSION"-*.tar.gz SHA256SUMS
