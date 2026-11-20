@@ -1,6 +1,6 @@
 change release-state {
     summary "Answer release state per channel in every verb"
-    category breaking
+    category changed
     impact public
     touches "pkg/rs/release-model" "tools/relmap"
     commit "7b19b40adc0fbdf08fcbefc4eec082c554772a50"
