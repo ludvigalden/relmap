@@ -1,6 +1,7 @@
-// Dependency rules. A rule tests edges whose consumer matches from and
-// whose dependency matches the forbidden or allowed terms; a violation
-// is an error. The terms are the selector language, applied to units.
+// Dependency rules. A rule is broken by any path from a unit matching
+// from to a unit matching the forbidden or allowed terms that passes
+// through no `via` unit; a violation is an error. The terms are the
+// selector language, applied to units.
 repo tern {
     rule libraries-below-tools {
         reason "library crates never depend on tools"

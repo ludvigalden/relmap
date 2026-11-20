@@ -1214,6 +1214,139 @@ case edges-unsuppressed-vet
     stdout ok: vet map documents=7 files=121 components=15 parts=17 edges=22
     errors
 
+# Rules and checks. vet map evaluates every rule over the graph's edges
+# of its kinds: any path from a unit its from selects to a unit it
+# forbids that passes through none of its via units is an error, one per
+# pair, with the shortest such path. The cycle check reports each set of
+# units that reach one another over its edge kinds. tern's three rules
+# and its cycle check hold; check undeclared-import is declared and not
+# evaluated, which vet map says.
+case rules-tern-hold
+    kind relmap
+    fixture tern
+    run vet map
+    exit 0
+    stderr warning[RELMAP-RULE003]: check undeclared-import is not evaluated
+    stderr --> map/rules.kdl:38:5
+    stderr-lacks RELMAP-RULE001
+    stderr-lacks RELMAP-RULE002
+    errors
+
+# A runtime edge from a library crate to the tern binary: outside the
+# cycle check's kinds, inside the rule's, which checks every kind.
+case invalid-rule-forbid-direct
+    kind relmap
+    fixture tern
+    layer invalid/rule-forbid-direct
+    run vet map
+    exit 1
+    errors RELMAP-RULE001
+    stderr rule libraries-below-tools: pkg/rs/report reaches tools/tern along pkg/rs/report -runtime-> tools/tern, which the rule forbids (library crates never depend on tools)
+    stderr --> map/rules.kdl:5:5
+
+# A direct edge to a forbidden unit is a violation however the rule's
+# via is written: the path does not pass through the via unit.
+case invalid-rule-via-direct
+    kind relmap
+    fixture tern
+    layer invalid/rule-via-direct
+    run vet map
+    exit 1
+    errors RELMAP-RULE001
+    stderr rule apps-via-client: apps/console reaches services/notify along apps/console -runtime-> services/notify, which the rule forbids (apps reach services only through the generated client)
+    stderr --> map/rules.kdl:26:5
+
+# With the apps rule alone, the console reaches the api and the notify
+# service behind it, and every such path passes through the client.
+case valid-rule-via-path
+    kind relmap
+    fixture tern
+    layer valid/rule-via-path
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE001
+    errors
+
+# The same with a direct edge from the console to the api: both the api
+# and the notify service behind it are reached past the client, each
+# reported once along its shortest such path.
+case invalid-rule-via-bypass
+    kind relmap
+    fixture tern
+    layer invalid/rule-via-bypass
+    run vet map
+    exit 1
+    errors RELMAP-RULE001 RELMAP-RULE001
+    stderr apps/console reaches services/api along apps/console -runtime-> services/api, which the rule forbids
+    stderr apps/console reaches services/notify along apps/console -runtime-> services/api -runtime-> services/notify, which the rule forbids
+
+# A data edge from the console to a service: the apps rule checks build
+# and runtime edges only.
+case valid-rule-edge-kinds
+    kind relmap
+    fixture tern
+    layer valid/rule-edge-kinds
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE001
+    errors
+
+# A rule holds for paths, not only edges: the report crate reaches the
+# tern binary through the ES runtime.
+case invalid-rule-transitive
+    kind relmap
+    fixture tern
+    layer invalid/rule-transitive
+    run vet map
+    exit 1
+    errors RELMAP-RULE001
+    stderr rule libraries-below-tools: pkg/rs/report reaches tools/tern along pkg/rs/report -runtime-> pkg/es/runtime -runtime-> tools/tern, which the rule forbids
+
+# Two crates that build on each other.
+case invalid-cycle-build
+    kind relmap
+    fixture tern
+    layer invalid/cycle-build
+    run vet map
+    exit 1
+    errors RELMAP-RULE002
+    stderr dependency cycle over build contract generates ships: pkg/rs/ledger -build-> pkg/rs/report -build-> pkg/rs/ledger
+    stderr --> map/rules.kdl:39:5
+
+# The same circle closed by a runtime edge, a kind the check does not
+# list.
+case valid-cycle-outside-kinds
+    kind relmap
+    fixture tern
+    layer valid/cycle-outside-kinds
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE002
+    errors
+
+# relmap's own rule, over five crates whose manifests depend on one
+# another as relmap's do: the deciding crates hold, and a deciding crate
+# that builds on run-exec breaks it twice, once for run-exec and once
+# for the tool store behind it.
+case self-rule-clean
+    kind relmap
+    fixture self-crates
+    run vet map
+    exit 0
+    stdout ok: vet map documents=2 files=14 components=5 parts=5 edges=3
+    errors
+
+case invalid-self-rule-run-exec
+    kind relmap
+    fixture self-crates
+    layer invalid/self-rule-run-exec
+    run vet map
+    exit 1
+    errors RELMAP-RULE001 RELMAP-RULE001
+    stderr rule deciding-not-executing: pkg/rs/release-model reaches pkg/rs/run-exec along pkg/rs/release-model -build-> pkg/rs/run-exec, which the rule forbids (the deciding crates never depend on the executing crates)
+    stderr pkg/rs/release-model reaches pkg/rs/tool-store along pkg/rs/release-model -build-> pkg/rs/run-exec -build-> pkg/rs/tool-store
+    stderr --> map/rules.kdl:4:5
+
 # Reach. A public fix to the ledger releases every member of line tern
 # it reaches, the carriers through the tarball they repackage; tern-gen
 # is in no line and is rebuilt; the docs site is reached only as
@@ -3018,7 +3151,7 @@ case tern-decide-main-text
     exit 1
     stdout decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
     stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
-    stdout decision tern stable none version 0.3.0 tag tern-v0.3.0 reason tag exists and identity matches
+    stdout decision tern stable none version 0.3.0 tag tern-v0.3.0 reason unreleased changes need a release record pending 2
     stdout decision notify rc none version null reason no release on this channel
     stdout decision api stable error uncovered-commits commits [c0ffee0000000000000000000000000000000029]
     stdout decide branch=main head=c0ffee0000000000000000000000000000000030 channels=[rc stable] decisions=9 release=1 none=6 error=2
@@ -3268,7 +3401,8 @@ case explain-tern-rc-text
     stdout pending ledger-v2-schema deferred by 0.4.0-rc.2
 
 # The published stable version: the tag on the remote carries the
-# identity the version file has, so the decision is none.
+# identity the version file has, so the decision is none, and the two
+# changes only the preview includes wait for a release record.
 case explain-tern-stable
     kind relmap
     fixture tern
@@ -3277,7 +3411,7 @@ case explain-tern-stable
     run explain tern --channel stable --branch main
     exit 0
     stdout explain tern stable decision none 0.3.0 tag tern-v0.3.0
-    stdout tag tern-v0.3.0 published on remote origin: tag exists and identity matches
+    stdout none tern stable: unreleased changes need a release record; 2 changes of line tern are in no release record after 0.3.0
     stdout bump tools-tern 0.3.0 initial: first release of line tern
 
 # A line no release of is on the channel asked about, and a line its
@@ -3461,7 +3595,9 @@ case version-docs-unreleased-json
     exit 0
     json expected/version-docs.json
 
-# A clean build presents its base alone.
+# tern's stable channel released 0.3.0 alone: the changes tools/tern's
+# release needs that only rc or the preview carry are unreleased on it,
+# so the build is unknown with their hash.
 case version-tern-clean-json
     kind relmap
     fixture tern
@@ -3478,8 +3614,7 @@ case version-tern-stable
     in-history
     run version tools/tern --channel stable
     exit 0
-    stdout 0.3.0
-    stdout-lacks +
+    stdout 0.3.0+unknown.21f0308bf895
 
 case version-tern-rc
     kind relmap
@@ -3487,8 +3622,7 @@ case version-tern-rc
     in-history
     run version tools/tern --channel rc
     exit 0
-    stdout 0.4.0-rc.2
-    stdout-lacks +
+    stdout 0.4.0-rc.2+unknown.968d3c59c2c6
 
 # Before any release, the base is the line's declared initial version.
 case version-api-initial
@@ -3721,6 +3855,85 @@ case metadata-window-export
     stderr trace: export ndjson skipped
     stderr-lacks family=changes
     stderr-lacks changelog.ndjson
+
+# One release state. After 0.4.0-rc.2, tern releases 0.3.1 on stable:
+# a record dated later with a lower version on another channel. The
+# ledger v2 changes are still included only by the ephemeral preview.
+# Every verb gives one answer: stable's current release is 0.3.1, rc's
+# is still 0.4.0-rc.2, the line's current release is the newest dated of
+# them, and a change only the preview includes is not released.
+case release-state-vet-changelog
+    kind relmap
+    fixture tern
+    overlay release-state
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=37
+
+case release-state-latest
+    kind relmap
+    fixture tern
+    overlay release-state
+    run latest --json
+    exit 0
+    json-fixture scenarios/release-state/expected/latest.json
+
+case release-state-pending
+    kind relmap
+    fixture tern
+    overlay release-state
+    run pending --json
+    exit 0
+    json-fixture scenarios/release-state/expected/pending.json
+
+# The rc-only and preview-only changes tools/tern's release needs are
+# not released on stable, so the build is unknown with their hash.
+case release-state-version
+    kind relmap
+    fixture tern
+    overlay release-state
+    in-history
+    run version tools/tern --json
+    exit 0
+    json-fixture scenarios/release-state/expected/version-tern.json
+
+# rc releases what rc.1 and rc.2 carry: the stable-only changes,
+# 0.3.1's fix among them, and the preview-only ones are unreleased there.
+case release-state-version-rc
+    kind relmap
+    fixture tern
+    overlay release-state
+    in-history
+    run version tools/tern --channel rc
+    exit 0
+    stdout 0.4.0-rc.2+unknown.8468edd7d399
+
+# 0.3.1's tag is published with its identity; the two changes only the
+# preview includes wait for a release record of tern, and rc still
+# releases 0.4.0-rc.2.
+case release-state-decide
+    kind relmap
+    fixture tern
+    overlay release-state
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
+    stdout decision tern stable none version 0.3.1 tag tern-v0.3.1 reason unreleased changes need a release record pending 2
+    stdout decision site-docs stable none version 1.5.0 tag docs-v1.5.0 reason unreleased changes need a release record pending 2
+
+# 0.3.1 is tern's current release, so 0.4.0-rc.2, neither stable nor
+# current, leaves the default selection.
+case release-state-export
+    kind relmap
+    fixture tern
+    overlay release-state
+    path-without git
+    run --trace export --target ndjson --out out
+    exit 0
+    stderr trace: export current tern 0.3.1
+    written out/changelog.ndjson scenarios/release-state/expected/export.ndjson
 
 # CHANGELOG.md for readers: every stable release and tern's current
 # 0.4.0-rc.2, marked as a prerelease and listing what it carries since

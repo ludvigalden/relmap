@@ -479,7 +479,12 @@ fn borrowed<'d>(
         .releases
         .line(line)
         .iter()
-        .filter(|release| model.branch.releases(release, model.config))
+        .filter(|release| {
+            model
+                .branch
+                .state(model.releases, model.config)
+                .counts(release)
+        })
         .filter(|release| release.includes().iter().any(|included| included == slug))
         .find_map(|release| {
             let record = documents.records.get(&(line, release.version())).copied();

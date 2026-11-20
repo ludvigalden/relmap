@@ -12,7 +12,6 @@ use serde_json::json;
 use diagnostics::Failure;
 
 use crate::Exit;
-use crate::pending;
 use crate::session::Session;
 use crate::vet;
 
@@ -123,7 +122,13 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             periods.push(period);
         }
     }
-    let held = holdings(index, declared);
+    let held = match holdings(index, declared) {
+        Ok(held) => held,
+        Err(message) => {
+            eprintln!("relmap: {message}");
+            return Exit::Findings;
+        }
+    };
     let judged: Vec<Judged> = periods
         .into_iter()
         .map(|period| {
@@ -217,37 +222,36 @@ enum Open {
     Unsealed(String),
 }
 
-fn holdings(index: &changelog_model::Index, declared: &vet::Declared) -> Held {
+fn holdings(index: &changelog_model::Index, declared: &vet::Declared) -> Result<Held, String> {
     let mut open: BTreeMap<(&'static str, String), Vec<Open>> = BTreeMap::new();
+    // Each change's releasing records: those on a channel that is not
+    // ephemeral carrying it, so a change no such record carries is
+    // pending.
+    let state = release_model::ReleaseState::new(&declared.records, &declared.config);
+    let mut carriers: BTreeMap<String, Vec<&changelog_model::Release>> = BTreeMap::new();
+    for (_, records) in declared.records.lines() {
+        for release in records.iter().filter(|release| state.counts(release)) {
+            for slug in state.carried(release)? {
+                carriers.entry(slug).or_default().push(release);
+            }
+        }
+    }
     for entry in index.family(Family::Changes) {
         let (Some(Identity::Slug(slug)), Some(date)) = (entry.identity(), entry.date()) else {
             continue;
         };
-        let found = if pending::pending_change(declared, slug, None) {
+        let includers: Vec<_> = carriers.get(slug.as_str()).cloned().unwrap_or_default();
+        let found = if includers.is_empty() {
             vec![Open::Pending]
+        } else if includers.iter().any(|release| release.sealed().is_some()) {
+            Vec::new()
         } else {
-            let includers: Vec<_> = declared
-                .releases
+            includers
                 .iter()
-                .filter(|release| {
-                    !declared.config.ephemeral(release.channel.as_str())
-                        && release.includes.iter().any(|c| c.written() == slug)
+                .map(|release| {
+                    Open::OfUnsealed(format!("{} {}", release.line(), release.version()))
                 })
-                .collect();
-            if includers.iter().any(|release| release.sealed.is_some()) {
-                Vec::new()
-            } else {
-                includers
-                    .iter()
-                    .map(|release| {
-                        Open::OfUnsealed(format!(
-                            "{} {}",
-                            release.line.as_str(),
-                            release.version.as_str()
-                        ))
-                    })
-                    .collect()
-            }
+                .collect()
         };
         open.entry(("changes", date.to_owned()))
             .or_default()
@@ -270,7 +274,7 @@ fn holdings(index: &changelog_model::Index, declared: &vet::Declared) -> Held {
                 .push(Open::Unsealed(format!("{line} {version}")));
         }
     }
-    Held { open }
+    Ok(Held { open })
 }
 
 /// Why `period` is not closed, in a fixed order; none when it is.

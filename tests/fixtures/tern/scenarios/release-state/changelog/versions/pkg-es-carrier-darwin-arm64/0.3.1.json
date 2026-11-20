@@ -1,0 +1,34 @@
+{
+  "artifacts": [
+    "carrier-darwin-arm64"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000031"
+      ],
+      "id": "tern-closed-pipe",
+      "via": [
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "pkg-es-carrier-darwin-arm64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000031"
+  ],
+  "id": "@tern/cli-darwin-arm64",
+  "identity": "blake3:5100151dc8110da6714d2af88c9af3977f71d9c3248d6d80b20ee39974839b9b",
+  "line": "tern",
+  "path": "pkg/es/carrier-darwin-arm64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000031",
+  "release": "changelog/releases/2026/10/22/tern-0.3.1.kdl",
+  "schema": 1,
+  "version": "0.3.1"
+}

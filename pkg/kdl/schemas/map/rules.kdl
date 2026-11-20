@@ -1,6 +1,6 @@
-// Dependency rules and built-in checks. A rule tests every edge whose
-// consumer matches `from`; a dependency matching `forbid` is a violation
-// unless the edge passes through `via`.
+// Dependency rules and built-in checks. A rule is broken by any path
+// from a unit matching `from` to a unit matching `forbid` that passes
+// through no `via` unit; a direct edge always violates.
 schema map version="0" {
     types {
         enum CheckName {

@@ -1,0 +1,5 @@
+// The ledger building on the report crate, which builds on the ledger:
+// a cycle over build edges.
+repo tern {
+    edge "pkg/rs/ledger" "pkg/rs/report" kind=build
+}

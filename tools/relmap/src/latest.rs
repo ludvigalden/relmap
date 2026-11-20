@@ -1,7 +1,7 @@
-//! `relmap latest`: the newest release record of a line on a channel,
-//! found by a descending walk over `changelog/releases/` that stops at
-//! the first match and reads nothing else. Git, rewrites, and the
-//! changes family are never touched.
+//! `relmap latest`: the current release of a line on a channel, found
+//! by a descending walk over `changelog/releases/` that stops at the
+//! first match and reads nothing else. Git, rewrites, and the changes
+//! family are never touched.
 
 use std::path::Path;
 
@@ -140,13 +140,7 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     let mut rows: Vec<Row> = Vec::new();
     for line in &named {
         if let Some(channel) = &args.channel {
-            let walk = match changelog_model::walk(
-                &releases,
-                line,
-                Target::Channel(channel),
-                &ephemeral,
-                &read,
-            ) {
+            let walk = match release_model::walk_current(&releases, line, channel, settled, &read) {
                 Ok(walk) => walk,
                 Err(message) => return fail(message),
             };
@@ -162,13 +156,8 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         let mut found: Vec<(usize, String, Walk)> = Vec::new();
         let mut missing: Vec<(String, Walk)> = Vec::new();
         for channel in lines(line) {
-            let walk = match changelog_model::walk(
-                &releases,
-                line,
-                Target::Channel(&channel),
-                &ephemeral,
-                &read,
-            ) {
+            let walk = match release_model::walk_current(&releases, line, &channel, settled, &read)
+            {
                 Ok(walk) => walk,
                 Err(message) => return fail(message),
             };

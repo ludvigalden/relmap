@@ -6,6 +6,8 @@ use std::fmt;
 
 use changelog_model::{Releases, Settled};
 
+use crate::ReleaseState;
+
 /// The core channel a line targets when it releases on several.
 pub const DEFAULT_CHANNEL: &str = "stable";
 
@@ -76,11 +78,11 @@ impl fmt::Display for Presented {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Source {
-    /// The newest record of the line on the targeted channel, sealed
-    /// or not.
+    /// The line's current release on the targeted channel, sealed or
+    /// not.
     Channel,
-    /// The channel has no record; the newest record of the line on any
-    /// channel that is not ephemeral.
+    /// The channel has no record; the line's current release over its
+    /// channels that are not ephemeral.
     Line,
     /// The line has no such record; its declared initial version.
     Initial,
@@ -103,7 +105,9 @@ pub struct Base {
     pub source: Source,
 }
 
-/// The base of `line` on `channel`. A coverage floor never moves it.
+/// The base of `line` on `channel`: its current release there, else
+/// the line's current release, else `initial`. A coverage floor never
+/// moves it.
 pub fn base(
     records: &Releases,
     config: &Settled,
@@ -111,17 +115,14 @@ pub fn base(
     channel: &str,
     initial: &str,
 ) -> Base {
-    if let Some(release) = records
-        .line(line)
-        .iter()
-        .find(|release| release.channel() == channel)
-    {
+    let state = ReleaseState::new(records, config);
+    if let Some(release) = state.current(line, channel) {
         return Base {
             version: release.version().to_owned(),
             source: Source::Channel,
         };
     }
-    match records.latest_any(line, config) {
+    match state.current_of_line(line) {
         Some(release) => Base {
             version: release.version().to_owned(),
             source: Source::Line,

@@ -1,0 +1,10 @@
+[package]
+name = "release-model"
+version = "0.1.0"
+edition = "2024"
+
+# A deciding crate that builds on the executing one.
+[dependencies]
+changelog-model = { path = "../changelog-model" }
+map-model = { path = "../map-model" }
+run-exec = { path = "../run-exec" }

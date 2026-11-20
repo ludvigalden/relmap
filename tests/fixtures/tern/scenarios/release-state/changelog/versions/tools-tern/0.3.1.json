@@ -1,0 +1,33 @@
+{
+  "artifacts": [
+    "cli-tarball",
+    "homebrew-formula"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000031"
+      ],
+      "id": "tern-closed-pipe",
+      "via": [
+        "tools/tern"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-tern",
+  "heads": [
+    "c0ffee0000000000000000000000000000000031"
+  ],
+  "id": "tern-bin",
+  "identity": "blake3:4b6f367c8551586cfba3fa1d9684604b020b0cb561ee4b8b8b05e4caa49fd4a4",
+  "line": "tern",
+  "path": "tools/tern",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000031",
+  "release": "changelog/releases/2026/10/22/tern-0.3.1.kdl",
+  "schema": 1,
+  "version": "0.3.1"
+}

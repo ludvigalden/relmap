@@ -1,0 +1,5 @@
+// The same two crates joined in a circle by a runtime edge, which the
+// cycle check does not list.
+repo tern {
+    edge "pkg/rs/ledger" "pkg/rs/report" kind=runtime
+}

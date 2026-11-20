@@ -361,7 +361,10 @@ fn model_traced<'r>(
         ),
     };
     let pending = if include_pending {
-        select::pending(index, releases, read.config, &branch)
+        select::pending(index, releases, read.config, &branch).map_err(|message| {
+            eprintln!("relmap: {message}");
+            Exit::Findings
+        })?
     } else {
         Default::default()
     };

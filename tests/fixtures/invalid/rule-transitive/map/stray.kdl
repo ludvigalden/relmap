@@ -1,0 +1,5 @@
+// A library crate that runs the ES runtime, which runs the tern binary:
+// no edge of its own reaches a tool, the path does.
+repo tern {
+    edge "pkg/rs/report" "pkg/es/runtime" kind=runtime
+}

@@ -1,0 +1,9 @@
+// Five crates whose manifests depend on one another as relmap's own
+// crates of the same names do, under the rule relmap's map declares
+// for them.
+repo relmap {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/rust/profile.kdl"
+
+    area "pkg" "map" "*.toml" "*.kdl"
+}

@@ -6,12 +6,13 @@
   "channel": "stable",
   "base": "0.3.0",
   "base_from": "channel",
-  "presented": "0.3.0",
+  "presented": "0.3.0+unknown.21f0308bf895",
   "state": {
-    "unknown": false,
+    "unknown": true,
     "dirty": false,
     "undeclared_evaluated": true,
-    "undeclared": []
+    "undeclared": [],
+    "short_hash": "21f0308bf895"
   },
   "map_local": null
 }

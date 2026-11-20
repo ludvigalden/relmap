@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "query": "pending",
+  "changes": [
+    "api-contract-pagination",
+    "ledger-v2-migrate-command",
+    "ledger-v2-schema",
+    "syncd-batch-size",
+    "tern-gen-theme-tokens"
+  ],
+  "map_local": null
+}

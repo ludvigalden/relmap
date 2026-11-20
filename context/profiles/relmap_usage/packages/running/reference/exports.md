@@ -24,8 +24,11 @@ line, header included: the line's first byte and its length in bytes,
 without the newline. The `by_*` lookups give line positions, counted
 from 0 for the header, that index `ranges`.
 
-A line's current release is its newest dated release that is not
-marked ephemeral, on any channel. The version window holds the
+A line's current release is the newest dated of its channels'
+current releases (each channel's release of highest precedence), over
+the channels that are not ephemeral; with `--branch`, a preview the
+branch cut counts too. A maintenance release of an older version dated
+after a newer one is therefore current. The version window holds the
 stable (no-prerelease) versions.
 
 ## Markdown tiers
@@ -51,7 +54,7 @@ full to `changelog/<line>/<version>.md`, under `# <line>`.
 
 | Flag                      | Does                                                                                                                                                                             |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--include-pending`       | keep the changes no release includes yet (ndjson and index)                                                                                                                      |
+| `--include-pending`       | keep the changes not released yet (ndjson and index): on no channel that is not ephemeral, nor by a preview `--branch` cut                                                       |
 | `--component <COMPONENT>` | keep only the records that reach the component (ndjson, index, markdown); repeatable. With no `--state`, one component also names the build whose state is computed, without git |
 | `--direct-only`           | with `--component`, keep only changes that touch a named component themselves, not through a dependency                                                                          |
 | `--state <FILE>`          | the state of the build the export is embedded in: the output of `relmap version --json`; it is recorded in the ndjson header                                                     |

@@ -1,9 +1,10 @@
 # Dependency rules and checks
 
-A rule tests every edge whose consumer matches `from`; a dependency
-matching `forbid` is a violation unless the edge passes through `via`.
-An `allow` selector holds the exceptions directly. The terms are the
-selector language, applied to units.
+A rule names the units it governs with `from` and the units they must
+not reach with `forbid`. `relmap vet map` evaluates every rule over the
+dependency graph: inferred and declared edges, input edges and artifact
+edges, with suppressed edges left out. The terms are the selector
+language, applied to units.
 
 ```kdl
 repo demo {
@@ -28,24 +29,45 @@ repo demo {
         edges build runtime
     }
 
-    check undeclared-import
     check cycles edges="build contract generates ships"
 }
 ```
 
-- `reason` is required — a rule carries why it exists;
+- `reason` is required — a rule carries why it exists, and its
+  violations quote it;
 - a selector's `under PATH...` terms all apply; an `any` child holds
   alternatives, nestable;
-- `via UNIT...` names the intermediaries a forbidden edge may pass
-  through;
-- `edges KIND...` scopes a rule to edge kinds;
-- a violation is an error.
+- a rule is broken by any path, not only a direct edge, from a unit
+  `from` selects to a unit `forbid` selects that passes through no
+  `via` unit. `forbid B via V` means a unit may reach B only along
+  paths through V, so a direct edge to B is always a violation;
+- `allow` takes units out of what `forbid` selects; a rule with `allow`
+  and no `forbid` forbids every unit `allow` does not select;
+- `edges KIND...` scopes a rule to the paths over those edge kinds;
+  without it every kind counts;
+- inputs are passed through on a path and never selected;
+- a violation is an error, `RELMAP-RULE001`, reported once per pair of
+  units with the shortest such path, each edge written with its kind:
+
+```text
+error[RELMAP-RULE001]: rule apps-via-client: apps/console reaches services/notify along apps/console -runtime-> services/notify, which the rule forbids (apps reach services only through the generated client)
+```
 
 ## Built-in checks
 
-`check NAME` enables a built-in check:
+`check NAME` enables a built-in check. `relmap vet map` evaluates the
+rules above and the cycle check, and no other check:
 
-- `undeclared-import` — a part edge across components needs a manifest
-  edge behind it;
-- `cycles` — no dependency cycle over the listed edge kinds; the edge
-  kinds are one space-separated `edges=` value.
+- `cycles` — no dependency cycle over the listed edge kinds, given as
+  one space-separated `edges=` value (every kind when it is omitted). A
+  cycle is an error, `RELMAP-RULE002`, reported once for each set of
+  units that all reach one another, in name order, as the shortest
+  cycle through the set's first unit:
+
+```text
+error[RELMAP-RULE002]: dependency cycle over build contract generates ships: pkg/rs/ledger -build-> pkg/rs/report -build-> pkg/rs/ledger
+```
+
+- `undeclared-import` is accepted and not evaluated: relmap reads no
+  imports, so `vet map` warns that the check is not evaluated
+  (`RELMAP-RULE003`) instead of passing it.

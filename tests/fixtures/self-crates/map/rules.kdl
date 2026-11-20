@@ -1,0 +1,20 @@
+// The crates that decide what to release never depend, directly or
+// through another crate, on the crates that run tools and install them.
+repo relmap {
+    rule deciding-not-executing {
+        reason "the deciding crates never depend on the executing crates"
+        from {
+            any {
+                under "pkg/rs/map-model"
+                under "pkg/rs/changelog-model"
+                under "pkg/rs/release-model"
+            }
+        }
+        forbid {
+            any {
+                under "pkg/rs/run-exec"
+                under "pkg/rs/tool-store"
+            }
+        }
+    }
+}

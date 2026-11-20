@@ -1,6 +1,6 @@
-//! `relmap pending`: the changes no release record includes. Git is
-//! never touched and rewrite records are never read, so the answer
-//! follows the declarations alone.
+//! `relmap pending`: the declared changes not released. Git is never
+//! touched and rewrite records are never read, so the answer follows
+//! the declarations alone.
 
 use serde_json::{Map, Value, json};
 
@@ -19,8 +19,9 @@ pub(crate) struct Args {
     pub(crate) json: bool,
 }
 
-/// Run `relmap pending`: every change included in no release record of
-/// the lines and channels asked for. A deferral never includes: a
+/// Run `relmap pending`: every change the line asked for (any line by
+/// default) has not released on the channel asked for (any channel
+/// that is not ephemeral by default). A deferral never releases: a
 /// change a record defers stays pending.
 pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     let declared = match session.declared() {
@@ -44,12 +45,20 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         },
         None => None,
     };
-    let mut pending: Vec<String> = Vec::new();
-    for slug in declared.changes.keys() {
-        if pending_change(declared, slug, args.channel.as_deref()) {
-            pending.push(slug.clone());
+    let state = release_model::ReleaseState::new(&declared.records, &declared.config);
+    let released = match state.released_changes(args.line.as_deref(), args.channel.as_deref()) {
+        Ok(released) => released,
+        Err(message) => {
+            eprintln!("relmap: {message}");
+            return Exit::Findings;
         }
-    }
+    };
+    let mut pending: Vec<String> = declared
+        .changes
+        .keys()
+        .filter(|slug| !released.contains(*slug))
+        .cloned()
+        .collect();
     if let (Some(line), Some(map)) = (&args.line, mapped) {
         pending.retain(|slug| reaches(map, declared, slug, line));
     }
@@ -71,26 +80,6 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         println!("pending {} changes", pending.len());
     }
     Exit::Clean
-}
-
-/// Whether no release record includes `slug`: a change deferred by a
-/// record stays pending, and an ephemeral record, kept for audit
-/// alone, includes nothing. With `channel`, only that channel's
-/// records include.
-pub(crate) fn pending_change(declared: &Declared, slug: &str, channel: Option<&str>) -> bool {
-    !declared.releases.iter().any(|release| {
-        channel.is_none_or(|asked| release.channel.as_str() == asked)
-            && !declared.config.ephemeral(release.channel.as_str())
-            && release
-                .includes
-                .iter()
-                .any(|included| included.written() == slug)
-            && !release
-                .deferrals
-                .iter()
-                .flat_map(|deferral| &deferral.changes)
-                .any(|deferred| deferred.written() == slug)
-    })
 }
 
 /// Whether the walk of `slug` reaches `line`.

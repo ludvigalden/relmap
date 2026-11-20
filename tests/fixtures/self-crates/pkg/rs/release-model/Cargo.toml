@@ -1,0 +1,8 @@
+[package]
+name = "release-model"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+changelog-model = { path = "../changelog-model" }
+map-model = { path = "../map-model" }

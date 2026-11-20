@@ -59,7 +59,8 @@
       "channel": "stable",
       "decision": "none",
       "line": "tern",
-      "reason": "tag exists and identity matches",
+      "pending": 2,
+      "reason": "unreleased changes need a release record",
       "tag": "tern-v0.3.0",
       "version": "0.3.0"
     },
