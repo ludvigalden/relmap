@@ -34,9 +34,9 @@
       "remote": null
     },
     {
-      "name": "toolkit-go",
-      "origin": "https://github.com/example/toolkit-go",
-      "checkout": "../toolkit-go",
+      "name": "support-go",
+      "origin": "https://github.com/example/support-go",
+      "checkout": "../support-go",
       "reason": "go.mod replaces the module with this path",
       "optional": false,
       "state": "absent",

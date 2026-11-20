@@ -277,15 +277,15 @@ or an `untracked` leaves out.
 
 `repository NAME { … }` declares another repository this one needs. Two
 kinds of need exist: a checkout that must sit at a path beside this
-repository (a `go.mod` that replaces a module with `../toolkit-go`),
+repository (a `go.mod` that replaces a module with `../support-go`),
 and a repository that must only be reachable (a `Cargo.toml` that
 takes crates from git).
 
 ```kdl
 repo rig {
-    repository toolkit-go {
-        origin git="https://github.com/example/toolkit-go"
-        checkout "../../example/toolkit-go"
+    repository support-go {
+        origin git="https://github.com/example/support-go"
+        checkout "../../example/support-go"
         reason "go.mod replaces the module with this path"
     }
     repository kdlith {

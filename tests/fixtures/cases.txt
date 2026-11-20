@@ -28090,8 +28090,8 @@ case env-repositories-vet-without-siblings
 case env-repositories-vet-with-siblings
     kind relmap
     fixture repositories
-    step git init -q %case%/tests/fixtures/toolkit-go
-    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/support-go
+    step git -C %case%/tests/fixtures/support-go remote add origin https://github.com/example/support-go
     step git init -q %case%/tests/fixtures/shared
     step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/another
     run vet map
@@ -28112,7 +28112,7 @@ case env-repositories-absent
     stdout repository extras origin https://github.com/example/extras checkout ../extras state absent optional
     stdout repository kdlith origin https://github.com/example/kdlith checkout - state unchecked
     stdout repository shared origin https://github.com/example/shared checkout ../shared state absent
-    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state absent
+    stdout repository support-go origin https://github.com/example/support-go checkout ../support-go state absent
 
 # The JSON document: the usual envelope and one object per declaration,
 # every member always there.
@@ -28129,13 +28129,13 @@ case env-repositories-absent-json
 case env-repositories-present
     kind relmap
     fixture repositories
-    step git init -q %case%/tests/fixtures/toolkit-go
-    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/support-go
+    step git -C %case%/tests/fixtures/support-go remote add origin https://github.com/example/support-go
     step git init -q %case%/tests/fixtures/shared
     step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/shared
     run list repositories
     exit 0
-    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state present at %case%/tests/fixtures/toolkit-go
+    stdout repository support-go origin https://github.com/example/support-go checkout ../support-go state present at %case%/tests/fixtures/support-go
     stdout repository shared origin https://github.com/example/shared checkout ../shared state present at %case%/tests/fixtures/shared
     stdout repository extras origin https://github.com/example/extras checkout ../extras state absent optional
 
@@ -28145,15 +28145,15 @@ case env-repositories-present
 case env-repositories-ssh-and-https-agree
     kind relmap
     fixture repositories
-    step git init -q %case%/tests/fixtures/toolkit-go
-    step git -C %case%/tests/fixtures/toolkit-go remote add origin git@GitHub.com:Example/Toolkit-Go.git
+    step git init -q %case%/tests/fixtures/support-go
+    step git -C %case%/tests/fixtures/support-go remote add origin git@GitHub.com:Example/Support-Go.git
     step git init -q %case%/tests/fixtures/shared
     step git -C %case%/tests/fixtures/shared remote add origin ssh://git@github.com:22/example/shared.git/
     run list repositories --json
     exit 0
     stdout "state": "present"
-    stdout "remote": "git@GitHub.com:Example/Toolkit-Go.git"
-    stdout "at": "%case%/tests/fixtures/toolkit-go"
+    stdout "remote": "git@GitHub.com:Example/Support-Go.git"
+    stdout "at": "%case%/tests/fixtures/support-go"
     stdout-lacks "state": "other"
 
 # A checkout of another origin at the path is `other`, and the line
@@ -28161,14 +28161,14 @@ case env-repositories-ssh-and-https-agree
 case env-repositories-other
     kind relmap
     fixture repositories
-    step git init -q %case%/tests/fixtures/toolkit-go
-    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go-fork
+    step git init -q %case%/tests/fixtures/support-go
+    step git -C %case%/tests/fixtures/support-go remote add origin https://github.com/example/support-go-fork
     step git init -q %case%/tests/fixtures/shared
     step git init -q %case%/tests/fixtures/extras
     step git -C %case%/tests/fixtures/extras remote add origin https://gitlab.com/example/extras
     run list repositories
     exit 1
-    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state other at %case%/tests/fixtures/toolkit-go remote https://github.com/example/toolkit-go-fork
+    stdout repository support-go origin https://github.com/example/support-go checkout ../support-go state other at %case%/tests/fixtures/support-go remote https://github.com/example/support-go-fork
     stdout repository shared origin https://github.com/example/shared checkout ../shared state other at %case%/tests/fixtures/shared remote -
     stdout repository extras origin https://github.com/example/extras checkout ../extras state other at %case%/tests/fixtures/extras remote https://gitlab.com/example/extras optional
 
@@ -28176,8 +28176,8 @@ case env-repositories-other
 case env-repositories-optional-other
     kind relmap
     fixture repositories
-    step git init -q %case%/tests/fixtures/toolkit-go
-    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/support-go
+    step git -C %case%/tests/fixtures/support-go remote add origin https://github.com/example/support-go
     step git init -q %case%/tests/fixtures/shared
     step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/shared
     step git init -q %case%/tests/fixtures/extras
@@ -28190,13 +28190,13 @@ case env-repositories-optional-other
 case env-repositories-plain-directory
     kind relmap
     fixture repositories
-    step mkdir -p %case%/tests/fixtures/toolkit-go/src
+    step mkdir -p %case%/tests/fixtures/support-go/src
     step git init -q %case%/tests/fixtures/shared
     step git -C %case%/tests/fixtures/shared remote add origin https://github.com/example/shared
     step mkdir -p %case%/tests/fixtures/shared/crates/wire
     run list repositories
     exit 1
-    stdout checkout ../toolkit-go state absent
+    stdout checkout ../support-go state absent
     stdout checkout ../shared state present at %case%/tests/fixtures/shared
 
 # A sibling linked into place (the cloud layout) is `present`, and `at`
@@ -28205,34 +28205,34 @@ case env-repositories-plain-directory
 case env-repositories-symlinked-sibling
     kind relmap
     fixture repositories-linked
-    symlink toolkit-go attached/toolkit-go
-    step git init -q %tree%/attached/toolkit-go
-    step git -C %tree%/attached/toolkit-go remote add origin https://github.com/example/toolkit-go
+    symlink support-go attached/support-go
+    step git init -q %tree%/attached/support-go
+    step git -C %tree%/attached/support-go remote add origin https://github.com/example/support-go
     cwd repo
     run list repositories
     exit 0
-    stdout repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state present at %tree%/attached/toolkit-go
+    stdout repository support-go origin https://github.com/example/support-go checkout ../support-go state present at %tree%/attached/support-go
 
 # The link dangling, nothing is there.
 case env-repositories-symlinked-sibling-dangling
     kind relmap
     fixture repositories-linked
-    symlink toolkit-go attached/toolkit-go
+    symlink support-go attached/support-go
     cwd repo
     run list repositories
     exit 1
-    stdout checkout ../toolkit-go state absent
+    stdout checkout ../support-go state absent
 
 # `--root` names the repository; the checkout paths are read from it.
 case env-repositories-root
     kind relmap
     fixture repositories
-    step git init -q %case%/tests/fixtures/toolkit-go
-    step git -C %case%/tests/fixtures/toolkit-go remote add origin https://github.com/example/toolkit-go
+    step git init -q %case%/tests/fixtures/support-go
+    step git -C %case%/tests/fixtures/support-go remote add origin https://github.com/example/support-go
     cwd svc/api
     run list repositories --root %tree%
     exit 1
-    stdout checkout ../toolkit-go state present at %case%/tests/fixtures/toolkit-go
+    stdout checkout ../support-go state present at %case%/tests/fixtures/support-go
     stdout checkout ../shared state absent
 
 # The states are read with git; a path where nothing lies needs none.
@@ -28242,7 +28242,7 @@ case env-repositories-without-git
     path-without git
     run list repositories
     exit 1
-    stdout checkout ../toolkit-go state absent
+    stdout checkout ../support-go state absent
 
 # A checkout that stays inside the repository, or is absolute, fails
 # `vet map`, and so does an origin that names no repository; a path
@@ -28268,7 +28268,7 @@ case env-repositories-duplicate-name
     run vet map
     exit 1
     errors KDLITH-REF002
-    stderr repositories toolkit-go declared more than once
+    stderr repositories support-go declared more than once
 
 # An origin and a reason are required.
 case env-repositories-origin-and-reason-required
@@ -28304,8 +28304,8 @@ case env-repositories-undeclared-path
     run vet map
     exit 0
     errors
-    stderr warning[RELMAP-MAP014]: go.mod takes a dependency from ../toolkit-go, which leaves the repository, and no repository declares a checkout there
-    stderr warning[RELMAP-MAP014]: svc/api/go.mod takes a dependency from ../toolkit-go, which leaves the repository
+    stderr warning[RELMAP-MAP014]: go.mod takes a dependency from ../support-go, which leaves the repository, and no repository declares a checkout there
+    stderr warning[RELMAP-MAP014]: svc/api/go.mod takes a dependency from ../support-go, which leaves the repository
     stderr warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared/crates/wire, which leaves the repository
     stderr warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared/crates/testing, which leaves the repository
     stderr warning[RELMAP-MAP014]: pkg/rs/app/Cargo.toml takes a dependency from ../shared, which leaves the repository

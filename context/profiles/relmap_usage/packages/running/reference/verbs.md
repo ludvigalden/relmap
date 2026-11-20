@@ -121,8 +121,8 @@ A finding replaces `ok:` with `failed:` and exits 1.
     $ relmap list tools
     tool rust.cargo provide [host] prune [target] configured [] hints 1
     $ relmap list repositories
-    repository toolkit-go origin https://github.com/example/toolkit-go checkout ../toolkit-go state present at /home/me/toolkit-go
     repository kdlith origin https://github.com/ludvigalden/kdlith checkout - state unchecked
+    repository support-go origin https://github.com/example/support-go checkout ../support-go state present at /home/me/support-go
     $ relmap list suites
     suite demo.scenarios action demo.scenarios discover static:files select case protocol - roots [tests/scenarios] requires [demo.stack] tags [sign-in] labels [] excludes 0 whole deny
     $ relmap list providers
@@ -179,13 +179,13 @@ With `--json` it writes one document:
   "query": "list repositories",
   "repositories": [
     {
-      "at": "/home/me/toolkit-go",
-      "checkout": "../toolkit-go",
-      "name": "toolkit-go",
+      "at": "/home/me/support-go",
+      "checkout": "../support-go",
+      "name": "support-go",
       "optional": false,
-      "origin": "https://github.com/example/toolkit-go",
+      "origin": "https://github.com/example/support-go",
       "reason": "go.mod replaces the module with this path",
-      "remote": "git@github.com:example/toolkit-go.git",
+      "remote": "git@github.com:example/support-go.git",
       "state": "present"
     }
   ],

@@ -8,9 +8,9 @@ repo rig {
 
     area "."
 
-    repository toolkit-go {
-        origin git="https://github.com/example/toolkit-go"
-        checkout "../toolkit-go"
+    repository support-go {
+        origin git="https://github.com/example/support-go"
+        checkout "../support-go"
         reason "go.mod replaces the module with this path"
     }
     repository kdlith {
