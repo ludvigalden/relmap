@@ -122,6 +122,16 @@ codes! {
     /// would match no directory.
     EXCLUDE_DIR_NOT_A_NAME = "RELMAP-MAP013", "exclude-dir-not-a-name", Error,
         "exclude dir \"<value>\" is no directory name; dir matches one name at any depth, so name one directory, or write path \"<value>\" for a path from the root";
+    /// A manifest names a dependency by a path that leaves the
+    /// repository, and no `repository` declares a checkout at the path
+    /// or above it.
+    UNDECLARED_REPOSITORY = "RELMAP-MAP014", "undeclared-repository", Warning,
+        "<manifest> takes a dependency from <path>, which leaves the repository, and no repository declares a checkout there; declare repository NAME { origin git=\"URL\"; checkout \"PATH\"; reason \"…\" } with that path, or the directory above it that holds the checkout";
+    /// A `repository` declares what the schema cannot refuse: a
+    /// checkout that is absolute or stays inside the repository, or an
+    /// origin that names no host and repository.
+    REPOSITORY_DECLARATION = "RELMAP-MAP015", "repository-declaration", Error,
+        "repository <name> has <checkout|origin> \"<value>\", which <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";
@@ -193,6 +203,10 @@ codes! {
     /// history does not hold.
     UNKNOWN_SINCE_COMMIT = "RELMAP-COV009", "unknown-since-commit", Error,
         "coverage {{ since \"<commit>\" }} names commit <commit>, which the repository's history does not hold";
+    /// `coverage --base` names no commit, or one that shares no history
+    /// with HEAD.
+    UNKNOWN_BASE = "RELMAP-COV010", "unknown-base", Error,
+        "--base <ref> <names no commit of the repository|shares no history with HEAD>; coverage cannot be bounded at it";
     /// A staged change or rewrite record names a commit that is not an
     /// ancestor of HEAD.
     STAGED_REF_NOT_ANCESTOR = "RELMAP-HOOK001", "staged-ref-not-ancestor", Error,
@@ -268,6 +282,16 @@ codes! {
     /// name.
     RELEASE_PATH_MISMATCH = "RELMAP-PATH002", "release-path-mismatch", Error,
         "release record declares <line> <version>, but its path names <line> <version>";
+    /// A change or rewrite record is not filed under a date directory.
+    RECORD_NOT_DATED = "RELMAP-PATH003", "record-not-dated", Error,
+        "<change|rewrite> record <path> is not at changelog/<family>/YYYY/MM/DD/<slug>.kdl";
+    /// A record's date directories do not name a calendar day.
+    NO_SUCH_DATE = "RELMAP-PATH004", "no-such-date", Error,
+        "<path> is filed under <YYYY/MM/DD>, which is no calendar day";
+    /// A change record's date directory is not the UTC day of the
+    /// newest commit it names.
+    CHANGE_MISFILED = "RELMAP-PATH005", "change-misfiled", Error,
+        "change record <path> belongs in <directory>: its newest commit <commit> was committed <timestamp>";
     /// A release is dated before a change it includes.
     RELEASE_PREDATES_CHANGE = "RELMAP-REL001", "release-predates-change", Error,
         "release <line> <version> is dated <date>, before change <slug> it includes (dated <date>)";
@@ -544,6 +568,10 @@ codes! {
     /// A case filter was given with `--work`.
     WORK_FILTER_UNSUPPORTED = "RELMAP-REQ018", "work-filter-unsupported", Error,
         "<flag> does not go with --work: a work run selects by its directories alone";
+    /// `tools path` or `tools exec` names an executable that more than
+    /// one tool provides.
+    AMBIGUOUS_EXECUTABLE = "RELMAP-REQ019", "ambiguous-executable", Error,
+        "<name> is an executable several tools provide (<tools>); name one as NS.TOOL";
     /// `--work` is given nothing to run.
     WORK_NEEDS_ARGUMENT = "RELMAP-REQ030", "work-needs-argument", Error,
         "--work takes an absolute path to a directory of work tests, or a work reference; relmap has no place to default to";

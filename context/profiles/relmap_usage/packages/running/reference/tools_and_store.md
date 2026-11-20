@@ -9,7 +9,8 @@ would use, with the tools they need. A tool that only a `run` action
 names, or only actions that select nothing in this tree or lack the
 configuration they require, is installed when it is named or first
 used; `tools list` says `used no` for it, and `tools doctor` leaves it
-out. A tool is declared in the
+out. `tools path`, `tools exec` and `tools shims` use the resolved
+tools outside a run (below). A tool is declared in the
 map or a library (`reference/run_declarations.md` in the authoring
 profile); this page is what relmap does with the declaration.
 
@@ -48,6 +49,219 @@ a tool no provider has, or not at its pin, withholds its exit.
     store /home/me/.cache/relmap/store/v1
     platform linux-x64-gnu
     tool demo.stub ok version 1.2.3 provenance host:/usr/local/bin/stub
+
+### Hints
+
+A tool may declare hints: commands a person or a provisioner runs to
+make the host provide it (`hint "COMMAND" [when=COND]`,
+`reference/run_declarations.md` of the authoring profile). relmap shows
+them and never runs one. The hints in effect are those whose `when`
+holds on this host and those that have none, in the order written; they
+are alternatives. They are shown only for a tool that did not resolve
+from the host:
+
+- `relmap tools doctor` and `relmap tools install` print one
+  `hint: NS.TOOL: COMMAND` line on stderr per hint, after the tool's
+  line. That includes a tool a recipe installed, or would install, once
+  the host's copy was refused: the `note:` line says why the host was
+  refused, and the hint what would make it acceptable, after which the
+  store's entry is no longer used and `relmap store gc` collects it;
+- a run's `tool-missing`, `tool-pin-mismatch` or `tool-unusable` skip
+  ends its evidence with `; hint: NS.TOOL: COMMAND` per hint, in the
+  table, the error line and the task record's `detail`.
+
+```
+$ relmap tools doctor
+tool rust.cargo ok version 1.94.1 provenance store:784c9bc9c7afa7b999ee2df862d7abe3
+note: rust.cargo: pin 1.94.1 from rust-toolchain.toml
+note: rust.cargo: not host: rustfmt does not run: exit 1: …
+hint: rust.cargo: rustup toolchain install 1.94.1 --profile minimal --component rustfmt --component clippy
+```
+
+`{version}` in a hint is the tool's pin: the version as pinned, or, for
+a pin that is no version (`stable`, a range), the version the local
+lock recorded for it. A hint that names `{version}` is left out while
+neither says one.
+
+## Records (`--json`)
+
+`tools list`, `tools install`, `tools doctor` and `tools path` write
+one stream under `--json`, schema `relmap-tools/1`. The lines stderr
+prints (`note: NS.TOOL: …`, a failure's diagnostic and the `  | …`
+lines of an installer's output) are printed as without `--json`: the
+records repeat them, they do not replace them.
+
+The first line is a header:
+
+    {"type":"header","schema":"relmap-tools/1","query":"tools doctor","root":"/home/me/demo","platform":"linux-x64-gnu","store":"/home/me/.cache/relmap/store/v1","map_local":[]}
+
+`query` is the verb, `root` the repository root, `platform` the
+platform entries are built for, `store` the store's directory and
+`map_local` the local documents that applied. Then one record per
+tool, the same shape for every verb and every state:
+
+| Field        | Type            | Meaning                                                                                                         |
+| ------------ | --------------- | --------------------------------------------------------------------------------------------------------------- |
+| `type`       | `"tool"`        |                                                                                                                 |
+| `name`       | string          | `NS.TOOL`                                                                                                       |
+| `used`       | bool            | a whole-repository `check`, `fix`, `test` or `install` uses it                                                  |
+| `pin`        | string or null  | the pin as declared                                                                                             |
+| `pin_source` | string or null  | `declared`, `default`, or the file it was read from                                                             |
+| `state`      | string          | `ok`, `installable`, a failure code (`tool-missing`, …), or `recorded` for `tools list`, which resolves nothing |
+| `version`    | string or null  | the resolved version; for `recorded`, the lock's                                                                |
+| `provenance` | string or null  | `host:PATH`, `env:VAR`, `store:KEY`; for `recorded`, the lock's                                                 |
+| `key`        | string or null  | the store key, for a store entry                                                                                |
+| `bins`       | array           | `{"name","path"}` per executable; empty unless resolved                                                         |
+| `installed`  | bool            | this invocation ran the recipe                                                                                  |
+| `size`       | number or null  | bytes of the download                                                                                           |
+| `seconds`    | number or null  | how long resolving took                                                                                         |
+| `cause`      | string or null  | one line, for a state other than `ok` and `recorded`                                                            |
+| `detail`     | string or null  | the end of an installer's output, or what a `require` saw, where there is one                                   |
+| `notes`      | array of string | what stderr prints as `note:` lines (`not host: …`, `pin 1.94.1 from rust-toolchain.toml`, `waited for …`)      |
+| `hints`      | array of string | the hints in effect for the tool, when it did not resolve from the host                                         |
+
+Every field is always present. The failure codes are the ones the
+skips of a run carry: `tool-missing`, `tool-pin-mismatch`,
+`tool-unusable`, `tool-offline-refused`, `tool-lock-mismatch`,
+`tool-checksum-mismatch`, `tool-store-corrupt`, `tool-install-failed`,
+`tool-declaration`, `tool-licence-refused`, `tool-signature-invalid`,
+`tool-verifier-missing` and `tool-no-version`.
+
+What is stable:
+
+- within `relmap-tools/1`, fields are only added; a field's type and
+  meaning never change, and no value of `state` is renamed. A reader
+  ignores fields it does not know;
+- any other change is `relmap-tools/2`, and the header says so first,
+  so a reader can refuse a stream before it misreads one.
+
+`tools versions` and `tools outdated` write records of their own
+(`"type":"version"`, `"type":"outdated"`) and no header.
+
+## Outside a run
+
+Three verbs use the tools the map resolves where no run is under way:
+from a shell, an editor or an agent.
+
+### Which tool an executable name means
+
+A tool provides the names its `provide host` nodes list (one that
+lists none, as a tool with no `provide` node and a `provide env`,
+means the first word of the `version` probe, else the tool's short
+name) and the `bin` names of its recipes. For a name, the one tool in
+use (`used yes` in `tools list`) that provides it is meant; else the
+one declared tool that does. Two candidates at the same step refuse
+the request with `RELMAP-REQ019` (`ambiguous-executable`), naming
+them; a tool's `NS.TOOL` in place of the name always settles it, and
+then means the tool's own executable.
+
+A tool resolved from the host has paths only for the names its
+`provide host` lists. Another name it provides through a recipe is
+looked up on the caller's PATH, directories of shims left out, and is
+an error naming the tool when it is not there.
+
+### `tools path [NS.TOOL|EXE]... [--no-install] [--json]`
+
+Resolves each named tool, or with no name every tool in use, exactly
+as a run does: it installs what a recipe provides unless
+`--no-install`, and writes the local lock. It prints one line per
+executable: the one named, or all of a tool named by its `NS.TOOL`.
+
+    $ relmap tools path
+    exe rt tool demo.rt version 3.1.4 provenance store:e020b393ed93bfb417e6784b0d6e3460 path /home/me/.cache/relmap/store/v1/entries/demo.rt/3.1.4/linux-x64-gnu/e020b393ed93bfb417e6784b0d6e3460/bin/rt
+    exe stub tool demo.stub version 1.2.3 provenance host:/usr/local/bin/stub path /usr/local/bin/stub
+
+A name nothing provides is a usage error (`relmap: no tool or
+executable is named NAME`, exit 2); a tool that cannot be had is said
+as `tools install` says it, and the exit is 3. `--json` writes the
+records above, one per tool.
+
+### `tools exec [--plain] EXE [--] ARGS...`
+
+Runs the executable the map resolves for `EXE`, from the nearest root
+at or above the current directory, in the current directory. relmap
+replaces itself with the tool, so the exit code, the signals and the
+terminal are the tool's. Write `--` before the tool's arguments.
+
+The tool gets what a task of it gets from the store: `PATH` led by the
+directories of the tool and of the tools it needs, the tool's `env`
+set, its `env-drop` removed, and each `cache` variable pointing at the
+directory relmap's runs use, held against `store gc` while the tool
+runs. A cache scoped to a run is left unset: there is no run. So
+`relmap tools exec cargo -- build` and `relmap check` share one build
+directory. `--plain` sets `PATH` and nothing else. Nothing more of a
+task's environment applies: credentials are not withheld, and
+`NO_COLOR` and `TMPDIR` are the caller's. The shim directory stays on
+the tool's `PATH`, so what the tool starts by name is resolved the
+same way.
+
+relmap's own failures exit 3 with one `relmap: EXE: …` line on stderr
+(a name several tools provide: the `RELMAP-REQ019` diagnostic), never
+1 or 2, which are the tool's: no map at or above the directory, a name
+the map does not provide, a map that does not read, a tool that cannot
+be had.
+
+### `tools shims --out DIR [--root DIR]...`
+
+Writes into `DIR`, creating it, the marker file `.relmap-shims` and
+one executable file per executable name the tools of the roots provide
+(default: the nearest root):
+
+    #!/bin/sh
+    exec '/usr/local/bin/relmap' tools exec --shim 'rt' -- "$@"
+
+with the absolute path of the relmap that wrote it. A name gets a
+shim only when a tool that provides it has a `provide recipe` or a
+`provide env`: for a name only host tools provide (`sh`, `grep`),
+relmap could only hand back the host's own executable, and a shim
+would put relmap between the caller and every such call for nothing.
+`tools exec` and `tools path` still take such a name. The summary
+counts them as `host-only`. It prints `shim
+NAME` for each one written and a summary; a shim of a name no root
+provides any more, or only a host tool provides now, is removed
+(`removed NAME`); a file it did not write
+is left alone and said (`foreign NAME`, and a line on stderr), and when
+that file has a name a shim is needed for, the exit is 1. A `DIR` that
+exists, is not empty and holds no marker is refused (exit 2). Run it
+again after a root is added or a map gains a tool. Put `DIR` first on
+`PATH`.
+
+`tools exec --shim NAME`, what a shim runs, differs from `tools exec
+NAME` in one case: where the current directory is in no root, or the
+root's map provides no executable of that name, it runs the next
+`NAME` on `PATH`, directories of shims left out, in the caller's own
+environment, and fails only when there is none:
+
+    relmap: cargo: no map at or above /home/me/notes provides it, and no other cargo is on PATH
+
+Inside a root whose map provides the name, a tool that cannot be had
+is an error, never a fall-through to another version.
+
+A directory holding `.relmap-shims` is never searched for a tool: the
+store drops it from the `PATH` it looks tools up on, probes with and
+gives a recipe's installer, and a task's program is looked up past it.
+So `provide host` never resolves to a shim, `tools doctor` reports the
+host's own executable, and a `host:` provenance never names a shim
+directory.
+
+### The answer file
+
+Reading the map and resolving a tool on every call would cost tenths
+of a second. `tools exec` keeps, per checkout, an answer file in the
+store, `exec/co-KEY.json` (`KEY` as the checkout's caches have it):
+what each name means, and for each name it has run the executable, the
+`PATH` directories, the variables set and dropped and the caches.
+While the file's stamp holds, a call reads nothing else. The stamp is
+relmap's version and executable, the `PATH` without directories of
+shims, the variables a `provide env` names, and the size and
+modification time of every file and directory under `map/` and
+`map.local/`, of `sources.kdl` and of each pin file a tool reads; an
+answer also needs its executable, the completion marker of each store
+entry it uses and its caches to be there still. Anything else, or no
+file: the tool is resolved as a run resolves it, the file rewritten,
+and the tool run. A tool built from the repository's own files (a
+recipe with `inputs`) is resolved every time. `store gc` removes the
+answer file of a checkout that is gone.
 
 ## The local lock
 
@@ -100,20 +314,21 @@ beside it (`co-KEY.checkout`, the checkout's path), as the work copies
 of a checkout do (`$XDG_CACHE_HOME/relmap/work/KEY/checkout`). Once that
 checkout is gone (its path no longer exists, or no longer holds `map/`,
 as with a deleted worktree or a removed scratch clone), `store gc`
-removes its caches and its work copies whatever their age, each one a
-run holds excepted, and says so (`removed cache … checkout-gone=PATH`,
-`removed work-copy … checkout-gone=PATH`; `busy work-copy …` for one
-held).
+removes its caches, its work copies and its answer file of `tools
+exec` whatever their age, each one a run holds excepted, and says so
+(`removed cache … checkout-gone=PATH`, `removed work-copy …
+checkout-gone=PATH`, `removed exec co-KEY.json checkout-gone=PATH`;
+`busy work-copy …` for one held).
 
-| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches and work copies of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
-| `store verify`                                                                | hash every installed executable again; exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Command                                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store path`                                                                  | print the store's directory                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `store ls`                                                                    | every installed entry: tool, version, platform, key, size and the day it was last used                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `store gc [--older-than DAYS] [--keep-built N] [--max-size SIZE] [--dry-run]` | remove entries, and downloads no entry is built from, not used for DAYS (30), all but the newest N entries built from a repository's own files (3), then the least recently used until the rest weigh at most SIZE (`500MB`, `2GB`); caches, work copies and `tools exec` answer files of checkouts that are gone, whatever their age; never an entry the local lock of the repository it runs in records, an entry an installer holds, or a cache or work copy a running task holds (`busy cache …`, `busy work-copy …`) |
+| `store verify`                                                                | hash every installed executable again; exit 1 when an entry is no longer what was installed                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
     $ relmap store gc --dry-run
-    store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0
+    store: would-remove=0 busy=0 downloads=0 leftovers=0 bytes=0 caches=0 busy-caches=0 work-copies=0 busy-work-copies=0 exec=0
 
 ## A task's environment
 

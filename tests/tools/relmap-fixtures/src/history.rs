@@ -75,6 +75,87 @@ pub(crate) fn materialise_in(
     Ok(map)
 }
 
+/// Turn the history materialised in `tree` into a shallow checkout, as
+/// `git clone --depth` leaves one: every branch, and HEAD where it is
+/// detached, is cut at `depth` commits, and the objects behind the cut
+/// are not in the repository. The fixture refs, which keep rewritten
+/// commits alive, do not survive either. The work tree is untouched.
+pub(crate) fn make_shallow(
+    git: &Path,
+    tree: &Path,
+    case_dir: &Path,
+    depth: u32,
+) -> Result<(), String> {
+    const DETACHED: &str = "refs/heads/relmap-fixtures-head";
+    let full = Git {
+        binary: git.to_path_buf(),
+        repo: tree.to_path_buf(),
+        home: case_dir.join("home"),
+        index: case_dir.join("history-index"),
+    };
+    let head = full
+        .run(&["rev-parse", "HEAD"], &[], None)?
+        .trim()
+        .to_owned();
+    // The branch HEAD names; none where it is detached, and then a
+    // branch holds its commit for the clone to reach.
+    let branch = full
+        .run(&["symbolic-ref", "--quiet", "HEAD"], &[], None)
+        .ok()
+        .map(|name| name.trim().to_owned());
+    if branch.is_none() {
+        full.run(&["update-ref", DETACHED, &head], &[], None)?;
+    }
+    let cut = case_dir.join("shallow.git");
+    let source = format!("file://{}", tree.display());
+    let depth = depth.to_string();
+    let cloner = Git {
+        binary: git.to_path_buf(),
+        repo: case_dir.to_path_buf(),
+        home: case_dir.join("home"),
+        index: case_dir.join("shallow-index"),
+    };
+    cloner.run(
+        &[
+            "clone",
+            "--quiet",
+            "--bare",
+            "--no-single-branch",
+            "--depth",
+            &depth,
+            &source,
+            &cut.to_string_lossy(),
+        ],
+        &[],
+        None,
+    )?;
+    let shallow = Git {
+        binary: git.to_path_buf(),
+        repo: cut.clone(),
+        home: case_dir.join("home"),
+        index: case_dir.join("shallow-index"),
+    };
+    match &branch {
+        Some(branch) => shallow.run(&["symbolic-ref", "HEAD", branch], &[], None)?,
+        None => {
+            shallow.run(&["update-ref", "--no-deref", "HEAD", &head], &[], None)?;
+            shallow.run(&["update-ref", "-d", DETACHED], &[], None)?
+        }
+    };
+    shallow.run(&["config", "core.bare", "false"], &[], None)?;
+    shallow.run(&["remote", "remove", "origin"], &[], None)?;
+    let dot_git = tree.join(".git");
+    std::fs::remove_dir_all(&dot_git)
+        .map_err(|error| format!("cannot remove {}: {error}", dot_git.display()))?;
+    std::fs::rename(&cut, &dot_git).map_err(|error| {
+        format!(
+            "cannot move {} to {}: {error}",
+            cut.display(),
+            dot_git.display()
+        )
+    })
+}
+
 /// The environment a command run inside a materialised history gets:
 /// no system or global git configuration, and a scratch HOME and user
 /// cache, so no run reads or writes the developer's device state.

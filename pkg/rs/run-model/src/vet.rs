@@ -368,6 +368,21 @@ impl Vet<'_> {
         for provider in &tool.providers {
             self.provider(name, provider, &tool_names, site);
         }
+        // A hint is shown, never run: it takes the pin and the tool's
+        // executable and nothing else. Its `when` is a provider's
+        // condition, which the schema holds to the conditions there are.
+        let hint_names = Names {
+            plain: plain(&["version", "exe"]),
+            ..Names::default()
+        };
+        for hint in &tool.hints {
+            self.placeholders(
+                hint.command.as_str(),
+                &format!("a hint of tool {name}"),
+                &hint_names,
+                site,
+            );
+        }
     }
 
     /// A tool's versions: the expression must compile, and a pin that

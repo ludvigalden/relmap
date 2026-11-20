@@ -273,6 +273,61 @@ output.
 Both apply inside areas: an area never brings back what an `exclude`
 or an `untracked` leaves out.
 
+## Repositories this one needs
+
+`repository NAME { … }` declares another repository this one needs. Two
+kinds of need exist: a checkout that must sit at a path beside this
+repository (a `go.mod` that replaces a module with `../toolkit-go`),
+and a repository that must only be reachable (a `Cargo.toml` that
+takes crates from git).
+
+```kdl
+repo rig {
+    repository toolkit-go {
+        origin git="https://github.com/example/toolkit-go"
+        checkout "../../example/toolkit-go"
+        reason "go.mod replaces the module with this path"
+    }
+    repository kdlith {
+        origin git="https://github.com/ludvigalden/kdlith"
+        reason "Cargo.toml takes the kdlith crates from git"
+    }
+    repository extras optional=#true {
+        origin git="git@github.com:example/extras.git"
+        checkout "../extras"
+        reason "the examples build against it when it is there"
+    }
+}
+```
+
+| Child              | Meaning                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `origin git="URL"` | where the repository comes from; required. Any URL git takes that names a host and a path: `https://HOST/OWNER/NAME`, `ssh://…`, `git@HOST:OWNER/NAME` |
+| `checkout "PATH"`  | a checkout must sit at this path, relative to the repository root and leaving it: it starts with `..`. Absent: the repository must only be reachable   |
+| `reason "TEXT"`    | why, in a line; required                                                                                                                               |
+| `optional=#true`   | (property) the repository works without it; the default is `#false`                                                                                    |
+
+The name is unique among the map's `repository` nodes. No revision is
+declared: which commit is used is the manifest's or the developer's
+business. `relmap vet map` checks the declaration and never looks at
+the path, which is the machine's state and no fact of the map: a
+`checkout` that is absolute, or that stays inside the repository once
+its `.` and `..` segments are resolved, and an `origin` that names no
+host and repository, are `RELMAP-MAP015`. `relmap list repositories`
+says what is at each path on this machine (`reference/verbs.md` of the
+usage profile).
+
+`relmap vet map` also reads the paths the manifests of the map's
+units take dependencies from: the `path` of an entry of a Cargo
+`dependencies`, `build-dependencies` or `dev-dependencies` table
+(`name = { path = "…" }` or `[dependencies.NAME]`), and the directory
+a `go.mod` `replace … => PATH` directive names, on one line or in a
+`replace ( … )` block. One that leaves the repository with no
+`repository` declaring a checkout at that path, or at a directory
+above it, is the warning `RELMAP-MAP014`, once per manifest and path.
+Such a path never makes an edge: it ends at no unit of this map. An
+absolute path is not reported; no `checkout` could declare it.
+
 ## Ignored files
 
 Inside its areas the map describes the files git would show, so the

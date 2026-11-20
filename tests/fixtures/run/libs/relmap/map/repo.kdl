@@ -1,0 +1,18 @@
+// A repository that pins the relmap its checks run with, and one
+// check that runs it.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/relmap/tools.kdl"
+
+    area "."
+
+    configure relmap.relmap {
+        pin "9.9.9"
+    }
+
+    action relmap-version kind=lint tool=relmap.relmap {
+        about "Asks the pinned relmap for its version"
+        on repo
+        check "relmap" "--version"
+    }
+}

@@ -131,6 +131,10 @@ pub(crate) struct Case {
     /// the mapped commits and one annotated tag per row of the file, as
     /// the work tree's `origin`; unfetched tags exist only there.
     pub(crate) remote_tags: Option<RemoteTags>,
+    /// Make the materialised history a shallow checkout: every branch
+    /// and HEAD cut at this many commits, the objects behind the cut
+    /// absent, as `git clone --depth` leaves them.
+    pub(crate) shallow: Option<u32>,
     /// Commands run in the composed tree, in order, before the case's.
     pub(crate) steps: Vec<Step>,
     /// Variables set for the steps and the case's command.
@@ -164,6 +168,7 @@ struct Draft {
     config_home: Option<String>,
     in_history: Option<Option<String>>,
     remote_tags: Option<RemoteTags>,
+    shallow: Option<u32>,
     steps: Vec<Step>,
     env: Vec<(String, String)>,
     unset: Vec<String>,
@@ -201,6 +206,16 @@ impl Draft {
                 "`remote-tags` needs `in-history`: it serves the materialised history",
             ));
         }
+        if self.shallow.is_some() && self.in_history.is_none() {
+            return Err(at(
+                "`shallow` needs `in-history`: it cuts the materialised history",
+            ));
+        }
+        if self.shallow.is_some() && self.remote_tags.is_some() {
+            return Err(at(
+                "`shallow` and `remote-tags` do not combine: the shallow checkout keeps no remote",
+            ));
+        }
         if self.config_home.is_some()
             && (self.kind != Some(Kind::Relmap) || self.in_history.is_some())
         {
@@ -223,6 +238,7 @@ impl Draft {
             config_home: self.config_home,
             in_history: self.in_history,
             remote_tags: self.remote_tags,
+            shallow: self.shallow,
             steps: self.steps,
             env: self.env,
             unset: self.unset,
@@ -270,6 +286,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 config_home: None,
                 in_history: None,
                 remote_tags: None,
+                shallow: None,
                 steps: Vec::new(),
                 env: Vec::new(),
                 unset: Vec::new(),
@@ -377,6 +394,20 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                     ));
                 }
                 current.remote_tags = Some(RemoteTags { file, fetched });
+            }
+            "shallow" => {
+                if current.shallow.is_some() {
+                    return Err(format!("line {line}: `shallow` is given twice"));
+                }
+                current.shallow = Some(
+                    need("a depth")?
+                        .parse()
+                        .ok()
+                        .filter(|depth| *depth > 0)
+                        .ok_or_else(|| {
+                            format!("line {line}: `shallow` takes a depth of 1 or more")
+                        })?,
+                );
             }
             "step" | "try" => {
                 current.steps.push(Step {

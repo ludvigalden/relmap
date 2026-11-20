@@ -1,0 +1,182 @@
+# The release of a pushed `vX.Y.Z` tag: one archive of relmap per
+# platform and the digest list of the archives, as assets of a GitHub
+# release of that tag.
+#
+# The tag never invents a version. The first job builds relmap from the
+# tagged tree and asks it: the tag must be `v` and the version of the
+# changelog's latest sealed release of the `relmap` line (`relmap latest
+# --json`), and the manifest must state that version (`relmap
+# versions`). A tag that disagrees fails there, and nothing is built or
+# published.
+#
+# What is published, for the version X.Y.Z:
+#
+#   relmap-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz    linux-x64-gnu
+#   relmap-X.Y.Z-aarch64-unknown-linux-gnu.tar.gz   linux-arm64-gnu
+#   relmap-X.Y.Z-x86_64-unknown-linux-musl.tar.gz   linux-x64-musl
+#   relmap-X.Y.Z-aarch64-unknown-linux-musl.tar.gz  linux-arm64-musl
+#   relmap-X.Y.Z-x86_64-apple-darwin.tar.gz         macos-x64
+#   relmap-X.Y.Z-aarch64-apple-darwin.tar.gz        macos-arm64
+#   SHA256SUMS                                      one line per archive
+#
+# Each archive holds `relmap` at its top level and nothing else, and
+# SHA256SUMS is what `sha256sum` writes: the list a recipe's
+# `sha256-from … format=list` reads, so the relmap library's
+# `relmap.relmap` installs from a release.
+#
+# Every target is built with the toolchain rust-toolchain.toml pins.
+# The Linux targets are built on a runner of their own architecture.
+# The two glibc targets use the oldest Ubuntu image, so the binary asks
+# for no newer glibc than that image has. The two musl targets are
+# built on the same runners with the rustup musl target and Ubuntu's
+# `musl-tools` (the C compiler blake3's build needs): the host and the
+# target share an architecture, so nothing is cross-compiled and no
+# emulation or container toolchain is involved; the result is a static
+# executable. Both macOS targets are built on the arm64 macOS runner,
+# whose Apple toolchain compiles for either architecture.
+#
+# Before an archive is kept, the `relmap` unpacked from it must answer
+# `--version` with the tag's version on a system of its platform: the
+# runner itself, an Alpine container for musl, and Rosetta 2 for the
+# x64 macOS build (GitHub's Intel macOS runners are being withdrawn).
+#
+# Where the release goes. While this repository is private its release
+# assets are served only to a caller with access, which a bootstrap
+# that holds no credential is not. So the release is written to the
+# repository the variable RELEASES_REPOSITORY names (`OWNER/NAME`; the
+# public, releases-only `ludvigalden/relmap-releases`), with the token
+# in the secret RELEASES_TOKEN, which needs contents write access to
+# that repository: the workflow's own GITHUB_TOKEN reaches this
+# repository only. With the variable unset the release goes to this
+# repository, with GITHUB_TOKEN and no secret; that is all there is to
+# change when relmap itself becomes public. `gh release create` makes
+# the tag in a releases repository that does not have it yet.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The changelog's per-version files and coverage read the
+          # commit graph and the release tags.
+          fetch-depth: 0
+      - name: Install the pinned toolchain
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
+      - name: Build relmap
+        run: cargo build --release --locked -p relmap
+      - name: Hold the tag to the changelog's version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          sealed="$(./target/release/relmap latest --json | jq -r '[.results[] | select(.line == "relmap" and .sealed) | .version] | join(" ")')"
+          case " $sealed " in
+            *" $version "*) ;;
+            *)
+              echo "::error::the tag $GITHUB_REF_NAME is not the latest sealed release of the relmap line, which the changelog states as: ${sealed:-none}"
+              exit 1
+              ;;
+          esac
+          ./target/release/relmap versions
+          if [ "$(./target/release/relmap --version)" != "relmap $version" ]; then
+            echo "::error::the relmap built from the tag $GITHUB_REF_NAME says $(./target/release/relmap --version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-22.04-arm
+          - target: x86_64-apple-darwin
+            runner: macos-15
+          - target: aarch64-apple-darwin
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the pinned toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target "$TARGET"
+      - name: Install the musl C compiler
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Install Rosetta 2
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: softwareupdate --install-rosetta --agree-to-license
+      - name: Build relmap
+        run: cargo build --release --locked -p relmap --target "$TARGET"
+      - name: Pack the archive
+        run: tar -C "target/$TARGET/release" -czf "relmap-$VERSION-$TARGET.tar.gz" relmap
+      - name: Run relmap from the archive
+        run: |
+          mkdir smoke
+          tar -C smoke -xzf "relmap-$VERSION-$TARGET.tar.gz"
+          case "$TARGET" in
+            *-musl) said="$(docker run --rm -v "$PWD/smoke:/smoke:ro" alpine:3.22 /smoke/relmap --version)" ;;
+            *) said="$(./smoke/relmap --version)" ;;
+          esac
+          if [ "$said" != "relmap $VERSION" ]; then
+            echo "::error::relmap-$VERSION-$TARGET.tar.gz holds a relmap that says: $said"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relmap-${{ matrix.target }}
+          path: relmap-${{ needs.version.outputs.version }}-${{ matrix.target }}.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # The release, when it goes to this repository.
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      REPOSITORY: ${{ vars.RELEASES_REPOSITORY || github.repository }}
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: relmap-*
+          merge-multiple: true
+      - name: Write the digest list
+        run: |
+          set -- relmap-"$VERSION"-*.tar.gz
+          if [ "$#" -ne 6 ]; then
+            echo "::error::expected the archives of 6 targets, found: $*"
+            exit 1
+          fi
+          sha256sum "$@" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the release
+        run: gh release create "v$VERSION" --repo "$REPOSITORY" --title "relmap $VERSION" --notes "relmap $VERSION for Linux and macOS, x64 and arm64. SHA256SUMS lists the digest of each archive." relmap-"$VERSION"-*.tar.gz SHA256SUMS

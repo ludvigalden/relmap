@@ -1,0 +1,8 @@
+change several-roots {
+    summary "Run a verb over several repository roots in one invocation"
+    category added
+    impact public
+    touches "tools/relmap" "pkg/rs/run-exec"
+    commit "097f90a369f6ccbda89c9938b80b2e533e506ca9"
+    detail "install, check, test, coverage, vet map, vet changelog, refs check, list repositories and tools install, doctor and list take --root more than once and --roots PATTERN, an absolute path with one * that names the directories holding map/ (changelog/ for vet changelog and refs check). Each root runs as its own process, exactly as a single-root invocation would, at most --max-roots at once; output is written root by root, and under --json every record carries its root and a closing roots record gives each root's exit. The exit is 3 when a root is withheld or cannot be opened, else 1 when one has findings; an install with no install action counts as clean. One root, however it is named, behaves as before."
+}

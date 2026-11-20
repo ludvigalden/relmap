@@ -3,7 +3,7 @@
 //! Handlers for the items `root.kdl` declares.
 
 use super::Item;
-use crate::types::{Apply, Class, Enable, Exclude, Facet, Policy, Tag, Untracked};
+use crate::types::{Apply, Class, Enable, Exclude, Facet, Policy, Repository, Tag, Untracked};
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::record::<Apply>(),
@@ -14,4 +14,5 @@ pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::declaration::<Class>(),
     ::kdlith_engine::Handler::record::<Exclude>(),
     ::kdlith_engine::Handler::record::<Untracked>(),
+    ::kdlith_engine::Handler::declaration::<Repository>(),
 ];

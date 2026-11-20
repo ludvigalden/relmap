@@ -23,7 +23,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use decl::{
-    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Licence, Mirror, PinSelect,
+    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence, Mirror, PinSelect,
     PinSource, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature,
     SignatureKind, Step, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
     VersionSource,
@@ -33,7 +33,10 @@ pub use lock::{FetchRecord, LockEntry, LockFile, Origin};
 pub use maint::{Entry, GcOptions, GcReport, WORK_CHECKOUT_MARKER};
 pub use platform::{Arch, Distro, Libc, Os, Platform};
 pub use proc::prepare_children;
-pub use store::{Store, TaskEnv, checkout_cache, location, record_checkout};
+pub use store::{
+    SHIM_MARKER, Store, TaskEnv, checkout_cache, exec_answers, hold_cache, keep_across_exec,
+    location, mark_entry_used, record_checkout, which_without_shims, without_shims,
+};
 pub use versions::{Listed, Listing, Outdated};
 
 /// An error of the store itself (not of one tool).
@@ -295,6 +298,9 @@ pub struct Unresolved {
     /// A provider would have installed it, had installing been allowed
     /// (`no_install`): a run that may install has it.
     pub installable: bool,
+    /// The hints in effect of the tool the failure is about: commands
+    /// that would make the host provide it.
+    pub hints: Vec<String>,
 }
 
 impl fmt::Display for Unresolved {

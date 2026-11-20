@@ -31,8 +31,8 @@ not gated: a formatter only parses, so a member that does not compile
 is still formatted, save in dotnet, whose `dotnet format` builds the
 project. The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
-bun, docs, git, github, interactive, jvm, security and utilities
-declare neither a gate nor an order, and cloud, containers,
+bun, docs, git, github, interactive, jvm, relmap, security and
+utilities declare neither a gate nor an order, and cloud, containers,
 kubernetes, services, sql and terraform an order alone.
 
 A tool that reads credentials names them (`secret-name`) and the login
@@ -623,6 +623,59 @@ given (`echo '{"a":1}' | relmap run utilities.jq-run -- .a`); the
 runners of geoipupdate, jira, sp and xurl need the network, and those
 tools an account. fzf and gum read the terminal, so their runners are
 `interactive #true`.
+
+## relmap
+
+`relmap/tools.kdl` declares relmap itself as a tool, `relmap.relmap`,
+so that a repository can pin the relmap its checks run with:
+
+```kdl
+repo demo {
+    import "$relmap/profiles/relmap/tools.kdl"
+    configure relmap.relmap {
+        pin "0.2.0"
+    }
+}
+```
+
+The host's relmap is taken when it is at the pin; otherwise the release
+of that version is installed into the store. A release of relmap is one
+archive per platform, `relmap-VERSION-TRIPLE.tar.gz` holding `relmap`
+at its top level, and a `SHA256SUMS` list of the archives, published
+under `BASE/vVERSION/` by the release workflow of relmap's repository
+(`.github/workflows/release.yml`) for a pushed `vVERSION` tag:
+
+| Triple                       | Platform           |
+| ---------------------------- | ------------------ |
+| `x86_64-unknown-linux-gnu`   | `linux-x64-gnu`    |
+| `aarch64-unknown-linux-gnu`  | `linux-arm64-gnu`  |
+| `x86_64-unknown-linux-musl`  | `linux-x64-musl`   |
+| `aarch64-unknown-linux-musl` | `linux-arm64-musl` |
+| `x86_64-apple-darwin`        | `macos-x64`        |
+| `aarch64-apple-darwin`       | `macos-arm64`      |
+
+The recipe is the template `relmap.release`, whose `base` argument is
+`BASE`: by default
+`https://github.com/ludvigalden/relmap-releases/releases/download`, the
+public repository that holds relmap's releases. The versions are the
+`vX.Y.Z` tags of that repository. A map that takes relmap from
+somewhere else sets both:
+
+```kdl
+configure relmap.relmap {
+    versions git "https://git.example/mirror/relmap" tag=#"^v(?<version>\d+\.\d+\.\d+)$"#
+    provide host
+    provide recipe from=relmap.release {
+        arg base "https://git.example/mirror/relmap/releases/download"
+        bin relmap "relmap"
+    }
+}
+```
+
+The library declares no default version and no action: a repository
+names the tool in the actions that run relmap (`tool=relmap.relmap`).
+A repository named `relmap` cannot import a library of its own name;
+relmap's own repository runs the relmap it builds.
 
 ## interactive
 

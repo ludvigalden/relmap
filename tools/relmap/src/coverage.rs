@@ -1,5 +1,6 @@
 //! `relmap coverage`: every commit since each line's last sealed
-//! release that no declared change accounts for. It reads git in a
+//! release, or of `BASE..HEAD` with `--base`, that no declared change
+//! accounts for. It reads git in a
 //! fixed number of batched processes and fails, naming git, without it.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +14,7 @@ use diagnostics::Level;
 use serde_json::{Map, Value, json};
 
 use crate::Exit;
+use crate::git::{self, Shallow};
 use crate::session::Session;
 use crate::vet::{self, Mapped};
 use diagnostics::Failure;
@@ -27,9 +29,84 @@ const CHANGELOG_CONFIG: &str = "changelog/config.kdl";
 /// What to ask, as the command line gives it.
 pub(crate) struct Args {
     pub(crate) json: bool,
+    /// Judge only the commits of `BASE..HEAD`.
+    pub(crate) base: Option<String>,
 }
 
-/// Run `relmap coverage`. Uncovered commits fail the run under the
+/// The base a question is bounded at: the revision as given, and every
+/// merge base of HEAD and it, which are the floors of the walk. The
+/// walk only knows commits HEAD reaches, so a base that moved ahead of
+/// the branch bounds nothing itself; with every merge base as a floor
+/// the scope is the set git calls `BASE..HEAD`.
+pub(crate) struct Base {
+    pub(crate) name: String,
+    pub(crate) commits: Vec<String>,
+}
+
+impl Base {
+    /// The `base` member of a JSON document.
+    pub(crate) fn json(&self) -> Value {
+        json!({ "ref": self.name, "commits": self.commits })
+    }
+
+    /// The `base <REF> at <commit>...` line.
+    pub(crate) fn line(&self) -> String {
+        format!("base {} at {}", self.name, self.commits.join(" "))
+    }
+}
+
+/// The base `name` stands for in the repository at `root`. A name that
+/// is no commit, or shares no history with HEAD, is `RELMAP-COV010`;
+/// in a shallow checkout the missing history is said instead, and the
+/// run cannot vouch for anything (exit 3).
+pub(crate) fn base_of(root: &Path, name: &str) -> Result<Base, Exit> {
+    let unknown = |what: &str| {
+        if let Some(shallow) = git::shallow(root) {
+            eprintln!("relmap: --base {name} {what} in this checkout, which is shallow");
+            shallow.say();
+            return Exit::Withheld;
+        }
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::UNKNOWN_BASE,
+                &format!("--base {name} {what}; coverage cannot be bounded at it"),
+                name,
+                None,
+            )
+        );
+        Exit::Findings
+    };
+    if name.is_empty() || name.starts_with('-') {
+        eprintln!("relmap: --base names a revision, not {name:?}");
+        return Err(Exit::Usage);
+    }
+    let failed = |error: &GitError| {
+        git_error(error);
+        Exit::Findings
+    };
+    let commit = match changelog_model::commit_named(root, name) {
+        Ok((Some(commit), _)) => commit,
+        Ok((None, _)) => return Err(unknown("names no commit of the repository")),
+        Err(error) => return Err(failed(&error)),
+    };
+    match changelog_model::merge_bases(root, &commit) {
+        Ok((commits, _)) if commits.is_empty() => Err(unknown("shares no history with HEAD")),
+        Ok((commits, _)) => Ok(Base {
+            name: name.to_owned(),
+            commits,
+        }),
+        Err(error) => Err(failed(&error)),
+    }
+}
+
+/// The exemption label of a commit a shallow checkout cuts at: its
+/// parents are not in the checkout, so what it changed cannot be read.
+pub(crate) const SHALLOW_CUT: &str = "shallow-cut";
+
+/// Run `relmap coverage`. With a base, only the commits no merge base
+/// of HEAD and it reaches are judged. Uncovered commits fail the run under the
 /// `error` policy and are reported as warnings under `warn`; a
 /// same-commit-code error or an exemption the configuration declares
 /// wrongly fails it under any policy.
@@ -48,7 +125,13 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         Err(failure) => return failure.into(),
     };
     let (index, rewrites) = (&changelog.index, &changelog.rewrites);
-    let (mut report, read) = match assess(root, index, rewrites, settled, mapped, None) {
+    let base = match args.base.as_deref().map(|name| base_of(root, name)) {
+        Some(Ok(base)) => Some(base),
+        Some(Err(exit)) => return exit,
+        None => None,
+    };
+    let floors = base.as_ref().map_or(&[][..], |base| &base.commits[..]);
+    let (mut report, read) = match assess(root, index, rewrites, settled, mapped, floors) {
         Ok(assessed) => assessed,
         Err(exit) => return exit,
     };
@@ -140,24 +223,37 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             );
         }
     }
+    let shallow = read.shallow.as_ref();
     if args.json {
-        if let Err(exit) = vet::print_json(document(&report, &units_of, &claims), Some(mapped)) {
+        let mut document = document(&report, base.as_ref(), &units_of, &claims);
+        if let (Some(shallow), Value::Object(members)) = (shallow, &mut document) {
+            members.insert("shallow".into(), json!({ "commits": shallow.commits() }));
+        }
+        if let Err(exit) = vet::print_json(document, Some(mapped)) {
             return exit;
         }
     } else {
-        print(&report, &units_of, &claims);
+        print(&report, base.as_ref(), &units_of, &claims);
     }
     if report.outcome == Outcome::Fail {
         exit = Exit::Findings;
+    }
+    // A scope that runs into the cut of a shallow checkout was judged
+    // in part: what was found stands, and a pass vouches for nothing.
+    if let Some(shallow) = shallow {
+        shallow.say();
+        if exit == Exit::Clean {
+            exit = Exit::Withheld;
+        }
     }
     exit
 }
 
 /// Coverage at HEAD for the repository at `root`: its exemptions
 /// settled, its history read in a fixed number of git processes, and
-/// its report; with what was read. With a `watermark`, every line's
-/// boundary is floored at it, so only the commits after it are read
-/// and judged. Every finding that stops the assessment is written to
+/// its report; with what was read. Every line's boundary is floored at
+/// each of `watermarks`, so only the commits none of them reaches are
+/// read and judged. Every finding that stops the assessment is written to
 /// stderr, git's absence among them.
 pub(crate) fn assess(
     root: &Path,
@@ -165,9 +261,9 @@ pub(crate) fn assess(
     rewrites: &changelog_model::Rewrites,
     settled: &changelog_model::Settled,
     mapped: &Mapped,
-    watermark: Option<&str>,
+    watermarks: &[String],
 ) -> Result<(Report, HistoryRead), Exit> {
-    assess_unread(root, index, rewrites, settled, mapped, watermark).map_err(|stop| match stop {
+    assess_unread(root, index, rewrites, settled, mapped, watermarks).map_err(|stop| match stop {
         Stop::Exit(exit) => exit,
         Stop::Git(error) => {
             git_error(&error);
@@ -197,7 +293,7 @@ pub(crate) fn assess_unread(
     rewrites: &changelog_model::Rewrites,
     settled: &changelog_model::Settled,
     mapped: &Mapped,
-    watermark: Option<&str>,
+    watermarks: &[String],
 ) -> Result<(Report, HistoryRead), Stop> {
     let mut lines: Vec<String> = mapped
         .model
@@ -218,7 +314,7 @@ pub(crate) fn assess_unread(
             return Err(Exit::Findings.into());
         }
     };
-    let read = read_history(root, index, rewrites, settled, &facts, &lines, watermark)
+    let read = read_history(root, index, rewrites, settled, &facts, &lines, watermarks)
         .map_err(Stop::Git)?;
     if let Some(since) = &read.since_unknown {
         eprintln!(
@@ -247,7 +343,16 @@ pub(crate) fn assess_unread(
             &ephemeral_lines,
         )
     };
-    let exempt = |commit: &Commit, reached: &[String]| exemptions.exemption(commit, reached);
+    let exempt = |commit: &Commit, reached: &[String]| {
+        if read
+            .shallow
+            .as_ref()
+            .is_some_and(|shallow| shallow.cuts(&commit.hash))
+        {
+            return Some(SHALLOW_CUT.to_owned());
+        }
+        exemptions.exemption(commit, reached)
+    };
     let inputs = Inputs {
         commits: &read.commits,
         lines_of: &lines_of,
@@ -259,7 +364,7 @@ pub(crate) fn assess_unread(
         settled,
         &lines,
         &inputs,
-        watermark,
+        watermarks,
     );
     Ok((report, read))
 }
@@ -277,6 +382,10 @@ pub(crate) struct HistoryRead {
     /// A configured floor the walked history does not hold, named so
     /// the run can reject it instead of excluding nothing.
     since_unknown: Option<String>,
+    /// The shallow checkout the walk ran into: `Some` when the commits
+    /// the scope may hold include one the checkout cuts at, so commits
+    /// behind it were never judged.
+    pub(crate) shallow: Option<Shallow>,
     candidates: usize,
     pub(crate) probes: Vec<Probe>,
 }
@@ -291,7 +400,7 @@ fn read_history(
     settled: &changelog_model::Settled,
     facts: &[Fact],
     lines: &[String],
-    watermark: Option<&str>,
+    watermarks: &[String],
 ) -> Result<HistoryRead, GitError> {
     let (resolution, graph) = changelog_model::resolve_walking(root, index, rewrites)?;
     let mut probes: Vec<Probe> = resolution.probes().to_vec();
@@ -301,7 +410,21 @@ fn read_history(
         .filter(|since| !graph.iter().any(|(commit, _)| commit == since))
         .map(str::to_owned);
     let candidates =
-        changelog_model::candidates_from(&boundaries, lines, &graph, resolution.head(), watermark);
+        changelog_model::candidates_from(&boundaries, lines, &graph, resolution.head(), watermarks);
+    // The shallow probe, asked only when the walk reached a commit with
+    // no parent: a root of the history, or where a shallow checkout
+    // cuts it. A scope that holds such a cut was judged in part.
+    let ends: Vec<&String> = graph
+        .iter()
+        .filter(|(commit, parents)| parents.is_empty() && candidates.contains(commit))
+        .map(|(commit, _)| commit)
+        .collect();
+    let shallow = if ends.is_empty() {
+        None
+    } else {
+        git::shallow(root).filter(|shallow| ends.iter().any(|end| shallow.cuts(end)))
+    };
+    let cut = |commit: &str| shallow.as_ref().is_some_and(|shallow| shallow.cuts(commit));
     let wanted: Vec<String> = graph
         .iter()
         .filter(|(commit, _)| candidates.contains(commit))
@@ -312,7 +435,9 @@ fn read_history(
     let commits: Vec<Commit> = graph
         .iter()
         .map(|(hash, parents)| {
-            let found = changed.get(hash);
+            // What a commit at the cut changed cannot be read: against
+            // no parent, its whole tree would read as its change.
+            let found = changed.get(hash).filter(|_| !cut(hash));
             Commit {
                 hash: hash.clone(),
                 subject: found.map(|c| c.subject.clone()).unwrap_or_default(),
@@ -340,6 +465,7 @@ fn read_history(
         commits,
         clean,
         since_unknown,
+        shallow,
         candidates: wanted.len(),
         probes,
     })
@@ -389,21 +515,32 @@ pub(crate) fn units_of_paths(
 
 /// The note telling the reader how the commit becomes covered: author
 /// a change record naming the commit and the map's claimed paths as
-/// touches. Unclaimed paths are left out: they fail the link check.
-fn suggest(commit: &str, paths: &[String], claims: &dyn Fn(&str) -> bool) -> String {
+/// touches, in the date directory of the commit's UTC day (a record
+/// naming newer commits too is filed by the newest), or have `relmap
+/// changes draft` write it. Unclaimed paths are left out: they fail the
+/// link check.
+fn suggest(
+    commit: &str,
+    date: &str,
+    paths: &[String],
+    claims: &dyn Fn(&str) -> bool,
+    base: Option<&Base>,
+) -> String {
     let claimed: Vec<&str> = paths
         .iter()
         .map(String::as_str)
         .filter(|path| claims(path))
         .collect();
-    if claimed.is_empty() {
-        format!("declare commit {commit} in changelog/changes/YYYY/MM/DD/<slug>.kdl")
+    let touches = if claimed.is_empty() {
+        String::new()
     } else {
-        format!(
-            "declare commit {commit} in changelog/changes/YYYY/MM/DD/<slug>.kdl with touches {}",
-            claimed.join(" ")
-        )
-    }
+        format!(" with touches {}", claimed.join(" "))
+    };
+    format!(
+        "declare commit {commit} in changelog/changes/{}/<slug>.kdl{touches}, or draft it: relmap changes draft --base {}",
+        date.replace('-', "/"),
+        base.map_or("REF", |base| base.name.as_str())
+    )
 }
 
 fn boundary_json(row: &changelog_model::BoundaryRow) -> Value {
@@ -416,6 +553,7 @@ fn boundary_json(row: &changelog_model::BoundaryRow) -> Value {
 
 fn document(
     report: &Report,
+    base: Option<&Base>,
     units_of: &dyn Fn(&str) -> Vec<String>,
     claims: &dyn Fn(&str) -> bool,
 ) -> Value {
@@ -423,6 +561,9 @@ fn document(
     document.insert("schema".into(), json!(SCHEMA));
     document.insert("query".into(), json!("coverage"));
     document.insert("head".into(), json!(report.head));
+    if let Some(base) = base {
+        document.insert("base".into(), base.json());
+    }
     let boundaries: Vec<Value> = report
         .boundaries
         .per_line()
@@ -484,7 +625,7 @@ fn document(
                 "paths": row.paths,
                 "units": units_of_paths(&row.paths, units_of),
                 "blocks": blocks.get(row.commit.as_str()).copied().unwrap_or_default(),
-                "suggest": suggest(&row.commit, &row.paths, claims),
+                "suggest": suggest(&row.commit, &row.date, &row.paths, claims, base),
             })
         })
         .collect();
@@ -505,6 +646,7 @@ fn outcome_word(outcome: Outcome) -> &'static str {
 /// The text form, one line per fact:
 ///
 /// - `head <commit>`;
+/// - `base <ref> at <commit>...` when the question is bounded at a base;
 /// - `boundary <line> <release> sealed-at <commit>` per bounded line;
 /// - `boundary-for-lineless <line> <release> sealed-at <commit>`, or
 ///   `scope <note>` when no release is sealed;
@@ -515,8 +657,16 @@ fn outcome_word(outcome: Outcome) -> &'static str {
 ///   `suggest <note>` per uncovered commit;
 /// - `coverage verdict=<pass|fail> policy=<policy> in-scope=<n>
 ///   uncovered=<n> touches-warnings=<n>`.
-fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>, claims: &dyn Fn(&str) -> bool) {
+fn print(
+    report: &Report,
+    base: Option<&Base>,
+    units_of: &dyn Fn(&str) -> Vec<String>,
+    claims: &dyn Fn(&str) -> bool,
+) {
     println!("head {}", report.head);
+    if let Some(base) = base {
+        println!("{}", base.line());
+    }
     for row in report.boundaries.per_line() {
         println!(
             "boundary {} {} sealed-at {}",
@@ -562,7 +712,10 @@ fn print(report: &Report, units_of: &dyn Fn(&str) -> Vec<String>, claims: &dyn F
             row.date,
             units_of_paths(&row.paths, units_of).join(" ")
         );
-        println!("suggest {}", suggest(&row.commit, &row.paths, claims));
+        println!(
+            "suggest {}",
+            suggest(&row.commit, &row.date, &row.paths, claims, base)
+        );
     }
     println!(
         "coverage verdict={} policy={} in-scope={} uncovered={} touches-warnings={}",

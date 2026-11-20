@@ -97,6 +97,9 @@ pub struct TaskEnv {
     /// The locks that keep the task's caches from being collected while
     /// it runs: held (shared) as long as this lives.
     pub held: Vec<Arc<File>>,
+    /// The store caches the variables point at: those a lock in `held`
+    /// guards.
+    pub caches: Vec<PathBuf>,
 }
 
 impl TaskEnv {
@@ -120,6 +123,65 @@ pub(crate) fn join_path(dirs: &[PathBuf], inherited: &str) -> String {
         }
     }
     parts.join(":")
+}
+
+/// The file that marks a directory of shims (`relmap tools shims`): a
+/// directory holding it is never searched for a tool, so that no tool
+/// resolves to the shim that stands for it.
+pub const SHIM_MARKER: &str = ".relmap-shims";
+
+/// `path` (a `PATH` value) without the directories that hold the shim
+/// marker, in the order written.
+pub fn without_shims(path: &str) -> String {
+    path.split(':')
+        .filter(|dir| !dir.is_empty() && !Path::new(dir).join(SHIM_MARKER).is_file())
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// The first executable called `name` in the directories of `path`,
+/// directories of shims left out.
+pub fn which_without_shims(name: &str, path: &str) -> Option<PathBuf> {
+    sys::which(name, &without_shims(path))
+}
+
+/// The per-checkout answer file of `relmap tools exec` for the checkout
+/// at `repo`: `exec/co-KEY.json` under the store, `KEY` the key the
+/// checkout's caches have.
+pub fn exec_answers(env: &BTreeMap<String, String>, repo: &Path) -> Result<PathBuf, StoreError> {
+    let repo = fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf());
+    let checkout = hash::blake3_text(&repo.to_string_lossy());
+    Ok(location(None, env)?
+        .join("v1")
+        .join("exec")
+        .join(format!("co-{}.json", &checkout[..16])))
+}
+
+/// Marks a store cache as used now and takes the lock that keeps
+/// `store gc` from collecting it, as a task that uses it does; `None`
+/// when the lock file cannot be had.
+pub fn hold_cache(dir: &Path) -> Option<File> {
+    cache_in_use(dir)
+}
+
+/// Has `file` stay open in the program this process becomes (`exec`),
+/// so a lock held through it lasts as long as that program runs.
+pub fn keep_across_exec(file: &File) -> std::io::Result<()> {
+    sys::keep_across_exec(file)
+}
+
+/// Marks a store entry as used today, by its completion marker, as
+/// resolving it does: the age `store gc` collects by is the time since
+/// the last use, to the day.
+pub fn mark_entry_used(marker: &Path) {
+    if let Ok(file) = File::open(marker)
+        && file
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age.as_secs() > 86_400))
+    {
+        let _ = file.set_modified(std::time::SystemTime::now());
+    }
 }
 
 /// A name as one path component.
@@ -147,7 +209,9 @@ pub struct Store {
     pub(crate) repo: PathBuf,
     pub(crate) platform: Platform,
     pub(crate) tools: BTreeMap<String, ToolDecl>,
-    /// The invoking PATH.
+    /// The invoking PATH, without the directories of shims
+    /// ([`SHIM_MARKER`]): what every host lookup, probe and installer
+    /// searches.
     pub(crate) path: String,
     lock_path: PathBuf,
     memo: Mutex<HashMap<String, Arc<OnceLock<Outcome>>>>,
@@ -191,11 +255,19 @@ impl Store {
             .map(|tool| (tool.name.clone(), tool))
             .collect();
         check_graph(&tools)?;
+        // No tool resolves to a shim that stands for it: the store's
+        // copy of PATH, and the one its probes, fetchers and installers
+        // inherit, leave the directories of shims out.
+        let mut opts = opts;
+        let path = without_shims(opts.env.get("PATH").map_or("", String::as_str));
+        if let Some(inherited) = opts.env.get_mut("PATH") {
+            inherited.clone_from(&path);
+        }
         Ok(Self {
             root: base.join("v1"),
             repo,
             platform,
-            path: opts.env.get("PATH").cloned().unwrap_or_default(),
+            path,
             lock_path,
             tools,
             distro: Distro::read(Path::new(
@@ -474,6 +546,132 @@ impl Store {
         self.tools.keys().map(String::as_str)
     }
 
+    /// The invoking PATH as tools are looked up on it: without the
+    /// directories of shims.
+    pub fn host_path(&self) -> &str {
+        &self.path
+    }
+
+    /// The executable names a declared tool provides: those of its
+    /// `provide host` nodes (one that names none, as a tool with no
+    /// provider at all, means the first word of the version probe, else
+    /// the tool's short name; so does `provide env`), then the `bin`
+    /// names of its recipes. In that order, each once.
+    pub fn executables(&self, tool: &str) -> Vec<String> {
+        let Some(decl) = self.tools.get(tool) else {
+            return Vec::new();
+        };
+        let mut names: Vec<String> = Vec::new();
+        let mut add = |name: &str| {
+            if !names.iter().any(|known| known == name) {
+                names.push(name.to_owned());
+            }
+        };
+        if decl.provides.is_empty() {
+            add(&Self::exe_name(decl));
+        }
+        for provide in &decl.provides {
+            match provide {
+                Provide::Host { names, .. } if !names.is_empty() => {
+                    names.iter().for_each(|name| add(name));
+                }
+                Provide::Host { .. } | Provide::Env { .. } => add(&Self::exe_name(decl)),
+                Provide::Recipe(_) => {}
+            }
+        }
+        for provide in &decl.provides {
+            if let Provide::Recipe(recipe) = provide {
+                recipe.bins.iter().for_each(|bin| add(&bin.name));
+            }
+        }
+        names
+    }
+
+    /// Whether relmap can deliver the tool from somewhere other than
+    /// the caller's PATH: it has a `provide recipe` or a `provide env`.
+    /// A tool whose providers are all `host`, or that has none (which
+    /// means the host), is only ever the host's own executable.
+    pub fn deliverable(&self, tool: &str) -> bool {
+        self.tools.get(tool).is_some_and(|decl| {
+            decl.provides
+                .iter()
+                .any(|provide| matches!(provide, Provide::Recipe(_) | Provide::Env { .. }))
+        })
+    }
+
+    /// The files of the repository a declared tool reads its pin from,
+    /// whether or not they exist.
+    pub fn pin_files(&self, tool: &str) -> Vec<PathBuf> {
+        self.tools.get(tool).map_or_else(Vec::new, |decl| {
+            decl.pins
+                .iter()
+                .filter_map(|pin| match pin {
+                    crate::decl::PinSource::File { path, .. } => Some(self.repo.join(path)),
+                    crate::decl::PinSource::Literal(_) => None,
+                })
+                .collect()
+        })
+    }
+
+    /// The environment variables a declared tool's `provide env` nodes
+    /// name.
+    pub fn env_names(&self, tool: &str) -> Vec<String> {
+        self.tools.get(tool).map_or_else(Vec::new, |decl| {
+            decl.provides
+                .iter()
+                .filter_map(|provide| match provide {
+                    Provide::Env { var, .. } => Some(var.clone()),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+
+    /// The tool itself, then every tool it needs and every tool a
+    /// recipe of one of them requires: all that resolving it resolves.
+    pub fn closure_names(&self, tool: &str) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        let mut queue = vec![tool.to_owned()];
+        while let Some(next) = queue.pop() {
+            if names.contains(&next) {
+                continue;
+            }
+            if let Some(decl) = self.tools.get(&next) {
+                queue.extend(decl.needs.iter().cloned());
+                for provide in &decl.provides {
+                    if let Provide::Recipe(recipe) = provide {
+                        queue.extend(recipe.requires.iter().cloned());
+                    }
+                }
+            }
+            names.push(next);
+        }
+        names
+    }
+
+    /// Whether a recipe of the tool keys its entry by files of the
+    /// repository (`inputs`): what it resolves to then follows those
+    /// files' content.
+    pub fn built_from_repository(&self, tool: &str) -> bool {
+        self.tools.get(tool).is_some_and(|decl| {
+            decl.provides.iter().any(
+                |provide| matches!(provide, Provide::Recipe(recipe) if !recipe.inputs.is_empty()),
+            )
+        })
+    }
+
+    /// The completion marker of the store entry a tool resolved to;
+    /// `None` for a tool that is no store entry.
+    pub fn entry_marker(resolved: &Resolved) -> Option<PathBuf> {
+        match resolved.provenance {
+            Provenance::Store(_) => resolved
+                .prefix
+                .as_ref()
+                .map(|prefix| prefix.with_extension("ok")),
+            _ => None,
+        }
+    }
+
     /// Resolves a tool: probes, checks the pin, installs if a recipe has
     /// to. The answer is remembered for the life of this handle.
     pub fn resolve(&self, tool: &str) -> Result<Arc<Resolved>, Unresolved> {
@@ -481,7 +679,67 @@ impl Store {
             let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
             Arc::clone(memo.entry(tool.to_owned()).or_default())
         };
-        cell.get_or_init(|| self.resolve_fresh(tool)).clone()
+        cell.get_or_init(|| {
+            self.resolve_fresh(tool).map_err(|mut unresolved| {
+                // A failure of a needed tool carries that tool's hints.
+                if unresolved.hints.is_empty() && !unresolved.cause.starts_with("needs ") {
+                    unresolved.hints = self.hints(tool);
+                }
+                unresolved
+            })
+        })
+        .clone()
+    }
+
+    /// The hints of a tool in effect on this host, rendered, in the
+    /// order written: those whose `when` holds or that have none. A hint
+    /// that names `{version}` is left out while the tool has no pin
+    /// that says a version (none at all, or a moving pin or range the
+    /// lock has not recorded): no command is better than a wrong one.
+    /// What is asked is what the declaration says, whatever the tool
+    /// resolved from; nothing is probed and nothing is fetched.
+    pub fn hints(&self, tool: &str) -> Vec<String> {
+        let Some(decl) = self.tools.get(tool) else {
+            return Vec::new();
+        };
+        if decl.hints.is_empty() {
+            return Vec::new();
+        }
+        let version = self.hint_version(decl);
+        let exe = Self::exe_name(decl);
+        let mut out = Vec::new();
+        for hint in &decl.hints {
+            if let Some(when) = &hint.when
+                && !self.holds(when, version.as_deref()).unwrap_or(false)
+            {
+                continue;
+            }
+            let Ok(template) = Template::parse(&hint.command) else {
+                continue;
+            };
+            let lookup = |name: &str| match name {
+                "version" => version.clone(),
+                "exe" => Some(exe.clone()),
+                _ => None,
+            };
+            if let Ok(command) = template.finish(&lookup) {
+                out.push(command);
+            }
+        }
+        out
+    }
+
+    /// The version a hint's `{version}` stands for: the pin as written
+    /// when it is a version, else what the lock recorded for it.
+    fn hint_version(&self, decl: &ToolDecl) -> Option<String> {
+        let pin = self.declared_pin(decl).ok()??;
+        if !pin.range && versions::pin_kind(&pin.value) == PinKind::Literal {
+            return Some(pin.value);
+        }
+        self.locked(&decl.name)
+            .filter(|entry| entry.pin.as_deref() == Some(&pin.value))
+            .and_then(|entry| entry.listed.or(Some(entry.version)))
+            .filter(|version| !version.is_empty())
     }
 
     fn resolve_fresh(&self, tool: &str) -> Outcome {
@@ -492,6 +750,7 @@ impl Store {
             cause,
             detail,
             installable: false,
+            hints: Vec::new(),
         };
         let Some(decl) = self.tools.get(tool) else {
             return Err(fail(
@@ -514,6 +773,7 @@ impl Store {
             if let Err(error) = self.resolve(need) {
                 return Err(Unresolved {
                     installable: error.installable,
+                    hints: error.hints,
                     ..fail(
                         error.kind,
                         format!("needs {need}: {}", error.cause),
@@ -1124,6 +1384,13 @@ impl Store {
         self.task_env_keyed(tools, scratch, None)
     }
 
+    /// [`Self::task_env`] for a tool run outside a run (`relmap tools
+    /// exec`): there is no run, so a cache scoped to one is left to the
+    /// tool's own default instead of being refused.
+    pub fn tool_env(&self, tools: &[&str]) -> Result<TaskEnv, Unresolved> {
+        self.env_of(tools, None, None, true)
+    }
+
     /// [`Self::task_env`] with the checkout's caches keyed by `key` (see
     /// [`Self::cache_dir_keyed`]).
     pub fn task_env_keyed(
@@ -1131,6 +1398,16 @@ impl Store {
         tools: &[&str],
         scratch: Option<&Path>,
         key: Option<&str>,
+    ) -> Result<TaskEnv, Unresolved> {
+        self.env_of(tools, scratch, key, false)
+    }
+
+    fn env_of(
+        &self,
+        tools: &[&str],
+        scratch: Option<&Path>,
+        key: Option<&str>,
+        skip_run_caches: bool,
     ) -> Result<TaskEnv, Unresolved> {
         let mut order: Vec<Arc<Resolved>> = Vec::new();
         for tool in tools {
@@ -1149,6 +1426,9 @@ impl Store {
                 }
             }
             for cache in &decl.caches {
+                if skip_run_caches && cache.scope == CacheScope::Run {
+                    continue;
+                }
                 let dir = self
                     .cache_dir_keyed(&resolved.tool, cache, scratch, key)
                     .map_err(|e| Unresolved {
@@ -1157,11 +1437,13 @@ impl Store {
                         cause: e.message,
                         detail: String::new(),
                         installable: false,
+                        hints: Vec::new(),
                     })?;
                 if cache.scope != CacheScope::Run
                     && let Some(lock) = cache_in_use(&dir)
                 {
                     env.held.push(Arc::new(lock));
+                    env.caches.push(dir.clone());
                 }
                 vars.insert(cache.env.clone(), dir.to_string_lossy().into_owned());
             }

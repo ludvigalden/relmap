@@ -1,0 +1,11 @@
+// The same repository taking relmap's releases from a directory: the
+// asset base is a value of the recipe, which a map sets.
+repo demo {
+    configure relmap.relmap {
+        provide host
+        provide recipe from=relmap.release {
+            arg base "file://{repo}/dist"
+            bin relmap "relmap"
+        }
+    }
+}

@@ -50,6 +50,9 @@ pub(crate) struct Evaluated<'s> {
     pub(crate) head: String,
     pub(crate) channels: Vec<String>,
     pub(crate) watermark: Option<String>,
+    /// The shallow checkout the coverage walk ran into, when its scope
+    /// reaches the cut: the decisions rest on a history seen in part.
+    pub(crate) shallow: Option<crate::git::Shallow>,
 }
 
 /// Run `relmap decide`. Decisions that hold an error exit 1; a run
@@ -88,10 +91,28 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         .iter()
         .filter(|decision| decision.outcome.word() == "error")
         .count();
-    if errors > 0 {
+    let exit = if errors > 0 {
         Exit::Findings
     } else {
         Exit::Clean
+    };
+    cut_short(evaluated.shallow.as_ref(), exit)
+}
+
+/// The exit of a run whose coverage walk ran into the cut of a shallow
+/// checkout: the closing line, and exit 3 where nothing else failed,
+/// since commits behind the cut were never judged.
+pub(crate) fn cut_short(shallow: Option<&crate::git::Shallow>, exit: Exit) -> Exit {
+    match shallow {
+        Some(shallow) => {
+            shallow.say();
+            if exit == Exit::Clean {
+                Exit::Withheld
+            } else {
+                exit
+            }
+        }
+        None => exit,
     }
 }
 
@@ -127,7 +148,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
     let settled = session.settled()?;
     let mapped = session.mapped()?;
     let (assessed, read) =
-        coverage::assess(root, index, rewrites, settled, mapped, watermark.as_deref())?;
+        coverage::assess(root, index, rewrites, settled, mapped, watermark.as_slice())?;
     if let (Some(name), Some(commit)) = (&args.assume_covered, &watermark)
         && !behind_head(&read.commits, read.resolution.head(), commit)
     {
@@ -342,6 +363,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         }
     }
     let head = read.resolution.head().to_owned();
+    let shallow = read.shallow;
     let decisions = release_model::decide::decide(candidates, &remote, &order);
     let channels = release_model::decide::channels(settled, &args.branch);
     Ok(Evaluated {
@@ -357,6 +379,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         head,
         channels,
         watermark,
+        shallow,
     })
 }
 

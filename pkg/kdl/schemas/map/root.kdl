@@ -146,6 +146,28 @@ schema map version="0" {
             field reason Text
             field under "list<RepoPath>"
         }
+        // Another repository this one needs. With a `checkout`, a
+        // checkout of it must sit at that path; without one, it must
+        // only be reachable (a manifest fetches it). No revision is
+        // declared: which commit is used is the manifest's business.
+        object Repository {
+            field name Name
+            field origin RepositoryOrigin
+            // Relative to the repository root and leaving it: it starts
+            // with `..`.
+            field checkout "optional<Text>"
+            // Why the repository is needed, in a line.
+            field reason Text
+            // The repository works without it.
+            field optional Bool {
+                fallback #false
+            }
+        }
+        // Where a needed repository comes from: `origin git="URL"`, the
+        // spelling a source's origin has.
+        object RepositoryOrigin {
+            field git Text
+        }
     }
 
     node repo role=container type=Repo {
@@ -158,6 +180,7 @@ schema map version="0" {
         children class
         children exclude
         children untracked
+        children repository
         children workspace
         children unit
         children line
@@ -444,6 +467,41 @@ schema map version="0" {
             }
         }
         children under min-occurs=1
+    }
+
+    // A repository this one needs: `relmap list repositories` says
+    // whether its checkout is there. `vet map` checks the declaration
+    // and never looks at the path, which is the machine's state.
+    node repository role=declaration type=Repository {
+        parents repo
+        field name arg=0
+        field origin child=origin
+        field checkout {
+            from {
+                child checkout {
+                    argument 0
+                }
+            }
+        }
+        field reason {
+            from {
+                child reason {
+                    argument 0
+                }
+            }
+        }
+        field optional property=optional
+        children origin max-occurs=1
+        children checkout max-occurs=1
+        children reason max-occurs=1
+        identity {
+            domain repositories
+            compose qualified-name name
+        }
+    }
+
+    node origin type=RepositoryOrigin parent=repository {
+        field git property=git
     }
 
     reference TagRef target=Tag codec=NameSpelling lookup=tags qualification=explicit

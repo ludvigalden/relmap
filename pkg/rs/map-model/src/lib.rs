@@ -16,6 +16,7 @@ mod ignored;
 mod index;
 mod infer;
 mod link;
+mod repository;
 mod rules;
 mod template;
 mod tree;
@@ -50,6 +51,7 @@ pub use index::{
     Unresolved,
 };
 pub use link::{areas, channels, link};
+pub use repository::{Repository, checkout_path, origin_key};
 pub use rules::rules;
 pub use tree::Tree;
 
@@ -76,6 +78,8 @@ pub struct Model {
     applies: Vec<(Apply, Site)>,
     excludes: Vec<Exclude>,
     untracked: Vec<Untracked>,
+    /// The repositories this one needs, by name.
+    repositories: BTreeMap<String, Repository>,
     /// The only places the tree is read.
     areas: Vec<Declared<Area>>,
     /// Ignored paths a local document lets the walk enter.
@@ -202,6 +206,11 @@ impl Model {
                 &declared.site,
             )
         })
+    }
+
+    /// The repositories this one needs, in the order of their names.
+    pub fn repositories(&self) -> impl Iterator<Item = &Repository> {
+        self.repositories.values()
     }
 
     /// The paths each `untracked` declares, with its reason.

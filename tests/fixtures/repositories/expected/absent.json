@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "query": "list repositories",
+  "map_local": null,
+  "repositories": [
+    {
+      "name": "extras",
+      "origin": "https://github.com/example/extras",
+      "checkout": "../extras",
+      "reason": "the examples build against it when it is there",
+      "optional": true,
+      "state": "absent",
+      "at": null,
+      "remote": null
+    },
+    {
+      "name": "kdlith",
+      "origin": "https://github.com/example/kdlith",
+      "checkout": null,
+      "reason": "Cargo.toml takes the kdlith crates from git",
+      "optional": false,
+      "state": "unchecked",
+      "at": null,
+      "remote": null
+    },
+    {
+      "name": "shared",
+      "origin": "https://github.com/example/shared",
+      "checkout": "../shared",
+      "reason": "the app crate takes two crates from this checkout",
+      "optional": false,
+      "state": "absent",
+      "at": null,
+      "remote": null
+    },
+    {
+      "name": "toolkit-go",
+      "origin": "https://github.com/example/toolkit-go",
+      "checkout": "../toolkit-go",
+      "reason": "go.mod replaces the module with this path",
+      "optional": false,
+      "state": "absent",
+      "at": null,
+      "remote": null
+    }
+  ]
+}

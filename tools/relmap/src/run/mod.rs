@@ -6,6 +6,7 @@ mod batching;
 mod commits;
 mod committed;
 mod discover;
+mod exec;
 mod guard;
 mod plan;
 mod prerequisites;

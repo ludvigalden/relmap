@@ -9,10 +9,10 @@ use map_kdl::types as read;
 use run_model::Declarations;
 use run_model::expand::substitute;
 use tool_store::{
-    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Licence, PinSelect, PinSource,
-    PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature, SignatureKind,
-    Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere, VersionMethod, VersionProbe,
-    VersionSource,
+    Bin, CacheDecl, CacheScope, DigestFormat, DigestFrom, Fetch, Hint, Licence, PinSelect,
+    PinSource, PinnedDigest, Provide, Recipe, Require, Resolve, ResolveMethod, Run, Signature,
+    SignatureKind, Step, Store, StoreError, ToolDecl, Unpack, UnpackKind, ValueWhere,
+    VersionMethod, VersionProbe, VersionSource,
 };
 
 use map_model::{Finding, Index, Model, Tree};
@@ -99,6 +99,14 @@ pub(crate) fn decls(declared: &Declarations, root: &Path) -> Vec<ToolDecl> {
                 })
                 .collect(),
             needs: effective.needs.clone(),
+            hints: tool
+                .hints
+                .iter()
+                .map(|hint| Hint {
+                    command: hint.command.as_str().to_owned(),
+                    when: hint.when.as_ref().map(|when| when.as_str().to_owned()),
+                })
+                .collect(),
             caches: tool
                 .caches
                 .iter()

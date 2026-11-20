@@ -1,0 +1,67 @@
+// One of two repositories of an environment: a tool a recipe builds,
+// pinned as the other repository pins it, an install action, a linter
+// that runs the tool, and a suite.
+repo demo {
+    import "$relmap/profiles/core/parsers.kdl"
+
+    area "."
+
+    class text {
+        glob "*.txt"
+    }
+
+    tool stub {
+        about "The stand-in the cases run instead of a real tool"
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+    }
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        pin "3.1"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}"
+            bin rt "bin/rt"
+        }
+    }
+
+    // path:line:column: severity: message
+    parser gcc format=lines {
+        match #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+): (?<severity>error|warning): (?<message>.*)$"#
+        severity {
+            map error error
+            map warning warn
+        }
+        rule default="diag"
+    }
+    // ok N - name / not ok N - name
+    parser tap format=lines {
+        test #"^(?<status>ok|not ok) \d+ - (?<name>.+)$"# {
+            map ok passed
+            map "not ok" failed
+        }
+    }
+
+    action deps kind=install {
+        on repo
+        check "test" "-f" "installed.marker"
+        run "stub" "write" "installed.marker" "done"
+    }
+    action lint kind=lint tool=demo.rt {
+        on files {
+            classes text
+        }
+        check "rt" "replay" "replay/clean" "{files}" {
+            ok 0
+            findings 1
+            parse demo.gcc
+        }
+    }
+    action suite kind=test tool=demo.stub {
+        on files {
+            classes text
+        }
+        run "stub" "replay" "replay/suite" "{files}" {
+            parse demo.tap
+        }
+    }
+}

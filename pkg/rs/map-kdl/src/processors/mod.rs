@@ -28,8 +28,8 @@ use crate::types::{
     AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Commits, Configure,
     Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes, Gitignore,
     Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Line, Parser, Policy, Prefer,
-    RecipeTemplate, RepoEnv, Rule, SecretBinding, SecretSource, SignalSource, Style, Suite,
-    Suppress, Tag, Target, TestProvider, TestsAllow, Tool, Track, Unit, Untested, Untracked,
+    RecipeTemplate, RepoEnv, Repository, Rule, SecretBinding, SecretSource, SignalSource, Style,
+    Suite, Suppress, Tag, Target, TestProvider, TestsAllow, Tool, Track, Unit, Untested, Untracked,
     Withhold, Work, Workspace,
 };
 use crate::{bindings, contexts, types};
@@ -46,6 +46,7 @@ item_type! {
         Class => Class,
         Exclude => Exclude,
         Untracked => Untracked,
+        Repository => Repository,
         Workspace => WorkspaceRecord,
         Unit => Unit,
         Line => Line,
@@ -107,6 +108,7 @@ impl Item {
             Self::Input(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Line(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Part(value) => ::core::option::Option::Some(value.name.as_str()),
+            Self::Repository(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Rule(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Tag(value) => ::core::option::Option::Some(value.name.as_str()),
             Self::Target(value) => ::core::option::Option::Some(value.name.as_str()),

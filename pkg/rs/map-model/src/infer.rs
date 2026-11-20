@@ -79,6 +79,129 @@ pub(crate) fn manifests(
     edges
 }
 
+/// A dependency a manifest takes from a path that leaves the
+/// repository.
+pub(crate) struct Outside {
+    /// The manifest, from the repository root.
+    pub(crate) manifest: String,
+    /// Where the dependency lies, from the repository root: it starts
+    /// with `..`.
+    pub(crate) path: String,
+}
+
+/// Every dependency the manifests of the components take from a path
+/// that leaves the repository, by manifest and path, each once: the
+/// `path` of an entry of a dependency table a TOML inference reads
+/// (`name = { path = "…" }` or `[dependencies.NAME]`), and the path a
+/// `replace … => PATH` directive gives in a file a `line` inference
+/// reads (a `go.mod`). Such a path is never an edge: it ends at no unit
+/// of this map. A manifest that cannot be read is reported where its
+/// edges are read, and yields nothing here.
+pub(crate) fn outside(catalog: &Catalog, tree: &Tree, classified: &Classification) -> Vec<Outside> {
+    let mut found: BTreeSet<(String, String)> = BTreeSet::new();
+    for (at, component) in classified.components() {
+        for kind in component.kinds() {
+            let Some(decl) = catalog.kinds.get(kind) else {
+                continue;
+            };
+            for inference in decl.infers.iter().filter(|i| i.mode == InferMode::Manifest) {
+                let [method, file, query, ..] = inference.operands.as_slice() else {
+                    continue;
+                };
+                let manifest = glob::join(at, file);
+                if !tree.has(&manifest) {
+                    continue;
+                }
+                let Ok(text) = tree.text(&manifest) else {
+                    continue;
+                };
+                let paths = match method.as_str() {
+                    "line" => replacements(&text),
+                    "toml" => table_paths(&text, query),
+                    _ => Vec::new(),
+                };
+                for path in paths {
+                    if let Some(path) = crate::repository::leaving(at, &path) {
+                        found.insert((manifest.clone(), path));
+                    }
+                }
+            }
+        }
+    }
+    found
+        .into_iter()
+        .map(|(manifest, path)| Outside { manifest, path })
+        .collect()
+}
+
+/// The `path` of every entry of the table a query (`dependencies.*`)
+/// selects: an inline table and a `[dependencies.NAME]` table read
+/// alike.
+fn table_paths(text: &str, query: &str) -> Vec<String> {
+    let Ok(table) = text.parse::<toml::Table>() else {
+        return Vec::new();
+    };
+    let mut selected = &table;
+    for segment in query.split('.').filter(|segment| *segment != "*") {
+        match selected.get(segment).and_then(toml::Value::as_table) {
+            Some(next) => selected = next,
+            None => return Vec::new(),
+        }
+    }
+    selected
+        .values()
+        .filter_map(|entry| entry.get("path")?.as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The file paths `replace` directives name after `=>`, single-line or
+/// in a `replace ( … )` block: a `go.mod` replacement by a directory,
+/// which is written `./…`, `../…` or absolute. A replacement by another
+/// module at a version names no path.
+fn replacements(text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut in_block = false;
+    for line in text.lines() {
+        let line = line.split("//").next().unwrap_or_default().trim();
+        let entry = if in_block {
+            if line.starts_with(')') {
+                in_block = false;
+                continue;
+            }
+            line
+        } else {
+            let Some(rest) = line.strip_prefix("replace") else {
+                continue;
+            };
+            if !rest.starts_with([' ', '\t', '(']) {
+                continue;
+            }
+            let rest = rest.trim();
+            if rest.starts_with('(') {
+                in_block = true;
+                continue;
+            }
+            rest
+        };
+        let Some((_, target)) = entry.split_once("=>") else {
+            continue;
+        };
+        let Some(word) = target.split_whitespace().next() else {
+            continue;
+        };
+        let word = word.trim_matches('"');
+        if word.starts_with("./")
+            || word.starts_with("../")
+            || word == ".."
+            || word.starts_with('/')
+        {
+            found.push(word.to_owned());
+        }
+    }
+    found
+}
+
 /// What one manifest entry names: a unit by its identifier, or a path.
 enum Target {
     Name(String),

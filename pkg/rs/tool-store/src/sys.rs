@@ -52,6 +52,22 @@ pub(crate) fn lock_exclusive(_file: &File, _wait: bool) -> io::Result<bool> {
     ))
 }
 
+/// Clears the close-on-exec flag of `file`.
+#[cfg(unix)]
+pub(crate) fn keep_across_exec(file: &File) -> io::Result<()> {
+    use rustix::io::{FdFlags, fcntl_getfd, fcntl_setfd};
+    let flags = fcntl_getfd(file)?;
+    fcntl_setfd(file, flags - FdFlags::CLOEXEC)?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn keep_across_exec(_file: &File) -> io::Result<()> {
+    Err(io::Error::other(
+        "the tool store supports Linux and macOS only",
+    ))
+}
+
 /// Whether `path` is a regular file someone may execute.
 #[cfg(unix)]
 pub(crate) fn is_executable(path: &Path) -> bool {

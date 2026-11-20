@@ -1,0 +1,8 @@
+change coverage-base {
+    summary "Bound coverage at a base: only a branch's own commits"
+    category added
+    impact public
+    touches "pkg/rs/changelog-model" "pkg/rs/diagnostics" "tools/relmap" "@repo"
+    commit "21b24d0a9f0122d3969eff64236973be37581bc6"
+    detail "relmap coverage --base REF judges only the commits git calls REF..HEAD, floored at every merge base of HEAD and REF, so a branch is not failed for commits of its base that lack a record. An unknown base is RELMAP-COV010. The suggest line of an uncovered commit names the date folder its record belongs in instead of YYYY/MM/DD."
+}

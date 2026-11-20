@@ -1,6 +1,7 @@
 //! `relmap tools list|install|doctor` and `relmap store path|ls|gc|verify`:
 //! what the map pins, what this host resolved and installed, and the
-//! upkeep of the store the installed tools live in.
+//! upkeep of the store the installed tools live in. `tools path`,
+//! `tools exec` and `tools shims` are in `exec.rs`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -37,6 +38,17 @@ pub(crate) enum ToolsCommand {
     /// Compare what the local lock records with the newest version each
     /// pin allows and the newest version published
     Outdated(ToolsArgs),
+    /// Resolve the named tools, or every tool in use, as a run does and
+    /// print where each of their executables is
+    Path(super::exec::ToolsPathArgs),
+    /// Run the executable the map of the nearest root resolves for a
+    /// name, in the environment a task of its tool gets; relmap's own
+    /// failures exit 3
+    Exec(super::exec::ToolsExecArgs),
+    /// Write a directory of shims, one per executable name the tools of
+    /// the named roots provide, each running that name through `tools
+    /// exec`
+    Shims(super::exec::ToolsShimsArgs),
 }
 
 #[derive(Debug, clap::Args)]
@@ -198,7 +210,7 @@ fn store_alone(options: &Options, json: bool) -> Result<Store, Exit> {
 }
 
 /// A tool that did not resolve, through the registry.
-fn unresolved(error: &Unresolved) {
+pub(super) fn unresolved(error: &Unresolved) {
     let code =
         run_model::codes::of_tool_failure(error.kind.code()).unwrap_or(&diagnostics::TOOL_MISSING);
     eprintln!(
@@ -218,10 +230,18 @@ fn unresolved(error: &Unresolved) {
     }
 }
 
+/// The hints in effect of a tool that did not resolve from the host, one
+/// `hint: NS.TOOL: COMMAND` line each on stderr.
+fn hint_lines(store: &Store, name: &str) {
+    for hint in store.hints(name) {
+        eprintln!("hint: {name}: {hint}");
+    }
+}
+
 /// The tools a whole-repository `check`, `fix`, `test` or `install`
 /// would use, with what they need. Actions that select nothing, lack
 /// their configuration or run only when named are left out.
-fn used(world: &World) -> Vec<String> {
+pub(super) fn used(world: &World) -> Vec<String> {
     let decls = &world.decls;
     let index = world.index();
     let mut labels: Vec<String> = decls
@@ -281,6 +301,9 @@ pub(crate) fn tools(command: ToolsCommand) -> Exit {
         ToolsCommand::Doctor(args) => doctor(args),
         ToolsCommand::Versions(args) => versions(args),
         ToolsCommand::Outdated(args) => outdated(args),
+        ToolsCommand::Path(args) => super::exec::path(args),
+        ToolsCommand::Exec(args) => super::exec::exec(args),
+        ToolsCommand::Shims(args) => super::exec::shims(args),
     }
 }
 
@@ -297,6 +320,9 @@ fn list(args: ToolsArgs) -> Exit {
     };
     let used = used(&world);
     let names: Vec<String> = store.tool_names().map(str::to_owned).collect();
+    if args.json {
+        println!("{}", header("tools list", &world, &store));
+    }
     let mut exit = Exit::Clean;
     for name in names {
         let pin = match store.pin(&name) {
@@ -328,19 +354,11 @@ fn list(args: ToolsArgs) -> Exit {
             .or_else(|| store.declared_size(&name));
         let is_used = used.contains(&name);
         if args.json {
-            println!(
-                "{}",
-                json!({
-                    "type": "tool",
-                    "name": name,
-                    "pin": pin.as_ref().map(|(value, _)| value),
-                    "pin_source": pin.as_ref().map(|(_, source)| source),
-                    "version": version,
-                    "provenance": provenance,
-                    "size": size,
-                    "used": is_used,
-                })
-            );
+            let mut record = Record::of(&store, &used, &name);
+            record.version = version.map(str::to_owned);
+            record.provenance = provenance.map(str::to_owned);
+            record.size = size;
+            println!("{}", record.json(&store));
         } else {
             println!(
                 "tool {name} pin {} from {} version {} provenance {} used {}{}",
@@ -357,32 +375,161 @@ fn list(args: ToolsArgs) -> Exit {
     exit
 }
 
+/// The schema of the stream the tools verbs write under `--json`.
+const TOOLS_SCHEMA: &str = "relmap-tools/1";
+
+/// The first line of a tools verb's `--json` stream: the schema of the
+/// records that follow, the verb, and what it ran against.
+pub(super) fn header(query: &str, world: &World, store: &Store) -> serde_json::Value {
+    json!({
+        "type": "header",
+        "schema": TOOLS_SCHEMA,
+        "query": query,
+        "root": world.root,
+        "platform": store.platform().id(),
+        "store": store.root(),
+        "map_local": world.decls.map_local,
+    })
+}
+
+/// The hints in effect for a tool: what the map says to run where
+/// relmap does not install it, as the store renders them for this
+/// host. Every record is built through it, so the `hints` field is
+/// always present.
+fn hints(store: &Store, name: &str) -> Vec<String> {
+    store.hints(name)
+}
+
+/// One tool record of the `relmap-tools/1` stream: every field of the
+/// contract, each always written (`reference/tools_and_store.md` in the
+/// usage profile holds the table).
+pub(super) struct Record {
+    name: String,
+    used: bool,
+    pin: Option<(String, String)>,
+    state: &'static str,
+    version: Option<String>,
+    provenance: Option<String>,
+    bins: Vec<(String, PathBuf)>,
+    installed: bool,
+    size: Option<u64>,
+    seconds: Option<f64>,
+    cause: Option<String>,
+    detail: Option<String>,
+    notes: Vec<String>,
+}
+
+impl Record {
+    /// The record of `name` before anything is known of how it
+    /// resolves: its pin as declared and whether it is used.
+    fn of(store: &Store, used: &[String], name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            used: used.iter().any(|known| known == name),
+            pin: store.pin(name).ok().flatten(),
+            state: "recorded",
+            version: None,
+            provenance: None,
+            bins: Vec::new(),
+            installed: false,
+            size: None,
+            seconds: None,
+            cause: None,
+            detail: None,
+            notes: Vec::new(),
+        }
+    }
+
+    /// The record of what resolving `name` answered.
+    pub(super) fn resolved(
+        store: &Store,
+        used: &[String],
+        name: &str,
+        outcome: &Result<std::sync::Arc<tool_store::Resolved>, Unresolved>,
+    ) -> Self {
+        let mut record = Self::of(store, used, name);
+        match outcome {
+            Ok(resolved) => {
+                record.state = "ok";
+                record.version.clone_from(&resolved.version);
+                record.provenance = Some(resolved.provenance.to_string());
+                record.bins.clone_from(&resolved.bins);
+                record.installed = resolved.installed;
+                record.size = resolved.size;
+                record.seconds = Some(resolved.seconds);
+                record.notes.clone_from(&resolved.notes);
+                // A pin no source of the store's yields (an override) is
+                // still the pin the tool satisfies.
+                if record.pin.is_none()
+                    && let Some(pin) = &resolved.pin
+                {
+                    record.pin = Some((pin.clone(), "declared".to_owned()));
+                }
+            }
+            Err(error) => {
+                record.state = if error.installable {
+                    "installable"
+                } else {
+                    error.kind.code()
+                };
+                record.cause = Some(error.cause.clone());
+                record.detail = Some(error.detail.clone()).filter(|detail| !detail.is_empty());
+            }
+        }
+        record
+    }
+
+    /// The record as one JSON object, fields in the contract's order.
+    pub(super) fn json(&self, store: &Store) -> serde_json::Value {
+        let from_host = self
+            .provenance
+            .as_deref()
+            .is_some_and(|provenance| provenance.starts_with("host:"));
+        json!({
+            "type": "tool",
+            "name": self.name,
+            "used": self.used,
+            "pin": self.pin.as_ref().map(|(value, _)| value),
+            "pin_source": self.pin.as_ref().map(|(_, source)| source),
+            "state": self.state,
+            "version": self.version,
+            "provenance": self.provenance,
+            "key": self.provenance.as_deref().and_then(|provenance| provenance.strip_prefix("store:")),
+            "bins": self
+                .bins
+                .iter()
+                .map(|(name, path)| json!({"name": name, "path": path}))
+                .collect::<Vec<_>>(),
+            "installed": self.installed,
+            "size": self.size,
+            "seconds": self.seconds,
+            "cause": self.cause,
+            "detail": self.detail,
+            "notes": self.notes,
+            "hints": if from_host { Vec::new() } else { hints(store, &self.name) },
+        })
+    }
+}
+
 /// Resolve `names` one by one and print each; the exit is withheld when
-/// one does not resolve.
-fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
+/// one does not resolve. `used` is what the records' `used` field reads.
+fn resolve_each(store: &Store, names: &[String], used: &[String], json: bool) -> Exit {
     let mut exit = Exit::Clean;
     for name in names {
-        match store.resolve(name) {
+        let outcome = store.resolve(name);
+        if json {
+            println!(
+                "{}",
+                Record::resolved(store, used, name, &outcome).json(store)
+            );
+        }
+        match outcome {
             Ok(resolved) => {
-                let provenance = resolved.provenance.to_string();
-                if json {
+                if !json {
                     println!(
-                        "{}",
-                        json!({
-                            "type": "tool",
-                            "name": name,
-                            "state": "ok",
-                            "pin": resolved.pin,
-                            "version": resolved.version,
-                            "provenance": provenance,
-                            "installed": resolved.installed,
-                            "size": resolved.size,
-                        })
-                    );
-                } else {
-                    println!(
-                        "tool {name} ok version {} provenance {provenance}{}{}",
+                        "tool {name} ok version {} provenance {}{}{}",
                         resolved.version.as_deref().unwrap_or("-"),
+                        resolved.provenance,
                         if resolved.installed { " installed" } else { "" },
                         resolved
                             .size
@@ -393,40 +540,25 @@ fn resolve_each(store: &Store, names: &[String], json: bool) -> Exit {
                 for note in &resolved.notes {
                     eprintln!("note: {name}: {note}");
                 }
+                if !matches!(resolved.provenance, tool_store::Provenance::Host(_)) {
+                    hint_lines(store, name);
+                }
             }
             // Asked without installing (doctor), a tool a recipe would
             // install can be had: said so, and no failure.
             Err(error) if error.installable => {
-                if json {
-                    println!(
-                        "{}",
-                        json!({
-                            "type": "tool",
-                            "name": name,
-                            "state": "installable",
-                            "cause": error.cause,
-                        })
-                    );
-                } else {
+                if !json {
                     println!("tool {name} installable: {}", error.cause);
                 }
+                hint_lines(store, name);
             }
             Err(error) => {
                 exit = Exit::Withheld;
-                if json {
-                    println!(
-                        "{}",
-                        json!({
-                            "type": "tool",
-                            "name": name,
-                            "state": error.kind.code(),
-                            "cause": error.cause,
-                        })
-                    );
-                } else {
+                if !json {
                     println!("tool {name} {}", error.kind.code());
                 }
                 unresolved(&error);
+                hint_lines(store, name);
             }
         }
     }
@@ -448,8 +580,9 @@ fn install(args: ToolsInstallArgs) -> Exit {
         Ok(store) => store,
         Err(error) => return super::store_refusal(args.json, &error),
     };
+    let used = used(&world);
     let names = if args.tools.is_empty() {
-        used(&world)
+        used.clone()
     } else {
         args.tools.clone()
     };
@@ -460,7 +593,17 @@ fn install(args: ToolsInstallArgs) -> Exit {
             return Exit::Usage;
         }
     }
-    let exit = resolve_each(&store, &names, args.json);
+    if args.json {
+        println!("{}", header("tools install", &world, &store));
+    }
+    let exit = resolve_each(&store, &names, &used, args.json);
+    write_lock(&store);
+    exit
+}
+
+/// Writes what was resolved into the local lock; a lock that cannot be
+/// written is a warning, since the tools resolved all the same.
+pub(super) fn write_lock(store: &Store) {
     if let Err(error) = store.write_lock() {
         eprintln!(
             "{}",
@@ -473,7 +616,6 @@ fn install(args: ToolsInstallArgs) -> Exit {
             )
         );
     }
-    exit
 }
 
 fn doctor(args: ToolsArgs) -> Exit {
@@ -489,11 +631,14 @@ fn doctor(args: ToolsArgs) -> Exit {
         Ok(found) => found,
         Err(exit) => return exit,
     };
-    if !args.json {
+    if args.json {
+        println!("{}", header("tools doctor", &world, &store));
+    } else {
         println!("store {}", store.root().display());
         println!("platform {}", store.platform().id());
     }
-    resolve_each(&store, &used(&world), args.json)
+    let used = used(&world);
+    resolve_each(&store, &used, &used, args.json)
 }
 
 /// `relmap tools versions NAME`: what the tool lists, newest first.
@@ -799,6 +944,7 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                         "busy_caches": report.busy_caches,
                         "work_copies": report.work.iter().map(|(dir, checkout, bytes)| json!({"dir": dir, "checkout_gone": checkout, "bytes": bytes})).collect::<Vec<_>>(),
                         "busy_work_copies": report.busy_work,
+                        "exec": report.answers.iter().map(|(name, checkout)| json!({"file": name, "checkout_gone": checkout})).collect::<Vec<_>>(),
                         "bytes": report.bytes,
                     })
                 );
@@ -831,8 +977,11 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                 for dir in &report.busy_work {
                     println!("busy work-copy {dir}");
                 }
+                for (name, checkout) in &report.answers {
+                    println!("{verb} exec {name} checkout-gone={checkout}");
+                }
                 println!(
-                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={} work-copies={} busy-work-copies={}",
+                    "store: {verb}={} busy={} downloads={} leftovers={} bytes={} caches={} busy-caches={} work-copies={} busy-work-copies={} exec={}",
                     report.removed.len(),
                     report.busy.len(),
                     report.downloads,
@@ -841,7 +990,8 @@ pub(crate) fn store(command: StoreCommand) -> Exit {
                     report.caches.len(),
                     report.busy_caches.len(),
                     report.work.len(),
-                    report.busy_work.len()
+                    report.busy_work.len(),
+                    report.answers.len()
                 );
             }
             Exit::Clean

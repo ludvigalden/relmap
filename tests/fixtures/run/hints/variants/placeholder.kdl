@@ -1,0 +1,8 @@
+// A hint that names a placeholder a hint does not take.
+repo demo {
+    tool cc {
+        version "no-such-cc-anywhere" "--version" match=#"(?<version>\S+)"#
+        provide host
+        hint "install into {prefix}"
+    }
+}

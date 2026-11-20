@@ -1,0 +1,68 @@
+// Tools with hints: one only the host can provide and does not, one the
+// host provides, and one a recipe installs once the host is refused.
+// A hint is shown where the tool did not resolve from the host, and
+// only where its condition holds.
+repo demo {
+    tool cc {
+        about "A C compiler only the host can provide"
+        version "no-such-cc-anywhere" "--version" match=#"(?<version>\S+)"#
+        pin "12.2"
+        provide host
+        hint "apt-get install -y build-essential" when="distro ubuntu"
+        hint "xcode-select --install" when="os macos"
+        hint "install {exe} at {version} by hand"
+    }
+    tool here {
+        version "stub" "--version" match=#"stub (?<version>\S+)"#
+        provide host
+        hint "never said: stub is on PATH"
+    }
+    tool rt {
+        version "rt" "--version" match=#"rt (?<version>\S+)"#
+        pin "3.1"
+        provide host
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "rt" "3.1.4"
+            bin rt "bin/rt"
+        }
+        hint "host-rt-setup {version}"
+    }
+    tool unpinned {
+        version "no-such-unpinned-anywhere" "--version" match=#"(?<version>\S+)"#
+        provide host
+        hint "needs a pin to say {version}"
+        hint "get {exe}"
+    }
+    action with-cc kind=lint tool=demo.cc {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action with-here kind=lint tool=demo.here {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action with-rt kind=lint tool=demo.rt {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+    action with-unpinned kind=lint tool=demo.unpinned {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/clean" "{files}" {
+            parse demo.gcc
+        }
+    }
+}

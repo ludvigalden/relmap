@@ -345,7 +345,7 @@ impl Run<'_> {
                 &loaded.rewrites,
                 &loaded.settled,
                 &loaded.mapped,
-                None,
+                &[],
             )?;
             for probe in &assessed.1.probes {
                 trace_git(indexing, which, probe, "history read for refs and coverage");
@@ -548,7 +548,9 @@ fn holds_conflict_markers(path: &Path) -> bool {
 }
 
 /// Step 3: every ref a staged change or rewrite record writes resolves,
-/// through the rewrites, to an ancestor of HEAD.
+/// through the rewrites, to an ancestor of HEAD, and every staged
+/// change record is filed under its date (`RELMAP-PATH005`): the UTC
+/// day of the newest commit it names as written.
 fn staged_refs(run: &mut Run) -> Step {
     let changes = match run.staged_records(CHANGES) {
         Ok(found) => found,
@@ -563,6 +565,8 @@ fn staged_refs(run: &mut Run) -> Step {
     }
     let root = run.root.clone();
     let mut found: Vec<(String, String, String)> = Vec::new();
+    let mut misfiled: Vec<(String, String)> = Vec::new();
+    let shallow;
     {
         let (slugs, pairs) = match run.loaded() {
             Ok(loaded) => (
@@ -571,11 +575,24 @@ fn staged_refs(run: &mut Run) -> Step {
             ),
             Err(exit) => return Step::Stop(exit),
         };
-        let (_, read) = match run.coverage() {
-            Ok(assessed) => assessed,
-            Err(exit) => return Step::Stop(exit),
+        if let Err(exit) = run.coverage() {
+            return Step::Stop(exit);
+        }
+        // Assessed just above; read beside the index it was read from.
+        let Some(loaded) = run.loaded.as_ref() else {
+            return Step::Next;
+        };
+        let Some((_, read)) = loaded.coverage.as_ref() else {
+            return Step::Next;
         };
         let resolution = &read.resolution;
+        shallow = crate::refs::cut(&root, resolution);
+        for filed in changelog_model::misfiled(&loaded.index, &loaded.rewrites, resolution) {
+            let at = paths::shown(&root, filed.path());
+            if changes.contains(&at) {
+                misfiled.push((at, crate::refs::misfiled_message(&root, &filed)));
+            }
+        }
         for written in resolution.refs() {
             let at = paths::shown(&root, written.path());
             let through_staged = match written.outcome() {
@@ -591,12 +608,20 @@ fn staged_refs(run: &mut Run) -> Step {
                 continue;
             }
             if let Err(why) = written.outcome() {
-                found.push((at, written.raw().to_owned(), why.reason().to_owned()));
+                found.push((
+                    at,
+                    written.raw().to_owned(),
+                    crate::git::reason(why, shallow.as_ref()).to_owned(),
+                ));
             }
         }
         for (record, target, why) in resolution.unresolved_targets() {
             if slugs.contains(record) {
-                found.push((record.clone(), target.clone(), why.reason().to_owned()));
+                found.push((
+                    record.clone(),
+                    target.clone(),
+                    crate::git::reason(*why, shallow.as_ref()).to_owned(),
+                ));
             }
         }
         let behind = ancestors(&read.commits, resolution.head());
@@ -608,6 +633,9 @@ fn staged_refs(run: &mut Run) -> Step {
     }
     found.sort();
     found.dedup();
+    let cut_short = found.iter().any(|(_, _, why)| {
+        why == crate::git::NOT_IN_SHALLOW || why == crate::git::NO_ANCESTRY_IN_SHALLOW
+    });
     for (at, commit, why) in found {
         run.refuse(
             &diagnostics::STAGED_REF_NOT_ANCESTOR,
@@ -616,6 +644,12 @@ fn staged_refs(run: &mut Run) -> Step {
             ),
             &at,
         );
+    }
+    for (at, message) in misfiled {
+        run.refuse(&diagnostics::CHANGE_MISFILED, &message, &at);
+    }
+    if let (true, Some(shallow)) = (cut_short, &shallow) {
+        shallow.say();
     }
     Step::Next
 }

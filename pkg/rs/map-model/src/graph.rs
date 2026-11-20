@@ -11,7 +11,7 @@ use map_kdl::types::{EdgeEffect, InputKind};
 use crate::classify::Classification;
 use crate::identity::Identities;
 use crate::infer;
-use crate::{Catalog, Finding, Model, Tree, glob};
+use crate::{Catalog, Finding, Model, Site, Tree, glob};
 
 /// The prefix that names an input as a unit of the graph.
 pub const INPUT_PREFIX: &str = "input:";
@@ -354,6 +354,26 @@ pub fn connect(
             .map(|input| format!("{INPUT_PREFIX}{}", input.name.as_str())),
     );
     let inferred = infer::manifests(catalog, tree, classified, identities, &mut graph.findings);
+    // A dependency taken from outside the repository is a need the map
+    // declares, whatever the machine holds there.
+    for outside in infer::outside(catalog, tree, classified) {
+        let declared = model.repositories().any(|repository| {
+            repository
+                .checkout
+                .as_deref()
+                .is_some_and(|checkout| crate::repository::covers(checkout, &outside.path))
+        });
+        if !declared {
+            graph.findings.push(Finding::new(
+                &diagnostics::UNDECLARED_REPOSITORY,
+                format!(
+                    "{} takes a dependency from {}, which leaves the repository, and no repository declares a checkout there; declare repository NAME {{ origin git=\"URL\"; checkout \"PATH\"; reason \"…\" }} with that path, or the directory above it that holds the checkout",
+                    outside.manifest, outside.path
+                ),
+                Site::new(outside.manifest.clone(), None),
+            ));
+        }
+    }
     let suppressed: BTreeSet<(&str, &str)> = model
         .suppressions
         .iter()

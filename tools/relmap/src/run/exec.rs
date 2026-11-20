@@ -1,0 +1,1000 @@
+//! `relmap tools path|exec|shims`: the tools the map resolves, used
+//! outside a run. Which tool an executable name means, the path it
+//! resolved to, the tool run in place of relmap, and a directory of
+//! shims that does so for every name the map provides.
+//!
+//! `tools exec` answers from a per-checkout answer file in the store
+//! while nothing it was derived from changed, so a shim costs a few
+//! milliseconds and not a reading of the map.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
+
+use diagnostics::Level;
+use run_exec::Options;
+use serde_json::{Value, json};
+use tool_store::{Provenance, Resolved, Store, TaskEnv};
+
+use super::World;
+use super::store::{Record, header, unresolved, used, write_lock};
+use crate::Exit;
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsPathArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Install nothing: a tool only a recipe provides resolves only when
+    /// the store holds it already
+    #[arg(long)]
+    no_install: bool,
+    /// Write the header and one tool record per tool (relmap-tools/1)
+    /// instead of one line per executable
+    #[arg(long)]
+    json: bool,
+    /// The tools, each by its NS.NAME or by the name of an executable it
+    /// provides (default: every tool a check, fix, test or install of
+    /// the whole repository would use)
+    #[arg(value_name = "NS.TOOL|EXE")]
+    names: Vec<String>,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsExecArgs {
+    /// Set nothing but PATH: none of the tool's declared environment,
+    /// dropped variables and cache locations
+    #[arg(long)]
+    plain: bool,
+    /// What a shim asks for: outside any root, or where the root's map
+    /// provides no such executable, run the next one of that name on
+    /// PATH instead of failing
+    #[arg(long)]
+    shim: bool,
+    /// The executable, by its name or by the NS.NAME of its tool
+    #[arg(value_name = "EXE")]
+    exe: String,
+    /// The tool's arguments; write -- before them
+    #[arg(
+        value_name = "ARGS",
+        trailing_var_arg = true,
+        allow_hyphen_values = true
+    )]
+    args: Vec<OsString>,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsShimsArgs {
+    /// The directory the shims are written to, created when missing
+    #[arg(long, value_name = "DIR")]
+    out: PathBuf,
+    /// A repository root whose tools get a shim; repeatable (default:
+    /// the nearest directory at or above the current one that holds
+    /// map/)
+    #[arg(long = "root", value_name = "DIR")]
+    roots: Vec<PathBuf>,
+    /// Roots named by a pattern: an absolute path with exactly one `*`,
+    /// matching the directories that hold map/; repeatable
+    #[arg(long = "roots", value_name = "PATTERN")]
+    patterns: Vec<String>,
+}
+
+/// What an executable name means in a map.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Provided {
+    /// One tool provides it. `exe` is the executable's name; `None`
+    /// (the tool was named, not an executable) is the tool's own.
+    One { tool: String, exe: Option<String> },
+    /// Several tools provide it at the step that decides.
+    Ambiguous(Vec<String>),
+}
+
+/// Every name `tools path` and `tools exec` take, and what each means:
+/// each declared tool by its `NS.TOOL`, and each executable name by the
+/// one tool in use that provides it, else the one declared tool that
+/// does. Two candidates at the same step make the name ambiguous.
+fn provided(store: &Store, used: &[String]) -> BTreeMap<String, Provided> {
+    let mut by_name: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
+    for tool in &tools {
+        for name in store.executables(tool) {
+            let (in_use, declared) = by_name.entry(name).or_default();
+            if used.contains(tool) {
+                in_use.push(tool.clone());
+            }
+            declared.push(tool.clone());
+        }
+    }
+    let mut out: BTreeMap<String, Provided> = by_name
+        .into_iter()
+        .map(|(name, (in_use, declared))| {
+            let candidates = if in_use.is_empty() { declared } else { in_use };
+            let meaning = match candidates.as_slice() {
+                [tool] => Provided::One {
+                    tool: tool.clone(),
+                    exe: Some(name.clone()),
+                },
+                _ => Provided::Ambiguous(candidates),
+            };
+            (name, meaning)
+        })
+        .collect();
+    // `NS.TOOL` always settles it, whatever executable has that name.
+    for tool in tools {
+        out.insert(tool.clone(), Provided::One { tool, exe: None });
+    }
+    out
+}
+
+/// The request error of a name several tools provide.
+fn ambiguous(name: &str, tools: &[String]) {
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            Level::Error,
+            &diagnostics::AMBIGUOUS_EXECUTABLE,
+            &format!(
+                "{name} is an executable several tools provide ({}); name one as NS.TOOL",
+                tools.join(", ")
+            ),
+            "the request",
+            None,
+        )
+    );
+}
+
+/// The path of the executable `exe` of a resolved tool (`None`: its
+/// own). A name the tool provides only through a recipe, where the tool
+/// came from the host, is looked up on the invoking PATH, directories
+/// of shims left out. `Err` says why there is none.
+fn located(store: &Store, resolved: &Resolved, exe: Option<&str>) -> Result<PathBuf, String> {
+    let Some(name) = exe else {
+        return resolved.exe().cloned().ok_or_else(|| {
+            format!(
+                "{} resolved to {} and holds no executable",
+                resolved.tool, resolved.provenance
+            )
+        });
+    };
+    if let Some((_, path)) = resolved.bins.iter().find(|(known, _)| known == name) {
+        return Ok(path.clone());
+    }
+    match &resolved.provenance {
+        Provenance::Host(_) => {
+            tool_store::which_without_shims(name, store.host_path()).ok_or_else(|| {
+                format!(
+                    "{} was resolved from the host ({}), and {name} is not on PATH",
+                    resolved.tool, resolved.provenance
+                )
+            })
+        }
+        provenance => Err(format!(
+            "{} was resolved from {provenance}, which holds no {name}",
+            resolved.tool
+        )),
+    }
+}
+
+/// `relmap tools path`: one `exe NAME tool NS.TOOL version V provenance
+/// P path PATH` line per executable of the named tools, or of every
+/// tool in use.
+pub(super) fn path(args: ToolsPathArgs) -> Exit {
+    let options = Options {
+        no_install: args.no_install,
+        json: args.json,
+        ..Options::default()
+    };
+    let world = match World::open(args.root, false) {
+        Ok(world) => world,
+        Err(exit) => return exit,
+    };
+    let store = match world.store(&options) {
+        Ok(store) => store,
+        Err(exit) => return exit,
+    };
+    let used = used(&world);
+    // What to print: a tool with one of its executables, or with all.
+    let mut wanted: Vec<(String, Option<String>)> = Vec::new();
+    if args.names.is_empty() {
+        wanted.extend(used.iter().map(|tool| (tool.clone(), None)));
+    } else {
+        let names = provided(&store, &used);
+        for name in &args.names {
+            match names.get(name) {
+                Some(Provided::One { tool, exe }) => wanted.push((tool.clone(), exe.clone())),
+                Some(Provided::Ambiguous(tools)) => {
+                    ambiguous(name, tools);
+                    return Exit::Usage;
+                }
+                None => {
+                    eprintln!("relmap: no tool or executable is named {name}");
+                    return Exit::Usage;
+                }
+            }
+        }
+    }
+    if args.json {
+        println!("{}", header("tools path", &world, &store));
+    }
+    let mut exit = Exit::Clean;
+    let mut recorded: BTreeSet<String> = BTreeSet::new();
+    for (tool, exe) in &wanted {
+        let outcome = store.resolve(tool);
+        if args.json && recorded.insert(tool.clone()) {
+            println!(
+                "{}",
+                Record::resolved(&store, &used, tool, &outcome).json(&store)
+            );
+        }
+        let resolved = match outcome {
+            Ok(resolved) => resolved,
+            Err(error) => {
+                exit = Exit::Withheld;
+                unresolved(&error);
+                continue;
+            }
+        };
+        let bins: Vec<(String, PathBuf)> = match exe {
+            None => resolved.bins.clone(),
+            Some(name) => match located(&store, &resolved, Some(name)) {
+                Ok(path) => vec![(name.clone(), path)],
+                Err(why) => {
+                    eprintln!("relmap: {name}: {why}");
+                    exit = Exit::Withheld;
+                    continue;
+                }
+            },
+        };
+        if !args.json {
+            for (name, path) in &bins {
+                println!(
+                    "exe {name} tool {tool} version {} provenance {} path {}",
+                    resolved.version.as_deref().unwrap_or("-"),
+                    resolved.provenance,
+                    path.display()
+                );
+            }
+        }
+        for note in &resolved.notes {
+            eprintln!("note: {tool}: {note}");
+        }
+    }
+    write_lock(&store);
+    exit
+}
+
+/// The schema of the answer file.
+const ANSWERS_SCHEMA: &str = "relmap-exec/1";
+
+/// The variables besides those a `provide env` names that decide what a
+/// tool resolves to.
+const RESOLUTION_VARIABLES: [&str; 3] = ["RELMAP_PLATFORM", "RELMAP_OS_RELEASE", "RELMAP_CPUINFO"];
+
+/// The size and modification time (nanoseconds since the epoch) of what
+/// is at `path`; `None` when nothing is.
+fn stat(path: &Path) -> Option<(u64, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| {
+            u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)
+        });
+    Some((meta.len(), modified))
+}
+
+/// A stamp entry: the path with its size and modification time, nulls
+/// for a path nothing is at.
+fn stamped(path: &Path) -> Value {
+    match stat(path) {
+        Some((size, modified)) => json!([path, size, modified]),
+        None => json!([path, null, null]),
+    }
+}
+
+/// Whether a stamp entry still describes what is at its path.
+fn stamp_holds(entry: &Value) -> bool {
+    let Some(path) = entry.get(0).and_then(Value::as_str) else {
+        return false;
+    };
+    let now = stat(Path::new(path));
+    let then = entry
+        .get(1)
+        .and_then(Value::as_u64)
+        .zip(entry.get(2).and_then(Value::as_u64));
+    now == then
+}
+
+/// What the answers of a checkout were derived from: relmap itself, the
+/// invoking PATH without directories of shims, the variables that steer
+/// resolution, and each file and directory read. One change to any of
+/// it and the answer file is void.
+struct Stamp {
+    /// The PATH tools are looked up on.
+    path: String,
+    /// Each variable's value, `None` when unset.
+    env: BTreeMap<String, Option<String>>,
+    /// Stamp entries, see [`stamped`].
+    files: Vec<Value>,
+}
+
+impl Stamp {
+    /// The stamp of the checkout at `root` as things stand: relmap's
+    /// executable, every directory and file under `map/` and
+    /// `map.local/`, `sources.kdl`, and each pin file a declared tool
+    /// reads.
+    fn taken(root: &Path, store: &Store) -> Self {
+        let mut paths: BTreeSet<PathBuf> = BTreeSet::new();
+        if let Ok(own) = std::env::current_exe() {
+            paths.insert(own);
+        }
+        for dir in ["map", "map.local"] {
+            let mut pending = vec![root.join(dir)];
+            while let Some(dir) = pending.pop() {
+                if let Ok(entries) = std::fs::read_dir(&dir) {
+                    for entry in entries.flatten() {
+                        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                            pending.push(entry.path());
+                        } else {
+                            paths.insert(entry.path());
+                        }
+                    }
+                }
+                paths.insert(dir);
+            }
+        }
+        paths.insert(root.join("sources.kdl"));
+        let mut env: BTreeMap<String, Option<String>> = RESOLUTION_VARIABLES
+            .iter()
+            .map(|name| ((*name).to_owned(), std::env::var(name).ok()))
+            .collect();
+        let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
+        for tool in &tools {
+            paths.extend(store.pin_files(tool));
+            for name in store.env_names(tool) {
+                let value = std::env::var(&name).ok();
+                env.insert(name, value);
+            }
+        }
+        Self {
+            path: store.host_path().to_owned(),
+            env,
+            files: paths.iter().map(|path| stamped(path)).collect(),
+        }
+    }
+}
+
+/// The answer file of one checkout, as read or as about to be written.
+struct Answers {
+    /// Where it is kept.
+    file: PathBuf,
+    /// The document: schema, root, relmap's version, the stamp, the
+    /// names the map provides and the answers resolved so far.
+    document: Value,
+}
+
+impl Answers {
+    /// The answer file of the checkout at `root`, when it reads and its
+    /// stamp still holds. Nothing of the map is read.
+    fn valid(file: &Path, root: &Path, path: &str) -> Option<Self> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let document: Value = serde_json::from_str(&text).ok()?;
+        let text_at = |key: &str| document.get(key).and_then(Value::as_str);
+        if text_at("schema") != Some(ANSWERS_SCHEMA)
+            || text_at("relmap") != Some(env!("CARGO_PKG_VERSION"))
+            || text_at("root").map(Path::new) != Some(root)
+            || text_at("path") != Some(path)
+        {
+            return None;
+        }
+        let env = document.get("env")?.as_object()?;
+        if !env
+            .iter()
+            .all(|(name, value)| std::env::var(name).ok().as_deref() == value.as_str())
+        {
+            return None;
+        }
+        if !document.get("files")?.as_array()?.iter().all(stamp_holds) {
+            return None;
+        }
+        Some(Self {
+            file: file.to_path_buf(),
+            document,
+        })
+    }
+
+    /// A new answer file for the checkout at `root`: the stamp, what
+    /// each name means, and no answer yet.
+    fn fresh(file: &Path, root: &Path, stamp: Stamp, names: &BTreeMap<String, Provided>) -> Self {
+        let provided: serde_json::Map<String, Value> = names
+            .iter()
+            .map(|(name, meaning)| {
+                let value = match meaning {
+                    Provided::One { tool, exe } => json!({"tool": tool, "exe": exe}),
+                    Provided::Ambiguous(tools) => json!({"ambiguous": tools}),
+                };
+                (name.clone(), value)
+            })
+            .collect();
+        Self {
+            file: file.to_path_buf(),
+            document: json!({
+                "schema": ANSWERS_SCHEMA,
+                "root": root,
+                "relmap": env!("CARGO_PKG_VERSION"),
+                "path": stamp.path,
+                "env": stamp.env,
+                "files": stamp.files,
+                "provided": provided,
+                "answers": {},
+            }),
+        }
+    }
+
+    /// What `name` means in the checkout's map; `None` when the map
+    /// provides no such executable.
+    fn meaning(&self, name: &str) -> Option<Provided> {
+        let entry = self.document.get("provided")?.get(name)?;
+        if let Some(tools) = entry.get("ambiguous").and_then(Value::as_array) {
+            return Some(Provided::Ambiguous(
+                tools
+                    .iter()
+                    .filter_map(|tool| tool.as_str().map(str::to_owned))
+                    .collect(),
+            ));
+        }
+        Some(Provided::One {
+            tool: entry.get("tool")?.as_str()?.to_owned(),
+            exe: entry.get("exe").and_then(Value::as_str).map(str::to_owned),
+        })
+    }
+
+    /// The answer kept for `name`, when what it names is still there:
+    /// the executable, and each store entry and cache it was resolved
+    /// with.
+    fn answer(&self, name: &str) -> Option<Answer> {
+        let entry = self.document.get("answers")?.get(name)?;
+        let texts = |key: &str| -> Option<Vec<String>> {
+            entry
+                .get(key)?
+                .as_array()?
+                .iter()
+                .map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        };
+        let answer = Answer {
+            exe: PathBuf::from(entry.get("exe")?.as_str()?),
+            dirs: texts("dirs")?.into_iter().map(PathBuf::from).collect(),
+            set: entry
+                .get("set")?
+                .as_object()?
+                .iter()
+                .map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+                .collect::<Option<Vec<_>>>()?,
+            drop: texts("drop")?,
+            caches: texts("caches")?.into_iter().map(PathBuf::from).collect(),
+            markers: entry
+                .get("markers")?
+                .as_array()?
+                .iter()
+                .map(|marker| {
+                    Some((
+                        PathBuf::from(marker.get(0)?.as_str()?),
+                        marker.get(1)?.as_u64()?,
+                    ))
+                })
+                .collect::<Option<Vec<_>>>()?,
+        };
+        let executable = std::fs::metadata(&answer.exe).is_ok_and(|meta| meta.is_file());
+        let entries = answer
+            .markers
+            .iter()
+            .all(|(marker, size)| stat(marker).is_some_and(|(now, _)| now == *size));
+        let caches = answer.caches.iter().all(|dir| dir.is_dir());
+        (executable && entries && caches).then_some(answer)
+    }
+
+    /// Keeps `answer` for `name`.
+    fn keep(&mut self, name: &str, answer: &Answer) {
+        let markers: Vec<Value> = answer
+            .markers
+            .iter()
+            .map(|(marker, size)| json!([marker, size]))
+            .collect();
+        let set: serde_json::Map<String, Value> = answer
+            .set
+            .iter()
+            .map(|(name, value)| (name.clone(), json!(value)))
+            .collect();
+        if let Some(answers) = self
+            .document
+            .get_mut("answers")
+            .and_then(Value::as_object_mut)
+        {
+            answers.insert(
+                name.to_owned(),
+                json!({
+                    "exe": answer.exe,
+                    "dirs": answer.dirs,
+                    "set": set,
+                    "drop": answer.drop,
+                    "caches": answer.caches,
+                    "markers": markers,
+                }),
+            );
+        }
+    }
+
+    /// Writes the file, whole or not at all. A file that cannot be
+    /// written costs the next call a reading of the map and nothing
+    /// else, so the failure is not said.
+    fn write(&self) {
+        let Some(dir) = self.file.parent() else {
+            return;
+        };
+        if std::fs::create_dir_all(dir).is_err() {
+            return;
+        }
+        let mut staged = self.file.clone().into_os_string();
+        staged.push(format!(".{}.tmp", std::process::id()));
+        if std::fs::write(&staged, format!("{}\n", self.document)).is_ok()
+            && std::fs::rename(&staged, &self.file).is_err()
+        {
+            let _ = std::fs::remove_file(&staged);
+        }
+    }
+}
+
+/// How one executable is run: what the answer file keeps per name.
+struct Answer {
+    /// The executable.
+    exe: PathBuf,
+    /// The directories that lead the tool's PATH.
+    dirs: Vec<PathBuf>,
+    /// The variables set: the tools' `env` and each cache's variable.
+    set: Vec<(String, String)>,
+    /// The variables of the caller the tool does not inherit.
+    drop: Vec<String>,
+    /// The store caches the variables point at.
+    caches: Vec<PathBuf>,
+    /// The completion marker of each store entry the answer was
+    /// resolved with, and its size.
+    markers: Vec<(PathBuf, u64)>,
+}
+
+/// Replaces relmap with `exe`. PATH is led by `answer`'s directories
+/// (`None`: the caller's environment as it is); unless `plain`, the
+/// tool's variables are set and dropped and its caches are held against
+/// collection for as long as it runs. Returns only when the program
+/// could not be started.
+fn become_tool(
+    name: &str,
+    exe: &Path,
+    args: &[OsString],
+    answer: Option<&Answer>,
+    plain: bool,
+) -> Exit {
+    let mut command = Command::new(exe);
+    command.args(args);
+    if let Some(answer) = answer {
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let env = TaskEnv {
+            path: answer.dirs.clone(),
+            ..TaskEnv::default()
+        };
+        command.env("PATH", env.path_var(&inherited.to_string_lossy()));
+        if !plain {
+            command.envs(answer.set.iter().map(|(name, value)| (name, value)));
+            for name in &answer.drop {
+                command.env_remove(name);
+            }
+            for dir in &answer.caches {
+                // The lock goes with the tool: its file stays open in
+                // the program relmap becomes.
+                if let Some(lock) = tool_store::hold_cache(dir)
+                    && tool_store::keep_across_exec(&lock).is_ok()
+                {
+                    std::mem::forget(lock);
+                }
+            }
+        }
+        for (marker, _) in &answer.markers {
+            tool_store::mark_entry_used(marker);
+        }
+    }
+    // The tool takes signals as if relmap had never blocked any.
+    run_exec::signals::clear_in_child(&mut command);
+    let error = replace(&mut command);
+    eprintln!("relmap: {name}: cannot run {}: {error}", exe.display());
+    Exit::Withheld
+}
+
+/// `exec`: the process becomes `command`. The error when it cannot.
+#[cfg(unix)]
+fn replace(command: &mut Command) -> std::io::Error {
+    use std::os::unix::process::CommandExt as _;
+    command.exec()
+}
+
+#[cfg(not(unix))]
+fn replace(_command: &mut Command) -> std::io::Error {
+    std::io::Error::other("the tool store supports Linux and macOS only")
+}
+
+/// What a shim does where no map answers: the next executable of that
+/// name on PATH, directories of shims left out, in the caller's own
+/// environment; a failure when there is none.
+fn fall_through(name: &str, args: &[OsString], here: &Path) -> Exit {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    match tool_store::which_without_shims(name, &path.to_string_lossy()) {
+        Some(exe) => become_tool(name, &exe, args, None, true),
+        None => {
+            eprintln!(
+                "relmap: {name}: no map at or above {} provides it, and no other {name} is on PATH",
+                here.display()
+            );
+            Exit::Withheld
+        }
+    }
+}
+
+/// `relmap tools exec`: the executable the map of the nearest root
+/// resolves for a name, run in place of relmap. Every failure of
+/// relmap's own is one line and exit 3; 1 and 2 are the tool's.
+pub(super) fn exec(args: ToolsExecArgs) -> Exit {
+    let name = args.exe.as_str();
+    let here = match std::env::current_dir().and_then(|dir| dir.canonicalize()) {
+        Ok(here) => here,
+        Err(error) => {
+            eprintln!("relmap: {name}: cannot read the current directory: {error}");
+            return Exit::Withheld;
+        }
+    };
+    let Some(root) = super::nearest_root(&here) else {
+        if args.shim {
+            return fall_through(name, &args.args, &here);
+        }
+        eprintln!("relmap: {name}: no map at or above {}", here.display());
+        return Exit::Withheld;
+    };
+    let options = Options::default();
+    let file = match tool_store::exec_answers(&options.env, &root) {
+        Ok(file) => file,
+        Err(error) => {
+            eprintln!(
+                "relmap: {name}: the tool store cannot be used: {}",
+                error.message
+            );
+            return Exit::Withheld;
+        }
+    };
+    let path = tool_store::without_shims(options.env.get("PATH").map_or("", String::as_str));
+    // Stamp unchanged: straight from the file, the map unread.
+    if let Some(answers) = Answers::valid(&file, &root, &path) {
+        match answers.meaning(name) {
+            None if args.shim => return fall_through(name, &args.args, &here),
+            Some(Provided::One { .. }) => {
+                if let Some(answer) = answers.answer(name) {
+                    return become_tool(name, &answer.exe, &args.args, Some(&answer), args.plain);
+                }
+            }
+            // Said below, where the map is read: the errors are rare
+            // and need not be fast.
+            None | Some(Provided::Ambiguous(_)) => {}
+        }
+    }
+    resolve_and_exec(&args, &here, &root, &file, &path, &options)
+}
+
+/// The slow way of `tools exec`: the map is read and the tool resolved
+/// as a run resolves it (installed when a recipe has to, the local lock
+/// written), the answer file is rewritten, and relmap becomes the tool.
+fn resolve_and_exec(
+    args: &ToolsExecArgs,
+    here: &Path,
+    root: &Path,
+    file: &Path,
+    path: &str,
+    options: &Options,
+) -> Exit {
+    let name = args.exe.as_str();
+    let Ok(world) = World::open(Some(root.to_path_buf()), false) else {
+        eprintln!(
+            "relmap: {name}: the map at {} does not read",
+            root.display()
+        );
+        return Exit::Withheld;
+    };
+    let Ok(store) = world.store(options) else {
+        return Exit::Withheld;
+    };
+    let names = provided(&store, &used(&world));
+    // What was kept for other names stays while the stamp holds; a void
+    // file starts again.
+    let stamp = Stamp::taken(root, &store);
+    let mut answers = Answers::valid(file, root, path)
+        .unwrap_or_else(|| Answers::fresh(file, root, stamp, &names));
+    let (tool, exe) = match names.get(name) {
+        Some(Provided::One { tool, exe }) => (tool.clone(), exe.clone()),
+        Some(Provided::Ambiguous(tools)) => {
+            answers.write();
+            ambiguous(name, tools);
+            return Exit::Withheld;
+        }
+        None => {
+            answers.write();
+            if args.shim {
+                return fall_through(name, &args.args, here);
+            }
+            eprintln!(
+                "relmap: {name}: the map at {} provides no executable of that name",
+                root.display()
+            );
+            return Exit::Withheld;
+        }
+    };
+    // Inside a root that provides the name, a tool that cannot be had
+    // is an error, for a shim as for anyone: never another version.
+    let cannot = |error: &tool_store::Unresolved| {
+        eprintln!(
+            "relmap: {name}: {} cannot be had ({}): {}",
+            error.tool,
+            error.kind.code(),
+            error.cause
+        );
+        Exit::Withheld
+    };
+    let resolved = match store.resolve(&tool) {
+        Ok(resolved) => resolved,
+        Err(error) => return cannot(&error),
+    };
+    let located = match located(&store, &resolved, exe.as_deref()) {
+        Ok(path) => path,
+        Err(why) => {
+            eprintln!("relmap: {name}: {why}");
+            return Exit::Withheld;
+        }
+    };
+    let env = match store.tool_env(&[tool.as_str()]) {
+        Ok(env) => env,
+        Err(error) => return cannot(&error),
+    };
+    write_lock(&store);
+    let closure = store.closure_names(&tool);
+    let entries: Vec<Arc<Resolved>> = closure
+        .iter()
+        .filter_map(|tool| store.resolve(tool).ok())
+        .collect();
+    let answer = Answer {
+        exe: located,
+        dirs: env.path.clone(),
+        set: env.vars.clone(),
+        drop: env.drop.clone(),
+        caches: env.caches.clone(),
+        markers: entries
+            .iter()
+            .filter_map(|resolved| Store::entry_marker(resolved))
+            .filter_map(|marker| stat(&marker).map(|(size, _)| (marker, size)))
+            .collect(),
+    };
+    // The task environment's own locks are let go: the ones the tool
+    // keeps are taken again, to be inherited.
+    drop(env);
+    // A tool built from the repository's own files resolves by their
+    // content, which no stamp of a few files covers: it is resolved
+    // anew each time, and its answer is not kept.
+    if !closure.iter().any(|tool| store.built_from_repository(tool)) {
+        // Resolving wrote the local lock, which lies under map.local/:
+        // the stamp is of the tree as it is now.
+        let stamp = Stamp::taken(root, &store);
+        if let Some(document) = answers.document.as_object_mut() {
+            document.insert("files".to_owned(), json!(stamp.files));
+            document.insert("env".to_owned(), json!(stamp.env));
+        }
+        answers.keep(name, &answer);
+    }
+    answers.write();
+    become_tool(name, &answer.exe, &args.args, Some(&answer), args.plain)
+}
+
+/// The first two lines of a shim, before the path of the relmap that
+/// wrote it.
+const SHIM_HEAD: &str = "#!/bin/sh\nexec '";
+
+/// `text` as it stands between single quotes in a shell script.
+fn quoted(text: &str) -> String {
+    text.replace('\'', "'\\''")
+}
+
+/// The shim of `name`, calling the relmap at `relmap`.
+fn shim(relmap: &str, name: &str) -> String {
+    format!(
+        "{SHIM_HEAD}{}' tools exec --shim '{}' -- \"$@\"\n",
+        quoted(relmap),
+        quoted(name)
+    )
+}
+
+/// Whether `text` is the shim of `name` as some relmap wrote it.
+fn is_shim(text: &str, name: &str) -> bool {
+    text.starts_with(SHIM_HEAD)
+        && text.ends_with(&format!(
+            "' tools exec --shim '{}' -- \"$@\"\n",
+            quoted(name)
+        ))
+        && text.lines().count() == 2
+}
+
+/// Whether an executable name can be a file of the shim directory.
+fn shimmable(name: &str) -> bool {
+    !name.is_empty() && !name.starts_with('.') && !name.contains(['/', '\0', '\n'])
+}
+
+/// Writes `text` to `path` as an executable file, whole or not at all.
+fn write_executable(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut staged = path.as_os_str().to_owned();
+    staged.push(format!(".{}.tmp", std::process::id()));
+    let staged = PathBuf::from(staged);
+    std::fs::write(&staged, text)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))?;
+    }
+    std::fs::rename(&staged, path)
+}
+
+/// `relmap tools shims --out DIR`: one shim per executable name a tool
+/// of the named roots provides that relmap can deliver (a tool with a
+/// recipe or an environment provider; a name only host tools provide
+/// gets none and is counted), the marker that keeps the directory out
+/// of every tool lookup, and nothing else: shims of names that get none
+/// any more are removed, and a file relmap did not write is left alone
+/// and said.
+pub(super) fn shims(args: ToolsShimsArgs) -> Exit {
+    // One shim directory serves every root named: the roots are read
+    // here, in this process, and never fanned out to one run each.
+    let roots: Vec<Option<PathBuf>> = if args.roots.is_empty() && args.patterns.is_empty() {
+        vec![None]
+    } else {
+        match crate::roots::expand(&args.roots, &args.patterns, crate::roots::Marker::Map) {
+            Ok(roots) => roots.into_iter().map(Some).collect(),
+            Err(exit) => return exit,
+        }
+    };
+    let mut names: BTreeSet<String> = BTreeSet::new();
+    let mut host_only: BTreeSet<String> = BTreeSet::new();
+    let options = Options {
+        no_install: true,
+        frozen: true,
+        ..Options::default()
+    };
+    for root in roots {
+        let world = match World::open(root, false) {
+            Ok(world) => world,
+            Err(exit) => return exit,
+        };
+        let store = match world.store(&options) {
+            Ok(store) => store,
+            Err(exit) => return exit,
+        };
+        let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
+        for tool in &tools {
+            let provided = store
+                .executables(tool)
+                .into_iter()
+                .filter(|name| shimmable(name));
+            if store.deliverable(tool) {
+                names.extend(provided);
+            } else {
+                host_only.extend(provided);
+            }
+        }
+    }
+    // A name only host tools provide gets no shim: relmap could only
+    // hand back the host's own executable, at the price of standing
+    // between the caller and every `sh` and `grep` of the machine.
+    host_only.retain(|name| !names.contains(name));
+    let relmap = match std::env::current_exe() {
+        Ok(relmap) => relmap.to_string_lossy().into_owned(),
+        Err(error) => {
+            eprintln!("relmap: cannot tell where relmap itself is: {error}");
+            return Exit::Withheld;
+        }
+    };
+    let dir = &args.out;
+    let marker = dir.join(tool_store::SHIM_MARKER);
+    let held: Vec<String> = match std::fs::read_dir(dir) {
+        Ok(entries) => {
+            let mut held: Vec<String> = entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect();
+            held.sort();
+            held
+        }
+        Err(_) => Vec::new(),
+    };
+    if !held.is_empty() && !marker.is_file() {
+        eprintln!(
+            "relmap: {} is not empty and holds no {} marker: it is not a directory of shims; name an empty or a new directory",
+            dir.display(),
+            tool_store::SHIM_MARKER
+        );
+        return Exit::Usage;
+    }
+    let failed = |what: &str, path: &Path, error: &std::io::Error| {
+        eprintln!("relmap: cannot {what} {}: {error}", path.display());
+        Exit::Withheld
+    };
+    if let Err(error) = std::fs::create_dir_all(dir) {
+        return failed("create", dir, &error);
+    }
+    if !marker.is_file()
+        && let Err(error) = std::fs::write(
+            &marker,
+            "Shims written by relmap tools shims. No tool is looked up in this directory.\n",
+        )
+    {
+        return failed("write", &marker, &error);
+    }
+    let (mut written, mut unchanged, mut removed, mut foreign) = (0usize, 0usize, 0usize, 0usize);
+    let mut blocked = false;
+    // What is there: a shim of a name no root provides any more goes; a
+    // file relmap did not write stays, and is said.
+    for name in held.iter().filter(|name| *name != tool_store::SHIM_MARKER) {
+        let path = dir.join(name);
+        let own = std::fs::read_to_string(&path).is_ok_and(|text| is_shim(&text, name));
+        if !own {
+            foreign += 1;
+            let wanted = names.contains(name);
+            blocked |= wanted;
+            println!("foreign {name}");
+            eprintln!(
+                "relmap: {} was not written by relmap tools shims; it is left alone{}",
+                path.display(),
+                if wanted {
+                    ", and no shim stands for that name: remove it and run this again"
+                } else {
+                    ""
+                }
+            );
+        } else if !names.contains(name) {
+            if let Err(error) = std::fs::remove_file(&path) {
+                return failed("remove", &path, &error);
+            }
+            removed += 1;
+            println!("removed {name}");
+        }
+    }
+    for name in &names {
+        let path = dir.join(name);
+        let text = shim(&relmap, name);
+        match std::fs::read_to_string(&path) {
+            Ok(old) if old == text => unchanged += 1,
+            Ok(old) if !is_shim(&old, name) => {}
+            // Anything else at that name (a directory, a file that does
+            // not read as text) was said above as foreign.
+            Err(_) if path.exists() => {}
+            _ => {
+                if let Err(error) = write_executable(&path, &text) {
+                    return failed("write", &path, &error);
+                }
+                written += 1;
+                println!("shim {name}");
+            }
+        }
+    }
+    println!(
+        "shims: dir={} names={} written={written} unchanged={unchanged} removed={removed} foreign={foreign} host-only={}",
+        dir.display(),
+        names.len(),
+        host_only.len()
+    );
+    if blocked { Exit::Findings } else { Exit::Clean }
+}

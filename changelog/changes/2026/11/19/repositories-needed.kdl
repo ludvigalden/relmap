@@ -1,0 +1,11 @@
+change repositories-needed {
+    summary "Declare the repositories a repository needs, and list their state"
+    category added
+    impact public
+    touches "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/map-model" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap" "@repo"
+    commit "cd08135a105267b0e0033144e1389cbf2fc53b64"
+    commit "3076a85de7715066edaee887e5f86321574c80dd"
+    commit "8075a02d6446a5762701810e277e997cd5e55d8d"
+    commit "12e4346f972510e19f90ed88ec71eb8ecc2197d1"
+    detail "A map declares repository NAME { origin git=\"URL\"; checkout \"PATH\"; reason \"TEXT\" }: a repository that must be checked out at a path beside this one, or, without a checkout, only reachable. relmap list repositories says for each whether a checkout of that origin is present at the path, another repository is there, or nothing is, and exits 1 when one that is not optional is absent or other; --json writes one document. vet map never looks at the sibling path, and warns (RELMAP-MAP014) of a go.mod replace or a Cargo path dependency that leaves the repository with no declaration covering it; a checkout that stays inside the repository is RELMAP-MAP015."
+}

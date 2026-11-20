@@ -1,7 +1,7 @@
 //! The `records FILE` expectation: stdout's JSON lines against the
 //! file's, record by record. Durations, the composed case's place,
-//! scratch names, store keys and work-copy keys vary per run and are
-//! levelled first.
+//! scratch names, store keys, platforms and work-copy keys vary per run
+//! or per machine and are levelled first.
 
 use std::path::Path;
 
@@ -51,6 +51,32 @@ fn level_hex(text: &str, marker: &str) -> String {
     out
 }
 
+/// `text` with the platform and the key of every store entry it names
+/// (`store/v1/entries/TOOL/VERSION/PLATFORM/KEY`) cut down to `*`: both
+/// follow the machine the case runs on.
+fn level_entries(text: &str) -> String {
+    const MARKER: &str = "store/v1/entries/";
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(MARKER) {
+        let (before, after) = rest.split_at(at + MARKER.len());
+        out.push_str(before);
+        let mut parts = after.splitn(5, '/');
+        match (parts.next(), parts.next(), parts.next(), parts.next()) {
+            (Some(tool), Some(version), Some(_), Some(_)) => {
+                out.push_str(&format!("{tool}/{version}/*/*"));
+                rest = parts.next().map_or("", |tail| {
+                    out.push('/');
+                    tail
+                });
+            }
+            _ => rest = after,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn level_text(text: &str, places: &Places<'_>) -> String {
     let canonical = |path: &Path| {
         std::fs::canonicalize(path)
@@ -68,6 +94,7 @@ fn level_text(text: &str, places: &Places<'_>) -> String {
     // A work copy's place: keyed by its checkout and its group.
     let text = level_hex(&text, "relmap/work/");
     let text = level_hex(&text, "relmap/work/*/");
+    let text = level_entries(&text);
     level_hex(&text, "store:")
 }
 
@@ -82,7 +109,12 @@ fn level(value: Value, places: &Places<'_>) -> Value {
             members
                 .into_iter()
                 .filter(|(key, _)| key != "seconds")
-                .map(|(key, value)| (key, level(value, places)))
+                .map(|(key, value)| match (key.as_str(), &value) {
+                    // A store entry's key and the platform it was built
+                    // for, as the tools records give them.
+                    ("key" | "platform", Value::String(_)) => (key, Value::String("*".to_owned())),
+                    _ => (key, level(value, places)),
+                })
                 .collect(),
         ),
         other => other,

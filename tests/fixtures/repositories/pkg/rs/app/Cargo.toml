@@ -1,0 +1,15 @@
+[package]
+name = "rig-app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rig-core = { path = "../core" }
+shared-wire = { path = "../../../../shared/crates/wire" }
+serde = "1"
+
+[dev-dependencies.shared-testing]
+path = "../../../../shared/crates/testing"
+
+[build-dependencies]
+shared-build = { version = "0.1", path = "../../../../shared" }
