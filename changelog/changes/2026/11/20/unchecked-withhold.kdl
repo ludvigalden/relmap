@@ -1,0 +1,8 @@
+change unchecked-withhold {
+    summary "Let a map policy withhold a check that leaves files unchecked"
+    category added
+    impact public
+    touches "input:library" "tools/relmap" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/diagnostics" "pkg/rs/map-kdl"
+    commit "0db3837c3f4ecf42c3541636860bce14d8fc4105"
+    detail "A map that writes policy { unchecked withhold } has the files of a check request that no action in effect selects withhold the verdict: the run is withheld with the cause unchecked, exits 3 and names each file with RELMAP-EXE026, so a scoped check that drops a path never reports complete. Without the line those files are counted and noted as before; fix, plan and the pre-commit hook are unaffected."
+}
