@@ -1,0 +1,9 @@
+change release-state {
+    summary "Answer release state per channel in every verb"
+    category breaking
+    impact public
+    touches "pkg/rs/release-model" "tools/relmap"
+    commit "7b19b40adc0fbdf08fcbefc4eec082c554772a50"
+    detail "latest, pending, version, decide, explain, lock suggest and export now share one rule. A change is released on a channel when a release record of its line there includes it and does not defer it, or carries it through the record it is built on or promotes; with no channel named, released means released on some channel that is not ephemeral. A channel's current release is its record of highest precedence, and a line's current release the newest dated of its channels' current releases. relmap version used to count a change any record included, a preview among them; it now counts only what its target channel released, so a stable build is unknown while a change its release needs is released only on rc or in a preview, and decide counts a change only a preview includes as waiting for a release record."
+    migration "A pipeline that reads relmap version for a default (stable) build may now see +unknown with a hash where it saw a bare version: release the changes on that channel, or name the channel that released them with --channel."
+}
