@@ -3142,7 +3142,7 @@ case tern-decide-main-text
     exit 1
     stdout decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
     stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
-    stdout decision tern stable none version 0.3.0 tag tern-v0.3.0 reason tag exists and identity matches
+    stdout decision tern stable none version 0.3.0 tag tern-v0.3.0 reason unreleased changes need a release record pending 2
     stdout decision notify rc none version null reason no release on this channel
     stdout decision api stable error uncovered-commits commits [c0ffee0000000000000000000000000000000029]
     stdout decide branch=main head=c0ffee0000000000000000000000000000000030 channels=[rc stable] decisions=9 release=1 none=6 error=2
@@ -3392,7 +3392,8 @@ case explain-tern-rc-text
     stdout pending ledger-v2-schema deferred by 0.4.0-rc.2
 
 # The published stable version: the tag on the remote carries the
-# identity the version file has, so the decision is none.
+# identity the version file has, so the decision is none, and the two
+# changes only the preview includes wait for a release record.
 case explain-tern-stable
     kind relmap
     fixture tern
@@ -3401,7 +3402,7 @@ case explain-tern-stable
     run explain tern --channel stable --branch main
     exit 0
     stdout explain tern stable decision none 0.3.0 tag tern-v0.3.0
-    stdout tag tern-v0.3.0 published on remote origin: tag exists and identity matches
+    stdout none tern stable: unreleased changes need a release record; 2 changes of line tern are in no release record after 0.3.0
     stdout bump tools-tern 0.3.0 initial: first release of line tern
 
 # A line no release of is on the channel asked about, and a line its
@@ -3585,7 +3586,9 @@ case version-docs-unreleased-json
     exit 0
     json expected/version-docs.json
 
-# A clean build presents its base alone.
+# tern's stable channel released 0.3.0 alone: the changes tools/tern's
+# release needs that only rc or the preview carry are unreleased on it,
+# so the build is unknown with their hash.
 case version-tern-clean-json
     kind relmap
     fixture tern
@@ -3602,8 +3605,7 @@ case version-tern-stable
     in-history
     run version tools/tern --channel stable
     exit 0
-    stdout 0.3.0
-    stdout-lacks +
+    stdout 0.3.0+unknown.21f0308bf895
 
 case version-tern-rc
     kind relmap
@@ -3611,8 +3613,7 @@ case version-tern-rc
     in-history
     run version tools/tern --channel rc
     exit 0
-    stdout 0.4.0-rc.2
-    stdout-lacks +
+    stdout 0.4.0-rc.2+unknown.968d3c59c2c6
 
 # Before any release, the base is the line's declared initial version.
 case version-api-initial
@@ -3845,6 +3846,85 @@ case metadata-window-export
     stderr trace: export ndjson skipped
     stderr-lacks family=changes
     stderr-lacks changelog.ndjson
+
+# One release state. After 0.4.0-rc.2, tern releases 0.3.1 on stable:
+# a record dated later with a lower version on another channel. The
+# ledger v2 changes are still included only by the ephemeral preview.
+# Every verb gives one answer: stable's current release is 0.3.1, rc's
+# is still 0.4.0-rc.2, the line's current release is the newest dated of
+# them, and a change only the preview includes is not released.
+case release-state-vet-changelog
+    kind relmap
+    fixture tern
+    overlay release-state
+    run vet changelog
+    exit 0
+    stdout ok: vet changelog documents=37
+
+case release-state-latest
+    kind relmap
+    fixture tern
+    overlay release-state
+    run latest --json
+    exit 0
+    json-fixture scenarios/release-state/expected/latest.json
+
+case release-state-pending
+    kind relmap
+    fixture tern
+    overlay release-state
+    run pending --json
+    exit 0
+    json-fixture scenarios/release-state/expected/pending.json
+
+# The rc-only and preview-only changes tools/tern's release needs are
+# not released on stable, so the build is unknown with their hash.
+case release-state-version
+    kind relmap
+    fixture tern
+    overlay release-state
+    in-history
+    run version tools/tern --json
+    exit 0
+    json-fixture scenarios/release-state/expected/version-tern.json
+
+# rc releases what rc.1 and rc.2 carry: the stable-only changes,
+# 0.3.1's fix among them, and the preview-only ones are unreleased there.
+case release-state-version-rc
+    kind relmap
+    fixture tern
+    overlay release-state
+    in-history
+    run version tools/tern --channel rc
+    exit 0
+    stdout 0.4.0-rc.2+unknown.8468edd7d399
+
+# 0.3.1's tag is published with its identity; the two changes only the
+# preview includes wait for a release record of tern, and rc still
+# releases 0.4.0-rc.2.
+case release-state-decide
+    kind relmap
+    fixture tern
+    overlay release-state
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
+    stdout decision tern stable none version 0.3.1 tag tern-v0.3.1 reason unreleased changes need a release record pending 2
+    stdout decision site-docs stable none version 1.5.0 tag docs-v1.5.0 reason unreleased changes need a release record pending 2
+
+# 0.3.1 is tern's current release, so 0.4.0-rc.2, neither stable nor
+# current, leaves the default selection.
+case release-state-export
+    kind relmap
+    fixture tern
+    overlay release-state
+    path-without git
+    run --trace export --target ndjson --out out
+    exit 0
+    stderr trace: export current tern 0.3.1
+    written out/changelog.ndjson scenarios/release-state/expected/export.ndjson
 
 # CHANGELOG.md for readers: every stable release and tern's current
 # 0.4.0-rc.2, marked as a prerelease and listing what it carries since

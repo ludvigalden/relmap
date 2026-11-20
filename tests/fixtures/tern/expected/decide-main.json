@@ -64,7 +64,8 @@
       "decision": "none",
       "version": "0.3.0",
       "tag": "tern-v0.3.0",
-      "reason": "tag exists and identity matches"
+      "reason": "unreleased changes need a release record",
+      "pending": 2
     },
     {
       "line": "tern",

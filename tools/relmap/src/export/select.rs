@@ -8,7 +8,7 @@ use std::path::Path;
 use changelog_kdl::ItemKind;
 use changelog_model::{Family, Identity, Index, Release, Releases, Rewrites, Settled, Via};
 use map_model::Outcome;
-use release_model::Pins;
+use release_model::{Pins, ReleaseState};
 
 use crate::affected;
 use crate::vet::{Declared, Mapped};
@@ -59,13 +59,13 @@ impl Branch {
         }
     }
 
-    /// Whether `release` counts as released on this branch: its channel
-    /// is not ephemeral, or the branch owns it.
-    pub(crate) fn releases(&self, release: &Release, config: &Settled) -> bool {
-        !config.ephemeral(release.channel())
-            || self
-                .owned
-                .contains(&(release.line().to_owned(), release.version().to_owned()))
+    /// The release state of `releases` as this branch reads it.
+    pub(crate) fn state<'r, 'c>(
+        &'c self,
+        releases: &'r Releases,
+        config: &'c Settled,
+    ) -> ReleaseState<'r, 'c> {
+        ReleaseState::on_branch(releases, config, &self.owned)
     }
 }
 
@@ -75,37 +75,15 @@ pub(crate) fn branch(index: &Index, config: &Settled, name: Option<&str>) -> Bra
     let Some(name) = name else {
         return Branch::none();
     };
-    let owned = index
-        .family(Family::Releases)
-        .flat_map(|entry| entry.values())
-        .filter_map(|value| match value {
-            ItemKind::Release(record) => Some(record),
-            _ => None,
-        })
-        .filter(|record| {
-            let channel = record.channel.as_str();
-            config.ephemeral(channel)
-                && config
-                    .channel(channel)
-                    .is_some_and(|declared| map_model::matches(&declared.branch, name))
-                && record.branch.as_deref() == Some(name)
-        })
-        .map(|record| {
-            (
-                record.line.as_str().to_owned(),
-                record.version.as_str().to_owned(),
-            )
-        })
-        .collect();
     Branch {
         name: Some(name.to_owned()),
-        owned,
+        owned: release_model::owned_by(index, config, name),
     }
 }
 
 /// The default selection: every stable release; each line's current
-/// release, its newest record that counts as released on `branch`,
-/// whether sealed or not; and nothing else. A non-stable current
+/// release over the channels that count on `branch`, whether sealed or
+/// not; and nothing else. A non-stable current
 /// release carries every change of the records it is built on or
 /// promotes, and of every other record of a channel that is not
 /// ephemeral dated after the line's last stable release.
@@ -114,11 +92,10 @@ pub(crate) fn select<'r>(
     config: &Settled,
     branch: &Branch,
 ) -> Result<Selection<'r>, String> {
+    let state = branch.state(releases, config);
     let mut lines = BTreeMap::new();
     for (name, records) in releases.lines() {
-        let current = records
-            .iter()
-            .find(|release| branch.releases(release, config));
+        let current = state.current_of_line(name);
         let mut kept: Vec<Kept<'r>> = records
             .iter()
             .filter_map(|release| {
@@ -138,9 +115,9 @@ pub(crate) fn select<'r>(
             .collect();
         let mut attached: BTreeSet<String> = BTreeSet::new();
         for entry in kept.iter_mut().rev() {
-            let mut carried = carried(records, entry.release, &mut BTreeSet::new())?;
+            let mut carried = state.carried(entry.release)?;
             if entry.current && !entry.stable {
-                carried.extend(since_stable(records, entry.release, config)?);
+                carried.extend(since_stable(&state, records, entry.release, config)?);
             }
             entry.changes = carried.difference(&attached).cloned().collect();
             attached.extend(entry.changes.iter().cloned());
@@ -155,6 +132,7 @@ pub(crate) fn select<'r>(
 /// line's last stable release and older than `current`, carry, less
 /// what `current` defers. `records` are newest first.
 fn since_stable(
+    state: &ReleaseState<'_, '_>,
     records: &[Release],
     current: &Release,
     config: &Settled,
@@ -167,7 +145,7 @@ fn since_stable(
         .take_while(|release| !stable(release))
         .filter(|release| !config.ephemeral(release.channel()))
     {
-        slugs.extend(carried(records, release, &mut BTreeSet::new())?);
+        slugs.extend(state.carried(release)?);
     }
     for deferred in current.deferred() {
         slugs.remove(deferred);
@@ -183,62 +161,22 @@ pub(crate) fn stable(release: &Release) -> bool {
         .is_some_and(|version| !version.is_prerelease())
 }
 
-/// Every change slug `release` carries: its own includes and what its
-/// `base` and the prerelease it `promotes` carry, less what each defers.
-fn carried(
-    records: &[Release],
-    release: &Release,
-    seen: &mut BTreeSet<String>,
-) -> Result<BTreeSet<String>, String> {
-    let line = release.line();
-    if !seen.insert(release.version().to_owned()) {
-        return Err(format!(
-            "release {line} {} reaches itself through base or promotes",
-            release.version()
-        ));
-    }
-    let mut slugs: BTreeSet<String> = release.includes().iter().cloned().collect();
-    for (field, earlier) in [("base", release.base()), ("promotes", release.promotes())] {
-        let Some(version) = earlier else { continue };
-        let Some(earlier) = records.iter().find(|record| record.version() == version) else {
-            return Err(format!(
-                "release {line} {} names {field} {version}, which line {line} has no record of",
-                release.version()
-            ));
-        };
-        slugs.extend(carried(records, earlier, seen)?);
-    }
-    for deferred in release.deferred() {
-        slugs.remove(deferred);
-    }
-    Ok(slugs)
-}
-
-/// The declared changes no release includes: a change deferred by a
-/// record stays pending, and an ephemeral record, kept for audit
-/// alone, includes nothing off the branch that owns it. By slug.
+/// The declared changes not released as `branch` reads release
+/// state: on a channel that is not ephemeral, or by an ephemeral record
+/// the branch cut. A change a record defers stays pending. By slug.
 pub(crate) fn pending(
     index: &Index,
     releases: &Releases,
     config: &Settled,
     branch: &Branch,
-) -> BTreeSet<String> {
-    let released: BTreeSet<&str> = releases
-        .lines()
-        .flat_map(|(_, records)| records)
-        .filter(|release| branch.releases(release, config))
-        .flat_map(|release| {
-            release
-                .includes()
-                .iter()
-                .filter(|slug| !release.deferred().contains(slug))
-                .map(String::as_str)
-        })
-        .collect();
-    change_dates(index)
+) -> Result<BTreeSet<String>, String> {
+    let released = branch
+        .state(releases, config)
+        .released_changes(None, None)?;
+    Ok(change_dates(index)
         .into_keys()
-        .filter(|slug| !released.contains(slug.as_str()))
-        .collect()
+        .filter(|slug| !released.contains(slug))
+        .collect())
 }
 
 /// Each declared change's date directory, `YYYY/MM/DD`, by slug: read

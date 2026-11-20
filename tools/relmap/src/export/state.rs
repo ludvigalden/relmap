@@ -101,7 +101,17 @@ fn computed(session: &Session<'_>, component: &str) -> Result<Value, Exit> {
     let mapped = session.mapped()?;
     let line = version::line_of(mapped, component)?;
     let declared = session.declared()?;
-    let declaring = version::declaring(mapped, declared, component, line.name.as_str())?;
+    // The channel `relmap version` targets with no --channel; where it
+    // would ask for one, released on any channel that is not ephemeral.
+    let channels: Vec<&str> = line.channels.iter().map(|c| c.as_str()).collect();
+    let channel = release_model::channel(&channels, None).ok();
+    let declaring = version::declaring(
+        mapped,
+        declared,
+        component,
+        line.name.as_str(),
+        channel.as_deref(),
+    )?;
     let legs = Legs {
         unreleased: version::short_hash(declared, &declaring.unreleased),
         undeclared: true,

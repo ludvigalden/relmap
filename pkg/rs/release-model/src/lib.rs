@@ -1,7 +1,6 @@
-//! Per-version records: per release and releasable member, the changes
-//! reaching it with their commits, heads, reason, bump, identity and
-//! version file; what CD must do with each latest version; and the
-//! version a build presents.
+//! Per-version records of each release and member; what CD must do
+//! with each latest version; the version a build presents; and what
+//! each line has released on each channel.
 
 mod ancestry;
 mod basis;
@@ -10,6 +9,7 @@ mod derive;
 mod identity;
 mod pin;
 mod presented;
+mod state;
 mod write;
 
 pub use ancestry::{Ancestry, AncestryError, read_ancestry};
@@ -19,6 +19,7 @@ pub use pin::{LEGACY_PINS_DIR, PINS_DIR, Pin, Pins};
 pub use presented::{
     Base, ChannelError, DEFAULT_CHANNEL, Legs, Marker, Presented, Source, base, channel, marker,
 };
+pub use state::{ReleaseState, owned_by, walk_current};
 
 /// The record shape's version.
 pub const SCHEMA: u32 = 1;

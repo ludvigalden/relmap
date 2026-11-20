@@ -1,0 +1,34 @@
+{
+  "artifacts": [
+    "carrier-linux-x64"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000031"
+      ],
+      "id": "tern-closed-pipe",
+      "via": [
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-linux-x64"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "pkg-es-carrier-linux-x64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000031"
+  ],
+  "id": "@tern/cli-linux-x64",
+  "identity": "blake3:dc844e64ca4d866d80d9a3a89856fc195fa6646742cdc550c3bdd308deb8a374",
+  "line": "tern",
+  "path": "pkg/es/carrier-linux-x64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000031",
+  "release": "changelog/releases/2026/10/22/tern-0.3.1.kdl",
+  "schema": 1,
+  "version": "0.3.1"
+}

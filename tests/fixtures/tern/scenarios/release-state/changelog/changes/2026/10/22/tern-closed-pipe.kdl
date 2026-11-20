@@ -1,0 +1,8 @@
+// A fix released on the stable channel alone, by 0.3.1.
+change tern-closed-pipe {
+    summary "Exit cleanly on a closed pipe"
+    category fixed
+    impact public
+    touches "tools/tern/src/main.rs"
+    commit "c0ffee0000000000000000000000000000000031"
+}

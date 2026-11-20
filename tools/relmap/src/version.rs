@@ -1,6 +1,6 @@
 //! `relmap version`: the version a build of one component presents:
-//! unknown while a change needing its release is unreleased or a
-//! commit on its line uncovered, or when git is unavailable to look;
+//! unknown while a change its release needs is unreleased on its
+//! channel, a commit on its line is uncovered, or git cannot look;
 //! dirty while forced on this device.
 
 use std::collections::BTreeSet;
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use changelog_model::{GitError, Verdict};
 use map_kdl::types::Line;
 use map_model::Outcome;
-use release_model::{ChannelError, Legs, Marker, Presented};
+use release_model::{ChannelError, Legs, Marker, Presented, ReleaseState};
 use serde_json::{Value, json};
 
 use crate::Exit;
@@ -86,7 +86,13 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     let Declaring {
         requiring,
         unreleased,
-    } = match declaring(mapped, declared, component, line.name.as_str()) {
+    } = match declaring(
+        mapped,
+        declared,
+        component,
+        line.name.as_str(),
+        Some(&channel),
+    ) {
         Ok(declaring) => declaring,
         Err(exit) => return exit,
     };
@@ -159,33 +165,39 @@ pub(crate) fn line_of<'m>(mapped: &'m vet::Mapped, component: &str) -> Result<&'
 }
 
 /// What the declared changes say about a build of one component: the
-/// changes that need its release, and the ones among them no release
-/// of its line includes yet.
+/// changes that need its release, and the ones among them its line has
+/// not released on the channel the build targets.
 pub(crate) struct Declaring {
     pub(crate) requiring: BTreeSet<String>,
     pub(crate) unreleased: Vec<String>,
 }
 
-/// The declared leg of a build of `component` on `line`, read from the
-/// map and the declared changes alone.
+/// The declared leg of a build of `component` on `line` targeting
+/// `channel`, or released on any channel that is not ephemeral when
+/// none is given, read from the map and the declared changes alone.
 pub(crate) fn declaring(
     mapped: &vet::Mapped,
     declared: &Declared,
     component: &str,
     line: &str,
+    channel: Option<&str>,
 ) -> Result<Declaring, Exit> {
-    let outcomes = affected::outcomes(mapped, declared, component).map_err(|message| {
+    let fail = |message: String| {
         eprintln!("relmap: {message}");
         Exit::Findings
-    })?;
+    };
+    let outcomes = affected::outcomes(mapped, declared, component).map_err(fail)?;
     let requiring: BTreeSet<String> = outcomes
         .into_iter()
         .filter(|(_, here)| here.contains(&Outcome::ReleaseRequired))
         .map(|(id, _)| id)
         .collect();
+    let released = ReleaseState::new(&declared.records, &declared.config)
+        .released_changes(Some(line), channel)
+        .map_err(fail)?;
     let unreleased: Vec<String> = requiring
         .iter()
-        .filter(|id| !released(declared, line, id))
+        .filter(|id| !released.contains(*id))
         .cloned()
         .collect();
     Ok(Declaring {
@@ -194,21 +206,28 @@ pub(crate) fn declaring(
     })
 }
 
-/// Every line's changes that need its release and that no release of
-/// the line includes yet, by line then change id: the declared leg of
-/// every member's build, gathered per line.
+/// Every line's changes that need its release and that the line has
+/// not released on any channel that is not ephemeral, by line then
+/// change id: what decide counts as waiting for a release record.
 pub(crate) fn unreleased_by_line(
     mapped: &vet::Mapped,
     declared: &Declared,
 ) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+    let state = ReleaseState::new(&declared.records, &declared.config);
+    let mut released: std::collections::BTreeMap<String, BTreeSet<String>> =
+        std::collections::BTreeMap::new();
     let mut found: std::collections::BTreeMap<String, BTreeSet<String>> =
         std::collections::BTreeMap::new();
     for (id, change) in &declared.changes {
         let walked = affected::walk(mapped, declared, id, change)?;
         for unit in &walked.units {
-            if let (Outcome::ReleaseRequired, Some(line)) = (unit.outcome, &unit.line)
-                && !released(declared, line, id)
-            {
+            let (Outcome::ReleaseRequired, Some(line)) = (unit.outcome, &unit.line) else {
+                continue;
+            };
+            if !released.contains_key(line) {
+                released.insert(line.clone(), state.released_changes(Some(line), None)?);
+            }
+            if !released[line].contains(id) {
                 found.entry(line.clone()).or_default().insert(id.clone());
             }
         }
@@ -284,24 +303,6 @@ fn holds_git_entry(root: &Path) -> bool {
         .skip(1)
         .take_while(|dir| !ceilings.iter().any(|ceiling| ceiling == dir))
         .any(|dir| dir.join(".git").exists())
-}
-
-/// Whether a release record of `line`, on any channel and sealed or
-/// not, includes `id` without deferring it. A preview kept only for
-/// audit still released what it includes.
-fn released(declared: &Declared, line: &str, id: &str) -> bool {
-    declared.releases.iter().any(|release| {
-        release.line.as_str() == line
-            && release
-                .includes
-                .iter()
-                .any(|included| included.written() == id)
-            && !release
-                .deferrals
-                .iter()
-                .flat_map(|deferral| &deferral.changes)
-                .any(|deferred| deferred.written() == id)
-    })
 }
 
 /// The short hash of the unreleased changes: their declared content,

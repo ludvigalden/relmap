@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use changelog_kdl::ItemKind;
 use changelog_kdl::types::Release;
-use changelog_model::{Family, Index, Settled, Version};
+use changelog_model::{Family, Index, Settled};
 use map_kdl::types::{Delivery, Line, Order};
 use map_model::{EdgeKind, Graph, Model};
 
-use crate::Record;
+use crate::{Record, ReleaseState};
 
 /// The reason of a `none` decision on a channel no release is on.
 pub const NO_RELEASE: &str = "no release on this channel";
@@ -47,8 +47,8 @@ pub struct Inputs<'a> {
     /// The uncovered commits in coverage scope at HEAD, each with the
     /// lines it reaches.
     pub uncovered: &'a [(String, Vec<String>)],
-    /// Each line's changes that need its release and that no release
-    /// of the line includes, by line.
+    /// Each line's changes that need its release and that the line has
+    /// not released, by line.
     pub unreleased: &'a BTreeMap<String, Vec<String>>,
 }
 
@@ -264,6 +264,8 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
     let allowed = channels(inputs.config, inputs.branch);
     let records = typed_releases(inputs.index);
     let (ordered, _) = changelog_model::releases(inputs.index);
+    let owned = crate::owned_by(inputs.index, inputs.config, inputs.branch);
+    let state = ReleaseState::on_branch(&ordered, inputs.config, &owned);
     let mut candidates = Vec::new();
     let mut problems = Vec::new();
     for line in inputs.model.lines() {
@@ -292,14 +294,7 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
             } else {
                 // An ephemeral channel's releases belong to the branch
                 // that cut them.
-                let latest = ordered.line(name).iter().find(|release| {
-                    release.channel() == channel
-                        && (!inputs.config.ephemeral(channel)
-                            || records
-                                .get(&(name.to_owned(), release.version().to_owned()))
-                                .and_then(|record| record.branch.as_deref())
-                                == Some(inputs.branch))
-                });
+                let latest = state.current(name, channel);
                 match latest {
                     None => State::NoRelease,
                     Some(release) if members.is_empty() => State::Undelivered {
@@ -307,7 +302,8 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
                         tag: Some(tag_of(line, release.version())),
                     },
                     Some(release) => {
-                        match latest_of(inputs, line, &members, &records, release.version()) {
+                        match latest_of(inputs, &state, line, &members, &records, release.version())
+                        {
                             Ok(latest) => State::Latest(Box::new(latest)),
                             Err(message) => {
                                 problems.push(PlanProblem {
@@ -544,6 +540,7 @@ fn delivered(model: &Model, component: &str) -> bool {
 /// The latest version `version` of `line`, from its records.
 fn latest_of(
     inputs: &Inputs,
+    state: &ReleaseState<'_, '_>,
     line: &Line,
     members: &[String],
     releases: &BTreeMap<(String, String), &Release>,
@@ -569,7 +566,7 @@ fn latest_of(
     };
     let channel = release.channel.as_str();
     let publish_of = |record: &Record| -> Vec<Publish> {
-        let previous = previous_of(inputs, record);
+        let previous = previous_of(inputs, state, record);
         inputs
             .model
             .artifacts()
@@ -706,18 +703,24 @@ fn before_code(model: &Model, records: &[&Record]) -> Vec<String> {
     found.into_iter().collect()
 }
 
-/// The newest earlier version of `record`'s component, on a channel
-/// that is not ephemeral.
-fn previous_of<'r>(inputs: &'r Inputs, record: &Record) -> Option<&'r Record> {
-    let precedence = |version: &str| Version::parse(version);
-    let own = precedence(&record.version);
-    inputs
-        .records
-        .iter()
-        .filter(|earlier| earlier.component == record.component)
-        .filter(|earlier| !inputs.config.ephemeral(&earlier.channel))
-        .filter(|earlier| precedence(&earlier.version) < own)
-        .max_by(|a, b| precedence(&a.version).cmp(&precedence(&b.version)))
+/// The version file of `record`'s component for the release of its
+/// line that precedes it most closely on a channel that is not
+/// ephemeral.
+fn previous_of<'r>(
+    inputs: &'r Inputs,
+    state: &ReleaseState<'_, '_>,
+    record: &Record,
+) -> Option<&'r Record> {
+    state
+        .below(&record.line, &record.version, |channel| {
+            !inputs.config.ephemeral(channel)
+        })
+        .into_iter()
+        .find_map(|earlier| {
+            inputs.records.iter().find(|candidate| {
+                candidate.component == record.component && candidate.version == earlier.version()
+            })
+        })
 }
 
 /// The deploy environments `delivered` targets bind to `channel`.
