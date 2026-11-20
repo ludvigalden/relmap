@@ -270,7 +270,11 @@ pub fn affected(model: &Model, graph: &Graph, request: &Request) -> Affected {
                 .unwrap_or(Bump::Major);
             let mut bump = Bump::Patch;
             if seeded.contains(unit.as_str()) {
-                bump = bump.max(if request.impact == Impact::Breaking {
+                // A category that bumps the major is a breaking change,
+                // so a 0.x line takes it as zero-major says.
+                let breaks =
+                    request.impact == Impact::Breaking || request.category_bump == Bump::Major;
+                bump = bump.max(if breaks {
                     breaking
                 } else {
                     request.category_bump

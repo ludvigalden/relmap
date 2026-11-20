@@ -1451,6 +1451,31 @@ case affected-go-wire
     exit 0
     json expected/affected-go-wire.json
 
+# A public change in a category that bumps the major is breaking: go-sdk
+# is still at 0.9.0, so the core zero-major rule (breaking=minor) gives
+# a minor bump and 0.10.0, not 1.0.0.
+case affected-category-breaking-zero-major
+    kind relmap
+    fixture tern
+    run affected --path pkg/go/internal/wire/wire.go --impact public --category breaking
+    exit 0
+    stdout "line": "go-sdk",
+    stdout "bump": "minor",
+    stdout "stable": "0.10.0"
+    stdout-lacks "bump": "major"
+    stdout-lacks 1.0.0
+
+# The same category on notify, released at 1.0.0, takes the category's
+# own major bump: 2.0.0.
+case affected-category-breaking-major
+    kind relmap
+    fixture tern
+    run affected --path services/notify/src/digest.ts --impact public --category breaking
+    exit 0
+    stdout "line": "notify",
+    stdout "bump": "major",
+    stdout "stable": "2.0.0"
+
 # A breaking contract change: api takes the major bump over its
 # contract edge; the client and the console are rebuilt only.
 case affected-api-contract-pagination

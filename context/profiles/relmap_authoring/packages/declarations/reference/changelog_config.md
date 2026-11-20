@@ -57,7 +57,10 @@ breaking, added, changed, fixed, performance, security, docs and
 internal.
 
 `zero-major breaking=BUMP` — how a breaking change bumps a 0.x version
-(the built-in default is minor).
+(the built-in default is minor). A change is breaking here when its
+impact is `breaking` or its category's bump is `major`, so a
+`category breaking` change on a 0.x line takes this bump too; from 1.0
+on it takes the major bump.
 
 ## Limits
 
