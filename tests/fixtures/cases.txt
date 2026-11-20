@@ -5770,7 +5770,7 @@ case areas-target-outside-the-repository
 
 # ---- run: engine rules ----
 
-# E1. An exit code listed neither as ok nor as findings is a tool error:
+# An exit code listed neither as ok nor as findings is a tool error:
 # the run is withheld, the other action still runs, and the records carry
 # the exit, the resolved binary, its probed version and the configuration
 # the task resolved. The second action's arguments are filled once the
@@ -5818,7 +5818,7 @@ case run-e1-tool-output-json
     stdout "cause":"unexpected-exit"
     stdout-lacks noisy line
 
-# E2. A findings exit with nothing parsed is a tool error, unless the
+# A findings exit with nothing parsed is a tool error, unless the
 # parser is the exit format: then the failure itself is the finding and
 # the output's tail its detail.
 case run-e2-nonzero-no-findings
@@ -5834,7 +5834,7 @@ case run-e2-nonzero-no-findings
     stdout "rule":"broke","severity":"error","message":"The tool failed","detail":"it broke"
     stdout "state":"withheld","cause":"nonzero-no-findings","exit":3
 
-# E3. Output the declared parser cannot read is a tool error.
+# Output the declared parser cannot read is a tool error.
 case run-e3-unparseable-output
     kind relmap
     fixture run/base
@@ -5846,7 +5846,7 @@ case run-e3-unparseable-output
     stderr unparseable-output: the output is not JSON
     stderr withheld (unparseable-output); exit 3
 
-# E4. A test action that executed zero tests is a tool error.
+# A test action that executed zero tests is a tool error.
 case run-e4-zero-tests
     kind relmap
     fixture run/base
@@ -5858,7 +5858,7 @@ case run-e4-zero-tests
     stderr vacuous
     stderr withheld (vacuous); exit 3
 
-# E4. A suite whose every test was skipped executed none: vacuous, not
+# A suite whose every test was skipped executed none: vacuous, not
 # green.
 case run-e4-all-skipped
     kind relmap
@@ -5872,7 +5872,7 @@ case run-e4-all-skipped
     stdout "tests":{"passed":0,"failed":0,"skipped":2}
     stdout "state":"withheld","cause":"vacuous","exit":3
 
-# E4. A suite that ran no test and printed a warning executed none,
+# A suite that ran no test and printed a warning executed none,
 # whatever the threshold: the warning is listed, the verdict withheld.
 case run-e4-zero-tests-with-finding
     kind relmap
@@ -5911,7 +5911,7 @@ case run-dash-file-name
     stdout "argv":["grep","-nH","BAD","./--version.txt","src/a.txt"]
     stdout "path":"--version.txt","line":1
 
-# E4. A verb whose every action was skipped ran nothing: never green on
+# A verb whose every action was skipped ran nothing: never green on
 # nothing.
 case run-e4-every-action-skipped
     kind relmap
@@ -5925,7 +5925,7 @@ case run-e4-every-action-skipped
     stderr 0 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); vacuous (no-targets); exit 3
     stdout "state":"vacuous","cause":"no-targets","exit":3,"skipped":[{"id":"demo.none","action":"demo.none","reason":"no-targets"
 
-# E4. A request path that exists and that no action selects is reported
+# A request path that exists and that no action selects is reported
 # and, typed by hand, withholds the verdict.
 case run-e4-path-nothing-selects
     kind relmap
@@ -5939,7 +5939,7 @@ case run-e4-path-nothing-selects
     stderr error[RELMAP-EXE022]: no action selects docs/b.dat
     stderr withheld (no-targets); exit 3
 
-# E5. A tool that is not installed and cannot be provisioned is a
+# A tool that is not installed and cannot be provisioned is a
 # prominent skip: listed, exit 3. So are a pin the host's version does
 # not meet and an unmet requirement; the action whose tool is fine still
 # runs and its finding is still listed.
@@ -5961,7 +5961,7 @@ case run-e5-tool-missing
     stderr 5 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); withheld (tool-missing); exit 3
     records scenarios/records/e5.jsonl
 
-# E6. Every action in effect that produced no task is listed with its
+# Every action in effect that produced no task is listed with its
 # reason: disabled, opt-in, no-targets, config-missing, and a reason an
 # outcome rule declares. An action declared default=off that nobody
 # enabled is not in effect and not listed. None of these withholds the
@@ -6020,7 +6020,7 @@ case run-e6-only-names-an-action-not-in-effect
 
 # ---- run: engine rules, continued ----
 
-# E7. Findings are de-duplicated on path, range, rule and message across
+# Findings are de-duplicated on path, range, rule and message across
 # tasks, and every count comes from that one list: two linters report
 # one error, and it is counted once.
 case run-e7-dedup
@@ -6033,7 +6033,7 @@ case run-e7-dedup
     stderr 2 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
     records scenarios/records/e7.jsonl
 
-# E7. One finding reported at two severities keeps the higher: a
+# One finding reported at two severities keeps the higher: a
 # warning from one linter and an error from another fail the run at
 # --fail-on error.
 case run-e7-highest-severity
@@ -6046,7 +6046,7 @@ case run-e7-highest-severity
     stderr 2 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 1
     stdout "severity":"error","message":"the same thing"
 
-# E7. A failed test the output gives no place is one test of one task:
+# A failed test the output gives no place is one test of one task:
 # the same test name failing in two crates is two failures, in the
 # counts and in the findings alike.
 case run-e7-tests-per-task
@@ -6158,7 +6158,7 @@ case run-e7a-widened-filtered
     stderr-lacks elsewhere
     stderr 1 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 1
 
-# E8. Finding paths are made relative to the repository; a finding
+# Finding paths are made relative to the repository; a finding
 # outside it keeps its message and loses its path.
 case run-e8-paths
     kind relmap
@@ -6216,7 +6216,7 @@ case run-e9b-incomplete
     stderr error    load  no such package
     stderr 1 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); withheld (incomplete); exit 3
 
-# E10. A tool failure never blocks other actions and never counts as a
+# A tool failure never blocks other actions and never counts as a
 # finding: the gating task failed as a tool, what it gates still ran over
 # every member, and the verdict is withheld.
 case run-e10-tool-failure-blocks-nothing
@@ -6231,7 +6231,7 @@ case run-e10-tool-failure-blocks-nothing
     stderr 2 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); withheld (unexpected-exit); exit 3
     stdout "id":"demo.lint@.","action":"demo.lint","form":"check","status":"findings","cause":null,"detail":null,"exit":1,"members":["a","b","c"],"widened":false,"blocked":[]
 
-# E11. Every task has a time limit. A kill is recorded with the limit
+# Every task has a time limit. A kill is recorded with the limit
 # and where it came from, what was parsed before the kill is kept, the
 # run is partial, and the other task is unaffected.
 case run-e11-timeout
@@ -6248,7 +6248,7 @@ case run-e11-timeout
     stderr 2 task(s): 1 error(s), 0 warning(s), 0 info, 0 hint(s); partial (timeout); exit 3
     stdout "state":"partial","cause":"timeout","exit":3
 
-# E11. The killed task's record and the findings it gave before the kill
+# The killed task's record and the findings it gave before the kill
 # say they are partial, in the records and in the human view.
 case run-e11-partial-marked
     kind relmap
@@ -6261,7 +6261,7 @@ case run-e11-partial-marked
     stdout "message":"seen before the kill","detail":null,"path":"src/a.txt","line":1,"column":1,"end_line":null,"end_column":null,"unit":null,"fixable":false,"partial":true
     stderr partial: what it said before it was ended
 
-# E11. A tool that ignores the request to end is killed once the grace
+# A tool that ignores the request to end is killed once the grace
 # has passed.
 case run-e11-timeout-ignored-request
     kind relmap
@@ -6274,7 +6274,7 @@ case run-e11-timeout-ignored-request
     stderr timeout: killed after 1s (limit from the action's declaration)
     stderr partial (timeout); exit 3
 
-# E12. stdout carries records, the summary last; stderr carries the
+# The stdout stream carries records, the summary last; stderr carries the
 # human view and no record.
 case run-e12-records-on-stdout
     kind relmap
@@ -6286,7 +6286,7 @@ case run-e12-records-on-stdout
     stderr-lacks "type"
     records scenarios/records/e12.jsonl
 
-# E12. Without `--json` stdout is empty.
+# Without `--json` stdout is empty.
 case run-e12-no-json-no-stdout
     kind relmap
     fixture run/base
@@ -6297,7 +6297,7 @@ case run-e12-no-json-no-stdout
     stdout-lacks demo.lint
     stderr demo.lint@.  check findings
 
-# E12. A refusal still writes a record: one summary, with the usage
+# A refusal still writes a record: one summary, with the usage
 # exit.
 case run-e12-refusal-writes-a-record
     kind relmap
@@ -6585,7 +6585,7 @@ case run-install-then-check
 
 # ---- run: fix and generate ----
 
-# E9. Fix forms run one at a time over a shared file, lint fixes before
+# Fix forms run one at a time over a shared file, lint fixes before
 # formatters, whatever `--max-tools` allows; each records the files it
 # changed by content; the check forms run again afterwards and that
 # re-check is the verdict.
@@ -6607,7 +6607,7 @@ case run-fix-order
     stderr 4 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); complete; exit 0
     records scenarios/records/fix-order.jsonl
 
-# E9. `fix-order` declares the order a namespace's fixers write in.
+# `fix-order` declares the order a namespace's fixers write in.
 case run-fix-order-declared
     kind relmap
     fixture run/base
@@ -6777,7 +6777,7 @@ case run-format-no-cache
     exit 0
     stderr-lacks clean on these inputs before
 
-# E9. A fixer wider than the request runs, and every file outside the
+# A fixer wider than the request runs, and every file outside the
 # request that it changed is put back and reported. The re-check cannot
 # vouch for the request: the unit still fails, outside it.
 case run-fix-restore
@@ -6793,7 +6793,7 @@ case run-fix-restore
     stdout "form":"fix","status":"changed","cause":null,"detail":"restored 1 file(s) outside the request: u/out.txt","exit":0,"members":["u"],"widened":true,"blocked":[],"findings":0,"tests":{"passed":0,"failed":0,"skipped":0},"changed":["u/in.txt"]
     stdout "state":"withheld","cause":"outside-request","exit":3
 
-# E9. `--widen` keeps what the fixer wrote outside the request.
+# `--widen` keeps what the fixer wrote outside the request.
 case run-fix-widen
     kind relmap
     fixture run/base
@@ -6804,7 +6804,7 @@ case run-fix-widen
     file-holds u/out.txt GOOD out
     stdout "changed":["u/in.txt","u/out.txt"]
 
-# E9. A write outside what the fixer was given is an error: the file
+# A write outside what the fixer was given is an error: the file
 # that was not its member is put back, the file it created beside its
 # members is removed, and the run is withheld.
 case run-fix-escape
@@ -6822,7 +6822,7 @@ case run-fix-escape
     no-file src/a.txt.orig
     stderr withheld (fix-escape); exit 3
 
-# E9. A file written into a directory the fixer made is seen however
+# A file written into a directory the fixer made is seen however
 # deep: it is put back, the directory removed, and the run withheld.
 case run-fix-escape-new-dir
     kind relmap
@@ -6838,7 +6838,7 @@ case run-fix-escape-new-dir
     no-file src/deep
     stderr withheld (fix-escape); exit 3
 
-# E9. A write beside the repository, outside it, is reported; it cannot
+# A write beside the repository, outside it, is reported; it cannot
 # be put back.
 case run-fix-escape-outside-repo
     kind relmap
@@ -6852,7 +6852,7 @@ case run-fix-escape-outside-repo
     stderr wrote outside the repository: ../escaped.txt
     stderr withheld (fix-escape); exit 3
 
-# E9. A generated output is never a fixer's to write: files under a
+# A generated output is never a fixer's to write: files under a
 # generator's outputs carry the tag generated, the formatter does not
 # select them, and a fix form that writes one anyway is an error and the
 # file is put back.
@@ -6866,7 +6866,7 @@ case run-fix-generated-output
     stderr wrote generated output(s): gen/out.txt
     file-holds gen/out.txt generated
 
-# E9. Members that do not compile are not handed to a fixer. After a
+# Members that do not compile are not handed to a fixer. After a
 # fixer, its gate runs again over what it changed: a member that had
 # passed and now fails is put back, and the fix is an error.
 case run-fix-guard-reverts
@@ -6883,7 +6883,7 @@ case run-fix-guard-reverts
     stdout "form":"fix","status":"error","cause":"fix-reverted"
     stdout "members":["src/a.txt","src/b.txt"],"widened":false,"blocked":[{"member":"src/c.txt","by":"typecheck of src/c.txt"}]
 
-# E9. A fix that keeps its gate green stands.
+# A fix that keeps its gate green stands.
 case run-fix-guard-sound
     kind relmap
     fixture run/base
@@ -8129,7 +8129,7 @@ case run-tool-cycle
 
 # ==== run: fix scope, the summary's map.local, the hook duty ====
 
-# E9. A fixer of files grouped by crate writes every file of the crate it
+# A fixer of files grouped by crate writes every file of the crate it
 # runs in, as a formatter following module declarations does. A write
 # inside the group but outside the request is put back and reported on
 # the task: the run is complete, not a fix-escape.
@@ -8146,7 +8146,7 @@ case run-fix-group-restores
     stdout "form":"fix","status":"changed","cause":null,"detail":"restored 1 file(s) outside the request: u/b.txt"
     stdout "state":"complete","cause":null,"exit":0,"skipped":[],"map_local":[]
 
-# E9. `--widen` keeps a write inside the group outside the request.
+# `--widen` keeps a write inside the group outside the request.
 case run-fix-group-widen
     kind relmap
     fixture run/base
@@ -11856,7 +11856,7 @@ case libs-python-install-run
 
 # ==== registry: versions, pins and version parts ====
 
-# G1. `pin "latest"` resolves through `versions git`: pre-releases are
+# `pin "latest"` resolves through `versions git`: pre-releases are
 # left out, and with `require-asset` a tag whose download is missing is
 # passed over for the newest one that has it. The lock records the pin,
 # what it resolved to and the tag as published.
@@ -11879,7 +11879,7 @@ case registry-versions-latest
     file-holds map.local/tools.lock.kdl pin="latest"
     file-holds map.local/tools.lock.kdl listed="2.0.0" raw="v2.0.0"
 
-# G1. A range pin resolves to the newest version it allows.
+# A range pin resolves to the newest version it allows.
 case registry-versions-range
     kind relmap
     fixture run/base
@@ -11894,7 +11894,7 @@ case registry-versions-range
     exit 0
     stdout tool demo.ft ok version 1.3.0
 
-# G1. A resolved pin is reused from the lock until --refresh, even when
+# A resolved pin is reused from the lock until --refresh, even when
 # a newer version is published; `tools outdated` says it is behind.
 case registry-versions-locked
     kind relmap
@@ -11911,7 +11911,7 @@ case registry-versions-locked
     exit 1
     stdout tool demo.ft pin latest locked 1.2.0 wanted 1.3.0 latest 1.3.0 behind
 
-# G1. With `require-asset`, `tools outdated` counts a newer version only
+# With `require-asset`, `tools outdated` counts a newer version only
 # once its download exists: a tag published ahead of its download does
 # not make the lock behind.
 case registry-versions-outdated-asset
@@ -11943,7 +11943,7 @@ case registry-versions-refresh
     exit 0
     stdout tool demo.ft ok version 1.3.0
 
-# G1. `tools versions` lists newest first, the tag as published beside.
+# `tools versions` lists newest first, the tag as published beside.
 case registry-tools-versions
     kind relmap
     fixture run/base
@@ -11962,7 +11962,7 @@ case registry-tools-versions
     stdout 1.2.0 raw v1.2.0
     stdout-lacks not-a-version
 
-# G1. Offline, a pin the lock does not record falls back to the
+# Offline, a pin the lock does not record falls back to the
 # library's default version where the pin allows it.
 case registry-versions-offline-default
     kind relmap
@@ -11975,7 +11975,7 @@ case registry-versions-offline-default
     exit 0
     stdout tool demo.ft ok version 1.2.0
 
-# G1. Offline with nothing recorded and a pin the default does not
+# Offline with nothing recorded and a pin the default does not
 # satisfy, nothing is listed.
 case registry-versions-offline-refused
     kind relmap
@@ -11987,7 +11987,7 @@ case registry-versions-offline-refused
     errors RELMAP-TOOL004
     stderr offline, and the lock records no version for the pin ^2
 
-# G1. No listed version satisfies the pin.
+# No listed version satisfies the pin.
 case registry-versions-none
     kind relmap
     fixture run/base
@@ -12001,7 +12001,7 @@ case registry-versions-none
     errors RELMAP-TOOL017
     stderr no listed version satisfies the pin ^9
 
-# G1. `versions json`: records filtered by `where`, the version read by
+# `versions json`: records filtered by `where`, the version read by
 # the tag expression, a named version by `alias`.
 case registry-versions-json-alias
     kind relmap
@@ -12025,7 +12025,7 @@ case registry-versions-json-list
     stdout 20.5.0 raw v20.5.0
     stdout-lacks 19.0.0
 
-# G1. `versions json … keys=#true`: an index keyed by version. Each key
+# `versions json … keys=#true`: an index keyed by version. Each key
 # is a version (a key that is none, such as `master`, is passed over),
 # its value the record `where` reads; the digest comes from the same
 # index by a JSON path naming the version.
@@ -12054,7 +12054,7 @@ case registry-versions-json-keys-list
     stdout-lacks 0.13.0
     stdout-lacks master
 
-# G1. keys= is read by json alone (as is where).
+# `keys=` is read by json alone (as is where).
 case registry-versions-keys-not-json
     kind relmap
     fixture run/base
@@ -12066,7 +12066,7 @@ case registry-versions-keys-not-json
     errors RELMAP-RUN021 RELMAP-RUN021
     stderr gives versions git keys=, which only json reads
 
-# G1. alias-path= is read by json alone.
+# `alias-path=` is read by json alone.
 case registry-versions-alias-path-not-json
     kind relmap
     fixture run/base
@@ -12089,7 +12089,7 @@ case registry-versions-npm-gone
     exit 1
     stderr versions.method expects a member of VersionMethod, found string "npm"
 
-# G1/G6. An npm registry package through `versions json`: its versions
+# An npm registry package through `versions json`: its versions
 # are the keys of `versions`, its dist-tags (`alias-path`) are aliases (a
 # pre-release one too), and the registry's integrity checks the download
 # (sha512, SRI form).
@@ -12115,7 +12115,7 @@ case registry-versions-npm-mismatch
     exit 3
     errors RELMAP-TOOL006
 
-# G1. A range needs versions to be resolved against.
+# A range needs versions to be resolved against.
 case registry-vet-range-without-versions
     kind relmap
     fixture run/base
@@ -12126,7 +12126,7 @@ case registry-vet-range-without-versions
     errors RELMAP-RUN021 RELMAP-RUN021 RELMAP-RUN021
     stderr tool demo.ta pins a range of versions and declares no versions to resolve it against
 
-# G2. A JSON value captured by `match`, and ranges read with range=#true
+# A JSON value captured by `match`, and ranges read with range=#true
 # (a bare major means every version of it).
 case registry-pins-from-files
     kind relmap
@@ -12144,7 +12144,7 @@ case registry-pins-from-files
     stdout tool demo.fb ok version 1.2.7
     stdout tool demo.fc ok version 1.3.0
 
-# G9. A version's parts and the tag as published name the download.
+# A version's parts and the tag as published name the download.
 case registry-version-parts
     kind relmap
     fixture run/base
@@ -12161,7 +12161,7 @@ case registry-version-parts
 
 # ==== registry: archives, platforms and digests ====
 
-# G3/G4. tar tells xz by its content; strip-prefix unpacks a directory
+# The tar step tells xz by its content; strip-prefix unpacks a directory
 # of the archive named with placeholders; a bin is made executable.
 case registry-unpack-xz-strip-prefix
     kind relmap
@@ -12173,7 +12173,7 @@ case registry-unpack-xz-strip-prefix
     exit 0
     stdout tool demo.tx ok version 1.0.0
 
-# G3/G4. `unpack auto` reads a zip by its name; a bin found by pattern
+# `unpack auto` reads a zip by its name; a bin found by pattern
 # gets a link of its name.
 case registry-unpack-auto-glob
     kind relmap
@@ -12185,7 +12185,7 @@ case registry-unpack-auto-glob
     exit 0
     stdout tool demo.tz ok version 1.0.0
 
-# G4. A pattern that matches more than one file installs nothing.
+# A pattern that matches more than one file installs nothing.
 case registry-unpack-glob-ambiguous
     kind relmap
     fixture run/base
@@ -12197,7 +12197,7 @@ case registry-unpack-glob-ambiguous
     errors RELMAP-TOOL008
     stderr 2 files match `zpayload/tz-1.0.0/bin/*`
 
-# G3. A macOS package is expanded by pkgutil; where there is none, the
+# A macOS package is expanded by pkgutil; where there is none, the
 # install fails and says so.
 case registry-unpack-pkg-needs-pkgutil
     kind relmap
@@ -12209,7 +12209,7 @@ case registry-unpack-pkg-needs-pkgutil
     errors RELMAP-TOOL008
     stderr pkgutil is not on PATH
 
-# G5. One URL per system, the triple and C library spelt per platform,
+# One URL per system, the triple and C library spelt per platform,
 # the host's distribution read from its os-release.
 case registry-platform-spellings
     kind relmap
@@ -12221,7 +12221,7 @@ case registry-platform-spellings
     stdout tool demo.tq ok version 1.0.0
     file-holds map.local/tools.lock.kdl /fixture10/tq"
 
-# G6. A digest read from a list by the file's name, from a column, from
+# A digest read from a list by the file's name, from a column, from
 # a JSON index by a version key holding dots; one that differs installs
 # nothing.
 case registry-checksums
@@ -12243,7 +12243,7 @@ case registry-checksums-mismatch
     exit 3
     errors RELMAP-TOOL006
 
-# G6. A signature is checked by the host's minisign; with none on PATH
+# A signature is checked by the host's minisign; with none on PATH
 # the install is refused, never skipped silently.
 case registry-signature-verifier-missing
     kind relmap
@@ -12266,7 +12266,7 @@ case registry-signature-verified
     stdout tool demo.ts ok version 1.0.0
     file-holds map.local/tools.lock.kdl origin=signed
 
-# G6. The checker may be a tool the recipe requires: the store provides
+# The checker may be a tool the recipe requires: the store provides
 # it, and none on the host's PATH is needed.
 case registry-signature-verifier-required
     kind relmap
@@ -12293,7 +12293,7 @@ case registry-signature-rejected
 
 # ==== registry: lookups, conditional recipes and templates ====
 
-# G7. A JSON lookup gives the digest; a text lookup a build number for
+# A JSON lookup gives the digest; a text lookup a build number for
 # the URL. Both are recorded in the lock.
 case registry-resolve
     kind relmap
@@ -12306,7 +12306,7 @@ case registry-resolve
     file-holds map.local/tools.lock.kdl value "build" "20260115"
     file-holds map.local/tools.lock.kdl value "sha"
 
-# G8. Providers are tried in order; one whose condition fails is passed
+# Providers are tried in order; one whose condition fails is passed
 # over.
 case registry-when-new
     kind relmap
@@ -12326,7 +12326,7 @@ case registry-when-old
     exit 0
     stdout tool demo.tw ok version 1.5.0
 
-# G10. A template's steps filled by a tool's arguments, and a script
+# A template's steps filled by a tool's arguments, and a script
 # run by another tool through a launcher.
 case registry-template-and-launcher
     kind relmap
@@ -12349,7 +12349,7 @@ case registry-template-args
 
 # ==== registry: licences, sizes and the store ====
 
-# G16. A licence that must be accepted refuses the install until the
+# A licence that must be accepted refuses the install until the
 # map accepts it.
 case registry-licence-refused
     kind relmap
@@ -12369,7 +12369,7 @@ case registry-licence-accepted
     exit 0
     stdout tool demo.tl ok version 1.0.0
 
-# G15. A declared size is shown by `tools list`.
+# A declared size is shown by `tools list`.
 case registry-size-listed
     kind relmap
     fixture run/base
@@ -12378,7 +12378,7 @@ case registry-size-listed
     exit 0
     stdout tool demo.tsz pin 1.0.0 from declared version - provenance - used no size 2KB
 
-# G15. `store gc --max-size` removes the least recently used entries,
+# `store gc --max-size` removes the least recently used entries,
 # never one the local lock here records.
 case registry-gc-max-size-keeps-locked
     kind relmap
@@ -12403,7 +12403,7 @@ case registry-gc-max-size
 
 # ==== registry: tasks that need the network, commits, outputs, places ====
 
-# G11. Offline, a task that needs the network is a prominent skip.
+# Offline, a task that needs the network is a prominent skip.
 case registry-network-denied
     kind relmap
     fixture run/base
@@ -12448,7 +12448,7 @@ case run-allow-skip-tool-missing-refused
     exit 2
     stderr invalid value 'tool-missing' for '--allow-skip <REASON>'
 
-# G12. Each commit of the range is one task, its message in a file.
+# Each commit of the range is one task, its message in a file.
 case registry-commits
     kind relmap
     fixture run/base
@@ -12466,7 +12466,7 @@ case registry-commits
     stdout "message":"wip-later"
     stdout "id":"demo.messages@.#1","action":"demo.messages","form":"check","status":"clean"
 
-# G12. With no base and no upstream the action is listed as skipped.
+# With no base and no upstream the action is listed as skipped.
 case registry-commits-no-base
     kind relmap
     fixture run/base
@@ -12477,7 +12477,7 @@ case registry-commits-no-base
     run check --json
     stdout "reason":"no-base"
 
-# G12. The commit-msg hook checks the message being committed.
+# The commit-msg hook checks the message being committed.
 case registry-commit-msg-hook
     kind relmap
     fixture run/base
@@ -12506,7 +12506,7 @@ case registry-hook-install-commit-msg
     stdout # commit-msg
     stdout exec relmap hook run commit-msg "$@"
 
-# G13. A variable read with `*` holds every value: the generator gets
+# A variable read with `*` holds every value: the generator gets
 # one argument per value and its outputs one pattern per value, compared
 # in a scratch copy.
 case registry-multivar-drift
@@ -12525,7 +12525,7 @@ case registry-multivar-plan
     exit 0
     stdout "argv":["stub","echo","gen/a","gen/b"]
 
-# G14. Where a task runs: the root, a unit's root, a named directory;
+# Where a task runs: the root, a unit's root, a named directory;
 # paths in argv are relative to it, and {unit.path} is the unit's path
 # from the root.
 case registry-cwd
@@ -27933,7 +27933,7 @@ case env-tools-shims-pattern
     stdout nothing written
 # ---- environments: schema ----
 
-# E4. A tool may carry hints: commands that would make the host provide
+# A tool may carry hints: commands that would make the host provide
 # it. `tools doctor` prints the hints in effect after the tool's line
 # when the tool did not resolve from the host: the one whose `when`
 # holds and the one with none, in the order written, with `{exe}` and
@@ -28070,7 +28070,7 @@ case env-hint-list-tools
     stdout tool demo.rt provide [host recipe] prune [] configured [] hints 1
     stdout tool demo.stub provide [host] prune [] configured [] hints 0
 
-# E3. A map declares the repositories its repository needs. `vet map`
+# A map declares the repositories its repository needs. `vet map`
 # reads the declarations and never looks at a sibling path: with no
 # sibling checked out the map is sound, and the manifest paths that
 # leave the repository (a go.mod replace, single-line and in a block,
@@ -28290,7 +28290,7 @@ case env-repositories-none-declared
     exit 0
     stdout "repositories": []
 
-# E3, the undeclared path. A manifest dependency whose path leaves the
+# A manifest dependency whose path leaves the
 # repository with no `repository` declaring a checkout there is a
 # warning of `vet map`, once per manifest and path: the go.mod replace
 # of the root module and of the nested one (a block), and the three
@@ -28313,7 +28313,7 @@ case env-repositories-undeclared-path
     stderr-lacks ../core
     stdout ok: vet map documents=1 files=14 components=4 parts=3 edges=2
 
-# E7. relmap is a tool like any other: the relmap library declares it
+# The relmap binary is a tool like any other: the relmap library declares it
 # with the recipe that reads a release's archive and digest list. A
 # repository that pins it vets clean, with the default asset base.
 case env-release-tool-vets
