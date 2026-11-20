@@ -656,10 +656,13 @@ under `BASE/vVERSION/` by the release workflow of relmap's repository
 
 The recipe is the template `relmap.release`, whose `base` argument is
 `BASE`: by default
-`https://github.com/ludvigalden/relmap-releases/releases/download`, the
-public repository that holds relmap's releases. The versions are the
-`vX.Y.Z` tags of that repository. A map that takes relmap from
-somewhere else sets both:
+`https://github.com/ludvigalden/relmap/releases/download`, the releases
+of relmap's own repository. The versions are the `vX.Y.Z` tags of that
+repository. The store downloads with no credential, so while that
+repository is private the recipe cannot fetch from it; install the
+release by hand with a read-only token (the usage profile's tools page,
+Installing relmap from a release) and the host's relmap is taken at
+the pin. A map that takes relmap from somewhere else sets both:
 
 ```kdl
 configure relmap.relmap {

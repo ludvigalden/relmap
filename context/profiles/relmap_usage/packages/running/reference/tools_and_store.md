@@ -370,3 +370,39 @@ more: `HOME` passes in both modes, so the files under it (`~/.aws`,
 Every value relmap knows is replaced by `***` in what it shows. The
 authoring reference `reference/credentials.md` describes secrets,
 sources and redaction.
+
+## Installing relmap from a release
+
+Each `vX.Y.Z` tag of relmap's repository (`github.com/ludvigalden/relmap`)
+has a release holding one archive per platform,
+`relmap-X.Y.Z-TRIPLE.tar.gz` with `relmap` at its top level (the
+triples are listed in the authoring reference
+`reference/run_libraries.md`, under relmap), and `SHA256SUMS`, the
+`sha256sum` list of the archives. To install a pinned version, download
+the archive of the host's triple and the list, check the archive
+against the list, and put `relmap` on PATH:
+
+    $ gh release download v0.2.0 --repo ludvigalden/relmap \
+        --pattern relmap-0.2.0-x86_64-unknown-linux-gnu.tar.gz --pattern SHA256SUMS
+    $ sha256sum --check --ignore-missing SHA256SUMS
+    relmap-0.2.0-x86_64-unknown-linux-gnu.tar.gz: OK
+    $ tar -xzf relmap-0.2.0-x86_64-unknown-linux-gnu.tar.gz
+    $ install -m 0755 relmap ~/.local/bin/relmap
+    $ relmap --version
+    relmap 0.2.0
+
+The repository is private, so its release assets are served only to a
+caller with read access to it. A pipeline or host that holds no
+account of its own downloads them with a read-only token: a
+fine-grained personal access token restricted to this repository with
+the Contents permission set to read-only. `gh` reads the token from
+the `GH_TOKEN` environment variable (or `GITHUB_TOKEN`); give it from
+the pipeline's secret store, never in a committed file. The token is
+needed only for the download.
+
+relmap's tool store downloads with no credential, so the
+`relmap.relmap` recipe cannot fetch from a private repository; a
+`*_TOKEN` variable is withheld from recipes in any case (A task's
+environment, above). Once the pinned version is on PATH, a map that
+pins it (`configure relmap.relmap { pin "0.2.0" }`) takes the host's
+relmap and installs nothing.

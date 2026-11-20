@@ -46,8 +46,9 @@ Read on demand:
   reconciliation of its cases, case and suite records, the evidence
   tree and the tracked-write guard — `reference/suite_runs.md`
 - how tools are provisioned: pins, the local tool lock, `--offline`,
-  `--no-install` and `--frozen`, the tool store and its upkeep, and a
-  task's environment — `reference/tools_and_store.md`
+  `--no-install` and `--frozen`, the tool store and its upkeep, a
+  task's environment, and installing relmap from a release —
+  `reference/tools_and_store.md`
 - the export targets, their files, scoping and determinism —
   `reference/exports.md`
 - the version a build presents: clean, `+unknown`, `+dirty` —
