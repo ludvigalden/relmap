@@ -1109,11 +1109,6 @@ impl Store {
         dirs
     }
 
-    /// Runs the version probe. `Ok(None)`: the tool declares none.
-    ///
-    /// `bins` are the tool's executables; their directories and `extra`
-    /// lead the probe's PATH. The answer is remembered per executable
-    /// unless `fresh`.
     /// Whether a host executable answers `--version`, with the tool's
     /// environment, from the repository root.
     fn answers(&self, decl: &ToolDecl, exe: &Path) -> Result<(), String> {
@@ -1135,6 +1130,11 @@ impl Store {
         }
     }
 
+    /// Runs the version probe. `Ok(None)`: the tool declares none.
+    ///
+    /// `bins` are the tool's executables; their directories and `extra`
+    /// lead the probe's PATH. The answer is remembered per executable
+    /// unless `fresh`.
     pub(crate) fn probe(
         &self,
         decl: &ToolDecl,

@@ -513,12 +513,10 @@ pub(crate) fn units_of_paths(
     found.into_iter().collect()
 }
 
-/// The note telling the reader how the commit becomes covered: author
-/// a change record naming the commit and the map's claimed paths as
-/// touches, in the date directory of the commit's UTC day (a record
-/// naming newer commits too is filed by the newest), or have `relmap
-/// changes draft` write it. Unclaimed paths are left out: they fail the
-/// link check.
+/// How the commit becomes covered: a change record naming it, touching
+/// the claimed paths (unclaimed ones fail the link check), filed under
+/// its UTC day or its newest commit's, or one `relmap changes draft`
+/// writes.
 fn suggest(
     commit: &str,
     date: &str,

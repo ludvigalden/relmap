@@ -1,7 +1,6 @@
 //! `relmap tools list|install|doctor` and `relmap store path|ls|gc|verify`:
-//! what the map pins, what this host resolved and installed, and the
-//! upkeep of the store the installed tools live in. `tools path`,
-//! `tools exec` and `tools shims` are in `exec.rs`.
+//! what the map pins, what this host installed, and the store's upkeep.
+//! `tools path`, `tools exec` and `tools shims` are in `exec.rs`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;

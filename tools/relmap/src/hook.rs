@@ -548,9 +548,8 @@ fn holds_conflict_markers(path: &Path) -> bool {
 }
 
 /// Step 3: every ref a staged change or rewrite record writes resolves,
-/// through the rewrites, to an ancestor of HEAD, and every staged
-/// change record is filed under its date (`RELMAP-PATH005`): the UTC
-/// day of the newest commit it names as written.
+/// through the rewrites, to an ancestor of HEAD, and every staged change
+/// record is filed under its newest commit's UTC day (`RELMAP-PATH005`).
 fn staged_refs(run: &mut Run) -> Step {
     let changes = match run.staged_records(CHANGES) {
         Ok(found) => found,

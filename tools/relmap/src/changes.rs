@@ -1,8 +1,6 @@
-//! `relmap changes draft` and `relmap changes place`: the change
-//! records of a branch, proposed from its uncovered commits and filed
-//! where their commits date them. Both read git; `draft` writes only
-//! new records, `place` only moves records and re-creates standing
-//! locks, and neither stages or commits.
+//! `relmap changes draft` and `place`: a branch's change records,
+//! proposed from its uncovered commits and filed by their date. `draft`
+//! only writes records, `place` only moves them and re-creates locks.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

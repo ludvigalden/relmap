@@ -155,10 +155,9 @@ fn table_paths(text: &str, query: &str) -> Vec<String> {
         .collect()
 }
 
-/// The file paths `replace` directives name after `=>`, single-line or
-/// in a `replace ( … )` block: a `go.mod` replacement by a directory,
-/// which is written `./…`, `../…` or absolute. A replacement by another
-/// module at a version names no path.
+/// The directories `go.mod` `replace` directives name after `=>`,
+/// single-line or in a `replace ( … )` block: `./…`, `../…` or absolute.
+/// A replacement by a module at a version names no path.
 fn replacements(text: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut in_block = false;

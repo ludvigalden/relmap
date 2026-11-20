@@ -397,10 +397,9 @@ impl Store {
     }
 }
 
-/// Removes the answer files of `relmap tools exec` under `dir`
-/// (`co-KEY.json`, each recording its checkout as `root`) whose checkout
-/// is gone, as the caches of that checkout are removed. A file that
-/// does not read is left alone: the next `tools exec` rewrites it.
+/// Removes the `relmap tools exec` answer files (`co-KEY.json`, each
+/// naming its checkout as `root`) under `dir` whose checkout is gone. An
+/// unreadable file stays: the next `tools exec` rewrites it.
 fn collect_answers(dir: &Path, dry_run: bool, report: &mut GcReport) {
     let Ok(files) = fs::read_dir(dir) else {
         return;

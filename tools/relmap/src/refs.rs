@@ -398,12 +398,10 @@ pub(crate) fn check(session: &Session<'_>, args: CheckArgs) -> Exit {
     )
 }
 
-/// Every unresolved ref, with the correction proposal its group
-/// suggests: the first commit of the repository's first-parent history
-/// that added each document, which is the commit a squash or replace
-/// correction names. Each proposal is a `relmap rewrites add` command
-/// that runs as printed, but for a replaced commit git can no longer
-/// date: its `--committed` takes the timestamp only the author knows.
+/// Every unresolved ref, with its group's proposal: a runnable `relmap
+/// rewrites add` naming the first-parent commit that added each
+/// document; a replaced commit git cannot date leaves `--committed` to
+/// the author.
 fn unresolved(
     root: &Path,
     resolution: &Resolution,

@@ -1,7 +1,6 @@
 //! The `records FILE` expectation: stdout's JSON lines against the
-//! file's, record by record. Durations, the composed case's place,
-//! scratch names, store keys, platforms and work-copy keys vary per run
-//! or per machine and are levelled first.
+//! file's, record by record. Durations, the case's place, scratch names,
+//! store keys, platforms and work-copy keys vary, so are levelled first.
 
 use std::path::Path;
 

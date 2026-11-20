@@ -1,8 +1,7 @@
-//! The repositories a repository needs: what a `repository` node
-//! declares, the form its `checkout` path and `origin` are compared in,
-//! and the manifest paths that leave the repository. Nothing here looks
-//! at the file system outside the repository: whether a checkout is
-//! there is the machine's state, and `relmap list repositories` asks.
+//! The repositories a repository needs: `repository` nodes, how their
+//! `checkout` and `origin` compare, and manifest paths that leave the
+//! repository. Whether a checkout exists is machine state, read only by
+//! `relmap list repositories`.
 
 use map_kdl::types::Repository as RepositoryNode;
 

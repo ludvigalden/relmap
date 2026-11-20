@@ -1,8 +1,7 @@
 //! `relmap list repositories`: the repositories the map says this one
-//! needs, and whether the checkout each names is on this machine. The
-//! declarations are the map's (`vet map` checks them); what is at a
-//! path is the machine's state, read here and nowhere else. Nothing is
-//! fetched: a repository that must only be reachable is `unchecked`.
+//! needs, and whether each checkout is on this machine, the only place
+//! that state is read. Nothing is fetched: a repository with no
+//! checkout declared is `unchecked`.
 
 use std::path::{Path, PathBuf};
 

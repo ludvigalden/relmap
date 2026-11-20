@@ -1,11 +1,6 @@
-//! `relmap tools path|exec|shims`: the tools the map resolves, used
-//! outside a run. Which tool an executable name means, the path it
-//! resolved to, the tool run in place of relmap, and a directory of
-//! shims that does so for every name the map provides.
-//!
-//! `tools exec` answers from a per-checkout answer file in the store
-//! while nothing it was derived from changed, so a shim costs a few
-//! milliseconds and not a reading of the map.
+//! `relmap tools path|exec|shims`: the map's tools outside a run. A
+//! name's path, the tool run in relmap's place, and shims; `tools exec`
+//! answers from a per-checkout file while its inputs are unchanged.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -93,10 +88,10 @@ enum Provided {
     Ambiguous(Vec<String>),
 }
 
-/// Every name `tools path` and `tools exec` take, and what each means:
-/// each declared tool by its `NS.TOOL`, and each executable name by the
-/// one tool in use that provides it, else the one declared tool that
-/// does. Two candidates at the same step make the name ambiguous.
+/// Every name `tools path` and `tools exec` take: each tool by its
+/// `NS.TOOL`, and each executable name by the one tool in use that
+/// provides it, else the one declared tool that does; two candidates at
+/// one step make it ambiguous.
 fn provided(store: &Store, used: &[String]) -> BTreeMap<String, Provided> {
     let mut by_name: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
     let tools: Vec<String> = store.tool_names().map(str::to_owned).collect();
@@ -147,10 +142,9 @@ fn ambiguous(name: &str, tools: &[String]) {
     );
 }
 
-/// The path of the executable `exe` of a resolved tool (`None`: its
-/// own). A name the tool provides only through a recipe, where the tool
-/// came from the host, is looked up on the invoking PATH, directories
-/// of shims left out. `Err` says why there is none.
+/// The path of a resolved tool's executable `exe` (`None`: its own). A
+/// recipe-only name of a host tool is looked up on the invoking PATH
+/// without shim directories. `Err` says why there is none.
 fn located(store: &Store, resolved: &Resolved, exe: Option<&str>) -> Result<PathBuf, String> {
     let Some(name) = exe else {
         return resolved.exe().cloned().ok_or_else(|| {
@@ -310,10 +304,9 @@ fn stamp_holds(entry: &Value) -> bool {
     now == then
 }
 
-/// What the answers of a checkout were derived from: relmap itself, the
-/// invoking PATH without directories of shims, the variables that steer
-/// resolution, and each file and directory read. One change to any of
-/// it and the answer file is void.
+/// What a checkout's answers derive from: relmap itself, the invoking
+/// PATH without shim directories, the steering variables, and each file
+/// and directory read. Any change voids the answer file.
 struct Stamp {
     /// The PATH tools are looked up on.
     path: String,
@@ -567,11 +560,10 @@ struct Answer {
     markers: Vec<(PathBuf, u64)>,
 }
 
-/// Replaces relmap with `exe`. PATH is led by `answer`'s directories
-/// (`None`: the caller's environment as it is); unless `plain`, the
-/// tool's variables are set and dropped and its caches are held against
-/// collection for as long as it runs. Returns only when the program
-/// could not be started.
+/// Replaces relmap with `exe`, PATH led by `answer`'s directories
+/// (`None`: the caller's environment). Unless `plain`, the tool's
+/// variables apply and its caches are held while it runs. Returns only
+/// when the program could not start.
 fn become_tool(
     name: &str,
     exe: &Path,

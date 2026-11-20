@@ -1,8 +1,6 @@
-//! Where a dated record is filed, against where it belongs. A change
-//! record's date is the UTC calendar day of the newest committer
-//! timestamp among the commits it names as written; a named commit the
-//! repository does not hold takes the `committed` timestamp its rewrite
-//! record stores. A rewrite never re-dates a record.
+//! Where a dated record is filed, against where it belongs: the UTC day
+//! of the newest committer time among its commits, or of a missing
+//! commit's rewrite `committed` time. A rewrite never re-dates a record.
 
 use std::path::{Component, Path, PathBuf};
 

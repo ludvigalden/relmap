@@ -1,11 +1,7 @@
-//! Several roots in one invocation: `--root` repeated and `--roots
-//! PATTERN`. One root, however it was named, runs in this process as
-//! it always did. From two roots up each root is a child process, the
-//! same executable with the same arguments and a single `--root`, whose
-//! output is captured whole and written root by root, in root order.
-//!
-//! The decision is made on the raw arguments, before clap reads them:
-//! a single-root command line reaches clap unchanged.
+//! `--root` repeated and `--roots PATTERN`. One root runs in this
+//! process; from two up, each is a child with the same arguments and
+//! one `--root`, its output written in root order. A single-root
+//! command line reaches clap unchanged.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};

@@ -721,10 +721,9 @@ enum RefsCommand {
 
 #[derive(Debug, Subcommand)]
 enum ChangesCommand {
-    /// Propose a change record for each distinct set of units the
-    /// uncovered commits of BASE..HEAD change: its commits, the units as
-    /// touches, its date directory, and an empty summary to write; a
-    /// draft does not vet until it is edited; reads git
+    /// Propose a change record per distinct unit set the uncovered
+    /// commits of BASE..HEAD change: commits, units as touches, date
+    /// directory and an empty summary; it vets once edited; reads git
     Draft(ChangesDraftArgs),
     /// List every change record filed under another directory than the
     /// UTC day of the newest commit it names, with where it belongs;
@@ -770,10 +769,9 @@ struct ChangesPlaceArgs {
 
 #[derive(Debug, Subcommand)]
 enum RewritesCommand {
-    /// Write the rewrite record NAME under changelog/rewrites/, filed
-    /// by its newest replacing commit: replace pairs, or a fallback for
-    /// every unresolved ref of the named changes; each replaced commit's
-    /// committer timestamp is read from git; reads git
+    /// Write the rewrite record NAME under changelog/rewrites/, filed by
+    /// its newest replacing commit: replace pairs, or a fallback for every
+    /// unresolved ref of the named changes; reads git
     Add(RewritesAddArgs),
 }
 
@@ -834,11 +832,10 @@ enum ListCommand {
     /// provided, the directories it creates, the layers that
     /// configure it, and how many hints it declares
     Tools(RootArgs),
-    /// Every repository the map says this one needs, with what is at
-    /// its checkout path on this machine: present, other (a checkout
-    /// of another origin), absent, or unchecked (no checkout is
-    /// declared; nothing is fetched). Exit 1 when one that is not
-    /// optional is absent or other; reads git
+    /// Every repository the map says this one needs, and its checkout
+    /// here: present, other (another origin), absent, or unchecked (none
+    /// declared; nothing is fetched). Exit 1 when a required one is
+    /// absent or other; reads git
     Repositories(RepositoriesArgs),
     /// Every suite of the test layer, with the action it binds, how its
     /// cases are found, what its engine can be told to run, its roots,
