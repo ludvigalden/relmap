@@ -845,10 +845,9 @@ pub fn run(
     outcome
 }
 
-/// The tasks of a fix plan worth running once the check has run: every
-/// fixer, unless each check task of its action over its group ended
-/// clean (there is then nothing for it to fix), and what the fixers
-/// kept need or are gated by. Also the fixers left out.
+/// The fix tasks worth running after the check: every fixer whose
+/// group did not check clean, and what the kept fixers need or are
+/// gated by. Also the fixers left out.
 fn fixers_called_for(
     fix_tasks: &[Task],
     checked: &[(Task, exec::Finished)],
