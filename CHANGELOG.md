@@ -1,5 +1,100 @@
 # Changelog
 
+## 0.2.0 (2026-11-20)
+
+Dependency rules, more test runners, faster runs
+
+decide exits 3 when it cannot decide. vet map evaluates dependency rules, relmap
+runs Maven, PHPUnit, RSpec and Minitest tests and runs a verb over several
+roots, release state is answered per channel, and each task starts once it is
+ready.
+
+### Breaking
+
+- Exit 3 from decide when it could not decide
+
+### Added
+
+- Draft and place change records, and write rewrite records
+- Bound coverage at a base: only a branch's own commits
+- Run Maven projects' tests: jvm.maven and jvm.maven-test
+- Let --only name the built-in tasks of check and fix
+- Run a Composer package's PHPUnit or Pest tests: php.phpunit
+- Declare relmap as a tool installed from its release
+- Declare the repositories a repository needs, and list their state
+- Run a bundle's RSpec and Minitest suites: ruby.rspec, ruby.minitest
+- Evaluate dependency rules and the cycle check in vet map
+- Run a verb over several repository roots in one invocation
+- Tell a task how many process slots it holds with {slots}
+- Let a tool say what makes the host provide it
+- Use the tools a map resolves from a shell: tools path, exec, shims
+- Say which files of a check nothing selected
+
+### Changed
+
+- Hold every change record to the date folder of its newest commit
+- Pass a test run whose every test action the map disables
+- Write every --json document with keys in byte order
+- Seed pytest-randomly and size pytest-xdist to the run's slots
+- Answer release state per channel in every verb
+- List many like skips of one action as one row
+- Give the tools verbs one versioned JSON record stream
+
+### Fixed
+
+- Mark an owned file fixable only where fix writes it
+- Word the index-option refusal truly for config and latest
+- Read every JUnit report a test action prints, and place JVM failures
+- Re-check nothing after a fix whose --only names built-in tasks alone
+- Keep PHPUnit's result cache out of the tree
+- Plan what the run would do with each tool and the network
+- Do not withhold a run over a prerequisite whose findings fail it
+- Say a failed version probe in one line, without a backtrace
+- Keep the whitespace fix out of code, check final newlines in one process
+- Leave fixture data alone in every formatter and linter of the libraries
+- Report a broken Go dependency once, and tidy modules as a generator
+- Treat a touched but unchanged pnpm lockfile as installed
+- Check Python without writing; install and run pytest only where needed
+- Check Ruby in one process; skip testless Zig; require Erlang for Gleam
+- Never rewrite Cargo.lock from a check, and read cargo's own errors
+- Withhold a check, test or fix re-check that changes the work tree
+- Name each task's scratch directory by the task, not by its start
+- Say a checkout is shallow instead of reporting commits as missing
+- Draft a first map that vets where map/ holds an empty file
+- Widen a task whose form hands its tool no file
+- Make a test run that executed no test vacuous
+- Bump a 0.x line by zero-major for a breaking category too
+
+### Performance
+
+- Start each task as soon as what it waits for is done
+- Keep formats and lints of files on the request under --dependents
+- Remember clean format verdicts of unchanged inputs; --no-cache runs all
+- Type-check TypeScript incrementally, the build information in the store
+- Default --max-tools to the processors the run may use
+- Read the map, configuration and changelog once per run
+- Scan the files asked for with betterleaks as one directory
+- Format without waiting for the type checker
+- Run only the fixers a check calls for, and re-check only what they wrote
+
+### Internal
+
+- Bring the profile library fixes together with the run verdicts
+
+### Migration
+
+- A pipeline that reads relmap version for a default (stable) build may now see
+  +unknown with a hash where it saw a bare version: release the changes on that
+  channel, or name the channel that released them with --channel.
+- Run relmap changes place --write once to move every misfiled record, then
+  commit the moves.
+- A reader of tools list, install or doctor --json skips the first line (type
+  header), and reads state recorded on the records of tools list, which had no
+  state.
+- A pipeline that treats any non-zero decide exit as failure needs no change.
+  One that tells the two cases apart by exit, or that accepts exit 1 alone as a
+  decided run, must read 3 as no decision.
+
 ## 0.1.1 (2026-11-17)
 
 First pinnable relmap release

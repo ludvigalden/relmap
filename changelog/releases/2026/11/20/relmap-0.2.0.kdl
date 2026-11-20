@@ -1,0 +1,72 @@
+release relmap version="0.2.0" channel=stable {
+    summary "Dependency rules, more test runners, faster runs"
+    paragraph "decide exits 3 when it cannot decide. vet map evaluates dependency rules, relmap runs Maven, PHPUnit, RSpec and Minitest tests and runs a verb over several roots, release state is answered per channel, and each task starts once it is ready."
+    includes decide-exit changes-and-rewrites-verbs coverage-base maven-test only-builtins phpunit relmap-release-tool repositories-needed ruby-tests rule-evaluation several-roots slots-placeholder tool-hints tools-outside-run unchecked-files change-date-folders disabled-test-run json-writer pytest-plugins release-state skip-rows tools-record-contract files-fixable index-refusal junit-reports merged-run-fixes phpunit-result-cache plan-predicts prerequisite-findings probe-one-line profiles-core-text-hygiene profiles-fixture-data-passed-by profiles-go-findings-tidy profiles-pnpm-probe-touched-lock profiles-python-tasks profiles-ruby-zig-gleam profiles-rust-locked reading-pass-guard scratch-names shallow-checkouts suggest-first-map unhanded-widened vacuous-test-run zero-major-breaking-category dependency-scheduling dependents-files format-verdict-memo incremental-tsc max-tools-default one-session profiles-betterleaks-tree profiles-format-ungated staged-fix merged-profile-fixes
+    section breaking {
+        item "Exit 3 from decide when it could not decide" covers=decide-exit
+    }
+    section added {
+        item "Draft and place change records, and write rewrite records" covers=changes-and-rewrites-verbs
+        item "Bound coverage at a base: only a branch's own commits" covers=coverage-base
+        item "Run Maven projects' tests: jvm.maven and jvm.maven-test" covers=maven-test
+        item "Let --only name the built-in tasks of check and fix" covers=only-builtins
+        item "Run a Composer package's PHPUnit or Pest tests: php.phpunit" covers=phpunit
+        item "Declare relmap as a tool installed from its release" covers=relmap-release-tool
+        item "Declare the repositories a repository needs, and list their state" covers=repositories-needed
+        item "Run a bundle's RSpec and Minitest suites: ruby.rspec, ruby.minitest" covers=ruby-tests
+        item "Evaluate dependency rules and the cycle check in vet map" covers=rule-evaluation
+        item "Run a verb over several repository roots in one invocation" covers=several-roots
+        item "Tell a task how many process slots it holds with {slots}" covers=slots-placeholder
+        item "Let a tool say what makes the host provide it" covers=tool-hints
+        item "Use the tools a map resolves from a shell: tools path, exec, shims" covers=tools-outside-run
+        item "Say which files of a check nothing selected" covers=unchecked-files
+    }
+    section changed {
+        item "Hold every change record to the date folder of its newest commit" covers=change-date-folders
+        item "Pass a test run whose every test action the map disables" covers=disabled-test-run
+        item "Write every --json document with keys in byte order" covers=json-writer
+        item "Seed pytest-randomly and size pytest-xdist to the run's slots" covers=pytest-plugins
+        item "Answer release state per channel in every verb" covers=release-state
+        item "List many like skips of one action as one row" covers=skip-rows
+        item "Give the tools verbs one versioned JSON record stream" covers=tools-record-contract
+    }
+    section fixed {
+        item "Mark an owned file fixable only where fix writes it" covers=files-fixable
+        item "Word the index-option refusal truly for config and latest" covers=index-refusal
+        item "Read every JUnit report a test action prints, and place JVM failures" covers=junit-reports
+        item "Re-check nothing after a fix whose --only names built-in tasks alone" covers=merged-run-fixes
+        item "Keep PHPUnit's result cache out of the tree" covers=phpunit-result-cache
+        item "Plan what the run would do with each tool and the network" covers=plan-predicts
+        item "Do not withhold a run over a prerequisite whose findings fail it" covers=prerequisite-findings
+        item "Say a failed version probe in one line, without a backtrace" covers=probe-one-line
+        item "Keep the whitespace fix out of code, check final newlines in one process" covers=profiles-core-text-hygiene
+        item "Leave fixture data alone in every formatter and linter of the libraries" covers=profiles-fixture-data-passed-by
+        item "Report a broken Go dependency once, and tidy modules as a generator" covers=profiles-go-findings-tidy
+        item "Treat a touched but unchanged pnpm lockfile as installed" covers=profiles-pnpm-probe-touched-lock
+        item "Check Python without writing; install and run pytest only where needed" covers=profiles-python-tasks
+        item "Check Ruby in one process; skip testless Zig; require Erlang for Gleam" covers=profiles-ruby-zig-gleam
+        item "Never rewrite Cargo.lock from a check, and read cargo's own errors" covers=profiles-rust-locked
+        item "Withhold a check, test or fix re-check that changes the work tree" covers=reading-pass-guard
+        item "Name each task's scratch directory by the task, not by its start" covers=scratch-names
+        item "Say a checkout is shallow instead of reporting commits as missing" covers=shallow-checkouts
+        item "Draft a first map that vets where map/ holds an empty file" covers=suggest-first-map
+        item "Widen a task whose form hands its tool no file" covers=unhanded-widened
+        item "Make a test run that executed no test vacuous" covers=vacuous-test-run
+        item "Bump a 0.x line by zero-major for a breaking category too" covers=zero-major-breaking-category
+    }
+    section performance {
+        item "Start each task as soon as what it waits for is done" covers=dependency-scheduling
+        item "Keep formats and lints of files on the request under --dependents" covers=dependents-files
+        item "Remember clean format verdicts of unchanged inputs; --no-cache runs all" covers=format-verdict-memo
+        item "Type-check TypeScript incrementally, the build information in the store" covers=incremental-tsc
+        item "Default --max-tools to the processors the run may use" covers=max-tools-default
+        item "Read the map, configuration and changelog once per run" covers=one-session
+        item "Scan the files asked for with betterleaks as one directory" covers=profiles-betterleaks-tree
+        item "Format without waiting for the type checker" covers=profiles-format-ungated
+        item "Run only the fixers a check calls for, and re-check only what they wrote" covers=staged-fix
+    }
+    section internal {
+        item "Bring the profile library fixes together with the run verdicts" covers=merged-profile-fixes
+    }
+    sealed at="b0c0d6cdffea9dadbee2f5865ecb2b84d33cc80f"
+}
