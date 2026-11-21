@@ -54,6 +54,16 @@ inputs:
       rust-toolchain.toml
       rust-toolchain
       .tool-versions
+  build-inputs:
+    description: >-
+      Git pathspecs, one per line, of the tracked files the job's cargo
+      builds read, relative to working-directory. When the build caches
+      come back from a run of the same job whose fingerprint (these
+      files' content, the workflow file, the event, the toolchain and
+      the relmap in use) is this run's, the files get an old time so
+      cargo reuses the restored build instead of rebuilding everything a
+      fresh checkout touched. Empty turns it off.
+    default: ""
   cache-prefix:
     description: The first part of every cache key; change it to start the caches afresh.
     default: relmap-v1
@@ -113,19 +123,21 @@ runs:
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
 
     # The build caches: the store's per-checkout and per-user caches
-    # (cargo's target directory, package stores, kept verdicts) and the
-    # target directory relmap itself is built in from a checkout. They
-    # change on every run, so each run saves under a key of its own and
-    # restores the newest one of the same tools, else of the same target.
+    # (cargo's target directory, package stores, kept verdicts), the
+    # target directory relmap itself is built in from a checkout, and the
+    # fingerprint build-inputs compares. They change on every run, so each
+    # run saves under a key of its own, per job, and restores the newest
+    # of the same job and tools, else of the same job, else of any.
     - if: inputs.cache == 'true' && inputs.save-cache == 'true'
       uses: actions/cache@v4
       with:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
           ${{ steps.plan.outputs.bootstrap-target }}
-        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
     - if: inputs.cache == 'true' && inputs.save-cache != 'true'
       uses: actions/cache/restore@v4
@@ -133,9 +145,10 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
           ${{ steps.plan.outputs.bootstrap-target }}
-        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
 
     # relmap itself with the version it presents, per commit (or per
@@ -168,6 +181,9 @@ runs:
         PLAN_STORE: ${{ steps.plan.outputs.store }}
         PLAN_BIN_DIR: ${{ steps.plan.outputs.bin-dir }}
         PLAN_BOOTSTRAP_TARGET: ${{ steps.plan.outputs.bootstrap-target }}
+        INPUT_CACHE: ${{ inputs.cache }}
+        INPUT_BUILD_INPUTS: ${{ inputs.build-inputs }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
 
     # The tools: the store's installed entries and the downloads they
     # were made from. They change only when what decides them does, so

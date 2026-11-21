@@ -48,21 +48,22 @@ revision of `repository`, or another relmap checkout (with its history).
 
 ## Inputs
 
-| Input               | Default                                                                         | What it does                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `version`           |                                                                                 | a release to install instead, `X.Y.Z`                                                                               |
-| `ref`               |                                                                                 | a branch, tag or commit of `repository` whose relmap to install instead                                             |
-| `source`            |                                                                                 | the path of a relmap checkout whose relmap to build instead                                                         |
-| `repository`        | the action's own                                                                | where releases and revisions come from                                                                              |
-| `token`             | `github.token`                                                                  | reads the releases and the history of `repository`                                                                  |
-| `libc`              | `auto`                                                                          | `gnu` or `musl` for Linux; `auto` takes `musl` on Alpine or another musl system                                     |
-| `store`             | `$RUNNER_TEMP/relmap-ci/store`                                                  | the store directory, exported as `RELMAP_STORE`; point a self-hosted runner at a lasting one and set `cache: false` |
-| `cache`             | `true`                                                                          | restore and save relmap and its store through the Actions cache                                                     |
-| `save-cache`        | `true`                                                                          | `false` restores only; for pull requests, so the cache quota stays with the branches others restore from            |
-| `cache-key-files`   | `map`, `sources.kdl`, `rust-toolchain.toml`, `rust-toolchain`, `.tool-versions` | git pathspecs, one per line, of the tracked files whose content decides the tools; relative to `working-directory`  |
-| `cache-prefix`      | `relmap-v1`                                                                     | the start of every cache key; change it to start afresh                                                             |
-| `install-tools`     | `false`                                                                         | run `relmap tools install` after setup; the run verbs install what they use on demand either way                    |
-| `working-directory` | `.`                                                                             | the repository root holding `map/`                                                                                  |
+| Input               | Default                                                                         | What it does                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`           |                                                                                 | a release to install instead, `X.Y.Z`                                                                                                              |
+| `ref`               |                                                                                 | a branch, tag or commit of `repository` whose relmap to install instead                                                                            |
+| `source`            |                                                                                 | the path of a relmap checkout whose relmap to build instead                                                                                        |
+| `repository`        | the action's own                                                                | where releases and revisions come from                                                                                                             |
+| `token`             | `github.token`                                                                  | reads the releases and the history of `repository`                                                                                                 |
+| `libc`              | `auto`                                                                          | `gnu` or `musl` for Linux; `auto` takes `musl` on Alpine or another musl system                                                                    |
+| `store`             | `$RUNNER_TEMP/relmap-ci/store`                                                  | the store directory, exported as `RELMAP_STORE`; point a self-hosted runner at a lasting one and set `cache: false`                                |
+| `cache`             | `true`                                                                          | restore and save relmap and its store through the Actions cache                                                                                    |
+| `save-cache`        | `true`                                                                          | `false` restores only; for pull requests, so the cache quota stays with the branches others restore from                                           |
+| `cache-key-files`   | `map`, `sources.kdl`, `rust-toolchain.toml`, `rust-toolchain`, `.tool-versions` | git pathspecs, one per line, of the tracked files whose content decides the tools; relative to `working-directory`                                 |
+| `build-inputs`      |                                                                                 | git pathspecs, one per line, of the tracked files the job's cargo builds read; with them unchanged since the cached build, cargo reuses it (below) |
+| `cache-prefix`      | `relmap-v1`                                                                     | the start of every cache key; change it to start afresh                                                                                            |
+| `install-tools`     | `false`                                                                         | run `relmap tools install` after setup; the run verbs install what they use on demand either way                                                   |
+| `working-directory` | `.`                                                                             | the repository root holding `map/`                                                                                                                 |
 
 Outputs: `version` (presented), `base-version`, `released`, `commit`
 (of `repository`), `path` (the executable), `store`, `target` (such as
@@ -89,12 +90,35 @@ different rates:
   `CARGO_TARGET_DIR`, the pnpm, npm, uv and Go caches, the verdicts
   `check` keeps), plus the target directory relmap is built in from
   source, so a later build compiles relmap's own crates and none of
-  its dependencies. Every run saves its own key and restores the
-  newest one. Used as a local action in a relmap checkout, the action
+  its dependencies. Every run saves its own key, per job, and restores
+  the newest one of the same job. Used as a local action in a relmap
+  checkout, the action
   builds relmap in the very directory relmap's own cargo tasks use
   there (it learns it from `relmap tools exec cargo -- metadata` on
   the first run and records it), so the map's build action finds
   relmap built and builds only what it adds.
+
+### Reusing builds across checkouts
+
+A fresh checkout gives every file the time of the checkout, so cargo
+would rebuild every crate of the workspace even when the build cache
+holds them built from the very same sources. With `build-inputs`, the
+action records a fingerprint with the build cache. It covers the blob
+ids of those files, the workflow file, the job, the event, the
+toolchain, the action's own script and the relmap in use. When the
+restored cache carries this run's fingerprint, the same job built the
+same inputs with the same commands, so the action gives those files a
+time older than any build and cargo reuses what was built. With any
+difference nothing is touched, and cargo rebuilds what the change
+reaches, as it always does.
+
+This is safe because a job saves its caches only when it succeeds,
+and a job that succeeded ran each of its cargo commands over exactly
+those inputs. List every tracked file a build reads (sources, manifests,
+lockfile, toolchain pin, and the map that makes relmap's commands); a
+file the list leaves out is not compared. A change to listed files
+rebuilds the workspace's crates, so the gain is for runs whose build
+inputs did not change: documentation, changelog, test data, re-runs.
 
 The language caches come with the store: a tool that declares a
 `cache` gets it under the store, so no separate `rust-cache` or
