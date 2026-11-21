@@ -1,15 +1,18 @@
 # The gate on every change, run by the relmap built from the same tree.
-# The setup-relmap action, used from this checkout, builds the relmap
-# of this tree and puts it on PATH; `relmap check` runs the checks the
-# map declares, its build action making relmap, the fixture harness and
-# the stub tool from the committed lock, and `relmap test` runs the
-# fixture suite against those binaries. The action builds relmap in the
-# target directory that build action uses, so it adds only the harness
-# and the stub. relmap provisions the tools the map names (the schema
-# generator among them) into its store, which the action caches: the
-# tools keyed on what decides them, the build directories per run.
-# Pushes to main save the caches; a pull request restores them from
-# main and saves nothing, so the cache quota stays with main.
+#
+# The setup-relmap action, used from this checkout, builds the relmap of
+# this tree in the target directory relmap's own cargo tasks use, and
+# caches relmap's store: the tools keyed on what decides them, the build
+# directories per job and run. When a job's build inputs are those its
+# cached builds were made from, cargo reuses them instead of rebuilding
+# what a fresh checkout touched.
+#
+# `check` runs the checks the map declares. The fixture suite runs in
+# four shards side by side, each taking every fourth case of the suite's
+# own list (tests/fixtures/cases.txt), so together they run every case.
+# Pushes to main save the caches (check, and the first shard for the
+# shards); a pull request restores them and saves nothing, so the cache
+# quota stays with main.
 name: gate
 
 on:
@@ -22,9 +25,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  gate:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +47,66 @@ jobs:
             rust-toolchain.toml
             Cargo.toml
             pkg/rs/map-kdl/kdlith-manifest
+          # What the cargo builds read: the workspace and its crates,
+          # the harness and the stub, and the map and sources that make
+          # relmap's commands.
+          build-inputs: |
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            pkg
+            tools
+            tests/tools
+            map
+            sources.kdl
       - name: Run the gate
         run: relmap check
-      - name: Run the fixture suite
-        run: relmap test --only relmap.fixtures
+
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      SHARDS: 4
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-relmap
+        with:
+          save-cache: ${{ github.event_name == 'push' && matrix.shard == 1 }}
+          cache-key-files: |
+            map
+            sources.kdl
+            rust-toolchain.toml
+            Cargo.toml
+            pkg/rs/map-kdl/kdlith-manifest
+          build-inputs: |
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            pkg
+            tools
+            tests/tools
+            map
+            sources.kdl
+      - name: Run the fixture suite's shard
+        run: |
+          mapfile -t cases < <(awk -v n="$SHARDS" -v i="$SHARD" \
+            '/^case / { if (c++ % n == i - 1) print "--case=relmap.fixtures::" $2 }' \
+            tests/fixtures/cases.txt)
+          echo "shard $SHARD of $SHARDS: ${#cases[@]} case(s)"
+          # The shards split the case lines; relmap must find no case they
+          # do not, or a case would run in no shard.
+          listed="$(grep -c '^case ' tests/fixtures/cases.txt)"
+          found="$(relmap plan test --only relmap.fixtures 2>&1 |
+            sed -n 's/^suite relmap\.fixtures  discovered \([0-9]*\) .*/\1/p')"
+          if [ "$listed" != "$found" ]; then
+            echo "::error::the shards split $listed case line(s); relmap discovers ${found:-none}"
+            exit 1
+          fi
+          relmap test --only relmap.fixtures "${cases[@]}"
