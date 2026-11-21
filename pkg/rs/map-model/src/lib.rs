@@ -13,6 +13,7 @@ mod glob;
 mod graph;
 mod identity;
 mod ignored;
+mod imports;
 mod index;
 mod infer;
 mod link;

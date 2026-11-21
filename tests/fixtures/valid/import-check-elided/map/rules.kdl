@@ -1,0 +1,4 @@
+// The check, with no rule beside it.
+repo relmap {
+    check undeclared-import
+}

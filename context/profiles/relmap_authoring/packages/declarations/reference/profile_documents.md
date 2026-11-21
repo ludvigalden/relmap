@@ -101,9 +101,10 @@ supplies a value when nothing matched.
 
 ## Import inference and named inferences
 
-`infer imports lang=rust|ts|go kind=...` reads a unit's imports as
-edges; `infer manifest METHOD OPERANDS kind=...` reads manifest
-entries as edges.
+`infer manifest METHOD OPERANDS kind=...` reads manifest entries as
+edges. `infer imports lang=rust|ts|go kind=...` names the language a
+kind's source files import in; `check undeclared-import` reads them
+(`reference/rules_checks.md`), and they add no edge.
 
 A profile may also declare a named inference a map input invokes. The
 terraform profile's binding inference turns a stack's literal bindings

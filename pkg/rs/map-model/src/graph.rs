@@ -6,10 +6,11 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub use map_kdl::types::EdgeKind;
-use map_kdl::types::{EdgeEffect, InputKind};
+use map_kdl::types::{CheckName, EdgeEffect, InputKind};
 
 use crate::classify::Classification;
 use crate::identity::Identities;
+use crate::imports::{self, Imports};
 use crate::infer;
 use crate::{Catalog, Finding, Model, Site, Tree, glob};
 
@@ -79,6 +80,9 @@ pub struct Graph {
     lines: BTreeMap<String, String>,
     units: BTreeSet<String>,
     findings: Vec<Finding>,
+    /// What `check undeclared-import` found, read only when the map
+    /// declares the check.
+    pub(crate) imports: Option<Imports>,
 }
 
 /// A unit a walk reached: its effective impact and the path that first
@@ -373,6 +377,21 @@ pub fn connect(
                 Site::new(outside.manifest.clone(), None),
             ));
         }
+    }
+    // A suppressed manifest edge still backs an import: the manifest
+    // lists the dependency.
+    if model
+        .checks
+        .iter()
+        .any(|check| check.value.name == CheckName::UndeclaredImport)
+    {
+        let manifests: BTreeSet<(String, String)> = inferred
+            .iter()
+            .map(|edge| (edge.consumer.clone(), edge.dependency.clone()))
+            .collect();
+        graph.imports = Some(imports::read(
+            catalog, tree, classified, identities, &manifests,
+        ));
     }
     let suppressed: BTreeSet<(&str, &str)> = model
         .suppressions

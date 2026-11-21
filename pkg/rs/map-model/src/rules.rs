@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use map_kdl::types::{CheckName, EdgeKind, Rule, Selector};
 
 use crate::graph::INPUT_PREFIX;
-use crate::{Finding, Graph, Model, glob};
+use crate::{Finding, Graph, Model, Site, glob};
 
 /// Every finding of the map's rules and checks, ordered by site.
 pub fn rules(model: &Model, graph: &Graph) -> Vec<Finding> {
@@ -37,14 +37,41 @@ pub fn rules(model: &Model, graph: &Graph) -> Vec<Finding> {
                     ));
                 }
             }
-            CheckName::UndeclaredImport => findings.push(Finding::new(
-                &diagnostics::CHECK_NOT_EVALUATED,
-                "check undeclared-import is not evaluated: relmap reads no imports, so no part edge is checked against the manifests".to_owned(),
-                declared.site.clone(),
-            )),
+            CheckName::UndeclaredImport => match &graph.imports {
+                Some(imports) if imports.files > 0 => {
+                    for found in &imports.undeclared {
+                        findings.push(Finding::new(
+                            &diagnostics::UNDECLARED_IMPORT,
+                            format!(
+                                "check undeclared-import: {} imports {} from {}, and no manifest of {} depends on it",
+                                found.file,
+                                found.name,
+                                found.unit,
+                                found.components.join(" or ")
+                            ),
+                            Site::new(found.file.clone(), Some(found.at)),
+                        ));
+                    }
+                    for (path, why) in &imports.unread {
+                        findings.push(Finding::new(
+                            &diagnostics::CHECK_NOT_EVALUATED,
+                            format!(
+                                "check undeclared-import is not evaluated for {path}: it cannot be read: {why}"
+                            ),
+                            Site::new(path.clone(), None),
+                        ));
+                    }
+                }
+                _ => findings.push(Finding::new(
+                    &diagnostics::CHECK_NOT_EVALUATED,
+                    "check undeclared-import is not evaluated: no file of the map belongs to a kind that infers imports".to_owned(),
+                    declared.site.clone(),
+                )),
+            },
         }
     }
     findings.sort();
+    findings.dedup();
     findings
 }
 

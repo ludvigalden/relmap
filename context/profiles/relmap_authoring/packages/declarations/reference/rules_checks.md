@@ -55,8 +55,8 @@ error[RELMAP-RULE001]: rule apps-via-client: apps/console reaches services/notif
 
 ## Built-in checks
 
-`check NAME` enables a built-in check. `relmap vet map` evaluates the
-rules above and the cycle check, and no other check:
+`check NAME` enables a built-in check; `relmap vet map` evaluates
+both:
 
 - `cycles` — no dependency cycle over the listed edge kinds, given as
   one space-separated `edges=` value (every kind when it is omitted). A
@@ -68,6 +68,34 @@ rules above and the cycle check, and no other check:
 error[RELMAP-RULE002]: dependency cycle over build contract generates ships: pkg/rs/ledger -build-> pkg/rs/report -build-> pkg/rs/ledger
 ```
 
-- `undeclared-import` is accepted and not evaluated: relmap reads no
-  imports, so `vet map` warns that the check is not evaluated
-  (`RELMAP-RULE003`) instead of passing it.
+- `undeclared-import` — no source file imports a unit of another
+  component unless a manifest of the file's component depends on that
+  unit. It reads the files of every kind that declares
+  `infer imports lang=...` (the rust, node and go profiles' crates,
+  packages and modules), by extension, outside fixture areas:
+  - Rust: each `use` and `extern crate` at the start of a line, its
+    first segment a crate's package name with hyphens as underscores
+    (`crate`, `self`, `super` and the standard crates name none);
+  - TypeScript and JavaScript: each `import … from`, bare `import`,
+    `export … from`, `require(…)` and `import(…)` with a string
+    specifier; a bare specifier names the package of that name, a
+    relative one the package holding the file it reaches;
+  - Go: each path an `import` declaration names, alone or in a block,
+    belongs to the module with the longest path that is the import
+    path or a directory of it.
+
+  Comments and string contents are not read as imports, and a name no
+  unit of the map is known by (a registry package, the standard
+  library) is outside the map. A manifest edge backs an import even
+  where the map suppresses it. Each unit a file imports undeclared is
+  an error, `RELMAP-RULE004`, once, at its first import:
+
+```text
+error[RELMAP-RULE004]: check undeclared-import: pkg/rs/ledger/src/total.rs imports tern_report from pkg/rs/report, and no manifest of pkg/rs/ledger depends on it
+```
+
+When no file of the map belongs to such a kind, the check has nothing
+to read and `vet map` warns that it is not evaluated
+(`RELMAP-RULE003`) instead of passing it; a file it cannot read is
+the same warning, sited at that file. Imports are read only for this
+check: they add no edge to the graph.

@@ -1132,15 +1132,19 @@ case identity-syncd-binary
     exit 0
     json expected/identity-syncd-binary.json
 
-# Two ids in one dimension without an override fail vet map.
+# Two ids in one dimension without an override fail vet map. The go.mod
+# that makes the package a module requires nothing, so its import of the
+# root module's wire package is undeclared too.
 case invalid-map-identity-conflict
     kind relmap
     fixture tern
     layer invalid/map-identity-conflict
     run vet map
     exit 1
-    errors RELMAP-MAP009
+    errors RELMAP-MAP009 RELMAP-RULE004
     stderr pkg/go/ledgerclient reads ids example.com/ledgerclient and github.com/tern-dev/tern/pkg/go/ledgerclient in dimension go
+    stderr error[RELMAP-RULE004]: check undeclared-import: pkg/go/ledgerclient/client.go imports github.com/tern-dev/tern/pkg/go/internal/wire from ., and no manifest of pkg/go/ledgerclient depends on it
+    stderr --> pkg/go/ledgerclient/client.go:3:8
 
 # The same unit with its id declared passes, and its package takes the
 # declared id as its component id.
@@ -1218,18 +1222,19 @@ case edges-unsuppressed-vet
 # of its kinds: any path from a unit its from selects to a unit it
 # forbids that passes through none of its via units is an error, one per
 # pair, with the shortest such path. The cycle check reports each set of
-# units that reach one another over its edge kinds. tern's three rules
-# and its cycle check hold; check undeclared-import is declared and not
-# evaluated, which vet map says.
+# units that reach one another over its edge kinds. tern's three rules,
+# its cycle check and its undeclared-import check hold: no Rust, ES or
+# Go source imports a unit of another component its manifests do not
+# list.
 case rules-tern-hold
     kind relmap
     fixture tern
     run vet map
     exit 0
-    stderr warning[RELMAP-RULE003]: check undeclared-import is not evaluated
-    stderr --> map/rules.kdl:38:5
     stderr-lacks RELMAP-RULE001
     stderr-lacks RELMAP-RULE002
+    stderr-lacks RELMAP-RULE003
+    stderr-lacks RELMAP-RULE004
     errors
 
 # A runtime edge from a library crate to the tern binary: outside the
@@ -1346,6 +1351,95 @@ case invalid-self-rule-run-exec
     stderr rule deciding-not-executing: pkg/rs/release-model reaches pkg/rs/run-exec along pkg/rs/release-model -build-> pkg/rs/run-exec, which the rule forbids (the deciding crates never depend on the executing crates)
     stderr pkg/rs/release-model reaches pkg/rs/tool-store along pkg/rs/release-model -build-> pkg/rs/run-exec -build-> pkg/rs/tool-store
     stderr --> map/rules.kdl:4:5
+
+# check undeclared-import reads the imports of every source file a kind
+# that infers imports holds, and reports each one that names a unit of
+# another component when no manifest of the file's component depends on
+# it. A Rust use of a crate the ledger's Cargo.toml does not list.
+case invalid-import-undeclared-rust
+    kind relmap
+    fixture tern
+    layer invalid/import-undeclared-rust
+    run vet map
+    exit 1
+    errors RELMAP-RULE004
+    stderr error[RELMAP-RULE004]: check undeclared-import: pkg/rs/ledger/src/total.rs imports tern_report from pkg/rs/report, and no manifest of pkg/rs/ledger depends on it
+    stderr --> pkg/rs/ledger/src/total.rs:3:5
+
+# A use of a crate the manifest lists holds; crates named in comments
+# and strings are not imports.
+case valid-import-declared-rust
+    kind relmap
+    fixture tern
+    layer valid/import-declared-rust
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE003
+    stderr-lacks RELMAP-RULE004
+    errors
+
+# A relative import into another package's sources and a bare import of
+# a package the manifest does not list, each reported at its specifier.
+case invalid-import-undeclared-ts
+    kind relmap
+    fixture tern
+    layer invalid/import-undeclared-ts
+    run vet map
+    exit 1
+    errors RELMAP-RULE004 RELMAP-RULE004
+    stderr error[RELMAP-RULE004]: check undeclared-import: pkg/es/runtime/src/retry.ts imports @tern/api-client from pkg/es/client, and no manifest of pkg/es/runtime depends on it
+    stderr --> pkg/es/runtime/src/retry.ts:1:29
+    stderr error[RELMAP-RULE004]: check undeclared-import: services/notify/src/digest.ts imports ../../api/src/index.ts from services/api, and no manifest of services/notify depends on it
+    stderr --> services/notify/src/digest.ts:1:26
+
+# A require of a package the manifest lists holds; packages named in a
+# comment, a template string or another object's require method are
+# not imports, and packages no unit is known by are outside the map.
+case valid-import-declared-ts
+    kind relmap
+    fixture tern
+    layer valid/import-declared-ts
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE003
+    stderr-lacks RELMAP-RULE004
+    errors
+
+# A Go module of its own, below the root module's path, that imports a
+# package of the root module without requiring it; its own package
+# imported by its own path is its own module's, by the longer path.
+case invalid-import-undeclared-go
+    kind relmap
+    fixture tern
+    layer invalid/import-undeclared-go
+    run vet map
+    exit 1
+    errors RELMAP-RULE004
+    stderr error[RELMAP-RULE004]: check undeclared-import: pkg/go/extra/extra.go imports github.com/tern-dev/tern/pkg/go/ledgerclient from ., and no manifest of pkg/go/extra depends on it
+    stderr --> pkg/go/extra/extra.go:6:2
+
+# The same module requiring the root module holds.
+case valid-import-declared-go
+    kind relmap
+    fixture tern
+    layer valid/import-declared-go
+    run vet map
+    exit 0
+    stderr-lacks RELMAP-RULE003
+    stderr-lacks RELMAP-RULE004
+    errors
+
+# With no kind in effect that infers imports, the check reads nothing,
+# and vet map warns that it is not evaluated instead of passing it.
+case valid-import-check-elided
+    kind relmap
+    fixture self-crates
+    layer valid/import-check-elided
+    run vet map
+    exit 0
+    stderr warning[RELMAP-RULE003]: check undeclared-import is not evaluated: no file of the map belongs to a kind that infers imports
+    stderr --> map/rules.kdl:3:5
+    errors
 
 # Reach. A public fix to the ledger releases every member of line tern
 # it reaches, the carriers through the tarball they repackage; tern-gen

@@ -251,9 +251,14 @@ codes! {
     /// kinds.
     DEPENDENCY_CYCLE = "RELMAP-RULE002", "dependency-cycle", Error,
         "dependency cycle over <kind>...: <unit> -<kind>-> ... -<kind>-> <unit>";
-    /// The map enables a built-in check relmap does not evaluate.
+    /// The map enables a built-in check that has nothing to read, or a
+    /// file it cannot read.
     CHECK_NOT_EVALUATED = "RELMAP-RULE003", "check-not-evaluated", Warning,
         "check <check> is not evaluated: <reason>";
+    /// A source file imports a unit of another component that no
+    /// manifest of the file's components depends on.
+    UNDECLARED_IMPORT = "RELMAP-RULE004", "undeclared-import", Error,
+        "check undeclared-import: <file> imports <name> from <unit>, and no manifest of <component> depends on it";
     /// A declaration family, one of its documents, or the changelog
     /// index cannot be read from disk.
     UNREADABLE_DECLARATIONS = "RELMAP-LOAD001", "unreadable-declarations", Error,

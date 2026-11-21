@@ -1,0 +1,7 @@
+// The map files read with the core profile alone: no kind in effect
+// infers imports, so check undeclared-import has nothing to read.
+repo relmap {
+    import "$relmap/profiles/core/profile.kdl"
+
+    area "map" "*.kdl"
+}
