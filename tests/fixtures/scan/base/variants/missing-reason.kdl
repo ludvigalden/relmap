@@ -1,0 +1,6 @@
+// An excuse without its reason.
+repo demo {
+    scan {
+        disable ticket
+    }
+}

@@ -1,0 +1,6 @@
+// The window starts at a commit this repository does not hold.
+repo demo {
+    scan {
+        history from="0123456789abcdef0123456789abcdef01234567"
+    }
+}

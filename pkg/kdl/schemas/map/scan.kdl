@@ -1,0 +1,168 @@
+// The pattern scan: text a repository refuses to publish. `relmap
+// check` reads every tracked file, every tracked path, and the
+// messages and added lines of the commits of a window of history, and
+// fails on each line a pattern in effect matches. A pattern is named:
+// a map adds its own, takes a library's named set with `use`, and
+// refuses literal tokens with `deny`. A false positive is answered by
+// name, with a reason every check repeats: a pattern disabled
+// everywhere or for some paths, or one match accepted in a file (pinned
+// to the file's content) or in a commit.
+schema map version="0" {
+    types {
+        // A pattern by its name: an authored one, `deny` for the tokens,
+        // or SET.NAME for one of a set the map uses.
+        string PatternRef {
+            pattern #"^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)?$"#
+        }
+        // A commit by its full name.
+        string CommitSha {
+            pattern #"^[0-9a-f]{40}$"#
+        }
+        // The SHA-256 of a file's bytes.
+        string ContentSha256 {
+            pattern #"^[0-9a-f]{64}$"#
+        }
+
+        // `scan { … }`: what one document of the map says of the scan.
+        object Scan {
+            // The pattern sets in effect, by NS.NAME.
+            field uses "list<QualifiedSpelling>"
+            // Literal tokens, matched without regard to case where they
+            // stand as whole words.
+            field denies "list<Text>"
+            field patterns "list<ScanPattern>"
+            field disables "list<ScanDisable>"
+            field accepts "list<ScanAccept>"
+            field history "optional<ScanHistory>"
+        }
+        // `pattern NAME "REGEX"`.
+        object ScanPattern {
+            field name Name
+            field regex Regex
+        }
+        // A named set of patterns a map takes with `use NS.NAME`.
+        object PatternSet {
+            field namespace Name
+            field name Name
+            field about "optional<Text>"
+            field patterns "list<ScanPattern>"
+        }
+        // `disable PATTERN ["GLOB"…] reason="…"`: the pattern is off,
+        // everywhere or in the files the patterns match.
+        object ScanDisable {
+            field pattern PatternRef
+            field globs "list<String>"
+            field reason Text
+        }
+        // `accept PATTERN file="PATH" sha256="HEX" reason="…"` or
+        // `accept PATTERN commit="SHA" reason="…"`: what the pattern
+        // matches in the file as it is, or in the commit's message and
+        // added lines, is excused.
+        object ScanAccept {
+            field pattern PatternRef
+            field file "optional<RepoPath>"
+            field sha256 "optional<ContentSha256>"
+            field commit "optional<CommitSha>"
+            field reason Text
+        }
+        // The commits whose messages and added lines are read: from a
+        // floor commit to HEAD, or the last N commits HEAD reaches.
+        object ScanHistory {
+            field from "optional<CommitSha>"
+            field last "optional<Integer>"
+            constraints {
+                bound last min=1 max=1000000
+            }
+        }
+    }
+
+    node scan role=record type=Scan parent=repo {
+        field uses {
+            from {
+                children use {
+                    args
+                }
+            }
+        }
+        field denies {
+            from {
+                children deny {
+                    args
+                }
+            }
+        }
+        field patterns {
+            from {
+                children pattern
+            }
+        }
+        field disables {
+            from {
+                children disable
+            }
+        }
+        field accepts {
+            from {
+                children accept
+            }
+        }
+        field history child=history
+        children history max-occurs=1
+    }
+
+    node pattern type=ScanPattern {
+        parents scan pattern-set
+        field name arg=0
+        field regex arg=1
+    }
+
+    node disable type=ScanDisable parent=scan {
+        field pattern arg=0
+        field globs {
+            from {
+                args
+            }
+        }
+        field reason property=reason
+    }
+
+    node accept type=ScanAccept parent=scan {
+        field pattern arg=0
+        field file property=file
+        field sha256 property=sha256
+        field commit property=commit
+        field reason property=reason
+    }
+
+    node history type=ScanHistory parent=scan {
+        field from property=from
+        field last property=last
+    }
+
+    node pattern-set role=declaration type=PatternSet {
+        parents repo profile
+        field namespace {
+            from {
+                parent name
+            }
+        }
+        field name arg=0
+        field about {
+            from {
+                child about {
+                    argument 0
+                }
+            }
+        }
+        field patterns {
+            from {
+                children pattern
+            }
+        }
+        children about max-occurs=1
+        identity {
+            domain pattern-sets
+            compose qualified-name namespace name
+        }
+    }
+}

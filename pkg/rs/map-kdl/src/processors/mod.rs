@@ -17,6 +17,7 @@ mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
+mod scan_kdl;
 mod secrets_kdl;
 mod tests_kdl;
 mod work_kdl;
@@ -27,10 +28,10 @@ use kdlith_engine::item_type;
 use crate::types::{
     AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Commits, Configure,
     Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes, Gitignore,
-    Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Line, Parser, Policy, Prefer,
-    RecipeTemplate, RepoEnv, Repository, Rule, SecretBinding, SecretSource, SignalSource, Style,
-    Suite, Suppress, Tag, Target, TestProvider, TestsAllow, Tool, Track, Unit, Untested, Untracked,
-    Withhold, Work, Workspace,
+    Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Line, Parser, PatternSet, Policy,
+    Prefer, RecipeTemplate, RepoEnv, Repository, Rule, Scan, SecretBinding, SecretSource,
+    SignalSource, Style, Suite, Suppress, Tag, Target, TestProvider, TestsAllow, Tool, Track, Unit,
+    Untested, Untracked, Withhold, Work, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -92,6 +93,8 @@ item_type! {
         TestProvider => TestProvider,
         Untested => Untested,
         TestsAllow => TestsAllow,
+        Scan => Scan,
+        PatternSet => PatternSet,
     }
 }
 
@@ -137,6 +140,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     git_kdl::HANDLERS,
     tests_kdl::HANDLERS,
     committed_kdl::HANDLERS,
+    scan_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

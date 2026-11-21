@@ -1,0 +1,6 @@
+// The window is the last 101 commit(s).
+repo demo {
+    scan {
+        history last=101
+    }
+}

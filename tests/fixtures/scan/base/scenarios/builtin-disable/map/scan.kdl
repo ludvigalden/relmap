@@ -1,0 +1,7 @@
+// The work-reference set, with one of its patterns off for a file.
+repo demo {
+    scan {
+        use core.work-ref
+        disable work-ref.work-id "src/ids.txt" reason="the sample ids are words of the format"
+    }
+}

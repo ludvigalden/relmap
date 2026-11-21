@@ -1,0 +1,12 @@
+// A repository the scan reads: one source directory, nothing else to
+// check. Each case commits this tree with the change it makes, and the
+// map's scan block comes from the case's overlay.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/core/patterns.kdl"
+    area "src" "map"
+    class text {
+        tags source
+        glob "*.txt"
+    }
+}

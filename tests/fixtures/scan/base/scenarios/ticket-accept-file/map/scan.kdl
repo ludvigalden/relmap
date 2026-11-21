@@ -1,0 +1,7 @@
+// One file keeps a ticket number, as it is now.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+        accept ticket file="src/c.txt" sha256="65d90b48869f9f57cca0c8c4d76948e2194c48055ab2eb85281524433a79f64d" reason="the release notes name the ticket"
+    }
+}

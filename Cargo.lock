@@ -777,6 +777,7 @@ dependencies = [
  "run-exec",
  "run-model",
  "serde_json",
+ "sha2 0.11.0",
  "test-model",
  "toml",
  "tool-store",

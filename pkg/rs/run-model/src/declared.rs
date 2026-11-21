@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
     Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
-    Gitignore, Ignore, IgnoreSet, Level, Parser, Policy, Prefer, RecipeTemplate, SecretBinding,
-    SecretSource, SignalSource, Style, Suite, Switch, TestProvider, TestsAllow, Tool, Track,
-    Untested, Withhold, Work,
+    Gitignore, Ignore, IgnoreSet, Level, Parser, PatternSet, Policy, Prefer, RecipeTemplate, Scan,
+    SecretBinding, SecretSource, SignalSource, Style, Suite, Switch, TestProvider, TestsAllow,
+    Tool, Track, Untested, Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -151,6 +151,11 @@ pub struct Declarations {
     /// Every `tests allow` line, with the layer it is written in, in
     /// the order read.
     tests_allow: Vec<(Layer, Declared<TestsAllow>)>,
+    /// Every `scan` block, with the layer it is written in, in the order
+    /// read.
+    scans: Vec<(Layer, Declared<Scan>)>,
+    /// The pattern sets, by `NS.NAME`, each with its layer.
+    pattern_sets: BTreeMap<String, (Layer, Declared<PatternSet>)>,
 }
 
 impl Declarations {
@@ -406,6 +411,20 @@ impl Declarations {
                     let layer = style_layer(&site, own);
                     let value = allow.clone();
                     declared.tests_allow.push((layer, Declared { value, site }));
+                }
+                Item::Scan(scan) => {
+                    let layer = style_layer(&site, own);
+                    let value = scan.clone();
+                    declared.scans.push((layer, Declared { value, site }));
+                }
+                Item::PatternSet(set) => {
+                    namespace(set.namespace.as_str());
+                    let layer = style_layer(&site, own);
+                    let name = format!("{}.{}", set.namespace, set.name);
+                    let value = set.clone();
+                    declared
+                        .pattern_sets
+                        .insert(name, (layer, Declared { value, site }));
                 }
                 _ => {}
             }
@@ -689,6 +708,19 @@ impl Declarations {
         self.tests_allow
             .iter()
             .map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `scan` block, with the layer it is written in, in the order
+    /// read.
+    pub fn scans(&self) -> impl Iterator<Item = (Layer, &Declared<Scan>)> {
+        self.scans.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// The pattern set named `NS.NAME`, with its layer.
+    pub fn pattern_set(&self, name: &str) -> Option<(Layer, &Declared<PatternSet>)> {
+        self.pattern_sets
+            .get(name)
+            .map(|(layer, set)| (*layer, set))
     }
 
     /// Every `enable` and `disable` entry a document under `map.local/`

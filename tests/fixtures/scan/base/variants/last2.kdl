@@ -1,0 +1,6 @@
+// The window is the last 2 commit(s).
+repo demo {
+    scan {
+        history last=2
+    }
+}

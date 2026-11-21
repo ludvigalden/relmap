@@ -1,0 +1,7 @@
+// A local line cannot excuse what the committed map refuses.
+repo demo {
+    scan {
+        disable ticket reason="on this machine"
+        history last=5
+    }
+}
