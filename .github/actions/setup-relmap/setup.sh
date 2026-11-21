@@ -284,11 +284,62 @@ install_build() {
     rustup toolchain install "$channel" --profile minimal \
       --component rustfmt --component clippy --no-self-update
   fi
+  local target
+  target="$(build_target_dir)"
   (
     cd "$src"
-    CARGO_TARGET_DIR="$PLAN_BOOTSTRAP_TARGET" cargo build --release --locked -p relmap
+    CARGO_TARGET_DIR="$target" cargo build --release --locked -p relmap
   )
-  cp "$PLAN_BOOTSTRAP_TARGET/release/relmap" "$PLAN_BIN_DIR/relmap"
+  cp "$target/release/relmap" "$PLAN_BIN_DIR/relmap"
+  if [ "$PLAN_MODE" = checkout ]; then
+    adopt_cargo_target "$src" "$target"
+  fi
+}
+
+# Where a checkout's relmap is built: the target directory relmap's own
+# cargo tasks use in that checkout, once a run before this one has
+# learned it (and the build cache has brought it back), so that the
+# map's build action (relmap's `bins`) finds relmap built and builds
+# only what it adds; else one of the action's own.
+build_target_dir() {
+  local record="$PLAN_BOOTSTRAP_TARGET/cargo-target" dir
+  if [ "$PLAN_MODE" = checkout ] && [ -s "$record" ]; then
+    dir="$(cat "$record")"
+    case "$dir" in
+      "$PLAN_STORE"/*)
+        echo "$dir"
+        return
+        ;;
+    esac
+  fi
+  echo "$PLAN_BOOTSTRAP_TARGET/build"
+}
+
+# Learn the target directory relmap's cargo tasks use in the checkout
+# and record it for the next run. When this build went elsewhere and
+# that directory holds nothing yet, the build moves there, so this run's
+# relmap check builds nothing twice either. Only a directory in the
+# store is taken: the build cache keeps the store, and nothing else.
+adopt_cargo_target() {
+  local root="$1" used="$2" dir
+  dir="$(cd "$root" && RELMAP_STORE="$PLAN_STORE" "$PLAN_BIN_DIR/relmap" tools exec cargo -- \
+    metadata --format-version 1 --no-deps 2>/dev/null |
+    sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')" || true
+  case "$dir" in
+    "$PLAN_STORE"/*) ;;
+    *)
+      echo "relmap names no cargo target directory in its store for $root; keeping the build where it is"
+      return 0
+      ;;
+  esac
+  if [ "$used" != "$dir" ] && { [ ! -e "$dir" ] || [ -z "$(ls -A "$dir")" ]; }; then
+    mkdir -p "$(dirname "$dir")"
+    rmdir "$dir" 2>/dev/null || true
+    mv "$used" "$dir"
+    echo "moved the build into relmap's cargo target directory $dir"
+  fi
+  mkdir -p "$PLAN_BOOTSTRAP_TARGET"
+  echo "$dir" >"$PLAN_BOOTSTRAP_TARGET/cargo-target"
 }
 
 # A clone of the repository at the planned commit, with the history the

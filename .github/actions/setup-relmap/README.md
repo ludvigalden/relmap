@@ -90,7 +90,11 @@ different rates:
   `check` keeps), plus the target directory relmap is built in from
   source, so a later build compiles relmap's own crates and none of
   its dependencies. Every run saves its own key and restores the
-  newest one.
+  newest one. Used as a local action in a relmap checkout, the action
+  builds relmap in the very directory relmap's own cargo tasks use
+  there (it learns it from `relmap tools exec cargo -- metadata` on
+  the first run and records it), so the map's build action finds
+  relmap built and builds only what it adds.
 
 The language caches come with the store: a tool that declares a
 `cache` gets it under the store, so no separate `rust-cache` or

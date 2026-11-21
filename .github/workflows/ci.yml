@@ -3,7 +3,9 @@
 # of this tree and puts it on PATH; `relmap check` runs the checks the
 # map declares, its build action making relmap, the fixture harness and
 # the stub tool from the committed lock, and `relmap test` runs the
-# fixture suite against those binaries. relmap provisions the tools the map names (the schema
+# fixture suite against those binaries. The action builds relmap in the
+# target directory that build action uses, so it adds only the harness
+# and the stub. relmap provisions the tools the map names (the schema
 # generator among them) into its store, which the action caches: the
 # tools keyed on what decides them, the build directories per run.
 # Pushes to main save the caches; a pull request restores them from
