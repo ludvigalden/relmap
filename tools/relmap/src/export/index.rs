@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use diagnostics::json::{self as encode, EncodeError};
 use serde_json::{Value, json};
 
-use super::SCHEMA;
+/// The document's schema identity.
+const SCHEMA: &str = "relmap.changelog-index/1.0";
 
 /// The index of `ndjson`, which must be the bytes the ndjson target
 /// writes: LF-terminated lines, one JSON object each.

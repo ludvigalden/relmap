@@ -23,9 +23,6 @@ use crate::{Exit, vet};
 use plan::{Changes, Plan, Target};
 use state::Source;
 
-/// The shape version every export file carries.
-const SCHEMA: u32 = 1;
-
 /// What to export, as the command line gives it.
 pub(crate) struct Args {
     pub(crate) out: PathBuf,

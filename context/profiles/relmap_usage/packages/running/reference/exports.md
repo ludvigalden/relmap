@@ -31,6 +31,22 @@ branch cut counts too. A maintenance release of an older version dated
 after a newer one is therefore current. The version window holds the
 stable (no-prerelease) versions.
 
+## Schema identities
+
+Every JSON file names its shape in a `schema` member:
+
+| File                      | `schema`                                     |
+| ------------------------- | -------------------------------------------- |
+| `changelog.ndjson`        | `relmap.changelog/1.0`, in the header record |
+| `changelog.index.json`    | `relmap.changelog-index/1.0`                 |
+| `changelog.metadata.json` | `relmap.changelog-metadata/1.0`              |
+
+An identity is `relmap.<document>/<major>.<minor>`. A minor adds
+members, and a reader ignores members it does not know; removing,
+renaming or changing the meaning of a member is a new major, in a
+breaking release of relmap. A reader given another name or major
+stops before doing any work. `CHANGELOG.md` carries none.
+
 ## Markdown tiers
 
 `CHANGELOG.md` opens with the title `# Changelog` and renders each
