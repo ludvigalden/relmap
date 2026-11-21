@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component as Segment, Path};
 
-use crate::attributes::Generated;
+use crate::attributes::Marks;
 use crate::graph::{EdgeKind, INPUT_PREFIX};
 use crate::{Catalog, Classification, Graph, Identities, Model, Tree, glob};
 
@@ -22,6 +22,9 @@ pub struct Index {
 
 /// The tag a generated file carries.
 const GENERATED_TAG: &str = "generated";
+
+/// The tag a file git-lfs stores carries.
+const LFS_TAG: &str = "lfs";
 
 /// One file of an area.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -238,8 +241,9 @@ impl Index {
             index.inputs.entry(name.to_owned()).or_default().name = name.to_owned();
         }
         // A file `.gitattributes` marks generated carries the tag, as a
-        // generated class's files do.
-        let generated = Generated::load(
+        // generated class's files do; one it sends through git-lfs
+        // carries `lfs`.
+        let marks = Marks::load(
             tree.root(),
             std::iter::once(".").chain(classified.files().flat_map(|(path, _)| {
                 let mut dirs = Vec::new();
@@ -271,8 +275,11 @@ impl Index {
                             .as_deref()
                             .map(|class| catalog.class_tags(class))
                             .unwrap_or_default();
-                        if generated.holds(path) {
+                        if marks.generated(path) {
                             tags.insert(GENERATED_TAG.to_owned());
+                        }
+                        if marks.lfs(path) {
+                            tags.insert(LFS_TAG.to_owned());
                         }
                         tags
                     },

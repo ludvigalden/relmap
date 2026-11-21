@@ -1,0 +1,26 @@
+// A repository whose evidence over 1 KiB goes through git-lfs by one
+// rule: data/ but its chunks. The cases build a git repository from
+// tracked.txt; data/over.bin and "data/new file.bin" stay untracked
+// until a case adds one, data/kept.bin is staged as the git-lfs pointer
+// it holds, and docs/big.txt is large but no rule takes it.
+repo demo {
+    import "$relmap/profiles/core/tools.kdl"
+
+    area "data" "docs"
+    track "tracked.txt"
+    // The files the rule takes change as they grow: relmap rewrites
+    // .gitattributes whenever they do.
+    adopt core.gitattributes
+
+    lfs over="1k" {
+        glob "data/**"
+        except "data/chunks/**"
+    }
+    configure core.large-files {
+        args size "-size" "+1k"
+    }
+
+    class blob {
+        glob "*.bin" "*.txt"
+    }
+}

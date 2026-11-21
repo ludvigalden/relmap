@@ -201,6 +201,92 @@ pub fn states(words: &[&str]) -> Vec<(String, State)> {
     out
 }
 
+/// The pattern of a `.gitattributes` line and the words after it: the
+/// first word, or, where the line starts with `"`, the string git reads
+/// there as C-style quoted (`\"`, `\\`, `\t`, `\n`, `\r`, octal
+/// `\NNN`). `None` for a quote that does not close.
+pub fn attribute_pattern(line: &str) -> Option<(String, &str)> {
+    let line = line.trim_start();
+    let Some(quoted) = line.strip_prefix('"') else {
+        let end = line.find(char::is_whitespace).unwrap_or(line.len());
+        return Some((line[..end].to_owned(), &line[end..]));
+    };
+    let mut bytes = Vec::new();
+    let mut chars = quoted.char_indices();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '"' => {
+                let pattern = String::from_utf8_lossy(&bytes).into_owned();
+                return Some((pattern, &quoted[at + 1..]));
+            }
+            '\\' => {
+                let (_, escaped) = chars.next()?;
+                let byte = match escaped {
+                    'a' => 0x07,
+                    'b' => 0x08,
+                    't' => b'\t',
+                    'n' => b'\n',
+                    'v' => 0x0b,
+                    'f' => 0x0c,
+                    'r' => b'\r',
+                    '"' => b'"',
+                    '\\' => b'\\',
+                    '0'..='3' => {
+                        let mut value = escaped.to_digit(8)?;
+                        for _ in 0..2 {
+                            let (_, digit) = chars.next()?;
+                            value = value * 8 + digit.to_digit(8)?;
+                        }
+                        u8::try_from(value).ok()?
+                    }
+                    _ => return None,
+                };
+                bytes.push(byte);
+            }
+            other => {
+                let mut buffer = [0; 4];
+                bytes.extend_from_slice(other.encode_utf8(&mut buffer).as_bytes());
+            }
+        }
+    }
+    None
+}
+
+/// A path from the root as the anchored `.gitattributes` pattern that
+/// matches that file alone: git's wildcards and escape (`*`, `?`, `[`,
+/// `\`) escaped with `\`, and the whole C-style quoted, as git reads a
+/// pattern that starts with `"`, where the path holds whitespace (which
+/// would end the pattern), a `"` or a control character.
+pub fn literal_pattern(path: &str) -> String {
+    let mut pattern = String::from("/");
+    for c in path.trim_start_matches('/').chars() {
+        if matches!(c, '*' | '?' | '[' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    if !pattern
+        .chars()
+        .any(|c| c.is_ascii_whitespace() || c == '"' || c.is_ascii_control())
+    {
+        return pattern;
+    }
+    let mut quoted = String::from("\"");
+    for c in pattern.chars() {
+        match c {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\t' => quoted.push_str("\\t"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            c if c.is_ascii_control() => quoted.push_str(&format!("\\{:03o}", c as u32)),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
 impl Attributes {
     /// The rules of a root `.gitattributes` holding `text`. Comments,
     /// blank lines and negated patterns (which git refuses) say
@@ -212,13 +298,12 @@ impl Attributes {
             if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
                 continue;
             }
-            let mut words = line.split_whitespace();
-            let Some(pattern) = words.next() else {
+            let Some((pattern, rest)) = attribute_pattern(line) else {
                 continue;
             };
-            let words: Vec<&str> = words.collect();
+            let words: Vec<&str> = rest.split_whitespace().collect();
             let mut builder = GitignoreBuilder::new(".");
-            if builder.add_line(None, pattern).is_err() {
+            if builder.add_line(None, &pattern).is_err() {
                 continue;
             }
             let Ok(pattern) = builder.build() else {
@@ -230,6 +315,14 @@ impl Attributes {
             });
         }
         Attributes { lines }
+    }
+
+    /// Whether a line's pattern matches the root-relative file `path`,
+    /// whatever the line sets.
+    pub fn matches(&self, path: &str) -> bool {
+        self.lines
+            .iter()
+            .any(|line| matches!(line.pattern.matched(path, false), Match::Ignore(_)))
     }
 
     /// The state of `attribute` for the root-relative file `path`: that

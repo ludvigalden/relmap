@@ -229,6 +229,7 @@ schema map version="0" {
         children ignore
         children ignore-set
         children attributes
+        children lfs
         children commits max-occurs=1
         // the test layer (tests.kdl)
         children suite

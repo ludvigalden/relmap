@@ -289,6 +289,8 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-FILE019   | warning | a tracked file holds CRLF in the index under a normalising rule of the generated `.gitattributes` (`vet map`)                                                        |
 | RELMAP-FILE020   | error   | an owned file's path is not a regular file (a link, a device, a pipe) or lies below a link: relmap writes, replaces and removes only regular files in the repository |
 | RELMAP-FILE021   | error   | a `unit` block of a `configure` names no unit or workspace of the kinds the file is written for, or configures a file written once (no `each`)                       |
+| RELMAP-FILE022   | error   | an `lfs` rule's `over` is no size: bytes, or a whole number with `k`, `M` or `G`                                                                                     |
+| RELMAP-FILE023   | error   | git has a file an `lfs` rule sends through git-lfs as a plain blob (`relmap files`, then `git add --renormalize PATH`)                                               |
 | RELMAP-COMMIT001 | error   | a commit subject does not follow the declared style, is empty, or ends in whitespace                                                                                 |
 | RELMAP-COMMIT002 | error   | a commit subject is longer than `max-subject`                                                                                                                        |
 | RELMAP-COMMIT003 | error   | a commit message has a body and the policy says `body #false`                                                                                                        |

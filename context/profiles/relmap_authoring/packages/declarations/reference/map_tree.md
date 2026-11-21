@@ -249,6 +249,9 @@ file's directory is read from disk, a deeper file after a shallower
 one and the last matching line deciding, so `-linguist-generated`
 or `linguist-generated=false` takes it back. The actions that pass
 over generated files (`not-tags generated`) pass over these.
+Read the same way, a file `.gitattributes` sends through git-lfs
+(`filter=lfs`, by an `lfs` rule, an `attributes` line or a class)
+carries the `lfs` tag; `core.large-files` passes over it.
 
 A file in an area that no class claims (outside fixture data) is
 listed by `relmap vet map` alone, as the warning `RELMAP-MAP005`,

@@ -149,6 +149,20 @@ fn context_of<'a>(
             .insert(class.clone(), catalog.class_globs(&class));
     }
     context.git = git_inputs(declared, model, catalog, index, root);
+    // What the `lfs` rules read besides: the files git would add, and
+    // which tracked files they take the index holds as pointers.
+    let rules = context.lfs_rules();
+    if !rules.is_empty()
+        && let Some(tracked) = &context.git.tracked
+    {
+        let taken: BTreeSet<&str> = tracked
+            .iter()
+            .filter(|path| rules.iter().any(|rule| rule.takes(path)))
+            .map(String::as_str)
+            .collect();
+        context.git.lfs_pointers = git_lfs_pointers(root, &taken);
+        context.git.others = git_others(root);
+    }
     context
 }
 
@@ -238,6 +252,8 @@ fn git_inputs(
         generated,
         nested,
         crlf: Vec::new(),
+        others: Vec::new(),
+        lfs_pointers: BTreeSet::new(),
     }
 }
 
@@ -278,6 +294,133 @@ fn ask_git(root: &Path) -> Option<Vec<String>> {
     tracked.sort();
     tracked.dedup();
     Some(tracked)
+}
+
+/// The untracked files git would add under `root` (`git ls-files
+/// --others --exclude-standard`), from it; none outside a git work
+/// tree.
+fn git_others(root: &Path) -> Vec<String> {
+    let output = crate::git::command(root)
+        .args([
+            "ls-files",
+            "-z",
+            "--others",
+            "--exclude-standard",
+            "--",
+            ".",
+        ])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let Ok(output) = output else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    let mut others: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect();
+    others.sort();
+    others.dedup();
+    others
+}
+
+/// The files of `paths` whose entry in the index is a git-lfs pointer.
+/// git lists the index's blobs; only those small enough to be a pointer
+/// are read.
+fn git_lfs_pointers(root: &Path, paths: &BTreeSet<&str>) -> BTreeSet<String> {
+    if paths.is_empty() {
+        return BTreeSet::new();
+    }
+    let Some(staged) = git_output(root, &["ls-files", "-z", "--stage", "--", "."], &[]) else {
+        return BTreeSet::new();
+    };
+    // `MODE OBJECT STAGE\tPATH`: regular files only, as git-lfs stores.
+    let mut blobs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for record in String::from_utf8_lossy(&staged).split('\0') {
+        let Some((info, path)) = record.split_once('\t') else {
+            continue;
+        };
+        let mut info = info.split(' ');
+        let (Some(mode), Some(object)) = (info.next(), info.next()) else {
+            continue;
+        };
+        if matches!(mode, "100644" | "100755") && paths.contains(path) {
+            blobs
+                .entry(object.to_owned())
+                .or_default()
+                .push(path.to_owned());
+        }
+    }
+    let objects: String = blobs.keys().map(|object| format!("{object}\n")).collect();
+    // `OBJECT TYPE SIZE` per object.
+    let Some(sizes) = git_output(root, &["cat-file", "--batch-check"], objects.as_bytes()) else {
+        return BTreeSet::new();
+    };
+    let small: String = String::from_utf8_lossy(&sizes)
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split(' ');
+            let (object, kind, size) = (words.next()?, words.next()?, words.next()?);
+            let size: u64 = size.parse().ok()?;
+            (kind == "blob" && size <= run_model::gitfiles::LFS_POINTER_MAX)
+                .then(|| format!("{object}\n"))
+        })
+        .collect();
+    if small.is_empty() {
+        return BTreeSet::new();
+    }
+    // `OBJECT TYPE SIZE\nCONTENT\n` per object.
+    let Some(contents) = git_output(root, &["cat-file", "--batch"], small.as_bytes()) else {
+        return BTreeSet::new();
+    };
+    let mut pointers = BTreeSet::new();
+    let mut rest = contents.as_slice();
+    while let Some(end) = rest.iter().position(|byte| *byte == b'\n') {
+        let header = String::from_utf8_lossy(&rest[..end]).into_owned();
+        rest = &rest[end + 1..];
+        let mut words = header.split(' ');
+        let (Some(object), Some(_), Some(size)) = (words.next(), words.next(), words.next()) else {
+            break;
+        };
+        let Ok(size) = size.parse::<usize>() else {
+            break;
+        };
+        let Some(blob) = rest.get(..size) else {
+            break;
+        };
+        if run_model::gitfiles::lfs_pointer(blob)
+            && let Some(paths) = blobs.get(object)
+        {
+            pointers.extend(paths.iter().cloned());
+        }
+        rest = rest.get(size + 1..).unwrap_or_default();
+    }
+    pointers
+}
+
+/// What git prints to `args` given `input` on its standard input,
+/// written from a thread of its own so neither side waits on the other;
+/// `None` when it fails.
+fn git_output(root: &Path, args: &[&str], input: &[u8]) -> Option<Vec<u8>> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = crate::git::command(root)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdin = child.stdin.take()?;
+    let input = input.to_vec();
+    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let output = child.wait_with_output().ok()?;
+    writer.join().ok()?.ok()?;
+    output.status.success().then_some(output.stdout)
 }
 
 /// The files git tracks under `root`, from it; `None` outside a git
@@ -358,9 +501,11 @@ fn survey_in(context: &Context<'_>, declared: &Declarations, root: &Path) -> Sur
                 .tracked
                 .as_ref()
                 .is_some_and(|tracked| tracked.binary_search(&instance.path).is_ok());
-            let needs_git = (file.format == Format::Gitignore)
-                .then(|| context.gitignore_needs_git())
-                .flatten();
+            let needs_git = match file.format {
+                Format::Gitignore => context.gitignore_needs_git(),
+                Format::Gitattributes => context.gitattributes_needs_git(),
+                _ => None,
+            };
             let status = if instance.present.len() > 1 {
                 Status::Alternatives(instance.present.clone())
             } else if let Some(why) = needs_git {
@@ -1483,15 +1628,39 @@ fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<Stri
     // same line to a reader.
     // `/*` is the allowlist head as `/?*` is (`run_model::gitfiles::
     // ALLOWLIST_HEAD`).
+    // An attributes line is the same in any order of its words.
+    fn words(line: &str) -> Option<(String, BTreeSet<&str>)> {
+        file_model::git::attribute_pattern(line)
+            .map(|(pattern, rest)| (pattern, rest.split_whitespace().collect()))
+    }
     let same = |a: &str, b: &str| {
         a == b
+            || (format == Format::Gitattributes && words(a).is_some() && words(a) == words(b))
             || (format == Format::Gitignore
                 && (a.trim_end_matches('/') == b.trim_end_matches('/')
                     || run_model::gitfiles::is_allowlist_head(a)
                         && run_model::gitfiles::is_allowlist_head(b)))
     };
+    // A per-path git-lfs line whose file the rendering already sends
+    // through git-lfs (an `lfs` rule's line, or a broader one) is no
+    // declaration the map lacks.
+    let rendered_attributes = (format == Format::Gitattributes)
+        .then(|| file_model::git::Attributes::new(&rendered.join("\n")));
+    let lfs_already = |line: &str| {
+        let Some(attributes) = &rendered_attributes else {
+            return false;
+        };
+        let Some((pattern, rest)) = file_model::git::attribute_pattern(line) else {
+            return false;
+        };
+        let words: BTreeSet<&str> = rest.split_whitespace().collect();
+        let lfs: BTreeSet<&str> = run_model::gitfiles::LFS.iter().copied().collect();
+        words == lfs
+            && literal_path(&pattern)
+                .is_some_and(|path| run_model::gitfiles::stored_by_lfs(attributes, &path))
+    };
     for line in &held {
-        if rendered.iter().any(|have| same(have.trim(), line)) {
+        if rendered.iter().any(|have| same(have.trim(), line)) || lfs_already(line) {
             continue;
         }
         match format {
@@ -1542,6 +1711,21 @@ fn git_adoption(format: Format, rendered: &[String], existing: &str) -> Vec<Stri
         }
     }
     out
+}
+
+/// The one file an anchored `.gitattributes` pattern without wildcards
+/// names, its escapes undone; `None` for any other pattern.
+fn literal_path(pattern: &str) -> Option<String> {
+    let mut path = String::new();
+    let mut chars = pattern.strip_prefix('/')?.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => path.push(chars.next()?),
+            '*' | '?' | '[' => return None,
+            c => path.push(c),
+        }
+    }
+    (!path.is_empty()).then_some(path)
 }
 
 /// The `adopt` line and the configure block that adopt `item`; for a
@@ -2324,28 +2508,36 @@ pub(crate) fn vet_findings(
     findings
 }
 
-/// What the generated `.gitignore` says of the files git tracks: each
-/// one it would ignore (`RELMAP-FILE011`). Outside a git work tree
-/// nothing is checked, and a note says so.
+/// What the generated git files say of the files git tracks: each one
+/// the `.gitignore` would ignore (`RELMAP-FILE011`), and each one an
+/// `lfs` rule sends through git-lfs that the index holds as a plain
+/// blob (`RELMAP-FILE023`). Outside a git work tree nothing is checked,
+/// and a note says so.
 fn git_problems(context: &Context<'_>, survey: &Survey) -> (Vec<Problem>, Option<String>) {
     let mut found = Vec::new();
-    let mut note = None;
+    let mut notes = Vec::new();
     for item in &survey.items {
-        if item.file.format != Format::Gitignore || item.instance.root != "." {
+        if !matches!(item.file.format, Format::Gitignore | Format::Gitattributes)
+            || item.instance.root != "."
+        {
             continue;
         }
         let Ok(rendered) = &item.rendered else {
             continue;
         };
         if let Status::NeedsGit(why) = &item.status {
-            note = Some(format!(
+            notes.push(format!(
                 "note: this is no git work tree: {} is neither checked nor written, because its rendering reads the files git tracks ({why})",
                 item.instance.path
             ));
             continue;
         }
+        if item.file.format == Format::Gitattributes {
+            found.extend(lfs_blobs(context, &item.instance.path));
+            continue;
+        }
         if context.git.tracked.is_none() {
-            note = Some(format!(
+            notes.push(format!(
                 "note: this is no git work tree: the tracked files the generated {} would ignore are not checked",
                 item.instance.path
             ));
@@ -2370,7 +2562,31 @@ fn git_problems(context: &Context<'_>, survey: &Survey) -> (Vec<Problem>, Option
             });
         }
     }
+    let note = (!notes.is_empty()).then(|| notes.join("\n"));
     (found, note)
+}
+
+/// The tracked files the `lfs` rules send through git-lfs, by the
+/// generated `.gitattributes` at `file`, that the index holds as plain
+/// blobs: committed so, git-lfs never stores them.
+fn lfs_blobs(context: &Context<'_>, file: &str) -> Vec<Problem> {
+    let Some(tracked) = &context.git.tracked else {
+        return Vec::new();
+    };
+    context
+        .lfs_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|path| tracked.binary_search(path).is_ok())
+        .filter(|path| !context.git.lfs_pointers.contains(path))
+        .map(|path| Problem {
+            code: &diagnostics::FILE_LFS_BLOB,
+            message: format!(
+                "git has {path} as a plain blob, and an lfs rule sends it through git-lfs: write {file} (relmap files), then git add --renormalize {path}"
+            ),
+            at: path,
+        })
+        .collect()
 }
 
 // ---- generators -----------------------------------------------------------

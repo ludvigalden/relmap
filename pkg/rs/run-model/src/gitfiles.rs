@@ -1,6 +1,7 @@
 //! The git files relmap writes: `.gitignore` from the tracked set, the
 //! ignore sets and `ignore`/`untracked`; `.gitattributes` from
-//! `attributes`, fixture areas, classes and generator outputs.
+//! `attributes`, fixture areas, classes, generator outputs and the
+//! files `lfs` rules send through git-lfs.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,6 +34,13 @@ pub struct GitInputs {
     /// The tracked files whose content in the index has CRLF line
     /// endings, as `git ls-files --eol` reports them.
     pub crlf: Vec<String>,
+    /// The untracked files git would add (`git ls-files --others
+    /// --exclude-standard`), from the root; asked only where the map
+    /// declares an `lfs` rule.
+    pub others: Vec<String>,
+    /// The tracked files an `lfs` rule's patterns take whose entry in
+    /// the index is a git-lfs pointer.
+    pub lfs_pointers: BTreeSet<String>,
 }
 
 /// One `area` declaration.
@@ -820,6 +828,133 @@ pub fn hidden_tracked(context: &Context<'_>, lines: &[String]) -> Vec<String> {
         .collect()
 }
 
+// ---- git-lfs ----------------------------------------------------------------
+
+/// The first line of a git-lfs pointer, and the most bytes one holds
+/// (git-lfs's specification, v1).
+const LFS_POINTER_HEAD: &[u8] = b"version https://git-lfs.github.com/spec/v1\n";
+pub const LFS_POINTER_MAX: u64 = 1024;
+
+/// Whether a blob is a git-lfs pointer: no larger than a pointer is,
+/// its first line the specification's, and an `oid sha256:` line in it.
+pub fn lfs_pointer(blob: &[u8]) -> bool {
+    blob.len() as u64 <= LFS_POINTER_MAX
+        && blob.starts_with(LFS_POINTER_HEAD)
+        && blob
+            .split(|byte| *byte == b'\n')
+            .any(|line| line.starts_with(b"oid sha256:"))
+}
+
+/// An `lfs` rule's size in bytes: a whole number of bytes, or one with
+/// `k`, `M` or `G` (1024, 1024², 1024³ bytes), as find's -size reads
+/// those units. `None` for anything else, or a size beyond u64.
+pub fn lfs_size(text: &str) -> Option<u64> {
+    let (digits, scale) = match text.strip_suffix(['k', 'M', 'G']) {
+        Some(digits) => (
+            digits,
+            match &text[digits.len()..] {
+                "k" => 1u64 << 10,
+                "M" => 1 << 20,
+                _ => 1 << 30,
+            },
+        ),
+        None => (text, 1),
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u64>().ok()?.checked_mul(scale)
+}
+
+/// One `lfs` rule of the map, its size read.
+pub struct LfsRule {
+    /// The size a file must exceed, in bytes.
+    pub over: u64,
+    /// Its globs as `.gitattributes` patterns from the root; `None`
+    /// takes every file.
+    globs: Option<rules::Attributes>,
+    excepts: rules::Attributes,
+}
+
+impl LfsRule {
+    /// Whether the rule's patterns take the root-relative file `path`,
+    /// its size aside.
+    pub fn takes(&self, path: &str) -> bool {
+        self.globs.as_ref().is_none_or(|globs| globs.matches(path)) && !self.excepts.matches(path)
+    }
+}
+
+/// The patterns as `.gitattributes` lines that set one attribute, so
+/// they match as that file's patterns do.
+fn patterns(patterns: &[String]) -> rules::Attributes {
+    let text: String = patterns
+        .iter()
+        .map(|pattern| format!("{pattern} lfs\n"))
+        .collect();
+    rules::Attributes::new(&text)
+}
+
+impl Context<'_> {
+    /// The map's `lfs` rules whose size reads. One under `map.local/`
+    /// would render the committed `.gitattributes` differently on one
+    /// machine: `vet` refuses it, and it is left out.
+    pub fn lfs_rules(&self) -> Vec<LfsRule> {
+        self.declared
+            .lfs()
+            .filter(|(layer, _)| *layer == Layer::Repo)
+            .filter_map(|(_, lfs)| {
+                Some(LfsRule {
+                    over: lfs_size(&lfs.value.over)?,
+                    globs: (!lfs.value.globs.is_empty()).then(|| patterns(&lfs.value.globs)),
+                    excepts: patterns(&lfs.value.excepts),
+                })
+            })
+            .collect()
+    }
+
+    /// The files the `lfs` rules send through git-lfs, sorted: of the
+    /// files git tracks and the untracked ones it would add, each a
+    /// rule takes that is a regular file larger than the rule's size,
+    /// or that the index holds as a git-lfs pointer, so a file never
+    /// moves back and forth between git-lfs and plain blobs. `None`
+    /// outside a git work tree.
+    pub fn lfs_files(&self) -> Option<Vec<String>> {
+        let tracked = self.git.tracked.as_ref()?;
+        let rules = self.lfs_rules();
+        if rules.is_empty() {
+            return Some(Vec::new());
+        }
+        let candidates: BTreeSet<&String> = tracked.iter().chain(&self.git.others).collect();
+        let mut files = Vec::new();
+        for path in candidates {
+            let taking: Vec<&LfsRule> = rules.iter().filter(|rule| rule.takes(path)).collect();
+            if taking.is_empty() {
+                continue;
+            }
+            if self.git.lfs_pointers.contains(path) {
+                files.push(path.clone());
+                continue;
+            }
+            let Ok(meta) = std::fs::symlink_metadata(self.root.join(path)) else {
+                continue;
+            };
+            if meta.is_file() && taking.iter().any(|rule| meta.len() > rule.over) {
+                files.push(path.clone());
+            }
+        }
+        Some(files)
+    }
+
+    /// Why the `.gitattributes` cannot be rendered here: an `lfs` rule
+    /// reads the files git tracks and would add, and git's lists are not
+    /// at hand. `None` when it can be. As for the `.gitignore`, relmap
+    /// then fails closed.
+    pub fn gitattributes_needs_git(&self) -> Option<String> {
+        (self.git.tracked.is_none() && self.declared.lfs().any(|(layer, _)| layer == Layer::Repo))
+            .then(|| "an lfs rule reads the files git tracks and would add".to_owned())
+    }
+}
+
 // ---- .gitattributes ---------------------------------------------------------
 
 /// A class glob as a `.gitattributes` pattern: one holding a `/` is
@@ -879,6 +1014,7 @@ pub fn gitattributes(
     };
     let mut groups: Vec<Group> = Vec::new();
     let line = |pattern: &str, words: &[String]| format!("{pattern} {}", words.join(" "));
+    let lfs_words: Vec<String> = LFS.iter().map(|word| (*word).to_owned()).collect();
     let library_words: Vec<(String, Vec<String>)> = context
         .declared
         .git_attributes()
@@ -1009,6 +1145,26 @@ pub fn gitattributes(
         comment: "The map's attributes".to_owned(),
         lines: map,
     });
+    // Last, so no line after it takes a file back from git-lfs; and a
+    // file the lines before already send through git-lfs, by git's
+    // last-match rule, needs no line of its own.
+    let before = rules::Attributes::new(
+        &groups
+            .iter()
+            .flat_map(|group| &group.lines)
+            .map(|line| format!("{line}\n"))
+            .collect::<String>(),
+    );
+    groups.push(Group {
+        comment: "What the lfs rules send through git-lfs".to_owned(),
+        lines: context
+            .lfs_files()
+            .unwrap_or_default()
+            .iter()
+            .filter(|path| !stored_by_lfs(&before, path))
+            .map(|path| line(&rules::literal_pattern(path), &lfs_words))
+            .collect(),
+    });
     let mut out = Vec::new();
     for group in groups.into_iter().filter(|group| !group.lines.is_empty()) {
         if !out.is_empty() {
@@ -1018,6 +1174,16 @@ pub fn gitattributes(
         out.extend(group.lines);
     }
     out
+}
+
+/// Whether `attributes` already give the file `path` git-lfs's four
+/// attributes: `filter`, `diff` and `merge` set to `lfs`, `text` unset.
+pub fn stored_by_lfs(attributes: &rules::Attributes, path: &str) -> bool {
+    let lfs = Some(rules::State::Value("lfs".to_owned()));
+    ["filter", "diff", "merge"]
+        .iter()
+        .all(|name| attributes.of(path, name) == lfs)
+        && attributes.of(path, "text") == Some(rules::State::Unset)
 }
 
 /// A pattern from the root as a `.gitattributes` pattern: always
@@ -1060,8 +1226,9 @@ pub fn crlf_normalised(context: &Context<'_>, text: &str) -> Vec<String> {
 /// relmap keeps for itself (`RELMAP-FILE010`), an `ignore` that hides a
 /// whole area (`RELMAP-FILE012`), class attributes `.gitattributes`
 /// cannot carry (`RELMAP-FILE017`), git declarations under `map.local/`
-/// (`RELMAP-FILE014`), and `attributes` placeholders that name nothing
-/// (`RELMAP-FILE007`).
+/// (`RELMAP-FILE014`), `attributes` placeholders that name nothing
+/// (`RELMAP-FILE007`), and an `lfs` size that does not read
+/// (`RELMAP-FILE022`).
 pub fn vet(declared: &Declarations, context: &Context<'_>) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut conditions: Vec<(&str, &Site)> = Vec::new();
@@ -1232,6 +1399,12 @@ pub fn vet(declared: &Declarations, context: &Context<'_>) -> Vec<Finding> {
                 .gitignores()
                 .filter(|(layer, _)| *layer == Layer::Local)
                 .map(|(_, gitignore)| ("gitignore", &gitignore.site)),
+        )
+        .chain(
+            declared
+                .lfs()
+                .filter(|(layer, _)| *layer == Layer::Local)
+                .map(|(_, lfs)| ("lfs", &lfs.site)),
         );
     for (what, site) in local_sites {
         findings.push(Finding::new(
@@ -1241,6 +1414,19 @@ pub fn vet(declared: &Declarations, context: &Context<'_>) -> Vec<Finding> {
             ),
             site.clone(),
         ));
+    }
+    // The size of an lfs rule.
+    for (_, lfs) in declared.lfs() {
+        if lfs_size(&lfs.value.over).is_none() {
+            findings.push(Finding::new(
+                &diagnostics::FILE_LFS_SIZE,
+                format!(
+                    "lfs over={:?} is no size: write bytes, or a whole number with k, M or G (1024, 1024², 1024³ bytes)",
+                    lfs.value.over
+                ),
+                lfs.site.clone(),
+            ));
+        }
     }
     // Placeholders of attributes lines.
     for (_, attributes) in declared.git_attributes() {
