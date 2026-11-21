@@ -429,11 +429,9 @@ fn git_tracked(root: &Path) -> Option<Vec<String>> {
     git_facts(root).as_ref().clone()
 }
 
-/// The tracked files whose content in the index has CRLF line endings
-/// (`git ls-files --eol`: `i/crlf` or `i/mixed`). Asking git reads every
-/// blob, so git is asked only of the files whose copy in the work tree
-/// holds a CRLF: a file checked out from CRLF content holds it too, and
-/// one rewritten with LF is staged as LF anyway.
+/// The tracked files whose index content has CRLF endings (`git
+/// ls-files --eol`). Git reads every blob it is asked of, so only files
+/// whose work-tree copy holds a CRLF are asked about.
 fn git_crlf(root: &Path) -> Vec<String> {
     let candidates: Vec<String> = git_tracked(root)
         .unwrap_or_default()
@@ -2508,11 +2506,9 @@ pub(crate) fn vet_findings(
     findings
 }
 
-/// What the generated git files say of the files git tracks: each one
-/// the `.gitignore` would ignore (`RELMAP-FILE011`), and each one an
-/// `lfs` rule sends through git-lfs that the index holds as a plain
-/// blob (`RELMAP-FILE023`). Outside a git work tree nothing is checked,
-/// and a note says so.
+/// Tracked files the `.gitignore` would ignore (`RELMAP-FILE011`), and
+/// files an `lfs` rule sends through git-lfs that the index holds as
+/// plain blobs (`RELMAP-FILE023`); outside git, a note and nothing more.
 fn git_problems(context: &Context<'_>, survey: &Survey) -> (Vec<Problem>, Option<String>) {
     let mut found = Vec::new();
     let mut notes = Vec::new();
@@ -2591,11 +2587,8 @@ fn lfs_blobs(context: &Context<'_>, file: &str) -> Vec<Problem> {
 
 // ---- generators -----------------------------------------------------------
 
-/// Formats whose content is computed rather than written: the git files
-/// (`gitignore`, `gitattributes`) plug in here. A generator returns the
-/// body the file's own operations (`lines`, `drop-lines`, `content`)
-/// are then laid over; a format without one starts empty, like a
-/// `lines` file.
+/// Computed formats (the git files): a generator returns the body the
+/// file's own operations are laid over.
 pub(crate) mod generators {
     use file_model::{Body, Format};
     use run_model::owned::{Context, EffectiveFile, Instance};
