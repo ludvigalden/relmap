@@ -1,8 +1,6 @@
-//! The `delivery` target: desired state, what should be live and in
-//! what order, from the map and the release records. It reads no git:
-//! the version files carry what git decided. It is written only from
-//! declarations that pass `vet`, current version files and an order
-//! with no cycle; otherwise every cause is named and nothing is.
+//! The `delivery` target: what should be live, in order. The version
+//! files carry what git decided, so no git is read. A failing vet, a
+//! stale version file or an order cycle is named and refuses it.
 
 use std::collections::BTreeMap;
 use std::path::Path;

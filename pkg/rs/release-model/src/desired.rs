@@ -1,7 +1,6 @@
-//! Desired state, from the map and the release records alone: each
-//! delivery that should be live, its version, its build and one total
-//! order. `decide` takes its delivery order and environments from the
-//! same functions, so the two cannot disagree.
+//! Desired state from the map and the release records: each delivery,
+//! its version, its build, one order. `decide` orders and finds its
+//! environments through the same functions.
 
 use std::collections::{BTreeMap, BTreeSet};
 
