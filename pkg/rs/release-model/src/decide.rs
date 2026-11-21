@@ -7,9 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use changelog_kdl::ItemKind;
 use changelog_kdl::types::Release;
 use changelog_model::{Family, Index, Settled};
-use map_kdl::types::{Delivery, Line, Order};
-use map_model::{EdgeKind, Graph, Model, Ordering, Origin};
+use map_kdl::types::{Delivery, Line};
+use map_model::{Graph, Model};
 
+use crate::desired::{self, environments};
+pub use crate::desired::{Cycle, Environment, line_order};
 use crate::{Record, ReleaseState};
 
 /// The reason of a `none` decision on a channel no release is on.
@@ -132,17 +134,6 @@ pub struct Publish {
     pub reuse_from: Option<Reuse>,
 }
 
-/// A deploy environment a version goes to: the binding is the map's,
-/// the promotion between environments is CD's.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct Environment {
-    pub target: String,
-    pub env: String,
-    /// The deployment the environment names.
-    pub name: String,
-}
-
 /// The previous version an artifact may be reused from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -151,29 +142,6 @@ pub struct Reuse {
     pub tag: String,
     /// The previous version's file, from the repository root.
     pub record: String,
-}
-
-/// A delivery order that cannot be made: each line after the next,
-/// the last after the first, with the edge that orders each pair.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cycle {
-    /// Each line and the edge that puts it after the next one.
-    pub steps: Vec<(String, String)>,
-}
-
-impl Cycle {
-    /// The cycle in words: `a after b (edge), b after a (edge)`.
-    pub fn describe(&self) -> String {
-        let count = self.steps.len();
-        self.steps
-            .iter()
-            .enumerate()
-            .map(|(at, (line, edge))| {
-                format!("{line} after {} ({edge})", self.steps[(at + 1) % count].0)
-            })
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
 }
 
 /// A tag as the remote has it.
@@ -410,80 +378,6 @@ pub fn decide(
     decisions
 }
 
-/// Every line in delivery order: a line goes after each line it
-/// reaches over a `runtime` edge between their members, the callee
-/// first unless the edge orders the caller first. Ties go by name, the
-/// smallest ready line first. A cycle is an error naming it.
-pub fn line_order(model: &Model, graph: &Graph) -> Result<Vec<String>, Cycle> {
-    let mut after: BTreeMap<String, BTreeMap<String, String>> = model
-        .lines()
-        .map(|line| (line.name.as_str().to_owned(), BTreeMap::new()))
-        .collect();
-    for edge in graph.edges().filter(|edge| edge.kind == EdgeKind::Runtime) {
-        let (Some(consumer), Some(dependency)) =
-            (graph.line(&edge.consumer), graph.line(&edge.dependency))
-        else {
-            continue;
-        };
-        if consumer == dependency {
-            continue;
-        }
-        let (later, earlier) = if edge.ordering == Some(Ordering::CallerFirst) {
-            (dependency, consumer)
-        } else {
-            (consumer, dependency)
-        };
-        let shown = match &edge.ordering {
-            Some(ordering) => format!("{} runtime {} {ordering}", edge.consumer, edge.dependency),
-            None => format!("{} runtime {}", edge.consumer, edge.dependency),
-        };
-        after
-            .entry(later.to_owned())
-            .or_default()
-            .entry(earlier.to_owned())
-            .or_insert(shown);
-    }
-    let mut order: Vec<String> = Vec::new();
-    let mut left: BTreeSet<String> = after.keys().cloned().collect();
-    while !left.is_empty() {
-        let ready = left
-            .iter()
-            .find(|line| after[*line].keys().all(|need| !left.contains(need)))
-            .cloned();
-        match ready {
-            Some(line) => {
-                left.remove(&line);
-                order.push(line);
-            }
-            None => return Err(cycle_in(&after, &left)),
-        }
-    }
-    Ok(order)
-}
-
-/// The cycle among `left`, every line of which waits on another: from
-/// the smallest, follow each line's smallest waiting need until a line
-/// repeats.
-fn cycle_in(after: &BTreeMap<String, BTreeMap<String, String>>, left: &BTreeSet<String>) -> Cycle {
-    let mut path: Vec<(String, String)> = Vec::new();
-    let mut at = left.iter().next().cloned().unwrap_or_default();
-    loop {
-        if let Some(start) = path.iter().position(|(line, _)| *line == at) {
-            return Cycle {
-                steps: path.split_off(start),
-            };
-        }
-        let Some((need, edge)) = after
-            .get(&at)
-            .and_then(|needs| needs.iter().find(|(need, _)| left.contains(*need)))
-        else {
-            return Cycle { steps: path };
-        };
-        path.push((at.clone(), edge.clone()));
-        at = need.clone();
-    }
-}
-
 /// Every typed release record, by line and version.
 fn typed_releases(index: &Index) -> BTreeMap<(String, String), &Release> {
     let mut found = BTreeMap::new();
@@ -566,7 +460,7 @@ fn latest_of(
     };
     let channel = release.channel.as_str();
     let publish_of = |record: &Record| -> Vec<Publish> {
-        let previous = previous_of(inputs, state, record);
+        let previous = desired::previous_of(inputs.config, inputs.records, state, record);
         inputs
             .model
             .artifacts()
@@ -688,62 +582,11 @@ fn destination(model: &Model, delivery: &Delivery, channel: &str) -> String {
 /// Every input a member of the release consumes that is delivered
 /// before code, such as its migrations, by name and prefixed.
 fn before_code(model: &Model, records: &[&Record]) -> Vec<String> {
-    let found: BTreeSet<String> = model
-        .inputs()
-        .filter(|input| matches!(input.before, Some(Order::Code)))
-        .filter(|input| {
-            input.consumers.iter().any(|consumer| {
-                records
-                    .iter()
-                    .any(|record| map_model::matches(consumer, &record.path))
-            })
-        })
-        .map(|input| format!("{INPUT_PREFIX}{}", input.name.as_str()))
-        .collect();
-    found.into_iter().collect()
-}
-
-/// The version file of `record`'s component for the release of its
-/// line that precedes it most closely on a channel that is not
-/// ephemeral.
-fn previous_of<'r>(
-    inputs: &'r Inputs,
-    state: &ReleaseState<'_, '_>,
-    record: &Record,
-) -> Option<&'r Record> {
-    state
-        .below(&record.line, &record.version, |channel| {
-            !inputs.config.ephemeral(channel)
-        })
+    let paths: Vec<&str> = records.iter().map(|record| record.path.as_str()).collect();
+    desired::before_code(model, &paths)
         .into_iter()
-        .find_map(|earlier| {
-            inputs.records.iter().find(|candidate| {
-                candidate.component == record.component && candidate.version == earlier.version()
-            })
-        })
-}
-
-/// The deploy environments `delivered` targets bind to `channel`.
-fn environments(model: &Model, delivered: &[&Delivery], channel: &str) -> Vec<Environment> {
-    let mut found: Vec<Environment> = Vec::new();
-    for delivery in delivered {
-        let target = delivery.target.written();
-        let Some(declared) = model.target(target) else {
-            continue;
-        };
-        for (env, bound) in &declared.envs {
-            let environment = Environment {
-                target: target.to_owned(),
-                env: env.clone(),
-                name: bound.name.as_str().to_owned(),
-            };
-            if bound.channel.as_str() == channel && !found.contains(&environment) {
-                found.push(environment);
-            }
-        }
-    }
-    found.sort_by(|a, b| (&a.target, &a.env).cmp(&(&b.target, &b.env)));
-    found
+        .map(|name| format!("{INPUT_PREFIX}{name}"))
+        .collect()
 }
 
 /// Every published artifact in delivery order: after the artifact it is
@@ -760,60 +603,6 @@ fn delivery_order(inputs: &Inputs, records: &[&Record], components: &[Component]
                 .map(|publish| (publish.artifact.clone(), record.path.clone()))
         })
         .collect();
-    let mut after: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for (artifact, component) in &published {
-        let builds_on = build_closure(inputs.graph, component);
-        let from = inputs
-            .model
-            .artifacts()
-            .find(|declared| declared.name.as_str() == artifact)
-            .and_then(|declared| declared.from.as_ref().map(|from| from.written()));
-        let needs = after.entry(artifact.as_str()).or_default();
-        for (other, other_component) in &published {
-            if other == artifact {
-                continue;
-            }
-            if from == Some(other.as_str())
-                || (other_component != component && builds_on.contains(other_component.as_str()))
-            {
-                needs.insert(other.as_str());
-            }
-        }
-    }
-    let mut order: Vec<String> = Vec::new();
-    let mut left: BTreeSet<&str> = after.keys().copied().collect();
-    while let Some(&fallback) = left.iter().next() {
-        // A cycle keeps the rest in name order rather than dropping it.
-        let next = left
-            .iter()
-            .copied()
-            .find(|artifact| after[artifact].iter().all(|need| !left.contains(need)))
-            .unwrap_or(fallback);
-        left.remove(next);
-        order.push(next.to_owned());
-    }
-    order
-}
-
-/// Every component `component` builds on, directly or transitively,
-/// over build edges a manifest or declaration states. An edge only an
-/// artifact's `from=` states is left out: the artifacts order it.
-fn build_closure<'g>(graph: &'g Graph, component: &str) -> BTreeSet<&'g str> {
-    let mut seen: BTreeSet<&str> = BTreeSet::new();
-    let mut queue: Vec<String> = vec![component.to_owned()];
-    while let Some(at) = queue.pop() {
-        for edge in graph.edges().filter(|edge| {
-            edge.consumer == at
-                && edge.kind == EdgeKind::Build
-                && edge
-                    .origins
-                    .iter()
-                    .any(|origin| !matches!(origin, Origin::Artifact(_)))
-        }) {
-            if seen.insert(edge.dependency.as_str()) {
-                queue.push(edge.dependency.clone());
-            }
-        }
-    }
-    seen
+    let needs = desired::artifact_needs(inputs.model, inputs.graph, &published);
+    desired::artifact_order(&needs)
 }

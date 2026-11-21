@@ -6,6 +6,7 @@ mod ancestry;
 mod basis;
 pub mod decide;
 mod derive;
+mod desired;
 mod identity;
 mod pin;
 mod presented;
