@@ -1,0 +1,188 @@
+# Puts relmap on PATH and keeps its store between runs. See README.md
+# beside this file for the inputs, the caches and caller workflows.
+name: Set up relmap
+description: >-
+  Install a pinned relmap release (checked against the release's
+  SHA256SUMS), or build relmap from a checkout, and cache the store
+  relmap installs tools into and keeps its build caches in.
+
+inputs:
+  version:
+    description: The relmap release to install, as X.Y.Z. Ignored with source or ref.
+    default: "0.2.0"
+  source:
+    description: The path of a relmap checkout to build relmap from instead of installing a release.
+    default: ""
+  ref:
+    description: A branch, tag or commit of the relmap repository to fetch and build instead of installing a release.
+    default: ""
+  repository:
+    description: The repository relmap's releases and sources are taken from.
+    default: ludvigalden/relmap
+  token:
+    description: >-
+      A token that can read the repository's releases and contents. The
+      workflow's own token reads only its own repository: while relmap's
+      repository is private, pass a read-only token for it.
+    default: ${{ github.token }}
+  libc:
+    description: The C library of the Linux build to install, gnu or musl; auto takes musl on a musl system.
+    default: auto
+  store:
+    description: The directory of relmap's store (RELMAP_STORE); by default one under the runner's temporary directory.
+    default: ""
+  cache:
+    description: Restore the store's tools and build caches from the Actions cache, and save them.
+    default: "true"
+  save-cache:
+    description: >-
+      Save the caches at the end of the job. Set it false where a run
+      should only read them (pull requests, say), to keep the
+      repository's cache quota for the branches that feed the others.
+    default: "true"
+  cache-key-files:
+    description: >-
+      Git pathspecs, one per line, of the tracked files that decide
+      which tools relmap installs: the tools cache is keyed on their
+      content. Relative to working-directory.
+    default: |
+      map
+      sources.kdl
+      rust-toolchain.toml
+      rust-toolchain
+      .tool-versions
+  cache-prefix:
+    description: The first part of every cache key; change it to start the caches afresh.
+    default: relmap-v1
+  install-tools:
+    description: >-
+      Run `relmap tools install` once relmap is set up: every tool a
+      whole-repository check, fix, test and install would use. The run
+      verbs install what they use on demand either way.
+    default: "false"
+  working-directory:
+    description: The repository root holding map/, from the workspace.
+    default: "."
+
+outputs:
+  version:
+    description: The version of the relmap on PATH.
+    value: ${{ steps.install.outputs.version }}
+  path:
+    description: The path of the relmap executable.
+    value: ${{ steps.install.outputs.path }}
+  store:
+    description: The directory of relmap's store, also exported as RELMAP_STORE.
+    value: ${{ steps.plan.outputs.store }}
+  target:
+    description: The release target of this runner, such as x86_64-unknown-linux-gnu.
+    value: ${{ steps.plan.outputs.target }}
+  tools-cache-hit:
+    description: Whether the tools of the store were restored from a cache of exactly this key.
+    value: ${{ steps.tools-save.outputs.cache-hit || steps.tools-restore.outputs.cache-hit || 'false' }}
+
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/setup.sh" plan'
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_LIBC: ${{ inputs.libc }}
+        INPUT_STORE: ${{ inputs.store }}
+        INPUT_CACHE_KEY_FILES: ${{ inputs.cache-key-files }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+
+    # The build caches: the store's per-checkout and per-user caches
+    # (cargo's target directory, package stores, kept verdicts) and the
+    # target directory relmap itself is built in from a checkout. They
+    # change on every run, so each run saves under a key of its own and
+    # restores the newest one of the same tools, else of the same target.
+    - if: inputs.cache == 'true' && inputs.save-cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ steps.plan.outputs.store }}/v1/cache
+          ${{ steps.plan.outputs.bootstrap-target }}
+        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
+    - if: inputs.cache == 'true' && inputs.save-cache != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ steps.plan.outputs.store }}/v1/cache
+          ${{ steps.plan.outputs.bootstrap-target }}
+        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
+
+    # A release's executable never changes: one cache per version and
+    # target, saved whatever save-cache says, and on a hit nothing is
+    # downloaded and the token is not used.
+    - if: steps.plan.outputs.mode == 'release'
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.plan.outputs.bin-dir }}
+        key: relmap-bin-${{ inputs.version }}-${{ steps.plan.outputs.target }}
+
+    - id: install
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/setup.sh" install'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_SOURCE: ${{ inputs.source }}
+        INPUT_REF: ${{ inputs.ref }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        PLAN_MODE: ${{ steps.plan.outputs.mode }}
+        PLAN_TARGET: ${{ steps.plan.outputs.target }}
+        PLAN_STORE: ${{ steps.plan.outputs.store }}
+        PLAN_BIN_DIR: ${{ steps.plan.outputs.bin-dir }}
+        PLAN_BOOTSTRAP_TARGET: ${{ steps.plan.outputs.bootstrap-target }}
+
+    # The tools: the store's installed entries and the downloads they
+    # were made from. They change only when what decides them does, so
+    # the key is that content and a hit saves nothing; a miss restores
+    # the newest entries of the same relmap, else of the same target,
+    # and saves the result under the new key.
+    - id: tools-save
+      if: inputs.cache == 'true' && inputs.save-cache == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ steps.plan.outputs.store }}/v1/entries
+          ${{ steps.plan.outputs.store }}/v1/downloads
+        key: ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.version }}-${{ steps.plan.outputs.digest }}
+        restore-keys: |
+          ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.version }}-
+          ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-
+    - id: tools-restore
+      if: inputs.cache == 'true' && inputs.save-cache != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ steps.plan.outputs.store }}/v1/entries
+          ${{ steps.plan.outputs.store }}/v1/downloads
+        key: ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.version }}-${{ steps.plan.outputs.digest }}
+        restore-keys: |
+          ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.version }}-
+          ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-
+
+    # Restored from an older key, the store can hold entries no pin
+    # names any more: drop those not used for a month before the new
+    # key saves them again.
+    - if: inputs.cache == 'true' && (steps.tools-save.outputs.cache-hit || steps.tools-restore.outputs.cache-hit) != 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: relmap store gc --older-than 30
+
+    - if: inputs.install-tools == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: relmap tools install
