@@ -401,30 +401,18 @@ install_revision() {
   presented_version "$PLAN_BIN_DIR/relmap" "$root" >"$PLAN_BIN_DIR/presented"
 }
 
-# What decides which cargo commands this job runs and what they read
-# beside the build inputs: the action's own script, the job, the event,
-# the workflow file, the toolchain, and the relmap that runs the verbs.
-# With the blob ids of the build inputs it is the fingerprint a build
-# cache is recorded under.
+# What a build reads beside its sources: the action's own script, the
+# toolchain and the relmap in use, then the blob ids of the build inputs.
+# Equal fingerprints mean the same files built by the same tools.
 build_fingerprint() {
-  local dir="${INPUT_WORKING_DIRECTORY:-.}" workflow="" specs line
+  local dir="${INPUT_WORKING_DIRECTORY:-.}" specs line
   local -a inputs=()
-  while IFS= read -r line; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [ -n "$line" ] && inputs+=("$line")
-  done <<<"${INPUT_BUILD_INPUTS:-}"
+  while IFS= read -r line; do inputs+=("$line"); done < <(trimmed_lines "${INPUT_BUILD_INPUTS:-}")
   [ "${#inputs[@]}" -gt 0 ] || return 1
-  if [ -n "${GITHUB_WORKFLOW_REF:-}" ]; then
-    workflow="${GITHUB_WORKFLOW_REF#*/*/}"
-    workflow="${workflow%%@*}"
-  fi
   specs="$(git -C "$dir" ls-files --stage -- "${inputs[@]}")" || return 1
   [ -n "$specs" ] || return 1
   {
     echo "setup $(sha256_file "$GITHUB_ACTION_PATH/setup.sh")"
-    echo "job ${GITHUB_JOB:-} event ${GITHUB_EVENT_NAME:-}"
-    echo "workflow $workflow $(git -C "$dir" ls-files --stage -- "$workflow" 2>/dev/null)"
     echo "toolchain $(cd "$dir" && RUSTUP_AUTO_INSTALL=0 rustc -vV 2>/dev/null | sha256_stdin)"
     # A checkout's relmap is its sources, not its commit, which every
     # change moves; a release or another revision is its version or commit.
@@ -439,27 +427,80 @@ build_fingerprint() {
   } | sha256_stdin
 }
 
-# The build caches came back from a run whose fingerprint was this one:
-# the same job built the same inputs with the same commands, so every
-# unit of the cargo target directories it saved is current for these
-# inputs. A fresh checkout gives every file the time of the checkout,
-# which would have cargo rebuild them all; the build inputs get a time
-# older than any build instead, and cargo reuses what was built. With
-# any difference, nothing is touched and cargo judges as it always does.
-# Either way the fingerprint is recorded for the next run, which reads
-# it only from a cache this job saved, and a job saves only on success.
+# Each non-empty line of $1, trimmed.
+trimmed_lines() {
+  local line
+  while IFS= read -r line; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [ -z "$line" ] || printf '%s\n' "$line"
+  done <<<"$1"
+}
+
+# A file whose time is the epoch second $2, for find -newer.
+stamp_at() {
+  local file="$1" at="$2" when
+  when="$(date -u -d "@$at" +%Y%m%d%H%M.%S 2>/dev/null || date -u -r "$at" +%Y%m%d%H%M.%S)"
+  TZ=UTC touch -t "$when" "$file"
+}
+
+# The packages of the cargo workspaces the build inputs hold: the only
+# units cargo judges by file times.
+workspace_packages() {
+  local dir="$1"
+  git -C "$dir" ls-files -z -- 'Cargo.toml' '*/Cargo.toml' |
+    (cd "$dir" && xargs -0 sed -n '/^\[package\]/,/^\[/s/^name *= *"\([^"]*\)".*/\1/p')
+}
+
+# Remove cargo's fingerprint of every unit of those packages that no run
+# has built since the inputs last changed (its files all older than
+# $1, an epoch second): cargo then builds it again instead of trusting
+# it. What is left was built from the very inputs the record names.
+prune_stale_units() {
+  local since="$1" dir="${INPUT_WORKING_DIRECTORY:-.}" stamp fp unit name removed=0 ours
+  ours=$'\n'"$(workspace_packages "$dir")"$'\n'
+  stamp="$(mktemp)"
+  stamp_at "$stamp" "$since"
+  while IFS= read -r -d '' fp; do
+    for unit in "$fp"/*/; do
+      [ -d "$unit" ] || continue
+      name="$(basename "$unit")"
+      name="${name%-*}"
+      case "$ours" in *$'\n'"$name"$'\n'*) ;; *) continue ;; esac
+      if [ -z "$(find "$unit" -type f -newer "$stamp" -print -quit)" ]; then
+        command rm -rf "$unit"
+        removed=$((removed + 1))
+      fi
+    done
+  done < <(find "$PLAN_STORE/v1/cache" "$PLAN_BOOTSTRAP_TARGET" -type d -name .fingerprint -print0 2>/dev/null)
+  command rm -f "$stamp"
+  echo "$removed unit(s) not built since the inputs last changed will be built again"
+}
+
+# A fresh checkout gives every file the time of the checkout, so cargo
+# would rebuild every crate of the workspace even when the restored
+# build caches hold them built from the very same files. The caches come
+# with a record: the fingerprint they were built under, and the time
+# since which every unit built is current for it. When this run's
+# fingerprint is the record's, the units not built since then are
+# dropped, every build input gets a time older than any build, and
+# cargo reuses the rest; whatever this job's commands need that the
+# caches lack is built. With any difference nothing is touched: cargo
+# rebuilds what the checkout's new times reach, and the record starts
+# over at this job's start. A job saves its caches only when it passes.
 reuse_builds() {
-  local record="$PLAN_BOOTSTRAP_TARGET/fingerprint" now was=""
+  local record="$PLAN_BOOTSTRAP_TARGET/fingerprint" now started was="" since=""
+  started="$(date -u +%s)"
   now="$(build_fingerprint)" || return 0
-  [ -s "$record" ] && was="$(cat "$record")"
-  if [ "$was" = "$now" ]; then
+  if [ -s "$record" ]; then
+    was="$(sed -n 1p "$record")"
+    since="$(sed -n 2p "$record")"
+  fi
+  if [ "$was" = "$now" ] && [ -n "$since" ]; then
+    prune_stale_units "$since"
     local dir="${INPUT_WORKING_DIRECTORY:-.}" line
     local -a inputs=()
-    while IFS= read -r line; do
-      line="${line#"${line%%[![:space:]]*}"}"
-      line="${line%"${line##*[![:space:]]}"}"
-      [ -n "$line" ] && inputs+=("$line")
-    done <<<"$INPUT_BUILD_INPUTS"
+    while IFS= read -r line; do inputs+=("$line"); done < <(trimmed_lines "$INPUT_BUILD_INPUTS")
     # Every input and every directory above one, since cargo reads a
     # directory's newest entry for a build script that watches it.
     (
@@ -470,11 +511,12 @@ reuse_builds() {
         sort -u | tr '\n' '\0' | xargs -0 touch -h -t 200001010000 2>/dev/null || true
     )
     echo "the build inputs are those the cached builds were made from: cargo reuses them"
-  elif [ -n "$was" ]; then
-    echo "the build inputs or the job differ from the cached builds': cargo rebuilds what they reach"
+  else
+    [ -z "$was" ] || echo "the build inputs differ from the cached builds': cargo rebuilds what they reach"
+    since="$started"
   fi
-  mkdir -p "$(dirname "$record")"
-  echo "$now" >"$record"
+  mkdir -p "$PLAN_BOOTSTRAP_TARGET"
+  printf '%s\n%s\n' "$now" "$since" >"$record"
 }
 
 install() {
