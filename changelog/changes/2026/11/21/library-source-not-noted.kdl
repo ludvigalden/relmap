@@ -1,0 +1,8 @@
+change library-source-not-noted {
+    summary "Stop noting a dir source as unpinned before every verb"
+    category fixed
+    impact public
+    touches "Cargo.lock" "Cargo.toml"
+    commit "7e37a6771e5739de5173b67f26bb8e05ed2cd33c"
+    detail "Every verb that read a sources.kdl naming a dir source began with a KDLITH-LOC010 note that the source was unpinned, advising a pin a dir source cannot take; this repository's own source relmap dir=\"pkg/kdl\" printed it on every run. relmap now reads sources with a kdlith that notes only unpinned origin sources, which can be pinned by the digest the note gives."
+}
