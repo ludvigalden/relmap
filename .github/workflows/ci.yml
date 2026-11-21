@@ -1,16 +1,23 @@
 # The gate on every change, run by the relmap built from the same tree.
-# The build step makes relmap, the fixture harness and the stub tool
-# from the committed lock, as the map's build action does; `relmap
-# check` runs the checks the map declares, and `relmap test` runs the
-# fixture suite against those binaries. relmap provisions the tools
-# the map names (the schema generator among them) into its own install
-# store; nothing is cached between runs.
+# The setup-relmap action builds relmap from this checkout and puts it
+# on PATH; `relmap check` runs the checks the map declares, its build
+# action making relmap, the fixture harness and the stub tool from the
+# committed lock, and `relmap test` runs the fixture suite against
+# those binaries. relmap provisions the tools the map names (the schema
+# generator among them) into its store, which the action caches: the
+# tools keyed on what decides them, the build directories per run.
+# Pushes to main save the caches; a pull request restores them from
+# main and saves nothing, so the cache quota stays with main.
 name: gate
 
 on:
   push:
     branches: [main]
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   gate:
@@ -22,11 +29,19 @@ jobs:
           # The changelog's per-version files and coverage read the
           # commit graph and the release tags.
           fetch-depth: 0
-      - name: Install the pinned toolchain
-        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal
-      - name: Build relmap
-        run: cargo build --release --locked -p relmap -p relmap-fixtures -p relmap-stub
+      - uses: ./.github/actions/setup-relmap
+        with:
+          source: .
+          save-cache: ${{ github.event_name == 'push' }}
+          # Beside the map, what the schema tool's pin and recipe read:
+          # the generator stamp and the root manifest naming its rev.
+          cache-key-files: |
+            map
+            sources.kdl
+            rust-toolchain.toml
+            Cargo.toml
+            pkg/rs/map-kdl/kdlith-manifest
       - name: Run the gate
-        run: ./target/release/relmap check
+        run: relmap check
       - name: Run the fixture suite
-        run: ./target/release/relmap test --only relmap.fixtures
+        run: relmap test --only relmap.fixtures
