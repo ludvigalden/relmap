@@ -1,0 +1,6 @@
+map/repo.kdl
+tracked.txt
+data/at-limit.bin
+data/kept.bin
+data/chunks/part.bin
+docs/big.txt

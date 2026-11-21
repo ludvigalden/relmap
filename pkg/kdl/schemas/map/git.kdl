@@ -2,9 +2,10 @@
 // generated .gitignore is read from the tracked set (areas, `track`,
 // the map, the changelog and the committed owned files), the ignore
 // sets and the map's own `ignore` lines; the generated .gitattributes
-// from `attributes` lines, the classes' git attributes, fixture areas
-// and generators' outputs. `commits` holds the rules a commit message
-// follows and, under map.local/, the identities a commit is made as.
+// from `attributes` lines, the classes' git attributes, fixture areas,
+// generators' outputs and the files `lfs` rules send through git-lfs.
+// `commits` holds the rules a commit message follows and, under
+// map.local/, the identities a commit is made as.
 schema map version="0" {
     types {
         // How the generated .gitignore treats a path nothing names.
@@ -51,6 +52,19 @@ schema map version="0" {
         object GitAttributes {
             field pattern String
             field attributes "list<String>"
+        }
+        // `lfs over="SIZE" { glob …; except … }`: the files git tracks
+        // or would add that a glob matches (every file, without one),
+        // that no `except` matches, and that are larger than SIZE go
+        // through git-lfs, one anchored .gitattributes line each; a
+        // file the index holds as a git-lfs pointer keeps its line
+        // whatever its size. SIZE is bytes, or a whole number with k, M
+        // or G (1024, 1024², 1024³ bytes); over is strictly larger, as
+        // find's -size +SIZE reads it. relmap checks SIZE.
+        object Lfs {
+            field over String
+            field globs "list<String>"
+            field excepts "list<String>"
         }
         // The rules a commit message follows; in map.local/, the
         // identities a commit may be authored as.
@@ -176,6 +190,24 @@ schema map version="0" {
         field attributes {
             from {
                 args
+            }
+        }
+    }
+
+    node lfs role=record type=Lfs parent=repo {
+        field over property=over
+        field globs {
+            from {
+                children glob {
+                    args
+                }
+            }
+        }
+        field excepts {
+            from {
+                children except {
+                    args
+                }
             }
         }
     }

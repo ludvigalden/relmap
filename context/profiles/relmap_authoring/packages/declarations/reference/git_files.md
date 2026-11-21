@@ -10,9 +10,10 @@ it or disables it (`disable core.gitignore`). `configure core.gitignore
 { commit #false }` keeps the file out of git (it then ignores itself).
 Hand-written `.gitignore` files below the root are never touched.
 
-Both files are computed from declarations, the files git tracks, and
-files a condition names; never from a walk of the classified tree, so a
-file the output hides cannot change the output.
+Both files are computed from declarations, the files git tracks (and,
+for an `lfs` rule, the untracked files git would add and their sizes),
+and files a condition names; never from a walk of the classified tree,
+so a file the output hides cannot change the output.
 
 ## `.gitignore`
 
@@ -121,9 +122,9 @@ until it is tracked (`git add -f`), since only tracked files are read.
   says so in a note and finds nothing of it, and `relmap files` leaves
   the file as it is. Without git's list the rendering would differ from
   the checkout's, so relmap fails closed.
-- `track`, `ignore`, `ignore-set`, `gitignore` and `attributes` under
-  `map.local/` are `RELMAP-FILE014`: the committed files render the
-  same on every machine.
+- `track`, `ignore`, `ignore-set`, `gitignore`, `attributes` and `lfs`
+  under `map.local/` are `RELMAP-FILE014`: the committed files render
+  the same on every machine.
 
 ## `.gitattributes`
 
@@ -133,7 +134,8 @@ until it is tracked (`git add -f`), since only tracked files are read.
 | a class's git attributes (below)                                                                                      | one line per glob of the class: a bare glob as written, one holding a `/` anchored at the root, an `in-dir` glob as `/DIR/**/GLOB` |
 | `role=fixture` areas                                                                                                  | `/AREA/** -text`, after the classes so no class line reaches fixture bytes (CRLF parser inputs)                                    |
 | the outputs of the `generate` actions in effect                                                                       | `/PATTERN linguist-generated`                                                                                                      |
-| the map's `attributes "PATTERN" "ATTR"…`                                                                              | as written, last, in order: any attribute, `-attr`, `!attr`; `lfs` stands for `filter=lfs diff=lfs merge=lfs -text`                |
+| the map's `attributes "PATTERN" "ATTR"…`                                                                              | as written, in order: any attribute, `-attr`, `!attr`; `lfs` stands for `filter=lfs diff=lfs merge=lfs -text`                      |
+| the map's `lfs` rules (below)                                                                                         | last: `/PATH filter=lfs diff=lfs merge=lfs -text` per file a rule sends through git-lfs and no line above already does             |
 
 Class attributes are set with `set NAME VALUE` on a `class`:
 
@@ -166,12 +168,84 @@ index has CRLF line endings under a normalising rule
 reader of `linguist-generated` reads the file written, so a generator's
 outputs carry the `generated` tag.
 
+### Large files through git-lfs: `lfs`
+
+git attributes match paths, never sizes. An `lfs` rule (map only,
+repeatable) names files by pattern and size, and relmap writes the
+per-path lines:
+
+```kdl
+lfs over="500k" {
+    glob "context/**"
+    except "context/**/chunks/**"
+}
+```
+
+- `glob "PATTERN"…` and `except "PATTERN"…` (each repeatable) are
+  `.gitattributes` patterns from the root, matched as an `attributes`
+  line's: one holding a `/` is anchored, a bare name (`*.pdf`) matches
+  at any depth. No `glob` takes every file; an `except` takes a file
+  back.
+- `over` is the size a file must exceed, strictly: a whole number of
+  bytes (`512000`), or a whole number with `k`, `M` or `G` for 1024,
+  1024² and 1024³ bytes. For those units it reads as find's `-size`
+  does, so `over="500k"` takes the files `find -size +500k` finds
+  (larger than 512,000 bytes), and a file of exactly 500 KiB is not
+  over. A bare number is bytes, not find's 512-byte blocks. Anything
+  else is `RELMAP-FILE022`.
+- The files are git's own lists, never a walk of the tree: the files
+  git tracks and the untracked ones it would add (`git ls-files
+--others --exclude-standard`), so a new large file has its line
+  before its first `git add`. Its size is the file's in the work tree
+  (a regular file; a link has none).
+- **Sticky**: a tracked file the rule's patterns take whose entry in
+  the index is a git-lfs pointer keeps its line whatever its size (a
+  pointer checked out without git-lfs, a file that shrank), so no file
+  moves back and forth between git-lfs and plain blobs. To leave
+  git-lfs, `except` it.
+
+Each such file is written `/PATH filter=lfs diff=lfs merge=lfs -text`,
+in the last group of the file (`# What the lfs rules send through
+git-lfs`), sorted by path. The path is escaped so the line matches it
+alone: `*`, `?`, `[` and `\` take a `\`, and a path holding whitespace,
+a `"` or a control character is C-style quoted, as git reads a pattern
+that starts with `"` (`"/data/new file.bin" filter=lfs …`). A file the
+lines above it already give `filter`, `diff` and `merge` set to `lfs`
+and `text` unset, by git's last-match rule (an `attributes
+"/context/**/raw/**" "lfs"`, a class's `set lfs #true`), gets no line
+of its own; one a later line takes back (`attributes "/data/a.bin"
+"-filter"`) does, and the group's place after every other line makes
+it win. As the files grow, the rendering changes: a map with a rule
+usually adopts the file (`adopt core.gitattributes`), so `relmap files`
+rewrites it.
+
+Checks:
+
+- `relmap files --check`, the `files` task of `relmap check` and `vet
+map` report the `.gitattributes` as not current when a file crossed
+  the limit (`RELMAP-FILE001`).
+- A tracked file the rule sends through git-lfs that the index holds as
+  a plain blob is `RELMAP-FILE023`, where relmap writes the
+  `.gitattributes`: write it (`relmap files`), then `git add
+--renormalize PATH`.
+- relmap tags each file `.gitattributes` sends through git-lfs `lfs`
+  (`reference/map_tree.md`), and the core library's `core.large-files`
+  passes over that tag: a map with a rule needs no `except` list for
+  its size check.
+- Outside a git work tree a `.gitattributes` with a rule is neither
+  rendered nor checked, as a `.gitignore` that reads git's list is not;
+  `files --check` says so in a note.
+- An `lfs` under `map.local/` is `RELMAP-FILE014`.
+
 ## Adopting a hand-written file
 
 `relmap files adopt .gitignore` (or `.gitattributes`) prints the `adopt`
 line and the declarations the rendering lacks: a `.gitignore` line as
 `ignore`, a negation as `track`; a `.gitattributes` line as `attributes`
-(git-lfs's four attributes as `lfs`). The rendered lines the file lacks
+(git-lfs's four attributes as `lfs`), but for a per-path git-lfs line
+whose file the rendering already sends through git-lfs, as an `lfs`
+rule does; lines are the same in any order of their attributes. The
+rendered lines the file lacks
 follow as comments, for the author to resolve by hand (a file without
 `/*` or `/?*` adds a reminder of `gitignore { mode denylist }`; the
 two are the same head). A negation keeps

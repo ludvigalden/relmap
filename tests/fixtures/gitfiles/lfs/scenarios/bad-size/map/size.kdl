@@ -1,0 +1,4 @@
+// Sizes are bytes or k, M, G: "5kb" is none of them.
+repo demo {
+    lfs over="5kb"
+}

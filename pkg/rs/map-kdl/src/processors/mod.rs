@@ -27,7 +27,7 @@ use kdlith_engine::item_type;
 use crate::types::{
     AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Commits, Configure,
     Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes, Gitignore,
-    Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Line, Parser, Policy, Prefer,
+    Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Lfs, Line, Parser, Policy, Prefer,
     RecipeTemplate, RepoEnv, Repository, Rule, SecretBinding, SecretSource, SignalSource, Style,
     Suite, Suppress, Tag, Target, TestProvider, TestsAllow, Tool, Track, Unit, Untested, Untracked,
     Withhold, Work, Workspace,
@@ -87,6 +87,7 @@ item_type! {
         Ignore => Ignore,
         IgnoreSet => IgnoreSet,
         GitAttributes => GitAttributes,
+        Lfs => Lfs,
         Commits => Commits,
         Suite => Suite,
         TestProvider => TestProvider,

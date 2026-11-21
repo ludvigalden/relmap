@@ -27,6 +27,7 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo", "profile"])
         .record()
         .ty("GitAttributes"),
+    NodeShape::new("lfs").under(&["repo"]).record().ty("Lfs"),
     NodeShape::new("commits")
         .under(&["repo"])
         .record()

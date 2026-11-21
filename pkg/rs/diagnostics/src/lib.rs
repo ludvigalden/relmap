@@ -833,7 +833,7 @@ codes! {
     FILE_UNSTAGED = "RELMAP-FILE018", "file-unstaged", Error,
         "<path> has changes git has not staged; relmap writes it only with --force";
 
-    // ---- the git files (RELMAP-FILE010…012, 016, 017, 019) ------------------
+    // ---- the git files (RELMAP-FILE010…012, 016, 017, 019, 022, 023) --------
     /// The tracked set names a path relmap keeps for this machine:
     /// `map.local/`.
     FILE_LOCAL_TRACKED = "RELMAP-FILE010", "file-local-tracked", Error,
@@ -854,6 +854,13 @@ codes! {
     /// that normalises them.
     FILE_CRLF_INDEX = "RELMAP-FILE019", "file-crlf-index", Warning,
         "<path> holds CRLF line endings in the index, which the generated .gitattributes normalises: git add --renormalize would rewrite it";
+    /// An `lfs` rule's `over` is no size.
+    FILE_LFS_SIZE = "RELMAP-FILE022", "file-lfs-size", Error,
+        "lfs over=\"<size>\" is no size: write bytes, or a whole number with k, M or G (1024, 1024², 1024³ bytes)";
+    /// The index holds a file an `lfs` rule sends through git-lfs as a
+    /// plain blob, not as a git-lfs pointer.
+    FILE_LFS_BLOB = "RELMAP-FILE023", "file-lfs-blob", Error,
+        "git has <path> as a plain blob, and an lfs rule sends it through git-lfs: write .gitattributes (relmap files), then git add --renormalize <path>";
 
     /// An owned file's path is not a regular file (a link, a device, a
     /// pipe), or a directory on its way is a link: relmap writes,

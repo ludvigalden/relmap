@@ -71,6 +71,15 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct Lfs {
+        "over" => over: String,
+        "globs" => globs: ::std::vec::Vec<String>,
+        "excepts" => excepts: ::std::vec::Vec<String>,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Commits {
         "style" => style: ::core::option::Option<CommitStyle>,
         "max-subject" => max_subject: ::core::option::Option<i64>,
@@ -97,6 +106,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Ignore as ::kdlith_engine::Shaped>::SHAPE,
     <IgnoreSet as ::kdlith_engine::Shaped>::SHAPE,
     <GitAttributes as ::kdlith_engine::Shaped>::SHAPE,
+    <Lfs as ::kdlith_engine::Shaped>::SHAPE,
     <Commits as ::kdlith_engine::Shaped>::SHAPE,
     <CommitAuthor as ::kdlith_engine::Shaped>::SHAPE,
 ];

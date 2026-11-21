@@ -63,7 +63,8 @@ Read on demand:
   git ignores — `reference/committed_tests.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
-  (normalisation, fixture data, class attributes, LFS), adoption of a
+  (normalisation, fixture data, class attributes, LFS, the `lfs` rule
+  by size), adoption of a
   hand-written one, and the `commits` rules and local author —
   `reference/git_files.md`
 - owned files: configuration files and `.editorconfig` relmap writes

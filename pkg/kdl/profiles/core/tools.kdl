@@ -173,11 +173,14 @@ profile core layer=core {
     }
     // A file over 1 MiB; find prints each and exits 0 either way.
     // The limit is find's -size test, 1 MiB unless a map sets its own:
-    // configure core.large-files { args size "-size" "+500k" }.
+    // configure core.large-files { args size "-size" "+500k" }. A file
+    // .gitattributes sends through git-lfs (the `lfs` tag: a map's lfs
+    // rule, an attributes line or a class) is no large file of git's.
     action large-files kind=lint tool=core.find {
         about "Finds files larger than a size limit, 1 MiB by default"
         on files {
             glob "*"
+            not-tags lfs
         }
         args size "-size" "+1024k"
         check "find" "{files}" "-prune" "-type" "f" "{size}" {

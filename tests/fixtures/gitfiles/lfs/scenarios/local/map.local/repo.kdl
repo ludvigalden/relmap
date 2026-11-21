@@ -1,0 +1,4 @@
+// A machine's own document may not send files through git-lfs.
+repo demo {
+    lfs over="10k"
+}

@@ -3,7 +3,7 @@
 //! Handlers for the items `git.kdl` declares.
 
 use super::Item;
-use crate::types::{Commits, GitAttributes, Gitignore, Ignore, IgnoreSet, Track};
+use crate::types::{Commits, GitAttributes, Gitignore, Ignore, IgnoreSet, Lfs, Track};
 
 pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::record::<Gitignore>(),
@@ -11,5 +11,6 @@ pub(crate) const HANDLERS: &[::kdlith_engine::Handler<Item>] = &[
     ::kdlith_engine::Handler::record::<Ignore>(),
     ::kdlith_engine::Handler::declaration::<IgnoreSet>(),
     ::kdlith_engine::Handler::record::<GitAttributes>(),
+    ::kdlith_engine::Handler::record::<Lfs>(),
     ::kdlith_engine::Handler::record::<Commits>(),
 ];

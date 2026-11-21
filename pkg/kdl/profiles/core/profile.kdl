@@ -17,6 +17,10 @@ profile core layer=core {
         // relmap gives this tag to every file of an area declared
         // role=fixture: data kept as it is, whatever its class.
         tag fixture parent=test description="Data of an area declared as fixture data"
+        // relmap gives this tag to every file .gitattributes sends
+        // through git-lfs (filter=lfs), as it gives `generated` to one
+        // marked linguist-generated.
+        tag lfs description="Stored through git-lfs, as .gitattributes says"
     }
 
     class json-config {
