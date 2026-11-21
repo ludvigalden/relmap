@@ -27,6 +27,7 @@ pub mod providers;
 pub mod record;
 pub mod records;
 pub mod render;
+pub mod scan;
 pub mod scope;
 pub mod secret;
 pub mod status;

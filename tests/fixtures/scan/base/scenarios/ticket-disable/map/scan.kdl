@@ -1,0 +1,7 @@
+// The pattern is off everywhere, and every check says why.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+        disable ticket reason="the examples quote ticket numbers"
+    }
+}

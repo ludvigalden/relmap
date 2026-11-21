@@ -61,6 +61,11 @@ Read on demand:
   (`changed`, `strict`, `allow`), what counts as test code, what a
   change may add, the `tests allow` exceptions and the tracked files
   git ignores — `reference/committed_tests.md`
+- what a repository refuses to publish: the `scan` block's patterns
+  (authored, from a named set, denied tokens), the built-in
+  `core.work-ref` set, disabling a pattern, accepting a match, the
+  window of history and what `map.local/` may say —
+  `reference/pattern_scans.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
   (normalisation, fixture data, class attributes, LFS, the `lfs` rule

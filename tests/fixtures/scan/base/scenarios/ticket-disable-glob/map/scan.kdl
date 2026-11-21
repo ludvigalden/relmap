@@ -1,0 +1,7 @@
+// The pattern is off for one directory alone.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+        disable ticket "src/ok/**" reason="the vectors quote ticket numbers"
+    }
+}

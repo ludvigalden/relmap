@@ -24,6 +24,7 @@ release-model = { path = "../../pkg/rs/release-model" }
 run-exec = { path = "../../pkg/rs/run-exec" }
 run-model = { path = "../../pkg/rs/run-model" }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 test-model = { path = "../../pkg/rs/test-model" }
 toml = { workspace = true }
 tool-store = { path = "../../pkg/rs/tool-store" }

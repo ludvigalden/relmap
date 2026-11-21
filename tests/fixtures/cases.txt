@@ -625,7 +625,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=100
+    stdout ok: library check files=102
     errors
 
 # Classification controls.
@@ -4477,7 +4477,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=100
+    stdout ok: library check files=102
     errors
 
 # Writing the version files needs the commit graph as checking them
@@ -29696,3 +29696,593 @@ case shallow-changes-place
     exit 3
     stdout changes place misfiled=0 moved=0 refused=0
     stderr relmap: this checkout is shallow (2 commits)
+
+# ==== the pattern scan ====
+
+# scan/base: a repository of plain text files. Each case commits it,
+# with the overlay's scan block, and makes its change from variants/;
+# variants/ and map.local/ stay untracked. The core library's
+# work-reference set is imported by the base and is in effect only
+# where a scan block uses it. Commit shas a case names are those plain
+# git gives the composed tree under the harness's identity and dates;
+# each variant that pins one says how it is made.
+
+# A private token denied from map.local/ fails the tracked file that
+# holds it, without showing it: the line and the commit that added it.
+# The same letters inside a longer word are no match.
+case scan-file-denied
+    kind relmap
+    fixture scan/base
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/local-deny.kdl map.local/scan.kdl
+    step stub cp variants/denied.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 1
+    stderr scan             check findings
+    stderr src/a.txt:2: deny matches (a pattern of map.local/, whose matches are not shown)
+    stderr adds src/a.txt:2: deny matches
+    stderr-lacks quokka
+    stderr-lacks QUOKKA
+    stderr-lacks src/a.txt:3
+    stderr 2 error(s)
+
+# The token in a commit message fails the commit, at its line.
+case scan-message-denied
+    kind relmap
+    fixture scan/base
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/local-deny.kdl map.local/scan.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-deny.txt
+    run check
+    exit 1
+    stderr commit 5df756f8b4b3 message line 1: deny matches (a pattern of map.local/
+    stderr-lacks quokka
+    stderr 1 error(s)
+
+# The commit accepted with a reason passes, and the acceptance is said
+# with its reason on every run.
+case scan-accept-printed
+    kind relmap
+    fixture scan/base
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/local-deny.kdl map.local/scan.kdl
+    step stub cp variants/accept-message.kdl map.local/accept.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-deny.txt
+    run check
+    exit 0
+    stderr info[RELMAP-POL005]: accept deny commit=5df756f8b4b347a05ccae448e730aca87afd286b: the token was named before it was private
+    stderr scan             check clean
+    stderr 1 match(es), 1 excused
+    stderr-lacks quokka
+
+# No scan block, no scan: the work-reference set the base imports is
+# in effect only where a map uses it.
+case scan-builtin-opt-in
+    kind relmap
+    fixture scan/base
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ids.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check
+    exit 0
+    stderr-lacks RELMAP-POL
+    stderr-lacks tracked file(s)
+
+# A token the committed map denies is shown where it matches; the map's
+# own line that denies it is no match.
+case scan-committed-deny-shown
+    kind relmap
+    fixture scan/base
+    overlay committed-deny
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/denied.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/a.txt:2: deny matches "QUOKKA-UMBRA"
+    stderr-lacks map/scan.kdl:
+    stderr 2 error(s)
+
+# An authored pattern reads tracked paths too, in the tree and in the
+# commit that adds them.
+case scan-authored-pattern-names
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub write src/TKT-9.txt plain
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr tracked path src/TKT-9.txt: ticket matches "TKT-9"
+    stderr path src/TKT-9.txt: ticket matches "TKT-9"
+    stderr 2 error(s)
+
+# A line one commit adds and the next removes: the tree is clean, and
+# the history still fails.
+case scan-added-line-in-history
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/ticket.txt src/a.txt
+    step git commit -q -am add
+    step stub write src/a.txt hello
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/a.txt:1: ticket matches "TKT-12"
+    stderr-lacks RELMAP-POL004  src/a.txt:1:
+    stderr 1 error(s)
+
+# A pattern disabled everywhere, with its reason said.
+case scan-disable-everywhere
+    kind relmap
+    fixture scan/base
+    overlay ticket-disable
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ticket.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    run check --only scan
+    exit 0
+    stderr info[RELMAP-POL005]: disable ticket everywhere: the examples quote ticket numbers
+    stderr 3 match(es), 3 excused
+
+# A pattern disabled for one directory: matches there are excused, the
+# same line beside it is not.
+case scan-disable-glob
+    kind relmap
+    fixture scan/base
+    overlay ticket-disable-glob
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ticket.txt src/ok/v.txt
+    step stub cp variants/ticket.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr info[RELMAP-POL005]: disable ticket "src/ok/**": the vectors quote ticket numbers
+    stderr src/a.txt:1: ticket matches
+    stderr-lacks src/ok/v.txt:1
+    stderr 2 error(s)
+
+# A file accepted as it is: its line and the commit that added it pass.
+case scan-accept-file
+    kind relmap
+    fixture scan/base
+    overlay ticket-accept-file
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/c.txt src/c.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 0
+    stderr info[RELMAP-POL005]: accept ticket file=src/c.txt: the release notes name the ticket
+    stderr 2 match(es), 2 excused
+
+# Edited after it was accepted, the file fails again and the acceptance
+# is stale.
+case scan-accept-file-stale
+    kind relmap
+    fixture scan/base
+    overlay ticket-accept-file
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/c.txt src/c.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub append src/c.txt more
+    run check --only scan
+    exit 1
+    stderr RELMAP-POL006
+    stderr accept ticket file=src/c.txt excuses nothing: src/c.txt is not the content it was accepted for
+    stderr src/c.txt:1: ticket matches "TKT-40"
+    stderr 3 error(s)
+
+# The window is declared: the last commit alone is read, and the ticket
+# in the message before it is not.
+case scan-window-last-one
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub cp variants/last1.kdl map/history.kdl
+    run check --only scan
+    exit 0
+    stderr 1 commit(s) of the window (last 1): 77eb587ad26d..77eb587ad26d
+
+# Two commits: the ticket in the first is read.
+case scan-window-last-two
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub cp variants/last2.kdl map/history.kdl
+    run check --only scan
+    exit 1
+    stderr commit f27b2edd3c52 message line 1: ticket matches "TKT-1"
+    stderr 2 commit(s) of the window (last 2): f27b2edd3c52..77eb587ad26d
+
+# An accepted commit inside the window excuses its match.
+case scan-accept-commit
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub cp variants/last2.kdl map/history.kdl
+    step stub cp variants/accept-first.kdl map/accept.kdl
+    run check --only scan
+    exit 0
+    stderr info[RELMAP-POL005]: accept ticket commit=f27b2edd3c5201c2f1ca973a3d9a4542adc8a883: named before the rule
+
+# The same acceptance with the commit outside the window is stale.
+case scan-accept-commit-outside-window
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub cp variants/last1.kdl map/history.kdl
+    step stub cp variants/accept-first.kdl map/accept.kdl
+    run check --only scan
+    exit 1
+    stderr accept ticket commit=f27b2edd3c5201c2f1ca973a3d9a4542adc8a883 excuses nothing: commit f27b2edd3c52 is not in the window (last 1)
+    stderr 1 error(s)
+
+# Without a window the last 100 commits are read: of 101, the first is
+# left out, and the row says the window is the default.
+case scan-window-default-last-100
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step sh variants/many.sh
+    run check --only scan
+    exit 0
+    stderr 100 commit(s) of the window (last 100 (the default))
+
+# The control: a window of 101 reads the first commit.
+case scan-window-last-101
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step sh variants/many.sh
+    step stub cp variants/last101.kdl map/history.kdl
+    run check --only scan
+    exit 1
+    stderr message line 1: ticket matches "TKT-1"
+    stderr 101 commit(s) of the window (last 101)
+
+# A floor: the window runs from it, itself included.
+case scan-window-floor
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub append src/b.txt three
+    step git commit -q -am third
+    step stub cp variants/floor-second.kdl map/history.kdl
+    run check --only scan
+    exit 0
+    stderr 2 commit(s) of the window (from 77eb587ad26d): 77eb587ad26d..f93f9f152c02
+
+case scan-window-floor-included
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub append src/b.txt three
+    step git commit -q -am third
+    step stub cp variants/floor-first.kdl map/history.kdl
+    run check --only scan
+    exit 1
+    stderr commit f27b2edd3c52 message line 1: ticket matches "TKT-1"
+    stderr 3 commit(s) of the window (from f27b2edd3c52)
+
+# A floor HEAD does not reach, or one the repository does not hold:
+# the history cannot be read as declared, and the verdict is withheld.
+case scan-window-floor-not-ancestor
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git checkout -q -b side
+    step stub append src/b.txt side
+    step git commit -q -am side
+    step git checkout -q main
+    step stub cp variants/floor-side.kdl map/history.kdl
+    run check --only scan
+    exit 3
+    stderr the history floor ebed17847773 is not an ancestor of HEAD
+    stderr withheld (incomplete); exit 3
+
+case scan-window-floor-missing
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/floor-missing.kdl map/history.kdl
+    run check --only scan
+    exit 3
+    stderr the history floor 0123456789ab is not in this repository
+    stderr withheld (incomplete); exit 3
+
+# A shallow clone cut inside the window is inconclusive, never a pass.
+case scan-shallow-inconclusive
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step git clone -q --depth 1 file://%tree% shallow
+    cwd shallow
+    run check --only scan
+    exit 3
+    stderr this checkout is shallow and its cut
+    stderr withheld (incomplete); exit 3
+
+# The control: a window the shallow clone holds whole, the cut behind
+# it, is read.
+case scan-shallow-window-held
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/last1.kdl map/history.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    step stub append src/b.txt two
+    step git commit -q -am second
+    step stub append src/b.txt three
+    step git commit -q -am third
+    step git clone -q --depth 2 file://%tree% shallow
+    cwd shallow
+    run check --only scan
+    exit 0
+    stderr 1 commit(s) of the window (last 1)
+
+# Outside a git work tree nothing is tracked to read: withheld.
+case scan-no-git-inconclusive
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    run check --only scan
+    exit 3
+    stderr scan: not scanned: this is no git work tree
+
+# The work-reference set: each shape it refuses, and the spellings
+# beside it that are none. A work: reference after a word character or
+# a colon (a path such as crate::work::name) is no reference.
+case scan-builtin-scheme
+    kind relmap
+    fixture scan/base
+    overlay builtin
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/scheme.txt src/s.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/s.txt:1: work-ref.work-scheme matches
+    stderr src/s.txt:2: work-ref.work-scheme matches
+    stderr src/s.txt:3: work-ref.work-scheme matches
+    stderr-lacks src/s.txt:4
+    stderr-lacks src/s.txt:5
+    stderr 6 error(s)
+
+# An item id is ten consonants, in any case; nine, a vowel among them,
+# or eleven are none.
+case scan-builtin-id
+    kind relmap
+    fixture scan/base
+    overlay builtin
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ids.txt src/ids.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/ids.txt:1: work-ref.work-id matches "bcdfghjkmn"
+    stderr src/ids.txt:2: work-ref.work-id matches "BCDFGHJKMN"
+    stderr-lacks src/ids.txt:3
+    stderr-lacks src/ids.txt:4
+    stderr-lacks src/ids.txt:5
+    stderr 4 error(s)
+
+# A store id is sixteen; fifteen is none.
+case scan-builtin-store-id
+    kind relmap
+    fixture scan/base
+    overlay builtin
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/store.txt src/store.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/store.txt:1: work-ref.store-id matches "bcdfghjkmnpqrstv"
+    stderr-lacks src/store.txt:2
+    stderr 2 error(s)
+
+# A dated entry name carries an id: refused with the id itself; a short
+# id, or one run on into a longer word, is none.
+case scan-builtin-entry
+    kind relmap
+    fixture scan/base
+    overlay builtin
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/entry.txt src/entry.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/entry.txt:1: work-ref.work-entry matches "03-1415-bcdfghjkmn-"
+    stderr src/entry.txt:1: work-ref.work-id matches "bcdfghjkmn"
+    stderr-lacks src/entry.txt:2
+    stderr-lacks src/entry.txt:3
+    stderr 4 error(s)
+
+# An item's state file, by its path; the same name with another
+# extension is no state file.
+case scan-builtin-state-path
+    kind relmap
+    fixture scan/base
+    overlay builtin
+    step stub cp variants/gitignore .gitignore
+    step stub write src/meta/bc/bcdfghjkmn.yaml x
+    step stub write src/meta/xx/bcdfghjkmn.json x
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr tracked path src/meta/bc/bcdfghjkmn.yaml: work-ref.work-state matches
+    stderr path src/meta/bc/bcdfghjkmn.yaml: work-ref.work-state matches
+    stderr-lacks src/meta/xx/bcdfghjkmn.json: work-ref.work-state
+
+# Each shape in a commit message, at its line.
+case scan-builtin-message
+    kind relmap
+    fixture scan/base
+    overlay builtin
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-parity.txt
+    run check --only scan
+    exit 1
+    stderr message line 3: work-ref.work-scheme matches
+    stderr message line 4: work-ref.work-id matches "bcdfghjkmn"
+    stderr message line 5: work-ref.store-id matches "bcdfghjkmnpqrstv"
+    stderr-lacks message line 6
+    stderr 3 error(s)
+
+# One pattern of the set is disabled by name for one file; the same ids
+# in another file still fail.
+case scan-builtin-disable-file
+    kind relmap
+    fixture scan/base
+    overlay builtin-disable
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ids.txt src/ids.txt
+    step stub cp variants/ids.txt src/other.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr info[RELMAP-POL005]: disable work-ref.work-id "src/ids.txt": the sample ids are words of the format
+    stderr src/other.txt:1: work-ref.work-id matches
+    stderr-lacks src/ids.txt:1
+    stderr 4 error(s)
+
+# What vet map refuses of the scan's declarations.
+case scan-vet-declarations
+    kind relmap
+    fixture scan/base
+    overlay vet-errors
+    run vet map
+    exit 1
+    errors RELMAP-POL007 RELMAP-POL007 RELMAP-POL007 RELMAP-POL007 RELMAP-POL007 RELMAP-POL007 RELMAP-POL007 RELMAP-RUN001
+    stderr use core.no-such-set: no document the map reads declares that pattern set
+    stderr pattern deny: the name is the literal tokens'
+    stderr pattern twice is in effect twice
+    stderr disable nothing: no pattern of the committed map is named so
+    stderr accept twice: an accepted file is pinned to its content
+    stderr accept twice: names a file and a commit
+    stderr history names both from= and last=
+    stderr scan pattern ticket is no regular expression
+
+# A line under map.local/ excuses only map.local/'s own patterns, and
+# moves no window.
+case scan-vet-local-cannot-excuse-committed
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/local-cross.kdl map.local/scan.kdl
+    run vet map
+    exit 1
+    errors RELMAP-POL007 RELMAP-POL007
+    stderr disable ticket: no pattern of map.local/ is named so
+    stderr history in map.local/ would move the window on this machine alone
+
+# An excuse says why: the reason is required.
+case scan-vet-missing-reason
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/missing-reason.kdl map/disable.kdl
+    run vet map
+    exit 1
+    stderr reason

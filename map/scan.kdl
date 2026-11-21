@@ -1,0 +1,16 @@
+// What this repository refuses to publish: references into a
+// work-tracking store, in its files, its paths and the commits of the
+// last hundred. The fixture corpus plants every shape on purpose, so
+// the patterns are off there, each with its reason.
+repo relmap {
+    import "$relmap/profiles/core/patterns.kdl"
+
+    scan {
+        use core.work-ref
+        disable work-ref.work-scheme "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.store-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-entry "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
+        disable work-ref.work-state "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
+    }
+}

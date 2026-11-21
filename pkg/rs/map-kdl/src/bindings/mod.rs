@@ -16,6 +16,7 @@ mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
+mod scan_kdl;
 mod secrets_kdl;
 mod tests_kdl;
 mod work_kdl;
@@ -42,4 +43,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     git_kdl::NODES,
     tests_kdl::NODES,
     committed_kdl::NODES,
+    scan_kdl::NODES,
 ];

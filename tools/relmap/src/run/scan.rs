@@ -1,0 +1,540 @@
+//! The `scan` task of `relmap check`: the patterns the map's `scan`
+//! blocks put in effect, over every tracked file's lines and every
+//! tracked path, and over the messages, added lines and touched paths
+//! of the commits of the window. Read-only; git is read by sub-process.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read as _;
+use std::path::Path;
+use std::process::Stdio;
+
+use diagnostics::Level;
+use run_model::record::{Finding, TaskRecord, TestCounts};
+use run_model::scan::{Place, Policy, Rule, Target, Window};
+use run_model::status::{Cause, TaskStatus};
+use sha2::{Digest as _, Sha256};
+
+use super::World;
+
+/// The name of the task, and of the action its findings carry.
+pub(crate) const TASK: &str = "scan";
+
+/// How many bytes of a file are looked at to tell text from binary: a
+/// NUL among them, as git decides.
+const SNIFF: usize = 8000;
+
+/// The longest excerpt of a match a finding shows.
+const EXCERPT: usize = 80;
+
+/// The standard output of `git ARGS` in `root`, when it succeeds.
+fn git(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
+    let output = crate::git::command(root)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    output.status.success().then_some(output.stdout)
+}
+
+fn text(root: &Path, args: &[&str]) -> Option<String> {
+    git(root, args).map(|bytes| String::from_utf8_lossy(&bytes).trim().to_owned())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn short(sha: &str) -> &str {
+    &sha[..sha.len().min(12)]
+}
+
+/// Whether a line is one of the scan's own declarations in a map
+/// document: a `deny` token or a `pattern`, which would match itself.
+fn declares(path: &str, line: &str) -> bool {
+    let document = path.starts_with("map/") && path.ends_with(".kdl");
+    let line = line.trim_start();
+    document && (line.starts_with("deny ") || line.starts_with("pattern "))
+}
+
+/// What a run of the scan found and said.
+struct Scanner<'a> {
+    policy: &'a Policy,
+    findings: Vec<Finding>,
+    /// The excuses that covered a match, by index.
+    used: BTreeSet<usize>,
+    matches: usize,
+    excused: usize,
+}
+
+impl Scanner<'_> {
+    /// Every rule over one line of text at `place`, said as `at`.
+    fn line(&mut self, text: &str, place: Place<'_>, at: &dyn Fn() -> String, line: Option<u32>) {
+        if place.path.is_some_and(|path| declares(path, text)) {
+            return;
+        }
+        let rules: &[Rule] = &self.policy.rules;
+        for rule in rules {
+            let Some(found) = rule.find(text) else {
+                continue;
+            };
+            self.matches += 1;
+            if let Some(excuse) = self.policy.excused(rule, place) {
+                self.used.insert(excuse);
+                self.excused += 1;
+                continue;
+            }
+            let message = if rule.local {
+                format!(
+                    "{}: {} matches (a pattern of map.local/, whose matches are not shown)",
+                    at(),
+                    rule.label
+                )
+            } else {
+                let mut excerpt: String = found.chars().take(EXCERPT).collect();
+                if excerpt.len() < found.len() {
+                    excerpt.push('…');
+                }
+                format!("{}: {} matches \"{excerpt}\"", at(), rule.label)
+            };
+            let mut finding = Finding::new(TASK, None);
+            finding.rule = Some(diagnostics::SCAN_MATCH.code().to_owned());
+            finding.severity = run_model::model::Severity::Error;
+            finding.message = message;
+            finding.path = place.path.map(str::to_owned);
+            finding.line = line;
+            self.findings.push(finding);
+        }
+    }
+}
+
+/// The tracked files, sorted; `None` outside a git work tree.
+fn tracked(root: &Path) -> Option<Vec<String>> {
+    let bytes = git(root, &["ls-files", "-z", "--cached"])?;
+    let mut paths: Vec<String> = String::from_utf8_lossy(&bytes)
+        .split('\0')
+        .filter(|path| !path.is_empty())
+        .map(str::to_owned)
+        .collect();
+    paths.sort();
+    paths.dedup();
+    Some(paths)
+}
+
+/// The commits of the window, oldest first, or why they cannot be
+/// known. A shallow checkout whose cut lies inside the window, a floor
+/// this repository does not hold or HEAD does not reach: the window is
+/// not all there, and the scan cannot vouch for it.
+fn commits(root: &Path, window: &Window) -> Result<Vec<String>, String> {
+    let Some(head) = text(root, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) else {
+        return Ok(Vec::new());
+    };
+    let listed = match window {
+        Window::From(floor) => {
+            let named = format!("{floor}^{{commit}}");
+            if text(root, &["rev-parse", "--verify", "--quiet", &named]).is_none() {
+                return Err(format!(
+                    "the history floor {} is not in this repository: fetch it, or deepen a shallow clone",
+                    short(floor)
+                ));
+            }
+            if git(root, &["merge-base", "--is-ancestor", floor, &head]).is_none() {
+                return Err(format!(
+                    "the history floor {} is not an ancestor of HEAD, so no window runs from it",
+                    short(floor)
+                ));
+            }
+            // The floor is the first commit read.
+            text(root, &["rev-list", "--reverse", &format!("{floor}..{head}")])
+                .map(|later| format!("{floor}\n{later}"))
+        }
+        Window::Last(count) => text(
+            root,
+            &["rev-list", "--reverse", &format!("--max-count={count}"), &head],
+        ),
+    }
+    .ok_or_else(|| "git cannot list the commits of the window".to_owned())?;
+    let listed: Vec<String> = listed
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if let Some(shallow) = crate::git::shallow(root)
+        && let Some(cut) = listed.iter().find(|sha| shallow.cuts(sha))
+    {
+        return Err(format!(
+            "this checkout is shallow and its cut ({}) lies inside the window: the commits behind it cannot be read. Deepen it: git fetch --unshallow",
+            short(cut)
+        ));
+    }
+    Ok(listed)
+}
+
+/// One commit as the history surface reads it.
+struct Commit {
+    sha: String,
+    message: String,
+    merge: bool,
+    /// Each file the commit adds lines to or creates: its path and its
+    /// added lines with their line numbers.
+    files: Vec<(String, Vec<(u32, String)>)>,
+}
+
+/// The path of a `+++ ` header line: `None` for `/dev/null`.
+fn header_path(rest: &str) -> Option<String> {
+    let rest = rest.trim_end();
+    let unquoted = rest
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(rest);
+    unquoted.strip_prefix("b/").map(str::to_owned)
+}
+
+/// The added lines of a commit's patch against its first parent (all of
+/// its lines for a root commit), and the paths it touches.
+fn added(patch: &str) -> Vec<(String, Vec<(u32, String)>)> {
+    let mut files: Vec<(String, Vec<(u32, String)>)> = Vec::new();
+    let mut in_header = false;
+    let mut next = 0u32;
+    for line in patch.split('\n') {
+        if line.starts_with("diff --git ") {
+            in_header = true;
+            continue;
+        }
+        if in_header {
+            if let Some(rest) = line.strip_prefix("+++ ") {
+                if let Some(path) = header_path(rest) {
+                    files.push((path, Vec::new()));
+                }
+                continue;
+            }
+            if !line.starts_with("@@") {
+                continue;
+            }
+            in_header = false;
+        }
+        if let Some(hunk) = line.strip_prefix("@@ ") {
+            next = hunk
+                .split(' ')
+                .find_map(|part| part.strip_prefix('+'))
+                .and_then(|range| range.split(',').next())
+                .and_then(|start| start.parse().ok())
+                .unwrap_or(1);
+            continue;
+        }
+        if let Some(content) = line.strip_prefix('+')
+            && let Some((_, lines)) = files.last_mut()
+        {
+            lines.push((next, content.to_owned()));
+            next += 1;
+        }
+    }
+    files
+}
+
+/// The commits of `listed`, read with one `git show` each: the message,
+/// whether it is a merge (whose patch is not read), and what it adds.
+fn read_commit(root: &Path, sha: &str) -> Option<Commit> {
+    let parents = text(root, &["rev-list", "--parents", "-n", "1", sha])?;
+    let merge = parents.split(' ').count() > 2;
+    let message = git(root, &["log", "-1", "--format=%B", sha])?;
+    let message = String::from_utf8_lossy(&message).trim_end().to_owned();
+    let files = if merge {
+        Vec::new()
+    } else {
+        let patch = git(
+            root,
+            &[
+                "-c",
+                "core.quotePath=false",
+                "show",
+                "--format=",
+                "--patch",
+                "--unified=0",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-color",
+                "--no-textconv",
+                sha,
+            ],
+        )?;
+        added(&String::from_utf8_lossy(&patch))
+    };
+    Some(Commit {
+        sha: sha.to_owned(),
+        message,
+        merge,
+        files,
+    })
+}
+
+/// The window as the task's row and the summary say it.
+fn window_shown(window: &Window, declared: bool) -> String {
+    match (window, declared) {
+        (Window::From(floor), _) => format!("from {}", short(floor)),
+        (Window::Last(count), true) => format!("last {count}"),
+        (Window::Last(count), false) => format!("last {count} (the default)"),
+    }
+}
+
+/// The task over the whole repository; `None` when the map declares no
+/// scan. Every excuse in force is said on standard error, on every run.
+pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
+    let policy = run_model::scan::policy(&world.mapped.declared)?;
+    let started = std::time::Instant::now();
+    let root = &world.root;
+    let mut scanner = Scanner {
+        policy: &policy,
+        findings: Vec::new(),
+        used: BTreeSet::new(),
+        matches: 0,
+        excused: 0,
+    };
+    let mut record = record();
+    let Some(paths) = tracked(root) else {
+        record.status = TaskStatus::Error;
+        record.cause = Some(Cause::Incomplete);
+        record.detail = Some(
+            "not scanned: this is no git work tree, and the scan reads what git tracks".to_owned(),
+        );
+        say_excuses(world, &policy);
+        return Some((record, Vec::new()));
+    };
+
+    // The tree: each tracked path, and each line of each text file as
+    // the work tree holds it.
+    let mut binary = 0;
+    // Each tracked file's digest, and the lines a text file holds: an
+    // acceptance of the file covers the commits that added them.
+    let mut digests: BTreeMap<String, String> = BTreeMap::new();
+    let mut held: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for path in &paths {
+        let mut bytes = Vec::new();
+        let read =
+            std::fs::File::open(root.join(path)).and_then(|mut file| file.read_to_end(&mut bytes));
+        let digest = read.is_ok().then(|| hex(&Sha256::digest(&bytes)));
+        let place = Place {
+            path: Some(path),
+            sha256: digest.as_deref(),
+            commit: None,
+            held: true,
+        };
+        scanner.line(path, place, &|| format!("tracked path {path}"), None);
+        if let Some(digest) = &digest {
+            digests.insert(path.clone(), digest.clone());
+        }
+        if read.is_err() {
+            continue;
+        }
+        if bytes[..bytes.len().min(SNIFF)].contains(&0) {
+            binary += 1;
+            continue;
+        }
+        let content = String::from_utf8_lossy(&bytes);
+        for (at, line) in content.split('\n').enumerate() {
+            let number = u32::try_from(at + 1).unwrap_or(u32::MAX);
+            scanner.line(line, place, &|| format!("{path}:{number}"), Some(number));
+        }
+        held.insert(
+            path.clone(),
+            content.split('\n').map(str::to_owned).collect(),
+        );
+    }
+
+    // The history: the commits of the window.
+    let declared_window = policy.window_site.is_some();
+    let shown_window = window_shown(&policy.window, declared_window);
+    let mut inconclusive = None;
+    let mut read = 0;
+    let mut merges = 0;
+    let mut in_window: BTreeSet<String> = BTreeSet::new();
+    let mut span = String::new();
+    match commits(root, &policy.window) {
+        Err(why) => inconclusive = Some(why),
+        Ok(listed) => {
+            if let (Some(oldest), Some(newest)) = (listed.first(), listed.last()) {
+                span = format!(": {}..{}", short(oldest), short(newest));
+            }
+            for sha in &listed {
+                let Some(commit) = read_commit(root, sha) else {
+                    inconclusive = Some(format!("git cannot read commit {}", short(sha)));
+                    break;
+                };
+                read += 1;
+                in_window.insert(commit.sha.clone());
+                if commit.merge {
+                    merges += 1;
+                }
+                let sha = commit.sha.as_str();
+                for (at, line) in commit.message.split('\n').enumerate() {
+                    let number = at + 1;
+                    let place = Place {
+                        path: None,
+                        sha256: None,
+                        commit: Some(sha),
+                        held: false,
+                    };
+                    scanner.line(
+                        line,
+                        place,
+                        &|| format!("commit {} message line {number}", short(sha)),
+                        None,
+                    );
+                }
+                for (path, lines) in &commit.files {
+                    let place = Place {
+                        path: Some(path),
+                        sha256: digests.get(path).map(String::as_str),
+                        commit: Some(sha),
+                        held: digests.contains_key(path),
+                    };
+                    scanner.line(
+                        path,
+                        place,
+                        &|| format!("commit {} path {path}", short(sha)),
+                        None,
+                    );
+                    let now = held.get(path);
+                    for (number, line) in lines {
+                        let place = Place {
+                            held: now.is_some_and(|lines| lines.contains(line)),
+                            ..place
+                        };
+                        scanner.line(
+                            line,
+                            place,
+                            &|| format!("commit {} adds {path}:{number}", short(sha)),
+                            None,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // An acceptance that excused nothing is stale; one whose file is not
+    // what it was pinned to, or whose commit lies outside the window,
+    // says so.
+    for (at, excuse) in policy.excuses.iter().enumerate() {
+        if scanner.used.contains(&at) || excuse.form() != "accept" {
+            continue;
+        }
+        let why = match &excuse.target {
+            Target::File { path, sha256 } => match digests.get(path) {
+                None => format!("{path} is no tracked file"),
+                Some(now) if now != sha256 => format!(
+                    "{path} is not the content it was accepted for: its bytes hash to {now}"
+                ),
+                Some(_) => format!("{} matches nothing in {path}", excuse.label),
+            },
+            Target::Commit(sha) if !in_window.contains(sha) && inconclusive.is_none() => format!(
+                "commit {} is not in the window ({shown_window})",
+                short(sha)
+            ),
+            // What the window could not read cannot be called stale.
+            Target::Commit(_) if inconclusive.is_some() => continue,
+            Target::Commit(sha) => format!(
+                "{} matches nothing in the message or the added lines of commit {}",
+                excuse.label,
+                short(sha)
+            ),
+            _ => continue,
+        };
+        let mut finding = Finding::new(TASK, None);
+        finding.rule = Some(diagnostics::SCAN_STALE.code().to_owned());
+        finding.severity = run_model::model::Severity::Error;
+        finding.message = format!(
+            "accept {} {} excuses nothing: {why}",
+            excuse.label,
+            excuse.shown()
+        );
+        finding.path = Some(crate::paths::shown(root, Path::new(excuse.site.path())));
+        finding.line = excuse.site.position().map(|(line, _)| line);
+        scanner.findings.push(finding);
+    }
+    say_excuses(world, &policy);
+
+    let mut detail = format!(
+        "{} tracked file(s), {read} commit(s) of the window ({shown_window}){span}; {} match(es), {} excused",
+        paths.len(),
+        scanner.matches,
+        scanner.excused
+    );
+    if binary > 0 {
+        detail.push_str(&format!("; {binary} binary file(s) not read"));
+    }
+    if merges > 0 {
+        detail.push_str(&format!("; {merges} merge(s): message only"));
+    }
+    record.findings = scanner.findings.len() as u64;
+    if let Some(why) = inconclusive {
+        record.status = TaskStatus::Error;
+        record.cause = Some(Cause::Incomplete);
+        detail = format!("history not scanned: {why}; {detail}");
+    } else if !scanner.findings.is_empty() {
+        record.status = TaskStatus::Findings;
+    }
+    record.failed = !scanner.findings.is_empty();
+    record.detail = Some(detail);
+    record.seconds = started.elapsed().as_secs_f64();
+    Some((record, scanner.findings))
+}
+
+/// Every disable and acceptance in force, with its reason.
+fn say_excuses(world: &World, policy: &Policy) {
+    for excuse in &policy.excuses {
+        let at = crate::paths::shown(&world.root, Path::new(excuse.site.path()));
+        let at = match excuse.site.position() {
+            Some((line, column)) => format!("{at}:{line}:{column}"),
+            None => at,
+        };
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Info,
+                &diagnostics::SCAN_EXCUSED,
+                &format!(
+                    "{} {} {}: {}",
+                    excuse.form(),
+                    excuse.label,
+                    excuse.shown(),
+                    excuse.reason
+                ),
+                &at,
+                None,
+            )
+        );
+    }
+}
+
+fn record() -> TaskRecord {
+    TaskRecord {
+        id: TASK.to_owned(),
+        action: TASK.to_owned(),
+        form: "check".to_owned(),
+        status: TaskStatus::Clean,
+        cause: None,
+        detail: None,
+        exit: None,
+        members: Vec::new(),
+        widened: false,
+        blocked: Vec::new(),
+        findings: 0,
+        tests: TestCounts::default(),
+        changed: Vec::new(),
+        seconds: 0.0,
+        argv: Vec::new(),
+        provenance: run_model::record::Provenance::default(),
+        output: None,
+        failed: false,
+        partial: false,
+        work: Vec::new(),
+        env: None,
+        suite: None,
+        cases: Vec::new(),
+        case_counts: Default::default(),
+        started: 0,
+        case_errors: Vec::new(),
+        said: Default::default(),
+    }
+}

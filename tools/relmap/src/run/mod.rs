@@ -11,6 +11,7 @@ mod guard;
 mod plan;
 mod prerequisites;
 mod probe;
+mod scan;
 mod store;
 mod suites;
 mod tools;
@@ -639,12 +640,20 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
             }
         }
     }
+    // The pattern scan, over the whole repository and the window of
+    // history the map declares.
+    if request.verb == Verb::Check
+        && (lint || named.contains(scan::TASK))
+        && let Some(task) = scan::task(&world)
+    {
+        options.prelude.push(task);
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
 
 /// The built-in tasks of `check` and `fix` that `--only` may name beside
 /// the declared actions.
-const BUILTINS: [&str; 3] = ["files", "commits", committed::TASK];
+const BUILTINS: [&str; 4] = ["files", "commits", committed::TASK, scan::TASK];
 
 /// Takes the built-in task names out of `--only`, and answers them. When
 /// `--only` named nothing else, no declared action is planned.

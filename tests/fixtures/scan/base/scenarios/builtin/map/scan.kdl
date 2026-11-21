@@ -1,0 +1,6 @@
+// The core library's work-reference set, taken by name.
+repo demo {
+    scan {
+        use core.work-ref
+    }
+}

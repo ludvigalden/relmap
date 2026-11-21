@@ -1,0 +1,6 @@
+// A token the committed map refuses: its own line does not count.
+repo demo {
+    scan {
+        deny "quokka-umbra"
+    }
+}

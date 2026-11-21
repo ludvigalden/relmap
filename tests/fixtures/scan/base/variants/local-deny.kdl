@@ -1,0 +1,6 @@
+// A private token: it is never committed, and never shown.
+repo demo {
+    scan {
+        deny "quokka-umbra"
+    }
+}

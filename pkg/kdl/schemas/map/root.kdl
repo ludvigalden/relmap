@@ -20,6 +20,7 @@ schema map version="0" {
     import "git.kdl"
     import "tests.kdl"
     import "committed.kdl"
+    import "scan.kdl"
 
     types {
         string Name {
@@ -236,6 +237,9 @@ schema map version="0" {
         children untested
         // what may be committed as a test (committed.kdl)
         children tests
+        // the pattern scan (scan.kdl)
+        children scan max-occurs=1
+        children pattern-set
     }
 
     node profile role=container type=Profile {
@@ -278,6 +282,8 @@ schema map version="0" {
         // the test layer (tests.kdl)
         children suite
         children provider
+        // the pattern scan (scan.kdl)
+        children pattern-set
     }
 
     node import role=source-import type=Import {

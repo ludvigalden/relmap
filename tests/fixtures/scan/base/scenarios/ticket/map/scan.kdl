@@ -1,0 +1,6 @@
+// An authored pattern: ticket numbers stay out of what is published.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+    }
+}
