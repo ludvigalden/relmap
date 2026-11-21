@@ -1,0 +1,10 @@
+// The work-reference set with three of its patterns off for one file:
+// two for one reason, one for another.
+repo demo {
+    scan {
+        use core.work-ref
+        disable work-ref.work-id "src/ids.txt" reason="the samples plant each shape"
+        disable work-ref.work-scheme "src/ids.txt" reason="the samples plant each shape"
+        disable work-ref.store-id "src/ids.txt" reason="the store ids are a format sample"
+    }
+}

@@ -10,7 +10,7 @@ use std::process::Stdio;
 
 use diagnostics::Level;
 use run_model::record::{Finding, TaskRecord, TestCounts};
-use run_model::scan::{Place, Policy, Rule, Target, Window};
+use run_model::scan::{Excuse, Place, Policy, Rule, Target, Window};
 use run_model::status::{Cause, TaskStatus};
 use sha2::{Digest as _, Sha256};
 
@@ -480,9 +480,23 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
     Some((record, scanner.findings))
 }
 
-/// Every disable and acceptance in force, with its reason.
+/// Every disable and acceptance in force, with its reason: one line for
+/// the excuses that name the same files or commit for the same reason,
+/// their patterns in the order the map writes them, at the first one's
+/// place, so a pattern set turned off for one corpus is said once.
 fn say_excuses(world: &World, policy: &Policy) {
+    let mut groups: Vec<(&Excuse, String, Vec<&str>)> = Vec::new();
     for excuse in &policy.excuses {
+        let shown = excuse.shown();
+        let same = groups.iter_mut().find(|(first, first_shown, _)| {
+            first.form() == excuse.form() && *first_shown == shown && first.reason == excuse.reason
+        });
+        match same {
+            Some((_, _, labels)) => labels.push(&excuse.label),
+            None => groups.push((excuse, shown, vec![&excuse.label])),
+        }
+    }
+    for (excuse, shown, labels) in groups {
         let at = crate::paths::shown(&world.root, Path::new(excuse.site.path()));
         let at = match excuse.site.position() {
             Some((line, column)) => format!("{at}:{line}:{column}"),
@@ -496,8 +510,8 @@ fn say_excuses(world: &World, policy: &Policy) {
                 &format!(
                     "{} {} {}: {}",
                     excuse.form(),
-                    excuse.label,
-                    excuse.shown(),
+                    labels.join(", "),
+                    shown,
                     excuse.reason
                 ),
                 &at,

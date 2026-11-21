@@ -86,7 +86,11 @@ glob acceptances: a glob is a `disable`.
 
 Every disable and acceptance in force is said on every run, with its
 reason (`RELMAP-POL005`, `scan-excused`, at the level `info`): an
-excuse nobody reads is not a deliberate one.
+excuse nobody reads is not a deliberate one. Excuses of one form that
+name the same files, or the same file or commit, for the same reason
+are said in one line, their patterns in the order the map writes them,
+at the first one's place: a set's patterns turned off for one corpus
+read as one excuse.
 
 ## The window of history
 
