@@ -1,0 +1,8 @@
+change pattern-scan {
+    summary "Scan tracked files and history for declared patterns"
+    category added
+    impact public
+    touches "tools/relmap" "pkg/rs/run-model" "pkg/rs/map-kdl" "pkg/rs/diagnostics" "input:library"
+    commit "7589462ac09b3e52f8a945cc3ee315f29f170daa"
+    detail "relmap check runs a scan task where the map declares a scan block. It reads every tracked file's lines and path, and the messages, added lines and touched paths of a window of commits (history from=SHA, history last=N, or the last 100 by default; the row names the window read), and fails on each match of a pattern in effect (RELMAP-POL004): authored patterns, a named pattern set taken with use, and literal deny tokens. The core library's set work-ref refuses references into a work-tracking store and is in effect only where used. A pattern is disabled by name, everywhere or for some paths, and a match is accepted in a file pinned to its SHA-256 or in a commit; each needs a reason and is said on every run (RELMAP-POL005), and an acceptance that excuses nothing is an error (RELMAP-POL006). Patterns of map.local/ never show what they matched, and its lines excuse only its own patterns. A window that cannot be read, in a shallow checkout or from an unreachable floor, withholds the verdict (exit 3). vet map refuses misdeclarations (RELMAP-POL007)."
+}
