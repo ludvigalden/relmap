@@ -1032,6 +1032,21 @@ codes! {
     /// git tracks a file the repository's own ignore rules ignore.
     TRACKED_IGNORED = "RELMAP-POL003", "tracked-ignored", Error,
         "git tracks <path>, which the repository's own ignore rules ignore; stop committing it (git rm --cached <path>), or stop ignoring it";
+    /// A pattern of the scan matches a tracked file's line, a tracked
+    /// path, or a commit's message or added line, and nothing excuses it.
+    SCAN_MATCH = "RELMAP-POL004", "scan-match", Error,
+        "<where>: <pattern> matches \"<excerpt>\"";
+    /// A scan pattern disabled or a match accepted, said on every run.
+    SCAN_EXCUSED = "RELMAP-POL005", "scan-excused", Info,
+        "<form> <pattern> <target>: <reason>";
+    /// An acceptance of the scan excuses nothing: the file's content is
+    /// not what it was pinned to, the commit is outside the window, or
+    /// the pattern matches nothing there.
+    SCAN_STALE = "RELMAP-POL006", "scan-stale", Error,
+        "accept <pattern> <target> excuses nothing: <why>";
+    /// A declaration of the scan that cannot be used as written.
+    SCAN_DECLARATION = "RELMAP-POL007", "scan-declaration", Error,
+        "<declaration>: <why>";
 
     // ---- what a discovery says of the declared relations (RELMAP-EXE090, 091)
     /// A relation the map declares for cases whose engine, reporting

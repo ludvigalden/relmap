@@ -1,0 +1,6 @@
+// The window starts at the second commit of the floor case.
+repo demo {
+    scan {
+        history from="77eb587ad26dd3c949246a6c481c9844680bc4aa"
+    }
+}

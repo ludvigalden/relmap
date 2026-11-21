@@ -1,0 +1,19 @@
+// The core library's pattern sets for the scan of `relmap check`. A set
+// is in effect only where a map's `scan` block uses it, and each of its
+// patterns can be disabled by name, everywhere or for some paths.
+profile core layer=core {
+    // References into a work-tracking store, in the shapes such a store
+    // writes them: a `work:` reference, an item id of ten consonants, a
+    // store id of sixteen, a dated entry name carrying an id, and the
+    // path of an item's state file.
+    pattern-set work-ref {
+        about "References into a work-tracking store"
+        // Not after a word character or a colon, so a path such as
+        // crate::work::name is no reference.
+        pattern work-scheme #"(?:^|[^\w:])work:[A-Za-z0-9._/-]"#
+        pattern work-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{10}\b"#
+        pattern store-id #"(?i)\b[bcdfghjkmnpqrstvwxz]{16}\b"#
+        pattern work-entry #"\b\d{2}-\d{4}-[bcdfghjkmnpqrstvwxz]{10}(?:[-.]|\b)"#
+        pattern work-state #"(?:^|/)meta/[bcdfghjkmnpqrstvwxz]{2}/[bcdfghjkmnpqrstvwxz]{10}\.yaml\b"#
+    }
+}

@@ -1,0 +1,5 @@
+ref work:proj::store::items/q1
+bare work:bcdf
+(work:archive/x)
+crate::work::refused
+homework:done

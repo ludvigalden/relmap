@@ -1,0 +1,8 @@
+// The first commit of the window cases, accepted. Its sha: the base
+// with the ticket overlay, committed with variants/message-ticket.txt
+// as its message under the harness's identity and dates.
+repo demo {
+    scan {
+        accept ticket commit="f27b2edd3c5201c2f1ca973a3d9a4542adc8a883" reason="named before the rule"
+    }
+}

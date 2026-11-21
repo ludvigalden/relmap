@@ -16,6 +16,7 @@ mod profiles_kdl;
 mod root_kdl;
 mod rules_kdl;
 mod run_kdl;
+mod scan_kdl;
 mod secrets_kdl;
 mod tests_kdl;
 mod work_kdl;
@@ -34,6 +35,7 @@ pub use profiles_kdl::*;
 pub use root_kdl::*;
 pub use rules_kdl::*;
 pub use run_kdl::*;
+pub use scan_kdl::*;
 pub use secrets_kdl::*;
 pub use tests_kdl::*;
 pub use work_kdl::*;
@@ -58,4 +60,5 @@ pub(crate) const TYPES: &[&[::kdlith_engine::TypeShape]] = &[
     git_kdl::TYPES,
     tests_kdl::TYPES,
     committed_kdl::TYPES,
+    scan_kdl::TYPES,
 ];
