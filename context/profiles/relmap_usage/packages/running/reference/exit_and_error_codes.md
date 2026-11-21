@@ -333,7 +333,7 @@ where the row names none) for the tasks that need it, and fails
 | Code          | Level | Condition (the `scan` task of `relmap check`; `vet map` for `POL007`)                                                                                                         |
 | ------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | RELMAP-POL004 | error | a pattern of the scan matches a tracked file's line, a tracked path, or a commit's message, added line or touched path of the window, and no disable or acceptance excuses it |
-| RELMAP-POL005 | info  | a disable or an acceptance of the scan in force, with its reason; said on every run                                                                                           |
+| RELMAP-POL005 | info  | the disables or acceptances of the scan in force for one target and reason, with that reason; said on every run                                                               |
 | RELMAP-POL006 | error | an acceptance excuses nothing: the file is not the content it was pinned to, the commit is outside the window, or the pattern matches nothing there                           |
 | RELMAP-POL007 | error | a declaration of the scan cannot be used as written: an unknown set or pattern for its layer, a pattern named `deny` or twice, a misshapen acceptance or window               |
 

@@ -30228,6 +30228,24 @@ case scan-builtin-message
     stderr-lacks message line 6
     stderr 3 error(s)
 
+# Disables that name the same files for the same reason are said in one
+# line, their patterns in the order the map writes them; one with its own
+# reason keeps a line of its own.
+case scan-disable-grouped
+    kind relmap
+    fixture scan/base
+    overlay builtin-disable-grouped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/ids.txt src/ids.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 0
+    stderr info[RELMAP-POL005]: disable work-ref.work-id, work-ref.work-scheme "src/ids.txt": the samples plant each shape
+    stderr info[RELMAP-POL005]: disable work-ref.store-id "src/ids.txt": the store ids are a format sample
+    stderr-lacks disable work-ref.work-scheme "src/ids.txt"
+
 # One pattern of the set is disabled by name for one file; the same ids
 # in another file still fail.
 case scan-builtin-disable-file
