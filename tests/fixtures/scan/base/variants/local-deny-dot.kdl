@@ -1,0 +1,7 @@
+// A token with a character that is special in an expression: matched
+// as written, never as a pattern.
+repo demo {
+    scan {
+        deny "code.name"
+    }
+}

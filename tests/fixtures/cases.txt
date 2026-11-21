@@ -30124,3 +30124,57 @@ case scan-vet-missing-reason
     run vet map
     exit 1
     stderr reason
+
+# A local acceptance of the same name excuses only the local tokens:
+# the committed map's denied token in the message still fails, and the
+# acceptance, excusing nothing, is stale.
+case scan-local-accept-leaves-committed
+    kind relmap
+    fixture scan/base
+    overlay committed-deny
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/accept-cross.kdl map.local/accept.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-deny.txt
+    run check --only scan
+    exit 1
+    stderr commit 7b5d70855413 message line 1: deny matches "quokka-umbra"
+    stderr RELMAP-POL006
+    stderr 2 error(s)
+
+# A file acceptance covers the commits that added what the file still
+# holds, and no more: a line an earlier commit added and a later one
+# removed still fails in the history.
+case scan-accept-file-not-what-it-dropped
+    kind relmap
+    fixture scan/base
+    overlay ticket-accept-file
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/c-earlier.txt src/c.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/c.txt src/c.txt
+    step git commit -q -am trim
+    run check --only scan
+    exit 1
+    stderr adds src/c.txt:2: ticket matches "TKT-41"
+    stderr-lacks src/c.txt:1: ticket
+    stderr 1 error(s)
+
+# A denied token is literal: its dot matches a dot alone.
+case scan-deny-literal
+    kind relmap
+    fixture scan/base
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/local-deny-dot.kdl map.local/scan.kdl
+    step stub cp variants/dotted.txt src/a.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/a.txt:1: deny matches
+    stderr-lacks src/a.txt:2
+    stderr 2 error(s)
