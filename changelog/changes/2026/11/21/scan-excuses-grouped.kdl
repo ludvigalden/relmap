@@ -1,0 +1,8 @@
+change scan-excuses-grouped {
+    summary "Say the scan's excuses for one target and reason in one line"
+    category changed
+    impact public
+    touches "tools/relmap"
+    commit "ddb17077c5cac7fd11ddda3732e8246c87277b8b"
+    detail "relmap check said every disable and acceptance of the scan as its own RELMAP-POL005 line on every run, so a pattern set turned off for one corpus printed two lines per pattern before each run. Excuses of one form that name the same files, file or commit for the same reason are now said once, their patterns listed in the order the map writes them and the place the first one's: disable work-ref.work-id, work-ref.work-scheme \"src/ids.txt\": the samples plant each shape. Every excuse in force is still said on every run, and one with a reason of its own keeps its own line."
+}
