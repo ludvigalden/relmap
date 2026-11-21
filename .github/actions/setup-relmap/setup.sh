@@ -401,8 +401,87 @@ install_revision() {
   presented_version "$PLAN_BIN_DIR/relmap" "$root" >"$PLAN_BIN_DIR/presented"
 }
 
+# What decides which cargo commands this job runs and what they read
+# beside the build inputs: the action's own script, the job, the event,
+# the workflow file, the toolchain, and the relmap that runs the verbs.
+# With the blob ids of the build inputs it is the fingerprint a build
+# cache is recorded under.
+build_fingerprint() {
+  local dir="${INPUT_WORKING_DIRECTORY:-.}" workflow="" specs line
+  local -a inputs=()
+  while IFS= read -r line; do
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    [ -n "$line" ] && inputs+=("$line")
+  done <<<"${INPUT_BUILD_INPUTS:-}"
+  [ "${#inputs[@]}" -gt 0 ] || return 1
+  if [ -n "${GITHUB_WORKFLOW_REF:-}" ]; then
+    workflow="${GITHUB_WORKFLOW_REF#*/*/}"
+    workflow="${workflow%%@*}"
+  fi
+  specs="$(git -C "$dir" ls-files --stage -- "${inputs[@]}")" || return 1
+  [ -n "$specs" ] || return 1
+  {
+    echo "setup $(sha256_file "$GITHUB_ACTION_PATH/setup.sh")"
+    echo "job ${GITHUB_JOB:-} event ${GITHUB_EVENT_NAME:-}"
+    echo "workflow $workflow $(git -C "$dir" ls-files --stage -- "$workflow" 2>/dev/null)"
+    echo "toolchain $(cd "$dir" && RUSTUP_AUTO_INSTALL=0 rustc -vV 2>/dev/null | sha256_stdin)"
+    # A checkout's relmap is its sources, not its commit, which every
+    # change moves; a release or another revision is its version or commit.
+    if [ "$PLAN_MODE" = checkout ]; then
+      echo "relmap checkout"
+      git -C "$PLAN_ROOT" ls-files --stage -- Cargo.toml Cargo.lock rust-toolchain.toml map pkg tools
+    else
+      echo "relmap $PLAN_MODE ${INPUT_VERSION:-} $PLAN_COMMIT"
+    fi
+    echo "inputs"
+    echo "$specs"
+  } | sha256_stdin
+}
+
+# The build caches came back from a run whose fingerprint was this one:
+# the same job built the same inputs with the same commands, so every
+# unit of the cargo target directories it saved is current for these
+# inputs. A fresh checkout gives every file the time of the checkout,
+# which would have cargo rebuild them all; the build inputs get a time
+# older than any build instead, and cargo reuses what was built. With
+# any difference, nothing is touched and cargo judges as it always does.
+# Either way the fingerprint is recorded for the next run, which reads
+# it only from a cache this job saved, and a job saves only on success.
+reuse_builds() {
+  local record="$PLAN_BOOTSTRAP_TARGET/fingerprint" now was=""
+  now="$(build_fingerprint)" || return 0
+  [ -s "$record" ] && was="$(cat "$record")"
+  if [ "$was" = "$now" ]; then
+    local dir="${INPUT_WORKING_DIRECTORY:-.}" line
+    local -a inputs=()
+    while IFS= read -r line; do
+      line="${line#"${line%%[![:space:]]*}"}"
+      line="${line%"${line##*[![:space:]]}"}"
+      [ -n "$line" ] && inputs+=("$line")
+    done <<<"$INPUT_BUILD_INPUTS"
+    # Every input and every directory above one, since cargo reads a
+    # directory's newest entry for a build script that watches it.
+    (
+      cd "$dir"
+      git ls-files -z -- "${inputs[@]}" | xargs -0 touch -h -t 200001010000
+      git ls-files -- "${inputs[@]}" |
+        awk -F/ '{ p = ""; for (i = 1; i < NF; i++) { p = p (i > 1 ? "/" : "") $i; print p } }' |
+        sort -u | tr '\n' '\0' | xargs -0 touch -h -t 200001010000 2>/dev/null || true
+    )
+    echo "the build inputs are those the cached builds were made from: cargo reuses them"
+  elif [ -n "$was" ]; then
+    echo "the build inputs or the job differ from the cached builds': cargo rebuilds what they reach"
+  fi
+  mkdir -p "$(dirname "$record")"
+  echo "$now" >"$record"
+}
+
 install() {
   local relmap="$PLAN_BIN_DIR/relmap" said presented
+  if [ "${INPUT_CACHE:-true}" = true ]; then
+    reuse_builds
+  fi
   if [ -x "$relmap" ] && [ -s "$PLAN_BIN_DIR/presented" ]; then
     echo "relmap of $PLAN_BIN_KEY is in the tool cache"
   else
