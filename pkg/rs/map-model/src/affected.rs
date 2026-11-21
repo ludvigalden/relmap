@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_kdl::types::EdgeKind;
 
 use crate::classify::{Classification, FileClass, status};
-use crate::graph::{Graph, INPUT_PREFIX, Impact, Stopped};
+use crate::graph::{Graph, INPUT_PREFIX, Impact, Origin, Stopped};
 use crate::{Model, glob};
 
 /// How far a version moves, from least to most.
@@ -432,7 +432,7 @@ fn publish_order(model: &Model, graph: &Graph, components: &BTreeSet<String>) ->
         if edge
             .origins
             .iter()
-            .all(|origin| origin.starts_with("artifact:"))
+            .all(|origin| matches!(origin, Origin::Artifact(_)))
         {
             continue;
         }

@@ -5,8 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-pub use map_kdl::types::EdgeKind;
 use map_kdl::types::{CheckName, EdgeEffect, InputKind};
+pub use map_kdl::types::{EdgeKind, Ordering};
 
 use crate::classify::Classification;
 use crate::identity::Identities;
@@ -61,15 +61,46 @@ pub struct Edge {
     pub consumer: String,
     pub dependency: String,
     pub kind: EdgeKind,
-    /// Each source that states the edge: `declared`, `manifest:<kind>`,
-    /// `input:<name>`, `artifact:<name>`, `produced-by`, or
-    /// `binding:<name>`.
-    pub origins: BTreeSet<String>,
+    /// Each source that states the edge.
+    pub origins: BTreeSet<Origin>,
     /// Which side of a runtime edge is delivered first, when a binding
     /// orders it.
-    pub ordering: Option<String>,
+    pub ordering: Option<Ordering>,
     pub rebuild: Option<EdgeEffect>,
     pub release: Option<EdgeEffect>,
+}
+
+/// A source that states an edge.
+///
+/// The variants are declared in the order of their spellings, so a set
+/// of origins sorts as its printed form does.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Origin {
+    /// An artifact made `from` another, by the source artifact's name.
+    Artifact(String),
+    /// A binding an input's inference reads, by the binding's kind.
+    Binding(String),
+    /// An `edge` the map declares.
+    Declared,
+    /// An input's consumer, by the input's name.
+    Input(String),
+    /// A manifest a kind reads, by the kind.
+    Manifest(String),
+    /// An input's `produced-by`.
+    ProducedBy,
+}
+
+impl std::fmt::Display for Origin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Origin::Artifact(name) => write!(f, "artifact:{name}"),
+            Origin::Binding(kind) => write!(f, "binding:{kind}"),
+            Origin::Declared => f.write_str("declared"),
+            Origin::Input(name) => write!(f, "{INPUT_PREFIX}{name}"),
+            Origin::Manifest(kind) => write!(f, "manifest:{kind}"),
+            Origin::ProducedBy => f.write_str("produced-by"),
+        }
+    }
 }
 
 /// The dependency graph of a classified map.
@@ -408,7 +439,12 @@ pub fn connect(
         graph.add(Edge {
             rebuild: edge.rebuild,
             release: edge.release,
-            ..edge_of(&edge.consumer, &edge.dependency, edge.kind, "declared")
+            ..edge_of(
+                &edge.consumer,
+                &edge.dependency,
+                edge.kind,
+                Origin::Declared,
+            )
         });
     }
     for declared in model.inputs.values() {
@@ -420,11 +456,16 @@ pub fn connect(
                 consumer,
                 &node,
                 kind,
-                &format!("{INPUT_PREFIX}{}", input.name.as_str()),
+                Origin::Input(input.name.as_str().to_owned()),
             ));
         }
         if let Some(producer) = &input.produced_by {
-            graph.add(edge_of(&node, producer, EdgeKind::Generates, "produced-by"));
+            graph.add(edge_of(
+                &node,
+                producer,
+                EdgeKind::Generates,
+                Origin::ProducedBy,
+            ));
         }
         if let Some(inference) = &input.inference
             && let Some(definition) = catalog.inferences.get(inference.written())
@@ -451,7 +492,7 @@ pub fn connect(
                 component,
                 source,
                 EdgeKind::Build,
-                &format!("artifact:{}", from.written()),
+                Origin::Artifact(from.written().to_owned()),
             ));
         }
     }
@@ -482,11 +523,8 @@ impl Edge {
     /// that alone states it, else its kind.
     pub fn label(&self) -> String {
         match self.origins.iter().collect::<Vec<_>>().as_slice() {
-            [only] if only.as_str() == "produced-by" => (*only).clone(),
-            [only] => match only.strip_prefix("artifact:") {
-                Some(name) => format!("artifact {name}"),
-                None => self.kind.member().to_owned(),
-            },
+            [Origin::ProducedBy] => Origin::ProducedBy.to_string(),
+            [Origin::Artifact(name)] => format!("artifact {name}"),
             _ => self.kind.member().to_owned(),
         }
     }
@@ -517,12 +555,12 @@ impl Graph {
 }
 
 /// An edge stated by one source.
-pub(crate) fn edge_of(consumer: &str, dependency: &str, kind: EdgeKind, origin: &str) -> Edge {
+pub(crate) fn edge_of(consumer: &str, dependency: &str, kind: EdgeKind, origin: Origin) -> Edge {
     Edge {
         consumer: consumer.to_owned(),
         dependency: dependency.to_owned(),
         kind,
-        origins: BTreeSet::from([origin.to_owned()]),
+        origins: BTreeSet::from([origin]),
         ordering: None,
         rebuild: None,
         release: None,

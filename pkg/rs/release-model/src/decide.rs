@@ -8,7 +8,7 @@ use changelog_kdl::ItemKind;
 use changelog_kdl::types::Release;
 use changelog_model::{Family, Index, Settled};
 use map_kdl::types::{Delivery, Line, Order};
-use map_model::{EdgeKind, Graph, Model};
+use map_model::{EdgeKind, Graph, Model, Ordering, Origin};
 
 use crate::{Record, ReleaseState};
 
@@ -428,7 +428,7 @@ pub fn line_order(model: &Model, graph: &Graph) -> Result<Vec<String>, Cycle> {
         if consumer == dependency {
             continue;
         }
-        let (later, earlier) = if edge.ordering.as_deref() == Some("caller-first") {
+        let (later, earlier) = if edge.ordering == Some(Ordering::CallerFirst) {
             (dependency, consumer)
         } else {
             (consumer, dependency)
@@ -808,7 +808,7 @@ fn build_closure<'g>(graph: &'g Graph, component: &str) -> BTreeSet<&'g str> {
                 && edge
                     .origins
                     .iter()
-                    .any(|origin| !origin.starts_with("artifact:"))
+                    .any(|origin| !matches!(origin, Origin::Artifact(_)))
         }) {
             if seen.insert(edge.dependency.as_str()) {
                 queue.push(edge.dependency.clone());

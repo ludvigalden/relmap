@@ -339,7 +339,7 @@ pub(crate) fn edges(session: &Session<'_>) -> Exit {
         Err(failure) => return failure.into(),
     };
     for edge in graph.edges() {
-        let origins: Vec<&str> = edge.origins.iter().map(String::as_str).collect();
+        let origins: Vec<String> = edge.origins.iter().map(ToString::to_string).collect();
         let ordering = edge
             .ordering
             .as_ref()

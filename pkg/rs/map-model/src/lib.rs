@@ -41,7 +41,8 @@ pub use classify::{Classification, Component, FileClass, Placement, Selection, c
 pub use finding::{Finding, Level, Site};
 pub use glob::{matches, selects};
 pub use graph::{
-    Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Reach, Reached, StopReason, Stopped, connect,
+    Edge, EdgeKind, Graph, INPUT_PREFIX, Impact, Ordering, Origin, Reach, Reached, StopReason,
+    Stopped, connect,
 };
 pub use identity::{
     Claim, Identities, PartIdentity, Source, UnitIdentity, document, extract, identify,

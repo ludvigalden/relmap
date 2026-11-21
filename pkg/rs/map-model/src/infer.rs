@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use map_kdl::types::{InferMode, InferenceDef, Input};
 
 use crate::classify::Classification;
-use crate::graph::{Edge, edge_of};
+use crate::graph::{Edge, Origin, edge_of};
 use crate::identity::Identities;
 use crate::identity::source::{strip_line_comments, yaml};
 use crate::{Catalog, Finding, Site, Tree, glob};
@@ -63,14 +63,14 @@ pub(crate) fn manifests(
                 let Some(edge_kind) = inference.kind else {
                     continue;
                 };
-                let origin = format!("manifest:{kind}");
+                let origin = Origin::Manifest(kind.to_owned());
                 for target in read(&inference.operands, path, tree, findings) {
                     let dependencies: Vec<String> = match target {
                         Target::Name(name) => names.find(&dimension, &name).cloned().collect(),
                         Target::Path(at) => holder(classified, &at).into_iter().collect(),
                     };
                     for dependency in dependencies {
-                        edges.push(edge_of(path, &dependency, edge_kind, &origin));
+                        edges.push(edge_of(path, &dependency, edge_kind, origin.clone()));
                     }
                 }
             }
@@ -378,7 +378,7 @@ pub(crate) fn bindings(
                 .any(|root| glob::at_or_below(path, root.as_str()))
         })
         .collect();
-    let origin = format!("input:{}", input.name.as_str());
+    let origin = Origin::Input(input.name.as_str().to_owned());
     let mut edges = Vec::new();
     for file in files {
         let text = match tree.text(file) {
@@ -401,9 +401,9 @@ pub(crate) fn bindings(
             };
             for consumer in by_id.get(caller.as_str()).into_iter().flatten() {
                 for dependency in by_id.get(callee.as_str()).into_iter().flatten() {
-                    let mut edge = edge_of(consumer, dependency, declared.kind, &origin);
-                    edge.origins.insert(format!("binding:{}", binding.kind));
-                    edge.ordering = declared.ordering.map(|o| o.member().to_owned());
+                    let mut edge = edge_of(consumer, dependency, declared.kind, origin.clone());
+                    edge.origins.insert(Origin::Binding(binding.kind.clone()));
+                    edge.ordering = declared.ordering;
                     edges.push(edge);
                 }
             }
