@@ -1,9 +1,9 @@
 # The gate on every change, run by the relmap built from the same tree.
-# The setup-relmap action builds relmap from this checkout and puts it
-# on PATH; `relmap check` runs the checks the map declares, its build
-# action making relmap, the fixture harness and the stub tool from the
-# committed lock, and `relmap test` runs the fixture suite against
-# those binaries. relmap provisions the tools the map names (the schema
+# The setup-relmap action, used from this checkout, builds the relmap
+# of this tree and puts it on PATH; `relmap check` runs the checks the
+# map declares, its build action making relmap, the fixture harness and
+# the stub tool from the committed lock, and `relmap test` runs the
+# fixture suite against those binaries. relmap provisions the tools the map names (the schema
 # generator among them) into its store, which the action caches: the
 # tools keyed on what decides them, the build directories per run.
 # Pushes to main save the caches; a pull request restores them from
@@ -29,9 +29,10 @@ jobs:
           # The changelog's per-version files and coverage read the
           # commit graph and the release tags.
           fetch-depth: 0
+      # The relmap of this tree, presenting its version: the release's
+      # on a release commit, else X.Y.Z+unknown.HASH.
       - uses: ./.github/actions/setup-relmap
         with:
-          source: .
           save-cache: ${{ github.event_name == 'push' }}
           # Beside the map, what the schema tool's pin and recipe read:
           # the generator stamp and the root manifest naming its rev.
