@@ -87,8 +87,8 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
         Err(failure) => return failure.into(),
     };
     let mut written = match documents(session, &plan, &root) {
-        Some(written) => written,
-        None => return Exit::Findings,
+        Ok(written) => written,
+        Err(exit) => return exit,
     };
     if plan.targets.iter().any(|target| !target.document()) {
         match changelog_files(session, &args, &plan, &source, trace) {
@@ -99,27 +99,30 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     write(&args.out, written, trace)
 }
 
-/// The graph and delivery documents the plan selects, by file. `None`
-/// once a document that cannot be written has said why: then no target
-/// is written.
-fn documents(session: &Session<'_>, plan: &Plan, root: &Path) -> Option<Vec<(String, String)>> {
+/// The graph and delivery documents the plan selects, by file. A
+/// document that cannot be written has said why, and then no target is
+/// written.
+fn documents(
+    session: &Session<'_>,
+    plan: &Plan,
+    root: &Path,
+) -> Result<Vec<(String, String)>, Exit> {
     let mut files = Vec::new();
     for target in plan.targets.iter().filter(|target| target.document()) {
         let tree = tree::block(root);
         let document = match target {
-            Target::Graph => graph::document(session.mapped().ok()?, tree),
-            _ => delivery::document(session, tree)?,
+            Target::Graph => graph::document(session.mapped()?, tree),
+            _ => delivery::document(session, tree).ok_or(Exit::Findings)?,
         };
-        match diagnostics::json::pretty(&document) {
-            Ok(bytes) => files.push((target.file().to_owned(), bytes)),
-            Err(error) => {
-                let failure = vet::unencodable(&format!("the {} target", target.name()), &error);
-                let _: Exit = failure.into();
-                return None;
-            }
-        }
+        let bytes = diagnostics::json::pretty(&document).map_err(|error| {
+            Exit::from(vet::unencodable(
+                &format!("the {} target", target.name()),
+                &error,
+            ))
+        })?;
+        files.push((target.file().to_owned(), bytes));
     }
-    Some(files)
+    Ok(files)
 }
 
 /// The changelog targets' files, by path under the output directory.
@@ -130,10 +133,7 @@ fn changelog_files(
     source: &Source,
     trace: bool,
 ) -> Result<Vec<(String, String)>, Exit> {
-    let state = match state::state(session, source) {
-        Ok(state) => state,
-        Err(exit) => return Err(exit),
-    };
+    let state = state::state(session, source)?;
     let filter = ndjson::Filter {
         components: args.components.iter().cloned().collect(),
         direct_only: args.direct_only,
