@@ -17997,6 +17997,18 @@ case commits-good
     errors
     stderr hook commit-msg: the message follows the commit policy
 
+case commits-changelog
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/changelog
+    exit 0
+    errors
+    stderr hook commit-msg: the message follows the commit policy
+
 case commits-style
     kind relmap
     fixture gitfiles/base

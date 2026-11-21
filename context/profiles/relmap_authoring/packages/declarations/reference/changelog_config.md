@@ -97,6 +97,22 @@ the patterns matches, and blocks the exemption there. An exemption
 whose subject carries the breaking marker is rejected
 (`RELMAP-COV001`): a breaking change is never exempt.
 
+The core layer exempts `changelog: `, `chore: ` and `docs: `, each
+scoped. The `changelog` exemption fixes the subject of a commit that
+only writes changelog records:
+
+- `changelog: ` for change records (`changelog: record the pattern
+scan`), the common case;
+- `changelog(release): ` for release records (`changelog(release):
+record the 0.2.0 release`);
+- `changelog(<kind>): ` for the other, rarer records, named by their
+  directory: `changelog(rewrite): ` for rewrite records,
+  `changelog(config): ` for `changelog/config.kdl`.
+
+Never `docs(changelog): `: it passes only through the `docs` exemption,
+which a repository may narrow, and it files the records as
+documentation.
+
 `coverage { policy ERROR|WARN|IGNORE; since HASH }` — the coverage
 policy, and the floor coverage starts at: the later of this commit and
 the line's last sealed release. `since` only narrows.
