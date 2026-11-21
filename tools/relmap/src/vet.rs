@@ -102,6 +102,27 @@ fn vetted(session: &Session<'_>, family: Family, named: &[PathBuf]) -> Result<Ex
     Ok(exit)
 }
 
+/// Whether the session's `family` passes `vet` as the verb vets it,
+/// every finding written to stderr and no verdict line printed.
+pub(crate) fn passes(session: &Session<'_>, family: Family) -> bool {
+    let Ok(root) = session.root() else {
+        return false;
+    };
+    if family == Family::Map {
+        session.loaded(Facet::Map);
+    }
+    let checked =
+        DocumentSet::open(family, root.clone(), &[], session.shown()).and_then(
+            |set| match family {
+                Family::Map => set
+                    .classified(Strictness::Vet, &|| session.settled())
+                    .map(|_| Exit::Clean),
+                Family::Changelog => set.changelog(session),
+            },
+        );
+    matches!(checked, Ok(Exit::Clean))
+}
+
 /// The map model of the repository at `root` classified against its
 /// files, for a caller outside the deciding verbs: a session of its own,
 /// read once.

@@ -525,8 +525,8 @@ struct ExportArgs {
     #[arg(long, value_name = "DIR")]
     out: PathBuf,
     /// A target to write: ndjson, index (with the ndjson it indexes),
-    /// metadata or markdown; repeat or separate with commas. With none,
-    /// every target is written
+    /// metadata, markdown, graph or delivery; repeat or separate with
+    /// commas. With none, the four changelog targets are written
     #[arg(long = "target", value_name = "TARGET")]
     targets: Vec<String>,
     /// Keep the changes no release includes yet (ndjson and index)

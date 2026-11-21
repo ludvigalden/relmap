@@ -11,8 +11,11 @@ use changelog_model::{Family, Identity, Index, Release, Settled};
 use diagnostics::json::{self as encode, EncodeError};
 use serde_json::{Map, Value, json};
 
+use super::Model;
 use super::select::{self, Reached, Resolved, Selection};
-use super::{Model, SCHEMA};
+
+/// The schema identity the header record names.
+const SCHEMA: &str = "relmap.changelog/1.0";
 
 /// Which components the records are reduced to.
 pub(crate) struct Filter {

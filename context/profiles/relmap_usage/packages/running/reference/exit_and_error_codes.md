@@ -28,6 +28,11 @@ coverage walk, the derivation or the delivery order stops, or a
 version file a decision cites is stale. A malformed command line is
 still 2.
 
+`relmap export` exits 1 and writes no file when the delivery document
+it is asked for cannot be written: the map or the changelog fails
+`vet`, a version file is missing or stale, or the lines cannot be put
+in delivery order (`reference/exports.md`).
+
 `relmap refs check` and `relmap list refs` exit 3 instead of 1 when
 the only refs that do not resolve are behind the cut of a shallow
 checkout; `coverage`, `decide`, `explain`, `changes draft`, `changes

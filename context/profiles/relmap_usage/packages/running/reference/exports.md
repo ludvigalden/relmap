@@ -1,16 +1,20 @@
 # Exports
 
 `relmap export --out <DIR>` writes changelog data for pipelines and
-embedding tools. It reads no git: a repository without git history
+embedding tools, and two documents of what the map declares and what
+should be live. It runs no git: a repository without git history
 exports the same files. It prints nothing on success and exits 0; a
 target relmap does not export is a usage error
 (`relmap: html is a future target and cannot be exported yet; the
-targets are ndjson, index, metadata and markdown`, exit 2).
+targets are ndjson, index, metadata, markdown, graph and delivery`,
+exit 2).
 
 ## Targets
 
-With no `--target`, every target is written. `--target` is
-repeatable, or takes a comma-separated list.
+With no `--target`, the four changelog targets (`ndjson`, `index`,
+`metadata`, `markdown`) are written; `graph` and `delivery` are
+written only when named. `--target` is repeatable, or takes a
+comma-separated list.
 
 | Target     | File                                                | Holds                                                                                                                                                                  |
 | ---------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,6 +22,8 @@ repeatable, or takes a comma-separated list.
 | `index`    | `changelog.index.json` (plus the ndjson it indexes) | lookups over the records: `by_date`, `by_version`, `by_commit`, `by_component`, `ranges`, and the embedded `ndjson`                                                    |
 | `metadata` | `changelog.metadata.json`                           | per release line: the line's current release (channel, date, version, whether it is stable) and the line's stable versions, as many as the configured window           |
 | `markdown` | `CHANGELOG.md`                                      | the rendered changelog, one section per line                                                                                                                           |
+| `graph`    | `graph.json`                                        | what the map declares about structure: components, edges, inputs, targets, artifacts and lines                                                                         |
+| `delivery` | `delivery.json`                                     | desired state: each delivery that should be live, its version and build, and one total order                                                                           |
 
 In the index, `ranges` holds one `[offset, length]` pair per ndjson
 line, header included: the line's first byte and its length in bytes,
@@ -30,6 +36,99 @@ the channels that are not ephemeral; with `--branch`, a preview the
 branch cut counts too. A maintenance release of an older version dated
 after a newer one is therefore current. The version window holds the
 stable (no-prerelease) versions.
+
+## Schema identities
+
+Every JSON file names its shape in a `schema` member:
+
+| File                      | `schema`                                     |
+| ------------------------- | -------------------------------------------- |
+| `changelog.ndjson`        | `relmap.changelog/1.0`, in the header record |
+| `changelog.index.json`    | `relmap.changelog-index/1.0`                 |
+| `changelog.metadata.json` | `relmap.changelog-metadata/1.0`              |
+| `graph.json`              | `relmap.graph/1.0`                           |
+| `delivery.json`           | `relmap.delivery/1.0`                        |
+
+An identity is `relmap.<document>/<major>.<minor>`. A minor adds
+members, and a reader ignores members it does not know; removing,
+renaming or changing the meaning of a member is a new major, in a
+breaking release of relmap. A reader given another name or major
+stops before doing any work. `CHANGELOG.md` carries none.
+
+## The graph document
+
+`graph.json` holds what the map declares and infers about structure,
+and nothing else; bindings, resources and routes are not in it:
+
+- `components`: each component by `path`, with its `kinds`, its
+  `line` when it is in one, its `id` when it has one, and each of its
+  `claims` (`dimension`, `kind`, `id` when the kind reads one);
+- `edges`: each edge by `consumer`, `dependency` and `kind`, with its
+  `origins`, each a `kind` (`artifact`, `binding`, `declared`, `input`,
+  `manifest` or `produced-by`) and the `name` it carries when it
+  carries one (the source artifact, the binding kind, the input, the
+  manifest's kind), and its `ordering` where a binding orders it;
+- `inputs`: each input's `name`, `kind`, the components that read it
+  (`consumers`) and whether it is delivered before its consumers' code
+  (`before_code`);
+- `targets`: each target's `name`, `kind` and `environments` (`name`,
+  `deployment`, `channel`);
+- `artifacts`: each artifact's `name`, `kind`, `component` or `part`,
+  the artifact it is made `from`, and its `deliveries` (`target`, and
+  `channel` when the delivery names one);
+- `lines`: each line's `name`, `channels` and `members`.
+
+## The delivery document
+
+`delivery.json` holds what should be live. For every line, on every
+channel it declares that is not ephemeral, its current release there
+(its record of highest precedence) is delivered: each artifact of each
+member with a version file of that release, to each target the
+artifact goes to on the channel, once for each environment the target
+binds to the channel, or once on the channel for a target that
+declares no environment. Each delivery has:
+
+- `id`: `<artifact>@<target>/<environment>`, or
+  `<artifact>@<target>:<channel>` for a target with no environment;
+- `component`, `line`, `channel`, `version`;
+- `artifact` (`name`, `kind`), `target` (`name`, `kind`), and
+  `environment` (`name`, `deployment`) where the target has one;
+- `build`: the identity of the version whose build this is. An
+  artifact declared `version-embedded=#false` and rebuilt at the same
+  commit as the line's previous version on a channel that is not
+  ephemeral is that version's build, followed back as far as it holds,
+  so a stable release that promotes a prerelease and adds no change
+  carries the prerelease's build;
+- `after`: the deliveries it directly follows, on its channel and in
+  its environment: those of the artifact it is made `from` and of
+  artifacts of components its component builds on, within its
+  release, and those of each line its line goes after over a
+  `runtime` edge;
+- `before_code`: each input its component consumes that is delivered
+  before code, with its `files` (`path`, and the BLAKE3 `hash` of its
+  bytes).
+
+`order` lists every delivery's `id` once, each after the ones it
+follows, ties by `id`.
+
+The versions and builds come from the release records and the
+committed version files under `changelog/versions/`, whose rebuild
+commits are taken as written. The document is not written, and
+neither is any other target the run selects, when the map or the
+changelog fails `vet` (each finding is reported with its code), when
+a version file the changelog derives is missing (`RELMAP-GEN002`) or
+differs from what it derives in anything but its commits
+(`RELMAP-GEN001`), or when the lines cannot be put in delivery order
+(`RELMAP-DEC003`, naming the cycle); the export then exits 1. Run
+`relmap map` to bring the version files up to date.
+
+## The tree block
+
+`graph.json` and `delivery.json` carry `tree` (`commit`: the commit
+HEAD names) when the export runs in a git work tree whose HEAD names
+a commit, read from the repository's files (a loose or packed branch
+ref, or a detached HEAD) without running git, and leave it out
+otherwise.
 
 ## Markdown tiers
 
@@ -87,5 +186,8 @@ numbers are integers.
 
 The same tree, declarations and flags produce byte-identical files:
 worker count, path, locale and time zone do not enter the output.
-Re-exporting to a second directory and comparing the four files
-byte-for-byte is the intended smoke check.
+Re-exporting to a second directory and comparing the files
+byte-for-byte is the intended smoke check. `graph.json` and
+`delivery.json` are pretty-printed like the index and carry no path,
+clock or device-local state; an array is in the order this page
+gives, or by name or path where none is given.

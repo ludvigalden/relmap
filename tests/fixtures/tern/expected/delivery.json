@@ -1,0 +1,325 @@
+{
+  "deliveries": [
+    {
+      "after": [],
+      "artifact": {
+        "kind": "worker-bundle",
+        "name": "api-bundle"
+      },
+      "before_code": [
+        {
+          "files": [
+            {
+              "hash": "blake3:e64ddc87780d8a998653cd1e823a2552c67c58ea5f414e9a6f0a4f6faaf18ec1",
+              "path": "services/api/migrations/0007_batches.sql"
+            }
+          ],
+          "input": "api-migrations"
+        }
+      ],
+      "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
+      "channel": "stable",
+      "component": "services/api",
+      "environment": {
+        "deployment": "tern-api-demo",
+        "name": "demo"
+      },
+      "id": "api-bundle@api-worker/demo",
+      "line": "api",
+      "target": {
+        "kind": "cloudflare-worker",
+        "name": "api-worker"
+      },
+      "version": "2.7.0"
+    },
+    {
+      "after": [
+        "notify-bundle@notify-worker/production"
+      ],
+      "artifact": {
+        "kind": "worker-bundle",
+        "name": "api-bundle"
+      },
+      "before_code": [
+        {
+          "files": [
+            {
+              "hash": "blake3:e64ddc87780d8a998653cd1e823a2552c67c58ea5f414e9a6f0a4f6faaf18ec1",
+              "path": "services/api/migrations/0007_batches.sql"
+            }
+          ],
+          "input": "api-migrations"
+        }
+      ],
+      "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
+      "channel": "stable",
+      "component": "services/api",
+      "environment": {
+        "deployment": "tern-api",
+        "name": "production"
+      },
+      "id": "api-bundle@api-worker/production",
+      "line": "api",
+      "target": {
+        "kind": "cloudflare-worker",
+        "name": "api-worker"
+      },
+      "version": "2.7.0"
+    },
+    {
+      "after": [
+        "cli-tarball@github-release:rc"
+      ],
+      "artifact": {
+        "kind": "npm-tarball",
+        "name": "carrier-darwin-arm64"
+      },
+      "before_code": [],
+      "build": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
+      "channel": "rc",
+      "component": "pkg/es/carrier-darwin-arm64",
+      "id": "carrier-darwin-arm64@npm:rc",
+      "line": "tern",
+      "target": {
+        "kind": "npm-registry",
+        "name": "npm"
+      },
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "after": [
+        "cli-tarball@github-release:rc"
+      ],
+      "artifact": {
+        "kind": "npm-tarball",
+        "name": "carrier-linux-x64"
+      },
+      "before_code": [],
+      "build": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
+      "channel": "rc",
+      "component": "pkg/es/carrier-linux-x64",
+      "id": "carrier-linux-x64@npm:rc",
+      "line": "tern",
+      "target": {
+        "kind": "npm-registry",
+        "name": "npm"
+      },
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "after": [],
+      "artifact": {
+        "kind": "tarball",
+        "name": "cli-tarball"
+      },
+      "before_code": [],
+      "build": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
+      "channel": "rc",
+      "component": "tools/tern",
+      "id": "cli-tarball@github-release:rc",
+      "line": "tern",
+      "target": {
+        "kind": "github-release",
+        "name": "github-release"
+      },
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "after": [],
+      "artifact": {
+        "kind": "tarball",
+        "name": "cli-tarball"
+      },
+      "before_code": [],
+      "build": "blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2",
+      "channel": "stable",
+      "component": "tools/tern",
+      "id": "cli-tarball@github-release:stable",
+      "line": "tern",
+      "target": {
+        "kind": "github-release",
+        "name": "github-release"
+      },
+      "version": "0.3.0"
+    },
+    {
+      "after": [
+        "carrier-darwin-arm64@npm:rc",
+        "carrier-linux-x64@npm:rc"
+      ],
+      "artifact": {
+        "kind": "npm-tarball",
+        "name": "cli-wrapper"
+      },
+      "before_code": [],
+      "build": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
+      "channel": "rc",
+      "component": "pkg/es/cli",
+      "id": "cli-wrapper@npm:rc",
+      "line": "tern",
+      "target": {
+        "kind": "npm-registry",
+        "name": "npm"
+      },
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "after": [],
+      "artifact": {
+        "kind": "static",
+        "name": "docs-bundle"
+      },
+      "before_code": [],
+      "build": "blake3:5fe9d7f61ee272b2b137dbc941413c9a75b8d023542969ebaa241a367cb7a923",
+      "channel": "stable",
+      "component": "content/docs",
+      "environment": {
+        "deployment": "tern-docs",
+        "name": "production"
+      },
+      "id": "docs-bundle@docs-site/production",
+      "line": "site-docs",
+      "target": {
+        "kind": "cloudflare-worker",
+        "name": "docs-site"
+      },
+      "version": "1.5.0"
+    },
+    {
+      "after": [],
+      "artifact": {
+        "kind": "source-tag",
+        "name": "go-module"
+      },
+      "before_code": [],
+      "build": "blake3:bd9bcc3c4c73d31a5c0e6ed383cf7e425c7ca1989ecadc34560487c0088db479",
+      "channel": "stable",
+      "component": ".",
+      "id": "go-module@go-proxy:stable",
+      "line": "go-sdk",
+      "target": {
+        "kind": "go-module-proxy",
+        "name": "go-proxy"
+      },
+      "version": "0.9.0"
+    },
+    {
+      "after": [
+        "cli-tarball@github-release:rc"
+      ],
+      "artifact": {
+        "kind": "formula",
+        "name": "homebrew-formula"
+      },
+      "before_code": [],
+      "build": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
+      "channel": "rc",
+      "component": "tools/tern",
+      "id": "homebrew-formula@tap:rc",
+      "line": "tern",
+      "target": {
+        "kind": "homebrew-tap",
+        "name": "tap"
+      },
+      "version": "0.4.0-rc.2"
+    },
+    {
+      "after": [
+        "cli-tarball@github-release:stable"
+      ],
+      "artifact": {
+        "kind": "formula",
+        "name": "homebrew-formula"
+      },
+      "before_code": [],
+      "build": "blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2",
+      "channel": "stable",
+      "component": "tools/tern",
+      "id": "homebrew-formula@tap:stable",
+      "line": "tern",
+      "target": {
+        "kind": "homebrew-tap",
+        "name": "tap"
+      },
+      "version": "0.3.0"
+    },
+    {
+      "after": [],
+      "artifact": {
+        "kind": "worker-bundle",
+        "name": "notify-bundle"
+      },
+      "before_code": [],
+      "build": "blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b",
+      "channel": "stable",
+      "component": "services/notify",
+      "environment": {
+        "deployment": "tern-notify",
+        "name": "production"
+      },
+      "id": "notify-bundle@notify-worker/production",
+      "line": "notify",
+      "target": {
+        "kind": "cloudflare-worker",
+        "name": "notify-worker"
+      },
+      "version": "1.0.0"
+    },
+    {
+      "after": [],
+      "artifact": {
+        "kind": "npm-tarball",
+        "name": "runtime-package"
+      },
+      "before_code": [],
+      "build": "blake3:310d6bc2b7aa8a03441041176a24947fcd6dae09d23c3918605fb3337af5fda3",
+      "channel": "beta",
+      "component": "pkg/es/runtime",
+      "id": "runtime-package@npm:beta",
+      "line": "es-runtime",
+      "target": {
+        "kind": "npm-registry",
+        "name": "npm"
+      },
+      "version": "1.2.0-beta.1"
+    },
+    {
+      "after": [
+        "cli-tarball@github-release:stable",
+        "homebrew-formula@tap:stable"
+      ],
+      "artifact": {
+        "kind": "npm-tarball",
+        "name": "runtime-package"
+      },
+      "before_code": [],
+      "build": "blake3:d75ab7e4377cebf75e562fd4d5eb16b3c3fc7844918c3a82246db11f2a2974e3",
+      "channel": "stable",
+      "component": "pkg/es/runtime",
+      "id": "runtime-package@npm:stable",
+      "line": "es-runtime",
+      "target": {
+        "kind": "npm-registry",
+        "name": "npm"
+      },
+      "version": "1.2.0"
+    }
+  ],
+  "order": [
+    "api-bundle@api-worker/demo",
+    "cli-tarball@github-release:rc",
+    "carrier-darwin-arm64@npm:rc",
+    "carrier-linux-x64@npm:rc",
+    "cli-tarball@github-release:stable",
+    "cli-wrapper@npm:rc",
+    "docs-bundle@docs-site/production",
+    "go-module@go-proxy:stable",
+    "homebrew-formula@tap:rc",
+    "homebrew-formula@tap:stable",
+    "notify-bundle@notify-worker/production",
+    "api-bundle@api-worker/production",
+    "runtime-package@npm:beta",
+    "runtime-package@npm:stable"
+  ],
+  "schema": "relmap.delivery/1.0"
+}

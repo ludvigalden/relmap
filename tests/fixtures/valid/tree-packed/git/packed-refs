@@ -1,0 +1,3 @@
+# pack-refs with: peeled fully-peeled sorted
+c0ffee0000000000000000000000000000000018 refs/heads/feature
+c0ffee0000000000000000000000000000000029 refs/heads/main

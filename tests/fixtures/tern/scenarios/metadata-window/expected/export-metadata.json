@@ -136,7 +136,7 @@
       "window_size": 2
     }
   ],
-  "schema": 1,
+  "schema": "relmap.changelog-metadata/1.0",
   "state": {
     "dirty": false,
     "undeclared": [],

@@ -1,0 +1,796 @@
+{
+  "artifacts": [
+    {
+      "component": "services/api",
+      "deliveries": [
+        {
+          "target": "api-worker"
+        }
+      ],
+      "kind": "worker-bundle",
+      "name": "api-bundle"
+    },
+    {
+      "component": "pkg/es/carrier-darwin-arm64",
+      "deliveries": [
+        {
+          "target": "npm"
+        }
+      ],
+      "from": "cli-tarball",
+      "kind": "npm-tarball",
+      "name": "carrier-darwin-arm64"
+    },
+    {
+      "component": "pkg/es/carrier-linux-x64",
+      "deliveries": [
+        {
+          "target": "npm"
+        }
+      ],
+      "from": "cli-tarball",
+      "kind": "npm-tarball",
+      "name": "carrier-linux-x64"
+    },
+    {
+      "component": "tools/tern",
+      "deliveries": [
+        {
+          "target": "github-release"
+        }
+      ],
+      "kind": "tarball",
+      "name": "cli-tarball"
+    },
+    {
+      "component": "pkg/es/cli",
+      "deliveries": [
+        {
+          "target": "npm"
+        }
+      ],
+      "kind": "npm-tarball",
+      "name": "cli-wrapper"
+    },
+    {
+      "component": "apps/console",
+      "deliveries": [],
+      "kind": "static",
+      "name": "console-dist"
+    },
+    {
+      "component": "content/docs",
+      "deliveries": [
+        {
+          "target": "docs-site"
+        }
+      ],
+      "kind": "static",
+      "name": "docs-bundle"
+    },
+    {
+      "component": ".",
+      "deliveries": [
+        {
+          "target": "go-proxy"
+        }
+      ],
+      "kind": "source-tag",
+      "name": "go-module"
+    },
+    {
+      "component": "tools/tern",
+      "deliveries": [
+        {
+          "channel": "stable",
+          "target": "tap"
+        },
+        {
+          "channel": "rc",
+          "target": "tap"
+        }
+      ],
+      "from": "cli-tarball",
+      "kind": "formula",
+      "name": "homebrew-formula"
+    },
+    {
+      "component": "services/notify",
+      "deliveries": [
+        {
+          "target": "notify-worker"
+        }
+      ],
+      "kind": "worker-bundle",
+      "name": "notify-bundle"
+    },
+    {
+      "component": "pkg/es/runtime",
+      "deliveries": [
+        {
+          "target": "npm"
+        }
+      ],
+      "kind": "npm-tarball",
+      "name": "runtime-package"
+    },
+    {
+      "component": "tools/syncd",
+      "deliveries": [],
+      "kind": "binary",
+      "name": "syncd-binary"
+    },
+    {
+      "component": "tools/tern-gen",
+      "deliveries": [],
+      "kind": "binary",
+      "name": "tern-gen-binary"
+    }
+  ],
+  "components": [
+    {
+      "claims": [
+        {
+          "dimension": "go",
+          "id": "github.com/tern-dev/tern",
+          "kind": "go-module"
+        }
+      ],
+      "id": "github.com/tern-dev/tern",
+      "kinds": [
+        "go-module"
+      ],
+      "line": "go-sdk",
+      "path": "."
+    },
+    {
+      "claims": [
+        {
+          "dimension": "node",
+          "id": "@tern/console",
+          "kind": "node-package"
+        }
+      ],
+      "id": "@tern/console",
+      "kinds": [
+        "node-package"
+      ],
+      "path": "apps/console"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "content-site",
+          "id": "tern-docs.workers.dev",
+          "kind": "content-site"
+        }
+      ],
+      "id": "docs.tern.dev",
+      "kinds": [
+        "content-site"
+      ],
+      "line": "site-docs",
+      "path": "content/docs"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "node",
+          "id": "@tern/cli-darwin-arm64",
+          "kind": "node-package"
+        }
+      ],
+      "id": "@tern/cli-darwin-arm64",
+      "kinds": [
+        "node-package"
+      ],
+      "line": "tern",
+      "path": "pkg/es/carrier-darwin-arm64"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "node",
+          "id": "@tern/cli-linux-x64",
+          "kind": "node-package"
+        }
+      ],
+      "id": "@tern/cli-linux-x64",
+      "kinds": [
+        "node-package"
+      ],
+      "line": "tern",
+      "path": "pkg/es/carrier-linux-x64"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "node",
+          "id": "@tern/cli",
+          "kind": "node-package"
+        }
+      ],
+      "id": "@tern/cli",
+      "kinds": [
+        "node-package"
+      ],
+      "line": "tern",
+      "path": "pkg/es/cli"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "node",
+          "id": "@tern/api-client",
+          "kind": "node-package"
+        }
+      ],
+      "id": "@tern/api-client",
+      "kinds": [
+        "node-package"
+      ],
+      "path": "pkg/es/client"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "node",
+          "id": "@tern/runtime",
+          "kind": "node-package"
+        }
+      ],
+      "id": "@tern/runtime",
+      "kinds": [
+        "node-package"
+      ],
+      "line": "es-runtime",
+      "path": "pkg/es/runtime"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "rust",
+          "id": "tern-ledger",
+          "kind": "rust-crate"
+        }
+      ],
+      "id": "tern-ledger",
+      "kinds": [
+        "rust-crate"
+      ],
+      "line": "tern",
+      "path": "pkg/rs/ledger"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "rust",
+          "id": "tern-report",
+          "kind": "rust-crate"
+        }
+      ],
+      "id": "tern-report",
+      "kinds": [
+        "rust-crate"
+      ],
+      "line": "tern",
+      "path": "pkg/rs/report"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "cloudflare",
+          "id": "tern-api",
+          "kind": "cf-worker"
+        },
+        {
+          "dimension": "node",
+          "id": "tern-api",
+          "kind": "node-package"
+        }
+      ],
+      "id": "tern-api",
+      "kinds": [
+        "cf-worker",
+        "node-package"
+      ],
+      "line": "api",
+      "path": "services/api"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "cloudflare",
+          "id": "tern-notify",
+          "kind": "cf-worker"
+        },
+        {
+          "dimension": "node",
+          "id": "tern-notify",
+          "kind": "node-package"
+        }
+      ],
+      "id": "tern-notify",
+      "kinds": [
+        "cf-worker",
+        "node-package"
+      ],
+      "line": "notify",
+      "path": "services/notify"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "go",
+          "id": "github.com/tern-dev/tern/tools/syncd",
+          "kind": "go-binary"
+        }
+      ],
+      "id": "github.com/tern-dev/tern/tools/syncd",
+      "kinds": [
+        "go-binary"
+      ],
+      "path": "tools/syncd"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "rust",
+          "id": "tern-bin",
+          "kind": "rust-crate"
+        }
+      ],
+      "id": "tern-bin",
+      "kinds": [
+        "rust-crate"
+      ],
+      "line": "tern",
+      "path": "tools/tern"
+    },
+    {
+      "claims": [
+        {
+          "dimension": "rust",
+          "id": "tern-gen",
+          "kind": "rust-crate"
+        }
+      ],
+      "id": "tern-gen",
+      "kinds": [
+        "rust-crate"
+      ],
+      "path": "tools/tern-gen"
+    }
+  ],
+  "edges": [
+    {
+      "consumer": "apps/console",
+      "dependency": "input:pnpm-patches",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "pnpm-patches"
+        }
+      ]
+    },
+    {
+      "consumer": "apps/console",
+      "dependency": "input:tokens",
+      "kind": "data",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "tokens"
+        }
+      ]
+    },
+    {
+      "consumer": "apps/console",
+      "dependency": "pkg/es/client",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "node-package"
+        }
+      ]
+    },
+    {
+      "consumer": "content/docs",
+      "dependency": "input:tokens",
+      "kind": "data",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "tokens"
+        }
+      ]
+    },
+    {
+      "consumer": "content/docs",
+      "dependency": "tools/tern-gen",
+      "kind": "generates",
+      "origins": [
+        {
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "consumer": "input:site-docs-output",
+      "dependency": "tools/tern-gen",
+      "kind": "generates",
+      "origins": [
+        {
+          "kind": "produced-by"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/es/carrier-darwin-arm64",
+      "dependency": "tools/tern",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "artifact",
+          "name": "cli-tarball"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/es/carrier-linux-x64",
+      "dependency": "tools/tern",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "artifact",
+          "name": "cli-tarball"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/es/cli",
+      "dependency": "pkg/es/carrier-darwin-arm64",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "node-package"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/es/cli",
+      "dependency": "pkg/es/carrier-linux-x64",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "node-package"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/es/client",
+      "dependency": "input:api-contract",
+      "kind": "contract",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "api-contract"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/es/runtime",
+      "dependency": "tools/tern",
+      "kind": "runtime",
+      "origins": [
+        {
+          "kind": "declared"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/rs/ledger",
+      "dependency": "input:rates",
+      "kind": "data",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "rates"
+        }
+      ]
+    },
+    {
+      "consumer": "pkg/rs/report",
+      "dependency": "pkg/rs/ledger",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "rust-crate"
+        }
+      ]
+    },
+    {
+      "consumer": "services/api",
+      "dependency": "apps/console",
+      "kind": "ships",
+      "origins": [
+        {
+          "kind": "declared"
+        },
+        {
+          "kind": "manifest",
+          "name": "cf-worker"
+        }
+      ]
+    },
+    {
+      "consumer": "services/api",
+      "dependency": "input:api-contract",
+      "kind": "contract",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "api-contract"
+        }
+      ]
+    },
+    {
+      "consumer": "services/api",
+      "dependency": "input:api-migrations",
+      "kind": "data",
+      "origins": [
+        {
+          "kind": "input",
+          "name": "api-migrations"
+        }
+      ]
+    },
+    {
+      "consumer": "services/api",
+      "dependency": "services/notify",
+      "kind": "runtime",
+      "ordering": "callee-first",
+      "origins": [
+        {
+          "kind": "binding",
+          "name": "service"
+        },
+        {
+          "kind": "input",
+          "name": "stack"
+        }
+      ]
+    },
+    {
+      "consumer": "tools/tern",
+      "dependency": "pkg/rs/ledger",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "rust-crate"
+        }
+      ]
+    },
+    {
+      "consumer": "tools/tern",
+      "dependency": "pkg/rs/report",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "rust-crate"
+        }
+      ]
+    },
+    {
+      "consumer": "tools/tern-gen",
+      "dependency": "pkg/rs/report",
+      "kind": "build",
+      "origins": [
+        {
+          "kind": "manifest",
+          "name": "rust-crate"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "before_code": false,
+      "consumers": [
+        "pkg/es/client",
+        "services/api"
+      ],
+      "kind": "contract",
+      "name": "api-contract"
+    },
+    {
+      "before_code": true,
+      "consumers": [
+        "services/api"
+      ],
+      "kind": "migrations",
+      "name": "api-migrations"
+    },
+    {
+      "before_code": false,
+      "consumers": [
+        "apps/console"
+      ],
+      "kind": "patch",
+      "name": "pnpm-patches"
+    },
+    {
+      "before_code": false,
+      "consumers": [
+        "pkg/rs/ledger"
+      ],
+      "kind": "data",
+      "name": "rates"
+    },
+    {
+      "before_code": false,
+      "consumers": [],
+      "kind": "generated",
+      "name": "site-docs-output"
+    },
+    {
+      "before_code": false,
+      "consumers": [],
+      "kind": "topology",
+      "name": "stack"
+    },
+    {
+      "before_code": false,
+      "consumers": [
+        "apps/console",
+        "content/docs"
+      ],
+      "kind": "data",
+      "name": "tokens"
+    }
+  ],
+  "lines": [
+    {
+      "channels": [
+        "stable",
+        "rc"
+      ],
+      "members": [
+        "services/api"
+      ],
+      "name": "api"
+    },
+    {
+      "channels": [
+        "stable",
+        "beta"
+      ],
+      "members": [
+        "pkg/es/runtime"
+      ],
+      "name": "es-runtime"
+    },
+    {
+      "channels": [
+        "stable"
+      ],
+      "members": [
+        "."
+      ],
+      "name": "go-sdk"
+    },
+    {
+      "channels": [
+        "stable",
+        "rc"
+      ],
+      "members": [
+        "services/notify"
+      ],
+      "name": "notify"
+    },
+    {
+      "channels": [
+        "stable"
+      ],
+      "members": [
+        "content/docs"
+      ],
+      "name": "site-docs"
+    },
+    {
+      "channels": [
+        "stable",
+        "rc",
+        "preview"
+      ],
+      "members": [
+        "pkg/es/carrier-darwin-arm64",
+        "pkg/es/carrier-linux-x64",
+        "pkg/es/cli",
+        "pkg/rs/ledger",
+        "pkg/rs/report",
+        "tools/tern"
+      ],
+      "name": "tern"
+    }
+  ],
+  "schema": "relmap.graph/1.0",
+  "targets": [
+    {
+      "environments": [
+        {
+          "channel": "stable",
+          "deployment": "tern-api-demo",
+          "name": "demo"
+        },
+        {
+          "channel": "stable",
+          "deployment": "tern-api",
+          "name": "production"
+        },
+        {
+          "channel": "rc",
+          "deployment": "tern-api-staging",
+          "name": "staging"
+        }
+      ],
+      "kind": "cloudflare-worker",
+      "name": "api-worker"
+    },
+    {
+      "environments": [
+        {
+          "channel": "stable",
+          "deployment": "tern-docs",
+          "name": "production"
+        }
+      ],
+      "kind": "cloudflare-worker",
+      "name": "docs-site"
+    },
+    {
+      "environments": [],
+      "kind": "github-release",
+      "name": "github-release"
+    },
+    {
+      "environments": [],
+      "kind": "go-module-proxy",
+      "name": "go-proxy"
+    },
+    {
+      "environments": [
+        {
+          "channel": "stable",
+          "deployment": "tern-notify",
+          "name": "production"
+        },
+        {
+          "channel": "rc",
+          "deployment": "tern-notify-staging",
+          "name": "staging"
+        }
+      ],
+      "kind": "cloudflare-worker",
+      "name": "notify-worker"
+    },
+    {
+      "environments": [],
+      "kind": "npm-registry",
+      "name": "npm"
+    },
+    {
+      "environments": [],
+      "kind": "homebrew-tap",
+      "name": "tap"
+    }
+  ]
+}

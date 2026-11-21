@@ -9,9 +9,12 @@ use changelog_model::Family;
 use diagnostics::json::{self as encode, EncodeError};
 use serde_json::{Map, Value, json};
 
+use super::Model;
 use super::ndjson::day;
 use super::select::{self, Kept, stable};
-use super::{Model, SCHEMA};
+
+/// The document's schema identity.
+const SCHEMA: &str = "relmap.changelog-metadata/1.0";
 
 /// The metadata file, pretty-printed, each line's window
 /// `size` stable releases long at most.

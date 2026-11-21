@@ -1,7 +1,10 @@
 //! `relmap export`: changelog data for pipelines and embedding tools,
-//! and a changelog for readers, one file per selected target. It never
-//! spawns git, and one commit always exports the same bytes.
+//! a changelog for readers, and the map's graph and desired state, one
+//! file per selected target. It never spawns git, and one commit
+//! always exports the same bytes.
 
+mod delivery;
+mod graph;
 mod index;
 mod markdown;
 mod metadata;
@@ -10,6 +13,7 @@ mod plan;
 mod refs;
 mod select;
 mod state;
+mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -22,9 +26,6 @@ use crate::{Exit, vet};
 
 use plan::{Changes, Plan, Target};
 use state::Source;
-
-/// The shape version every export file carries.
-const SCHEMA: u32 = 1;
 
 /// What to export, as the command line gives it.
 pub(crate) struct Args {
@@ -81,35 +82,74 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     if trace {
         trace_plan(&plan, &args, &source);
     }
-    if let Err(failure) = session.root() {
-        return failure.into();
-    }
-    let state = match state::state(session, &source) {
-        Ok(state) => state,
+    let root = match session.root() {
+        Ok(root) => root.clone(),
+        Err(failure) => return failure.into(),
+    };
+    let mut written = match documents(session, &plan, &root) {
+        Ok(written) => written,
         Err(exit) => return exit,
     };
+    if plan.targets.iter().any(|target| !target.document()) {
+        match changelog_files(session, &args, &plan, &source, trace) {
+            Ok(files) => written.extend(files),
+            Err(exit) => return exit,
+        }
+    }
+    write(&args.out, written, trace)
+}
+
+/// The graph and delivery documents the plan selects, by file. A
+/// document that cannot be written has said why, and then no target is
+/// written.
+fn documents(
+    session: &Session<'_>,
+    plan: &Plan,
+    root: &Path,
+) -> Result<Vec<(String, String)>, Exit> {
+    let mut files = Vec::new();
+    for target in plan.targets.iter().filter(|target| target.document()) {
+        let tree = tree::block(root);
+        let document = match target {
+            Target::Graph => graph::document(session.mapped()?, tree),
+            _ => delivery::document(session, tree).ok_or(Exit::Findings)?,
+        };
+        let bytes = diagnostics::json::pretty(&document).map_err(|error| {
+            Exit::from(vet::unencodable(
+                &format!("the {} target", target.name()),
+                &error,
+            ))
+        })?;
+        files.push((target.file().to_owned(), bytes));
+    }
+    Ok(files)
+}
+
+/// The changelog targets' files, by path under the output directory.
+fn changelog_files(
+    session: &Session<'_>,
+    args: &Args,
+    plan: &Plan,
+    source: &Source,
+    trace: bool,
+) -> Result<Vec<(String, String)>, Exit> {
+    let state = state::state(session, source)?;
     let filter = ndjson::Filter {
         components: args.components.iter().cloned().collect(),
         direct_only: args.direct_only,
     };
-    let read = match read(session, plan.changes) {
-        Ok(read) => read,
-        Err(exit) => return exit,
-    };
+    let read = read(session, plan.changes)?;
     let branch = select::branch(&read.changelog().index, read.config, args.branch.as_deref());
     if trace {
         trace_branch(&branch);
     }
-    let model = match model(session, &read, &plan, args.include_pending, filter, branch) {
-        Ok(model) => model,
-        Err(exit) => return exit,
-    };
+    let model = model(session, &read, plan, args.include_pending, filter, branch)?;
     let window = if plan.targets.contains(&Target::Metadata) {
         match metadata::window_size(read.config) {
             Ok(size) => size,
             Err(message) => {
                 eprintln!("relmap: {message}");
-                return Exit::Findings;
+                return Err(Exit::Findings);
             }
         }
     } else {
@@ -118,19 +158,12 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     if trace && !plan.targets.contains(&Target::Ndjson) {
         eprintln!("trace: export ndjson skipped");
     }
-    let files = match render(&plan, &model, &state, window, trace) {
+    let files = match render(plan, &model, &state, window, trace) {
         Ok(files) => files,
         Err((target, error)) => {
-            return vet::unencodable(&format!("the {} target", target.name()), &error).into();
+            return Err(vet::unencodable(&format!("the {} target", target.name()), &error).into());
         }
     };
-    if let Err(error) = std::fs::create_dir_all(&args.out) {
-        eprintln!(
-            "relmap: cannot create the output directory {}: {error}",
-            args.out.display()
-        );
-        return Exit::Findings;
-    }
     let mut written: Vec<(String, String)> = files
         .into_iter()
         .map(|(target, bytes)| (target.file().to_owned(), bytes))
@@ -138,9 +171,21 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
     if args.tree {
         written.extend(markdown::tree(&model));
     }
+    Ok(written)
+}
+
+/// Write each file under `out`.
+fn write(out: &Path, written: Vec<(String, String)>, trace: bool) -> Exit {
+    if let Err(error) = std::fs::create_dir_all(out) {
+        eprintln!(
+            "relmap: cannot create the output directory {}: {error}",
+            out.display()
+        );
+        return Exit::Findings;
+    }
     let mut exit = Exit::Clean;
     for (file, bytes) in written {
-        let path = args.out.join(&file);
+        let path = out.join(&file);
         let made = match path.parent() {
             Some(parent) => std::fs::create_dir_all(parent),
             None => Ok(()),
@@ -549,6 +594,7 @@ fn render(
             }
             (Target::Metadata, _) => metadata::render(model, state, window),
             (Target::Markdown, _) => Ok(markdown::render(model, trace)),
+            (Target::Graph | Target::Delivery, _) => continue,
         }
         .map_err(|error| (*target, error))?;
         files.push((*target, bytes));

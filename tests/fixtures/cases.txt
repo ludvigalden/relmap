@@ -3860,8 +3860,8 @@ case version-api-forced-over-unknown
 # wrote with an oracle. No export runs git, so every case runs without
 # it.
 
-# With no --target an export writes every target, each equal to the
-# oracle of its single-target case.
+# With no --target an export writes every changelog target, each equal
+# to the oracle of its single-target case, and neither document.
 case export-bare
     kind relmap
     fixture tern
@@ -3873,6 +3873,8 @@ case export-bare
     written out/changelog.index.json expected/export-default.index.json
     written out/changelog.metadata.json expected/export-metadata.json
     written out/CHANGELOG.md expected/export-default.md
+    no-file out/graph.json
+    no-file out/delivery.json
 
 case export-html
     kind relmap
@@ -3936,6 +3938,156 @@ case export-metadata
     run export --target metadata --out out
     exit 0
     written out/changelog.metadata.json expected/export-metadata.json
+
+# The graph and delivery documents are export targets a bare export
+# does not write; each is written pretty-printed through the canonical
+# encoding. Their oracles are derived from the map files, the release
+# records and the committed version files. No git is read: outside a
+# repository there is no tree block.
+case export-graph
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target graph --out out
+    exit 0
+    errors
+    written out/graph.json expected/graph.json
+    no-file out/delivery.json
+    no-file out/changelog.ndjson
+
+case export-delivery
+    kind relmap
+    fixture tern
+    path-without git
+    run export --target delivery --out out
+    exit 0
+    errors
+    written out/delivery.json expected/delivery.json
+    no-file out/graph.json
+    no-file out/changelog.ndjson
+
+# The same tree exported into two directories at different depths
+# writes the same bytes: no path enters a document.
+case export-documents-twice
+    kind relmap
+    fixture tern
+    path-without git
+    step relmap export --target graph,delivery --out a/b/out
+    run export --target graph --target delivery --out out
+    exit 0
+    errors
+    written out/graph.json expected/graph.json
+    written out/delivery.json expected/delivery.json
+    written a/b/out/graph.json expected/graph.json
+    written a/b/out/delivery.json expected/delivery.json
+
+# A stable release that promotes the beta and adds no change, of an
+# artifact that does not embed its version, is the beta's build: the
+# stable delivery carries the beta version's identity.
+case export-delivery-promotion-build
+    kind relmap
+    fixture tern
+    layer valid/promotion-no-change
+    path-without git
+    run export --target delivery --out out
+    exit 0
+    errors
+    written out/delivery.json expected/delivery-promotion.json
+
+# In a repository the documents name the commit HEAD names, read from
+# .git without git: detached, and through a branch's loose ref.
+case export-tree-detached
+    kind relmap
+    fixture tern
+    layer valid/tree-detached
+    rename git/HEAD .git/HEAD
+    path-without git
+    run export --target graph --out out
+    exit 0
+    file-holds out/graph.json   "tree": {\n    "commit": "c0ffee0000000000000000000000000000000030"\n  }
+
+case export-tree-branch
+    kind relmap
+    fixture tern
+    layer valid/tree-branch
+    rename git/HEAD .git/HEAD
+    rename git/refs/heads/main .git/refs/heads/main
+    path-without git
+    run export --target delivery --out out
+    exit 0
+    file-holds out/delivery.json   "tree": {\n    "commit": "c0ffee0000000000000000000000000000000021"\n  }
+
+case export-tree-packed
+    kind relmap
+    fixture tern
+    layer valid/tree-packed
+    rename git/HEAD .git/HEAD
+    rename git/packed-refs .git/packed-refs
+    path-without git
+    run export --target graph --out out
+    exit 0
+    file-holds out/graph.json   "tree": {\n    "commit": "c0ffee0000000000000000000000000000000029"\n  }
+
+# A delivery document is never written from declarations that fail
+# vet, from stale version files or from an order with a cycle; nothing
+# the invocation selects is written then, and each cause is named.
+case invalid-export-delivery-vet-map
+    kind relmap
+    fixture tern
+    layer invalid/rule-forbid-direct
+    path-without git
+    run export --target graph,delivery --out out
+    exit 1
+    errors RELMAP-RULE001
+    no-file out/delivery.json
+    no-file out/graph.json
+
+case invalid-export-delivery-vet-changelog
+    kind relmap
+    fixture tern
+    layer invalid/limit-lowered-by-config
+    path-without git
+    run export --target graph,delivery --out out
+    exit 1
+    errors RELMAP-LEN001
+    no-file out/delivery.json
+    no-file out/graph.json
+
+case invalid-export-delivery-stale
+    kind relmap
+    fixture tern
+    layer valid/map-stale-file
+    path-without git
+    run export --target graph,delivery --out out
+    exit 1
+    errors RELMAP-GEN001
+    stderr version file changelog/versions/tools-tern/0.4.0-rc.2.json differs from what the changelog derives
+    no-file out/delivery.json
+    no-file out/graph.json
+
+case invalid-export-delivery-missing
+    kind relmap
+    fixture tern
+    remove changelog/versions/pkg-es-cli/0.4.0-rc.2.json
+    path-without git
+    run export --target delivery,ndjson --out out
+    exit 1
+    errors RELMAP-GEN002
+    stderr version file changelog/versions/pkg-es-cli/0.4.0-rc.2.json is derived but not written
+    no-file out/delivery.json
+    no-file out/changelog.ndjson
+
+case invalid-export-delivery-cycle
+    kind relmap
+    fixture tern
+    layer valid/delivery-cycle
+    path-without git
+    run export --target graph,delivery --out out
+    exit 1
+    errors RELMAP-DEC003
+    stderr api after notify (services/api runtime services/notify callee-first), notify after api (services/notify runtime services/api)
+    no-file out/delivery.json
+    no-file out/graph.json
 
 # tern 0.4.0 and 0.5.0 are released, and 0.3.1, a maintenance release
 # of the 0.3 series, is dated after them.

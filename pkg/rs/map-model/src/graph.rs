@@ -90,6 +90,33 @@ pub enum Origin {
     ProducedBy,
 }
 
+impl Origin {
+    /// The source's kind: `artifact`, `binding`, `declared`, `input`,
+    /// `manifest` or `produced-by`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Origin::Artifact(_) => "artifact",
+            Origin::Binding(_) => "binding",
+            Origin::Declared => "declared",
+            Origin::Input(_) => "input",
+            Origin::Manifest(_) => "manifest",
+            Origin::ProducedBy => "produced-by",
+        }
+    }
+
+    /// What the source names: the artifact, binding kind, input or
+    /// manifest kind; none for a declaration or a producer.
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Origin::Artifact(name)
+            | Origin::Binding(name)
+            | Origin::Input(name)
+            | Origin::Manifest(name) => Some(name),
+            Origin::Declared | Origin::ProducedBy => None,
+        }
+    }
+}
+
 impl std::fmt::Display for Origin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
