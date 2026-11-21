@@ -5,20 +5,43 @@ between runs, so a workflow's `relmap check`, `relmap test` and
 release steps start with their tools already installed and their build
 directories warm.
 
-It installs a pinned release: the archive of the runner's platform
-(`relmap-X.Y.Z-<target>.tar.gz`, Linux x64/arm64 glibc or musl, macOS
-x64/arm64), checked against the release's `SHA256SUMS` before it is
-unpacked. With `source` or `ref` it builds relmap instead, from a
-checkout or from a revision of the relmap repository.
+## Which relmap
+
+By default, the relmap of the action's own revision: the ref the
+action is named by in `uses:` is the relmap the job gets.
+
+- Named by a release tag (`@v0.3.0`), or by the commit of one, it is
+  that release: the archive of the runner's platform
+  (`relmap-X.Y.Z-<target>.tar.gz`, Linux x64/arm64 glibc or musl,
+  macOS x64/arm64), checked against the release's `SHA256SUMS` before
+  it is unpacked.
+- Named by any other revision (`@main`, a branch, a commit after the
+  last release), it is built from that revision's source, with the
+  toolchain the revision pins.
+- Used as a local action (`uses: ./.github/actions/setup-relmap`), as
+  relmap's own gate uses it, it is the relmap of the checkout it sits
+  in: a pull request gets the relmap of its own tree.
+
+A revision is a release when its workspace version is `X.Y.Z` and the
+tag `vX.Y.Z` is that commit. The version the job's relmap presents is
+what `relmap version tools/relmap` says in that revision: `X.Y.Z` for
+a release, `X.Y.Z+unknown.HASH` while the revision carries changes no
+release includes. It is the `version` output, with `base-version`
+(`X.Y.Z`) and `released` beside it; `relmap --version` says only the
+workspace version.
+
+`version`, `ref` and `source` override the default with a release, a
+revision of `repository`, or another relmap checkout (with its history).
 
 ```yaml
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0
-- uses: ludvigalden/relmap/.github/actions/setup-relmap@main
+- id: relmap
+  uses: ludvigalden/relmap/.github/actions/setup-relmap@main
   with:
-    version: "0.2.0"
     token: ${{ secrets.RELMAP_READ_TOKEN }}
+- run: echo "relmap ${{ steps.relmap.outputs.version }}"
 - run: relmap check
 - run: relmap test
 ```
@@ -27,21 +50,22 @@ checkout or from a revision of the relmap repository.
 
 | Input               | Default                                                                         | What it does                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `version`           | `0.2.0`                                                                         | the release to install, `X.Y.Z`; `latest` is refused, so the tools and cache keys never move under a pipeline       |
-| `source`            |                                                                                 | the path of a relmap checkout to build from (relmap's own gate uses `.`)                                            |
-| `ref`               |                                                                                 | a branch, tag or commit of `repository` to fetch and build, to try an unreleased relmap                             |
-| `repository`        | `ludvigalden/relmap`                                                            | where releases and sources come from                                                                                |
-| `token`             | `github.token`                                                                  | reads the releases (and, with `ref`, the sources) of `repository`                                                   |
+| `version`           |                                                                                 | a release to install instead, `X.Y.Z`                                                                               |
+| `ref`               |                                                                                 | a branch, tag or commit of `repository` whose relmap to install instead                                             |
+| `source`            |                                                                                 | the path of a relmap checkout whose relmap to build instead                                                         |
+| `repository`        | the action's own                                                                | where releases and revisions come from                                                                              |
+| `token`             | `github.token`                                                                  | reads the releases and the history of `repository`                                                                  |
 | `libc`              | `auto`                                                                          | `gnu` or `musl` for Linux; `auto` takes `musl` on Alpine or another musl system                                     |
 | `store`             | `$RUNNER_TEMP/relmap-ci/store`                                                  | the store directory, exported as `RELMAP_STORE`; point a self-hosted runner at a lasting one and set `cache: false` |
-| `cache`             | `true`                                                                          | restore and save the store through the Actions cache                                                                |
+| `cache`             | `true`                                                                          | restore and save relmap and its store through the Actions cache                                                     |
 | `save-cache`        | `true`                                                                          | `false` restores only; for pull requests, so the cache quota stays with the branches others restore from            |
 | `cache-key-files`   | `map`, `sources.kdl`, `rust-toolchain.toml`, `rust-toolchain`, `.tool-versions` | git pathspecs, one per line, of the tracked files whose content decides the tools; relative to `working-directory`  |
 | `cache-prefix`      | `relmap-v1`                                                                     | the start of every cache key; change it to start afresh                                                             |
 | `install-tools`     | `false`                                                                         | run `relmap tools install` after setup; the run verbs install what they use on demand either way                    |
 | `working-directory` | `.`                                                                             | the repository root holding `map/`                                                                                  |
 
-Outputs: `version`, `path` (the executable), `store`, `target` (such as
+Outputs: `version` (presented), `base-version`, `released`, `commit`
+(of `repository`), `path` (the executable), `store`, `target` (such as
 `x86_64-unknown-linux-gnu`) and `tools-cache-hit`.
 
 ## Caches
@@ -50,19 +74,23 @@ relmap keeps everything it installs and builds in its store, so the
 store is what is cached, in three parts with keys that change at
 different rates:
 
-- **relmap** itself, per version and target (`relmap-bin-X.Y.Z-<target>`).
-  A hit downloads nothing and does not use the token.
+- **relmap** itself with the version it presents, per commit and
+  target (per release and target for a `version` given). A commit's
+  relmap never changes, so a hit builds and downloads nothing, and
+  with a full commit hash in `uses:` it does not use the token either.
 - **The tools**: the store's installed entries and the downloads they
-  came from, keyed on the relmap version and the blob ids of
-  `cache-key-files`. A hit saves nothing. A miss restores the newest
-  tools of the same relmap, else of the same target, prunes entries
+  came from, keyed on the release relmap is based on and the blob ids
+  of `cache-key-files`. A hit saves nothing. A miss restores the newest
+  tools of the same release, else of the same target, prunes entries
   not used for 30 days (`relmap store gc --older-than 30`), installs
   what the new pins need and saves the result under the new key.
 - **The build caches**: the store's per-checkout and per-user caches,
   which is where relmap points each tool's declared cache (cargo's
   `CARGO_TARGET_DIR`, the pnpm, npm, uv and Go caches, the verdicts
   `check` keeps), plus the target directory relmap is built in from
-  source. Every run saves its own key and restores the newest one.
+  source, so a later build compiles relmap's own crates and none of
+  its dependencies. Every run saves its own key and restores the
+  newest one.
 
 The language caches come with the store: a tool that declares a
 `cache` gets it under the store, so no separate `rust-cache` or
@@ -87,12 +115,17 @@ reinstalls that tool every time until the key moves.
   settings to allow access from the caller's repositories (_Settings →
   Actions → General → Access_).
 
-## Pinning
+## Choosing the ref
 
-Pin both the action and relmap: the action by a tag or commit of this
-repository, relmap by `version`. The tags up to `v0.2.0` predate the
-action, so until a release carries it, pin the commit that added it
-rather than `@main`. Renovate and Dependabot can bump both.
+The ref in `uses:` is the relmap version, so it is the one thing to
+choose: `@main` follows relmap as it lands (built, and presenting
+`X.Y.Z+unknown.HASH` until the next release), a release tag takes that
+release's archive. A full commit hash keeps the job on one relmap and
+lets the cached relmap be used without resolving the ref. Renovate
+and Dependabot bump a tag or a hash in `uses:`.
+
+The tags up to `v0.2.0` predate the action; with one of them, give
+the action a later ref and that release as `version`.
 
 ## Workflows
 
@@ -118,9 +151,8 @@ jobs:
           # Changelog coverage, the per-version files and the commit
           # checks read the commit graph and the tags.
           fetch-depth: 0
-      - uses: ludvigalden/relmap/.github/actions/setup-relmap@<sha>
+      - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
         with:
-          version: "0.2.0"
           token: ${{ secrets.RELMAP_READ_TOKEN }}
           save-cache: ${{ github.event_name == 'push' }}
       - run: relmap install
@@ -154,9 +186,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: ludvigalden/relmap/.github/actions/setup-relmap@<sha>
+      - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
         with:
-          version: "0.2.0"
           token: ${{ secrets.RELMAP_READ_TOKEN }}
       - id: decide
         run: |

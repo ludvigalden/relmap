@@ -1,15 +1,41 @@
 #!/usr/bin/env bash
-# The steps of the setup-relmap action that are not caches: `plan` says
-# where everything goes and which archive this runner takes, `install`
-# puts relmap on PATH from a release archive checked against the
-# release's SHA256SUMS, or builds it from a checkout. Every input comes
-# from an INPUT_* variable the action sets; every result is a step
-# output or a line of GITHUB_ENV / GITHUB_PATH.
+# The steps of the setup-relmap action that are not caches. `plan` says
+# which relmap this run gets and where everything goes; `install` puts
+# that relmap on PATH and says the version it presents.
+#
+# Which relmap: by default the one of the action's own revision, so the
+# relmap a caller gets moves with the ref it names the action by, and a
+# pull request of this repository gets the relmap of its own tree. That
+# revision is the checkout the action sits in when it is used as a
+# local action, else a clone of the action's repository at the ref the
+# action was named by. `ref` names another revision of the repository,
+# `source` another checkout, and `version` a release, installed from
+# its archive.
+#
+# A revision is built from source unless it is exactly a release: its
+# workspace version X.Y.Z is the tag vX.Y.Z's commit and that release
+# has an archive for this runner, which is then installed instead. The
+# version a revision presents is what `relmap version tools/relmap`
+# says in it: X.Y.Z for a release, X.Y.Z+unknown.HASH while changes are
+# unreleased.
+#
+# Every input comes from an INPUT_* or PLAN_* variable the action sets;
+# every result is a step output or a line of GITHUB_ENV / GITHUB_PATH.
 set -euo pipefail
 
+# Fails the step; while an attempt that has a fallback runs (TRYING
+# set), says why as a warning and fails only the attempt.
 fail() {
-  echo "::error title=setup-relmap::$*" >&2
+  if [ -n "${TRYING:-}" ]; then
+    echo "::warning title=setup-relmap::$*" >&2
+  else
+    echo "::error title=setup-relmap::$*" >&2
+  fi
   exit 1
+}
+
+warn() {
+  echo "::warning title=setup-relmap::$*" >&2
 }
 
 out() {
@@ -48,6 +74,14 @@ target_of_host() {
   echo "$arch-unknown-linux-$libc"
 }
 
+sha256_stdin() {
+  if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
+
+sha256_file() {
+  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+}
+
 # A digest of the files whose content decides which tools the store
 # holds: git's blob ids of the tracked files the patterns name, so an
 # untracked map.local/ never moves it and no file is read.
@@ -67,47 +101,119 @@ key_files_digest() {
   git -C "$dir" ls-files --stage -- "${specs[@]}" | sha256_stdin | cut -c1-16
 }
 
-sha256_stdin() {
-  if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+# The header git sends the token in, as actions/checkout sends it.
+auth_header() {
+  printf 'AUTHORIZATION: basic %s' "$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
 }
 
-sha256_file() {
-  if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1
+repo_url() {
+  echo "${GITHUB_SERVER_URL:-https://github.com}/$1"
+}
+
+# The commit a ref of a remote repository names: a full hash as it is,
+# else a tag (peeled) before a branch.
+resolve_ref() {
+  local repository="$1" ref="$2" refs sha
+  if [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "$ref"
+    return
+  fi
+  refs="$(git -c http.extraheader="$(auth_header)" ls-remote "$(repo_url "$repository")" \
+    "refs/tags/$ref^{}" "refs/tags/$ref" "refs/heads/$ref")" ||
+    fail "could not read the refs of $repository with the token given;" \
+      "while that repository is private, token must be one that can read it"
+  for want in "refs/tags/$ref^{}" "refs/tags/$ref" "refs/heads/$ref"; do
+    sha="$(awk -v r="$want" '$2 == r { print $1 }' <<<"$refs")"
+    if [ -n "$sha" ]; then
+      echo "$sha"
+      return
+    fi
+  done
+  fail "$repository has no tag or branch $ref; give a tag, a branch or a full commit hash"
+}
+
+# The repository and ref the action was named by, from where the runner
+# put it: _actions/OWNER/REPO/REF/.github/actions/setup-relmap.
+action_origin() {
+  local path="${GITHUB_ACTION_PATH:?}" rest
+  rest="${path#*/_actions/}"
+  [ "$rest" != "$path" ] || return 1
+  rest="${rest%/.github/actions/setup-relmap}"
+  local owner="${rest%%/*}"
+  rest="${rest#*/}"
+  local repo="${rest%%/*}"
+  local ref="${rest#*/}"
+  [ -n "$owner" ] && [ -n "$repo" ] && [ -n "$ref" ] && [ "$ref" != "$rest" ] || return 1
+  echo "$owner/$repo $ref"
 }
 
 plan() {
-  local mode target base store bin_dir digest
-  if [ -n "${INPUT_SOURCE:-}" ] && [ -n "${INPUT_REF:-}" ]; then
-    fail "give source or ref, not both"
-  fi
-  if [ -n "${INPUT_SOURCE:-}" ]; then
-    mode=source
-  elif [ -n "${INPUT_REF:-}" ]; then
-    mode=ref
-  else
-    mode=release
-    [ -n "${INPUT_VERSION:-}" ] || fail "give the version of relmap to install"
-    case "$INPUT_VERSION" in
-      v*) fail "the version is X.Y.Z without the v of its tag: ${INPUT_VERSION#v}" ;;
-      latest) fail "the version is pinned (X.Y.Z): latest would move the tools and the cache keys under a running pipeline" ;;
-    esac
-  fi
+  local mode target base store bin_dir digest repository="${INPUT_REPOSITORY:-}"
+  local root="" ref="" commit="" key=""
+  local given=0
+  for v in "${INPUT_VERSION:-}" "${INPUT_SOURCE:-}" "${INPUT_REF:-}"; do
+    [ -n "$v" ] && given=$((given + 1))
+  done
+  [ "$given" -le 1 ] || fail "give at most one of version, source and ref"
   target="$(target_of_host)"
   base="${RUNNER_TEMP:?}/relmap-ci"
-  store="${INPUT_STORE:-$base/store}"
-  if [ "$mode" = release ]; then
-    bin_dir="${RUNNER_TOOL_CACHE:-$base/tools}/relmap/$INPUT_VERSION/$target"
+
+  if [ -n "${INPUT_VERSION:-}" ]; then
+    mode=release
+    case "$INPUT_VERSION" in
+      v*) fail "the version is X.Y.Z without the v of its tag: ${INPUT_VERSION#v}" ;;
+      latest) fail "the version is a release, X.Y.Z; leave it out to take the relmap of the action's own revision" ;;
+    esac
+    [ -n "$repository" ] || repository=ludvigalden/relmap
+    key="relmap-bin-$INPUT_VERSION-$target"
   else
-    bin_dir="$base/bin"
+    if [ -n "${INPUT_SOURCE:-}" ]; then
+      root="$(cd "$INPUT_SOURCE" && pwd)" || fail "no directory $INPUT_SOURCE"
+    elif [ -n "${INPUT_REF:-}" ]; then
+      ref="$INPUT_REF"
+    elif root="$(cd "${GITHUB_ACTION_PATH:?}/../../.." 2>/dev/null && pwd)" &&
+      [ "$(git -C "$root" rev-parse --show-toplevel 2>/dev/null)" = "$root" ]; then
+      : # a local action: the relmap checkout it sits in
+    else
+      root=""
+      local origin
+      origin="$(action_origin)" ||
+        fail "cannot tell which revision $GITHUB_ACTION_PATH is; give version, ref or source"
+      [ -n "$repository" ] || repository="${origin%% *}"
+      ref="${origin#* }"
+    fi
+    [ -n "$repository" ] || repository=ludvigalden/relmap
+    if [ -n "$root" ]; then
+      mode=checkout
+      git -C "$root" rev-parse HEAD >/dev/null 2>&1 ||
+        fail "$root is not a git checkout of relmap: the version it presents is read from its history"
+      commit="$(git -C "$root" rev-parse HEAD)"
+      if [ -n "$(git -C "$root" status --porcelain --untracked-files=no)" ]; then
+        commit="$commit-dirty-$(git -C "$root" diff HEAD | sha256_stdin | cut -c1-16)"
+      fi
+    else
+      mode=clone
+      commit="$(resolve_ref "$repository" "$ref")"
+    fi
+    key="relmap-bin-$target-$commit"
   fi
+
+  store="${INPUT_STORE:-$base/store}"
+  bin_dir="$base/bin/$target"
   digest="$(key_files_digest "${INPUT_WORKING_DIRECTORY:-.}" "${INPUT_CACHE_KEY_FILES:-}")"
   mkdir -p "$store" "$bin_dir"
 
   out mode "$mode"
+  out repository "$repository"
+  out root "$root"
+  out commit "$commit"
   out target "$target"
   out store "$store"
   out bin-dir "$bin_dir"
-  out bootstrap-target "$base/bootstrap-target"
+  out bin-key "$key"
+  # One per mode: cargo keys path crates relative to their workspace,
+  # so two checkouts sharing a target directory can reuse each other's.
+  out bootstrap-target "$base/bootstrap-target/$mode"
   out digest "$digest"
 }
 
@@ -118,8 +224,8 @@ plan() {
 download_release() {
   local version="$1" target="$2" dir="$3"
   local asset="relmap-$version-$target.tar.gz" api="${GITHUB_API_URL:-https://api.github.com}"
-  local tag="repos/$INPUT_REPOSITORY/releases/tags/v$version" release name id
-  local unreadable="no release v$version of $INPUT_REPOSITORY is readable with the token given;"
+  local tag="repos/$PLAN_REPOSITORY/releases/tags/v$version" release name id
+  local unreadable="no release v$version of $PLAN_REPOSITORY is readable with the token given;"
   unreadable="$unreadable while that repository is private, token must be one that can read it"
   if command -v curl >/dev/null && command -v jq >/dev/null; then
     local -a auth=(-H "Authorization: Bearer $GH_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28")
@@ -127,18 +233,18 @@ download_release() {
       fail "$unreadable"
     for name in "$asset" SHA256SUMS; do
       id="$(jq -r --arg n "$name" '.assets[] | select(.name == $n) | .id' <<<"$release")"
-      [ -n "$id" ] || fail "release v$version of $INPUT_REPOSITORY has no asset $name"
+      [ -n "$id" ] || fail "release v$version of $PLAN_REPOSITORY has no asset $name"
       curl -fsSL "${auth[@]}" -H "Accept: application/octet-stream" \
-        -o "$dir/$name" "$api/repos/$INPUT_REPOSITORY/releases/assets/$id" ||
+        -o "$dir/$name" "$api/repos/$PLAN_REPOSITORY/releases/assets/$id" ||
         fail "could not download $name of v$version"
     done
   elif command -v gh >/dev/null; then
     for name in "$asset" SHA256SUMS; do
       id="$(gh api "$tag" --jq ".assets[] | select(.name == \"$name\") | .id")" ||
         fail "$unreadable"
-      [ -n "$id" ] || fail "release v$version of $INPUT_REPOSITORY has no asset $name"
+      [ -n "$id" ] || fail "release v$version of $PLAN_REPOSITORY has no asset $name"
       gh api -H "Accept: application/octet-stream" \
-        "repos/$INPUT_REPOSITORY/releases/assets/$id" >"$dir/$name" ||
+        "repos/$PLAN_REPOSITORY/releases/assets/$id" >"$dir/$name" ||
         fail "could not download $name of v$version"
     done
   else
@@ -146,24 +252,22 @@ download_release() {
   fi
 }
 
+# The release archive of this runner, checked against SHA256SUMS and
+# unpacked into the bin directory. In a subshell, so a failure is the
+# caller's to judge.
 install_release() {
-  local version="$INPUT_VERSION" target="$PLAN_TARGET" bin_dir="$PLAN_BIN_DIR"
-  if [ -x "$bin_dir/relmap" ] && [ "$("$bin_dir/relmap" --version)" = "relmap $version" ]; then
-    echo "relmap $version for $target is in the tool cache"
-    return
-  fi
-  local dl
+  local version="$1" dl asset line
   dl="$(mktemp -d)"
-  download_release "$version" "$target" "$dl"
-  local asset="relmap-$version-$target.tar.gz" line
+  download_release "$version" "$PLAN_TARGET" "$dl"
+  asset="relmap-$version-$PLAN_TARGET.tar.gz"
   line="$(grep -E "^[0-9a-f]{64}  $asset\$" "$dl/SHA256SUMS")" ||
     fail "SHA256SUMS of v$version lists no digest for $asset"
   if [ "${line%% *}" != "$(sha256_file "$dl/$asset")" ]; then
     fail "$asset does not have the digest SHA256SUMS of v$version lists for it"
   fi
   echo "$asset matches its digest in SHA256SUMS"
-  tar -xzf "$dl/$asset" -C "$bin_dir" relmap
-  rm -rf "$dl"
+  tar -xzf "$dl/$asset" -C "$PLAN_BIN_DIR" relmap
+  command rm -rf "$dl"
 }
 
 # The toolchain a relmap checkout pins, with the components relmap's
@@ -172,7 +276,9 @@ install_release() {
 # command line into a target directory the build cache keeps.
 install_build() {
   local src="$1" channel
-  [ -f "$src/Cargo.toml" ] || fail "$src holds no Cargo.toml: it is not a relmap checkout"
+  [ -f "$src/Cargo.toml" ] && [ -d "$src/tools/relmap" ] ||
+    fail "$src is not a relmap checkout"
+  command -v cargo >/dev/null || fail "building relmap needs cargo (rustup) on PATH"
   channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$src/rust-toolchain.toml" 2>/dev/null || true)"
   if [ -n "$channel" ] && command -v rustup >/dev/null; then
     rustup toolchain install "$channel" --profile minimal \
@@ -185,36 +291,96 @@ install_build() {
   cp "$PLAN_BOOTSTRAP_TARGET/release/relmap" "$PLAN_BIN_DIR/relmap"
 }
 
-checkout_ref() {
-  local dir="$RUNNER_TEMP/relmap-ci/src" server="${GITHUB_SERVER_URL:-https://github.com}" auth
-  rm -rf "$dir"
-  mkdir -p "$dir"
-  auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
-  git -C "$dir" init -q
-  git -C "$dir" remote add origin "$server/$INPUT_REPOSITORY"
-  git -C "$dir" -c http.extraheader="$auth" fetch -q --depth 1 origin "$INPUT_REF" ||
-    fail "could not fetch $INPUT_REF of $INPUT_REPOSITORY with the token given"
-  git -C "$dir" checkout -q --detach FETCH_HEAD
+# A clone of the repository at the planned commit, with the history the
+# presented version is read from. Blobless, so the history costs
+# commits and trees only; the token stays in the clone's config while
+# git may still fetch blobs, and is removed by forget_token.
+clone_commit() {
+  local dir="${RUNNER_TEMP:?}/relmap-ci/src"
+  command rm -rf "$dir"
+  git init -q "$dir"
+  git -C "$dir" config http.extraheader "$(auth_header)"
+  git -C "$dir" remote add origin "$(repo_url "$PLAN_REPOSITORY")"
+  git -C "$dir" fetch -q --filter=blob:none --tags origin "$PLAN_COMMIT" ||
+    fail "could not fetch $PLAN_COMMIT of $PLAN_REPOSITORY with the token given"
+  git -C "$dir" checkout -q --detach "$PLAN_COMMIT"
   echo "$dir"
 }
 
+forget_token() {
+  git -C "$1" config --unset-all http.extraheader 2>/dev/null || true
+}
+
+# The release a revision is exactly, if any: its workspace version when
+# the tag of that version is its commit.
+release_of() {
+  local root="$1" version
+  version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")"
+  [ -n "$version" ] || return 1
+  [ "$(git -C "$root" rev-parse -q --verify "refs/tags/v$version^{commit}" 2>/dev/null)" = \
+    "$(git -C "$root" rev-parse HEAD)" ] || return 1
+  git -C "$root" diff --quiet HEAD || return 1
+  echo "$version"
+}
+
+# What relmap presents for a build of root: what `relmap version` says
+# there, else, where it cannot judge (a shallow history), the workspace
+# version marked unknown.
+presented_version() {
+  local relmap="$1" root="$2" said
+  if said="$(cd "$root" && "$relmap" version tools/relmap 2>/dev/null)" && [ -n "$said" ]; then
+    echo "$said"
+    return
+  fi
+  said="$("$relmap" --version)"
+  warn "relmap version could not judge $root (is its history shallow?);" \
+    "presenting ${said#relmap }+unknown"
+  echo "${said#relmap }+unknown"
+}
+
+install_revision() {
+  local root="$1" release
+  if release="$(release_of "$root")" && (TRYING=1 install_release "$release"); then
+    echo "$PLAN_COMMIT is release v$release: installed its archive"
+  else
+    [ -z "${release:-}" ] || warn "the archive of v$release for $PLAN_TARGET could not be had; building it"
+    install_build "$root"
+  fi
+  chmod +x "$PLAN_BIN_DIR/relmap"
+  presented_version "$PLAN_BIN_DIR/relmap" "$root" >"$PLAN_BIN_DIR/presented"
+}
+
 install() {
-  case "$PLAN_MODE" in
-    release) install_release ;;
-    source) install_build "$INPUT_SOURCE" ;;
-    ref) install_build "$(checkout_ref)" ;;
-  esac
-  local relmap="$PLAN_BIN_DIR/relmap" said version
+  local relmap="$PLAN_BIN_DIR/relmap" said presented
+  if [ -x "$relmap" ] && [ -s "$PLAN_BIN_DIR/presented" ]; then
+    echo "relmap of $PLAN_BIN_KEY is in the tool cache"
+  else
+    case "$PLAN_MODE" in
+      release)
+        install_release "$INPUT_VERSION"
+        echo "$INPUT_VERSION" >"$PLAN_BIN_DIR/presented"
+        ;;
+      checkout) install_revision "$PLAN_ROOT" ;;
+      clone)
+        local dir
+        dir="$(clone_commit)"
+        install_revision "$dir"
+        forget_token "$dir"
+        ;;
+    esac
+  fi
   chmod +x "$relmap"
   said="$("$relmap" --version)" || fail "the relmap installed does not run on $PLAN_TARGET"
-  version="${said#relmap }"
-  if [ "$PLAN_MODE" = release ] && [ "$version" != "$INPUT_VERSION" ]; then
+  presented="$(cat "$PLAN_BIN_DIR/presented")"
+  if [ "$PLAN_MODE" = release ] && [ "$said" != "relmap $INPUT_VERSION" ]; then
     fail "the archive of v$INPUT_VERSION holds a relmap that says: $said"
   fi
   echo "$PLAN_BIN_DIR" >>"$GITHUB_PATH"
   echo "RELMAP_STORE=$PLAN_STORE" >>"$GITHUB_ENV"
-  echo "$said at $relmap; store $PLAN_STORE"
-  out version "$version"
+  echo "relmap $presented at $relmap; store $PLAN_STORE"
+  out version "$presented"
+  out base-version "${presented%%+*}"
+  out released "$([ "$presented" = "${presented%%+*}" ] && echo true || echo false)"
   out path "$relmap"
 }
 
