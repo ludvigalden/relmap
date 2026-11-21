@@ -170,6 +170,11 @@ impl Model {
         self.artifacts.iter().map(|artifact| &artifact.value)
     }
 
+    /// Each delivery target, by name.
+    pub fn targets(&self) -> impl Iterator<Item = &Target> {
+        self.targets.values().map(|target| &target.value)
+    }
+
     /// The delivery target named `name`.
     pub fn target(&self, name: &str) -> Option<&Target> {
         self.targets.get(name).map(|target| &target.value)

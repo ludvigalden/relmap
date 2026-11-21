@@ -220,6 +220,37 @@ pub fn resolve(root: &Path, index: &Index, rewrites: &Rewrites) -> Result<Resolu
     resolve_in(root, index, rewrites, false).map(|(resolution, _)| resolution)
 }
 
+/// Every ref of `index` resolved through the rewrite records alone, as
+/// they declare it, with no git: what a reader that must not read the
+/// history derives from. Every ref resolves; HEAD is unknown, so
+/// [`Resolution::head`] is empty, and no commit is dated.
+pub fn resolve_declared(index: &Index, rewrites: &Rewrites) -> Resolution {
+    let refs = written(index)
+        .into_iter()
+        .map(|(path, owner, raw)| {
+            let change = match &owner {
+                Owner::Change(slug) => Some(slug.as_str()),
+                Owner::Seal => None,
+            };
+            let (commit, via) = rewrites.declared(change, &raw);
+            Ref {
+                path,
+                owner,
+                raw,
+                followed: Some(commit.clone()),
+                outcome: Ok((commit, via)),
+            }
+        })
+        .collect();
+    Resolution {
+        head: String::new(),
+        refs,
+        dates: BTreeMap::new(),
+        unresolved_targets: Vec::new(),
+        probes: Vec::new(),
+    }
+}
+
 /// [`resolve`], its second process walking the history from HEAD and
 /// every named commit instead of only testing ancestry; returns the
 /// walked graph too. Still two git processes.

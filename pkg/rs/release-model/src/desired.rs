@@ -1,14 +1,265 @@
-//! The delivery order and the deploy environments, from the map and
-//! the release records alone: one place `decide` and every other
-//! reader of desired state take them from.
+//! Desired state, from the map and the release records alone: each
+//! delivery that should be live, its version, its build and one total
+//! order. `decide` takes its delivery order and environments from the
+//! same functions, so the two cannot disagree.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use changelog_model::Settled;
-use map_kdl::types::{Delivery, Order};
+use changelog_model::{Index, Settled};
+use map_kdl::types::{Delivery as Declared, Order};
 use map_model::{EdgeKind, Graph, Model, Ordering, Origin};
 
 use crate::{Record, ReleaseState};
+
+/// What the desired state is derived from.
+pub struct DesiredInputs<'a> {
+    pub model: &'a Model,
+    pub graph: &'a Graph,
+    pub config: &'a Settled,
+    pub index: &'a Index,
+    /// Every per-version record.
+    pub records: &'a [Record],
+}
+
+/// Every delivery that should be live, and the order they go in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Desired {
+    /// By identifier.
+    pub deliveries: Vec<Delivery>,
+    /// Every delivery's identifier, each after the deliveries it
+    /// follows.
+    pub order: Vec<String>,
+}
+
+/// One artifact delivered to one target on one channel, in one of the
+/// target's environments when it declares any.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Delivery {
+    /// `<artifact>@<target>/<env>`, or `<artifact>@<target>:<channel>`
+    /// for a target that declares no environment.
+    pub id: String,
+    pub artifact: String,
+    pub target: String,
+    pub environment: Option<Environment>,
+    pub component: String,
+    pub line: String,
+    pub channel: String,
+    /// The current release of the line on the channel.
+    pub version: String,
+    /// The identity of the version whose artifact this is.
+    pub build: String,
+    /// The deliveries this one directly follows, by identifier.
+    pub after: Vec<String>,
+    /// The inputs the component consumes that are delivered before its
+    /// code, by name.
+    pub before_code: Vec<String>,
+}
+
+/// The desired state of every line on every channel that is not
+/// ephemeral: each artifact of each member of the line's current
+/// release there, delivered on the channel, to each target environment
+/// bound to it. A line order with a cycle is an error naming it.
+pub fn desired(inputs: &DesiredInputs) -> Result<Desired, Cycle> {
+    let lines = line_needs(inputs.model, inputs.graph);
+    line_order_of(&lines)?;
+    let (ordered, _) = changelog_model::releases(inputs.index);
+    let state = ReleaseState::new(&ordered, inputs.config);
+    let mut found: Vec<(Delivery, BTreeSet<String>)> = Vec::new();
+    for line in inputs.model.lines() {
+        let name = line.name.as_str();
+        for channel in line.channels.iter().map(|channel| channel.as_str()) {
+            if inputs.config.ephemeral(channel) {
+                continue;
+            }
+            let Some(current) = state.current(name, channel) else {
+                continue;
+            };
+            let version = current.version();
+            let records: Vec<&Record> = inputs
+                .graph
+                .members(name)
+                .filter_map(|member| {
+                    inputs
+                        .records
+                        .iter()
+                        .find(|record| record.path == member && record.version == version)
+                })
+                .collect();
+            let published: Vec<(String, String)> = records
+                .iter()
+                .flat_map(|record| {
+                    delivered_on(inputs.model, &record.path, channel)
+                        .into_iter()
+                        .map(|(artifact, _)| (artifact, record.path.clone()))
+                })
+                .collect();
+            let needs = artifact_needs(inputs.model, inputs.graph, &published);
+            for record in &records {
+                let before = before_code(inputs.model, &[record.path.as_str()]);
+                for (artifact, declared) in delivered_on(inputs.model, &record.path, channel) {
+                    let build = build_of(inputs, &state, record, &artifact);
+                    let wanted = needs.get(&artifact).cloned().unwrap_or_default();
+                    for delivery in declared {
+                        let target = delivery.target.written();
+                        let Some(bound) = inputs.model.target(target) else {
+                            continue;
+                        };
+                        let places: Vec<Option<Environment>> = if bound.envs.is_empty() {
+                            vec![None]
+                        } else {
+                            environments(inputs.model, &[delivery], channel)
+                                .into_iter()
+                                .map(Some)
+                                .collect()
+                        };
+                        for environment in places {
+                            let id = match &environment {
+                                Some(environment) => {
+                                    format!("{artifact}@{target}/{}", environment.env)
+                                }
+                                None => format!("{artifact}@{target}:{channel}"),
+                            };
+                            if found.iter().any(|(held, _)| held.id == id) {
+                                continue;
+                            }
+                            found.push((
+                                Delivery {
+                                    id,
+                                    artifact: artifact.clone(),
+                                    target: target.to_owned(),
+                                    environment,
+                                    component: record.path.clone(),
+                                    line: name.to_owned(),
+                                    channel: channel.to_owned(),
+                                    version: version.to_owned(),
+                                    build: build.clone(),
+                                    after: Vec::new(),
+                                    before_code: before.clone(),
+                                },
+                                wanted.clone(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A delivery follows the deliveries on its channel and in its
+    // environment of the artifacts its artifact needs within the
+    // release, and of the lines its line goes after.
+    let place = |delivery: &Delivery| {
+        (
+            delivery.channel.clone(),
+            delivery.environment.as_ref().map(|env| env.env.clone()),
+        )
+    };
+    let after: Vec<Vec<String>> = found
+        .iter()
+        .map(|(delivery, wanted)| {
+            let line_after = lines.get(&delivery.line);
+            let mut after: Vec<String> = found
+                .iter()
+                .map(|(other, _)| other)
+                .filter(|other| {
+                    other.id != delivery.id
+                        && place(other) == place(delivery)
+                        && ((other.line == delivery.line && wanted.contains(&other.artifact))
+                            || line_after.is_some_and(|needs| needs.contains_key(&other.line)))
+                })
+                .map(|other| other.id.clone())
+                .collect();
+            after.sort();
+            after
+        })
+        .collect();
+    let mut deliveries: Vec<Delivery> = found
+        .into_iter()
+        .zip(after)
+        .map(|((delivery, _), after)| Delivery { after, ..delivery })
+        .collect();
+    deliveries.sort_by(|a, b| a.id.cmp(&b.id));
+    let order = delivery_order(&deliveries);
+    Ok(Desired { deliveries, order })
+}
+
+/// Every delivery's identifier, each after those it follows, ties by
+/// identifier. An artifact order with a cycle keeps the rest in
+/// identifier order rather than dropping it, as `decide` does.
+fn delivery_order(deliveries: &[Delivery]) -> Vec<String> {
+    let mut order: Vec<String> = Vec::new();
+    let mut left: Vec<&Delivery> = deliveries.iter().collect();
+    while !left.is_empty() {
+        let at = left
+            .iter()
+            .position(|delivery| {
+                delivery
+                    .after
+                    .iter()
+                    .all(|need| !left.iter().any(|held| held.id == *need))
+            })
+            .unwrap_or(0);
+        order.push(left.remove(at).id.clone());
+    }
+    order
+}
+
+/// Every artifact of `component` delivered on `channel`, by
+/// declaration, each with the deliveries the channel takes.
+fn delivered_on<'m>(
+    model: &'m Model,
+    component: &str,
+    channel: &str,
+) -> Vec<(String, Vec<&'m Declared>)> {
+    model
+        .artifacts()
+        .filter(|artifact| artifact.component.as_deref() == Some(component))
+        .filter_map(|artifact| {
+            let delivered: Vec<&Declared> = artifact
+                .deliveries
+                .iter()
+                .filter(|delivery| {
+                    delivery
+                        .channel
+                        .as_ref()
+                        .is_none_or(|only| only.as_str() == channel)
+                })
+                .collect();
+            (!delivered.is_empty()).then(|| (artifact.name.as_str().to_owned(), delivered))
+        })
+        .collect()
+}
+
+/// The identity of the build `record`'s `artifact` is: an artifact that
+/// does not embed its version and is rebuilt at the same commit as the
+/// previous version's is that version's build, followed back as far as
+/// it holds.
+fn build_of(
+    inputs: &DesiredInputs,
+    state: &ReleaseState<'_, '_>,
+    record: &Record,
+    artifact: &str,
+) -> String {
+    let embedded = inputs
+        .model
+        .artifacts()
+        .find(|declared| declared.name.as_str() == artifact)
+        .is_none_or(|declared| declared.version_embedded);
+    let mut at = record;
+    if !embedded {
+        while let Some(earlier) =
+            previous_of(inputs.config, inputs.records, state, at).filter(|earlier| {
+                at.rebuilt_at.is_some()
+                    && earlier.rebuilt_at == at.rebuilt_at
+                    && earlier.artifacts.iter().any(|built| built == artifact)
+            })
+        {
+            at = earlier;
+        }
+    }
+    at.identity.clone()
+}
 
 /// A deploy environment a version goes to: the binding is the map's,
 /// the promotion between environments is CD's.
@@ -69,7 +320,7 @@ pub(crate) fn previous_of<'r>(
 /// target then environment name.
 pub(crate) fn environments(
     model: &Model,
-    delivered: &[&Delivery],
+    delivered: &[&Declared],
     channel: &str,
 ) -> Vec<Environment> {
     let mut found: Vec<Environment> = Vec::new();

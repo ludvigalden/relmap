@@ -1,7 +1,7 @@
 //! Which targets an export writes and what it must read for them:
-//! any subset may be named, none named means every target, `index`
-//! brings the `ndjson` it indexes, and nothing a selection does not
-//! need is read or written.
+//! any subset may be named, none named means every changelog target,
+//! `index` brings the `ndjson` it indexes, and nothing a selection does
+//! not need is read or written.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -13,9 +13,11 @@ pub(crate) enum Target {
     Index,
     Metadata,
     Markdown,
+    Graph,
+    Delivery,
 }
 
-/// Every target, as a bare export writes them.
+/// Every changelog target, as a bare export writes them.
 const ALL: [Target; 4] = [
     Target::Ndjson,
     Target::Index,
@@ -24,7 +26,7 @@ const ALL: [Target; 4] = [
 ];
 
 /// The target names as messages list them.
-const NAMES: &str = "ndjson, index, metadata and markdown";
+const NAMES: &str = "ndjson, index, metadata, markdown, graph and delivery";
 
 impl Target {
     pub(crate) fn name(self) -> &'static str {
@@ -33,6 +35,8 @@ impl Target {
             Self::Index => "index",
             Self::Metadata => "metadata",
             Self::Markdown => "markdown",
+            Self::Graph => "graph",
+            Self::Delivery => "delivery",
         }
     }
 
@@ -43,7 +47,15 @@ impl Target {
             Self::Index => "changelog.index.json",
             Self::Metadata => "changelog.metadata.json",
             Self::Markdown => "CHANGELOG.md",
+            Self::Graph => "graph.json",
+            Self::Delivery => "delivery.json",
         }
+    }
+
+    /// Whether the target is a document of the map and the release
+    /// records rather than of the changelog's text.
+    pub(crate) fn document(self) -> bool {
+        matches!(self, Self::Graph | Self::Delivery)
     }
 }
 
@@ -126,7 +138,7 @@ pub(crate) const TREE: (&str, &[Target]) = ("--tree", &[Target::Markdown]);
 
 /// Plan the export of the `--target` values as written, each a target
 /// or a comma-separated list of them, given the target-specific
-/// options set. No value written means every target.
+/// options set. No value written means every changelog target.
 pub(crate) fn plan(
     written: &[String],
     options: &[(&'static str, &'static [Target])],
@@ -151,6 +163,12 @@ pub(crate) fn plan(
             }
             "markdown" => {
                 targets.insert(Target::Markdown);
+            }
+            "graph" => {
+                targets.insert(Target::Graph);
+            }
+            "delivery" => {
+                targets.insert(Target::Delivery);
             }
             "html" => return Err(PlanError::Html),
             other => return Err(PlanError::Unknown(other.to_owned())),
