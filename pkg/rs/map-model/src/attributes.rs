@@ -1,8 +1,6 @@
-//! The files `.gitattributes` marks `linguist-generated`: generated
-//! output the repository commits, which every tool that judges
-//! authored files passes over; and the files it sends through git-lfs
-//! (`filter=lfs`), which a size limit passes over. Read from the files
-//! on disk with git's rules and without running git.
+//! The files `.gitattributes` marks `linguist-generated` (passed over
+//! by tools that judge authored files) or `filter=lfs` (passed over by
+//! a size limit), read from disk with git's rules, without git.
 
 use std::collections::BTreeSet;
 use std::fs;
