@@ -1,0 +1,6 @@
+# written by hand, as git lfs track leaves it
+* text=auto eol=lf
+/data/kept.bin filter=lfs diff=lfs merge=lfs -text
+/data/over.bin -text filter=lfs diff=lfs merge=lfs
+"/data/new file.bin" filter=lfs diff=lfs merge=lfs -text
+*.psd filter=lfs diff=lfs merge=lfs -text

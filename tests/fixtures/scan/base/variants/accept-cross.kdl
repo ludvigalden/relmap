@@ -1,0 +1,10 @@
+// A local acceptance of the commit whose message names a token the
+// committed map denies. Its sha: the base with the committed-deny
+// overlay, committed with variants/message-deny.txt as its message
+// under the harness's identity and dates.
+repo demo {
+    scan {
+        deny "local-only-token"
+        accept deny commit="7b5d70855413304e5d5ab04eb866c9e533ce2f9d" reason="on this machine"
+    }
+}

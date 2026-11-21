@@ -74,6 +74,7 @@ target/
 !/tests/fixtures/gitfiles/base/scenarios/vet-errors/map.local/
 !/tests/fixtures/gitfiles/base/target/
 !/tests/fixtures/gitfiles/base/tests/fixtures/rs/target/
+!/tests/fixtures/gitfiles/lfs/scenarios/local/map.local/
 !/tests/fixtures/run/base/scenarios/hook-tests-local-staged/map.local/
 !/tests/fixtures/run/choice-local/map.local/
 !/tests/fixtures/run/fix-group-local/map.local/

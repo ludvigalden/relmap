@@ -602,6 +602,7 @@ name = "map-model"
 version = "0.2.0"
 dependencies = [
  "diagnostics",
+ "file-model",
  "granit-parser",
  "ignore",
  "map-kdl",

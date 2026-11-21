@@ -1,0 +1,7 @@
+// A broader line already sends every .bin of data/ through git-lfs, and
+// a later one takes data/over.bin back: only that file needs a line of
+// its own.
+repo demo {
+    attributes "/data/*.bin" "lfs"
+    attributes "/data/over.bin" "-filter"
+}

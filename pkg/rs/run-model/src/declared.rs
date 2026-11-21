@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
     Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
-    Gitignore, Ignore, IgnoreSet, Level, Parser, PatternSet, Policy, Prefer, RecipeTemplate, Scan,
-    SecretBinding, SecretSource, SignalSource, Style, Suite, Switch, TestProvider, TestsAllow,
-    Tool, Track, Untested, Withhold, Work,
+    Gitignore, Ignore, IgnoreSet, Level, Lfs, Parser, PatternSet, Policy, Prefer, RecipeTemplate,
+    Scan, SecretBinding, SecretSource, SignalSource, Style, Suite, Switch, TestProvider,
+    TestsAllow, Tool, Track, Untested, Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -130,13 +130,14 @@ pub struct Declarations {
     /// Every `style`, with the layer it is written in.
     styles: Vec<(Layer, Declared<Style>)>,
     /// The git files' declarations, each with the layer it is written
-    /// in: `gitignore`, `track`, `ignore`, `attributes` and `commits`,
-    /// in the order read; the ignore sets by `NS.NAME`.
+    /// in: `gitignore`, `track`, `ignore`, `attributes`, `lfs` and
+    /// `commits`, in the order read; the ignore sets by `NS.NAME`.
     gitignores: Vec<(Layer, Declared<Gitignore>)>,
     tracks: Vec<(Layer, Declared<Track>)>,
     ignores: Vec<(Layer, Declared<Ignore>)>,
     ignore_sets: BTreeMap<String, (Layer, Declared<IgnoreSet>)>,
     attributes: Vec<(Layer, Declared<GitAttributes>)>,
+    lfs: Vec<(Layer, Declared<Lfs>)>,
     commits: Vec<(Layer, Declared<Commits>)>,
     /// The test layer: suites and providers by `NS.NAME`, and what the
     /// map says needs no test, each with the layer it is written in.
@@ -376,6 +377,11 @@ impl Declarations {
                     let value = attributes.clone();
                     declared.attributes.push((layer, Declared { value, site }));
                 }
+                Item::Lfs(lfs) => {
+                    let layer = style_layer(&site, own);
+                    let value = lfs.clone();
+                    declared.lfs.push((layer, Declared { value, site }));
+                }
                 Item::Commits(commits) => {
                     let layer = style_layer(&site, own);
                     let value = commits.clone();
@@ -485,6 +491,11 @@ impl Declarations {
     /// Every `attributes` line, lowest layer first, in the order read.
     pub fn git_attributes(&self) -> impl Iterator<Item = (Layer, &Declared<GitAttributes>)> {
         self.attributes.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `lfs` rule, with its layer, in the order read.
+    pub fn lfs(&self) -> impl Iterator<Item = (Layer, &Declared<Lfs>)> {
+        self.lfs.iter().map(|(layer, value)| (*layer, value))
     }
 
     /// Every `commits` block, with its layer.
