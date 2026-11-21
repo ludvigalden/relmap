@@ -1,7 +1,5 @@
-//! The `scan` task of `relmap check`: the patterns the map's `scan`
-//! blocks put in effect, over every tracked file's lines and every
-//! tracked path, and over the messages, added lines and touched paths
-//! of the commits of the window. Read-only; git is read by sub-process.
+//! The `scan` task of `relmap check`: the map's patterns over tracked
+//! files, tracked paths and the commits of the window. Read-only.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -121,10 +119,8 @@ fn tracked(root: &Path) -> Option<Vec<String>> {
     Some(paths)
 }
 
-/// The commits of the window, oldest first, or why they cannot be
-/// known. A shallow checkout whose cut lies inside the window, a floor
-/// this repository does not hold or HEAD does not reach: the window is
-/// not all there, and the scan cannot vouch for it.
+/// The commits of the window, oldest first, or why they cannot all be
+/// read: a shallow cut inside the window, or a floor HEAD cannot reach.
 fn commits(root: &Path, window: &Window) -> Result<Vec<String>, String> {
     let Some(head) = text(root, &["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) else {
         return Ok(Vec::new());

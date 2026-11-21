@@ -1,11 +1,6 @@
-//! The pattern scan: the patterns in effect, by name, and what excuses
-//! a match of one. Pure: the caller reads the tree and git.
-//!
-//! A pattern belongs to the layer it is declared or used in: a
-//! committed map document, or one under `map.local/`. A `disable` or an
-//! `accept` names patterns of its own layer alone, so a local line
-//! never excuses what the committed map refuses, and an excuse of a
-//! private pattern stays as private as the pattern.
+//! The pattern scan: the patterns in effect and what excuses a match.
+//! Pure: the caller reads the tree and git. An excuse names patterns of
+//! its own layer alone, so `map.local/` never excuses committed ones.
 
 use std::collections::{BTreeMap, BTreeSet};
 
