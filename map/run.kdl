@@ -34,6 +34,12 @@ repo relmap {
             inputs "Cargo.toml"
             run "sh" "-c" #"rev=$(sed -n 's/^kdlith-engine = .* rev = "\([0-9a-f]*\)".*/\1/p' "$1/Cargo.toml") && test -n "$rev" && exec cargo install --quiet --locked --git https://github.com/ludvigalden/kdlith --rev "$rev" --root "$2" kdlith-bin"# "sh" "{repo}" "{prefix}" {
                 env CARGO_TARGET_DIR "{prefix}/build"
+                // kdlith's build asks a relmap it finds on PATH for the
+                // version to present, which at an unreleased rev is
+                // X.Y.Z+unknown.HASH and misses the generator's pin: an
+                // empty RELMAP_BIN makes it present its Cargo version
+                // whatever the caller's PATH holds.
+                env RELMAP_BIN ""
             }
             run "rm" "-rf" "{prefix}/build"
             bin kdlith "bin/kdlith"
@@ -125,7 +131,10 @@ repo relmap {
             inputs "tests/fixtures/cases.txt"
             timeout "1m"
         }
-        select case
+        // At most 300 cases a run of the harness, so the suite's batches
+        // run side by side as the action's slots allow: each run has its
+        // own scratch root and each case its own home.
+        select case max=300
         // The workspace manifest, the lock and the toolchain pin fix what
         // the binaries under test are built from, beside the crates the
         // action is attached to.
