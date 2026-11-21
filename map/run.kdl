@@ -105,7 +105,7 @@ repo relmap {
         needs relmap.bins
         attach "tools/relmap" "tests/tools/relmap-fixtures" "tests/tools/relmap-stub"
         inputs "tests/fixtures/**" "pkg/kdl/**"
-        slots 2
+        slots 1
         timeout "1h"
         run "{capture.bins.relmap-fixtures}" "--repo" "." "--relmap" "{capture.bins.relmap}" "--kdlith" "{tool.kdlith}" "--stub" "{capture.bins.stub}" "--scratch" "{scratch}" "{cases}" {
             ok 0
@@ -131,10 +131,10 @@ repo relmap {
             inputs "tests/fixtures/cases.txt"
             timeout "1m"
         }
-        // At most 300 cases a run of the harness, so the suite's batches
+        // At most 150 cases a run of the harness, so the suite's batches
         // run side by side as the action's slots allow: each run has its
         // own scratch root and each case its own home.
-        select case max=300
+        select case max=150
         // The workspace manifest, the lock and the toolchain pin fix what
         // the binaries under test are built from, beside the crates the
         // action is attached to.
