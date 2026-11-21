@@ -1,0 +1,5 @@
+rewrite pr4-rebase-merge mode=manual {
+    reason "pull request #4 was rebase-merged, which recreated its commits; pairs matched by patch-id against its head"
+    replace from="7e37a6771e5739de5173b67f26bb8e05ed2cd33c" to="fca40721f539e29de42eef18c8ad5bfdf28e7a72" committed="2026-11-21T22:19:32Z"
+    replace from="ddb17077c5cac7fd11ddda3732e8246c87277b8b" to="3b0af8656fc25888ce17b57feaa49a078f26d0c1" committed="2026-11-21T22:15:10Z"
+}

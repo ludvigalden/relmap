@@ -8,9 +8,22 @@ use regex::Regex;
 
 use crate::declared::{Declarations, Layer};
 
-/// The types a conventional subject may start with.
+/// The types a conventional subject may start with: Conventional
+/// Commits' own, and `changelog`, which the core changelog layer exempts
+/// for the commits that only write changelog records.
 pub const CONVENTIONAL_TYPES: &[&str] = &[
-    "build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test",
+    "build",
+    "changelog",
+    "chore",
+    "ci",
+    "docs",
+    "feat",
+    "fix",
+    "perf",
+    "refactor",
+    "revert",
+    "style",
+    "test",
 ];
 
 /// The subjects git writes itself, which no policy judges, other than

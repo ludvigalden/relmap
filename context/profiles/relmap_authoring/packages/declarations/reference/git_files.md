@@ -314,9 +314,12 @@ commits {
 ```
 
 - `style conventional`: the subject reads `TYPE(SCOPE)!: DESCRIPTION`,
-  the scope and the `!` optional, TYPE one of `build chore ci docs feat
-fix perf refactor revert style test` (`RELMAP-COMMIT001`, which also
-  refuses an empty subject or one ending in whitespace).
+  the scope and the `!` optional, TYPE one of `build changelog chore ci
+docs feat fix perf refactor revert style test` (`RELMAP-COMMIT001`,
+  which also refuses an empty subject or one ending in whitespace).
+  `changelog` is not a Conventional Commits type: it is the type of the
+  commits that only write changelog records, which the core layer
+  exempts from coverage (`changelog_config.md`).
 - `max-subject N`: the subject's length in characters
   (`RELMAP-COMMIT002`).
 - `body #false`: nothing but the subject, and the trailers where they
