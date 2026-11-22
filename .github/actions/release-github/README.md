@@ -110,18 +110,46 @@ GitHub refuses to create a release, a tag or a ref (HTTP 403,
 `.github/workflows` differ from the default branch's unless the token
 may write workflows, and the workflow's own `GITHUB_TOKEN` never may,
 whatever its `contents: write`. A release is built from its own
-commit, so after any later workflow edit this is the common case. Store
-a fine-grained personal access token with _Contents: read and write_
-and _Workflows: read and write_ on the repository (or a GitHub App
-installation token with those permissions) as the secret
-`RELMAP_RELEASE_TOKEN`, and pass it:
+commit, so after any later workflow edit this is the common case.
+
+The general answer is a GitHub App of your own: one App, installed on
+the repositories that release, gives every run a token of its own that
+expires within the hour, and nothing to rotate or tie to a person.
+
+1. Create it with [`.github/app/create.sh`](../../app/README.md):
+   one browser confirmation makes an App with these permissions and
+   stores its ID as the Actions variable `RELMAP_APP_ID` and its key as
+   the secret `RELMAP_APP_KEY`.
+2. Install it on the repositories that release.
+3. Mint the token before the release steps and pass it:
 
 ```yaml
-token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+- id: app-token
+  if: vars.RELMAP_APP_ID != ''
+  uses: actions/create-github-app-token@v2
+  with:
+    app-id: ${{ vars.RELMAP_APP_ID }}
+    private-key: ${{ secrets.RELMAP_APP_KEY }}
+    permission-contents: write
+    permission-workflows: write
+# ...
+token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
 ```
 
-On a 403 from such a call the step fails with one error naming this
-cause and the secret.
+A fine-grained personal access token with the same two permissions on
+the repository, stored as the secret `RELMAP_RELEASE_TOKEN`, works as
+well, at the cost of an expiry to renew and a person it belongs to.
+
+On a 403 from such a call the step fails with one error naming the
+cause and what to set up. Tell it which token it was given, and the
+error says which one GitHub refused and what that one lacks:
+
+```yaml
+- name: Name the release token
+  env:
+    SOURCE: ${{ steps.app-token.outputs.token != '' && 'app' || secrets.RELMAP_RELEASE_TOKEN != '' && 'secret' || 'workflow' }}
+  run: echo "RELMAP_RELEASE_TOKEN_SOURCE=$SOURCE" >>"$GITHUB_ENV"
+```
 
 ## Testing
 

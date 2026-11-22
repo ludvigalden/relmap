@@ -68,7 +68,7 @@ for call in 'POST .*/git/refs$' 'POST .*/git/tags$'; do
   tern_build 1.4.0
   FAKE_GH_FORBID="$call" run "GitHub refuses the token ($call)" 1 "workflow files that differ from the default branch's" mint
   check "one error, naming RELMAP_RELEASE_TOKEN and the Workflows permission" eval \
-    '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && said "as the secret RELMAP_RELEASE_TOKEN" && said "Workflows read/write"'
+    '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && said "RELMAP_RELEASE_TOKEN" && said "Workflows read/write"'
   check "mints no tag" eval '[ "$(jq length "$FAKE_GH_STATE/refs.json")" = 0 ]'
   run "re-run with a token that may" 0 "minted the tag" mint
   check "mints the tag" minted_ok

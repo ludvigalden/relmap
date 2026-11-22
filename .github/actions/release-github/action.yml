@@ -25,8 +25,9 @@ inputs:
     description: >-
       A token that can write the target repository's contents (releases
       and tags) and, where the build commit's workflow files differ from
-      the default branch's, its workflows: a stored token such as
-      secrets.RELMAP_RELEASE_TOKEN, as GITHUB_TOKEN never may.
+      the default branch's, its workflows: a GitHub App installation
+      token (actions/create-github-app-token) or a fine-grained token
+      stored as secrets.RELMAP_RELEASE_TOKEN, as GITHUB_TOKEN never may.
     default: ${{ github.token }}
 
 runs:
