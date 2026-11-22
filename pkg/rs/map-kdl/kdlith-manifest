@@ -10,6 +10,7 @@ Cargo.toml
 kdlith-manifest
 src/bindings/artifacts_kdl.rs
 src/bindings/choice_kdl.rs
+src/bindings/comments_kdl.rs
 src/bindings/committed_kdl.rs
 src/bindings/edges_kdl.rs
 src/bindings/files_kdl.rs
@@ -32,6 +33,7 @@ src/contexts/mod.rs
 src/lib.rs
 src/processors/artifacts_kdl.rs
 src/processors/choice_kdl.rs
+src/processors/comments_kdl.rs
 src/processors/committed_kdl.rs
 src/processors/edges_kdl.rs
 src/processors/files_kdl.rs
@@ -51,6 +53,7 @@ src/processors/work_kdl.rs
 src/processors/workspace_kdl.rs
 src/types/artifacts_kdl.rs
 src/types/choice_kdl.rs
+src/types/comments_kdl.rs
 src/types/committed_kdl.rs
 src/types/edges_kdl.rs
 src/types/files_kdl.rs

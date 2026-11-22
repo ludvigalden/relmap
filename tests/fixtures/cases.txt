@@ -30833,3 +30833,176 @@ case scan-text-at-cap
     stderr src/large.txt:5121: ticket matches "TKT-1"
     stderr-lacks over 500 KiB
     stderr 1 error(s)
+
+# ==== the comment check ====
+
+# comments/base: sources, a script, a data file and notes, with a corpus
+# of fixture data. Each source holds a block at a boundary: src/edge.rs
+# is 5 lines and 250 characters, exactly at the code limits; src/long.rs
+# is 4 lines and 251; src/tall.rs is 6 lines and 120. src/merged.rs and
+# src/split.rs hold the same two 2-line runs (150 and 149 characters),
+# joined by a blank line and a change from // to /// in one and split
+# by a code line in the other; src/directive.rs splits them by a
+# rustfmt directive. src/docs.rs puts one 300-character /// block before
+# a pub item, a private item, and a pub item where the block mixes //.
+# src/licence.rs opens with a 5-line copyright header, then a 260 block.
+# src/generated.rs says it is generated; corpus/ is fixture data.
+
+# The built-in limits: a block over either limit fails, at its first
+# line; one at both limits passes; blank lines and a delimiter change
+# do not end a block.
+case comments-code-limits
+    kind relmap
+    fixture comments/base
+    overlay default
+    run check --only comments
+    exit 1
+    stderr src/long.rs:1: a code comment block of 4 line(s) and 251 character(s) is over its limits (250 character(s), 5 line(s))
+    stderr src/tall.rs:1: a code comment block of 6 line(s) and 120 character(s)
+    stderr src/merged.rs:2: a code comment block of 4 line(s) and 300 character(s)
+    stderr-lacks src/edge.rs
+    stderr 9 file(s); 6 block(s) over their limits, 0 excused
+    stderr 6 error(s)
+
+# A code line or a machine directive ends a block: the same runs that
+# merge over the limit pass when split.
+case comments-code-breaks
+    kind relmap
+    fixture comments/base
+    overlay default
+    run check --only comments
+    exit 1
+    stderr-lacks src/split.rs
+    stderr-lacks src/directive.rs
+    stderr-lacks src/tool.py
+
+# A /// block alone before a pub item documents it and is not held to
+# the limits; before a private item, or mixed with //, it is.
+case comments-pub-doc
+    kind relmap
+    fixture comments/base
+    overlay default
+    run check --only comments
+    exit 1
+    stderr src/docs.rs:10: a code comment block of 4 line(s) and 300 character(s)
+    stderr src/docs.rs:18: a code comment block of 4 line(s) and 300 character(s)
+    stderr-lacks src/docs.rs:1:
+
+# A licence header is not held to the limits, the next block is; a
+# generated file and fixture data are not read.
+case comments-exempt-files
+    kind relmap
+    fixture comments/base
+    overlay default
+    run check --only comments
+    exit 1
+    stderr src/licence.rs:8: a code comment block of 4 line(s) and 260 character(s)
+    stderr-lacks src/licence.rs:1:
+    stderr-lacks src/generated.rs
+    stderr-lacks corpus/long.rs:
+
+# Script and data comments are unlimited until the map limits a kind;
+# a script's interpreter line is no comment.
+case comments-script-kind
+    kind relmap
+    fixture comments/base
+    overlay script-limited
+    run check --only comments
+    exit 1
+    stderr scripts/run.sh:2: a script comment block of 4 line(s) and 300 character(s) is over its limits (250 character(s), 5 line(s))
+    stderr-lacks data/conf.toml:
+    stderr 7 error(s)
+
+# An extension's own limit is over its kind's: Python's # comments at
+# one line a block, broken by a noqa directive.
+case comments-extension-limit
+    kind relmap
+    fixture comments/base
+    overlay extension-limit
+    run check --only comments
+    exit 1
+    stderr src/tool.py:1: a code comment block of 2 line(s) and 140 character(s) is over its limits (250 character(s), 1 line(s))
+    stderr src/tool.py:4: a code comment block of 2 line(s) and 140 character(s)
+    stderr 8 error(s)
+
+# A kind of the map's own, taken by an extension it adds.
+case comments-custom-kind
+    kind relmap
+    fixture comments/base
+    overlay custom-kind
+    run check --only comments
+    exit 1
+    stderr notes/a.txt:1: a prose comment block of 2 line(s) and 60 character(s) is over its limits (50 character(s))
+    stderr 7 error(s)
+
+# A kind disabled everywhere passes, and the disable is said with its
+# reason on every run.
+case comments-disable-everywhere
+    kind relmap
+    fixture comments/base
+    overlay disable-all
+    run check --only comments
+    exit 0
+    stderr info[RELMAP-POL009]: disable code everywhere: the sources predate the limit
+    stderr comments  check clean
+    stderr 6 block(s) over their limits, 6 excused
+    stderr-lacks RELMAP-POL008
+
+# A kind disabled for some paths passes there and fails elsewhere.
+case comments-disable-glob
+    kind relmap
+    fixture comments/base
+    overlay disable-glob
+    run check --only comments
+    exit 1
+    stderr info[RELMAP-POL009]: disable code "src/long.rs" "src/tall.*": vendored prose, kept as written
+    stderr-lacks src/long.rs:1:
+    stderr-lacks src/tall.rs:1:
+    stderr src/merged.rs:2:
+    stderr 2 excused
+    stderr 4 error(s)
+
+# map.local/ cannot change the limits: vet map refuses the block, and
+# the check holds the committed limits.
+case comments-local-refused
+    kind relmap
+    fixture comments/base
+    overlay local
+    step stub cp variants/local.kdl map.local/comments.kdl
+    run check --only comments
+    exit 1
+    stderr src/long.rs:1:
+    stderr 6 error(s)
+
+case comments-local-vet
+    kind relmap
+    fixture comments/base
+    overlay local
+    step stub cp variants/local.kdl map.local/comments.kdl
+    run vet map
+    exit 1
+    errors RELMAP-POL010
+    stderr comments in map.local/ would change the limits on this machine alone
+
+# What vet map refuses of the check's declarations.
+case comments-vet-declarations
+    kind relmap
+    fixture comments/base
+    overlay vet-errors
+    run vet map
+    exit 1
+    errors RELMAP-POL010 RELMAP-POL010 RELMAP-POL010 RELMAP-POL010
+    stderr kind prose is written twice in one document
+    stderr extension "md" is no built-in extension: write its kind= and its delimiter=
+    stderr extension "txt" kind=essay: no kind is named so
+    stderr disable essay: no kind is named so
+
+# No comments block, no check: no task runs, and the base declares no
+# action, so the check withholds its verdict.
+case comments-opt-in
+    kind relmap
+    fixture comments/base
+    run check
+    exit 3
+    stderr-lacks RELMAP-POL008
+    stderr-lacks comments  check

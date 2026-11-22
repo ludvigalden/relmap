@@ -343,6 +343,12 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-POL006 | error | an acceptance excuses nothing: the file is not the content it was pinned to, the commit is outside the window, or the pattern matches nothing there                           |
 | RELMAP-POL007 | error | a declaration of the scan cannot be used as written: an unknown set or pattern for its layer, a pattern named `deny` or twice, a misshapen acceptance or window               |
 
+| Code          | Level | Condition (the `comments` task of `relmap check`; `vet map` for `POL010`)                                                              |
+| ------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-POL008 | error | a block of comments is over a limit of its kind: more characters or more lines than the map's `comments` block allows                  |
+| RELMAP-POL009 | info  | a comment kind disabled, everywhere or for some paths, with its reason; said on every run                                              |
+| RELMAP-POL010 | error | a declaration of the comment check cannot be used as written: in `map.local/`, written twice, an unknown kind, a new extension unnamed |
+
 The test layer's discovery (`list cases`, `vet map`, and for a suite its engine lists `discover` and `test`; `reference/test_suites.md` of the authoring profile):
 
 | Code          | Level   | Condition                                                                                                                                                                    |

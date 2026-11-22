@@ -5,10 +5,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use map_kdl::types::{
-    Action, Choose, Commits, Configure, ConfigureLayer, File, FixOrder, Gate, GitAttributes,
-    Gitignore, Ignore, IgnoreSet, Level, Lfs, Parser, PatternSet, Policy, Prefer, RecipeTemplate,
-    Scan, SecretBinding, SecretSource, SignalSource, Style, Suite, Switch, TestProvider,
-    TestsAllow, Tool, Track, Untested, Withhold, Work,
+    Action, Choose, Comments, Commits, Configure, ConfigureLayer, File, FixOrder, Gate,
+    GitAttributes, Gitignore, Ignore, IgnoreSet, Level, Lfs, Parser, PatternSet, Policy, Prefer,
+    RecipeTemplate, Scan, SecretBinding, SecretSource, SignalSource, Style, Suite, Switch,
+    TestProvider, TestsAllow, Tool, Track, Untested, Withhold, Work,
 };
 use map_kdl::{Item, Reading, TypedItem};
 use map_model::Site;
@@ -157,6 +157,9 @@ pub struct Declarations {
     scans: Vec<(Layer, Declared<Scan>)>,
     /// The pattern sets, by `NS.NAME`, each with its layer.
     pattern_sets: BTreeMap<String, (Layer, Declared<PatternSet>)>,
+    /// Every `comments` block, with the layer it is written in, in the
+    /// order read.
+    comments: Vec<(Layer, Declared<Comments>)>,
 }
 
 impl Declarations {
@@ -417,6 +420,11 @@ impl Declarations {
                     let layer = style_layer(&site, own);
                     let value = allow.clone();
                     declared.tests_allow.push((layer, Declared { value, site }));
+                }
+                Item::Comments(comments) => {
+                    let layer = style_layer(&site, own);
+                    let value = comments.clone();
+                    declared.comments.push((layer, Declared { value, site }));
                 }
                 Item::Scan(scan) => {
                     let layer = style_layer(&site, own);
@@ -725,6 +733,12 @@ impl Declarations {
     /// read.
     pub fn scans(&self) -> impl Iterator<Item = (Layer, &Declared<Scan>)> {
         self.scans.iter().map(|(layer, value)| (*layer, value))
+    }
+
+    /// Every `comments` block, with the layer it is written in, in the
+    /// order read.
+    pub fn comments(&self) -> impl Iterator<Item = (Layer, &Declared<Comments>)> {
+        self.comments.iter().map(|(layer, value)| (*layer, value))
     }
 
     /// The pattern set named `NS.NAME`, with its layer.

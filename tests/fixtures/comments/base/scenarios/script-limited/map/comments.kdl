@@ -1,0 +1,6 @@
+// Script comments limited like code; data comments left alone.
+repo demo {
+    comments {
+        kind script chars=250 lines=5
+    }
+}
