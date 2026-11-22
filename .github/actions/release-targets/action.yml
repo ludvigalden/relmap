@@ -1,0 +1,51 @@
+# Says what one or more release decisions of `relmap decide` ship and
+# where to. See README.md beside this file.
+name: Summarize relmap releases
+description: >-
+  Read release decisions of `relmap decide` and output how many files
+  they ship, which target kinds receive files, and the OCI registries
+  and Homebrew taps they go to, for a workflow to choose its build and
+  publish jobs.
+
+inputs:
+  releases:
+    description: One release or published decision (schema 3), or a JSON array of them.
+    required: true
+
+outputs:
+  files:
+    description: How many distinct files the decisions ship, of all artifacts and platforms; '0' for source tags alone.
+    value: ${{ steps.targets.outputs.files }}
+  github-release:
+    description: "'true' when a github-release target receives a file."
+    value: ${{ steps.targets.outputs.github-release }}
+  npm-registry:
+    description: "'true' when an npm-registry target receives a file."
+    value: ${{ steps.targets.outputs.npm-registry }}
+  oci-registry:
+    description: "'true' when an oci-registry target receives a file."
+    value: ${{ steps.targets.outputs.oci-registry }}
+  object-store:
+    description: "'true' when an object-store target receives a file."
+    value: ${{ steps.targets.outputs.object-store }}
+  homebrew-tap:
+    description: "'true' when a homebrew-tap target receives a file."
+    value: ${{ steps.targets.outputs.homebrew-tap }}
+  oci-registries:
+    description: The registry hosts of those oci-registry targets, one per line.
+    value: ${{ steps.targets.outputs.oci-registries }}
+  tap-owner:
+    description: The owner of those homebrew-tap targets' repositories.
+    value: ${{ steps.targets.outputs.tap-owner }}
+  tap-repositories:
+    description: The names of those repositories, without the owner, comma-separated.
+    value: ${{ steps.targets.outputs.tap-repositories }}
+
+runs:
+  using: composite
+  steps:
+    - id: targets
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/targets.sh"'
+      env:
+        INPUT_RELEASES: ${{ inputs.releases }}

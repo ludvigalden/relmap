@@ -26,6 +26,10 @@ Every target is held to the release's annotated tag (its digest lines):
 | `object-store`   | every object is there with `sha256` metadata equal to the tag's                                                                       |
 | `homebrew-tap`   | the formula is of a higher version, or of this one with every file's sha256 in it                                                     |
 
+A target that receives no files of the release (its artifacts are
+source tags, or name no files) gets the tag alone, and is complete once
+the tag is minted; nothing else is probed for it.
+
 A target that lacks something is **missing**: a publish adds it. A
 target holding something else (a published GitHub asset, an npm
 tarball or an object of another digest) is a **conflict**: a publish
@@ -88,7 +92,8 @@ an absent npm version, an absent OCI channel tag); a tap and a dist-tag
 at a higher version (complete); an object, a published GitHub asset, an
 npm tarball and an OCI version tag of another digest (conflicts, the
 step fails); a tag without OCI lines (the image checked for presence); a
-published release beside one whose tag is not minted; probes of
+published release beside one whose tag is not minted; a release of
+no files (a source tag) before and after its tag is minted; probes of
 GitHub, npm, crane, S3 and Cloud Storage that fail (the step fails, no
 verdict); no decisions; a `none` decision.
 

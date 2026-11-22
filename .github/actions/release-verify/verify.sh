@@ -33,6 +33,8 @@ lib="$(cd "$(dirname "$0")/../release-lib" && pwd)"
 # shellcheck source=../release-lib/brew.sh
 . "$lib/brew.sh"
 release_init
+# A release of no files is complete once its tag is minted.
+RELEASE_FILES_OPTIONAL=1
 
 repo="${INPUT_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 [ -n "$repo" ] || fail "no repository holding the tags: give the repository input"
@@ -190,7 +192,9 @@ while IFS= read -r one <&3; do
     if [ "$tag_state" != minted ]; then
       case " $KNOWN_KINDS " in *" $kind "*) missing "the tag $tag is not minted in $repo" ;; esac
     fi
-    if [ "$tag_state" = minted ]; then
+    if [ "$tag_state" = minted ] && [ -z "$(files_for_target "$name")" ]; then
+      : # a target that receives no files gets the tag alone
+    elif [ "$tag_state" = minted ]; then
       case "$kind" in
         github-release) probe_github "$target" ;;
         homebrew-tap) probe_brew "$target" ;;

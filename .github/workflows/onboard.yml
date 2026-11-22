@@ -1,0 +1,74 @@
+# Onboards the repositories the relmap App is installed on: within the
+# hour of an install, each one with a map/ gets a pull request adding
+# relmap's caller workflow (.github/app/onboarding/onboard.sh; see the
+# Onboarding section of .github/app/README.md). Merging it opts in;
+# closing it unmerged declines for good, which a run by hand overrides
+# for the repositories it names with `again`.
+#
+# The App does all the writing, with installation tokens minted from
+# RELMAP_APP_ID and RELMAP_APP_KEY. Where the variable is unset (a fork,
+# a copy without the App) the job is skipped and the run stays green.
+name: onboard
+
+on:
+  schedule:
+    # Hourly, off the top of the hour, when GitHub's scheduler is
+    # busiest and drops or delays runs.
+    - cron: "41 * * * *"
+  workflow_dispatch:
+    inputs:
+      repositories:
+        description: OWNER/NAME of the repositories to run for, separated by spaces or commas; empty for all
+        type: string
+        default: ""
+      again:
+        description: Propose again where a pull request was closed unmerged (needs repositories)
+        type: boolean
+        default: false
+      dry-run:
+        description: Read and report only; write nothing
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One run at a time, none cancelled: a run stopped between a branch and
+# its pull request is finished by the next, but stopping one gains
+# nothing. GitHub keeps one run waiting at most, so an hourly run queued
+# behind a long one replaces the one waiting before it.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  onboard:
+    if: vars.RELMAP_APP_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The workflow's own token only checks this repository out; the App's
+    # installation tokens do everything else.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Onboard the App's repositories
+        env:
+          APP_ID: ${{ vars.RELMAP_APP_ID }}
+          APP_KEY: ${{ secrets.RELMAP_APP_KEY }}
+          REPOSITORIES: ${{ inputs.repositories }}
+          AGAIN: ${{ inputs.again }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          args=()
+          if [ "$DRY_RUN" = true ]; then
+            args+=(--dry-run)
+          fi
+          if [ "$AGAIN" = true ]; then
+            args+=(--again)
+          fi
+          for repo in $(tr ',' ' ' <<<"$REPOSITORIES"); do
+            args+=(--repo "$repo")
+          done
+          .github/app/onboarding/onboard.sh "${args[@]}"

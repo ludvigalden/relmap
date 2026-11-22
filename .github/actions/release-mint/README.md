@@ -40,6 +40,10 @@ token](#the-release-token).
   oci sha256:5e3a…  tern-api-1.4.0.oci.tar
   ```
 
+A release of no files (its artifacts are source tags, or name no
+files) gets the `tag_message` line alone: the tag is all it publishes,
+and `files` is an empty directory.
+
 `git cat-file tag <tag>` shows what was released, and the GitHub
 release's `SHA256SUMS` is the same lines as the second block for its
 own files. The manifest digest is what release-oci pushes the image
@@ -153,7 +157,9 @@ files; a lightweight tag, one at another commit, one with another
 message and one listing other files; a tag minted before the OCI
 lines, one listing another manifest digest, one with a line after the
 digests that is no OCI line, and an `*.oci.tar` that is no layout; a
-`published` decision with and without its tag; a `none` decision; GitHub refusing the token (HTTP 403) the tag object and the ref.
+`published` decision with and without its tag; a `none` decision; GitHub refusing the token (HTTP 403) the tag object and the ref; a release
+of no files (a source tag), minted, run again, with a stray file beside it, and a release with
+files against its tag.
 
 ```sh
 .github/actions/release-mint/test.sh

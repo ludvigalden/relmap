@@ -1,0 +1,283 @@
+# relmap's workflows
+
+- `ci.yml` is relmap's own gate: it builds this tree's relmap once,
+  checks, runs the fixture suite in shards and releases relmap itself.
+- `relmap.yml` is the reusable workflow any repository with a `map/`
+  calls: it runs the checks and tests that repository's map declares,
+  and on its default branch publishes what `relmap decide` releases.
+  The rest of this page is about it.
+
+## The caller file
+
+GitHub runs no workflow a repository does not hold, so a repository
+holds one file that calls `relmap.yml`. The relmap App's onboarding
+opens a pull request adding
+[`.github/app/onboarding/relmap.yml`](../app/onboarding/relmap.yml) as
+`.github/workflows/relmap.yml`, with the App's ID filled in:
+
+```yaml
+name: relmap
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  relmap:
+    uses: ludvigalden/relmap/.github/workflows/relmap.yml@main
+    permissions:
+      contents: write
+      actions: read
+      packages: write
+      id-token: write
+    secrets: inherit
+    with:
+      app-id: "123456"
+```
+
+Every input is an override, listed commented out in the file with its
+default. Without any, `relmap check` and `relmap test` run what the map
+declares, and releases go out when the map says what to build (below).
+A repository whose default branch is not `main` names its own under
+`push`.
+
+## What runs when
+
+| Event                           | Jobs                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| pull request                    | `check`: `relmap check` (from the pull request's base) and `relmap test`; caches restored, none saved   |
+| push to another branch it names | `check`, saving the caches                                                                              |
+| push to the default branch      | `check`, then `plan`; with releases planned: `build`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
+|                                 | `verify` beside them, whenever a line has a current release                                             |
+
+- **check** sets up relmap (setup-relmap, with its caches) and runs
+  `relmap check` and `relmap test`, each with `check-args` and
+  `test-args`. A map that declares no test makes `relmap test` withhold
+  its verdict; the job says so in a notice and passes instead.
+- **plan** runs [release-plan](../actions/release-plan/README.md) once
+  `check` passed (or was turned off), then
+  [release-targets](../actions/release-targets/README.md) over what it
+  planned, which says what needs building and which publishers run.
+- **build** runs `release-build` for each planned release that ships
+  files, from its build commit, once per runner (below).
+- **publish**, one release after another in decide's order: stages the
+  GitHub draft where a github-release target receives files, mints the
+  release's annotated tag ([release-mint](../actions/release-mint/README.md)),
+  then publishes the draft. A release of no files (source tags) gets its
+  tag alone.
+- **npm**, **oci**, **store** and **homebrew** run each planned release
+  through [release-npm](../actions/release-npm/README.md),
+  [release-oci](../actions/release-oci/README.md),
+  [release-object-store](../actions/release-object-store/README.md) and
+  [release-homebrew](../actions/release-homebrew/README.md), each only
+  when the plan has a target of its kind receiving files; homebrew runs
+  after the GitHub release is published, which its formula downloads.
+- **verify** probes each line's current release with
+  [release-verify](../actions/release-verify/README.md) and fails the
+  run when one is incomplete: re-run the failed jobs of the run that
+  minted its tag. Every step can run again.
+
+## Inputs
+
+| Input                            | Default                      | What it does                                                                                                   |
+| -------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `app-id`                         | `vars.RELMAP_APP_ID`         | the relmap App's ID; onboarding writes it into the caller file                                                 |
+| `checks`                         | `true`                       | run `relmap check`                                                                                             |
+| `tests`                          | `true`                       | run `relmap test`                                                                                              |
+| `releases`                       | `auto`                       | `auto`, `true` or `false`; see [Releases](#releases)                                                           |
+| `version`                        |                              | install this relmap release, `X.Y.Z`, instead of the relmap of the commit `uses:` names                        |
+| `relmap-ref`                     |                              | build relmap from this branch, tag or commit instead                                                           |
+| `check-args`                     |                              | more arguments for `relmap check`, split on white space                                                        |
+| `test-args`                      |                              | more arguments for `relmap test`, split on white space                                                         |
+| `runs-on`                        | `ubuntu-latest`              | every job's runner: a label, or a JSON array of labels                                                         |
+| `working-directory`              | `.`                          | the directory holding `map/`, from the checkout's root                                                         |
+| `release-build`                  |                              | the `relmap run` action, `NS.NAME`, that writes a release's files; see [Releases](#releases)                   |
+| `release-build-runs-on`          | `[runs-on]`                  | a JSON array of the runners `release-build` runs on, once each per release                                     |
+| `homebrew-template`              |                              | the formula template, from `working-directory`, for homebrew-tap targets                                       |
+| `npm-registry`                   | `https://registry.npmjs.org` | the registry release-npm publishes to                                                                          |
+| `oci-username`                   |                              | the user for OCI registries other than ghcr.io, ECR, Artifact Registry and ACR; its password is `OCI_PASSWORD` |
+| `aws-role`, `aws-region`         | , `us-east-1`                | the AWS OIDC login, for `s3://` stores and ECR                                                                 |
+| `gcp-workload-identity-provider` |                              | the Google Cloud OIDC login, with `gcp-service-account`, for `gs://` stores and Artifact Registry              |
+| `azure-client-id`                |                              | the Azure OIDC login, with `azure-tenant-id` and `azure-subscription-id`, for blob stores and ACR              |
+
+Which checks and tests run is the map's to say: `relmap check` runs what
+the map declares and enables. The inputs only turn the jobs off, add
+arguments, and give the release jobs what no map can hold: a runner,
+credentials, a template.
+
+## Tokens
+
+| Token              | Used for                                                         | Order                                                                                         |
+| ------------------ | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| relmap's own       | reading `ludvigalden/relmap` while it is private                 | the App's (`owner: ludvigalden`, `repositories: relmap`), `RELMAP_READ_TOKEN`, `github.token` |
+| the release token  | the draft, the tag and the GitHub release                        | the App's (Contents and Workflows write), `RELMAP_RELEASE_TOKEN`, `github.token`              |
+| the tap token      | the Homebrew formulas                                            | the App's (owner and repositories of the taps), `RELMAP_TAP_TOKEN`                            |
+| the workflow's own | the caller's checkout, decide's run query, reading tags, ghcr.io | `github.token`                                                                                |
+
+Each job mints its App tokens itself, with
+`actions/create-github-app-token@v2`, asking only for what the job
+uses, whenever `app-id` (or the variable `RELMAP_APP_ID`) is set; the
+key is the Actions secret `RELMAP_APP_KEY`, the organization's or the
+repository's. For that, the App must be
+installed on the repository, on `ludvigalden/relmap`, and on any
+Homebrew tap. Where it is not installed on relmap, minting relmap's
+token fails in a step that does not fail the job, which then reads
+relmap with `RELMAP_READ_TOKEN` or the workflow's own token (enough
+once relmap is public). The
+publish job tells the release steps which token they got
+(`RELMAP_RELEASE_TOKEN_SOURCE`), so a refused ref names it.
+
+A called workflow sees the caller's configuration variables, not those
+of relmap's repository, and the caller's secrets only as passed:
+`secrets: inherit` passes them all, which GitHub documents for a
+caller in the same organization or enterprise as the workflow. Any
+other caller passes each secret by name
+(`secrets: { RELMAP_APP_KEY: ... }`); the workflow declares every one
+it reads, none required.
+
+While `ludvigalden/relmap` is private, its Actions settings must also
+allow the callers' repositories to use its workflows and actions
+(_Settings → Actions → General → Access_).
+
+## Permissions
+
+A called workflow's token can only keep or lose permissions, never
+gain them: its jobs get no more than the calling job grants, and a job
+that asks for more than that is refused when the run starts, whether
+or not it would have run. So the caller grants what the jobs ask for,
+together, and each job asks for its own part:
+
+| Job          | Asks for                                                              |
+| ------------ | --------------------------------------------------------------------- |
+| check, build | `contents: read`                                                      |
+| plan         | `contents: read`, `actions: read` (whether a commit's run passed)     |
+| publish      | `contents: write` (the workflow's own token, when no other is set up) |
+| npm, store   | `contents: read`, `id-token: write` (provenance, the clouds' OIDC)    |
+| oci          | `contents: read`, `packages: write` (ghcr.io), `id-token: write`      |
+| homebrew     | `contents: read`                                                      |
+| verify       | `contents: read`, `packages: read`, `id-token: write`                 |
+
+The caller's top-level `permissions: {}` keeps the token of any other
+job it adds to nothing.
+
+## Concurrency
+
+The caller file holds one run per workflow and ref: a pull request's
+newer push cancels its older run, and runs on the default branch wait
+for each other, so a publish is never cut off. While one runs, GitHub
+keeps one waiting run per group and replaces it with a newer one, as
+relmap's own gate does; a release whose build commit's run was so
+replaced waits, with a warning, until that commit's run is re-run.
+
+The reusable workflow sets no concurrency of its own. Its `github`
+context is the caller's, so the usual group there would equal the
+caller's, and GitHub warns that a called workflow sharing the caller's
+group with `cancel-in-progress` cancels the run already in progress.
+GitHub documents concurrency for the calling side; holding it there
+keeps one rule in one place.
+
+## Which relmap
+
+The commit named in `uses:` decides both the relmap actions every job
+runs and the relmap it installs: a reusable workflow can name actions
+only by a fixed ref, and a `./` path is the caller's checkout, so each
+job checks out relmap's `.github/actions` at the workflow's own commit
+(`job.workflow_sha`) into `.relmap-workflow` (left out of git's status;
+relmap never walks a nested work tree), and setup-relmap installs that
+commit's relmap: the release archive when the commit is a release,
+else a build from source, cached per commit.
+
+`version` or `relmap-ref` install another relmap with the same actions;
+release-plan fails on a decide document of another schema, so keep them
+to a relmap of the same contract, and prefer changing the ref in
+`uses:`.
+
+The caller names `@main`. relmap's releases mint one tag per version
+(`v0.3.0`); no moving `v0` tag exists for `uses:` to follow, and no
+release yet holds this workflow. `@main` builds relmap from source once
+per relmap commit (cached afterwards); a release tag, once one holds
+this workflow, installs the archive instead.
+
+## Releases
+
+On a push to the default branch, `plan` asks decide what to release and
+whether this repository can build it:
+
+- With `releases: auto` (the default), the releases go out when every
+  file they ship can be built: `release-build` names how, or they ship
+  none (source tags). Otherwise a notice says why, and nothing is
+  published or verified.
+- `true` fails the run instead of skipping. `false` never plans.
+
+relmap's map says what a release ships (each artifact's file names,
+platforms and targets) but not how its files are made: an artifact
+names no action, and no action names an artifact. So the repository
+names a `relmap run` action of its map, `release-build`, that makes
+them. The `build` job runs it from the release's build commit, once per
+runner of `release-build-runs-on`, with:
+
+| Variable           | Holds                                                              |
+| ------------------ | ------------------------------------------------------------------ |
+| `RELEASE_DIR`      | the directory to write the release's files into, under their names |
+| `RELEASE_FILES`    | the file names of the release, one a line, of every platform       |
+| `RELEASE_DECISION` | decide's decision, JSON (artifacts, platforms, targets)            |
+| `RELEASE_LINE`     | the line                                                           |
+| `RELEASE_VERSION`  | the version                                                        |
+| `RELEASE_TAG`      | the tag                                                            |
+
+relmap passes the caller's environment to the action's tasks less its
+own `RELMAP_*` variables, which is why these are named otherwise; it
+withholds credentials too, and a build should need none. Each runner
+writes the files it can build there (a macOS runner the macOS
+archives, say); the job fails when a runner writes nothing or a file no
+artifact names, and release-mint fails unless the runners together
+wrote exactly the release's files. An OCI image is a layout archive
+(`docker buildx build --output type=oci,dest=$RELEASE_DIR/<name>`), an
+npm package its `npm pack` tarball.
+
+```kdl
+action dist kind=build tool=core.sh {
+    about "Writes this runner's release archives into RELEASE_DIR"
+    on repo
+    run "sh" "scripts/dist.sh"
+}
+```
+
+```yaml
+with:
+  release-build: tern.dist
+  release-build-runs-on: '["ubuntu-22.04", "macos-15"]'
+```
+
+The publishers' credentials stay the repository's:
+
+| Target kind      | Credentials                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `github-release` | the release token (above)                                                                                                            |
+| `npm-registry`   | the secret `NPM_TOKEN`, or npm's trusted publishing; provenance through the job's OIDC token                                         |
+| `oci-registry`   | ghcr.io with the workflow's token; ECR, Artifact Registry and ACR through the cloud logins; others `oci-username` and `OCI_PASSWORD` |
+| `object-store`   | the cloud logins (`aws-role`, `gcp-workload-identity-provider`, `azure-client-id`)                                                   |
+| `homebrew-tap`   | the tap token (above), and `homebrew-template`                                                                                       |
+
+## Testing
+
+[`../app/onboarding/test.sh`](../app/onboarding/test.sh) holds the
+caller file to this workflow without GitHub: the ref it names, the
+inputs it passes and shows (each with this workflow's default), the
+placeholder onboarding fills in, `secrets: inherit`, the permissions
+(exactly what the jobs ask for), and the concurrency (the caller's, none
+here). It then breaks a copy of the caller in each of those ways and
+checks each is caught, and, with actionlint at hand, lints the pair
+with the call made local, which checks the inputs' names against this
+workflow's. `relmap check .github` lints this workflow with actionlint.
+
+`.github/actionlint.yaml` ignores one message in this file: actionlint
+1.7.7 does not know `job.workflow_sha` and `job.workflow_repository`,
+which GitHub documents.
