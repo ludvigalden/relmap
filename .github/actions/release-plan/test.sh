@@ -69,7 +69,8 @@ release() {
 
 failures=0
 # run NAME EXPECT_EXIT JQ_CHECK: runs the plan with the stubs; the
-# check is a jq expression over {releases, waiting, count, log}.
+# check is a jq expression over {releases, waiting, count, published,
+# "published-count", log}.
 run() {
   local name="$1" expect="$2" check="$3" status=0
   : >"$work/out"
@@ -87,7 +88,8 @@ run() {
   elif [ "$expect" = 0 ]; then
     if ! jq -en --rawfile out "$work/out" --rawfile log "$work/gh.log" "
       (\$out | split(\"\n\") | map(select(length > 0) | capture(\"^(?<key>[^=]*)=(?<value>.*)\$\"))
-        | from_entries | .releases |= fromjson | .waiting |= fromjson | .count |= tonumber)
+        | from_entries | .releases |= fromjson | .waiting |= fromjson | .count |= tonumber
+         | .published |= fromjson | .\"published-count\" |= tonumber)
       | .log = \$log | $check" >/dev/null; then
       verdict="FAIL (outputs: $(tr '\n' ' ' <"$work/out"))"
     fi
@@ -103,34 +105,43 @@ run() {
 
 export FAKE_DECIDE="$work/decide.json"
 
-doc 2 '{"decision":"none","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","reason":"released"}' >"$FAKE_DECIDE"
-run "nothing to release" 0 '.count == 0 and .releases == [] and .waiting == [] and .log == ""'
+doc 3 '{"decision":"none","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","reason":"released"}' >"$FAKE_DECIDE"
+run "nothing to release" 0 '.count == 0 and .releases == [] and .waiting == [] and .published == [] and .["published-count"] == 0 and .log == ""'
 
-doc 2 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
+published() {
+  release "$@" | jq -c '.decision = "published"'
+}
+doc 3 "$(published 0.2.0 "$OLD_SHA")" "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
+run "a published release beside a new one" 0 '.count == 1 and .releases[0].version == "0.3.0" and .["published-count"] == 1 and .published[0].version == "0.2.0" and .log == ""'
+
+doc 3 "$(published 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="" run "a published release needs no gate" 0 '.count == 0 and .waiting == [] and .published[0].decision == "published" and .log == ""'
+
+doc 3 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
 run "one release at the run's commit" 0 '.count == 1 and .releases[0].version == "0.3.0" and .waiting == [] and .log == ""'
 
-doc 2 "$(release 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+doc 3 "$(release 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
 FAKE_GREEN="$OLD_SHA" run "one release at an older green commit" 0 '.count == 1 and .releases[0].build_commit == "'"$OLD_SHA"'" and (.log | test("head_sha='"$OLD_SHA"'"))'
 FAKE_GREEN="" run "one release at an older commit with no green run" 0 '.count == 0 and .waiting[0].version == "0.3.0"'
 grep -q "::warning title=release-plan::relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, which has no green run of ci.yml" "$work/stderr" ||
   { echo "  the waiting release's warning is missing"; failures=$((failures + 1)); }
 
-doc 2 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.0.0 "$HEAD_SHA" other)" >"$FAKE_DECIDE"
+doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.0.0 "$HEAD_SHA" other)" >"$FAKE_DECIDE"
 FAKE_GREEN="" run "two versions where the first waits" 0 '.count == 1 and .releases[0].line == "other" and ([.waiting[].version] == ["0.3.0", "0.4.0"])'
 FAKE_GREEN="$OLD_SHA" run "two versions where both are publishable" 0 '[.releases[] | "\(.line) \(.version)"] == ["relmap 0.3.0", "relmap 0.4.0", "other 1.0.0"] and .waiting == []'
 
-doc 2 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.3.1 "$OLD_SHA")" >"$FAKE_DECIDE"
+doc 3 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.3.1 "$OLD_SHA")" >"$FAKE_DECIDE"
 FAKE_GREEN="$OLD_SHA" run "two releases of one commit ask once" 0 '.count == 2 and (.log | split("\n") | map(select(length > 0)) | length) == 1'
 
-doc 2 '{"decision":"error","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","error":"tag-moved","reason":"v0.3.0 is not the release commit"}' >"$FAKE_DECIDE"
+doc 3 '{"decision":"error","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","error":"tag-moved","reason":"v0.3.0 is not the release commit"}' >"$FAKE_DECIDE"
 FAKE_DECIDE_EXIT=1 FAKE_DECIDE_ERR="error: tag v0.3.0 moved" run "an error decision" 1 "relmap 0.3.0 on stable: tag-moved: v0.3.0 is not the release commit"
 grep -q "error: tag v0.3.0 moved" "$work/stderr" ||
   { echo "  decide's stderr is not shown"; failures=$((failures + 1)); }
 
 FAKE_DECIDE=/dev/null FAKE_DECIDE_EXIT=3 FAKE_DECIDE_ERR="error: no map" run "decide cannot decide" 1 "could not decide what main releases (exit 3)"
 
-doc 1 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
-run "a schema 1 document" 1 "a document of schema 1; this action reads schema 2"
+doc 2 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
+run "a schema 2 document" 1 "a document of schema 2; this action reads schema 3"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed"

@@ -138,6 +138,7 @@ pub fn build(reading: &Reading<Item>) -> Result<Model, Vec<Finding>> {
                 model.artifacts.push(Declared::new(artifact.clone(), site));
             }
             Item::Target(target) => {
+                crate::target::check(target, &site, &mut findings);
                 model.targets.insert(
                     target.name.as_str().to_owned(),
                     Declared::new(target.clone(), site),

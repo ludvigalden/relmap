@@ -132,6 +132,11 @@ codes! {
     /// origin that names no host and repository.
     REPOSITORY_DECLARATION = "RELMAP-MAP015", "repository-declaration", Error,
         "repository <name> has <checkout|origin> \"<value>\", which <reason>";
+    /// A `target` declares what the schema cannot refuse: a setting its
+    /// kind does not take, a missing registry or bucket URL, or an
+    /// object key template that names an unknown placeholder or no file.
+    TARGET_DECLARATION = "RELMAP-MAP016", "target-declaration", Error,
+        "target <name> kind=<kind> <reason>";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";

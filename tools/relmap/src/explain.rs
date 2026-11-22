@@ -179,7 +179,7 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
         json!({ "position": position, "of": evaluated.order.len(), "lines": evaluated.order }),
     );
     let head = match &decision.outcome {
-        Outcome::Release(latest) => format!(
+        Outcome::Release(latest) | Outcome::Published { latest, .. } => format!(
             "{} tag {} release-file {}",
             latest.version, latest.tag, latest.release
         ),
@@ -216,6 +216,23 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
                 latest.identity
             ));
             value.insert("tag".into(), tag);
+            release(evaluated, latest, &mut value, &mut text);
+        }
+        Outcome::Published { latest, pending } => {
+            text.push(format!(
+                "tag {} published on remote {remote}: {} is released at {}, its release commit, with identity {}; each target should hold it",
+                latest.tag,
+                latest.version,
+                latest.build_commit.as_deref().unwrap_or(&evaluated.head),
+                latest.identity
+            ));
+            if *pending > 0 {
+                text.push(format!(
+                    "pending {line} {channel}: {pending} changes of line {line} are in no release record after {}",
+                    latest.version
+                ));
+            }
+            value.insert("tag".into(), tag_json(evaluated, &latest.tag));
             release(evaluated, latest, &mut value, &mut text);
         }
         Outcome::None {

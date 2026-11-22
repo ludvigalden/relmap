@@ -1,0 +1,60 @@
+# Probes every target of release decisions of `relmap decide`,
+# read-only. See README.md beside this file.
+name: Verify relmap releases
+description: >-
+  Probe every target of one or more release or published decisions,
+  read-only, against the release's tag, and say whether each release
+  is complete and which targets miss something a publish would add.
+
+inputs:
+  releases:
+    description: One decision of `relmap decide --json` (schema 3), or a JSON array of them, such as release-plan's published output.
+    required: true
+  repository:
+    description: The repository holding the releases' tags, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: A token that can read the repository's tags and the github-release targets' releases (contents read).
+    default: ${{ github.token }}
+  tap-token:
+    description: A token that can read the homebrew-tap targets' repositories; by default token.
+    default: ""
+  homebrew-path:
+    description: The formula's path in a tap, as release-homebrew's path input; by default Formula/<formula>.rb.
+    default: ""
+  homebrew-branch:
+    description: The tap branch to read, as release-homebrew's branch input; by default the tap's default branch.
+    default: ""
+
+outputs:
+  complete:
+    description: "'true' when every known target of every decision is complete."
+    value: ${{ steps.verify.outputs.complete }}
+  missing:
+    description: A JSON array of the names of the targets that miss something a publish would add.
+    value: ${{ steps.verify.outputs.missing }}
+  incomplete:
+    description: >-
+      A JSON array of the decisions that are not complete, each as given
+      with a missing field listing its incomplete targets' names.
+    value: ${{ steps.verify.outputs.incomplete }}
+  conflicts:
+    description: A JSON array of the names of the targets that hold something other than their release; the step fails when it is not empty.
+    value: ${{ steps.verify.outputs.conflicts }}
+  unverified:
+    description: A JSON array of the names of targets of kinds no release action knows, which were not probed.
+    value: ${{ steps.verify.outputs.unverified }}
+
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/verify.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_RELEASES: ${{ inputs.releases }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_TAP_TOKEN: ${{ inputs.tap-token }}
+        INPUT_HOMEBREW_PATH: ${{ inputs.homebrew-path }}
+        INPUT_HOMEBREW_BRANCH: ${{ inputs.homebrew-branch }}

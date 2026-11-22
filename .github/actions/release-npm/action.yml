@@ -1,0 +1,37 @@
+# Publishes the npm packages of one release decision of `relmap
+# decide`. See README.md beside this file.
+name: Publish a relmap release to npm
+description: >-
+  Publish each npm-tarball artifact of a release decision to the
+  npm-registry targets it goes to, once the release's tag is minted:
+  a version the registry has with the same integrity is skipped, one
+  with another fails, and channel tags never move to a lower version.
+
+inputs:
+  release:
+    description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
+    required: true
+  files:
+    description: The directory holding the npm tarballs the decision names (other files may be there too).
+    required: true
+  target:
+    description: The npm-registry target to publish to; by default every one the decision's artifacts go to.
+    default: ""
+  repository:
+    description: The repository holding the release's tag, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: A token that can read the repository's tags (contents read).
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}

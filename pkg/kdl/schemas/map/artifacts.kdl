@@ -9,6 +9,8 @@ schema map version="0" {
             member npm-registry
             member go-module-proxy
             member cloudflare-worker
+            member oci-registry
+            member object-store
         }
         enum ArtifactKind {
             member tarball
@@ -18,6 +20,7 @@ schema map version="0" {
             member worker-bundle
             member source-tag
             member binary
+            member oci-image
         }
         enum Checksum {
             member sha256
@@ -32,12 +35,20 @@ schema map version="0" {
             field kind TargetKind
             field repo "optional<String>"
             field access "optional<Access>"
-            field dist-tags "map<String, DistTag>"
+            // An OCI registry's host and the repository in it; without a
+            // repository, the artifact's package names it.
+            field registry "optional<String>"
+            field repository "optional<String>"
+            // An object store's bucket URL, prefix included, and the
+            // template each file's object key expands.
+            field url "optional<String>"
+            field key "optional<Template>"
+            field channel-tags "map<String, ChannelTag>"
             field envs "map<String, TargetEnv>"
         }
-        // The registry tag a channel's releases publish under.
-        object DistTag {
-            field tag Text
+        // The registry tags a channel's releases publish under.
+        object ChannelTag {
+            field tags "list<Text>"
         }
         object TargetEnv {
             field name Text
@@ -77,9 +88,19 @@ schema map version="0" {
         field kind property=kind
         field repo property=repo
         field access property=access
-        field dist-tags {
+        field registry property=registry
+        field repository property=repository
+        field url property=url
+        field key {
             from {
-                entries dist-tag key="arg(0)" value=DistTag
+                child key {
+                    argument 0
+                }
+            }
+        }
+        field channel-tags {
+            from {
+                entries channel-tag key="arg(0)" value=ChannelTag
             }
             duplicate-keys reject
         }
@@ -89,14 +110,19 @@ schema map version="0" {
             }
             duplicate-keys reject
         }
+        children key max-occurs=1
         identity {
             domain targets
             compose qualified-name name
         }
     }
 
-    node dist-tag type=DistTag parent=target {
-        field tag arg=1
+    node channel-tag type=ChannelTag parent=target {
+        field tags {
+            from {
+                args
+            }
+        }
     }
 
     node env type=TargetEnv parent=target {

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use changelog_model::TagObject;
 use diagnostics::Level;
 use release_model::decide::{
-    Candidate, Inputs as PlanInputs, PUBLISHED_VERSION_CHANGED, Publish, TAG_MOVED, Tag,
+    Candidate, Inputs as PlanInputs, Latest, PUBLISHED_VERSION_CHANGED, Publish, TAG_MOVED, Tag,
     UNCOVERED_COMMITS, UNRELEASED_CODE,
 };
 use release_model::{Ancestry, Inputs, PINS_DIR, Pins, Record};
@@ -20,7 +20,7 @@ use crate::session::Session;
 use crate::vet;
 
 /// The JSON document's shape version.
-const SCHEMA: u32 = 2;
+const SCHEMA: u32 = 3;
 
 /// What to ask, as the command line gives it.
 pub(crate) struct Args {
@@ -244,6 +244,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         branch: &args.branch,
         model: &mapped.model,
         graph: &mapped.graph,
+        identities: &mapped.identities,
         config: settled,
         index,
         records: &derived.records,
@@ -624,41 +625,14 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
     match &decision.outcome {
         Outcome::Release(latest) => {
             value.insert("decision".into(), json!("release"));
-            value.insert("version".into(), json!(latest.version));
-            value.insert("tag".into(), json!(latest.tag));
-            value.insert("identity".into(), json!(latest.identity));
-            value.insert("tag_message".into(), json!(latest.identity));
-            let build = latest.build_commit.as_deref().unwrap_or(head);
-            value.insert("build_commit".into(), json!(build));
-            value.insert("at_head".into(), json!(build == head));
-            let components: Vec<Value> = latest
-                .components
-                .iter()
-                .map(|component| {
-                    json!({
-                        "component": component.component,
-                        "record": component.record,
-                        "identity": component.identity,
-                        "publish": component.publish.iter().map(publish_json).collect::<Vec<_>>(),
-                    })
-                })
-                .collect();
-            value.insert("components".into(), json!(components));
-            value.insert("order".into(), json!(latest.order));
-            let pending: Vec<Value> = latest
-                .deferred
-                .iter()
-                .map(|change| {
-                    json!({
-                        "change": change,
-                        "reason": format!("deferred by {}", latest.version),
-                    })
-                })
-                .collect();
-            value.insert("pending_not_blocking".into(), json!(pending));
-            value.insert("release".into(), json!(latest.release));
-            value.insert("coverage".into(), json!("pass"));
-            value.insert("rebuilt_at".into(), json!(latest.rebuilt_at));
+            release_json(&mut value, latest, head);
+        }
+        Outcome::Published { latest, pending } => {
+            value.insert("decision".into(), json!("published"));
+            release_json(&mut value, latest, head);
+            if *pending > 0 {
+                value.insert("pending".into(), json!(pending));
+            }
         }
         Outcome::None {
             version,
@@ -742,13 +716,55 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
     Value::Object(value)
 }
 
-/// One published artifact: where it goes, and only when the map says
-/// so, the environments it is bound to and the version to reuse it from.
+/// What a release and a published decision both carry: the version,
+/// its tag and release commit, and what each component publishes where.
+fn release_json(value: &mut Map<String, Value>, latest: &Latest, head: &str) {
+    value.insert("version".into(), json!(latest.version));
+    value.insert("tag".into(), json!(latest.tag));
+    value.insert("identity".into(), json!(latest.identity));
+    value.insert("tag_message".into(), json!(latest.identity));
+    let build = latest.build_commit.as_deref().unwrap_or(head);
+    value.insert("build_commit".into(), json!(build));
+    value.insert("at_head".into(), json!(build == head));
+    let components: Vec<Value> = latest
+        .components
+        .iter()
+        .map(|component| {
+            json!({
+                "component": component.component,
+                "record": component.record,
+                "identity": component.identity,
+                "publish": component.publish.iter().map(publish_json).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    value.insert("components".into(), json!(components));
+    value.insert("order".into(), json!(latest.order));
+    let pending: Vec<Value> = latest
+        .deferred
+        .iter()
+        .map(|change| {
+            json!({
+                "change": change,
+                "reason": format!("deferred by {}", latest.version),
+            })
+        })
+        .collect();
+    value.insert("pending_not_blocking".into(), json!(pending));
+    value.insert("release".into(), json!(latest.release));
+    value.insert("coverage".into(), json!("pass"));
+    value.insert("rebuilt_at".into(), json!(latest.rebuilt_at));
+}
+
+/// One published artifact: the package it publishes as, its files, each
+/// target with its settings, and, when the map says so, the version to
+/// reuse it from.
 fn publish_json(publish: &Publish) -> Value {
     let mut value = Map::new();
     value.insert("artifact".into(), json!(publish.artifact));
     value.insert("to".into(), json!(publish.to));
     value.insert("kind".into(), json!(publish.kind));
+    value.insert("package".into(), json!(publish.package));
     value.insert("checksum".into(), json!(publish.checksum));
     value.insert("version_embedded".into(), json!(publish.version_embedded));
     let files: Vec<Value> = publish
@@ -777,32 +793,28 @@ fn publish_json(publish: &Publish) -> Value {
                     Value::Object(bound)
                 })
                 .collect();
-            json!({
-                "name": target.name,
-                "kind": target.kind,
-                "repo": target.repo,
-                "access": target.access,
-                "dist_tag": target.dist_tag,
-                "formula": target.formula,
-                "environments": environments,
-            })
+            let mut entry = Map::new();
+            entry.insert("name".into(), json!(target.name));
+            entry.insert("kind".into(), json!(target.kind));
+            entry.insert("repo".into(), json!(target.repo));
+            entry.insert("access".into(), json!(target.access));
+            entry.insert("registry".into(), json!(target.registry));
+            entry.insert("repository".into(), json!(target.repository));
+            entry.insert("url".into(), json!(target.url));
+            entry.insert("formula".into(), json!(target.formula));
+            entry.insert("channel_tags".into(), json!(target.channel_tags));
+            entry.insert("environments".into(), json!(environments));
+            if let Some(objects) = &target.objects {
+                let objects: Vec<Value> = objects
+                    .iter()
+                    .map(|object| json!({ "file": object.file, "key": object.key }))
+                    .collect();
+                entry.insert("objects".into(), json!(objects));
+            }
+            Value::Object(entry)
         })
         .collect();
     value.insert("targets".into(), json!(targets));
-    if !publish.environments.is_empty() {
-        let environments: Vec<Value> = publish
-            .environments
-            .iter()
-            .map(|environment| {
-                json!({
-                    "target": environment.target,
-                    "env": environment.env,
-                    "name": environment.name,
-                })
-            })
-            .collect();
-        value.insert("environments".into(), json!(environments));
-    }
     if let Some(reuse) = &publish.reuse_from {
         value.insert(
             "reuse_from".into(),
@@ -853,66 +865,16 @@ fn print(
     decisions: &[release_model::decide::Decision],
 ) {
     use release_model::decide::Outcome;
-    let mut counts = (0usize, 0usize, 0usize);
+    let mut counts = (0usize, 0usize, 0usize, 0usize);
     for decision in decisions {
         match &decision.outcome {
             Outcome::Release(latest) => {
                 counts.0 += 1;
-                let build = latest.build_commit.as_deref().unwrap_or(head);
-                let at = if build == head { " at-head" } else { "" };
-                println!(
-                    "decision {} {} release {} tag {} rebuild-at {} release-file {} build-commit {build}{at}",
-                    decision.line,
-                    decision.channel,
-                    latest.version,
-                    latest.tag,
-                    latest.rebuilt_at.as_deref().unwrap_or("null"),
-                    latest.release
-                );
-                println!("tag-message {} {}", latest.tag, latest.identity);
-                for component in &latest.components {
-                    for publish in &component.publish {
-                        println!(
-                            "publish {} {} to [{}]",
-                            component.component,
-                            publish.artifact,
-                            publish.to.join(" ")
-                        );
-                        for file in &publish.files {
-                            println!(
-                                "file {} {} {} {}",
-                                component.component,
-                                publish.artifact,
-                                file.platform.as_deref().unwrap_or("-"),
-                                file.name
-                            );
-                        }
-                        for environment in &publish.environments {
-                            println!(
-                                "environment {} {} {} {} name {}",
-                                component.component,
-                                publish.artifact,
-                                environment.target,
-                                environment.env,
-                                environment.name
-                            );
-                        }
-                        if let Some(reuse) = &publish.reuse_from {
-                            println!(
-                                "reuse {} {} from {} tag {} record {}",
-                                component.component,
-                                publish.artifact,
-                                reuse.version,
-                                reuse.tag,
-                                reuse.record
-                            );
-                        }
-                    }
-                }
-                println!("order [{}]", latest.order.join(" "));
-                for change in &latest.deferred {
-                    println!("pending {} deferred by {}", change, latest.version);
-                }
+                print_release(decision, "release", latest, head, 0);
+            }
+            Outcome::Published { latest, pending } => {
+                counts.3 += 1;
+                print_release(decision, "published", latest, head, *pending);
             }
             Outcome::None {
                 version,
@@ -1001,11 +963,120 @@ fn print(
         .map(|watermark| format!(" assumed-covered-at={watermark}"))
         .unwrap_or_default();
     println!(
-        "decide branch={branch} head={head}{assumed} channels=[{}] decisions={} release={} none={} error={}",
+        "decide branch={branch} head={head}{assumed} channels=[{}] decisions={} release={} published={} none={} error={}",
         channels.join(" "),
         decisions.len(),
         counts.0,
+        counts.3,
         counts.1,
         counts.2
     );
+}
+
+/// The lines of a release or a published decision: the decision, the
+/// tag's message, then each artifact's targets, files, environments and
+/// reuse, the order and the deferred changes.
+fn print_release(
+    decision: &release_model::decide::Decision,
+    word: &str,
+    latest: &Latest,
+    head: &str,
+    pending: usize,
+) {
+    let build = latest.build_commit.as_deref().unwrap_or(head);
+    let at = if build == head { " at-head" } else { "" };
+    let pending = if pending > 0 {
+        format!(" pending {pending}")
+    } else {
+        String::new()
+    };
+    println!(
+        "decision {} {} {word} {} tag {} rebuild-at {} release-file {} build-commit {build}{at}{pending}",
+        decision.line,
+        decision.channel,
+        latest.version,
+        latest.tag,
+        latest.rebuilt_at.as_deref().unwrap_or("null"),
+        latest.release
+    );
+    println!("tag-message {} {}", latest.tag, latest.identity);
+    for component in &latest.components {
+        for publish in &component.publish {
+            println!(
+                "publish {} {} to [{}]",
+                component.component,
+                publish.artifact,
+                publish.to.join(" ")
+            );
+            for target in &publish.targets {
+                println!(
+                    "target {} {} {}",
+                    component.component,
+                    publish.artifact,
+                    target_text(target)
+                );
+                for object in target.objects.iter().flatten() {
+                    println!(
+                        "object {} {} {} {} key {}",
+                        component.component, publish.artifact, target.name, object.file, object.key
+                    );
+                }
+            }
+            for file in &publish.files {
+                println!(
+                    "file {} {} {} {}",
+                    component.component,
+                    publish.artifact,
+                    file.platform.as_deref().unwrap_or("-"),
+                    file.name
+                );
+            }
+            for environment in &publish.environments {
+                println!(
+                    "environment {} {} {} {} name {}",
+                    component.component,
+                    publish.artifact,
+                    environment.target,
+                    environment.env,
+                    environment.name
+                );
+            }
+            if let Some(reuse) = &publish.reuse_from {
+                println!(
+                    "reuse {} {} from {} tag {} record {}",
+                    component.component, publish.artifact, reuse.version, reuse.tag, reuse.record
+                );
+            }
+        }
+    }
+    println!("order [{}]", latest.order.join(" "));
+    for change in &latest.deferred {
+        println!("pending {} deferred by {}", change, latest.version);
+    }
+}
+
+/// `NAME kind KIND`, then each setting the target has, as `KEY VALUE`,
+/// and its channel's tags as `channel-tags [TAG...]`.
+fn target_text(target: &release_model::decide::To) -> String {
+    let mut text = format!("{} kind {}", target.name, target.kind);
+    let settings = [
+        ("repo", &target.repo),
+        ("access", &target.access),
+        ("registry", &target.registry),
+        ("repository", &target.repository),
+        ("url", &target.url),
+        ("formula", &target.formula),
+    ];
+    for (key, value) in settings {
+        if let Some(value) = value {
+            text.push_str(&format!(" {key} {value}"));
+        }
+    }
+    if !target.channel_tags.is_empty() {
+        text.push_str(&format!(
+            " channel-tags [{}]",
+            target.channel_tags.join(" ")
+        ));
+    }
+    text
 }

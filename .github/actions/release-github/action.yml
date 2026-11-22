@@ -1,26 +1,32 @@
-# Publishes one release decision of `relmap decide` as a GitHub
-# release, minting its annotated tag. See README.md beside this file.
-name: Publish a relmap release on GitHub
+# One release decision of `relmap decide` as a GitHub release: staged
+# as a draft before release-mint, published after it. See README.md
+# beside this file.
+name: Stage or publish a relmap release on GitHub
 description: >-
-  Check the built files against a release decision, stage them on a
-  draft release, mint the annotated tag at the build commit and publish
-  the release; every step can be run again after a failure.
+  Stage a release decision's built files and their SHA256SUMS on a
+  draft release (step stage, before release-mint), or publish the
+  draft once its tag is minted, checking every asset against the tag
+  (step publish); either can be run again after a failure.
 
 inputs:
+  step:
+    description: "stage: check the files and upload them to a draft release; publish: publish the draft once the tag is minted. No default."
+    required: true
   release:
-    description: One release decision of `relmap decide --json` (schema 2), as JSON.
+    description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
     required: true
   files:
-    description: The directory holding exactly the files the decision's artifacts deliver to the target.
-    required: true
+    description: For stage, the directory holding exactly the files the decision's artifacts deliver to the target; publish reads none.
+    default: ""
   target:
-    description: The github-release target to publish to; by default the only one the decision's artifacts go to.
+    description: The github-release target; by default the only one the decision's artifacts go to.
     default: ""
   token:
     description: >-
       A token that can write the target repository's contents (releases
-      and tags): the workflow's own with contents write for its own
-      repository.
+      and tags) and, where the build commit's workflow files differ from
+      the default branch's, its workflows: a stored token such as
+      secrets.RELMAP_RELEASE_TOKEN, as GITHUB_TOKEN never may.
     default: ${{ github.token }}
 
 runs:
@@ -30,6 +36,7 @@ runs:
       run: '"$GITHUB_ACTION_PATH/publish.sh"'
       env:
         GH_TOKEN: ${{ inputs.token }}
+        INPUT_STEP: ${{ inputs.step }}
         INPUT_RELEASE: ${{ inputs.release }}
         INPUT_FILES: ${{ inputs.files }}
         INPUT_TARGET: ${{ inputs.target }}

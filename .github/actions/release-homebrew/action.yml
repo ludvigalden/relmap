@@ -1,0 +1,55 @@
+# Writes the Homebrew formula of one release decision of `relmap
+# decide` into its tap. See README.md beside this file.
+name: Publish a relmap release to a Homebrew tap
+description: >-
+  Render a formula from a template with the release's version and each
+  platform's GitHub release asset url and sha256, and commit it to each
+  homebrew-tap target's repository, last of a release's targets: an
+  identical formula, or one of a higher version, is left alone.
+
+inputs:
+  release:
+    description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
+    required: true
+  template:
+    description: >-
+      The formula template file, with {{version}}, {{tag}}, {{line}},
+      and {{url:PLATFORM}} and {{sha256:PLATFORM}} for each platform
+      ({{url}} and {{sha256}} when the tap gets one file).
+    required: true
+  tap-token:
+    description: >-
+      A token that can write the tap repository's contents: a GitHub
+      App installation token or a fine-grained token; the workflow's
+      own token cannot write another repository. No default.
+    required: true
+  target:
+    description: The homebrew-tap target to write; by default every one the decision's artifacts go to.
+    default: ""
+  path:
+    description: The formula's path in the tap; by default Formula/<formula>.rb.
+    default: ""
+  branch:
+    description: The tap branch to commit to; by default the tap's default branch.
+    default: ""
+  repository:
+    description: The repository holding the release's tag, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: A token that can read the repository's tags and the GitHub release (contents read).
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_TEMPLATE: ${{ inputs.template }}
+        INPUT_TAP_TOKEN: ${{ inputs.tap-token }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
