@@ -1,0 +1,16 @@
+// The deploy action of the fake cloud: one script serves every form,
+// by RELMAP_DEPLOY_FORM; its state is a directory per deployment under
+// $FAKE_CLOUD, which e2e.sh sets and inspects.
+repo tern {
+    action fake-deploy kind=deploy tool=core.sh {
+        about "Deploys the api bundle to the fake cloud of e2e.sh"
+        on repo
+        probe "sh" "cloud/deploy.sh"
+        plan "sh" "cloud/deploy.sh"
+        apply "sh" "cloud/deploy.sh"
+        drift "sh" "cloud/deploy.sh" {
+            ok 0
+            findings 2
+        }
+    }
+}
