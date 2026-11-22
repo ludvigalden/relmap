@@ -121,7 +121,16 @@ token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 ```
 
 On a 403 from such a call the step fails with one error naming this
-cause and the secret.
+cause and the secret. Give the job the secret's presence as well, and
+the error says which token GitHub refused: the workflow's own (the
+secret is not set, or not visible to the job, as an environment's
+secret is not), or the stored one (it lacks a permission, does not
+list the repository, or has expired):
+
+```yaml
+env:
+  RELMAP_RELEASE_TOKEN_SET: ${{ secrets.RELMAP_RELEASE_TOKEN != '' }}
+```
 
 ## Testing
 

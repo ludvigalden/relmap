@@ -31,7 +31,20 @@ api_failed() {
 ref_failed() {
   if grep -q 'HTTP 403' "$work/api.err"; then
     sed 's/^/  /' "$work/api.err" >&2
-    fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) as the secret RELMAP_RELEASE_TOKEN, and pass it as this action's token input"
+    # The job may say whether it passed RELMAP_RELEASE_TOKEN
+    # (RELMAP_RELEASE_TOKEN_SET, true or false), so the error can say
+    # which token was refused rather than which one might have been.
+    case "${RELMAP_RELEASE_TOKEN_SET:-}" in
+    true)
+      fail "$* (HTTP 403): the token in the secret RELMAP_RELEASE_TOKEN was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. It needs Contents read/write and Workflows read/write on $repo: a fine-grained token must list this repository and not be expired, a GitHub App installation must grant both permissions"
+      ;;
+    false)
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. The secret RELMAP_RELEASE_TOKEN is not set, or not visible to this job (it must be a repository or organization Actions secret, not an environment's or Dependabot's): store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) under that name"
+      ;;
+    *)
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) as the secret RELMAP_RELEASE_TOKEN, and pass it as this action's token input"
+      ;;
+    esac
   fi
   api_failed "$*"
 }

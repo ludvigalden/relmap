@@ -299,6 +299,13 @@ for mode in digest download; do
     check "one error, naming RELMAP_RELEASE_TOKEN and the Workflows permission" eval \
       '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && grep -q "as the secret RELMAP_RELEASE_TOKEN" "$work/stderr" && grep -q "Workflows read/write" "$work/stderr"'
     check "publishes nothing" eval '[ "$(jq "map(select(.draft | not)) | length" "$work/state/releases.json")" = 0 ]'
+    # Told which token it was given, the error says which one GitHub
+    # refused.
+    RELMAP_RELEASE_TOKEN_SET=false FAKE_GH_FORBID="$call" run "the workflow's own token refused ($call)" 1 "The secret RELMAP_RELEASE_TOKEN is not set, or not visible to this job"
+    check "one error" eval '[ "$(grep -c "^::error" "$work/stderr")" = 1 ]'
+    RELMAP_RELEASE_TOKEN_SET=true FAKE_GH_FORBID="$call" run "the stored token refused ($call)" 1 "the token in the secret RELMAP_RELEASE_TOKEN was refused"
+    check "one error, naming the Workflows permission" eval \
+      '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && grep -q "Workflows read/write" "$work/stderr"'
     run "re-run with a token that may" 0 "published relmap 0.3.0"
     check "publishes" published_ok 0.3.0
   done
