@@ -433,6 +433,13 @@ declaration whose program is looked up only at `tool run`), so the
 clean-admission gate is a clean task; a map that wants them configures
 the check form with `parse ctxmod.diagnostics`.
 
+The library also declares the map's work resolver, `ctxmod work tests
+--resolve`: a work reference is a ctxmod work item, and `relmap test
+--work ITEM` runs the work tests it and the items beneath it keep in
+the work store, each item's under `tests/<repository>/`, mirroring the
+repository (`reference/work_tests.md`, "ctxmod work items"). A map's
+own `work` node replaces it.
+
 | Action              | Kind | Selects                                                                                                                                                                         | Default | Labels | Notes                                                                                                     |
 | ------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------ | --------------------------------------------------------------------------------------------------------- |
 | `ctxmod.vet`        | lint | `module.yaml`, the files of `context/` and `context.*/` roots, and the profile, package, skill, source and tool entrypoints, not generated, not fixture, never `context.local/` | on      | -      | ctxmod 0.1.0; `ctxmod vet --root .`, one task a repository, `narrow widen`; exit 1 when it found an error |
