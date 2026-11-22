@@ -407,7 +407,8 @@ profile terraform layer=ecosystem {
     // deployment target, `setting stack "DIR"` naming the stack. The
     // stack takes `variable "relmap"` from $RELMAP_DEPLOY_VARS and
     // stamps what it deployed in `output "relmap"` (a terraform_data
-    // holding version, build and since); the probe reads that output.
+    // holding version, build and since, the time of the apply, not the
+    // plan's); the probe reads that output.
     // One state per deployment comes from the map's backend
     // configuration: configure terraform.tofu-deploy { env
     // RELMAP_DEPLOY_BACKEND "key={deploy.deployment}.tfstate" }.
@@ -455,16 +456,8 @@ profile terraform layer=ecosystem {
             findings 2
         }
     }
-    // A stack deployed per deployment: `deploy terraform.terraform-deploy` on a
-    // deployment target, `setting stack "DIR"` naming the stack. The
-    // stack takes `variable "relmap"` from $RELMAP_DEPLOY_VARS and
-    // stamps what it deployed in `output "relmap"` (a terraform_data
-    // holding version, build and since); the probe reads that output.
-    // One state per deployment comes from the map's backend
-    // configuration: configure terraform.terraform-deploy { env
-    // RELMAP_DEPLOY_BACKEND "key={deploy.deployment}.tfstate" }.
-    // The plan form saves the plan apply applies; drift plans with
-    // -detailed-exitcode against what is live.
+    // As tofu-deploy, with terraform: configure terraform.terraform-deploy
+    // { env RELMAP_DEPLOY_BACKEND "..." }.
     action terraform-deploy kind=deploy tool=terraform.terraform {
         about "Plans and applies a stack per deployment, its state keyed by the deployment's name"
         on repo
@@ -474,11 +467,6 @@ profile terraform layer=ecosystem {
         // The tool must release the state lock.
         grace "2m"
         exclusive "terraform:{deploy.setting.stack}:{deploy.deployment}"
-        // What the official login actions leave in the environment:
-        // optional, and withheld from every task that does not declare
-        // it. A non-secret value of six or more characters under one of
-        // these names (AWS_REGION=eu-north-1) is masked in what relmap
-        // shows, too.
         secret "AWS_*" {
             optional #true
         }
