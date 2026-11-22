@@ -327,10 +327,9 @@ pub(super) fn shown_changes(
     )
 }
 
-/// The record's sections in the configuration's category order, any
-/// other section after them by name. Under a filter, an item covering
-/// a change outside `shown` is dropped, and so is a section left empty;
-/// an item covering no change is release prose and always kept.
+/// The record's sections in category order, others after by name.
+/// A filter drops items covering changes outside `shown` and sections
+/// left empty; an item covering no change is prose and stays.
 fn sections(record: &Record, config: &Settled, shown: Option<&BTreeSet<String>>) -> Value {
     let order = config.category_names();
     let rank = |name: &str| {

@@ -35,11 +35,9 @@ impl Tier {
     }
 }
 
-/// The tier of each of a line's kept records, in their newest-first
-/// order. The current release is always in full; every stable release
-/// counts its position among the line's stable releases, the current
-/// one included when it is stable, so a current prerelease takes no
-/// stable slot.
+/// The tier of each kept record, newest first. The current release is
+/// in full; a stable one's tier counts its place among stable releases,
+/// so a current prerelease takes no stable slot.
 fn tiers(kept: &[&Kept<'_>]) -> Vec<Tier> {
     let mut stable = 0;
     let mut others = 0;
@@ -551,10 +549,9 @@ fn one_line(text: &str) -> String {
         .join(" ")
 }
 
-/// Authored text as `verbatim` gives it, each line filled to `WIDTH`
-/// at spaces: the first line after `first`, every other after `rest`,
-/// which keeps a list item's continuation inside the item. Fenced
-/// code, indented code, headings and table rows are kept as written.
+/// Authored text filled to `WIDTH` at spaces, the first line after
+/// `first` and the rest after `rest` to keep list items whole. Code,
+/// headings and table rows are kept as written.
 fn wrap(text: &str, first: &str, rest: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     let mut fence: Option<&str> = None;

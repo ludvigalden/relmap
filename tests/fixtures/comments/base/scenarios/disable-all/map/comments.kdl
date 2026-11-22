@@ -1,0 +1,6 @@
+// Code comments are not held to a limit at all.
+repo demo {
+    comments {
+        disable code reason="the sources predate the limit"
+    }
+}

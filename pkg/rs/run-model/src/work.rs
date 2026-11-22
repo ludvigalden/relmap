@@ -1794,11 +1794,9 @@ fn unrun(cx: &Cx<'_>, want: &[ActionKind], file: &WorkFile) -> (Unrun, String) {
     })
 }
 
-/// Whether a task of the plan runs the work file, places it as a
-/// companion or is handed the directory it lies in as its work tests'
-/// own (data kept beside them, read from there), or a row says already
-/// what became of it. The one place that decides what "accounted for"
-/// means.
+/// Whether the plan accounts for the work file: a task runs it, places
+/// it as a companion or is handed its directory, or a row says what
+/// became of it. The one definition of "accounted for".
 fn accounted(plan: &Plan, repo: &str, path: &str) -> bool {
     let lies_at = absolute(repo, path);
     plan.tasks

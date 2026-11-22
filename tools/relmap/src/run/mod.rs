@@ -3,6 +3,7 @@
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
 mod batching;
+mod comments;
 mod commits;
 mod committed;
 mod discover;
@@ -693,12 +694,25 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     {
         options.prelude.push(task);
     }
+    // The comment check, over the mapped files of the request.
+    if request.verb == Verb::Check
+        && (lint || named.contains(comments::TASK))
+        && let Some(task) = comments::task(&world, &from_root)
+    {
+        options.prelude.push(task);
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
 
 /// The built-in tasks of `check` and `fix` that `--only` may name beside
 /// the declared actions.
-const BUILTINS: [&str; 4] = ["files", "commits", committed::TASK, scan::TASK];
+const BUILTINS: [&str; 5] = [
+    "files",
+    "commits",
+    committed::TASK,
+    scan::TASK,
+    comments::TASK,
+];
 
 /// Takes the built-in task names out of `--only`, and answers them. When
 /// `--only` named nothing else, no declared action is planned.

@@ -1,0 +1,20 @@
+// A repository the comment check reads: sources, a script, a data file
+// and notes, and a corpus of fixture data. The map's comments block
+// comes from the case's overlay.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    area "src" "scripts" "data" "notes" "map"
+    area "corpus" role=fixture
+    class source {
+        tags source
+        glob "*.rs" "*.py"
+    }
+    class script {
+        tags source
+        glob "*.sh"
+    }
+    class data {
+        tags source
+        glob "*.toml" "*.txt"
+    }
+}

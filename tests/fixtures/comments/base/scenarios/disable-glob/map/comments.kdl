@@ -1,0 +1,6 @@
+// Code comments are not held to a limit in two files.
+repo demo {
+    comments {
+        disable code "src/long.rs" "src/tall.*" reason="vendored prose, kept as written"
+    }
+}

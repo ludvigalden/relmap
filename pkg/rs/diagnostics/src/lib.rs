@@ -1161,6 +1161,16 @@ codes! {
     /// A declaration of the scan that cannot be used as written.
     SCAN_DECLARATION = "RELMAP-POL007", "scan-declaration", Error,
         "<declaration>: <why>";
+    /// A block of comments goes over the limits of its kind.
+    COMMENT_BLOCK = "RELMAP-POL008", "comment-block", Error,
+        "<path>:<line>: a <kind> comment block of <lines> line(s) and <chars> character(s) is over its limits (<limits>)";
+    /// A comment kind turned off, said on every run.
+    COMMENT_EXCUSED = "RELMAP-POL009", "comment-excused", Info,
+        "disable <kind> <target>: <reason>";
+    /// A declaration of the comment check that cannot be used as
+    /// written.
+    COMMENT_DECLARATION = "RELMAP-POL010", "comment-declaration", Error,
+        "<declaration>: <why>";
 
     // ---- what a discovery says of the declared relations (RELMAP-EXE090, 091)
     /// A relation the map declares for cases whose engine, reporting

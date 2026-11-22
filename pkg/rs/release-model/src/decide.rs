@@ -1,9 +1,6 @@
-//! What CD must do for each line and channel a branch publishes on:
-//! [`plan`] finds every sealed version the remote has not tagged, or
-//! the tagged current one, the caller reads each release commit and the
-//! current tags' objects, and [`decide`] judges each in [`line_order`].
-//! A release or a published one names, per artifact and target, what a
-//! publisher needs: the package, the target's settings, the object keys.
+//! What CD must do per line and channel: [`plan`] finds the sealed
+//! versions the remote has not tagged, the caller reads their commits
+//! and tags, and [`decide`] judges each in [`line_order`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -927,10 +924,9 @@ fn latest_of(
     })
 }
 
-/// Each change that needs the line's release and that `release` does
-/// not account for, with its commits: neither it nor a release of the
-/// line of lower precedence, on any channel, carries it, and it does
-/// not defer it. A stable release's changes never block the next rc.
+/// Each change needing the line's release that `release` leaves
+/// unaccounted, with its commits: no release of the line at or below
+/// it carries or defers it. A stable release never blocks the next rc.
 fn unaccounted(
     inputs: &Inputs,
     state: &ReleaseState<'_, '_>,
@@ -959,10 +955,9 @@ fn unaccounted(
         .collect())
 }
 
-/// The public identifier `artifact` of the component at `path`
-/// publishes as, from what its kinds read: an npm tarball's package is
-/// the component's id in the node dimension, an OCI image's only an id
-/// the map declares; a declared id wins over what a kind reads.
+/// The identifier `artifact` of the component at `path` publishes as:
+/// an npm tarball's is the node id, an OCI image's only a declared
+/// one; a declared id wins over what a kind reads.
 fn package(identities: &Identities, artifact: &Artifact, path: &str) -> Option<String> {
     let unit = identities.unit(path)?;
     match artifact.kind {
@@ -996,10 +991,9 @@ fn base_of(component: &str) -> &str {
 }
 
 /// The files `artifact` is built as for `version`: its `name` template
-/// expanded once per platform, or once with no platform. `{version}`
-/// is the version, `{triple}` the platform, `{binary}` and
-/// `{component}` the last segment of the component's path; any other
-/// placeholder, or one without a value, stays as written.
+/// expanded per platform, or once. `{version}`, `{triple}`, and
+/// `{binary}`/`{component}` (the path's last segment) are filled; any
+/// other placeholder stays as written.
 fn files(artifact: &Artifact, component: &str, version: &str) -> Vec<File> {
     let Some(template) = &artifact.file_name else {
         return Vec::new();

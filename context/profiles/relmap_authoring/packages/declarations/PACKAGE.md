@@ -66,6 +66,10 @@ Read on demand:
   `core.work-ref` set, disabling a pattern, accepting a match, the
   window of history and what `map.local/` may say —
   `reference/pattern_scans.md`
+- how long a block of comments may grow: the `comments` block, what a
+  block is and how it is counted, the built-in kinds and their
+  extensions, a map's own kinds and limits, and disabling a kind —
+  `reference/comment_limits.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
   (normalisation, fixture data, class attributes, LFS, the `lfs` rule

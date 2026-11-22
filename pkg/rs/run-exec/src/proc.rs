@@ -450,11 +450,10 @@ pub fn run(spec: Spec<'_>, limits: Limits, cancel: &Cancel) -> io::Result<Output
         .stdin(if spec.stdin.is_some() {
             Stdio::piped()
         } else if spec.echo.is_some() && !io::stdin().is_terminal() {
-            // Piped or redirected input is the tool's. A terminal is not:
-            // the process runs in a group of its own, in the background,
-            // where the terminal would stop it on its first read; it reads
-            // end of input instead. An interactive action owns the
-            // terminal (`run_interactive`).
+            // Piped input is the tool's; a terminal is not, since the
+            // process runs in its own background group and would stop
+            // on its first read. Interactive actions own the terminal
+            // (`run_interactive`).
             Stdio::inherit()
         } else {
             Stdio::null()

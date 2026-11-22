@@ -588,11 +588,10 @@ impl Placer<'_> {
         self.classes.of(path, findings)
     }
 
-    /// The part a file of `class` belongs to, and every component that
-    /// contains the part: the nearest component of the kind the part's
-    /// kind sits within, any component at the part's own path whose kind
-    /// contains the class, and every component that includes it; with
-    /// the part's kind and the first of those components.
+    /// The part a file of `class` belongs to, its kind, and the
+    /// components containing it: the nearest of the kind it sits within,
+    /// any at its path whose kind holds the class, and every one that
+    /// includes it. The first of them is its home.
     fn part(&self, path: &str, class: &str) -> Option<(String, BTreeSet<String>, Home)> {
         let (name, kind, home) = self
             .catalog

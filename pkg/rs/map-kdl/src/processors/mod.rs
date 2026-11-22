@@ -6,6 +6,7 @@
 
 mod artifacts_kdl;
 mod choice_kdl;
+mod comments_kdl;
 mod committed_kdl;
 mod edges_kdl;
 mod files_kdl;
@@ -26,12 +27,12 @@ mod workspace_kdl;
 use kdlith_engine::item_type;
 
 use crate::types::{
-    AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Commits, Configure,
-    Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes, Gitignore,
-    Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Lfs, Line, Parser, PatternSet, Policy,
-    Prefer, RecipeTemplate, RepoEnv, Repository, Rule, Scan, SecretBinding, SecretSource,
-    SignalSource, Style, Suite, Suppress, Tag, Target, TestProvider, TestsAllow, Tool, Track, Unit,
-    Untested, Untracked, Withhold, Work, Workspace,
+    AcceptLicence, Action, Adopt, Apply, Area, Artifact, Check, Choose, Class, Comments, Commits,
+    Configure, Disable, Edge, Enable, Exclude, Facet, FailOn, File, FixOrder, Gate, GitAttributes,
+    Gitignore, Ignore, IgnoreSet, Include, InferenceDef, Input, Kind, Lfs, Line, Parser,
+    PatternSet, Policy, Prefer, RecipeTemplate, RepoEnv, Repository, Rule, Scan, SecretBinding,
+    SecretSource, SignalSource, Style, Suite, Suppress, Tag, Target, TestProvider, TestsAllow,
+    Tool, Track, Unit, Untested, Untracked, Withhold, Work, Workspace,
 };
 use crate::{bindings, contexts, types};
 
@@ -96,6 +97,7 @@ item_type! {
         TestsAllow => TestsAllow,
         Scan => Scan,
         PatternSet => PatternSet,
+        Comments => Comments,
     }
 }
 
@@ -142,6 +144,7 @@ const HANDLERS: &[&[::kdlith_engine::Handler<Item>]] = &[
     tests_kdl::HANDLERS,
     committed_kdl::HANDLERS,
     scan_kdl::HANDLERS,
+    comments_kdl::HANDLERS,
 ];
 
 /// Everything this processor declares about the schema it reads.

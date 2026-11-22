@@ -1,0 +1,7 @@
+// A kind of the map's own, for notes, and an extension that takes it.
+repo demo {
+    comments {
+        kind prose chars=50
+        extension "txt" kind=prose delimiter="#"
+    }
+}

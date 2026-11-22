@@ -1,0 +1,8 @@
+// How long a block of comments may grow here: the built-in limits, 250
+// characters and 5 lines for code comments. Script and data comments
+// stay unlimited: the schemas and libraries document each node at
+// length.
+repo relmap {
+    comments {
+    }
+}

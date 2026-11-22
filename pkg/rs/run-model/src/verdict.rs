@@ -192,10 +192,9 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         .tasks
         .iter()
         .any(|task| task.status != TaskStatus::Skipped);
-    // Test tasks that were asked for and every one passed by with a
-    // reason that is no failure (a declared outcome skip such as "no
-    // tests collected", an opt-in, a disabled action): the run executed
-    // no test, so it vouches for none, whatever else ran beside them.
+    // Requested test tasks all passed by without failing (a declared
+    // skip such as "no tests collected", an opt-in, a disabled action):
+    // no test ran, so the run vouches for none.
     let passed_by = |task: &TaskRecord| {
         task.status == TaskStatus::Skipped
             && matches!(&task.cause, Some(Cause::Skip(reason))

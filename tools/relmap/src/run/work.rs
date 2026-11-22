@@ -499,11 +499,9 @@ struct Walked {
     links: Vec<(String, String)>,
 }
 
-/// Every file under `dir` of the work-test directory at `base`: `.git`,
-/// the directories a tool prunes and the other work-test directories of
-/// the run are not entered. A link is read only where it resolves to a
-/// file inside the directory; one that leaves it is listed as not
-/// followed.
+/// Every file under `dir` of the work-test directory at `base`, not
+/// entering `.git`, pruned directories or other work-test directories.
+/// A link is read only when it resolves inside; others are listed.
 fn walk(
     base: &Path,
     dir: &str,
