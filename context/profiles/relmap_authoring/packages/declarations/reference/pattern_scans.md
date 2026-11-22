@@ -3,7 +3,8 @@
 The `scan` task of `relmap check` reads what a repository would publish
 and fails on each line a pattern in effect matches: every tracked
 file's lines and every tracked path, and the messages, added lines and
-touched paths of the commits of a window of history. A map declares the
+touched paths of the commits of a window of history, a merge's
+resolution among them. A map declares the
 patterns, by name, in one `scan` block or several; one with no `scan`
 block has no scan.
 
@@ -104,8 +105,15 @@ The commits whose messages, added lines and touched paths are read:
 
 The task's row says the window it read and the commits it spans
 (`100 commit(s) of the window (last 100 (the default)): 3e08fa648065..624e6bd4044a`).
-A merge's message is read; what it brings in is read in the commits it
-merges.
+
+A merge's message is read, and so is its resolution: the lines it adds
+that none of its parents has, as git's combined diff (`git show --cc`)
+shows them, such as a conflict resolved with a line neither side
+wrote. What it keeps from a parent is read in that parent's commits,
+not again in the merge, so an acceptance of the commit that added a
+line covers it wherever a merge carries it. A finding in a resolution
+reads `commit SHA adds PATH:LINE`, as one in any other commit does,
+and the row counts the merges (`3 merge(s): message and resolution`).
 
 A window that cannot be read as declared withholds the verdict (exit
 3, `incomplete`), never passes: a floor the repository does not hold or
@@ -144,7 +152,12 @@ or `accept` without `reason=` does not read.
 - what git does not track: `map.local/`, ignored and untracked files;
 - the content of binary files (a NUL in their first 8000 bytes), whose
   paths are still read; the row counts them;
-- what a merge brings in, which its parents' commits carry.
+- the lines of a text file over 500 KiB (512,000 bytes; a file of
+  exactly that size is read), whose path is still read: each one is
+  named on standard error (`note: scan: PATH is over 500 KiB: its path
+  is read, its lines are not`) and the row counts them, so a run says
+  what it did not read;
+- what a merge keeps from its parents, which their commits carry.
 
 The scan writes nothing and fixes nothing: `relmap fix` does not run
 it. `--only scan` runs it alone.

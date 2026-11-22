@@ -30370,3 +30370,95 @@ case scan-deny-literal
     stderr src/a.txt:1: deny matches
     stderr-lacks src/a.txt:2
     stderr 2 error(s)
+
+# A merge's resolution is read: a line it adds that neither parent has
+# fails, though the tree no longer holds it.
+case scan-merge-resolution
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git checkout -q -b side
+    step stub write src/b.txt side
+    step git commit -q -am side
+    step git checkout -q main
+    step stub write src/b.txt main
+    step git commit -q -am main
+    try git merge -q side
+    step stub write src/b.txt resolved TKT-9
+    step git commit -q -am merge
+    step stub write src/b.txt resolved
+    step git commit -q -am clean
+    run check --only scan
+    exit 1
+    stderr commit 304b21c4b608 adds src/b.txt:2: ticket matches "TKT-9"
+    stderr 1 merge(s): message and resolution
+    stderr 1 error(s)
+
+# The near miss: a merge that keeps what a side added adds nothing of
+# its own. The side's commit carries the line, and its acceptance is
+# all the history needs.
+case scan-merge-keeps-sides
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step git checkout -q -b side
+    step stub write src/b.txt side TKT-5
+    step git commit -q -am side
+    step git checkout -q main
+    step stub write src/b.txt main
+    step git commit -q -am main
+    try git merge -q side
+    step stub write src/b.txt main side TKT-5
+    step git commit -q -am merge
+    step stub write src/b.txt main side
+    step git commit -q -am clean
+    step stub cp variants/accept-kept.kdl map/accept.kdl
+    run check --only scan
+    exit 0
+    stderr info[RELMAP-POL005]: accept ticket commit=e0a8ecf5499029e42430355175e6d6d57351fcf6: the side named its ticket before the rule
+    stderr 1 merge(s): message and resolution
+    stderr-lacks 706383135
+    stderr-lacks matches
+
+# A text file over 500 KiB has its path read and its lines skipped, and
+# the run names it: the token it holds is not read.
+case scan-text-over-cap
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step sh variants/large.sh 512000
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub append src/large.txt TKT-1
+    run check --only scan
+    exit 0
+    stderr note: scan: src/large.txt is over 500 KiB: its path is read, its lines are not
+    stderr 1 text file(s) over 500 KiB not read
+    stderr-lacks TKT-1
+
+# The near miss: a file of exactly 500 KiB is not over, and is read.
+case scan-text-at-cap
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step sh variants/large.sh 511994
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub append src/large.txt TKT-1
+    run check --only scan
+    exit 1
+    stderr src/large.txt:5121: ticket matches "TKT-1"
+    stderr-lacks over 500 KiB
+    stderr 1 error(s)

@@ -21,6 +21,11 @@ pub(crate) const TASK: &str = "scan";
 /// NUL among them, as git decides.
 const SNIFF: usize = 8000;
 
+/// The largest text file whose lines are read, in bytes (500 KiB): a
+/// larger one has its path read and its lines skipped, and the row
+/// names it.
+const MOST: usize = 500 << 10;
+
 /// The longest excerpt of a match a finding shows.
 const EXCERPT: usize = 80;
 
@@ -172,7 +177,8 @@ struct Commit {
     message: String,
     merge: bool,
     /// Each file the commit adds lines to or creates: its path and its
-    /// added lines with their line numbers.
+    /// added lines with their line numbers. For a merge, the lines its
+    /// resolution adds, which none of its parents has.
     files: Vec<(String, Vec<(u32, String)>)>,
 }
 
@@ -187,13 +193,16 @@ fn header_path(rest: &str) -> Option<String> {
 }
 
 /// The added lines of a commit's patch against its first parent (all of
-/// its lines for a root commit), and the paths it touches.
-fn added(patch: &str) -> Vec<(String, Vec<(u32, String)>)> {
+/// its lines for a root commit), and the paths it touches. A merge's
+/// combined diff has a column per parent: a line is added when every
+/// column holds `+`, and it is in the merge's tree unless one holds `-`.
+fn added(patch: &str, parents: usize) -> Vec<(String, Vec<(u32, String)>)> {
+    let columns = parents.max(1);
     let mut files: Vec<(String, Vec<(u32, String)>)> = Vec::new();
     let mut in_header = false;
     let mut next = 0u32;
     for line in patch.split('\n') {
-        if line.starts_with("diff --git ") {
+        if line.starts_with("diff --git ") || line.starts_with("diff --cc ") {
             in_header = true;
             continue;
         }
@@ -209,8 +218,9 @@ fn added(patch: &str) -> Vec<(String, Vec<(u32, String)>)> {
             }
             in_header = false;
         }
-        if let Some(hunk) = line.strip_prefix("@@ ") {
-            next = hunk
+        if line.starts_with("@@") {
+            next = line
+                .trim_start_matches('@')
                 .split(' ')
                 .find_map(|part| part.strip_prefix('+'))
                 .and_then(|range| range.split(',').next())
@@ -218,49 +228,52 @@ fn added(patch: &str) -> Vec<(String, Vec<(u32, String)>)> {
                 .unwrap_or(1);
             continue;
         }
-        if let Some(content) = line.strip_prefix('+')
+        let Some((marks, content)) = line.split_at_checked(columns) else {
+            continue;
+        };
+        if marks.contains('-') || !marks.chars().all(|mark| mark == '+' || mark == ' ') {
+            continue;
+        }
+        if marks.chars().all(|mark| mark == '+')
             && let Some((_, lines)) = files.last_mut()
         {
             lines.push((next, content.to_owned()));
-            next += 1;
         }
+        next += 1;
     }
     files
 }
 
 /// The commits of `listed`, read with one `git show` each: the message,
-/// whether it is a merge (whose patch is not read), and what it adds.
+/// whether it is a merge, and what it adds: a merge's combined diff,
+/// whose added lines are its resolution's.
 fn read_commit(root: &Path, sha: &str) -> Option<Commit> {
     let parents = text(root, &["rev-list", "--parents", "-n", "1", sha])?;
-    let merge = parents.split(' ').count() > 2;
+    let parents = parents.split(' ').count().saturating_sub(1);
+    let merge = parents > 1;
     let message = git(root, &["log", "-1", "--format=%B", sha])?;
     let message = String::from_utf8_lossy(&message).trim_end().to_owned();
-    let files = if merge {
-        Vec::new()
-    } else {
-        let patch = git(
-            root,
-            &[
-                "-c",
-                "core.quotePath=false",
-                "show",
-                "--format=",
-                "--patch",
-                "--unified=0",
-                "--no-renames",
-                "--no-ext-diff",
-                "--no-color",
-                "--no-textconv",
-                sha,
-            ],
-        )?;
-        added(&String::from_utf8_lossy(&patch))
-    };
+    let patch = git(
+        root,
+        &[
+            "-c",
+            "core.quotePath=false",
+            "show",
+            "--format=",
+            if merge { "--cc" } else { "--patch" },
+            "--unified=0",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-color",
+            "--no-textconv",
+            sha,
+        ],
+    )?;
     Some(Commit {
         sha: sha.to_owned(),
         message,
         merge,
-        files,
+        files: added(&String::from_utf8_lossy(&patch), parents),
     })
 }
 
@@ -300,6 +313,7 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
     // The tree: each tracked path, and each line of each text file as
     // the work tree holds it.
     let mut binary = 0;
+    let mut large: Vec<&str> = Vec::new();
     // Each tracked file's digest, and the lines a text file holds: an
     // acceptance of the file covers the commits that added them.
     let mut digests: BTreeMap<String, String> = BTreeMap::new();
@@ -324,6 +338,10 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
         }
         if bytes[..bytes.len().min(SNIFF)].contains(&0) {
             binary += 1;
+            continue;
+        }
+        if bytes.len() > MOST {
+            large.push(path);
             continue;
         }
         let content = String::from_utf8_lossy(&bytes);
@@ -459,8 +477,15 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
     if binary > 0 {
         detail.push_str(&format!("; {binary} binary file(s) not read"));
     }
+    // Each skipped file is named: a gate says what it did not read.
+    for path in &large {
+        eprintln!("note: scan: {path} is over 500 KiB: its path is read, its lines are not");
+    }
+    if !large.is_empty() {
+        detail.push_str(&format!("; {} text file(s) over 500 KiB not read", large.len()));
+    }
     if merges > 0 {
-        detail.push_str(&format!("; {merges} merge(s): message only"));
+        detail.push_str(&format!("; {merges} merge(s): message and resolution"));
     }
     record.findings = scanner.findings.len() as u64;
     if let Some(why) = inconclusive {
