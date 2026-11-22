@@ -197,7 +197,7 @@ gives, or by name or path where none is given.
 
 ## The deploy documents
 
-`relmap deploy` (`reference/verbs.md`) reads and writes four
+`relmap deploy` (`reference/verbs.md`) reads and writes five
 documents, each with the identity rules above; their full examples
 are the contract oracles under `tests/fixtures/contract/deploy/` of
 relmap's repository. Keys are sorted at every level.
@@ -210,9 +210,13 @@ relmap's repository. Keys are sorted at every level.
 | the input document  | `relmap.deploy-input/1.0`  | relmap, for a deploy task (`$RELMAP_DEPLOY_FILE`)                    |
 | a probe's answer    | `relmap.deploy-live/1.0`   | a deploy action's probe                                              |
 
-The plan holds `head`, `branch`, `remote`, `now`, `probed`, the
-`environments` in order (`name`, the environments it comes `after`,
-`approval`, `apply` and its `deployments`), the total `order`,
+The plan holds `head`, `branch`, `remote`, `now`, `probed`, `to` (the
+version a break-glass plan rolls to, which `deploy apply` judges with
+again, or null), the `environments` in order (`name`, the environments
+it comes `after`, `approval`, `apply` and its `deployments`; with
+`--env`, the environments it promotes from are listed too, with
+`apply: false`, and only the environments asked for have their
+deployments in `order` and `deployments`), the total `order`,
 `counts` by state, and each deployment: its `target` (`name`, `kind`,
 `action`), `environment` (`name`, `deployment`, `channel`,
 `settings`, `promote`, `drift`), `line`, `component`, `channel`, the
@@ -222,23 +226,33 @@ target `version`, `build`, `tag`, `build_commit` and `release`,
 `before_code`, what is `live` with `probed_at`, and the judgement:
 `state` (`deploy`, `live`, `waiting`, `blocked`, `error`, `unprobed`),
 `direction` (`forward`, `back`, `reconcile`), `reason`, `until`,
-`after`, `waits_on`, `approval`, `prepared` and `code`. An
-environment's `apply` is true when it holds a `deploy`, or a
-promotion with no soak waiting on a `deploy` of the same build in
-this plan.
+`after`, `waits_on`, `approval`, `prepared` and `code` (the code of
+every `blocked` and `error` item). An environment's `apply` is true
+when it holds a `deploy`, or a promotion with no soak waiting on a
+`deploy` of the same build in this plan. `deploy apply` deploys a
+deployment only at the plan's `version` and `build`.
 
 A probe document holds `head`, `environment`, `probed_at`, `drift`
-and each deployment's `id`, target `version` and `build`, `live`,
+and each deployment's `id`, target `version` and `build` (judged on
+what the probe found, so a prepared plan is the one an apply would
+deploy), `live`,
 `prepared` (`path`, `version`, `build`, or null) and `task` (`exit`,
 `seconds`). Beside it, `deploy probe --prepare DIR` leaves for each
 prepared deployment `DIR/<id>/plan` (the plan file),
 `DIR/<id>/prepared.json` (the `prepared` object) and
-`DIR/<id>/plan.txt` (what the plan form printed, for a reviewer to
-read before approving).
+`DIR/<id>/plan.txt` (what the plan form printed, every secret value
+masked, for a reviewer to read before approving); `DIR/<id>/` is made
+private (mode 0700), since a saved plan can hold a stack's values in
+clear.
 
 A result document holds `head`, `environment`, `started_at`,
 `finished_at`, `complete` (every deployment `deployed` or `live`) and
 each deployment's `id`, `outcome` (`deployed`, `live`, `waiting`,
 `refused`, `failed`, `unverified`), `direction`, `version`, `build`,
 `previous`, `live`, `reason`, `code` and the `tasks` it ran (`form`,
-`exit`, `seconds`).
+`exit`, `seconds`). Besides the plan's reasons, `reason` is one of
+`file-digest-differs`, `environment-refused` (another deployment's
+file differs, so nothing is applied), `live-changed`, `target-changed`,
+`prepared-mismatch`, `plan-failed`, `apply-failed`, `probe-failed`,
+`not-live-after-apply` and `after` (a deployment it follows was not
+deployed, or a form failed before it).
