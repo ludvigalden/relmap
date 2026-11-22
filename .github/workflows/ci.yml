@@ -1,18 +1,19 @@
 # The gate on every change, run by the relmap built from the same tree.
 #
-# The setup-relmap action, used from this checkout, builds the relmap of
-# this tree in the target directory relmap's own cargo tasks use, and
-# caches relmap's store: the tools keyed on what decides them, the build
-# directories per job and run. When a job's build inputs are those its
-# cached builds were made from, cargo reuses them instead of rebuilding
-# what a fresh checkout touched.
+# `build` builds once what every other job compiles: the relmap of this
+# tree (the setup-relmap action, used from this checkout, builds it in
+# the target directory relmap's own cargo tasks use), the binaries the
+# map's build action makes, and the check and clippy units. It saves
+# relmap's store under the build group `gate`; `check` and the fixture
+# shards restore that build and reuse it, building only what it lacks.
 #
 # `check` runs the checks the map declares. The fixture suite runs in
 # four shards side by side, each taking every fourth case of the suite's
 # own list (tests/fixtures/cases.txt), so together they run every case.
-# Pushes to main save the caches (check, and the first shard for the
-# shards); a pull request restores them and saves nothing, so the cache
-# quota stays with main.
+#
+# Pushes to main keep the build they save, for the next run to start
+# from. A pull request's run saves its build only for its own jobs to
+# restore, and `cleanup` deletes it once they are done.
 name: gate
 
 on:
@@ -24,47 +25,72 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # What the cargo builds read: the workspace and its crates, the harness
+  # and the stub, and the map and sources that make relmap's commands.
+  BUILD_INPUTS: |
+    Cargo.toml
+    Cargo.lock
+    rust-toolchain.toml
+    pkg
+    tools
+    tests/tools
+    map
+    sources.kdl
+  # Beside the map, what the schema tool's pin and recipe read: the
+  # generator stamp and the root manifest naming its rev.
+  TOOL_INPUTS: |
+    map
+    sources.kdl
+    rust-toolchain.toml
+    Cargo.toml
+    pkg/rs/map-kdl/kdlith-manifest
+
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The presented version reads the commit graph and the tags.
+          fetch-depth: 0
+      # The relmap of this tree, presenting its version: the release's
+      # on a release commit, else X.Y.Z+unknown.HASH.
+      - uses: ./.github/actions/setup-relmap
+        with:
+          build-group: gate
+          cache-key-files: ${{ env.TOOL_INPUTS }}
+          build-inputs: ${{ env.BUILD_INPUTS }}
+      - name: Build what the gate's jobs compile
+        run: |
+          relmap run relmap.bins
+          relmap run rust.check
+          relmap run rust.clippy
+
+  check:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           # The changelog's per-version files and coverage read the
           # commit graph and the release tags.
           fetch-depth: 0
-      # The relmap of this tree, presenting its version: the release's
-      # on a release commit, else X.Y.Z+unknown.HASH.
       - uses: ./.github/actions/setup-relmap
         with:
-          save-cache: ${{ github.event_name == 'push' }}
-          # Beside the map, what the schema tool's pin and recipe read:
-          # the generator stamp and the root manifest naming its rev.
-          cache-key-files: |
-            map
-            sources.kdl
-            rust-toolchain.toml
-            Cargo.toml
-            pkg/rs/map-kdl/kdlith-manifest
-          # What the cargo builds read: the workspace and its crates,
-          # the harness and the stub, and the map and sources that make
-          # relmap's commands.
-          build-inputs: |
-            Cargo.toml
-            Cargo.lock
-            rust-toolchain.toml
-            pkg
-            tools
-            tests/tools
-            map
-            sources.kdl
+          build-group: gate
+          save-cache: false
+          cache-key-files: ${{ env.TOOL_INPUTS }}
+          build-inputs: ${{ env.BUILD_INPUTS }}
       - name: Run the gate
         run: relmap check
 
   fixtures:
+    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -78,22 +104,10 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup-relmap
         with:
-          save-cache: ${{ github.event_name == 'push' && matrix.shard == 1 }}
-          cache-key-files: |
-            map
-            sources.kdl
-            rust-toolchain.toml
-            Cargo.toml
-            pkg/rs/map-kdl/kdlith-manifest
-          build-inputs: |
-            Cargo.toml
-            Cargo.lock
-            rust-toolchain.toml
-            pkg
-            tools
-            tests/tools
-            map
-            sources.kdl
+          build-group: gate
+          save-cache: false
+          cache-key-files: ${{ env.TOOL_INPUTS }}
+          build-inputs: ${{ env.BUILD_INPUTS }}
       - name: Run the fixture suite's shard
         run: |
           mapfile -t cases < <(awk -v n="$SHARDS" -v i="$SHARD" \
@@ -110,3 +124,28 @@ jobs:
             exit 1
           fi
           relmap test --only relmap.fixtures "${cases[@]}"
+
+  # A pull request's build was saved for this run's jobs alone: delete it
+  # once they are done, so pull requests do not crowd main's builds out
+  # of the repository's cache quota.
+  cleanup:
+    needs: [build, check, fixtures]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}
+      REF: refs/pull/${{ github.event.number }}/merge
+    steps:
+      - name: Delete this run's build cache
+        run: |
+          gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" \
+            -f key=relmap-v1-build- -f ref="$REF" -F per_page=100 \
+            --jq ".actions_caches[] | select(.key | endswith(\"$SUFFIX\")) | .id" |
+            while read -r id; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"
+              echo "deleted cache $id"
+            done

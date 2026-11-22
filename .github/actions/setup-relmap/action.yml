@@ -56,13 +56,18 @@ inputs:
       .tool-versions
   build-inputs:
     description: >-
-      Git pathspecs, one per line, of the tracked files the job's cargo
-      builds read, relative to working-directory. When the build caches
-      come back from a run of the same job whose fingerprint (these
-      files' content, the workflow file, the event, the toolchain and
-      the relmap in use) is this run's, the files get an old time so
-      cargo reuses the restored build instead of rebuilding everything a
-      fresh checkout touched. Empty turns it off.
+      Git pathspecs, one per line, of the tracked files the cargo builds
+      read, relative to working-directory. When the restored build
+      caches were made from these very files (with the same toolchain,
+      relmap and action), units built since they last changed are
+      reused instead of rebuilt for the times a fresh checkout gives
+      every file, and the others are built again. Empty turns it off.
+    default: ""
+  build-group:
+    description: >-
+      The name the build caches are kept under, by default the job's id.
+      Jobs that share one, such as a build job and the jobs that need
+      it, restore each other's builds.
     default: ""
   cache-prefix:
     description: The first part of every cache key; change it to start the caches afresh.
@@ -134,10 +139,10 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
           ${{ steps.plan.outputs.bootstrap-target }}
-        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
     - if: inputs.cache == 'true' && inputs.save-cache != 'true'
       uses: actions/cache/restore@v4
@@ -145,10 +150,10 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
           ${{ steps.plan.outputs.bootstrap-target }}
-        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-${{ steps.plan.outputs.digest }}-
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ github.job }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
 
     # relmap itself with the version it presents, per commit (or per

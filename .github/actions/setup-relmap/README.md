@@ -61,6 +61,7 @@ revision of `repository`, or another relmap checkout (with its history).
 | `save-cache`        | `true`                                                                          | `false` restores only; for pull requests, so the cache quota stays with the branches others restore from                                           |
 | `cache-key-files`   | `map`, `sources.kdl`, `rust-toolchain.toml`, `rust-toolchain`, `.tool-versions` | git pathspecs, one per line, of the tracked files whose content decides the tools; relative to `working-directory`                                 |
 | `build-inputs`      |                                                                                 | git pathspecs, one per line, of the tracked files the job's cargo builds read; with them unchanged since the cached build, cargo reuses it (below) |
+| `build-group`       | the job's id                                                                    | the name the build caches are kept under; jobs that share one restore each other's builds (below)                                                  |
 | `cache-prefix`      | `relmap-v1`                                                                     | the start of every cache key; change it to start afresh                                                                                            |
 | `install-tools`     | `false`                                                                         | run `relmap tools install` after setup; the run verbs install what they use on demand either way                                                   |
 | `working-directory` | `.`                                                                             | the repository root holding `map/`                                                                                                                 |
@@ -103,22 +104,36 @@ different rates:
 A fresh checkout gives every file the time of the checkout, so cargo
 would rebuild every crate of the workspace even when the build cache
 holds them built from the very same sources. With `build-inputs`, the
-action records a fingerprint with the build cache. It covers the blob
-ids of those files, the workflow file, the job, the event, the
-toolchain, the action's own script and the relmap in use. When the
-restored cache carries this run's fingerprint, the same job built the
-same inputs with the same commands, so the action gives those files a
-time older than any build and cargo reuses what was built. With any
-difference nothing is touched, and cargo rebuilds what the change
-reaches, as it always does.
+build cache carries a record: a fingerprint of the files those
+pathspecs name (their blob ids), the toolchain, the relmap in use and
+the action's own script, and the time since which every unit built is
+current for it.
 
-This is safe because a job saves its caches only when it succeeds,
-and a job that succeeded ran each of its cargo commands over exactly
-those inputs. List every tracked file a build reads (sources, manifests,
-lockfile, toolchain pin, and the map that makes relmap's commands); a
-file the list leaves out is not compared. A change to listed files
-rebuilds the workspace's crates, so the gain is for runs whose build
-inputs did not change: documentation, changelog, test data, re-runs.
+When a restored cache carries this run's fingerprint, the action first
+drops cargo's fingerprint of every unit of the workspace's packages
+that no run has built since that time, so cargo builds those again
+instead of trusting them. It then gives the build inputs a time older
+than any build, and cargo reuses the rest. With any difference nothing
+is touched, cargo rebuilds what the change reaches, and the record
+starts over at this job's start. A job saves its caches only when it
+passes.
+
+List every tracked file a build reads (sources, manifests, lockfile,
+toolchain pin, and the map that makes relmap's commands); a file the
+list leaves out is not compared. A change to the listed files rebuilds
+what it reaches, so the gain is largest for runs whose build inputs did
+not change: documentation, changelog, test data, re-runs.
+
+### Building once for several jobs
+
+Jobs run on machines of their own, so each restores the caches and
+builds what its commands need. `build-group` names the build caches
+after a group instead of the job: a job that builds everything the
+others compile, followed by jobs that `need` it with the same group and
+`save-cache: false`, has those jobs restore that build and compile
+nothing more. relmap's own `gate` workflow does this: `build` runs
+`relmap run relmap.bins`, `rust.check` and `rust.clippy`, and `check`
+and four fixture shards restore it.
 
 The language caches come with the store: a tool that declares a
 `cache` gets it under the store, so no separate `rust-cache` or
