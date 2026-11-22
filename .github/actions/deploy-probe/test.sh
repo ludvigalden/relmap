@@ -77,6 +77,13 @@ FAKE_RELMAP_SCENARIO=drifted INPUT_ENVIRONMENT=production INPUT_MODE=verify INPU
 check "outputs it as drifted, nothing missing" eval \
   'is drifted "[\"api-bundle@api-worker/production\"]" && is missing "[]" && is complete false'
 
+# A promotion source of a dispatch limited to production, as the
+# template probes it: what is live, for the decide job's --live, and no
+# plan saved.
+INPUT_ENVIRONMENT=staging INPUT_MODE=verify run "a promotion source, observed only" 0 "staging complete: false" probe
+check "asks relmap without --prepare or --drift, and writes live-staging.json" eval \
+  'asked "probe --env staging --branch main --remote origin" && jq -S . "$contract/live-staging.json" | cmp -s - "$out_dir/live-staging.json" && is prepared "" && [ ! -e "$out_dir/prepared" ]'
+
 FAKE_RELMAP_SCENARIO=cannot INPUT_ENVIRONMENT=production run "a probe that fails (exit 3)" 1 "could not probe production (exit 3): error\[RELMAP-DEP001\]" probe
 check "one error, no outputs" eval 'one_error && [ ! -s "$work/output" ]'
 FAKE_RELMAP_SCHEMA=relmap.deploy-probe/2.0 INPUT_ENVIRONMENT=production \

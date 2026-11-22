@@ -45,7 +45,7 @@ on:
     inputs:
       environment:
         type: string
-        description: only this environment
+        description: only this environment (the ones it promotes from are probed, never applied)
       to:
         type: string
         description: roll this environment to this published version (break-glass)
@@ -117,10 +117,14 @@ jobs:
       - uses: ludvigalden/relmap/.github/actions/deploy-probe@main
         with:
           environment: ${{ matrix.environment.name }}
+          # A dispatch with `environment` probes the environments it
+          # promotes from too (source: true), so its promotion can clear:
+          # what is live there only, no plan saved, no drift form.
+          mode: ${{ matrix.environment.source && 'verify' || 'probe' }}
           # Break-glass: the plan saved for the environment rolled to
           # `to`; the environments it promotes from are probed as they are.
           to: ${{ matrix.environment.name == inputs.environment && inputs.to || '' }}
-          drift: ${{ inputs.drift || github.event_name == 'schedule' }}
+          drift: ${{ !matrix.environment.source && (inputs.drift || github.event_name == 'schedule') }}
           out: ${{ runner.temp }}/deploy
       # The saved plans and the probe document; the plans' text is in the
       # job summary only, not in the artifact.

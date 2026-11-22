@@ -10,7 +10,9 @@
 #   1. first deploy: staging gets the newest release, 0.2.0 (releases
 #      converge; 0.1.0 is never deployed); production waits for staging
 #   2. ten minutes on: production waits for its 30-minute soak
-#   3. past the soak: production deploys, behind its required reviewer
+#   3. past the soak, a dispatch of production alone: staging is probed
+#      as the source it promotes from (observe only, no plan saved), and
+#      production deploys, behind its required reviewer
 #   4. a re-run: nothing to apply, every environment complete
 #   5. 0.2.0 yanked: staging rolls back to 0.1.0; a commit lands on
 #      main while production waits for its reviewer, so production's
@@ -170,23 +172,35 @@ output() {
 
 # flow N NOW: the template's jobs at the time NOW: plan (desired), a
 # probe per environment, decide, and an apply per environment to apply,
-# in order, each with the documents of the jobs before it.
+# in order, each with the documents of the jobs before it. With
+# dispatch=ENV, the workflow_dispatch of that environment alone: the
+# environments it promotes from are probed in mode verify, as the
+# template probes a source.
 flow() {
-  local env
+  local env mode env_drift
+  local only=()
   run="$work/run-$1"
   now="$2"
   export FAKE_CLOUD_NOW="$now"
   mkdir -p "$run/evidence"
   : >"$run/stderr"
   : >"$FAKE_CLOUD/calls"
-  step desired deploy-plan/plan.sh INPUT_STAGE=desired INPUT_OUT="$run/desired" INPUT_NOW="$now" || return 1
+  [ -z "${dispatch:-}" ] || only=(INPUT_ENVIRONMENT="$dispatch")
+  step desired deploy-plan/plan.sh INPUT_STAGE=desired INPUT_OUT="$run/desired" INPUT_NOW="$now" \
+    ${only[@]+"${only[@]}"} || return 1
   for env in $(output desired environments | jq -r '.[].name'); do
+    mode=probe
+    env_drift="${drift:-false}"
+    if [ "$(output desired environments | jq -r --arg e "$env" '.[] | select(.name == $e) | .source')" = true ]; then
+      mode=verify
+      env_drift=false
+    fi
     step "probe-$env" deploy-probe/probe.sh INPUT_ENVIRONMENT="$env" INPUT_OUT="$run/probe-$env" INPUT_NOW="$now" \
-      INPUT_DRIFT="${drift:-false}" || return 1
+      INPUT_MODE="$mode" INPUT_DRIFT="$env_drift" || return 1
     cp -R "$run/probe-$env/." "$run/evidence/"
   done
   step decide deploy-plan/plan.sh INPUT_STAGE=decide INPUT_LIVE="$run/evidence" INPUT_OUT="$run/plan" INPUT_NOW="$now" \
-    INPUT_ENVIRONMENTS="$(output desired environments)" || return 1
+    INPUT_ENVIRONMENTS="$(output desired environments)" ${only[@]+"${only[@]}"} || return 1
   # The saved plans are a moment older than the applies, as the
   # approval makes them.
   [ "$variant" = fake ] || sleep 2
@@ -253,7 +267,10 @@ check "2. production waits for its soak, nothing applies" eval \
 check "2. what is live in staging has not drifted" eval '[ "$(output probe-staging drifted)" = "[]" ]'
 
 : >"$FAKE_GH_LOG"
-check "3. past the soak" flow 3 "$(at 31)"
+dispatch=production check "3. past the soak, a dispatch of production alone" flow 3 "$(at 31)"
+check "3. staging is probed as the source production promotes from, observe only" eval \
+  '[ "$(output desired environments | jq -c "[.[] | [.name, .source]]")" = "[[\"staging\",true],[\"production\",false]]" ] &&
+   [ "$(output probe-staging prepared)" = "" ] && [ "$(jq -c "[.environments[] | [.name, .apply]]" "$run/plan/plan.json")" = "[[\"staging\",false],[\"production\",true]]" ]'
 check "3. production deploys 0.2.0 after its reviewer's environment is checked" eval \
   '[ "$(applied)" = production ] && [ "$(live_in production)" = 0.2.0 ] && grep -q "^GET repos/tern-dev/tern/environments/production$" "$FAKE_GH_LOG"'
 

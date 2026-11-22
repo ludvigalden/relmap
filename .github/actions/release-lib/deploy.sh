@@ -80,17 +80,18 @@ doc_check() {
   fail "relmap deploy wrote a document of schema $got; this action reads $want. Use the deploy actions of the same revision as the relmap that deploys"
 }
 
-# The environments of the plan $1 in its order (by the first of their
-# deployments in `order`), each as {name, observe, apply, approval,
-# after}; observe is the unprotected GitHub environment of the
-# read-only probe identity, <name>-observe, and after the environments
-# it follows (promotes from).
+# The environments of the plan $1 in its order (relmap lists them in
+# order), each as {name, observe, apply, approval, after, source};
+# observe is the unprotected GitHub environment of the read-only probe
+# identity, <name>-observe, after the environments it follows (promotes
+# from), and source true for an environment a plan limited with --env
+# reads only for the promotions it sources: listed with apply false and
+# none of its deployments in `order`, it is probed, never applied.
 plan_environments() {
   jq -c '.order as $order
     | [.environments[]
        | {name, observe: "\(.name)-observe", apply, approval, after: (.after // []),
-          at: ([.deployments[] as $d | $order | index($d)] | map(select(. != null)) | min // 1e9)}]
-    | sort_by(.at) | map(del(.at))' "$1"
+          source: (all(.deployments[]; . as $d | $order | index($d) == null) and (.deployments | length) > 0)}]' "$1"
 }
 
 # Sets protection to `protected` (required reviewers, at least one),

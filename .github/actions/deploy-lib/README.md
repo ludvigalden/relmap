@@ -33,11 +33,11 @@ every probe job, plans the environments whose probe documents are there
 (deploy-plan's `environments` input), leaves out the others and every
 environment that follows one of them, and the report job fails the run.
 
-| Event                                     | What runs                                                                                                                                                                              |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| the gate's `workflow_call`, after publish | every environment whose target changed: the first at once, protected ones after their reviewer                                                                                         |
-| `schedule` (hourly at :17)                | promotions whose soak elapsed, and `--drift` probes: drift is `blocked` (the run fails) unless the env says `drift reconcile`; see Concurrency for a reviewer slower than the interval |
-| `workflow_dispatch`                       | `environment` alone re-plans it; with `to`, break-glass to a published version, the probe of that environment saving the plan of `to`; `drift` checks drift now                        |
+| Event                                     | What runs                                                                                                                                                                                                                                             |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the gate's `workflow_call`, after publish | every environment whose target changed: the first at once, protected ones after their reviewer                                                                                                                                                        |
+| `schedule` (hourly at :17)                | promotions whose soak elapsed, and `--drift` probes: drift is `blocked` (the run fails) unless the env says `drift reconcile`; see Concurrency for a reviewer slower than the interval                                                                |
+| `workflow_dispatch`                       | `environment` alone re-plans it, its promotion sources probed (observe only, `mode: verify`) so a promotion can clear; with `to`, break-glass to a published version, the probe of that environment saving the plan of `to`; `drift` checks drift now |
 
 ## Approval
 
@@ -202,8 +202,10 @@ as the template runs them, one run per step:
 1. the first deploy: staging gets 0.2.0, the newest release; production
    waits for staging;
 2. ten minutes on: production waits for its 30-minute soak;
-3. past the soak: production deploys, its reviewer's environment
-   checked;
+3. past the soak, a dispatch of production alone: staging, the source
+   it promotes from, is probed observe only (`mode: verify`, no plan
+   saved) and read with `apply: false`, and production deploys, its
+   reviewer's environment checked;
 4. a re-run: nothing applies, no apply form runs, both environments
    verify complete;
 5. 0.2.0 yanked: staging rolls back to 0.1.0; a commit lands on

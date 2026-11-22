@@ -35,7 +35,7 @@ INPUT_STAGE=desired run "desired: the environments to probe" 0 "unprobed 4; 0 en
 check "asks relmap with --no-probe after fetching the tags" eval \
   'asked "plan --branch main --remote origin --no-probe" && count_is "^git fetch --quiet --tags origin$" 1'
 check "outputs the environments in order, with their observe environments" eval \
-  'is environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":false,\"approval\":\"none\",\"after\":[]},{\"name\":\"production\",\"observe\":\"production-observe\",\"apply\":false,\"approval\":\"environment\",\"after\":[\"staging\"]}]" && is count 2'
+  'is environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":false,\"approval\":\"none\",\"after\":[],\"source\":false},{\"name\":\"production\",\"observe\":\"production-observe\",\"apply\":false,\"approval\":\"environment\",\"after\":[\"staging\"],\"source\":false}]" && is count 2'
 check "nothing to apply, nothing waits or is blocked" eval \
   'is apply-environments "[]" && is apply-count 0 && is waiting "[]" && is blocked "[]"'
 check "outputs the plan's path and head" eval \
@@ -48,15 +48,34 @@ check "asks relmap with --live and --now" eval \
 check "the plan is relmap's document, byte for byte" eval \
   'jq -S . "$contract/plan.json" | cmp -s - "$(output plan)"'
 check "staging is to apply; production waits" eval \
-  'is apply-environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":true,\"approval\":\"none\",\"after\":[]}]" && is apply-count 1 && is unprobed-environments "[]"'
+  'is apply-environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":true,\"approval\":\"none\",\"after\":[],\"source\":false}]" && is apply-count 1 && is unprobed-environments "[]"'
 check "the waiting items, with the soak's until" eval \
   'is waiting "[{\"id\":\"api-bundle@api-worker/production\",\"reason\":\"soak\",\"until\":\"2026-11-22T12:05:00Z\"},{\"id\":\"api-image@api-run/production\",\"reason\":\"promotion\"}]" && is blocked "[]"'
 check "the summary tables every deployment" eval \
   'grep -q "^| \`api-image@api-run/staging\` | deploy (forward) | 3.0.0 | 2.7.0 |" "$work/summary" && [ "$(grep -c "^| \`api-" "$work/summary")" = 4 ]'
 
-INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENT=production INPUT_TO=3.0.0 \
+# A dispatch with `environment`: the environments it promotes from are
+# probed (observe only) and read, never applied.
+INPUT_STAGE=desired INPUT_ENVIRONMENT=production run "desired: one environment, with its promotion source" 0 "" plan
+check "asks relmap with --env" eval 'asked "plan --branch main --remote origin --no-probe --env production"'
+check "outputs production and staging, the source it promotes from, in order" eval \
+  'is environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":false,\"approval\":\"none\",\"after\":[],\"source\":true},{\"name\":\"production\",\"observe\":\"production-observe\",\"apply\":false,\"approval\":\"environment\",\"after\":[\"staging\"],\"source\":false}]" && is count 2'
+INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENT=production INPUT_ENVIRONMENTS="$(output environments)" INPUT_NOW=2026-11-22T12:00:00Z \
+  run "decide: one environment, judged with its source's probe" 0 "waiting 2" plan
+check "asks relmap with --env and the probe documents of both" eval \
+  'asked "plan --branch main --remote origin --live $work/live --env production --now 2026-11-22T12:00:00Z"'
+check "the plan holds production's deployments only, and staging with apply false" eval \
+  '[ "$(jq -c "[.deployments[].id], [.environments[] | [.name, .apply]]" "$(output plan)" | paste -sd " " -)" = "[\"api-bundle@api-worker/production\",\"api-image@api-run/production\"] [[\"staging\",false],[\"production\",false]]" ]'
+check "nothing of staging to apply" eval 'is apply-environments "[]" && is apply-count 0'
+mkdir -p "$work/live-prod"
+cp "$contract/live-production.json" "$work/live-prod/"
+INPUT_STAGE=decide INPUT_LIVE="$work/live-prod" INPUT_ENVIRONMENT=production \
+  run "decide: one environment without its source's probe" 1 "could not decide what main deploys (exit 3): relmap: $work/live-prod holds no live-staging.json; probe staging first" plan
+check "one error" one_error
+
+INPUT_STAGE=decide INPUT_LIVE="$work/live-prod" INPUT_ENVIRONMENT=production INPUT_TO=3.0.0 \
   run "decide: break-glass to a version for one environment" 0 "" plan
-check "asks relmap with --env and --to" eval 'asked "plan --branch main --remote origin --live $work/live --env production --to 3.0.0"'
+check "asks relmap with --env and --to; break-glass reads no source's probe" eval 'asked "plan --branch main --remote origin --live $work/live-prod --env production --to 3.0.0"'
 check "the plan relmap wrote records the version rolled to" eval '[ "$(jq -r .to "$(output plan)")" = 3.0.0 ]'
 check "the summary says it writes nothing durable and points at the yank" eval \
   'grep -q "^Break-glass: production rolls to 3.0.0 for this run only. Nothing durable is written" "$work/summary" && grep -q "yank it in its release record" "$work/summary"'
