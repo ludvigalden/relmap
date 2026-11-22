@@ -85,7 +85,7 @@ fi
 # map sees no node package in e2e/repo.
 mkdir -p "$repo/services/api"
 jq -n '{name: "tern-api", version: "0.0.0", private: true}' >"$repo/services/api/package.json"
-git init -q --bare "$work/origin.git"
+git init -q --bare -b main "$work/origin.git"
 git -C "$repo" init -q -b main
 g remote add origin "$work/origin.git"
 
@@ -231,7 +231,7 @@ applies_run() { grep -c '^apply ' "$FAKE_CLOUD/calls" || true; }
 # protected job waits: the checkout keeps the plan's head.
 land() {
   rm -rf "$work/other"
-  git clone -q "$work/origin.git" "$work/other"
+  git clone -q -b main "$work/origin.git" "$work/other"
   echo "// A note." >>"$work/other/changelog/config.kdl"
   git -C "$work/other" -c user.name=e2e -c user.email=e2e@relmap.invalid commit -q -a -m "changelog: a note"
   git -C "$work/other" push -q origin HEAD:main 2>/dev/null
