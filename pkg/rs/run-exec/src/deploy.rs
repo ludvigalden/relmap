@@ -1,8 +1,6 @@
-//! One form of a deploy action, run as one task: the action's tool from
-//! the store, its secrets from their sources, the caller's credentials
-//! withheld, its declared environment and the deployment's own
-//! variables set. What it printed comes back whole, for `relmap deploy`
-//! to read; nothing is rendered as a verdict.
+//! One form of a deploy action, run as one task with the action's tool,
+//! secrets and environment and the deployment's variables, caller
+//! credentials withheld. Its output comes back whole for `relmap deploy`.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;

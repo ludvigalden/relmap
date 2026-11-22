@@ -1,7 +1,6 @@
-//! The deploy judgement: for each deployment (one artifact to one
-//! environment of one deployment target), the version it should run,
-//! what is live, and whether to deploy now, wait or stop. Pure: the
-//! caller reads the tags, the release commits and the probes.
+//! The deploy judgement: per deployment, the version it should run,
+//! what is live, and whether to deploy, wait or stop. Pure: the caller
+//! reads the tags, release commits and probes.
 
 use std::collections::{BTreeMap, BTreeSet};
 

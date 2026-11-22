@@ -1,8 +1,6 @@
-//! What `vet map` says of deployments beyond each target alone: the
-//! deploy action each deployment target runs, the one artifact it
-//! takes, promotions in a cycle across targets, an environment that
-//! takes every release in turn from one that skips them, and where a
-//! deploy finds the image or the files it delivers.
+//! What `vet map` says of deployments across targets: each target's
+//! deploy action and single artifact, promotion cycles, `steps all`
+//! from an environment that skips, and where an image or file is found.
 
 use std::collections::{BTreeMap, BTreeSet};
 

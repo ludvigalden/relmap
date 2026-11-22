@@ -1,6 +1,5 @@
-//! The times and durations relmap reads and writes: RFC 3339 instants
-//! as seconds since the epoch, and the `30m`-style durations the map
-//! declares. One implementation for every crate that reads them.
+//! The RFC 3339 instants and `30m`-style durations relmap reads and
+//! writes, as seconds: one implementation for every crate.
 
 /// Seconds since the epoch of an RFC 3339 time:
 /// `YYYY-MM-DDTHH:MM:SS[.fraction]` then `Z`, `±HH:MM` or `±HHMM` (as

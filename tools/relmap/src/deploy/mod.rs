@@ -1,9 +1,6 @@
-//! `relmap deploy`: what each deployment of the branch should run, what
-//! is live, and whether to deploy it now. `plan` judges, `probe` asks
-//! one environment what is live, `apply` deploys what its environment
-//! may. Tags are read through git and never fetched; the deploy forms
-//! run as the map declares them, with the tool store and the secrets
-//! of any other task.
+//! `relmap deploy`: `plan` judges what each deployment should run,
+//! `probe` asks one environment what is live, `apply` deploys what it
+//! may. Tags are read through git, never fetched.
 
 mod apply;
 mod form;

@@ -1,8 +1,6 @@
-//! Running one form of a deployment's deploy action, and reading what
-//! its probe answers. Each form is one task: the action planned with
-//! the form in its `run` slot and the deployment's `{deploy.*}` values,
-//! run by the executor with the action's tool, secrets and environment,
-//! the deployment's `RELMAP_DEPLOY_*` variables and its two files.
+//! One form of a deployment's deploy action, planned in the action's
+//! `run` slot with the `{deploy.*}` values and run as one task, and the
+//! reading of what its probe answers.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

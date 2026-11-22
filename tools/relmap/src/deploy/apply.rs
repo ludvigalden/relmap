@@ -1,9 +1,6 @@
-//! `relmap deploy apply`: deploy what one environment of a plan may
-//! deploy now. The plan is advice on what is live: apply probes again,
-//! judges again with the other environments' documents of the run, and
-//! applies only what it judges `deploy`, each checked live after. What
-//! it deploys is held to the plan: the version the plan (and whoever
-//! approved it) saw, at the commit the branch is at.
+//! `relmap deploy apply`: probe and judge one environment again, apply
+//! what it judges `deploy` and check it live, holding to the version the
+//! plan was approved for at the branch's commit.
 
 use std::collections::BTreeMap;
 use std::io::Read as _;

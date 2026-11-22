@@ -1,8 +1,6 @@
-//! What a `target` declares that the schema cannot refuse: each kind
-//! takes only its own settings, an OCI registry names its host, an
-//! object store names a bucket URL and an object key template that
-//! expands to one key per file, and a deployment target's environments
-//! promote from environments it has.
+//! What a `target` declares that the schema cannot refuse: each kind's
+//! own settings, an OCI registry's host, an object store's bucket and
+//! per-file key, and promotions between a target's own environments.
 
 use map_kdl::types::{Target, TargetKind};
 
