@@ -88,15 +88,25 @@ tern_build 1.4.0 rebuilt
 run "a rebuild the tag does not list" 1 "the files are not the build the tag was minted from" publish
 check "calls crane for nothing" eval 'count_is "^crane " 0'
 
-# A layout of two manifests is refused.
+# A layout of two manifests is refused: by release-mint, which reads
+# each layout's manifest digest into the tag, and by release-oci, for a
+# tag minted before release-mint did (its message holds no OCI lines).
 fresh
 RELEASE="$(tern_decision 1.4.0)"
 tern_build 1.4.0
 mkdir -p "$work/two" && tar -C "$work/two" -xf "$work/files/tern-api-1.4.0.oci.tar"
 jq '.manifests += .manifests' "$work/two/index.json" >"$work/two/i" && mv "$work/two/i" "$work/two/index.json"
 tar -C "$work/two" -cf "$work/files/tern-api-1.4.0.oci.tar" .
-tern_mint
-run "a layout of two manifests" 1 "names 2 manifests" publish
+run "release-mint refuses a layout of two manifests" 1 "names 2 manifests" \
+  env INPUT_RELEASE="$RELEASE" INPUT_FILES="$work/files" "$here/../release-mint/mint.sh"
+check "calls nothing" eval '[ ! -s "$work/log" ]'
+(cd "$work/files" && find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum) >"$work/legacy.sums"
+jq -n --rawfile sums "$work/legacy.sums" --arg c "$COMMIT" \
+  '{tag: "tern-v1.4.0", message: ("blake3:2222\n\n" + $sums), object: $c, type: "commit"}' >"$work/legacy.json"
+PATH="$work/bin:$PATH" gh api -X POST repos/tern-dev/tern/git/tags --input "$work/legacy.json" >"$work/legacy.tag"
+jq -n --arg sha "$(jq -r .sha "$work/legacy.tag")" '{ref: "refs/tags/tern-v1.4.0", sha: $sha}' >"$work/legacy.ref"
+PATH="$work/bin:$PATH" gh api -X POST repos/tern-dev/tern/git/refs --input "$work/legacy.ref" >/dev/null
+run "a layout of two manifests under a tag minted before the OCI lines" 1 "names 2 manifests" publish
 check "writes nothing" crane_writes 0
 
 fresh

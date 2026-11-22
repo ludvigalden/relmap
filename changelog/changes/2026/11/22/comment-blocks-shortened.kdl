@@ -1,0 +1,8 @@
+change comment-blocks-shortened {
+    summary "Shorten the code's own comment blocks to the new limits"
+    category internal
+    impact internal
+    touches "pkg/rs/map-model" "pkg/rs/release-model" "pkg/rs/run-exec" "pkg/rs/run-model" "pkg/rs/tool-store" "tools/relmap"
+    commit "21c014f0f77b417f4bc2d47055442ed52a44c36b"
+    detail "Comment blocks across the workspace's own crates and the CLI, over the code-comment limits the comments task now enforces (250 characters, 5 lines), are shortened; nothing a relmap user sees changes."
+}

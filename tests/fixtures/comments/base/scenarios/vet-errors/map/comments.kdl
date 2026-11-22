@@ -1,0 +1,10 @@
+// Declarations the check cannot use as written.
+repo demo {
+    comments {
+        kind prose chars=50
+        kind prose lines=2
+        extension "md" kind=prose
+        extension "txt" kind=essay delimiter="#"
+        disable essay reason="no kind is named so"
+    }
+}

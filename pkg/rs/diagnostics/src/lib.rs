@@ -3,6 +3,7 @@
 //! never renumbered or reused.
 
 pub mod json;
+pub mod time;
 
 /// How much a diagnostic weighs: an error fails the run, a warning is
 /// reported and never does.
@@ -137,6 +138,27 @@ codes! {
     /// object key template that names an unknown placeholder or no file.
     TARGET_DECLARATION = "RELMAP-MAP016", "target-declaration", Error,
         "target <name> kind=<kind> <reason>";
+    /// A deployment target cannot be deployed as declared: no deploy
+    /// action, one that names no `kind=deploy` action, a promotion from
+    /// no environment or in a cycle, or more than one artifact.
+    DEPLOYMENT_DECLARATION = "RELMAP-MAP017", "deployment-declaration", Error,
+        "target <name> <reason>";
+    /// An OCI image is delivered to a deployment target and to no
+    /// registry: nothing names the image a deploy pulls.
+    IMAGE_UNREGISTERED = "RELMAP-MAP018", "image-unregistered", Error,
+        "artifact <name> is an oci-image delivered to deployment target <target> and to no oci-registry target: nothing names the image to pull";
+    /// A promotion from an environment on another channel of an
+    /// artifact that embeds its version: the builds never equal.
+    PROMOTION_NEVER_EQUAL = "RELMAP-MAP019", "promotion-never-equal", Warning,
+        "target <name> env <env> promotes from <env> on channel <channel>, but artifact <name> embeds its version: the two builds never equal, so <env> never deploys";
+    /// A file artifact delivered to a deployment target is published
+    /// nowhere a deploy can fetch it from.
+    DEPLOY_FILES_UNPUBLISHED = "RELMAP-MAP020", "deploy-files-unpublished", Warning,
+        "artifact <name> is delivered to deployment target <target> and to no github-release or object-store target: deploy apply needs --files";
+    /// A preset deployment target's default deploy action is declared
+    /// by no imported library.
+    DEPLOY_ACTION_UNIMPORTED = "RELMAP-MAP021", "deploy-action-unimported", Warning,
+        "target <name> kind=<kind> deploys through <action> by default, which no imported library declares";
     /// A unit reference names no component, or a part path no file.
     UNKNOWN_UNIT = "RELMAP-LINK001", "unknown-unit", Error,
         "<what> names unit \"<path>\", which the map does not hold";
@@ -261,6 +283,68 @@ codes! {
     /// The runtime edges between lines order them in a cycle.
     DELIVERY_CYCLE = "RELMAP-DEC003", "delivery-cycle", Error,
         "the lines cannot be delivered in order: <cycle>";
+    /// A deploy probe answered nothing relmap can read.
+    PROBE_UNREADABLE = "RELMAP-DEP001", "probe-unreadable", Error,
+        "<deployment>: the probe <reason>";
+    /// The live build is a release newer than the target version.
+    LIVE_AHEAD = "RELMAP-DEP002", "live-ahead", Error,
+        "<deployment>: <version> is live, newer than the target <version>; yank it or roll back with --to";
+    /// The live build is no release of the line.
+    LIVE_UNKNOWN = "RELMAP-DEP003", "live-unknown", Error,
+        "<deployment>: the live build <build> is no release of line <line>";
+    /// A file handed to `deploy apply` differs from the tag's digest.
+    FILE_DIGEST_DIFFERS = "RELMAP-DEP004", "file-digest-differs", Error,
+        "<deployment>: file <file> has sha256 <digest>, but tag <tag> lists <digest>";
+    /// The release's tag lacks a digest the deployment needs.
+    TAG_INCOMPLETE = "RELMAP-DEP005", "tag-incomplete", Error,
+        "<deployment>: tag <tag> lists no <sha256|oci> digest of <file>";
+    /// What is live changed between the plan and the apply.
+    LIVE_CHANGED = "RELMAP-DEP006", "live-changed", Error,
+        "<deployment>: <build> is live now, but the plan saw <build>; plan again";
+    /// After apply, the probe does not see the target build live.
+    NOT_LIVE_AFTER_APPLY = "RELMAP-DEP007", "not-live-after-apply", Error,
+        "<deployment>: after apply the probe answers <state>, not <version> live";
+    /// `--to` names no release the environment can deploy.
+    UNDEPLOYABLE_VERSION = "RELMAP-DEP008", "undeployable-version", Error,
+        "--to <version> names no published, unyanked release of line <line> on channel <channel>";
+    /// A plan or probe document was made at another commit than HEAD.
+    DOCUMENT_ELSEWHERE = "RELMAP-DEP009", "document-elsewhere", Error,
+        "<file> was made at <commit>, not at HEAD <commit>";
+    /// A prepared plan is missing or prepared for another build.
+    PREPARED_MISMATCH = "RELMAP-DEP010", "prepared-mismatch", Error,
+        "<deployment>: the prepared plan <path> <reason>";
+    /// The probe reports that the live deployment drifted.
+    DEPLOY_DRIFT = "RELMAP-DEP011", "deploy-drift", Warning,
+        "<deployment>: the live <version> drifted from what was applied";
+    /// A deployment target's deploy action resolves to no action.
+    DEPLOY_ACTION_MISSING = "RELMAP-DEP012", "deploy-action-missing", Error,
+        "target <name> deploys through <action>, which the map does not declare";
+    /// What apply would deploy is not what the plan it was handed
+    /// judged, so not what was approved.
+    TARGET_CHANGED = "RELMAP-DEP013", "target-changed", Error,
+        "<deployment>: the plan deploys <version>, but <version> is the target now; plan again";
+    /// A probe answered `unknown`.
+    PROBE_UNKNOWN = "RELMAP-DEP014", "probe-unknown", Error,
+        "<deployment>: the probe cannot say what is live: <detail>";
+    /// A promotion with a soak whose source answered no `since`.
+    SINCE_UNKNOWN = "RELMAP-DEP015", "since-unknown", Error,
+        "<deployment>: <source> is live with no since, so its soak of <soak> cannot be judged";
+    /// Every release of the deployment's line on its channel is yanked.
+    NO_RELEASE = "RELMAP-DEP016", "no-release", Error,
+        "<deployment>: every release of line <line> on <channel> is yanked";
+    /// The release's tag names another commit than its release commit.
+    TAG_MOVED = "RELMAP-DEP017", "tag-moved", Error,
+        "<deployment>: tag <tag> names another commit than the release commit of <release>";
+    /// The release's tag carries another identity than its version file.
+    PUBLISHED_VERSION_CHANGED = "RELMAP-DEP018", "published-version-changed", Error,
+        "<deployment>: tag <tag> carries another identity than the version file of <version>: the published release changed";
+    /// No commit of HEAD's history touched the release record.
+    RELEASE_COMMIT_UNKNOWN = "RELMAP-DEP019", "release-commit-unknown", Error,
+        "<deployment>: no commit of HEAD's history touched <release>, so tag <tag> cannot be checked against its release commit; in a shallow checkout run git fetch --unshallow";
+    /// The branch on the remote moved past the commit a plan was made
+    /// at: a newer run plans again.
+    PLAN_SUPERSEDED = "RELMAP-DEP020", "plan-superseded", Error,
+        "<plan> was made at <commit>, and <branch> on <remote> is at <commit>: a newer run plans again; nothing was applied";
     /// A dependency path the map's rule forbids exists.
     RULE_VIOLATION = "RELMAP-RULE001", "rule-violation", Error,
         "rule <name>: <consumer> reaches <dependency> along <path>, which the rule forbids (<reason>)";
@@ -328,6 +412,9 @@ codes! {
     /// A release's compat range is not one relmap accepts.
     MALFORMED_COMPAT_RANGE = "RELMAP-REL004", "malformed-compat-range", Error,
         "release <line> <version> declares compat range \"<range>\" for line <line>, which is malformed: <reason>";
+    /// A release record is yanked but carries no seal.
+    YANKED_UNSEALED = "RELMAP-REL005", "yanked-unsealed", Error,
+        "release <line> <version> is yanked but not sealed; only a sealed release can be yanked";
     /// Two rewrite records map one old commit to different
     /// replacements.
     CONFLICTING_REPLACEMENT = "RELMAP-RWR001", "conflicting-replacement", Error,
@@ -609,6 +696,9 @@ codes! {
     /// `--work` is given together with paths.
     WORK_TAKES_NO_PATH = "RELMAP-REQ034", "work-takes-no-path", Error,
         "--work runs what its own arguments name; it takes no PATH (<paths>)";
+    /// A deploy action is named outside `relmap deploy`.
+    DEPLOY_ACTION_NAMED = "RELMAP-REQ035", "deploy-action-named", Error,
+        "<action> is a deploy action: only relmap deploy runs it";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -1070,6 +1160,16 @@ codes! {
         "accept <pattern> <target> excuses nothing: <why>";
     /// A declaration of the scan that cannot be used as written.
     SCAN_DECLARATION = "RELMAP-POL007", "scan-declaration", Error,
+        "<declaration>: <why>";
+    /// A block of comments goes over the limits of its kind.
+    COMMENT_BLOCK = "RELMAP-POL008", "comment-block", Error,
+        "<path>:<line>: a <kind> comment block of <lines> line(s) and <chars> character(s) is over its limits (<limits>)";
+    /// A comment kind turned off, said on every run.
+    COMMENT_EXCUSED = "RELMAP-POL009", "comment-excused", Info,
+        "disable <kind> <target>: <reason>";
+    /// A declaration of the comment check that cannot be used as
+    /// written.
+    COMMENT_DECLARATION = "RELMAP-POL010", "comment-declaration", Error,
         "<declaration>: <why>";
 
     // ---- what a discovery says of the declared relations (RELMAP-EXE090, 091)

@@ -1,0 +1,33 @@
+{
+  "artifacts": [
+    "api-bundle",
+    "api-image"
+  ],
+  "bump": "major",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000026"
+      ],
+      "id": "api-contract-pagination",
+      "via": [
+        "services/api"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "services-api",
+  "heads": [
+    "c0ffee0000000000000000000000000000000026"
+  ],
+  "id": "tern-api",
+  "identity": "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2",
+  "line": "api",
+  "path": "services/api",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000026",
+  "release": "changelog/releases/2026/10/24/api-3.0.0.kdl",
+  "schema": 1,
+  "version": "3.0.0"
+}

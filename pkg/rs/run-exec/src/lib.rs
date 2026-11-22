@@ -3,6 +3,7 @@
 //! reports via `run-model` records, and releases and redacts secrets.
 
 mod cases;
+pub mod deploy;
 pub mod discover;
 mod earlier;
 mod engine;
@@ -447,10 +448,10 @@ pub fn run(
         linger: options.linger,
     };
     let vault = secrets::Vault::new(decls, options, store, &repo, &scratch, limits);
-    // A fix checks first, then runs only the fixers that check calls
-    // for, and re-checks only what their writes can have changed: each
-    // pass is told what the passes before it finished. A caller that
-    // hands the run finished tasks of its own keeps the plain order.
+    // A fix checks, runs only the fixers the check calls for, and
+    // re-checks what they may have changed, each pass told what the
+    // earlier ones finished. A caller with finished tasks of its own
+    // keeps the plain order.
     let staged_fix = recheck.is_some() && options.earlier.is_none();
     let collected = Arc::new(Earlier::collecting());
     let reading_options = Options {
@@ -493,11 +494,9 @@ pub fn run(
             .collect()
     };
 
-    // A pass that only reads the tree is held to leaving it as it was:
-    // a check, a test run (unless the caller guards the whole run
-    // itself), the first check of a fix and its re-check, armed once its
-    // fixers wrote. The writing pass of a fix, an install and a run
-    // write by design.
+    // A reading pass must leave the tree as it was: a check, a test
+    // run (unless the caller guards it), and a fix's check and re-check.
+    // A fix's writing pass, an install and a run write by design.
     let arm = || options.tree_guard.as_ref().and_then(|TreeGuard(arm)| arm());
     let mut guarded: Vec<(TaskRecord, Vec<Finding>)> = Vec::new();
     let mut fix_tasks: Vec<Task> = plan.tasks.clone();
@@ -695,10 +694,9 @@ pub fn run(
             .push(("plan_id".to_owned(), format!("\"{}\"", plan_id(plan))));
     }
 
-    // A prominent skip the caller allows is only listed: it keeps its
-    // name and no longer withholds the verdict. A skip that leaves what
-    // was asked unverifiable (no tool, no install, a failed
-    // prerequisite) is never allowed, whatever the caller says.
+    // An allowed prominent skip is only listed and stops withholding
+    // the verdict. A skip leaving the request unverifiable (no tool, no
+    // install, a failed prerequisite) is never allowed.
     let allowed = |reason: &mut SkipReason| {
         if reason.prominent()
             && !matches!(

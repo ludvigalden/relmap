@@ -21,6 +21,7 @@ schema map version="0" {
     import "tests.kdl"
     import "committed.kdl"
     import "scan.kdl"
+    import "comments.kdl"
 
     types {
         string Name {
@@ -240,6 +241,8 @@ schema map version="0" {
         // the pattern scan (scan.kdl)
         children scan max-occurs=1
         children pattern-set
+        // the comment check (comments.kdl)
+        children comments max-occurs=1
     }
 
     node profile role=container type=Profile {

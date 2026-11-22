@@ -15,6 +15,19 @@ use crate::model::{
 use crate::scope::Scope;
 use crate::status::{Skip, SkipReason};
 
+/// The kinds `relmap run` runs: every kind but `deploy`, which only
+/// `relmap deploy` runs.
+const RUNNABLE: [ActionKind; 8] = [
+    ActionKind::Install,
+    ActionKind::Generate,
+    ActionKind::Build,
+    ActionKind::Typecheck,
+    ActionKind::Format,
+    ActionKind::Lint,
+    ActionKind::Test,
+    ActionKind::Run,
+];
+
 /// What the caller asked relmap to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verb {
@@ -28,6 +41,9 @@ pub enum Verb {
     Install,
     /// One action by name, whatever its kind.
     Run,
+    /// One form of one deploy action, for one deployment: the caller
+    /// puts the form in the action's `run` slot and names the action.
+    Deploy,
 }
 
 impl Verb {
@@ -38,6 +54,7 @@ impl Verb {
             Verb::Test => "test",
             Verb::Install => "install",
             Verb::Run => "run",
+            Verb::Deploy => "deploy",
         }
     }
 
@@ -53,7 +70,8 @@ impl Verb {
             Verb::Fix => &[ActionKind::Generate, ActionKind::Format, ActionKind::Lint],
             Verb::Test => &[ActionKind::Test],
             Verb::Install => &[ActionKind::Install],
-            Verb::Run => &ActionKind::ALL,
+            Verb::Run => &RUNNABLE,
+            Verb::Deploy => &[ActionKind::Deploy],
         }
     }
 }
@@ -117,6 +135,9 @@ pub struct PlanRequest {
     /// The commits of each range an action on commits names (with
     /// `{base}` replaced), oldest first, as the caller listed them.
     pub commits: BTreeMap<String, Vec<String>>,
+    /// [`Verb::Deploy`]: the values of the `{deploy.*}` placeholders,
+    /// by the name after `deploy.`.
+    pub deploy: BTreeMap<String, String>,
     /// The file each listed commit's message was written to.
     pub commit_files: BTreeMap<String, String>,
     /// The commit-msg hook: the one message every action on commits
@@ -178,6 +199,7 @@ impl PlanRequest {
             hook: false,
             base: None,
             commits: BTreeMap::new(),
+            deploy: BTreeMap::new(),
             commit_files: BTreeMap::new(),
             message: None,
             unclaimed: false,
@@ -1460,6 +1482,10 @@ pub(crate) fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)>
             .is_some()
             .then_some((FormName::Run, Mode::Install)),
         (Verb::Test | Verb::Run, _) => run_form(),
+        (Verb::Deploy, _) => action
+            .run
+            .is_some()
+            .then_some((FormName::Run, Mode::Normal)),
     }
 }
 
@@ -1481,7 +1507,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
 
     // ---- which actions the verb runs ---------------------------------
     let mut want: Vec<ActionKind> = req.verb.kinds().to_vec();
-    if req.verb == Verb::Run {
+    if matches!(req.verb, Verb::Run | Verb::Deploy) {
         if req.only.len() != 1 {
             plan.errors.push(PlanError::RunNeedsOneAction);
             return plan;
@@ -2451,11 +2477,10 @@ struct World<'a> {
     req: &'a PlanRequest,
 }
 
-/// Whether a prerequisite task of the group `group` serves `needer`:
-/// their groups lie on one ancestry line, or, for an action on the
-/// repository attached to units, one of those units lies on one line
-/// with it, so a harness attached to one crate needs the build of its
-/// workspace and no other.
+/// Whether a prerequisite of the group `group` serves `needer`: their
+/// groups share an ancestry line, or, for a repository action attached
+/// to units, one of those units does, so a crate's harness needs only
+/// its workspace's build.
 fn serves(needer: &Task, group: &str) -> bool {
     let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
     if needer.on == On::Repo && !needer.members.is_empty() {
@@ -2465,10 +2490,9 @@ fn serves(needer: &Task, group: &str) -> bool {
 }
 
 /// Whether a gating task `other` can withhold anything of `task`: for
-/// an action on the repository that speaks for units, one of the
-/// gating task's members (or its group, where it has none) lies on one
-/// line with what the action covers; for any other, always, as their
-/// members are compared when the gate is applied.
+/// a repository action speaking for units, when a member (or group) of
+/// `other` shares a line with them; otherwise always, as members are
+/// compared when the gate applies.
 fn covers(task: &Task, other: &Task) -> bool {
     if task.on != On::Repo || task.cover.is_empty() {
         return true;
@@ -2525,10 +2549,9 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
         }
         speculative[at] = !gated[at].is_empty() && !firm;
     }
-    // The order between tasks, beside `needs`: firm gates; writers
-    // follow the declared fix order, and a fixer starts only when
-    // everything that reads the tree (gates, prerequisites) is done;
-    // generators write before anything reads what they generate.
+    // The order beside `needs`: firm gates; writers in fix order, each
+    // after every reader of the tree; generators before what reads
+    // their output.
     let rank = |task: &Task| cx.decls.fix_rank(namespace(&task.action), task.kind);
     let generator = |other: &Task| other.writer && other.kind == ActionKind::Generate;
     let mut after: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); count];
@@ -2708,6 +2731,12 @@ fn task_lookup(
                         .and_then(|batch| batch.order.clone())
                         .unwrap_or_else(|| "sorted".to_string()),
                 ),
+            };
+        }
+        _ if name.starts_with("deploy.") && req.verb == Verb::Deploy => {
+            return match req.deploy.get(&name["deploy.".len()..]) {
+                Some(found) => value(found.clone()),
+                None => Lookup::Unknown,
             };
         }
         "base" => {
@@ -3306,6 +3335,14 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
                 env.retain(|(existing, _)| existing != name);
                 env.push((name.clone(), arg));
             }
+            Err(error) => errors.push(error),
+        }
+    }
+    // A deploy action's directory may name the deployment's facts, as
+    // its forms and environment do: `cwd "{deploy.setting.stack}"`.
+    if req.verb == Verb::Deploy && matches!(action.cwd, WorkDir::Path(_)) {
+        match expand::expand(&task.cwd, &lookup) {
+            Ok(arg) => task.cwd = arg.to_string(),
             Err(error) => errors.push(error),
         }
     }

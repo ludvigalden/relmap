@@ -31,16 +31,39 @@ api_failed() {
 ref_failed() {
   if grep -q 'HTTP 403' "$work/api.err"; then
     sed 's/^/  /' "$work/api.err" >&2
-    fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) as the secret RELMAP_RELEASE_TOKEN, and pass it as this action's token input"
+    # The job may name the token it passed (RELMAP_RELEASE_TOKEN_SOURCE:
+    # app, secret or workflow), so the error can say which token was
+    # refused rather than which one might have been.
+    local need="Contents read/write and Workflows read/write on $repo"
+    case "${RELMAP_RELEASE_TOKEN_SOURCE:-}" in
+    app)
+      fail "$* (HTTP 403): the GitHub App's token (RELMAP_APP_ID) was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. The App needs $need: grant both in the App's permissions, accept the change on its installation, and install it on $repo"
+      ;;
+    secret)
+      fail "$* (HTTP 403): the token in the secret RELMAP_RELEASE_TOKEN was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. It needs $need: a fine-grained token must list this repository and not be expired"
+      ;;
+    workflow)
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. No release token is visible to this job: install a GitHub App with $need and set the variable RELMAP_APP_ID and the secret RELMAP_APP_KEY (its private key), or store a fine-grained token with those permissions as the secret RELMAP_RELEASE_TOKEN; either must be a repository or organization Actions variable or secret, not an environment's"
+      ;;
+    *)
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Pass this action a token with $need as its token input: a GitHub App installation token (actions/create-github-app-token), or a fine-grained token stored as the secret RELMAP_RELEASE_TOKEN"
+      ;;
+    esac
   fi
   api_failed "$*"
 }
 
 # Looks up the release's tag in the repository $1. Sets tag_state to
 # `absent`, or to `minted` with the annotation's digest lines in
-# $work/tag.sums. Any tag of that name that is not this release's (a
-# lightweight tag, another commit, another first line, another list of
-# files) fails the script before it writes anything.
+# $work/tag.sums and its OCI manifest digest lines in $work/tag.oci
+# (empty for a tag minted before release-mint wrote them). Any tag of
+# that name that is not this release's (a lightweight tag, another
+# commit, another first line, another list of files) fails the script
+# before it writes anything.
+#
+# The message (relmap.tag) is the identity line, a blank line, the
+# sha256sum lines of every file, and, after another blank line, one
+# `oci sha256:HEX  FILE` line per OCI image layout archive.
 tag_read() {
   local repo="$1" ref type object peeled first
   tag_state=absent
@@ -60,12 +83,24 @@ tag_read() {
   first="$(head -n 1 "$work/annotation")"
   [ "$first" = "$tag_message" ] ||
     fail "the tag $tag in $repo says '$first', not this release's '$tag_message': nothing was changed"
-  # The digest lines: everything after the first blank line.
-  sed '1,/^$/d' "$work/annotation" | sed '/^$/d' >"$work/tag.sums"
+  # The digest lines: between the first and the second blank line. The
+  # OCI lines: after the second.
+  awk 'blank == 1 && /^$/ { exit } blank == 1 { print } /^$/ { blank++ }' \
+    "$work/annotation" >"$work/tag.sums"
+  awk 'blank >= 2 && length($0) > 0 { print } /^$/ { blank++ }' "$work/annotation" >"$work/tag.oci"
+  if grep -qv '^oci sha256:[0-9a-f]\{64\}  ' "$work/tag.oci"; then
+    fail "the tag $tag in $repo has lines after its digests that are no 'oci sha256:DIGEST  FILE' lines: release-mint wrote no such tag, and nothing was changed"
+  fi
   cut -d' ' -f3- "$work/tag.sums" | LC_ALL=C sort >"$work/tag.names"
   cmp -s "$work/release.names" "$work/tag.names" ||
     fail "the tag $tag in $repo lists other files than $what carries: $(tr '\n' ' ' <"$work/tag.names")"
   tag_state=minted
+}
+
+# The OCI manifest digest the read tag lists for the file $1, or
+# nothing when it lists none.
+tag_oci_of() {
+  awk -v n="$1" '{ f = $0; sub(/^oci [^ ]+  /, "", f); if (f == n) print $2 }' "$work/tag.oci"
 }
 
 # tag_read for a publisher: the tag must be minted, and each file the

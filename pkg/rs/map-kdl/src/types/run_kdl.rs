@@ -20,6 +20,7 @@ enum_type! {
         "generate" => Generate,
         "install" => Install,
         "run" => Run,
+        "deploy" => Deploy,
     }
 }
 
@@ -77,6 +78,7 @@ enum_type! {
         "findings" => Findings,
         "error" => Error,
         "skip" => Skip,
+        "absent" => Absent,
     }
 }
 
@@ -597,6 +599,11 @@ object_type! {
         "check" => check: ::core::option::Option<Invocation>,
         "fix" => fix: ::core::option::Option<Invocation>,
         "run" => run: ::core::option::Option<Invocation>,
+        "probe" => probe: ::core::option::Option<Invocation>,
+        "plan" => plan: ::core::option::Option<Invocation>,
+        "apply" => apply: ::core::option::Option<Invocation>,
+        "drift" => drift: ::core::option::Option<Invocation>,
+        "destroy" => destroy: ::core::option::Option<Invocation>,
         "network" => network: ::core::option::Option<bool>,
         "interactive" => interactive: ::core::option::Option<bool>,
         "cwd" => cwd: ::core::option::Option<WorkDir>,
@@ -786,6 +793,11 @@ object_type! {
         "check" => check: ::core::option::Option<Invocation>,
         "fix" => fix: ::core::option::Option<Invocation>,
         "run" => run: ::core::option::Option<Invocation>,
+        "probe" => probe: ::core::option::Option<Invocation>,
+        "plan" => plan: ::core::option::Option<Invocation>,
+        "apply" => apply: ::core::option::Option<Invocation>,
+        "drift" => drift: ::core::option::Option<Invocation>,
+        "destroy" => destroy: ::core::option::Option<Invocation>,
         "version" => version: ::core::option::Option<Probe>,
         "env-drop" => env_drop: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "pins" => pins: ::core::option::Option<::std::vec::Vec<Pin>>,

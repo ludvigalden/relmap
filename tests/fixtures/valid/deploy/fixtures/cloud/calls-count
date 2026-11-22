@@ -1,0 +1,12 @@
+#!/bin/sh
+# Exit 0 when the fake cloud's calls log holds exactly N lines that
+# contain TEXT (fixed text, the rest of the arguments joined by spaces).
+set -eu
+want=$1
+shift
+text="$*"
+found=$(grep -cF -- "$text" fixtures/cloud/state/calls 2>/dev/null || true)
+if [ "${found:-0}" != "$want" ]; then
+    echo "calls-count: $found call(s) hold \"$text\", not $want" >&2
+    exit 1
+fi

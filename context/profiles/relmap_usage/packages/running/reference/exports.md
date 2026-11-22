@@ -46,8 +46,8 @@ Every JSON file names its shape in a `schema` member:
 | `changelog.ndjson`        | `relmap.changelog/1.0`, in the header record |
 | `changelog.index.json`    | `relmap.changelog-index/1.0`                 |
 | `changelog.metadata.json` | `relmap.changelog-metadata/1.0`              |
-| `graph.json`              | `relmap.graph/1.0`                           |
-| `delivery.json`           | `relmap.delivery/1.0`                        |
+| `graph.json`              | `relmap.graph/1.1`                           |
+| `delivery.json`           | `relmap.delivery/1.1`                        |
 
 An identity is `relmap.<document>/<major>.<minor>`. A minor adds
 members, and a reader ignores members it does not know; removing,
@@ -72,7 +72,9 @@ and nothing else; bindings, resources and routes are not in it:
   (`consumers`) and whether it is delivered before its consumers' code
   (`before_code`);
 - `targets`: each target's `name`, `kind` and `environments` (`name`,
-  `deployment`, `channel`);
+  `deployment`, `channel`, and since 1.1 `promote`, the environment it
+  is promoted from or null, `approval`, `environment` or `none`,
+  `soak`, `0s` without one, and `drift`, `report` or `reconcile`);
 - `artifacts`: each artifact's `name`, `kind`, `component` or `part`,
   the artifact it is made `from`, and its `deliveries` (`target`, and
   `channel` when the delivery names one);
@@ -82,7 +84,8 @@ and nothing else; bindings, resources and routes are not in it:
 
 `delivery.json` holds what should be live. For every line, on every
 channel it declares that is not ephemeral, its current release there
-(its record of highest precedence) is delivered: each artifact of each
+(its record of highest precedence that is not yanked; since 1.1, a
+yanked release is never delivered) is delivered: each artifact of each
 member with a version file of that release, to each target the
 artifact goes to on the channel, once for each environment the target
 binds to the channel, or once on the channel for a target that
@@ -191,3 +194,65 @@ byte-for-byte is the intended smoke check. `graph.json` and
 `delivery.json` are pretty-printed like the index and carry no path,
 clock or device-local state; an array is in the order this page
 gives, or by name or path where none is given.
+
+## The deploy documents
+
+`relmap deploy` (`reference/verbs.md`) reads and writes five
+documents, each with the identity rules above; their full examples
+are the contract oracles under `tests/fixtures/contract/deploy/` of
+relmap's repository. Keys are sorted at every level.
+
+| Document            | `schema`                   | Written by                                                           |
+| ------------------- | -------------------------- | -------------------------------------------------------------------- |
+| the plan            | `relmap.deploy-plan/1.0`   | `deploy plan --json`; read by `deploy apply --plan`                  |
+| `live-<env>.json`   | `relmap.deploy-probe/1.0`  | `deploy probe --json`; read by `deploy plan --live` and `--evidence` |
+| `result-<env>.json` | `relmap.deploy-result/1.0` | `deploy apply --json`; read by `--evidence`                          |
+| the input document  | `relmap.deploy-input/1.0`  | relmap, for a deploy task (`$RELMAP_DEPLOY_FILE`)                    |
+| a probe's answer    | `relmap.deploy-live/1.0`   | a deploy action's probe                                              |
+
+The plan holds `head`, `branch`, `remote`, `now`, `probed`, `to` (the
+version a break-glass plan rolls to, which `deploy apply` judges with
+again, or null), the `environments` in order (`name`, the environments
+it comes `after`, `approval`, `apply` and its `deployments`; with
+`--env`, the environments it promotes from are listed too, with
+`apply: false`, and only the environments asked for have their
+deployments in `order` and `deployments`), the total `order`,
+`counts` by state, and each deployment: its `target` (`name`, `kind`,
+`action`), `environment` (`name`, `deployment`, `channel`,
+`settings`, `promote`, `drift`), `line`, `component`, `channel`, the
+target `version`, `build`, `tag`, `build_commit` and `release`,
+`pending`, the `artifact` (`name`, `kind`, `files` with each file's
+`sha256` from the tag, the `image` by digest, and its `sources`),
+`before_code`, what is `live` with `probed_at`, and the judgement:
+`state` (`deploy`, `live`, `waiting`, `blocked`, `error`, `unprobed`),
+`direction` (`forward`, `back`, `reconcile`), `reason`, `until`,
+`after`, `waits_on`, `approval`, `prepared` and `code` (the code of
+every `blocked` and `error` item). An environment's `apply` is true
+when it holds a `deploy`, or a promotion with no soak waiting on a
+`deploy` of the same build in this plan. `deploy apply` deploys a
+deployment only at the plan's `version` and `build`.
+
+A probe document holds `head`, `environment`, `probed_at`, `drift`
+and each deployment's `id`, target `version` and `build` (judged on
+what the probe found, so a prepared plan is the one an apply would
+deploy), `live`,
+`prepared` (`path`, `version`, `build`, or null) and `task` (`exit`,
+`seconds`). Beside it, `deploy probe --prepare DIR` leaves for each
+prepared deployment `DIR/<id>/plan` (the plan file),
+`DIR/<id>/prepared.json` (the `prepared` object) and
+`DIR/<id>/plan.txt` (what the plan form printed, every secret value
+masked, for a reviewer to read before approving); `DIR/<id>/` is made
+private (mode 0700), since a saved plan can hold a stack's values in
+clear.
+
+A result document holds `head`, `environment`, `started_at`,
+`finished_at`, `complete` (every deployment `deployed` or `live`) and
+each deployment's `id`, `outcome` (`deployed`, `live`, `waiting`,
+`refused`, `failed`, `unverified`), `direction`, `version`, `build`,
+`previous`, `live`, `reason`, `code` and the `tasks` it ran (`form`,
+`exit`, `seconds`). Besides the plan's reasons, `reason` is one of
+`file-digest-differs`, `environment-refused` (another deployment's
+file differs, so nothing is applied), `live-changed`, `target-changed`,
+`prepared-mismatch`, `plan-failed`, `apply-failed`, `probe-failed`,
+`not-live-after-apply` and `after` (a deployment it follows was not
+deployed, or a form failed before it).

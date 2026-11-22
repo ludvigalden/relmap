@@ -6,6 +6,7 @@
 pub mod cases;
 pub mod choice;
 pub mod codes;
+pub mod comments;
 pub mod commits;
 pub mod committed;
 pub mod convert;

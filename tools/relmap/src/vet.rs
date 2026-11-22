@@ -829,6 +829,10 @@ impl DocumentSet {
                 ));
             }
             findings.extend(run_model::vet(&declared, &catalog, &index, &self.root));
+            findings.extend(crate::deploy::vet::findings(
+                &model,
+                &run_model::convert::decls(&declared),
+            ));
             findings.extend(crate::run::input_findings(
                 &declared, &model, &index, &self.root,
             ));
@@ -836,6 +840,7 @@ impl DocumentSet {
             findings.extend(run_model::policy::vet(&declared));
             findings.extend(run_model::committed::vet(&declared, &catalog, &index));
             findings.extend(run_model::scan::vet(&declared));
+            findings.extend(run_model::comments::vet(&declared));
             findings.extend(crate::files::vet_findings(
                 &declared, &model, &catalog, &index, &self.root,
             ));

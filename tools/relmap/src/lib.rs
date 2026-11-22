@@ -10,6 +10,7 @@ mod classify;
 mod config;
 mod coverage;
 mod decide;
+mod deploy;
 mod discovery;
 mod explain;
 mod export;
@@ -227,6 +228,11 @@ enum Command {
     /// blocked; reads git and the remote's tags, and never fetches,
     /// tags, builds or publishes
     Decide(DecideArgs),
+    /// Judge, probe and apply deployments: for each artifact delivered
+    /// to an environment of a deployment target, the published release
+    /// it should run, what is live, and whether to deploy it now
+    #[command(subcommand)]
+    Deploy(deploy::Command),
     /// Explain what is behind each decision decide makes for a line,
     /// or behind one version file: the changes, commits, edges, bump,
     /// remote tag, and any uncovered commits
@@ -1145,6 +1151,7 @@ fn indexes(command: &Command) -> bool {
         | Command::Version(_)
         | Command::Coverage(_)
         | Command::Decide(_)
+        | Command::Deploy(_)
         | Command::Explain(_)
         | Command::Export(_) => true,
         Command::List(list) => matches!(
@@ -1426,6 +1433,14 @@ fn session_of(command: &Command) -> Option<(Option<PathBuf>, Families)> {
         }) => return None,
         Command::Map(args) => (args.root.clone(), all),
         Command::Decide(args) => (args.root.clone(), all),
+        Command::Deploy(command) => (
+            match command {
+                deploy::Command::Plan(args) => args.common.root.clone(),
+                deploy::Command::Probe(args) => args.common.root.clone(),
+                deploy::Command::Apply(args) => args.common.root.clone(),
+            },
+            all,
+        ),
         Command::Explain(args) => (args.root.clone(), all),
         Command::Export(args) => (args.root.clone(), all),
         Command::Lock(LockArgs {
@@ -1553,6 +1568,7 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
                 json: args.json,
             },
         ),
+        Command::Deploy(command) => deploy::run(session, command),
         Command::Explain(args) => explain::run(
             session,
             explain::Args {

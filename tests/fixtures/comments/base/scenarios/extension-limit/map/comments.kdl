@@ -1,0 +1,6 @@
+// Python's own limit, under the code kind's.
+repo demo {
+    comments {
+        extension "py" lines=1
+    }
+}

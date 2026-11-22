@@ -66,6 +66,10 @@ Read on demand:
   `core.work-ref` set, disabling a pattern, accepting a match, the
   window of history and what `map.local/` may say —
   `reference/pattern_scans.md`
+- how long a block of comments may grow: the `comments` block, what a
+  block is and how it is counted, the built-in kinds and their
+  extensions, a map's own kinds and limits, and disabling a kind —
+  `reference/comment_limits.md`
 - the git files and the commit policy: the generated `.gitignore`
   (tracked set, ignore sets, rescues), the generated `.gitattributes`
   (normalisation, fixture data, class attributes, LFS, the `lfs` rule
@@ -84,6 +88,10 @@ Read on demand:
   `reference/edges_inputs.md` and `reference/rules_checks.md`
 - build artifacts and their delivery targets —
   `reference/artifacts_targets.md`
+- deployments: deployment targets and their environments, promotion,
+  soak and drift, `kind=deploy` actions, what a deploy task receives,
+  the probe contract, and how relmap judges what to deploy —
+  `reference/deployments.md`
 - writing a profile document: kinds, markers, identity extractors,
   import inference and run libraries — `reference/profile_documents.md`
 - change records — `reference/change_records.md`

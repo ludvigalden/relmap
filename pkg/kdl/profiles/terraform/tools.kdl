@@ -396,6 +396,114 @@ profile terraform layer=ecosystem {
         run "sh" "-c" "terraform init -input=false >&2 && exec terraform apply \"$@\"" "sh"
     }
 
+    // ---- deployments -------------------------------------------------------
+
+    // `tofu output -json` (and terraform's) of the stack's `relmap`
+    // output; an empty state prints {}, which is nothing deployed.
+    parser deploy-live format=json {
+        live "relmap.value" absent-when-missing=#true
+    }
+    // A stack deployed per deployment: `deploy terraform.tofu-deploy` on a
+    // deployment target, `setting stack "DIR"` naming the stack. The
+    // stack takes `variable "relmap"` from $RELMAP_DEPLOY_VARS and
+    // stamps what it deployed in `output "relmap"` (a terraform_data
+    // holding version, build and since, the time of the apply, not the
+    // plan's); the probe reads that output.
+    // One state per deployment comes from the map's backend
+    // configuration: configure terraform.tofu-deploy { env
+    // RELMAP_DEPLOY_BACKEND "key={deploy.deployment}.tfstate" }.
+    // Environments share the stack directory, so each deployment gets
+    // its own data directory (TF_DATA_DIR, keyed by the deployment's id)
+    // and its own init. `init -reconfigure` in one shared .terraform
+    // would also start, but it tells tofu to forget which backend the
+    // directory was initialized for: a changed backend configuration is
+    // then never refused, and two runs in one checkout could plan one
+    // environment's variables against the other's state. Per deployment,
+    // tofu's own "Backend configuration changed" check still guards it.
+    // The plan form saves the plan apply applies; drift plans with
+    // -detailed-exitcode against what is live.
+    action tofu-deploy kind=deploy tool=terraform.tofu {
+        about "Plans and applies a stack per deployment, its state keyed by the deployment's name"
+        on repo
+        cwd "{deploy.setting.stack}"
+        network #true
+        timeout "45m"
+        // The tool must release the state lock.
+        grace "2m"
+        exclusive "tofu:{deploy.setting.stack}:{deploy.deployment}"
+        // What the official login actions leave in the environment:
+        // optional, and withheld from every task that does not declare
+        // it. A non-secret value of six or more characters under one of
+        // these names (AWS_REGION=eu-north-1) is masked in what relmap
+        // shows, too.
+        secret "AWS_*" {
+            optional #true
+        }
+        secret "GOOGLE_*" {
+            optional #true
+        }
+        secret "CLOUDSDK_*" {
+            optional #true
+        }
+        secret "ARM_*" {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_URL {
+            optional #true
+        }
+        probe "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu output -json" {
+            parse terraform.deploy-live
+        }
+        plan "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu plan -input=false -no-color -var-file=\"$RELMAP_DEPLOY_VARS\" -out=\"$RELMAP_DEPLOY_PLAN\""
+        apply "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu apply -input=false -no-color \"$RELMAP_DEPLOY_PLAN\""
+        drift "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && tofu init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec tofu plan -input=false -no-color -detailed-exitcode -var-file=\"$RELMAP_DEPLOY_VARS\"" {
+            ok 0
+            findings 2
+        }
+    }
+    // As tofu-deploy, with terraform: configure terraform.terraform-deploy
+    // { env RELMAP_DEPLOY_BACKEND "..." }.
+    action terraform-deploy kind=deploy tool=terraform.terraform {
+        about "Plans and applies a stack per deployment, its state keyed by the deployment's name"
+        on repo
+        cwd "{deploy.setting.stack}"
+        network #true
+        timeout "45m"
+        // The tool must release the state lock.
+        grace "2m"
+        exclusive "terraform:{deploy.setting.stack}:{deploy.deployment}"
+        secret "AWS_*" {
+            optional #true
+        }
+        secret "GOOGLE_*" {
+            optional #true
+        }
+        secret "CLOUDSDK_*" {
+            optional #true
+        }
+        secret "ARM_*" {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_URL {
+            optional #true
+        }
+        probe "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform output -json" {
+            parse terraform.deploy-live
+        }
+        plan "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform plan -input=false -no-color -var-file=\"$RELMAP_DEPLOY_VARS\" -out=\"$RELMAP_DEPLOY_PLAN\""
+        apply "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform apply -input=false -no-color \"$RELMAP_DEPLOY_PLAN\""
+        drift "sh" "-c" "export TF_DATA_DIR=\".terraform/relmap/$RELMAP_DEPLOY_ID\" && terraform init -input=false -no-color ${{RELMAP_DEPLOY_BACKEND:+-backend-config=\"$RELMAP_DEPLOY_BACKEND\"}} >&2 && exec terraform plan -input=false -no-color -detailed-exitcode -var-file=\"$RELMAP_DEPLOY_VARS\"" {
+            ok 0
+            findings 2
+        }
+    }
+
     // ---- run ----------------------------------------------------------------
 
     action terraform-run kind=run tool=terraform.terraform {

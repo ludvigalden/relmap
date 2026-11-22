@@ -12,6 +12,7 @@ mod records;
 mod scratch;
 mod translate;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Output, Stdio};
@@ -92,8 +93,8 @@ fn prepare(options: &Options) -> Result<Vec<Case>, String> {
                 ));
             }
         }
-        if let Some(layer) = &case.layer {
-            let dir = options.fixtures().join(layer);
+        for layer in &case.layers {
+            let dir = options.fixtures().join(&layer.dir);
             if !dir.is_dir() {
                 return Err(format!(
                     "case {}: layer {} is not a directory",
@@ -551,6 +552,7 @@ fn run_case(
                 tree: &dir,
                 case: &case_dir,
                 bless: options.bless,
+                history: history.as_ref(),
             };
             let problems = check_run(case, code, (&stdout, &stderr), &dir, &fixture, &places);
             if problems.is_empty() {
@@ -734,7 +736,15 @@ fn check_run(
                 }
             }
             Expect::Written { file, oracle } => {
-                if let Err(message) = written(&placed(file), &fixture.join(oracle)) {
+                // An oracle a layer composed in (a contract document)
+                // is read from the composed tree.
+                let committed = fixture.join(oracle);
+                let oracle_at = if committed.exists() {
+                    committed
+                } else {
+                    dir.join(oracle)
+                };
+                if let Err(message) = written(&placed(file), &oracle_at, places.history) {
                     problems.push(format!("{file} differs from {oracle}: {message}"));
                 }
             }
@@ -777,9 +787,17 @@ fn first_file(path: &Path) -> Option<PathBuf> {
 }
 
 /// `Ok` when the file a run wrote holds the bytes `oracle` holds.
-fn written(file: &Path, oracle: &Path) -> Result<(), String> {
-    let got =
+fn written(
+    file: &Path,
+    oracle: &Path,
+    history: Option<&BTreeMap<String, String>>,
+) -> Result<(), String> {
+    let mut got =
         std::fs::read(file).map_err(|error| format!("the run wrote no readable file: {error}"))?;
+    // The commits a written file names are mapped back, as stdout's are.
+    if let (Some(map), Ok(text)) = (history, std::str::from_utf8(&got)) {
+        got = translate::out_of(text, map).into_bytes();
+    }
     same_bytes(&got, oracle)
 }
 

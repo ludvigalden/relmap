@@ -1,0 +1,4 @@
+// The changelog of the scratch repository: the built-in layer only.
+changelog {
+    import "$relmap/profiles/core/changelog.kdl"
+}

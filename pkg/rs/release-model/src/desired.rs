@@ -54,6 +54,10 @@ pub struct Delivery {
     /// The inputs the component consumes that are delivered before its
     /// code, by name.
     pub before_code: Vec<String>,
+    /// Every release of the line on the channel is yanked: `version` is
+    /// the newest of them, and nothing should be live. Only
+    /// [`desired_with_yanked`] holds such a delivery.
+    pub all_yanked: bool,
 }
 
 /// The desired state of every line on every channel that is not
@@ -61,6 +65,17 @@ pub struct Delivery {
 /// release there, delivered on the channel, to each target environment
 /// bound to it. A line order with a cycle is an error naming it.
 pub fn desired(inputs: &DesiredInputs) -> Result<Desired, Cycle> {
+    desired_of(inputs, false)
+}
+
+/// [`desired`], and also each delivery of a line every release of
+/// which on the channel is yanked, marked [`Delivery::all_yanked`]: a
+/// deploy must say that nothing it may run is left.
+pub fn desired_with_yanked(inputs: &DesiredInputs) -> Result<Desired, Cycle> {
+    desired_of(inputs, true)
+}
+
+fn desired_of(inputs: &DesiredInputs, with_yanked: bool) -> Result<Desired, Cycle> {
     let lines = line_needs(inputs.model, inputs.graph);
     line_order_of(&lines)?;
     let (ordered, _) = changelog_model::releases(inputs.index);
@@ -72,8 +87,21 @@ pub fn desired(inputs: &DesiredInputs) -> Result<Desired, Cycle> {
             if inputs.config.ephemeral(channel) {
                 continue;
             }
-            let Some(current) = state.current(name, channel) else {
-                continue;
+            // A yanked release is never what should be live: the highest
+            // release below it that is not yanked is.
+            let in_view = state.in_view(name, channel);
+            let unyanked = in_view
+                .iter()
+                .copied()
+                .find(|release| release.yanked().is_none());
+            let all_yanked = unyanked.is_none();
+            let current = match unyanked {
+                Some(current) => current,
+                None if with_yanked => match in_view.first() {
+                    Some(newest) => *newest,
+                    None => continue,
+                },
+                None => continue,
             };
             let version = current.version();
             let records: Vec<&Record> = inputs
@@ -136,6 +164,7 @@ pub fn desired(inputs: &DesiredInputs) -> Result<Desired, Cycle> {
                                     build: build.clone(),
                                     after: Vec::new(),
                                     before_code: before.clone(),
+                                    all_yanked,
                                 },
                                 wanted.clone(),
                             ));
@@ -258,6 +287,24 @@ fn build_of(
         }
     }
     at.identity.clone()
+}
+
+/// The identity of the build of `artifact` of the component at
+/// `component` in `version`, as [`desired`] takes it: `None` when the
+/// version has no record of that component.
+pub fn artifact_build(
+    inputs: &DesiredInputs,
+    component: &str,
+    version: &str,
+    artifact: &str,
+) -> Option<String> {
+    let (ordered, _) = changelog_model::releases(inputs.index);
+    let state = ReleaseState::new(&ordered, inputs.config);
+    let record = inputs
+        .records
+        .iter()
+        .find(|record| record.path == component && record.version == version)?;
+    Some(build_of(inputs, &state, record, artifact))
 }
 
 /// A deploy environment a version goes to: the binding is the map's,

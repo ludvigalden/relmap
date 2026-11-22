@@ -6,7 +6,8 @@
 # release's annotated tag: a GitHub release must be published with the
 # assets the tag lists; an object must carry the tag's sha256; an npm
 # version's tarball must be the tag's file; a formula must be the
-# release's version (or a higher one) with the tag's digests; and a
+# release's version (or a higher one) with the tag's digests; an OCI
+# image's version tag must be the manifest digest the tag lists; and a
 # channel tag (npm dist-tag, OCI tag) must point at the version or a
 # higher one. A target that lacks something is `missing`: publishing
 # again completes it. A target holding something else is a conflict:
@@ -32,6 +33,8 @@ lib="$(cd "$(dirname "$0")/../release-lib" && pwd)"
 # shellcheck source=../release-lib/brew.sh
 . "$lib/brew.sh"
 release_init
+# A release of no files is complete once its tag is minted.
+RELEASE_FILES_OPTIONAL=1
 
 repo="${INPUT_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 [ -n "$repo" ] || fail "no repository holding the tags: give the repository input"
@@ -130,12 +133,21 @@ probe_npm() {
 }
 
 probe_oci() {
-  local target="$1" item ref digest state channel_tag
+  local target="$1" item ref digest want state channel_tag
   while IFS= read -r item <&4; do
     ref="$(jq -r '"\(.target.registry)/\(.target.repository)"' <<<"$item")"
     digest="$(oci_digest "$ref:$version")"
     if [ "$digest" = absent ]; then
       missing "$ref has no tag $version"
+      return
+    fi
+    # The tag's manifest digest of the layout archive; a tag minted
+    # before release-mint listed them leaves presence as the check.
+    want="$(tag_oci_of "$(jq -r '.files[0].name' <<<"$item")")"
+    if [ -z "$want" ]; then
+      say "$what: the tag $tag lists no manifest digest of $(jq -r '.files[0].name' <<<"$item"): $ref:$version is checked for presence only"
+    elif [ "$digest" != "$want" ]; then
+      conflict "$ref:$version is the manifest $digest; the tag $tag lists $want"
       return
     fi
     while IFS= read -r channel_tag; do
@@ -180,7 +192,9 @@ while IFS= read -r one <&3; do
     if [ "$tag_state" != minted ]; then
       case " $KNOWN_KINDS " in *" $kind "*) missing "the tag $tag is not minted in $repo" ;; esac
     fi
-    if [ "$tag_state" = minted ]; then
+    if [ "$tag_state" = minted ] && [ -z "$(files_for_target "$name")" ]; then
+      : # a target that receives no files gets the tag alone
+    elif [ "$tag_state" = minted ]; then
       case "$kind" in
         github-release) probe_github "$target" ;;
         homebrew-tap) probe_brew "$target" ;;

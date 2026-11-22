@@ -1,0 +1,8 @@
+// Requests carry an idempotency key, so a retried write applies once.
+change api-idempotency-keys {
+    summary "Idempotency keys on API writes"
+    category added
+    impact public
+    touches "services/api/src/idempotency.ts"
+    commit "c0ffee0000000000000000000000000000000039"
+}

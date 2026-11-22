@@ -10,6 +10,9 @@
 # `check` runs the checks the map declares. The fixture suite runs in
 # four shards side by side, each taking every fourth case of the suite's
 # own list (tests/fixtures/cases.txt), so together they run every case.
+# `deploy-e2e` drives the deploy actions against that relmap and a fake
+# cloud (.github/actions/deploy-lib/e2e.sh); a release waits for it as
+# for the other jobs of the gate.
 #
 # Pushes to main keep the build they save, for the next run to start
 # from. A pull request's run saves its build only for its own jobs to
@@ -99,6 +102,27 @@ jobs:
       - name: Run the gate
         run: relmap check
 
+  # The pipeline's own actions, the App creator and the App's
+  # onboarding, each against the fakes its test puts on PATH: no relmap,
+  # no network, no GitHub. deploy-lib's holds its copy of the deployment
+  # contract to relmap's.
+  actions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run every action's test
+        run: |
+          status=0
+          for test in .github/actions/*/test.sh .github/app/test.sh .github/app/onboarding/*test.sh; do
+            echo "::group::$test"
+            "$test" || { status=1; echo "::error title=actions::$test failed"; }
+            echo "::endgroup::"
+          done
+          exit "$status"
+
   fixtures:
     needs: build
     runs-on: ubuntu-latest
@@ -137,10 +161,30 @@ jobs:
           fi
           relmap test --only relmap.fixtures "${cases[@]}"
 
+  # The deploy actions end to end against the relmap of this tree: a
+  # scratch repository with a fake cloud of two environments, deployed,
+  # promoted after its soak, re-run, and rolled back by a yank.
+  deploy-e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-relmap
+        with:
+          build-group: gate
+          save-cache: false
+          cache-key-files: ${{ env.TOOL_INPUTS }}
+          build-inputs: ${{ env.BUILD_INPUTS }}
+      - name: Run the deploy actions end to end
+        run: RELMAP_BIN="$(command -v relmap)" .github/actions/deploy-lib/e2e.sh
+
   # What this push releases: the release decisions whose build commit
   # this run or an earlier green run of this workflow has gated.
   plan:
-    needs: [check, fixtures]
+    needs: [check, fixtures, actions, deploy-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -282,23 +326,40 @@ jobs:
       # A release commit whose workflow files differ from main's (any
       # later workflow edit makes them differ) takes no ref from the
       # workflow's own token: GitHub wants the Workflows permission,
-      # which only a stored token has.
+      # which the workflow's token never has. The release token is the
+      # GitHub App's when the variable RELMAP_APP_ID names one
+      # (with its key in the secret RELMAP_APP_KEY), else the
+      # secret RELMAP_RELEASE_TOKEN, else the workflow's own.
+      - id: app-token
+        if: vars.RELMAP_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      # Which token the release steps get, so a refused ref says which
+      # one GitHub refused (release-lib's ref_failed).
+      - name: Name the release token
+        env:
+          SOURCE: ${{ steps.app-token.outputs.token != '' && 'app' || secrets.RELMAP_RELEASE_TOKEN != '' && 'secret' || 'workflow' }}
+        run: echo "RELMAP_RELEASE_TOKEN_SOURCE=$SOURCE" >>"$GITHUB_ENV"
       - uses: ./.github/actions/release-github
         with:
           step: stage
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
-          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ./.github/actions/release-mint
         with:
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
-          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ./.github/actions/release-github
         with:
           step: publish
           release: ${{ toJSON(matrix.release) }}
-          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
 
   # Each line's current release is complete: published on GitHub with
   # the assets its tag lists. One whose publish broke off after the tag
@@ -331,7 +392,7 @@ jobs:
   # once they are done, so pull requests do not crowd main's builds out
   # of the repository's cache quota.
   cleanup:
-    needs: [build, check, fixtures]
+    needs: [build, check, fixtures, actions, deploy-e2e]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,0 +1,21 @@
+{
+  "relmap": {
+    "build": "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2",
+    "build_commit": "c0ffee0000000000000000000000000000000035",
+    "channel": "stable",
+    "deployment": "tern-api-staging",
+    "direction": "forward",
+    "environment": "staging",
+    "files": {},
+    "id": "api-image@api-run/staging",
+    "image": "ghcr.io/tern-dev/api@sha256:97ea61c2068126c9a425eb266e31ddc512839974ce8f46617f7adc8314479458",
+    "line": "api",
+    "previous_build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
+    "previous_version": "2.7.0",
+    "settings": {
+      "region": "europe-north1"
+    },
+    "tag": "api-v3.0.0",
+    "version": "3.0.0"
+  }
+}

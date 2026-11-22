@@ -1,0 +1,103 @@
+// The comment check: how long a block of comments may grow. `relmap
+// check` reads each mapped file whose extension names a comment kind
+// and fails on each block over its kind's limits. A block is the run
+// of comment lines a code line or a machine directive ends; blank
+// lines and a change of delimiter do not end it. Its characters are
+// those of each line from the delimiter on, leading whitespace aside,
+// plus one per line break. A kind is named: code, script and data are
+// built in, and a map adds its own. A kind is turned off by name, with
+// a reason every check repeats: everywhere or for some paths.
+schema map version="0" {
+    types {
+        // A file extension, without its dot.
+        string CommentExtensionName {
+            pattern #"^[A-Za-z0-9][A-Za-z0-9_+-]*$"#
+        }
+        // What opens a line comment.
+        string CommentDelimiter {
+            pattern #"^[^\s]{1,4}$"#
+        }
+
+        // `comments { … }`: what the map says of the comment check.
+        object Comments {
+            field kinds "list<CommentKind>"
+            field extensions "list<CommentExtension>"
+            field disables "list<CommentDisable>"
+        }
+        // `kind NAME chars=N lines=N`: the limits of a kind's blocks. A
+        // limit not written is none; a kind with neither is not
+        // checked.
+        object CommentKind {
+            field name Name
+            field chars "optional<Integer>"
+            field lines "optional<Integer>"
+            constraints {
+                bound chars min=1 max=1000000
+                bound lines min=1 max=100000
+            }
+        }
+        // `extension "EXT" kind=KIND delimiter="//" chars=N lines=N`:
+        // the files ending .EXT are of the kind and open comments with
+        // the delimiter; a limit written here is the extension's own.
+        object CommentExtension {
+            field extension CommentExtensionName
+            field kind "optional<Name>"
+            field delimiter "optional<CommentDelimiter>"
+            field chars "optional<Integer>"
+            field lines "optional<Integer>"
+            constraints {
+                bound chars min=1 max=1000000
+                bound lines min=1 max=100000
+            }
+        }
+        // `disable KIND ["GLOB"…] reason="…"`: the kind is not checked,
+        // everywhere or in the files the patterns match.
+        object CommentDisable {
+            field kind Name
+            field globs "list<String>"
+            field reason Text
+        }
+    }
+
+    node comments role=record type=Comments parent=repo {
+        field kinds {
+            from {
+                children kind
+            }
+        }
+        field extensions {
+            from {
+                children extension
+            }
+        }
+        field disables {
+            from {
+                children disable
+            }
+        }
+    }
+
+    node kind type=CommentKind parent=comments {
+        field name arg=0
+        field chars property=chars
+        field lines property=lines
+    }
+
+    node extension type=CommentExtension parent=comments {
+        field extension arg=0
+        field kind property=kind
+        field delimiter property=delimiter
+        field chars property=chars
+        field lines property=lines
+    }
+
+    node disable type=CommentDisable parent=comments {
+        field kind arg=0
+        field globs {
+            from {
+                args
+            }
+        }
+        field reason property=reason
+    }
+}

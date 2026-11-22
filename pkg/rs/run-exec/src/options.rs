@@ -118,6 +118,7 @@ impl Default for Timeouts {
                 (ActionKind::Lint, 900),
                 (ActionKind::Test, 1800),
                 (ActionKind::Run, 3600),
+                (ActionKind::Deploy, 3600),
             ],
             fallback_secs: 900,
         }

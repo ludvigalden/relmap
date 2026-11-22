@@ -3,6 +3,7 @@
 //! `store` keep what the map pins. Records on stdout, humans on stderr.
 
 mod batching;
+mod comments;
 mod commits;
 mod committed;
 mod discover;
@@ -219,6 +220,49 @@ pub(crate) struct World {
     pub(crate) decls: Decls,
 }
 
+/// The declarations in effect of a map read at `root`, each site shown
+/// from the root.
+pub(crate) fn decls_of(mapped: &Mapped, root: &Path) -> Decls {
+    let mut decls = run_model::convert::decls(&mapped.declared);
+    for kind in mapped.catalog.kind_names() {
+        decls.kind_markers.insert(
+            kind.to_owned(),
+            mapped.catalog.kind_markers(kind).into_iter().collect(),
+        );
+    }
+    decls.map_local = mapped.local.clone();
+    decls.map_local.sort();
+    // Diagnostics show a declaration's place from the root.
+    let prefix = format!("{}/", root.display());
+    for resolved in decls.actions.values_mut() {
+        if let Some(shown) = resolved.action.site.strip_prefix(&prefix) {
+            resolved.action.site = shown.to_owned();
+        }
+    }
+    for choose in &mut decls.chooses {
+        if let Some(shown) = choose.site.strip_prefix(&prefix) {
+            choose.site = shown.to_owned();
+        }
+    }
+    decls
+}
+
+/// The store over a map's tools for `decls`, opened as a run opens it.
+pub(crate) fn store_of(
+    mapped: &Mapped,
+    decls: &Decls,
+    options: &Options,
+    root: &Path,
+) -> Result<Store, Exit> {
+    let withholding = run_model::secret::Withholding::of(decls);
+    let mut options = options.clone();
+    let allowed = options.env_allow.clone();
+    options
+        .env
+        .retain(|name, _| allowed.contains(name) || !withholding.withholds(name));
+    tools::open(mapped, &options, root, false).map_err(|error| store_refusal(options.json, &error))
+}
+
 /// The nearest directory at or above `start` that holds `map/`.
 fn nearest_root(start: &Path) -> Option<PathBuf> {
     start
@@ -306,27 +350,7 @@ impl World {
             refusal_record(json, Cause::MapInvalid, Exit::Usage);
             return Err(Exit::Usage);
         }
-        let mut decls = run_model::convert::decls(&mapped.declared);
-        for kind in mapped.catalog.kind_names() {
-            decls.kind_markers.insert(
-                kind.to_owned(),
-                mapped.catalog.kind_markers(kind).into_iter().collect(),
-            );
-        }
-        decls.map_local = mapped.local.clone();
-        decls.map_local.sort();
-        // Diagnostics show a declaration's place from the root.
-        let prefix = format!("{}/", root.display());
-        for resolved in decls.actions.values_mut() {
-            if let Some(shown) = resolved.action.site.strip_prefix(&prefix) {
-                resolved.action.site = shown.to_owned();
-            }
-        }
-        for choose in &mut decls.chooses {
-            if let Some(shown) = choose.site.strip_prefix(&prefix) {
-                choose.site = shown.to_owned();
-            }
-        }
+        let decls = decls_of(&mapped, &root);
         Ok(World {
             root,
             cwd,
@@ -521,6 +545,28 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
+    // A deploy action runs once per deployment, from relmap deploy only.
+    if let Some(name) = request
+        .action
+        .as_deref()
+        .map(|name| runner(&world.decls, name))
+        && world
+            .decls
+            .action(&name)
+            .is_some_and(|action| action.kind == ActionKind::Deploy)
+    {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                diagnostics::Level::Error,
+                &diagnostics::DEPLOY_ACTION_NAMED,
+                &format!("{name} is a deploy action: only relmap deploy runs it"),
+                &name,
+                None,
+            )
+        );
+        return Exit::Usage;
+    }
     // A tool's name stands for its run action, interactive or not.
     if let Some(name) = request
         .action
@@ -648,12 +694,25 @@ fn run_verb(flags: &RunFlags, request: Request, strict_tests: bool) -> Exit {
     {
         options.prelude.push(task);
     }
+    // The comment check, over the mapped files of the request.
+    if request.verb == Verb::Check
+        && (lint || named.contains(comments::TASK))
+        && let Some(task) = comments::task(&world, &from_root)
+    {
+        options.prelude.push(task);
+    }
     execute(&world, &options, &request, scope, &BTreeSet::new())
 }
 
 /// The built-in tasks of `check` and `fix` that `--only` may name beside
 /// the declared actions.
-const BUILTINS: [&str; 4] = ["files", "commits", committed::TASK, scan::TASK];
+const BUILTINS: [&str; 5] = [
+    "files",
+    "commits",
+    committed::TASK,
+    scan::TASK,
+    comments::TASK,
+];
 
 /// Takes the built-in task names out of `--only`, and answers them. When
 /// `--only` named nothing else, no declared action is planned.

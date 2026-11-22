@@ -4,18 +4,6 @@
 
 use kdlith_engine::NodeShape;
 
-const PATH_LINE_COLUMN_END_LINE_END_COLUMN_RULE_MESSAGE_DETAIL_DIR_PARENTS: &[&str] = &[
-    "path",
-    "line",
-    "column",
-    "end-line",
-    "end-column",
-    "rule",
-    "message",
-    "detail",
-    "dir",
-];
-
 pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("parser")
         .under(&["profile", "repo"])
@@ -49,12 +37,42 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("detail")
         .under(&["parser"])
         .ty("FieldSource"),
+    NodeShape::new("live").under(&["parser"]).ty("LiveSource"),
+    NodeShape::new("state").under(&["live"]).ty("LiveField"),
+    NodeShape::new("version").under(&["live"]).ty("LiveField"),
+    NodeShape::new("build").under(&["live"]).ty("LiveField"),
+    NodeShape::new("since").under(&["live"]).ty("LiveField"),
+    NodeShape::new("detail").under(&["live"]).ty("LiveField"),
     NodeShape::new("dir").under(&["test"]).ty("FieldSource"),
     NodeShape::new("map")
-        .under(PATH_LINE_COLUMN_END_LINE_END_COLUMN_RULE_MESSAGE_DETAIL_DIR_PARENTS)
+        .under(&[
+            "path",
+            "line",
+            "column",
+            "end-line",
+            "end-column",
+            "rule",
+            "message",
+            "detail",
+            "dir",
+            "state",
+            "version",
+            "build",
+            "since",
+        ])
         .ty("MappedValue"),
     NodeShape::new("like")
-        .under(PATH_LINE_COLUMN_END_LINE_END_COLUMN_RULE_MESSAGE_DETAIL_DIR_PARENTS)
+        .under(&[
+            "path",
+            "line",
+            "column",
+            "end-line",
+            "end-column",
+            "rule",
+            "message",
+            "detail",
+            "dir",
+        ])
         .ty("Like"),
     NodeShape::new("severity")
         .under(&["parser"])

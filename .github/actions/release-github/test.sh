@@ -297,8 +297,18 @@ for mode in digest download; do
     build 0.3.0
     FAKE_GH_FORBID="$call" run "GitHub refuses the token ($call)" 1 "workflow files that differ from the default branch's"
     check "one error, naming RELMAP_RELEASE_TOKEN and the Workflows permission" eval \
-      '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && grep -q "as the secret RELMAP_RELEASE_TOKEN" "$work/stderr" && grep -q "Workflows read/write" "$work/stderr"'
+      '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && grep -q "RELMAP_RELEASE_TOKEN" "$work/stderr" && grep -q "Workflows read/write" "$work/stderr"'
     check "publishes nothing" eval '[ "$(jq "map(select(.draft | not)) | length" "$work/state/releases.json")" = 0 ]'
+    # Told which token it was given, the error says which one GitHub
+    # refused.
+    for source in "workflow:No release token is visible to this job" \
+      "secret:the token in the secret RELMAP_RELEASE_TOKEN was refused" \
+      "app:the GitHub App's token (RELMAP_APP_ID) was refused"; do
+      RELMAP_RELEASE_TOKEN_SOURCE="${source%%:*}" FAKE_GH_FORBID="$call" \
+        run "the ${source%%:*} token refused ($call)" 1 "${source#*:}"
+      check "one error, naming the Workflows permission" eval \
+        '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && grep -q "Workflows read/write" "$work/stderr"'
+    done
     run "re-run with a token that may" 0 "published relmap 0.3.0"
     check "publishes" published_ok 0.3.0
   done

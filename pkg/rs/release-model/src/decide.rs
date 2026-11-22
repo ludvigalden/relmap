@@ -1,9 +1,6 @@
-//! What CD must do for each line and channel a branch publishes on:
-//! [`plan`] finds every sealed version the remote has not tagged, or
-//! the tagged current one, the caller reads each release commit and the
-//! current tags' objects, and [`decide`] judges each in [`line_order`].
-//! A release or a published one names, per artifact and target, what a
-//! publisher needs: the package, the target's settings, the object keys.
+//! What CD must do per line and channel: [`plan`] finds the sealed
+//! versions the remote has not tagged, the caller reads their commits
+//! and tags, and [`decide`] judges each in [`line_order`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,6 +35,10 @@ pub const UNRELEASED_CHANGES: &str = "unreleased changes need a release record";
 /// The reason of a `none` decision on a release record without `sealed`:
 /// the release is open and may still collect changes.
 pub const NOT_SEALED: &str = "release is not sealed";
+
+/// The reason of a `none` decision on a sealed release the remote has
+/// not tagged and its record yanks: it is never published.
+pub const YANKED: &str = "release is yanked";
 
 /// The reason of a `none` decision on a sealed release whose record no
 /// commit of the branch's first-parent history touched: there is no
@@ -133,6 +134,8 @@ pub enum Unpublished {
     Sealed(Box<Latest>),
     /// A release record without `sealed`, still open.
     Open { version: String, tag: String },
+    /// A sealed release its record yanks: never published.
+    Yanked { version: String, tag: String },
 }
 
 /// A version as the per-version records describe it.
@@ -426,7 +429,13 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
             };
             // An ephemeral channel's releases belong to the branch that
             // cut them.
-            let in_view = state.in_view(name, channel);
+            // A yanked release the remote has tagged is out of view: the
+            // channel's current release is the one below it.
+            let in_view: Vec<&changelog_model::Release> = state
+                .in_view(name, channel)
+                .into_iter()
+                .filter(|release| release.yanked().is_none() || !tagged(release))
+                .collect();
             let planned = match in_view.first() {
                 None => Ok(State::NoRelease),
                 Some(current) if members.is_empty() => Ok(State::Undelivered {
@@ -443,6 +452,10 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
                     .into_iter()
                     .rev()
                     .map(|release| match release.sealed() {
+                        Some(_) if release.yanked().is_some() => Ok(Unpublished::Yanked {
+                            version: release.version().to_owned(),
+                            tag: tag_of(line, release.version()),
+                        }),
                         Some(_) => {
                             latest(release).map(|found| Unpublished::Sealed(Box::new(found)))
                         }
@@ -498,7 +511,7 @@ pub fn cited(candidates: &[Candidate]) -> Vec<(String, &Latest)> {
                 .iter()
                 .filter_map(|version| match version {
                     Unpublished::Sealed(latest) => Some((candidate.line.clone(), latest.as_ref())),
-                    Unpublished::Open { .. } => None,
+                    Unpublished::Open { .. } | Unpublished::Yanked { .. } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -526,7 +539,7 @@ pub fn to_publish(candidates: &[Candidate]) -> Vec<String> {
                 .iter()
                 .filter_map(|version| match version {
                     Unpublished::Sealed(latest) => Some(latest.release.clone()),
-                    Unpublished::Open { .. } => None,
+                    Unpublished::Open { .. } | Unpublished::Yanked { .. } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -589,6 +602,12 @@ pub fn decide(
                     .map(|version| match version {
                         // With a sealed release waiting, the open one
                         // after it is no reason to block the channel.
+                        Unpublished::Yanked { version, tag } => Outcome::None {
+                            version: Some(version),
+                            tag: Some(tag),
+                            reason: YANKED,
+                            pending,
+                        },
                         Unpublished::Open { version, tag } => {
                             let open = Outcome::None {
                                 version: Some(version),
@@ -905,10 +924,9 @@ fn latest_of(
     })
 }
 
-/// Each change that needs the line's release and that `release` does
-/// not account for, with its commits: neither it nor a release of the
-/// line of lower precedence, on any channel, carries it, and it does
-/// not defer it. A stable release's changes never block the next rc.
+/// Each change needing the line's release that `release` leaves
+/// unaccounted, with its commits: no release of the line at or below
+/// it carries or defers it. A stable release never blocks the next rc.
 fn unaccounted(
     inputs: &Inputs,
     state: &ReleaseState<'_, '_>,
@@ -937,10 +955,9 @@ fn unaccounted(
         .collect())
 }
 
-/// The public identifier `artifact` of the component at `path`
-/// publishes as, from what its kinds read: an npm tarball's package is
-/// the component's id in the node dimension, an OCI image's only an id
-/// the map declares; a declared id wins over what a kind reads.
+/// The identifier `artifact` of the component at `path` publishes as:
+/// an npm tarball's is the node id, an OCI image's only a declared
+/// one; a declared id wins over what a kind reads.
 fn package(identities: &Identities, artifact: &Artifact, path: &str) -> Option<String> {
     let unit = identities.unit(path)?;
     match artifact.kind {
@@ -974,10 +991,9 @@ fn base_of(component: &str) -> &str {
 }
 
 /// The files `artifact` is built as for `version`: its `name` template
-/// expanded once per platform, or once with no platform. `{version}`
-/// is the version, `{triple}` the platform, `{binary}` and
-/// `{component}` the last segment of the component's path; any other
-/// placeholder, or one without a value, stays as written.
+/// expanded per platform, or once. `{version}`, `{triple}`, and
+/// `{binary}`/`{component}` (the path's last segment) are filled; any
+/// other placeholder stays as written.
 fn files(artifact: &Artifact, component: &str, version: &str) -> Vec<File> {
     let Some(template) = &artifact.file_name else {
         return Vec::new();
@@ -1088,6 +1104,47 @@ fn object_key(template: &str, at: &At, file: &str) -> String {
         .replace("{channel}", at.channel)
         .replace("{component}", base_of(at.component))
         .replace("{file}", file)
+}
+
+/// What `artifact` of the component at `component` is released as in
+/// `version` of `line` on `channel`: its files, and each target it is
+/// delivered to there with that target's settings.
+pub fn deliverable(
+    model: &Model,
+    identities: &Identities,
+    artifact: &Artifact,
+    component: &str,
+    line: &Line,
+    channel: &str,
+    version: &str,
+) -> (Vec<File>, Vec<To>) {
+    let files = files(artifact, component, version);
+    let package = package(identities, artifact, component);
+    let at = At {
+        line: line.name.as_str(),
+        channel,
+        version,
+        component,
+        files: &files,
+        package: package.as_deref(),
+    };
+    let targets = artifact
+        .deliveries
+        .iter()
+        .filter(|delivery| {
+            delivery
+                .channel
+                .as_ref()
+                .is_none_or(|only| only.as_str() == channel)
+        })
+        .filter_map(|delivery| to_target(model, delivery, &at))
+        .collect();
+    (files, targets)
+}
+
+/// The tag a version of `line` is published as.
+pub fn tag_name(line: &Line, version: &str) -> String {
+    tag_of(line, version)
 }
 
 /// The tag a version of `line` is published as: the line's `tag`

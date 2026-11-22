@@ -376,14 +376,9 @@ fn lock(home: &Path, cx: &Cx<'_>, task: &Task, cancel: &Cancel) -> io::Result<Op
     }
 }
 
-/// What the copy holds of the repository: the group's directory whole,
-/// and in each directory above it only the files its kinds and the
-/// action read there: the markers of the kinds of the units and
-/// workspaces rooted there and of the action's own kinds, the action's
-/// `config` names and the files its variables read. The run's
-/// work-test directories, `.git`, another repository's work tree and
-/// every file the `core.secrets` set matches are left out; a directory
-/// a tool prunes is linked, not copied.
+/// What the copy holds: the group's directory whole, and above it only
+/// what is read there. Work-test directories, `.git`, nested
+/// repositories and secrets are left out; pruned ones are linked.
 struct Source {
     files: BTreeSet<String>,
     links: BTreeMap<String, PathBuf>,
@@ -727,10 +722,9 @@ fn expand_item(
         .map_err(|error| Refusal(Cause::WorkPlacement, format!("{}: {error}", item.source)))
 }
 
-/// Brings the copy's tree to the repository's files with the work tests
-/// placed and edited: unchanged files are left as they are, a changed
-/// one is written through a temporary name and a rename, and anything
-/// the copy holds that the repository does not is removed.
+/// Brings the copy to the repository's files with the work tests
+/// placed: unchanged files stay, changed ones are written through a
+/// temporary name and a rename, and extra ones are removed.
 fn sync(
     repo: &Path,
     tree: &Path,

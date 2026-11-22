@@ -21,8 +21,9 @@ inputs:
     description: >-
       A token that can write the repository's contents (contents write)
       and, where the build commit's workflow files differ from the
-      default branch's, its workflows: a stored token such as
-      secrets.RELMAP_RELEASE_TOKEN, as GITHUB_TOKEN never may.
+      default branch's, its workflows: a GitHub App installation token
+      (actions/create-github-app-token) or a fine-grained token stored
+      as secrets.RELMAP_RELEASE_TOKEN, as GITHUB_TOKEN never may.
     default: ${{ github.token }}
 
 outputs:
@@ -35,6 +36,12 @@ outputs:
   sums:
     description: The sha256sum lines the tag's annotation lists, sorted by name.
     value: ${{ steps.mint.outputs.sums }}
+  oci:
+    description: >-
+      The `oci sha256:DIGEST  FILE` lines the tag's annotation lists, the
+      manifest digest of each OCI image layout archive, sorted by name;
+      empty when the release has none.
+    value: ${{ steps.mint.outputs.oci }}
 
 runs:
   using: composite

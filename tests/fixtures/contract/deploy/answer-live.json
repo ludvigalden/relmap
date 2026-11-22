@@ -1,0 +1,9 @@
+{
+  "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
+  "detail": "revision tern-api-00038",
+  "drift": null,
+  "schema": "relmap.deploy-live/1.0",
+  "since": "2026-11-20T10:02:00Z",
+  "state": "live",
+  "version": "2.7.0"
+}

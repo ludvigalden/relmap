@@ -1,0 +1,8 @@
+// The API retries a request its upstream answered 503 to.
+change api-request-retries {
+    summary "Retry requests the upstream refused"
+    category added
+    impact public
+    touches "services/api/src/retry.ts"
+    commit "c0ffee0000000000000000000000000000000036"
+}

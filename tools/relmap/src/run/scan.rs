@@ -544,9 +544,14 @@ fn say_excuses(world: &World, policy: &Policy) {
 }
 
 fn record() -> TaskRecord {
+    record_named(TASK)
+}
+
+/// A clean record of the built-in task `task`, for its run to fill.
+pub(super) fn record_named(task: &str) -> TaskRecord {
     TaskRecord {
-        id: TASK.to_owned(),
-        action: TASK.to_owned(),
+        id: task.to_owned(),
+        action: task.to_owned(),
         form: "check".to_owned(),
         status: TaskStatus::Clean,
         cause: None,

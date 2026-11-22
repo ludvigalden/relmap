@@ -1,0 +1,20 @@
+{
+  "name": "relmap",
+  "url": "https://github.com/ludvigalden/relmap",
+  "description": "Runs relmap's checks, releases and deployments in the repositories it is installed on, with tokens minted per run.",
+  "public": false,
+  "hook_attributes": {
+    "url": "https://github.com/ludvigalden/relmap",
+    "active": false
+  },
+  "default_permissions": {
+    "metadata": "read",
+    "contents": "write",
+    "workflows": "write",
+    "pull_requests": "write",
+    "actions": "read",
+    "environments": "read",
+    "secrets": "write"
+  },
+  "default_events": []
+}

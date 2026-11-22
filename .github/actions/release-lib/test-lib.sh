@@ -1,7 +1,8 @@
 # shellcheck shell=bash disable=SC2034,SC2154
-# What the release actions' test.sh scripts share: the fakes on PATH,
-# a sample release of every target kind, its built files, and the
-# case runner. Sourced by a test.sh after it sets `here`.
+# What the release and deploy actions' test.sh scripts share: the
+# fakes on PATH, a sample release of every target kind, its built files,
+# the deployment contract the fake relmap replays, and the case runner.
+# Sourced by a test.sh after it sets `here`.
 #
 # The sample is the line tern of decide's schema 3 contract: a CLI
 # tarball for two platforms (to a GitHub release, a Homebrew tap and
@@ -19,7 +20,7 @@ trap '[ -n "${KEEP_WORK:-}" ] && echo "kept $work" >&2 || rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 # A fake that cannot run would let the real tool on PATH answer, and
 # write to a real registry: stop before any case.
-for fake in gh npm crane aws gcloud az; do
+for fake in gh npm crane aws gcloud az relmap git; do
   [ -x "$fakes/$fake" ] || { echo "the fake $fakes/$fake is not executable" >&2; exit 2; }
   ln -s "$fakes/$fake" "$work/bin/$fake"
 done
@@ -32,8 +33,15 @@ export FAKE_CRANE_STATE="$work/state/crane"
 export FAKE_STORE_STATE="$work/state/store"
 # Every fake logs to the one file, a line per call.
 export FAKE_GH_LOG="$work/log" FAKE_NPM_LOG="$work/log" FAKE_CRANE_LOG="$work/log" FAKE_STORE_LOG="$work/log"
+export FAKE_RELMAP_LOG="$work/log" FAKE_GIT_LOG="$work/log"
 export FAKE_GH_TOKENS="$work/tokens"
 export GITHUB_OUTPUT="$work/output"
+export GITHUB_STEP_SUMMARY="$work/summary"
+export RUNNER_TEMP="$work/runner"
+# The deployment contract: relmap's tests/fixtures/contract/deploy, as
+# deploy-lib/contract copies it.
+contract="$(cd "$here/../deploy-lib/contract" && pwd)"
+export FAKE_RELMAP_CONTRACT="$contract"
 
 # A decision of the sample: tern $1 (default 1.4.0) as decision $2
 # (default release), with the channel tags $3 (default "latest 1").
@@ -71,6 +79,16 @@ tern_decision() {
            {artifact: "api-image", kind: "oci-image", package: "tern-api", checksum: null, version_embedded: true,
             files: [{platform: null, name: "tern-api-\($v).oci.tar"}],
             targets: [{name: "ghcr", kind: "oci-registry", registry: "ghcr.io", repository: "tern-dev/api", channel_tags: $tags}]}]}]}'
+}
+
+# A decision of tern $1 (default 1.4.0) as decision $2 (default
+# release) whose one artifact is a source tag: it names no files, so
+# the tag is the whole release.
+tern_source_decision() {
+  tern_decision "${1:-1.4.0}" "${2:-release}" | jq -c '.order = ["source"]
+    | .components[0].publish = [{artifact: "source", kind: "source-tag", package: null,
+        checksum: null, version_embedded: true, files: [],
+        targets: [{name: "github", kind: "github-release", repo: "tern-dev/tern"}]}]'
 }
 
 # The built files of tern $1 in $work/files, their content salted with
@@ -116,9 +134,33 @@ tern_mint() {
 }
 
 fresh() {
-  rm -rf "$work/state" "$work/output"
-  mkdir -p "$FAKE_GH_STATE" "$FAKE_NPM_STATE" "$FAKE_CRANE_STATE" "$FAKE_STORE_STATE"
+  rm -rf "$work/state" "$work/output" "$work/runner"
+  mkdir -p "$FAKE_GH_STATE" "$FAKE_NPM_STATE" "$FAKE_CRANE_STATE" "$FAKE_STORE_STATE" "$work/runner"
   : >"$work/output"
+}
+
+# The registries and GitHub as the contract's release api 3.0.0 left
+# them, published: its image under ghcr.io/tern-dev/api:3.0.0 at the
+# manifest digest its tag lists, and its bundle as an asset of the
+# published GitHub release api-v3.0.0 of tern-dev/tern. The GitHub
+# environment production requires a reviewer; staging has none.
+contract_published() {
+  local digest bundle_sha
+  digest="$(jq -r '[.deployments[].artifact.image // empty | .digest][0]' "$contract/plan.json")"
+  bundle_sha="$(jq -r '[.deployments[].artifact.files[] | select(.name == "api-bundle-3.0.0.js") | .sha256][0]' "$contract/plan.json")"
+  jq -n --arg d "$digest" '{"ghcr.io/tern-dev/api": {"3.0.0": $d, "latest": $d}}' >"$FAKE_CRANE_STATE/tags.json"
+  jq -n --arg d "sha256:$bundle_sha" '[{id: 7, tag_name: "api-v3.0.0", draft: false, target_commitish: "c0ffee0000000000000000000000000000000035",
+    assets: [{id: 8, name: "api-bundle-3.0.0.js", state: "uploaded", digest: $d}]}]' >"$FAKE_GH_STATE/releases.json"
+  environments_set '{"tern-dev/tern/production": {name: "production",
+    protection_rules: [{type: "required_reviewers", reviewers: [{type: "User", reviewer: {login: "reviewer"}}]},
+                       {type: "branch_policy"}],
+    deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}},
+    "tern-dev/tern/staging": {name: "staging", protection_rules: [], deployment_branch_policy: null}}'
+}
+
+# Replaces the fake GitHub's environments with the jq expression $1.
+environments_set() {
+  jq -n "$1" >"$FAKE_GH_STATE/environments.json"
 }
 
 failures=0
@@ -131,6 +173,7 @@ run() {
   : >"$work/log"
   : >"$work/tokens"
   : >"$work/output"
+  : >"$work/summary"
   PATH="$work/bin:$PATH" "$@" >"$work/stdout" 2>"$work/stderr" || status=$?
   verdict=ok
   if [ "$status" != "$expect" ]; then

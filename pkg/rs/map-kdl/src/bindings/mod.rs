@@ -5,6 +5,7 @@
 
 mod artifacts_kdl;
 mod choice_kdl;
+mod comments_kdl;
 mod committed_kdl;
 mod edges_kdl;
 mod files_kdl;
@@ -44,4 +45,5 @@ pub(crate) const NODES: &[&[NodeShape]] = &[
     tests_kdl::NODES,
     committed_kdl::NODES,
     scan_kdl::NODES,
+    comments_kdl::NODES,
 ];

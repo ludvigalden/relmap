@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 use crate::vet::Mapped;
 
 /// The document's schema identity.
-pub(super) const SCHEMA: &str = "relmap.graph/1.0";
+pub(super) const SCHEMA: &str = "relmap.graph/1.1";
 
 /// The graph document of `mapped`, with the `tree` block when there is
 /// one.
@@ -124,10 +124,19 @@ fn targets(mapped: &Mapped) -> Value {
                 .envs
                 .iter()
                 .map(|(name, env)| {
+                    // A promotion, its approval and soak, and what a
+                    // drift does: graph 1.1.
+                    let promote = env.promote.as_ref();
                     json!({
                         "name": name,
                         "deployment": env.name.as_str(),
                         "channel": env.channel.as_str(),
+                        "promote": promote.map(|promote| promote.from.as_str()),
+                        "approval": promote.map_or("none", |promote| promote.approval.member()),
+                        "soak": promote
+                            .and_then(|promote| promote.soak.as_ref())
+                            .map_or("0s", |soak| soak.as_str()),
+                        "drift": env.drift.map_or("report", |drift| drift.member()),
                     })
                 })
                 .collect();

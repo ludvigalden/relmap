@@ -1,0 +1,269 @@
+# A deploy workflow for a repository whose map declares deployment
+# targets: copy it to .github/workflows/deploy.yml and keep the cloud
+# login steps your clouds need (they are yours: a reusable workflow
+# cannot take steps from its caller). See ../README.md.
+#
+# Call it from the gate, after the release is published and verified:
+#
+#   deploy:
+#     needs: [plan, publish, verify]
+#     if: >-
+#       ${{ always() && needs.plan.result == 'success'
+#           && contains(fromJSON('["success","skipped"]'), needs.publish.result)
+#           && contains(fromJSON('["success","skipped"]'), needs.verify.result) }}
+#     uses: ./.github/workflows/deploy.yml
+#     with:
+#       head: ${{ github.sha }}
+#     permissions: { contents: read, id-token: write, actions: read }
+#
+# The workflow reads no secret: the cloud logins below are OIDC, so the
+# caller passes none (no `secrets: inherit`).
+#
+# Each relmap environment E has two GitHub environments: E (protected:
+# required reviewers, deployment branches main, the deploy identity in
+# its variables) and E-observe (unprotected, the read-only identity).
+#
+# A public repository sets `split: "false"` on deploy-probe and
+# deploy-apply: a saved plan can hold the stack's values in clear, and
+# Actions artifacts are readable by anyone who can read the repository.
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      head:
+        type: string
+        required: true
+  # Promotions after their soak, and drift. A run whose protected apply
+  # job waits for its reviewer is replaced by the next run's (see the
+  # README's Concurrency): with a reviewer who takes hours, choose a
+  # longer interval, so the request they answer is not replaced under
+  # them.
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: string
+        description: only this environment (the ones it promotes from are probed, never applied)
+      to:
+        type: string
+        description: roll this environment to this published version (break-glass)
+      drift:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      head: ${{ steps.desired.outputs.head }}
+      environments: ${{ steps.desired.outputs.environments }}
+      count: ${{ steps.desired.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.head || github.sha }}
+      - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
+      - id: desired
+        uses: ludvigalden/relmap/.github/actions/deploy-plan@main
+        with:
+          stage: desired
+          environment: ${{ inputs.environment }}
+
+  # Read-only, under each environment's observe identity, with no
+  # approval and no concurrency group: a production waiting for its
+  # reviewer never holds staging's next probe up.
+  probe:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(needs.plan.outputs.environments) }}
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.environment.observe }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
+      # ---- cloud login: yours; keep the ones your deployments need ----
+      - if: vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - if: vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # ------------------------------------------------------------------
+      - uses: ludvigalden/relmap/.github/actions/deploy-probe@main
+        with:
+          environment: ${{ matrix.environment.name }}
+          # A dispatch with `environment` probes the environments it
+          # promotes from too (source: true), so its promotion can clear:
+          # what is live there only, no plan saved, no drift form.
+          mode: ${{ matrix.environment.source && 'verify' || 'probe' }}
+          # Break-glass: the plan saved for the environment rolled to
+          # `to`; the environments it promotes from are probed as they are.
+          to: ${{ matrix.environment.name == inputs.environment && inputs.to || '' }}
+          drift: ${{ !matrix.environment.source && (inputs.drift || github.event_name == 'schedule') }}
+          out: ${{ runner.temp }}/deploy
+      # The saved plans and the probe document; the plans' text is in the
+      # job summary only, not in the artifact.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy-live-${{ matrix.environment.name }}
+          path: ${{ runner.temp }}/deploy
+          # A saved plan can hold sensitive values in clear.
+          retention-days: 1
+          if-no-files-found: error
+
+  # Decides with the probes that succeeded: an environment whose probe
+  # failed (and any that promotes from it) is left out of this run's plan
+  # and named, and the report job fails the run, after the others
+  # deployed.
+  decide:
+    needs: [plan, probe]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    outputs:
+      apply-environments: ${{ steps.decide.outputs.apply-environments }}
+      apply-count: ${{ steps.decide.outputs.apply-count }}
+      blocked: ${{ steps.decide.outputs.blocked }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deploy-live-*
+          path: ${{ runner.temp }}/live
+          merge-multiple: true
+      - id: decide
+        uses: ludvigalden/relmap/.github/actions/deploy-plan@main
+        with:
+          stage: decide
+          live: ${{ runner.temp }}/live
+          environments: ${{ needs.plan.outputs.environments }}
+          environment: ${{ inputs.environment }}
+          to: ${{ inputs.to }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deploy-plan
+          path: ${{ steps.decide.outputs.plan }}
+          retention-days: 1
+
+  # Protected: each environment's job waits for its reviewers and holds
+  # its deploy identity. One environment at a time, in the plan's order;
+  # relmap's gates at apply are what hold the order.
+  apply:
+    needs: [plan, decide]
+    if: always() && needs.decide.result == 'success' && needs.decide.outputs.apply-count != '0'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        environment: ${{ fromJSON(needs.decide.outputs.apply-environments) }}
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.environment.name }}
+    # Never cancel a running deploy; a newer pending run of the
+    # environment replaces an older pending one. A pending job approved
+    # after its branch moved on (a yank merged meanwhile) applies
+    # nothing: relmap deploy apply refuses a plan whose head is no longer
+    # the tip (RELMAP-DEP020), and the newer run plans again.
+    concurrency:
+      group: deploy-${{ matrix.environment.name }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.plan.outputs.head }}
+      - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
+      # ---- the same cloud login, now with the environment's deploy identity ----
+      - if: vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - if: vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # ------------------------------------------------------------------------
+      - uses: actions/download-artifact@v4
+        with:
+          name: deploy-plan
+          path: ${{ runner.temp }}/plan
+      # The probe jobs' documents and saved plans, and the results of the
+      # environments applied before this one in this run.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: deploy-*
+          path: ${{ runner.temp }}/evidence
+          merge-multiple: true
+      - id: apply
+        uses: ludvigalden/relmap/.github/actions/deploy-apply@main
+        with:
+          plan: ${{ runner.temp }}/plan/plan.json
+          environment: ${{ matrix.environment.name }}
+          prepared: ${{ runner.temp }}/evidence/prepared
+          evidence: ${{ runner.temp }}/evidence
+      - if: always() && steps.apply.outputs.result != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-result-${{ matrix.environment.name }}
+          path: ${{ steps.apply.outputs.result }}
+          retention-days: 7
+
+  # Fails the run on a blocked or error deployment, after everything that
+  # could deploy has: a blocked production never stops staging.
+  report:
+    needs: [plan, probe, decide, apply]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BLOCKED: ${{ needs.decide.outputs.blocked }}
+          RESULTS: ${{ needs.plan.result }} ${{ needs.probe.result }} ${{ needs.decide.result }} ${{ needs.apply.result }}
+        run: |
+          blocked="${BLOCKED:-[]}"
+          jq -r '.[] | "::error title=deploy::\(.id) is \(.state): \(.reason // "no reason given")\(if .code then " (\(.code))" else "" end)"' <<<"$blocked"
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "::error title=deploy::a job of the deploy did not succeed ($RESULTS: plan, probe, decide, apply)"; exit 1 ;;
+            esac
+          done
+          [ "$blocked" = "[]" ]

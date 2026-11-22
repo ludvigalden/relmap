@@ -1109,10 +1109,8 @@ pub fn render_with(
 
 // ---- vet ------------------------------------------------------------------
 
-/// What the schema cannot say about owned files: names that must be
-/// unique and must name something, operations that must apply to the
-/// format, placeholders and conditions that must read, and changes
-/// `map.local/` may not make.
+/// What the schema cannot say of owned files: names, operations,
+/// placeholders and conditions, and local changes.
 pub fn vet(declared: &Declarations, context: &Context<'_>) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut report = |code: &'static diagnostics::Code, message: String, site: &Site| {

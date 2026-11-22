@@ -33,7 +33,7 @@ repo tern {
         check "linter"
     }
     // the kinds are a closed set
-    action unknown-kind kind=deploy {
+    action unknown-kind kind=release {
         on repo
         run "deployer"
     }

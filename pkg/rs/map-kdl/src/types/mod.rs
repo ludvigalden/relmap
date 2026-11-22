@@ -5,6 +5,7 @@
 
 mod artifacts_kdl;
 mod choice_kdl;
+mod comments_kdl;
 mod committed_kdl;
 mod edges_kdl;
 mod files_kdl;
@@ -24,6 +25,7 @@ mod workspace_kdl;
 
 pub use artifacts_kdl::*;
 pub use choice_kdl::*;
+pub use comments_kdl::*;
 pub use committed_kdl::*;
 pub use edges_kdl::*;
 pub use files_kdl::*;
@@ -61,4 +63,5 @@ pub(crate) const TYPES: &[&[::kdlith_engine::TypeShape]] = &[
     tests_kdl::TYPES,
     committed_kdl::TYPES,
     scan_kdl::TYPES,
+    comments_kdl::TYPES,
 ];

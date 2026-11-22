@@ -1,0 +1,5 @@
+#!/bin/sh
+# Make the probe document FILE name another commit than HEAD.
+set -eu
+sed 's/"head": "[0-9a-f]*"/"head": "0000000000000000000000000000000000000000"/' "$1" > "$1.moved"
+mv "$1.moved" "$1"

@@ -325,6 +325,126 @@ profile kubernetes layer=ecosystem {
 
     // ---- run ----------------------------------------------------------------
 
+    // ---- deployments ---------------------------------------------------------
+
+    // helm get values (the relmap values the release was installed
+    // with) and helm status (when it was deployed), read as one
+    // document.
+    parser helm-live format=json {
+        live "probe" {
+            version "values.relmap.version"
+            build "values.relmap.build"
+            since "status.info.last_deployed"
+        }
+    }
+    // A release per deployment, named after it, installed from the
+    // chart the `chart` setting names with $RELMAP_DEPLOY_VARS as values
+    // ({{ .Values.relmap.image }} is the digest), in the namespace the
+    // `namespace` setting names; --rollback-on-failure (helm 4's name
+    // for --atomic) rolls a failed upgrade back. The kubeconfig of EKS,
+    // GKE and AKS authenticates through an exec plugin that reads the
+    // cloud login's variables, so they are declared, with KUBECONFIG,
+    // where a login action writes the cluster's configuration.
+    action helm-deploy kind=deploy tool=kubernetes.helm {
+        about "Installs or upgrades a Helm release per deployment, its values the deployment's"
+        on repo
+        network #true
+        timeout "30m"
+        secret KUBECONFIG {
+            optional #true
+        }
+        secret "AWS_*" {
+            optional #true
+        }
+        secret "GOOGLE_*" {
+            optional #true
+        }
+        secret "CLOUDSDK_*" {
+            optional #true
+        }
+        secret "ARM_*" {
+            optional #true
+        }
+        secret "AZURE_*" {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_URL {
+            optional #true
+        }
+        probe "sh" "-c" #"values=$(helm get values "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) && status=$(helm status "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) && printf '{{"probe":{{"values":%s,"status":%s}}}}' "$values" "$status""# "sh" "{deploy.setting.namespace}" {
+            parse kubernetes.helm-live
+            outcome absent exit=1 match="release: not found" stream=stderr
+        }
+        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" "--install" "--rollback-on-failure" "--wait" "--namespace" "{deploy.setting.namespace}" "--values" "{deploy.vars}"
+    }
+    // GitOps: the deployment's stamp, a relmap.deploy-live/1.0 document
+    // with the image, committed to the file the `path` setting names in
+    // the repository the `repository` setting names (`branch`, default
+    // main). With the `kustomization` setting, the image is also set
+    // (`kustomize edit set image`) in the kustomization of that
+    // directory of the repository, in the same commit, so the cluster's
+    // controller deploys it; without it, the repository must consume the
+    // stamp itself. The probe reads the stamp back, so it says what is
+    // declared, not what the cluster runs. GITHUB_TOKEN, when set,
+    // authenticates clone and push to github.com, and only there.
+    action gitops-commit kind=deploy tool=kubernetes.kustomize {
+        about "Commits a deployment's image and stamp to a GitOps repository"
+        on repo
+        network #true
+        timeout "10m"
+        secret GITHUB_TOKEN {
+            optional #true
+        }
+        probe "sh" "-c" #"""
+            set -e
+            # The optional settings: a {{deploy.setting.NAME}} that is not
+            # set does not expand, and its variable is unset.
+            branch=${{RELMAP_DEPLOY_SETTING_BRANCH:-main}}
+            if [ -n "${{GITHUB_TOKEN:-}}" ]; then
+              # The token reaches git through its environment, never a
+              # command line, and only for github.com.
+              export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+              GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+              export GIT_CONFIG_VALUE_0
+            fi
+            git clone --quiet --depth 1 --branch "$branch" "$1" "$TMPDIR/gitops" >&2
+            if [ -f "$TMPDIR/gitops/$2" ]; then
+              cat "$TMPDIR/gitops/$2"
+            else
+              echo '{{"schema":"relmap.deploy-live/1.0","state":"absent"}}'
+            fi
+            """# "sh" "{deploy.setting.repository}" "{deploy.setting.path}"
+        apply "sh" "-c" #"""
+            set -e
+            # The optional settings: a {{deploy.setting.NAME}} that is not
+            # set does not expand, and its variable is unset.
+            branch=${{RELMAP_DEPLOY_SETTING_BRANCH:-main}}
+            if [ -n "${{GITHUB_TOKEN:-}}" ]; then
+              # The token reaches git through its environment, never a
+              # command line, and only for github.com.
+              export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+              GIT_CONFIG_VALUE_0="Authorization: Basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
+              export GIT_CONFIG_VALUE_0
+            fi
+            git clone --quiet --depth 1 --branch "$branch" "$1" "$TMPDIR/gitops" >&2
+            kustomization=${{RELMAP_DEPLOY_SETTING_KUSTOMIZATION:-}}
+            cd "$TMPDIR/gitops"
+            mkdir -p "$(dirname "$2")"
+            printf '{{"schema":"relmap.deploy-live/1.0","state":"live","version":"%s","build":"%s","since":"%s","detail":"%s"}}\n' "$RELMAP_DEPLOY_VERSION" "$RELMAP_DEPLOY_BUILD" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$RELMAP_DEPLOY_IMAGE" >"$2"
+            git add "$2"
+            if [ -n "$kustomization" ]; then
+              [ -n "$RELMAP_DEPLOY_IMAGE" ] || {{ echo "gitops-commit: the kustomization setting sets an image, and $RELMAP_DEPLOY_ID deploys none" >&2; exit 1; }}
+              (cd "$kustomization" && kustomize edit set image "${{RELMAP_DEPLOY_IMAGE%%@*}}=$RELMAP_DEPLOY_IMAGE")
+              git add "$kustomization"
+            fi
+            git -c user.name=relmap -c user.email=relmap@localhost commit --quiet -m "deploy $RELMAP_DEPLOY_ID $RELMAP_DEPLOY_VERSION"
+            exec git push --quiet origin "HEAD:$branch"
+            """# "sh" "{deploy.setting.repository}" "{deploy.setting.path}"
+    }
+
     action kubectl-run kind=run tool=kubernetes.kubectl {
         about "Runs kubectl with the arguments given after --"
         on repo
