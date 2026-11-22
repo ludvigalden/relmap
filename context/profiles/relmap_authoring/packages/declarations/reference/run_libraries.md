@@ -642,8 +642,9 @@ The host's relmap is taken when it is at the pin; otherwise the release
 of that version is installed into the store. A release of relmap is one
 archive per platform, `relmap-VERSION-TRIPLE.tar.gz` holding `relmap`
 at its top level, and a `SHA256SUMS` list of the archives, published
-under `BASE/vVERSION/` by the release workflow of relmap's repository
-(`.github/workflows/release.yml`) for a pushed `vVERSION` tag:
+under `BASE/vVERSION/` by the gate workflow of relmap's repository
+(`.github/workflows/ci.yml`) once the release record of `VERSION`
+lands on main:
 
 | Triple                       | Platform           |
 | ---------------------------- | ------------------ |
