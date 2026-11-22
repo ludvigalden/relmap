@@ -7,12 +7,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use release_model::deploy::{Candidate, Live, LiveState, Tagged};
+use release_model::deploy::{Candidate, Direction, Live, LiveState, Tagged};
 use run_model::model::{DeployForm, Form};
+use run_model::secret::Redactor;
 use serde_json::{Value, json};
 
 use super::{Deployment, INPUT_SCHEMA, LIVE_SCHEMA, World, artifact_json, report};
-use crate::session::Session;
 
 /// What a form is run for: the version it is handed, and for an apply
 /// what is live and where the plan is.
@@ -23,7 +23,7 @@ pub(super) struct Facts<'a> {
     pub(super) candidate: Option<&'a Candidate>,
     /// What the probe saw live, for `previous`.
     pub(super) previous: Option<&'a Live>,
-    pub(super) direction: Option<&'a str>,
+    pub(super) direction: Option<Direction>,
     /// `RELMAP_DEPLOY_PLAN`.
     pub(super) plan: Option<PathBuf>,
     /// Each file's local path under `--files`, by name.
@@ -33,9 +33,33 @@ pub(super) struct Facts<'a> {
 /// What one form came to.
 pub(super) struct Ran {
     pub(super) exit: Option<i32>,
+    /// As the form printed it, for relmap to read; anything shown or
+    /// kept of it goes through `redactor` first.
     pub(super) stdout: Vec<u8>,
+    /// Every known secret value masked.
     pub(super) stderr: Vec<u8>,
     pub(super) seconds: u64,
+    /// The secret values the form knew.
+    pub(super) redactor: Redactor,
+}
+
+/// Why a form came to no exit of its own.
+pub(super) enum NotRun {
+    /// It did not start: the action, its tool, a secret or the program
+    /// could not be had.
+    Refused(String),
+    /// It ran past its timeout, in seconds when one is declared.
+    TimedOut(Option<u64>),
+}
+
+impl std::fmt::Display for NotRun {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            NotRun::Refused(why) => write!(f, "did not run: {why}"),
+            NotRun::TimedOut(Some(secs)) => write!(f, "timed out after {secs}s"),
+            NotRun::TimedOut(None) => write!(f, "timed out"),
+        }
+    }
 }
 
 /// The deploy form `form` of `deployment`'s action, as declared.
@@ -56,44 +80,49 @@ pub(super) fn has_plan(world: &World<'_>, deployment: &Deployment) -> bool {
 }
 
 /// Run `form` of `deployment`'s action with `facts`. `Err` says why it
-/// did not start.
+/// came to no exit of its own.
 pub(super) fn run(
-    _session: &Session<'_>,
     world: &World<'_>,
     deployment: &Deployment,
     form: DeployForm,
     facts: &Facts<'_>,
-) -> Result<Ran, String> {
+) -> Result<Ran, NotRun> {
+    let refused = NotRun::Refused;
     let Some(action) = world.decls.action(&deployment.action) else {
-        return Err(format!(
+        return Err(refused(format!(
             "target {} deploys through {}, which the map does not declare",
             deployment.target, deployment.action
-        ));
+        )));
     };
     let Some(declared) = action.deploy.form(form).cloned() else {
-        return Err(format!(
+        return Err(refused(format!(
             "action {} has no {} form",
             deployment.action,
             form.as_str()
-        ));
+        )));
     };
-    let store = world.store()?;
-    let dir = Private::new()?;
+    let store = world.store().map_err(refused)?;
+    let dir = Private::new().map_err(refused)?;
     let input = dir.path.join("input.json");
     let vars = dir.path.join("vars.json");
     let (input_doc, vars_doc) = documents(deployment, form, facts);
     for (path, document) in [(&input, &input_doc), (&vars, &vars_doc)] {
         let text = serde_json::to_string_pretty(&super::sorted(document.clone()))
-            .map_err(|error| format!("cannot encode {}: {error}", path.display()))?;
+            .map_err(|error| refused(format!("cannot encode {}: {error}", path.display())))?;
         std::fs::write(path, format!("{text}\n"))
-            .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+            .map_err(|error| refused(format!("cannot write {}: {error}", path.display())))?;
     }
     let plan = match (&facts.plan, has_plan(world, deployment)) {
         (Some(plan), true) => Some(plan.clone()),
         _ => None,
     };
-    let values = placeholders(deployment, form, facts, &input, &vars, plan.as_deref());
-    let env = variables(deployment, form, facts, &input, &vars, plan.as_deref());
+    let paths = Paths {
+        input: &input,
+        vars: &vars,
+        plan: plan.as_deref(),
+    };
+    let values = placeholders(deployment, facts, &input_doc, &paths);
+    let env = variables(deployment, form, &input_doc, &paths);
     // The form takes the `run` slot of the action it belongs to: one
     // task of one action, planned and expanded as any other.
     let mut decls = world.decls.clone();
@@ -118,7 +147,7 @@ pub(super) fn run(
             .chain(plan_made.skips.iter().map(|skip| format!("{skip:?}")))
             .collect::<Vec<_>>()
             .join("; ");
-        return Err(format!(
+        return Err(refused(format!(
             "the {} form of {} plans no task{}",
             form.as_str(),
             deployment.action,
@@ -127,7 +156,7 @@ pub(super) fn run(
             } else {
                 format!(": {why}")
             }
-        ));
+        )));
     };
     let ran = run_exec::deploy::run(
         &run_exec::Session {
@@ -143,30 +172,33 @@ pub(super) fn run(
     );
     drop(dir);
     if let Some(why) = ran.refused {
-        return Err(why);
+        return Err(refused(why));
     }
     if ran.timed_out {
-        return Err(format!(
-            "the {} form of {} timed out",
-            form.as_str(),
-            deployment.action
-        ));
+        return Err(NotRun::TimedOut(task.timeout_secs));
     }
     Ok(Ran {
         exit: ran.exit,
         stdout: ran.stdout,
         stderr: ran.stderr,
         seconds: ran.seconds.max(0.0) as u64,
+        redactor: ran.redactor,
     })
 }
 
-/// A private directory for a form's two files, removed with it.
-struct Private {
+/// A private directory (mode 0700, made fresh under the temp
+/// directory), removed with it: for a form's two files, and for the plan
+/// file of an apply that was handed none.
+pub(super) struct Private {
     path: PathBuf,
 }
 
 impl Private {
-    fn new() -> Result<Private, String> {
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub(super) fn new() -> Result<Private, String> {
         use std::os::unix::fs::DirBuilderExt;
         use std::sync::atomic::{AtomicU32, Ordering};
         static COUNT: AtomicU32 = AtomicU32::new(0);
@@ -227,7 +259,7 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
         "build": candidate.map(|candidate| &candidate.build),
         "tag": candidate.map(|candidate| &candidate.tag),
         "build_commit": build_commit,
-        "direction": facts.direction,
+        "direction": facts.direction.map(Direction::as_str),
         "previous": previous,
         "artifact": artifact,
         "before_code": deployment.before_code,
@@ -244,7 +276,7 @@ fn documents(deployment: &Deployment, form: DeployForm, facts: &Facts<'_>) -> (V
             "build": text(&input["build"]),
             "build_commit": text(&input["build_commit"]),
             "tag": text(&input["tag"]),
-            "direction": facts.direction.unwrap_or_default(),
+            "direction": facts.direction.map(Direction::as_str).unwrap_or_default(),
             "previous_version": text(&input["previous"]["version"]),
             "previous_build": text(&input["previous"]["build"]),
             "image": text(&input["artifact"]["image"]["ref"]),
@@ -287,16 +319,21 @@ fn file_locations(deployment: &Deployment, facts: &Facts<'_>) -> BTreeMap<String
     found
 }
 
+/// Where a form's two files and its plan file lie.
+struct Paths<'p> {
+    input: &'p Path,
+    vars: &'p Path,
+    plan: Option<&'p Path>,
+}
+
 /// The `{deploy.*}` values of one form, by the name after `deploy.`.
 fn placeholders(
     deployment: &Deployment,
-    form: DeployForm,
     facts: &Facts<'_>,
-    input: &Path,
-    vars: &Path,
-    plan: Option<&Path>,
+    input_doc: &Value,
+    paths: &Paths<'_>,
 ) -> BTreeMap<String, String> {
-    let (input_doc, _) = documents(deployment, form, facts);
+    let Paths { input, vars, plan } = *paths;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let mut values: BTreeMap<String, String> = [
         ("id", deployment.id.clone()),
@@ -330,16 +367,17 @@ fn placeholders(
     values
 }
 
-/// The `RELMAP_DEPLOY_*` variables of one form.
+/// The `RELMAP_DEPLOY_*` variables of one form: the facts, and each
+/// setting as `RELMAP_DEPLOY_SETTING_<NAME>` (upper case, every other
+/// character than a letter or digit `_`), unset when the deployment has
+/// no such setting.
 fn variables(
     deployment: &Deployment,
     form: DeployForm,
-    facts: &Facts<'_>,
-    input: &Path,
-    vars: &Path,
-    plan: Option<&Path>,
+    input_doc: &Value,
+    paths: &Paths<'_>,
 ) -> Vec<(String, String)> {
-    let (input_doc, _) = documents(deployment, form, facts);
+    let Paths { input, vars, plan } = *paths;
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let mut env = vec![
         ("FORM", form.as_str().to_owned()),
@@ -359,16 +397,35 @@ fn variables(
     if let Some(plan) = plan {
         env.push(("PLAN", plan.to_string_lossy().into_owned()));
     }
-    env.into_iter()
+    let mut env: Vec<(String, String)> = env
+        .into_iter()
         .map(|(name, value)| (format!("RELMAP_DEPLOY_{name}"), value))
-        .collect()
+        .collect();
+    for (name, value) in &deployment.settings {
+        env.push((setting_variable(name), value.clone()));
+    }
+    env
+}
+
+/// The variable a setting reaches a form's task in.
+pub(super) fn setting_variable(name: &str) -> String {
+    let spelled: String = name
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                ch.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!("RELMAP_DEPLOY_SETTING_{spelled}")
 }
 
 /// Probe one deployment: what is live, and the probe's exit and
 /// seconds. A probe that fails or answers nothing readable is reported
 /// (`RELMAP-DEP001`) and is `Err`.
 pub(super) fn probe_one(
-    session: &Session<'_>,
     world: &World<'_>,
     deployment: &Deployment,
     candidate: Option<&Candidate>,
@@ -384,10 +441,10 @@ pub(super) fn probe_one(
             &deployment.id,
         );
     };
-    let ran = match run(session, world, deployment, DeployForm::Probe, &facts) {
+    let ran = match run(world, deployment, DeployForm::Probe, &facts) {
         Ok(ran) => ran,
         Err(why) => {
-            unreadable(format!("did not run: {why}"));
+            unreadable(why.to_string());
             return Err(());
         }
     };
@@ -412,7 +469,11 @@ pub(super) fn probe_one(
         return Err(());
     }
     match answer(world, form, &ran.stdout) {
-        Ok(live) => Ok((live, exit)),
+        // What the probe said is shown and kept: no secret in it.
+        Ok(mut live) => {
+            live.detail = live.detail.map(|detail| ran.redactor.text(&detail));
+            Ok((live, exit))
+        }
         Err(reason) => {
             echo(&ran.stderr);
             unreadable(reason);
@@ -450,6 +511,13 @@ fn answer(world: &World<'_>, form: &Form, stdout: &[u8]) -> Result<Live, String>
         }
         return Err(format!("printed nothing at {}", spec.path.as_str()));
     };
+    live_of_fields(&spec, at)
+}
+
+/// A live answer read field by field from the value at a `live` node's
+/// path: each field's path, `default`, `map`, then `strip-prefix` and
+/// `prefix` as literal text.
+fn live_of_fields(spec: &map_kdl::types::LiveSource, at: &Value) -> Result<Live, String> {
     let sources = [
         &spec.state,
         &spec.version,
@@ -460,7 +528,7 @@ fn answer(world: &World<'_>, form: &Form, stdout: &[u8]) -> Result<Live, String>
     if sources.iter().all(|source| source.is_none()) {
         return live_document(at);
     }
-    let field = |source: &Option<map_kdl::types::FieldSource>| -> Option<String> {
+    let field = |source: &Option<map_kdl::types::LiveField>| -> Option<String> {
         let source = source.as_ref()?;
         let raw = match &source.path {
             Some(path) => value_at(at, path.as_str()).and_then(|value| match value {
@@ -471,19 +539,31 @@ fn answer(world: &World<'_>, form: &Form, stdout: &[u8]) -> Result<Live, String>
             None => None,
         };
         let raw = raw.or_else(|| source.default.clone())?;
-        Some(
-            source
-                .values
-                .get(&raw)
-                .map_or(raw, |mapped| mapped.value.clone()),
-        )
+        let mut value = source
+            .values
+            .get(&raw)
+            .map_or(raw, |mapped| mapped.value.clone());
+        if let Some(strip) = &source.strip_prefix
+            && let Some(rest) = value.strip_prefix(strip.as_str())
+        {
+            value = rest.to_owned();
+        }
+        if let Some(prefix) = &source.prefix {
+            value = format!("{}{value}", prefix.as_str());
+        }
+        Some(value)
     };
     let state = field(&spec.state).unwrap_or_else(|| "live".to_owned());
+    let (version, build) = (field(&spec.version), field(&spec.build));
+    // A resource no deploy has stamped yet: nothing relmap deployed.
+    if spec.absent_when_unstamped && state == "live" && version.is_none() && build.is_none() {
+        return Ok(Live::absent());
+    }
     let live = Live {
         state: LiveState::parse(&state)
             .ok_or_else(|| format!("answered state {state:?}, not live, absent or unknown"))?,
-        version: field(&spec.version),
-        build: field(&spec.build),
+        version,
+        build,
         since: field(&spec.since),
         drift: None,
         detail: field(&spec.detail),
@@ -504,7 +584,8 @@ fn live_document(document: &Value) -> Result<Live, String> {
         version: text("version"),
         build: text("build"),
         since: text("since"),
-        drift: document["drift"].as_bool(),
+        // relmap's to say, when a drift form ran.
+        drift: None,
         detail: text("detail"),
     };
     checked(live)
@@ -564,36 +645,40 @@ fn value_at<'v>(value: &'v Value, path: &str) -> Option<&'v Value> {
     (!at.is_null()).then_some(at)
 }
 
-/// Run the drift form of a live deployment: `Some(true)` drifted,
-/// `Some(false)` not, `None` when the action has none.
+/// A form's exit and its seconds, as a document's `tasks` record them.
+pub(super) type Task = (Option<i32>, u64);
+
+/// Run the drift form of a live deployment: whether it drifted, with
+/// the form's exit and seconds; `None` when the action has none.
 pub(super) fn drift(
-    session: &Session<'_>,
     world: &World<'_>,
     deployment: &Deployment,
     candidate: Option<&Candidate>,
     live: &Live,
-) -> Result<Option<bool>, ()> {
+) -> Result<Option<(bool, Task)>, ()> {
     let Some(form) = declared(world, deployment, DeployForm::Drift) else {
         return Ok(None);
     };
     // A drift form is handed what is live: would re-applying it change
-    // anything.
+    // anything. The release stamped live first, else one of its build.
+    let same_build = |known: &&Candidate| Some(known.build.as_str()) == live.build.as_deref();
     let live_candidate = deployment
         .candidates
         .iter()
-        .find(|known| Some(known.build.as_str()) == live.build.as_deref())
+        .find(|known| same_build(known) && Some(known.version.as_str()) == live.version.as_deref())
+        .or_else(|| deployment.candidates.iter().find(same_build))
         .or(candidate);
     let facts = Facts {
         candidate: live_candidate,
         previous: Some(live),
         ..Facts::default()
     };
-    let ran = match run(session, world, deployment, DeployForm::Drift, &facts) {
+    let ran = match run(world, deployment, DeployForm::Drift, &facts) {
         Ok(ran) => ran,
         Err(why) => {
             report(
                 &diagnostics::PROBE_UNREADABLE,
-                &format!("{}: the drift form did not run: {why}", deployment.id),
+                &format!("{}: the drift form {why}", deployment.id),
                 &deployment.id,
             );
             return Err(());
@@ -604,9 +689,10 @@ pub(super) fn drift(
     } else {
         form.ok.clone()
     };
+    let task = (ran.exit, ran.seconds);
     match ran.exit {
-        Some(code) if ok.contains(&code) => Ok(Some(false)),
-        Some(code) if form.findings.contains(&code) => Ok(Some(true)),
+        Some(code) if ok.contains(&code) => Ok(Some((false, task))),
+        Some(code) if form.findings.contains(&code) => Ok(Some((true, task))),
         exit => {
             echo(&ran.stderr);
             report(
@@ -624,17 +710,25 @@ pub(super) fn drift(
 }
 
 /// Run the plan form into `dir/<id>/plan`, with what it printed beside
-/// it (`plan.txt`) and `prepared.json` saying what it was prepared for.
+/// it (`plan.txt`, every known secret masked) and `prepared.json`
+/// saying what it was prepared for. `dir/<id>/` is private (0700): a
+/// saved plan can hold a stack's values in clear.
 pub(super) fn prepare(
-    session: &Session<'_>,
     world: &World<'_>,
     deployment: &Deployment,
     candidate: &Candidate,
     live: &Live,
+    direction: Option<Direction>,
     dir: &Path,
 ) -> Result<Value, ()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     let at = dir.join(&deployment.id);
-    if let Err(error) = std::fs::create_dir_all(&at) {
+    let made = std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&at)
+        .and_then(|()| std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)));
+    if let Err(error) = made {
         eprintln!("relmap: cannot create {}: {error}", at.display());
         return Err(());
     }
@@ -642,17 +736,14 @@ pub(super) fn prepare(
     let facts = Facts {
         candidate: Some(candidate),
         previous: Some(live),
-        direction: None,
+        direction,
         plan: Some(plan.clone()),
         files: None,
     };
-    let ran = match run(session, world, deployment, DeployForm::Plan, &facts) {
+    let ran = match run(world, deployment, DeployForm::Plan, &facts) {
         Ok(ran) => ran,
         Err(why) => {
-            eprintln!(
-                "relmap: {}: the plan form did not run: {why}",
-                deployment.id
-            );
+            eprintln!("relmap: {}: the plan form {why}", deployment.id);
             return Err(());
         }
     };
@@ -671,15 +762,17 @@ pub(super) fn prepare(
         "version": candidate.version,
         "build": candidate.build,
     });
-    let written = std::fs::write(at.join("plan.txt"), &ran.stdout).and_then(|()| {
-        std::fs::write(
-            at.join("prepared.json"),
-            format!(
-                "{}\n",
-                serde_json::to_string_pretty(&super::sorted(prepared.clone())).unwrap_or_default()
-            ),
-        )
-    });
+    let written =
+        std::fs::write(at.join("plan.txt"), ran.redactor.bytes(&ran.stdout)).and_then(|()| {
+            std::fs::write(
+                at.join("prepared.json"),
+                format!(
+                    "{}\n",
+                    serde_json::to_string_pretty(&super::sorted(prepared.clone()))
+                        .unwrap_or_default()
+                ),
+            )
+        });
     if let Err(error) = written {
         eprintln!("relmap: cannot write into {}: {error}", at.display());
         return Err(());

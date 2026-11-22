@@ -81,17 +81,32 @@ schema map version="0" {
         // value at `path` is the document; with them, each field is read
         // from the tool's JSON (`state` mapped to live, absent or
         // unknown). `absent-when-missing`: nothing at `path` reads as
-        // nothing deployed.
+        // nothing deployed. `absent-when-unstamped`: with field sources,
+        // an answer with neither a version nor a build reads as nothing
+        // deployed, as a resource no deploy has stamped yet.
         object LiveSource {
             field path JsonPath
             field absent-when-missing Bool {
                 fallback #false
             }
-            field state "optional<FieldSource>"
-            field version "optional<FieldSource>"
-            field build "optional<FieldSource>"
-            field since "optional<FieldSource>"
-            field detail "optional<FieldSource>"
+            field absent-when-unstamped Bool {
+                fallback #false
+            }
+            field state "optional<LiveField>"
+            field version "optional<LiveField>"
+            field build "optional<LiveField>"
+            field since "optional<LiveField>"
+            field detail "optional<LiveField>"
+        }
+        // One field of a probe's answer: the value at `path`, else
+        // `default`, then `map`ped by exact value, then `strip-prefix`
+        // and `prefix`, each literal text.
+        object LiveField {
+            field path "optional<JsonPath>"
+            field default "optional<String>"
+            field prefix "optional<String>"
+            field strip-prefix "optional<String>"
+            field values "map<String, MappedValue>"
         }
         union ParseRule {
             variant match Match
@@ -404,6 +419,7 @@ schema map version="0" {
     node live type=LiveSource parent=parser {
         field path arg=0
         field absent-when-missing property=absent-when-missing
+        field absent-when-unstamped property=absent-when-unstamped
         field state child=state
         field version child=version
         field build child=build
@@ -416,7 +432,7 @@ schema map version="0" {
         children detail max-occurs=1
     }
 
-    node state version build since detail type=FieldSource parent=live {
+    node state version build since detail type=LiveField parent=live {
         field path arg=0
         field default property=default
         field prefix property=prefix
@@ -426,11 +442,6 @@ schema map version="0" {
                 entries map key="arg(0)" value=MappedValue
             }
             duplicate-keys reject
-        }
-        field likes {
-            from {
-                children like
-            }
         }
     }
 
@@ -457,8 +468,10 @@ schema map version="0" {
         field value arg=1
     }
 
+    // A probe's answer maps exact values only: `like` is refused under
+    // `live`'s fields.
     node like type=Like {
-        parents path line column end-line end-column rule message detail dir state version build since
+        parents path line column end-line end-column rule message detail dir
         field regex arg=0
         field value arg=1
     }

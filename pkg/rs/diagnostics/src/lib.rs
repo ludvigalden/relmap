@@ -319,6 +319,32 @@ codes! {
     /// A deployment target's deploy action resolves to no action.
     DEPLOY_ACTION_MISSING = "RELMAP-DEP012", "deploy-action-missing", Error,
         "target <name> deploys through <action>, which the map does not declare";
+    /// What apply would deploy is not what the plan it was handed
+    /// judged, so not what was approved.
+    TARGET_CHANGED = "RELMAP-DEP013", "target-changed", Error,
+        "<deployment>: the plan deploys <version>, but <version> is the target now; plan again";
+    /// A probe answered `unknown`.
+    PROBE_UNKNOWN = "RELMAP-DEP014", "probe-unknown", Error,
+        "<deployment>: the probe cannot say what is live: <detail>";
+    /// A promotion with a soak whose source answered no `since`.
+    SINCE_UNKNOWN = "RELMAP-DEP015", "since-unknown", Error,
+        "<deployment>: <source> is live with no since, so its soak of <soak> cannot be judged";
+    /// Every release of the deployment's line on its channel is yanked.
+    NO_RELEASE = "RELMAP-DEP016", "no-release", Error,
+        "<deployment>: every release of line <line> on <channel> is yanked";
+    /// The release's tag names another commit than its release commit.
+    TAG_MOVED = "RELMAP-DEP017", "tag-moved", Error,
+        "<deployment>: tag <tag> names another commit than the release commit of <release>";
+    /// The release's tag carries another identity than its version file.
+    PUBLISHED_VERSION_CHANGED = "RELMAP-DEP018", "published-version-changed", Error,
+        "<deployment>: tag <tag> carries another identity than the version file of <version>: the published release changed";
+    /// No commit of HEAD's history touched the release record.
+    RELEASE_COMMIT_UNKNOWN = "RELMAP-DEP019", "release-commit-unknown", Error,
+        "<deployment>: no commit of HEAD's history touched <release>, so tag <tag> cannot be checked against its release commit; in a shallow checkout run git fetch --unshallow";
+    /// The branch on the remote moved past the commit a plan was made
+    /// at: a newer run plans again.
+    PLAN_SUPERSEDED = "RELMAP-DEP020", "plan-superseded", Error,
+        "<plan> was made at <commit>, and <branch> on <remote> is at <commit>: a newer run plans again; nothing was applied";
     /// A dependency path the map's rule forbids exists.
     RULE_VIOLATION = "RELMAP-RULE001", "rule-violation", Error,
         "rule <name>: <consumer> reaches <dependency> along <path>, which the rule forbids (<reason>)";
@@ -388,7 +414,7 @@ codes! {
         "release <line> <version> declares compat range \"<range>\" for line <line>, which is malformed: <reason>";
     /// A release record is yanked but carries no seal.
     YANKED_UNSEALED = "RELMAP-REL005", "yanked-unsealed", Error,
-        "release <line> <version> is yanked but not sealed; only a published release can be yanked";
+        "release <line> <version> is yanked but not sealed; only a sealed release can be yanked";
     /// Two rewrite records map one old commit to different
     /// replacements.
     CONFLICTING_REPLACEMENT = "RELMAP-RWR001", "conflicting-replacement", Error,

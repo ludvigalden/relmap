@@ -1,12 +1,15 @@
 //! `relmap deploy apply`: deploy what one environment of a plan may
-//! deploy now. The plan is advice: apply probes again, judges again
-//! with the other environments' documents of the run, and applies only
-//! what it judges `deploy`, each checked live after.
+//! deploy now. The plan is advice on what is live: apply probes again,
+//! judges again with the other environments' documents of the run, and
+//! applies only what it judges `deploy`, each checked live after. What
+//! it deploys is held to the plan: the version the plan (and whoever
+//! approved it) saw, at the commit the branch is at.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
 
-use release_model::deploy::{self as judge, Judged, Live, LiveState, Tagged};
+use release_model::deploy::{self as judge, Candidate, Direction, Judged, Live, LiveState, State};
 use run_model::model::DeployForm;
 use serde_json::{Value, json};
 use sha2::Digest as _;
@@ -19,18 +22,141 @@ use super::{
 use crate::Exit;
 use crate::session::Session;
 
+/// What became of one deployment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Done {
+    Deployed,
+    Live,
+    Waiting,
+    Refused,
+    Failed,
+    Unverified,
+}
+
+impl Done {
+    fn as_str(self) -> &'static str {
+        match self {
+            Done::Deployed => "deployed",
+            Done::Live => "live",
+            Done::Waiting => "waiting",
+            Done::Refused => "refused",
+            Done::Failed => "failed",
+            Done::Unverified => "unverified",
+        }
+    }
+}
+
+// The reasons an outcome carries beside the judgement's own.
+const FILE_DIGEST_DIFFERS: &str = "file-digest-differs";
+const ENVIRONMENT_REFUSED: &str = "environment-refused";
+const LIVE_CHANGED: &str = "live-changed";
+const TARGET_CHANGED: &str = "target-changed";
+const PREPARED_MISMATCH: &str = "prepared-mismatch";
+const PLAN_FAILED: &str = "plan-failed";
+const APPLY_FAILED: &str = "apply-failed";
+const PROBE_FAILED: &str = "probe-failed";
+const NOT_LIVE_AFTER_APPLY: &str = "not-live-after-apply";
+
 /// One deployment's outcome.
 struct Outcome {
     id: String,
-    outcome: &'static str,
-    direction: Option<&'static str>,
+    outcome: Done,
+    direction: Option<Direction>,
     version: Option<String>,
     build: Option<String>,
     previous: Option<Live>,
     live: Option<Live>,
-    reason: Option<String>,
+    reason: Option<&'static str>,
     code: Option<&'static str>,
     tasks: Vec<Value>,
+}
+
+impl Outcome {
+    fn refused(&mut self, reason: &'static str, code: &'static str) {
+        self.outcome = Done::Refused;
+        self.reason = Some(reason);
+        self.code = Some(code);
+    }
+}
+
+/// The plan document `--plan` names; `Err` exits 2.
+fn read_plan(path: &Path) -> Result<Value, Exit> {
+    let bytes = std::fs::read(path).map_err(|error| {
+        eprintln!("relmap: --plan {} cannot be read: {error}", path.display());
+        Exit::Usage
+    })?;
+    let plan: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        eprintln!("relmap: --plan {} is no JSON document", path.display());
+        Exit::Usage
+    })?;
+    if !schema_is(&plan, PLAN_SCHEMA) {
+        eprintln!(
+            "relmap: --plan {} is no {PLAN_SCHEMA} document",
+            path.display()
+        );
+        return Err(Exit::Usage);
+    }
+    Ok(plan)
+}
+
+/// The commit `branch` names on `remote`, read as tags are, never
+/// fetched; `None` when the remote has no such branch.
+fn remote_branch(root: &Path, remote: &str, branch: &str) -> Result<Option<String>, String> {
+    let reference = format!("refs/heads/{branch}");
+    let output = std::process::Command::new("git")
+        .args(["ls-remote", "--", remote, &reference])
+        .current_dir(root)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|error| format!("cannot run git: {error}"))?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .find(|(_, name)| *name == reference)
+        .map(|(commit, _)| commit.to_owned()))
+}
+
+/// A plan applies only at the commit its branch is at on the remote: a
+/// later commit (a yank, a release) is a newer run's to plan. `Err` is
+/// the exit.
+fn current(world: &super::World<'_>, args: &ApplyArgs) -> Result<(), Exit> {
+    if args.allow_behind {
+        return Ok(());
+    }
+    match remote_branch(world.root, &world.remote, &world.branch) {
+        Ok(Some(tip)) if tip == world.head => Ok(()),
+        Ok(Some(tip)) => {
+            report(
+                &diagnostics::PLAN_SUPERSEDED,
+                &format!(
+                    "{} was made at {}, and {} on {} is at {tip}: a newer run plans again; nothing was applied (--allow-behind applies it anyway)",
+                    args.plan.display(),
+                    world.head,
+                    world.branch,
+                    world.remote
+                ),
+                &args.plan.to_string_lossy(),
+            );
+            Err(Exit::Findings)
+        }
+        Ok(None) => {
+            eprintln!(
+                "relmap: remote {} has no branch {}, so whether the plan is current cannot be told; nothing was applied (--allow-behind applies it anyway)",
+                world.remote, world.branch
+            );
+            Err(Exit::Withheld)
+        }
+        Err(why) => {
+            eprintln!(
+                "relmap: cannot read branch {} of remote {}: {why}; nothing was applied",
+                world.branch, world.remote
+            );
+            Err(Exit::Withheld)
+        }
+    }
 }
 
 pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
@@ -38,25 +164,14 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         Ok(now) => now,
         Err(exit) => return exit,
     };
-    let plan: Value = match std::fs::read(&args.plan)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-    {
-        Some(plan) => plan,
-        None => {
-            eprintln!("relmap: --plan {} is no JSON document", args.plan.display());
-            return Exit::Usage;
-        }
+    let plan = match read_plan(&args.plan) {
+        Ok(plan) => plan,
+        Err(exit) => return exit,
     };
-    if !schema_is(&plan, PLAN_SCHEMA) {
-        eprintln!(
-            "relmap: --plan {} is no {PLAN_SCHEMA} document",
-            args.plan.display()
-        );
-        return Exit::Usage;
-    }
     let branch = plan["branch"].as_str().map(str::to_owned);
     let remote = plan["remote"].as_str().unwrap_or("origin").to_owned();
+    // A break-glass plan rolls to its version; apply judges as it did.
+    let to = plan["to"].as_str().map(str::to_owned);
     let world = match super::world(session, branch.as_deref(), &remote) {
         Ok(world) => world,
         Err(exit) => return exit,
@@ -93,102 +208,68 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
         );
         return Exit::Findings;
     }
+    if let Err(exit) = current(&world, args) {
+        return exit;
+    }
     let deployments: Vec<&Deployment> = world
         .of_env(&args.env)
         .into_iter()
         .filter(|deployment| planned.contains_key(&deployment.id))
         .collect();
-    let evidence = match evidence(&args.evidence, &args.env, &world.head) {
+    let evidence = match evidence(&world, &args.evidence, &args.env) {
         Ok(evidence) => evidence,
         Err(exit) => return exit,
     };
-    // What each deployment would deploy, before anything is probed.
-    let blind: Vec<judge::Item> = deployments
-        .iter()
-        .map(|deployment| deployment.item(None))
-        .collect();
-    let Ok(targets) = judge::judge(&blind, None, started, &evidence) else {
-        return Exit::Withheld;
-    };
-    // Files handed in are checked against the tag before any form runs.
+    // Files handed in are checked, before any form runs, against the tag
+    // of the version the plan deploys.
     let mut paths: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     let mut refused_files: BTreeMap<String, String> = BTreeMap::new();
     if let Some(dir) = &args.files {
-        for (deployment, verdict) in deployments.iter().zip(&targets) {
-            let Some(candidate) = verdict.target.map(|at| &deployment.candidates[at]) else {
+        for deployment in &deployments {
+            let Some(candidate) = planned_candidate(deployment, planned.get(&deployment.id)) else {
                 continue;
             };
-            let Tagged::Published { sums, .. } = &candidate.tagged else {
-                continue;
-            };
-            let Some(shipped) = deployment.shipped.get(&candidate.version) else {
-                continue;
-            };
-            let mut found = BTreeMap::new();
-            for (name, _) in &shipped.files {
-                let path = dir.join(name);
-                let Ok(bytes) = std::fs::read(&path) else {
-                    continue;
-                };
-                let digest: String = sha2::Sha256::digest(&bytes)
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
-                let listed = sums.get(name).cloned().unwrap_or_default();
-                if digest != listed {
-                    report(
-                        &diagnostics::FILE_DIGEST_DIFFERS,
-                        &format!(
-                            "{}: file {name} has sha256 {digest}, but tag {} lists {}",
-                            deployment.id,
-                            candidate.tag,
-                            if listed.is_empty() {
-                                "none"
-                            } else {
-                                listed.as_str()
-                            }
-                        ),
-                        &path.to_string_lossy(),
-                    );
-                    refused_files.insert(deployment.id.clone(), name.clone());
+            match files_of(dir, deployment, candidate) {
+                Ok(found) => {
+                    paths.insert(deployment.id.clone(), found);
                 }
-                found.insert(name.clone(), absolute(&path));
+                Err(name) => {
+                    refused_files.insert(deployment.id.clone(), name);
+                }
             }
-            paths.insert(deployment.id.clone(), found);
         }
     }
     let mut outcomes: Vec<Outcome> = Vec::new();
     let mut failed = false;
     if !refused_files.is_empty() {
         for deployment in &deployments {
-            let code = refused_files
-                .contains_key(&deployment.id)
-                .then_some("RELMAP-DEP004");
+            let differs = refused_files.contains_key(&deployment.id);
             outcomes.push(Outcome {
                 id: deployment.id.clone(),
-                outcome: "refused",
+                outcome: Done::Refused,
                 direction: None,
                 version: None,
                 build: None,
                 previous: None,
                 live: None,
-                reason: Some(if code.is_some() {
-                    "file-digest-differs".to_owned()
+                reason: Some(if differs {
+                    FILE_DIGEST_DIFFERS
                 } else {
-                    "environment-refused".to_owned()
+                    ENVIRONMENT_REFUSED
                 }),
-                code,
+                code: differs.then_some("RELMAP-DEP004"),
                 tasks: Vec::new(),
             });
         }
         return finish(&world, args, started, outcomes, false);
     }
-    // Probe again: the plan's view of what is live is advice only.
+    // Probe again: the plan's view of what is live is advice only. Each
+    // probe is handed the version the plan deploys.
     let mut lives: Vec<Live> = Vec::new();
     let mut tasks: BTreeMap<String, Vec<Value>> = BTreeMap::new();
-    for (deployment, verdict) in deployments.iter().zip(&targets) {
-        let candidate = verdict.target.map(|at| &deployment.candidates[at]);
-        match form::probe_one(session, &world, deployment, candidate) {
+    for deployment in &deployments {
+        let candidate = planned_candidate(deployment, planned.get(&deployment.id));
+        match form::probe_one(&world, deployment, candidate) {
             Ok((live, (exit, seconds))) => {
                 tasks
                     .entry(deployment.id.clone())
@@ -199,68 +280,80 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
             Err(()) => return Exit::Withheld,
         }
     }
+    let judged = match judged(
+        &world,
+        &deployments,
+        &mut lives,
+        &Judging {
+            to: to.as_deref(),
+            now: started,
+            evidence: &evidence,
+        },
+        &mut tasks,
+    ) {
+        Ok(judged) => judged,
+        Err(exit) => return exit,
+    };
     let items: Vec<judge::Item> = deployments
         .iter()
         .zip(&lives)
         .map(|(deployment, live)| deployment.item(Some(live.clone())))
         .collect();
-    let judged = match judge::judge(&items, None, started, &evidence) {
-        Ok(judged) => judged,
-        Err(_) => return Exit::Withheld,
-    };
     for (deployment, verdict) in deployments.iter().zip(&judged) {
         super::say(deployment, verdict, &items);
     }
-    let mut finished: BTreeMap<String, &'static str> = BTreeMap::new();
+    let mut finished: BTreeMap<String, Done> = BTreeMap::new();
     for ((deployment, verdict), live) in deployments.iter().zip(&judged).zip(&lives) {
         let candidate = verdict.target.map(|at| &deployment.candidates[at]);
         let mut outcome = Outcome {
             id: deployment.id.clone(),
-            outcome: "waiting",
+            outcome: Done::Waiting,
             direction: verdict.direction,
             version: candidate.map(|candidate| candidate.version.clone()),
             build: candidate.map(|candidate| candidate.build.clone()),
             previous: None,
             live: Some(live.clone()),
-            reason: verdict.reason.map(str::to_owned),
+            reason: verdict.reason,
             code: verdict.code,
             tasks: tasks.remove(&deployment.id).unwrap_or_default(),
         };
         match verdict.state {
-            "live" => {
-                outcome.outcome = "live";
+            State::Live => {
+                outcome.outcome = Done::Live;
                 outcome.reason = None;
             }
-            "waiting" | "unprobed" => {}
-            "deploy" if failed => {
-                outcome.reason = Some(judge::AFTER.to_owned());
+            State::Waiting | State::Unprobed => {}
+            State::Deploy if failed => {
+                outcome.reason = Some(judge::AFTER);
             }
-            "deploy"
-                if verdict
-                    .after
-                    .iter()
-                    .any(|need| finished.get(need).is_some_and(|done| *done != "deployed")) =>
+            State::Deploy
+                if verdict.after.iter().any(|need| {
+                    finished
+                        .get(need)
+                        .is_some_and(|done| *done != Done::Deployed)
+                }) =>
             {
-                outcome.reason = Some(judge::AFTER.to_owned());
+                outcome.reason = Some(judge::AFTER);
             }
-            "deploy" => {
+            State::Deploy => {
                 let applied = deploy(
-                    session,
                     &world,
                     args,
-                    deployment,
-                    verdict,
-                    live,
-                    planned.get(&deployment.id).copied(),
-                    paths.get(&deployment.id),
+                    &Applying {
+                        deployment,
+                        verdict,
+                        live,
+                        planned: planned.get(&deployment.id).copied(),
+                        files: paths.get(&deployment.id),
+                    },
                     &mut outcome,
                 );
                 if applied.is_err() {
                     failed = true;
                 }
             }
-            _ => {
-                outcome.outcome = "refused";
+            State::Blocked | State::Error => {
+                outcome.outcome = Done::Refused;
             }
         }
         finished.insert(deployment.id.clone(), outcome.outcome);
@@ -269,26 +362,205 @@ pub(super) fn run(session: &Session<'_>, args: &ApplyArgs) -> Exit {
     finish(&world, args, started, outcomes, failed)
 }
 
-/// Deploy one deployment: the freshness and prepared-plan checks, the
-/// plan form when no plan was prepared, the apply form, the probe after.
-/// `Err` when a form failed, which stops the environment.
-#[allow(clippy::too_many_arguments)]
+/// What a judgement of the environment is made with.
+struct Judging<'a> {
+    to: Option<&'a str>,
+    now: i64,
+    evidence: &'a BTreeMap<String, Live>,
+}
+
+/// Judge the environment on what the probes said, with the drift form
+/// run for each `drift reconcile` deployment live at its target build:
+/// what it finds drifted is applied again.
+fn judged(
+    world: &super::World<'_>,
+    deployments: &[&Deployment],
+    lives: &mut [Live],
+    judging: &Judging<'_>,
+    tasks: &mut BTreeMap<String, Vec<Value>>,
+) -> Result<Vec<Judged>, Exit> {
+    let judge_all = |lives: &[Live]| {
+        let items: Vec<judge::Item> = deployments
+            .iter()
+            .zip(lives)
+            .map(|(deployment, live)| deployment.item(Some(live.clone())))
+            .collect();
+        judge::judge(&items, judging.to, judging.now, judging.evidence)
+            .map_err(|refused| super::undeployable(world, judging.to.unwrap_or_default(), &refused))
+    };
+    let first = judge_all(lives)?;
+    let mut drifted = false;
+    for ((deployment, verdict), live) in deployments.iter().zip(&first).zip(lives.iter_mut()) {
+        let Some(candidate) = verdict.target.map(|at| &deployment.candidates[at]) else {
+            continue;
+        };
+        if !deployment.reconcile || live.live_build() != Some(candidate.build.as_str()) {
+            continue;
+        }
+        match form::drift(world, deployment, Some(candidate), live) {
+            Ok(Some((found, (exit, seconds)))) => {
+                live.drift = Some(found);
+                drifted |= found;
+                tasks
+                    .entry(deployment.id.clone())
+                    .or_default()
+                    .push(json!({ "form": "drift", "exit": exit, "seconds": seconds }));
+            }
+            Ok(None) => {}
+            Err(()) => return Err(Exit::Withheld),
+        }
+    }
+    if drifted { judge_all(lives) } else { Ok(first) }
+}
+
+/// The candidate the plan's item deploys: its version, at its build.
+fn planned_candidate<'d>(
+    deployment: &'d Deployment,
+    planned: Option<&&Value>,
+) -> Option<&'d Candidate> {
+    let planned = planned?;
+    let version = planned["version"].as_str()?;
+    let build = planned["build"].as_str()?;
+    deployment
+        .candidates
+        .iter()
+        .find(|candidate| candidate.version == version && candidate.build == build)
+}
+
+/// Each of the candidate's files under `dir`, by name, checked against
+/// the tag's sha256 as it is read; `Err` names the first that differs.
+fn files_of(
+    dir: &Path,
+    deployment: &Deployment,
+    candidate: &Candidate,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut found = BTreeMap::new();
+    let judge::Tagged::Published { sums, .. } = &candidate.tagged else {
+        return Ok(found);
+    };
+    let Some(shipped) = deployment.shipped.get(&candidate.version) else {
+        return Ok(found);
+    };
+    let mut differs = None;
+    for (name, _) in &shipped.files {
+        let path = dir.join(name);
+        let Some(digest) = sha256_of(&path) else {
+            continue;
+        };
+        let listed = sums.get(name).cloned().unwrap_or_default();
+        if digest != listed {
+            report(
+                &diagnostics::FILE_DIGEST_DIFFERS,
+                &format!(
+                    "{}: file {name} has sha256 {digest}, but tag {} lists {}",
+                    deployment.id,
+                    candidate.tag,
+                    if listed.is_empty() {
+                        "none"
+                    } else {
+                        listed.as_str()
+                    }
+                ),
+                &path.to_string_lossy(),
+            );
+            differs.get_or_insert_with(|| name.clone());
+        }
+        found.insert(name.clone(), absolute(&path).to_string_lossy().into_owned());
+    }
+    if let Some(name) = differs {
+        return Err(name);
+    }
+    if found.is_empty() && !shipped.files.is_empty() {
+        eprintln!(
+            "note: {}: --files {} holds none of its files ({}); its forms fetch them from their sources",
+            deployment.id,
+            dir.display(),
+            shipped
+                .files
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(found)
+}
+
+/// The sha256 of a file, read through a buffer; `None` when it cannot
+/// be read.
+fn sha256_of(path: &Path) -> Option<String> {
+    let mut file = std::fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).ok()?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Some(
+        hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    )
+}
+
+/// One deployment apply deploys: its verdict, what is live, its item of
+/// the plan and its files under `--files`.
+struct Applying<'a> {
+    deployment: &'a Deployment,
+    verdict: &'a Judged,
+    live: &'a Live,
+    planned: Option<&'a Value>,
+    files: Option<&'a BTreeMap<String, String>>,
+}
+
+/// Deploy one deployment: the target, freshness and prepared-plan
+/// checks, the plan form when no plan was prepared, the apply form, the
+/// probe after. `Err` when a form failed, which stops the environment.
 fn deploy(
-    session: &Session<'_>,
     world: &super::World<'_>,
     args: &ApplyArgs,
-    deployment: &Deployment,
-    verdict: &Judged,
-    live: &Live,
-    planned: Option<&Value>,
-    files: Option<&BTreeMap<String, String>>,
+    applying: &Applying<'_>,
     outcome: &mut Outcome,
 ) -> Result<(), ()> {
+    let Applying {
+        deployment,
+        verdict,
+        live,
+        planned,
+        files,
+    } = *applying;
     let Some(candidate) = verdict.target.map(|at| &deployment.candidates[at]) else {
-        outcome.outcome = "refused";
+        outcome.outcome = Done::Refused;
         return Ok(());
     };
     outcome.previous = (live.state == LiveState::Live).then(|| live.clone());
+    // What was approved is the plan's version: a release minted since,
+    // or another judgement, is a newer plan's to deploy.
+    let planned_build = planned.and_then(|item| item["build"].as_str());
+    if planned_build != Some(candidate.build.as_str()) {
+        report(
+            &diagnostics::TARGET_CHANGED,
+            &format!(
+                "{}: the plan deploys {}, but {} is the target now; plan again",
+                deployment.id,
+                planned
+                    .and_then(|item| item["version"].as_str())
+                    .unwrap_or("nothing"),
+                candidate.version
+            ),
+            &deployment.id,
+        );
+        outcome.refused(TARGET_CHANGED, "RELMAP-DEP013");
+        return Ok(());
+    }
     // Someone deployed between the plan and now.
     let seen = planned.and_then(|item| live_of(&item["live"]));
     let seen_build = seen
@@ -305,60 +577,37 @@ fn deploy(
             ),
             &deployment.id,
         );
-        outcome.outcome = "refused";
-        outcome.reason = Some("live-changed".to_owned());
-        outcome.code = Some("RELMAP-DEP006");
+        outcome.refused(LIVE_CHANGED, "RELMAP-DEP006");
         return Ok(());
     }
     let has_plan = form::has_plan(world, deployment);
     let prepared = planned.and_then(|item| item["prepared"].as_str());
-    let mut scratch: Option<PathBuf> = None;
+    // Kept until the apply form has run: the plan file lies in it.
+    let mut scratch: Option<form::Private> = None;
     let plan_file = match (&args.prepared, prepared, has_plan) {
-        (Some(dir), Some(path), true) => {
-            let file = dir.join(path);
-            let record = dir.join(&deployment.id).join("prepared.json");
-            let recorded: Option<Value> = std::fs::read(&record)
-                .ok()
-                .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-            let problem = match (&recorded, file.is_file()) {
-                (_, false) => Some(format!("{} is missing", file.display())),
-                (None, true) => Some(format!("has no record {}", record.display())),
-                (Some(recorded), true)
-                    if recorded["build"].as_str() != Some(candidate.build.as_str()) =>
-                {
-                    Some(format!(
-                        "was prepared for {}, not for {}",
-                        recorded["build"].as_str().unwrap_or("no build"),
-                        candidate.build
-                    ))
-                }
-                _ => None,
-            };
-            if let Some(problem) = problem {
+        (Some(dir), Some(path), true) => match prepared_plan(dir, path, deployment, candidate) {
+            Ok(file) => Some(file),
+            Err(problem) => {
                 report(
                     &diagnostics::PREPARED_MISMATCH,
                     &format!("{}: the prepared plan {path} {problem}", deployment.id),
                     &deployment.id,
                 );
-                outcome.outcome = "refused";
-                outcome.reason = Some("prepared-mismatch".to_owned());
-                outcome.code = Some("RELMAP-DEP010");
+                outcome.refused(PREPARED_MISMATCH, "RELMAP-DEP010");
                 return Ok(());
             }
-            Some(absolute_path(&file))
-        }
+        },
         (_, _, true) => {
-            let dir = std::env::temp_dir().join(format!(
-                "relmap-deploy-plan-{}-{}",
-                std::process::id(),
-                outcome.tasks.len() + deployment.id.len()
-            ));
-            if std::fs::create_dir_all(&dir).is_err() {
-                outcome.outcome = "failed";
-                return Err(());
-            }
-            let file = dir.join("plan");
-            scratch = Some(dir);
+            let dir = match form::Private::new() {
+                Ok(dir) => dir,
+                Err(why) => {
+                    eprintln!("relmap: {}: {why}", deployment.id);
+                    outcome.outcome = Done::Failed;
+                    outcome.reason = Some(PLAN_FAILED);
+                    return Err(());
+                }
+            };
+            let file = dir.path().join("plan");
             let facts = Facts {
                 candidate: Some(candidate),
                 previous: Some(live),
@@ -366,12 +615,11 @@ fn deploy(
                 plan: Some(file.clone()),
                 files,
             };
-            let ran = form::run(session, world, deployment, DeployForm::Plan, &facts);
-            let ok = record(outcome, "plan", &ran);
-            if !ok {
-                outcome.outcome = "failed";
-                outcome.reason = Some("plan-failed".to_owned());
-                cleanup(scratch.as_ref());
+            let ran = form::run(world, deployment, DeployForm::Plan, &facts);
+            scratch = Some(dir);
+            if !record(outcome, "plan", &ran) {
+                outcome.outcome = Done::Failed;
+                outcome.reason = Some(PLAN_FAILED);
                 return Err(());
             }
             Some(file)
@@ -385,15 +633,15 @@ fn deploy(
         plan: plan_file,
         files,
     };
-    let ran = form::run(session, world, deployment, DeployForm::Apply, &facts);
+    let ran = form::run(world, deployment, DeployForm::Apply, &facts);
     let ok = record(outcome, "apply", &ran);
-    cleanup(scratch.as_ref());
+    drop(scratch);
     if !ok {
-        outcome.outcome = "failed";
-        outcome.reason = Some("apply-failed".to_owned());
+        outcome.outcome = Done::Failed;
+        outcome.reason = Some(APPLY_FAILED);
         return Err(());
     }
-    let after = match form::probe_one(session, world, deployment, Some(candidate)) {
+    let after = match form::probe_one(world, deployment, Some(candidate)) {
         Ok((after, (exit, seconds))) => {
             outcome
                 .tasks
@@ -401,14 +649,14 @@ fn deploy(
             after
         }
         Err(()) => {
-            outcome.outcome = "failed";
-            outcome.reason = Some("probe-failed".to_owned());
+            outcome.outcome = Done::Failed;
+            outcome.reason = Some(PROBE_FAILED);
             return Err(());
         }
     };
     outcome.live = Some(after.clone());
     if after.live_build() == Some(candidate.build.as_str()) && after.drift != Some(true) {
-        outcome.outcome = "deployed";
+        outcome.outcome = Done::Deployed;
         outcome.reason = None;
         outcome.code = None;
     } else {
@@ -427,15 +675,49 @@ fn deploy(
             ),
             &deployment.id,
         );
-        outcome.outcome = "unverified";
-        outcome.reason = Some("not-live-after-apply".to_owned());
+        outcome.outcome = Done::Unverified;
+        outcome.reason = Some(NOT_LIVE_AFTER_APPLY);
         outcome.code = Some("RELMAP-DEP007");
     }
     Ok(())
 }
 
+/// The prepared plan file of a deployment under `dir`: the plan names
+/// it `<id>/plan` and no other path, and its record says it was
+/// prepared for the candidate's build. `Err` says what is wrong.
+fn prepared_plan(
+    dir: &Path,
+    path: &str,
+    deployment: &Deployment,
+    candidate: &Candidate,
+) -> Result<PathBuf, String> {
+    let expected = format!("{}/plan", deployment.id);
+    if path != expected {
+        return Err(format!(
+            "is not {expected}, the one place a plan is prepared"
+        ));
+    }
+    let file = dir.join(&expected);
+    let record = dir.join(&deployment.id).join("prepared.json");
+    if !file.is_file() {
+        return Err(format!("{} is missing", file.display()));
+    }
+    let recorded: Value = std::fs::read(&record)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .ok_or_else(|| format!("has no record {}", record.display()))?;
+    if recorded["build"].as_str() != Some(candidate.build.as_str()) {
+        return Err(format!(
+            "was prepared for {}, not for {}",
+            recorded["build"].as_str().unwrap_or("no build"),
+            candidate.build
+        ));
+    }
+    Ok(absolute(&file))
+}
+
 /// Add a form's task to the outcome; whether it exited 0.
-fn record(outcome: &mut Outcome, name: &str, ran: &Result<form::Ran, String>) -> bool {
+fn record(outcome: &mut Outcome, name: &str, ran: &Result<form::Ran, form::NotRun>) -> bool {
     match ran {
         Ok(ran) => {
             outcome
@@ -453,7 +735,7 @@ fn record(outcome: &mut Outcome, name: &str, ran: &Result<form::Ran, String>) ->
             ran.exit == Some(0)
         }
         Err(why) => {
-            eprintln!("relmap: {}: the {name} form did not run: {why}", outcome.id);
+            eprintln!("relmap: {}: the {name} form {why}", outcome.id);
             outcome
                 .tasks
                 .push(json!({ "form": name, "exit": null, "seconds": 0 }));
@@ -462,45 +744,53 @@ fn record(outcome: &mut Outcome, name: &str, ran: &Result<form::Ran, String>) ->
     }
 }
 
-fn cleanup(dir: Option<&PathBuf>) {
-    if let Some(dir) = dir {
-        let _ = std::fs::remove_dir_all(dir);
-    }
-}
-
-fn absolute(path: &std::path::Path) -> String {
-    absolute_path(path).to_string_lossy().into_owned()
-}
-
-fn absolute_path(path: &std::path::Path) -> PathBuf {
+fn absolute(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// What the other environments' probe and result documents of this run
-/// say is live, by deployment; a result outranks a probe.
-fn evidence(dirs: &[PathBuf], env: &str, head: &str) -> Result<BTreeMap<String, Live>, Exit> {
+/// say is live, by deployment; a result outranks a probe. An entry for
+/// a deployment of another environment than its document's is skipped.
+fn evidence(
+    world: &super::World<'_>,
+    dirs: &[PathBuf],
+    env: &str,
+) -> Result<BTreeMap<String, Live>, Exit> {
     let mut found = BTreeMap::new();
     for (prefix, schema) in [("live-", PROBE_SCHEMA), ("result-", RESULT_SCHEMA)] {
         for (path, document) in read_documents(dirs, prefix)? {
-            if !schema_is(&document, schema) || document["environment"].as_str() == Some(env) {
+            let of = document["environment"].as_str().unwrap_or_default();
+            if !schema_is(&document, schema) || of == env {
                 continue;
             }
-            if document["head"].as_str() != Some(head) {
+            if document["head"].as_str() != Some(world.head.as_str()) {
                 report(
                     &diagnostics::DOCUMENT_ELSEWHERE,
                     &format!(
-                        "{} was made at {}, not at HEAD {head}",
+                        "{} was made at {}, not at HEAD {}",
                         path.display(),
-                        document["head"].as_str().unwrap_or("no commit")
+                        document["head"].as_str().unwrap_or("no commit"),
+                        world.head
                     ),
                     &path.to_string_lossy(),
                 );
                 return Err(Exit::Findings);
             }
             for entry in document["deployments"].as_array().into_iter().flatten() {
-                if let (Some(id), Some(live)) = (entry["id"].as_str(), live_of(&entry["live"])) {
-                    found.insert(id.to_owned(), live);
+                let (Some(id), Some(live)) = (entry["id"].as_str(), live_of(&entry["live"])) else {
+                    continue;
+                };
+                if world
+                    .deployment(id)
+                    .is_none_or(|deployment| deployment.env != of)
+                {
+                    eprintln!(
+                        "note: {} holds {id}, which is no deployment of {of}; it is skipped",
+                        path.display()
+                    );
+                    continue;
                 }
+                found.insert(id.to_owned(), live);
             }
         }
     }
@@ -522,14 +812,18 @@ fn finish(
     };
     let complete = outcomes
         .iter()
-        .all(|outcome| matches!(outcome.outcome, "deployed" | "live"));
+        .all(|outcome| matches!(outcome.outcome, Done::Deployed | Done::Live));
     let deployments: Vec<Value> = outcomes
         .iter()
         .map(|outcome| {
             json!({
                 "id": outcome.id,
-                "outcome": outcome.outcome,
-                "direction": if outcome.outcome == "live" { None } else { outcome.direction },
+                "outcome": outcome.outcome.as_str(),
+                "direction": if outcome.outcome == Done::Live {
+                    None
+                } else {
+                    outcome.direction.map(Direction::as_str)
+                },
                 "version": outcome.version,
                 "build": outcome.build,
                 "previous": outcome.previous.as_ref().map(|live| json!({
@@ -561,7 +855,7 @@ fn finish(
             println!(
                 "deployment {} {} version {}",
                 outcome.id,
-                outcome.outcome,
+                outcome.outcome.as_str(),
                 outcome.version.as_deref().unwrap_or("null")
             );
         }
@@ -574,10 +868,12 @@ fn finish(
     }
     if failed {
         Exit::Withheld
-    } else if outcomes
-        .iter()
-        .any(|outcome| matches!(outcome.outcome, "refused" | "unverified" | "failed"))
-    {
+    } else if outcomes.iter().any(|outcome| {
+        matches!(
+            outcome.outcome,
+            Done::Refused | Done::Unverified | Done::Failed
+        )
+    }) {
         Exit::Findings
     } else {
         Exit::Clean

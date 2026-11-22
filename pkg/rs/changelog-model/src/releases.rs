@@ -209,7 +209,7 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
                     release.path.clone(),
                     &diagnostics::YANKED_UNSEALED,
                     format!(
-                        "release {} {} is yanked but not sealed; only a published release can be yanked",
+                        "release {} {} is yanked but not sealed; only a sealed release can be yanked",
                         release.line, release.version
                     ),
                 ));

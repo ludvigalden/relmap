@@ -1,11 +1,12 @@
 //! What `vet map` says of deployments beyond each target alone: the
 //! deploy action each deployment target runs, the one artifact it
-//! takes, promotions in a cycle across targets, and where a deploy
-//! finds the image or the files it delivers.
+//! takes, promotions in a cycle across targets, an environment that
+//! takes every release in turn from one that skips them, and where a
+//! deploy finds the image or the files it delivers.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_kdl::types::{ArtifactKind, TargetKind};
+use map_kdl::types::{ArtifactKind, Steps, TargetKind};
 use map_model::target::{deploys, preset_action};
 use map_model::{Finding, Model, Site};
 use run_model::model::{ActionKind, Decls};
@@ -56,6 +57,24 @@ pub(crate) fn findings(model: &Model, decls: &Decls) -> Vec<Finding> {
                 ));
             }
             _ => {}
+        }
+        for (env, bound) in &target.envs {
+            let (Some(Steps::All), Some(promote)) = (bound.steps, &bound.promote) else {
+                continue;
+            };
+            let from = promote.from.as_str();
+            if target
+                .envs
+                .get(from)
+                .is_some_and(|source| source.steps != Some(Steps::All))
+            {
+                problem(
+                    &mut findings,
+                    format!(
+                        "env {env} has steps all and promotes from {from}, which moves to the newest release: {from} would skip the releases {env} waits for; give {from} steps all too"
+                    ),
+                );
+            }
         }
         let artifacts = delivered.get(name).cloned().unwrap_or_default();
         if artifacts.len() > 1 {
@@ -186,6 +205,24 @@ fn sources(model: &Model, delivered: &BTreeMap<String, BTreeSet<String>>) -> Vec
                     .is_some_and(|names| names.contains(name))
             {
                 continue;
+            }
+            let named = artifact
+                .file_name
+                .as_ref()
+                .map(|template| template.as_str().to_owned());
+            if artifact.kind == ArtifactKind::OciImage
+                && !named
+                    .as_deref()
+                    .is_some_and(|name| name.ends_with(".oci.tar"))
+            {
+                findings.push(Finding::new(
+                    &diagnostics::DEPLOYMENT_DECLARATION,
+                    format!(
+                        "artifact {name} is an oci-image delivered to deployment target {target_name}, and its name {} does not end .oci.tar: a release tag lists an image's OCI digest by that file name",
+                        named.as_deref().map_or("(none)".to_owned(), |name| format!("{name:?}"))
+                    ),
+                    site.clone(),
+                ));
             }
             match artifact.kind {
                 ArtifactKind::OciImage if !kinds.contains(&TargetKind::OciRegistry) => {

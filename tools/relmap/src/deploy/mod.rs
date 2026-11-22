@@ -14,10 +14,10 @@ use std::path::{Path, PathBuf};
 
 use changelog_model::TagObject;
 use diagnostics::Level;
-use map_kdl::types::{ArtifactKind, DriftPolicy, TargetKind};
+use map_kdl::types::{ArtifactKind, DriftPolicy, Steps as StepsPolicy, TargetKind};
 use release_model::DesiredInputs;
 use release_model::deploy::{
-    self as judge, Candidate, Item, Judged, Known, Live, LiveState, Tagged,
+    self as judge, Candidate, Item, Judged, Known, Live, LiveState, State, Steps, Tagged,
 };
 use serde_json::{Map, Value, json};
 
@@ -107,6 +107,10 @@ pub(crate) struct ProbeArgs {
     /// Also run the drift form of each deployment that is live
     #[arg(long)]
     pub(crate) drift: bool,
+    /// Probe and prepare for this published version, as a plan with --to
+    /// judges it (break-glass)
+    #[arg(long, value_name = "VERSION")]
+    pub(crate) to: Option<String>,
     /// The time the probe is stamped with (default: now), RFC 3339
     #[arg(long, value_name = "RFC3339")]
     pub(crate) now: Option<String>,
@@ -133,6 +137,10 @@ pub(crate) struct ApplyArgs {
     /// the tag's digest before any form runs
     #[arg(long, value_name = "DIR")]
     pub(crate) files: Option<PathBuf>,
+    /// Apply a plan made at a commit the branch on the remote has moved
+    /// past, as a deliberate re-run does; by default it is refused
+    #[arg(long)]
+    pub(crate) allow_behind: bool,
     /// The time soaks are judged at (default: now), RFC 3339
     #[arg(long, value_name = "RFC3339")]
     pub(crate) now: Option<String>,
@@ -164,6 +172,7 @@ pub(crate) struct Deployment {
     pub(crate) settings: BTreeMap<String, String>,
     pub(crate) promote: Option<Promotion>,
     pub(crate) reconcile: bool,
+    pub(crate) steps: Steps,
     pub(crate) after: Vec<String>,
     pub(crate) before_code: Value,
     pub(crate) candidates: Vec<Candidate>,
@@ -193,7 +202,7 @@ pub(crate) struct Shipped {
 
 impl Deployment {
     /// The approval a promotion into this deployment's environment
-    /// takes.
+    /// takes; `none` for an environment without `promote`.
     pub(crate) fn approval(&self) -> &'static str {
         self.promote
             .as_ref()
@@ -211,6 +220,7 @@ impl Deployment {
                 soak_secs: promote.soak_secs,
             }),
             reconcile: self.reconcile,
+            steps: self.steps,
             candidates: self.candidates.clone(),
             any_yanked: self.any_yanked,
             known: self.known.clone(),
@@ -332,7 +342,7 @@ pub(crate) fn world<'s>(
         index: &changelog.index,
         records: &records,
     };
-    let desired = match release_model::desired(&inputs) {
+    let desired = match release_model::desired_with_yanked(&inputs) {
         Ok(desired) => desired,
         Err(cycle) => {
             report(
@@ -395,15 +405,32 @@ pub(crate) fn world<'s>(
                 settings.insert(name.to_owned(), value.clone());
             }
         }
-        let promote = bound.promote.as_ref().map(|promote| {
-            let soak = promote.soak.as_ref().map(|soak| soak.as_str().to_owned());
-            Promotion {
-                from: promote.from.as_str().to_owned(),
-                soak_secs: soak.as_deref().and_then(judge::duration_secs).unwrap_or(0),
-                soak,
-                approval: promote.approval.member(),
+        let promote = match &bound.promote {
+            None => None,
+            Some(promote) => {
+                let soak = promote.soak.as_ref().map(|soak| soak.as_str().to_owned());
+                let soak_secs = match soak.as_deref() {
+                    None => 0,
+                    Some(text) => match judge::duration_secs(text) {
+                        Some(secs) => secs,
+                        None => {
+                            // A soak too long to count is never no soak.
+                            eprintln!(
+                                "relmap: target {} env {} has soak {text:?}, which is no duration relmap can count",
+                                delivery.target, environment.env
+                            );
+                            return Err(Exit::Withheld);
+                        }
+                    },
+                };
+                Some(Promotion {
+                    from: promote.from.as_str().to_owned(),
+                    soak_secs,
+                    soak,
+                    approval: promote.approval.member(),
+                })
             }
-        });
+        };
         let mut candidates = Vec::new();
         let mut known = Vec::new();
         let mut shipped = BTreeMap::new();
@@ -464,6 +491,10 @@ pub(crate) fn world<'s>(
             settings,
             promote,
             reconcile: bound.drift == Some(DriftPolicy::Reconcile),
+            steps: match bound.steps {
+                Some(StepsPolicy::All) => Steps::All,
+                _ => Steps::Newest,
+            },
             after: delivery.after.clone(),
             before_code: before_code(root, mapped, &delivery.before_code),
             candidates,
@@ -478,15 +509,14 @@ pub(crate) fn world<'s>(
         if decls.action(&deployment.action).is_none() {
             report(
                 &diagnostics::DEPLOY_ACTION_MISSING,
-                &format!(
-                    "target {} deploys through {}, which the map does not declare",
-                    deployment.target,
-                    if deployment.action.is_empty() {
-                        "no action"
-                    } else {
-                        deployment.action.as_str()
-                    }
-                ),
+                &if deployment.action.is_empty() {
+                    format!("target {} names no deploy action", deployment.target)
+                } else {
+                    format!(
+                        "target {} deploys through {}, which the map does not declare",
+                        deployment.target, deployment.action
+                    )
+                },
                 &deployment.id,
             );
             unresolved = true;
@@ -495,7 +525,7 @@ pub(crate) fn world<'s>(
     if unresolved {
         return Err(Exit::Withheld);
     }
-    tags(root, remote, &mut deployments)?;
+    tags(root, remote, &records, &mut deployments)?;
     let mut env_after: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for deployment in &deployments {
         env_after.entry(deployment.env.clone()).or_default();
@@ -616,7 +646,12 @@ fn before_code(root: &Path, mapped: &Mapped, inputs: &[String]) -> Value {
 
 /// Read each candidate's tag on the remote: published, absent, or a tag
 /// that exists and fails decide's rule.
-fn tags(root: &Path, remote: &str, deployments: &mut [Deployment]) -> Result<(), Exit> {
+fn tags(
+    root: &Path,
+    remote: &str,
+    records: &[release_model::Record],
+    deployments: &mut [Deployment],
+) -> Result<(), Exit> {
     let (listed, _) = match changelog_model::remote_tags(root, remote) {
         Ok(found) => found,
         Err(error) => {
@@ -650,7 +685,7 @@ fn tags(root: &Path, remote: &str, deployments: &mut [Deployment]) -> Result<(),
         .iter()
         .flat_map(|deployment| &deployment.candidates)
         .filter(|candidate| listed.contains_key(&candidate.tag))
-        .map(|candidate| written(&candidate.release))
+        .map(|candidate| crate::decide::written(&candidate.release))
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -694,16 +729,26 @@ fn tags(root: &Path, remote: &str, deployments: &mut [Deployment]) -> Result<(),
                 }
             };
             let read = release_model::commitment::read(message);
-            let identity = version_identity(root, &deployment.component, &candidate.version);
-            if identity.as_deref() != Some(read.identity.as_str()) {
+            let identity = records
+                .iter()
+                .find(|record| {
+                    record.path == deployment.component && record.version == candidate.version
+                })
+                .map(|record| record.identity.as_str());
+            if identity != Some(read.identity.as_str()) {
                 candidate.tagged = Tagged::Failed(judge::PUBLISHED_VERSION_CHANGED);
                 continue;
             }
-            match touched.get(&written(&candidate.release)) {
+            match touched.get(&crate::decide::written(&candidate.release)) {
                 Some(expected) if expected != peeled => {
                     candidate.tagged = Tagged::Failed(judge::TAG_MOVED);
                 }
-                _ => {
+                // Where the release was made cannot be read: the tag
+                // vouches for nothing.
+                None => {
+                    candidate.tagged = Tagged::Failed(judge::RELEASE_COMMIT_UNKNOWN);
+                }
+                Some(_) => {
                     candidate.tagged = Tagged::Published {
                         commit: peeled.clone(),
                         sums: read.sums,
@@ -714,35 +759,6 @@ fn tags(root: &Path, remote: &str, deployments: &mut [Deployment]) -> Result<(),
         }
     }
     Ok(())
-}
-
-/// The identity the version file of the component at `component` holds
-/// for `version`, as written.
-fn version_identity(root: &Path, component: &str, version: &str) -> Option<String> {
-    let dir = root.join("changelog").join("versions");
-    let entries = std::fs::read_dir(&dir).ok()?;
-    for entry in entries.flatten() {
-        let file = entry.path().join(format!("{version}.json"));
-        let Ok(bytes) = std::fs::read(&file) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-            continue;
-        };
-        if value["path"].as_str() == Some(component) {
-            return value["identity"].as_str().map(str::to_owned);
-        }
-    }
-    None
-}
-
-/// The path a release record's release commit must touch: its directory
-/// in the directory form, else the file.
-fn written(release: &str) -> String {
-    release
-        .strip_suffix("/release.kdl")
-        .unwrap_or(release)
-        .to_owned()
 }
 
 /// `path` from the root, as relmap shows paths.
@@ -876,11 +892,9 @@ pub(crate) fn artifact_json(
         .collect();
     let image = match (&shipped.image, deployment.artifact_kind) {
         (Some((registry, repository)), ArtifactKind::OciImage) => {
-            let digest = shipped
-                .files
-                .iter()
-                .find_map(|(name, _)| oci.get(name))
-                .or_else(|| oci.values().next());
+            // Only a digest the tag lists for one of this artifact's
+            // files: another image of the release is not this one.
+            let digest = shipped.files.iter().find_map(|(name, _)| oci.get(name));
             json!({
                 "registry": registry,
                 "repository": repository,
@@ -915,8 +929,8 @@ fn environment_json(deployment: &Deployment) -> Value {
     })
 }
 
-/// Each environment of a probe or result document under `dirs`, read:
-/// what it says is live, by deployment, and the documents' heads.
+/// Every `<prefix>*.json` file directly under `dirs`, in name order,
+/// parsed.
 pub(crate) fn read_documents(
     dirs: &[PathBuf],
     prefix: &str,
@@ -970,6 +984,118 @@ pub(crate) fn schema_is(value: &Value, expected: &str) -> bool {
 
 // ---- plan --------------------------------------------------------------
 
+/// What a probe of this run said is live for a deployment: the answer,
+/// when it was probed, and the prepared plan's path.
+type Probed = BTreeMap<String, (Live, String, Option<String>)>;
+
+/// `envs` and every environment they are promoted from, transitively,
+/// in the order of `all`.
+fn with_sources(world: &World<'_>, envs: &[String], all: &[String]) -> Vec<String> {
+    let mut wanted: BTreeSet<String> = envs.iter().cloned().collect();
+    let mut left: Vec<String> = envs.to_vec();
+    while let Some(env) = left.pop() {
+        for source in world.env_after.get(&env).into_iter().flatten() {
+            if wanted.insert(source.clone()) {
+                left.push(source.clone());
+            }
+        }
+    }
+    all.iter()
+        .filter(|env| wanted.contains(*env))
+        .cloned()
+        .collect()
+}
+
+/// The `--to` refusal: no published, unyanked release of the line.
+fn undeployable(world: &World<'_>, to: &str, undeployable: &judge::Undeployable) -> Exit {
+    let deployment = world.deployment(&undeployable.id);
+    report(
+        &diagnostics::UNDEPLOYABLE_VERSION,
+        &format!(
+            "--to {to} names no published, unyanked release of line {} on channel {}",
+            deployment.map_or("", |deployment| deployment.line.as_str()),
+            deployment.map_or("", |deployment| deployment.channel.as_str()),
+        ),
+        &undeployable.id,
+    );
+    Exit::Findings
+}
+
+/// The live answers of every `live-<env>.json` under `dir` for `read`:
+/// each made at HEAD, each environment's present, each holding every
+/// deployment of its environment; an entry for a deployment of another
+/// environment is skipped.
+fn read_live(world: &World<'_>, dir: &Path, read: &[String]) -> Result<Probed, Exit> {
+    let mut probed = Probed::new();
+    let documents = read_documents(&[dir.to_path_buf()], "live-")?;
+    let mut seen: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for (path, document) in &documents {
+        if !schema_is(document, PROBE_SCHEMA) {
+            eprintln!("relmap: {} is no {PROBE_SCHEMA} document", path.display());
+            return Err(Exit::Withheld);
+        }
+        let env = document["environment"].as_str().unwrap_or_default();
+        if !read.iter().any(|wanted| wanted == env) {
+            continue;
+        }
+        if document["head"].as_str() != Some(world.head.as_str()) {
+            report(
+                &diagnostics::DOCUMENT_ELSEWHERE,
+                &format!(
+                    "{} was probed at {}, not at HEAD {}",
+                    path.display(),
+                    document["head"].as_str().unwrap_or("no commit"),
+                    world.head
+                ),
+                &path.to_string_lossy(),
+            );
+            return Err(Exit::Withheld);
+        }
+        seen.insert(env.to_owned(), path.clone());
+        let at = document["probed_at"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        for entry in document["deployments"].as_array().into_iter().flatten() {
+            let (Some(id), Some(live)) = (entry["id"].as_str(), live_of(&entry["live"])) else {
+                continue;
+            };
+            if world
+                .deployment(id)
+                .is_none_or(|deployment| deployment.env != env)
+            {
+                eprintln!(
+                    "note: {} holds {id}, which is no deployment of {env}; it is skipped",
+                    path.display()
+                );
+                continue;
+            }
+            let prepared = entry["prepared"]["path"].as_str().map(str::to_owned);
+            probed.insert(id.to_owned(), (live, at.clone(), prepared));
+        }
+    }
+    for env in read {
+        let Some(path) = seen.get(env) else {
+            eprintln!(
+                "relmap: {} holds no live-{env}.json; probe {env} first",
+                dir.display()
+            );
+            return Err(Exit::Withheld);
+        };
+        for deployment in world.of_env(env) {
+            if !probed.contains_key(&deployment.id) {
+                eprintln!(
+                    "relmap: {} holds no answer for {}; probe {env} again",
+                    path.display(),
+                    deployment.id
+                );
+                return Err(Exit::Withheld);
+            }
+        }
+    }
+    Ok(probed)
+}
+
 fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
     if args.to.is_some() && args.envs.len() != 1 {
         eprintln!("relmap: --to rolls one environment; name exactly one --env");
@@ -983,7 +1109,7 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    let mut envs: Vec<String> = judge::env_order(
+    let all: Vec<String> = judge::env_order(
         &world
             .deployments
             .iter()
@@ -991,6 +1117,7 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
             .collect(),
         &world.env_after,
     );
+    let mut envs = all.clone();
     if !args.envs.is_empty() {
         for env in &args.envs {
             if !envs.contains(env) {
@@ -1003,76 +1130,42 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
         }
         envs.retain(|env| args.envs.contains(env));
     }
+    // --env limits what is reported, not what is read: a promotion is
+    // judged on its source environment. Break-glass waits for none.
+    let read = if args.to.is_some() {
+        envs.clone()
+    } else {
+        with_sources(&world, &envs, &all)
+    };
     // What each environment's probe says is live.
-    let mut probed: BTreeMap<String, (Live, String, Option<String>)> = BTreeMap::new();
+    let mut probed = Probed::new();
     let mut probe_failed = false;
     if let Some(dir) = &args.live {
-        let documents = match read_documents(std::slice::from_ref(dir), "live-") {
-            Ok(documents) => documents,
+        probed = match read_live(&world, dir, &read) {
+            Ok(probed) => probed,
             Err(exit) => return exit,
         };
-        let mut seen: BTreeSet<String> = BTreeSet::new();
-        for (path, document) in &documents {
-            if !schema_is(document, PROBE_SCHEMA) {
-                eprintln!("relmap: {} is no {PROBE_SCHEMA} document", path.display());
-                return Exit::Withheld;
-            }
-            let env = document["environment"].as_str().unwrap_or_default();
-            if !envs.iter().any(|wanted| wanted == env) {
-                continue;
-            }
-            if document["head"].as_str() != Some(world.head.as_str()) {
-                report(
-                    &diagnostics::DOCUMENT_ELSEWHERE,
-                    &format!(
-                        "{} was probed at {}, not at HEAD {}",
-                        path.display(),
-                        document["head"].as_str().unwrap_or("no commit"),
-                        world.head
-                    ),
-                    &path.to_string_lossy(),
-                );
-                return Exit::Withheld;
-            }
-            seen.insert(env.to_owned());
-            let at = document["probed_at"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned();
-            for entry in document["deployments"].as_array().into_iter().flatten() {
-                let (Some(id), Some(live)) = (entry["id"].as_str(), live_of(&entry["live"])) else {
-                    continue;
-                };
-                let prepared = entry["prepared"]["path"].as_str().map(str::to_owned);
-                probed.insert(id.to_owned(), (live, at.clone(), prepared));
-            }
-        }
-        for env in &envs {
-            if !seen.contains(env) {
-                eprintln!(
-                    "relmap: {} holds no live-{env}.json; probe {env} first",
-                    dir.display()
-                );
-                return Exit::Withheld;
-            }
-        }
     } else if !args.no_probe {
         let stamp = judge::format_time(now);
-        for env in &envs {
+        for env in &read {
             let deployments = world.of_env(env);
             // A probe is handed the target version, so it can compare.
             let blind: Vec<Item> = deployments
                 .iter()
                 .map(|deployment| deployment.item(None))
                 .collect();
-            let targets =
-                judge::judge(&blind, args.to.as_deref(), now, &BTreeMap::new()).unwrap_or_default();
+            let targets = match judge::judge(&blind, args.to.as_deref(), now, &BTreeMap::new()) {
+                Ok(targets) => targets,
+                Err(refused) => {
+                    return undeployable(&world, args.to.as_deref().unwrap_or_default(), &refused);
+                }
+            };
             for (at, deployment) in deployments.into_iter().enumerate() {
                 let candidate = targets
                     .get(at)
                     .and_then(|verdict| verdict.target)
                     .map(|target| &deployment.candidates[target]);
-                match form::probe_one(session, &world, deployment, candidate) {
+                match form::probe_one(&world, deployment, candidate) {
                     Ok((live, _)) => {
                         probed.insert(deployment.id.clone(), (live, stamp.clone(), None));
                     }
@@ -1088,7 +1181,7 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
         .order
         .iter()
         .filter_map(|id| world.deployment(id))
-        .filter(|deployment| envs.contains(&deployment.env))
+        .filter(|deployment| read.contains(&deployment.env))
         .collect();
     let items: Vec<Item> = ids
         .iter()
@@ -1103,35 +1196,49 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
         .collect();
     let judged = match judge::judge(&items, args.to.as_deref(), now, &BTreeMap::new()) {
         Ok(judged) => judged,
-        Err(undeployable) => {
-            let deployment = world.deployment(&undeployable.id);
-            report(
-                &diagnostics::UNDEPLOYABLE_VERSION,
-                &format!(
-                    "--to {} names no published, unyanked release of line {} on channel {}",
-                    args.to.as_deref().unwrap_or_default(),
-                    deployment.map_or("", |deployment| deployment.line.as_str()),
-                    deployment.map_or("", |deployment| deployment.channel.as_str()),
-                ),
-                &undeployable.id,
-            );
-            return Exit::Findings;
+        Err(refused) => {
+            return undeployable(&world, args.to.as_deref().unwrap_or_default(), &refused);
         }
     };
-    for (deployment, verdict) in ids.iter().zip(&judged) {
-        say(deployment, verdict, &items);
+    // Only the environments asked for are reported.
+    let mut shown: Vec<&Deployment> = Vec::new();
+    let mut shown_items: Vec<Item> = Vec::new();
+    let mut shown_judged: Vec<Judged> = Vec::new();
+    for ((deployment, item), verdict) in ids.iter().zip(&items).zip(&judged) {
+        if envs.contains(&deployment.env) {
+            shown.push(deployment);
+            shown_items.push(item.clone());
+            shown_judged.push(verdict.clone());
+        }
     }
-    let document = plan_document(&world, &ids, &items, &judged, &probed, args, now, &envs);
+    for (deployment, verdict) in shown.iter().zip(&shown_judged) {
+        say(deployment, verdict, &shown_items);
+    }
+    let document = plan_document(
+        &world,
+        &Shown {
+            ids: &shown,
+            items: &shown_items,
+            judged: &shown_judged,
+        },
+        &probed,
+        args,
+        now,
+        &Envs {
+            shown: &envs,
+            read: &read,
+        },
+    );
     if args.common.json {
         if let Err(exit) = print(document) {
             return exit;
         }
     } else {
-        print_plan(&world, &ids, &judged, &document);
+        print_plan(&world, &shown, &shown_judged, &document);
     }
-    if judged
+    if shown_judged
         .iter()
-        .any(|verdict| matches!(verdict.state, "error" | "blocked"))
+        .any(|verdict| verdict.state.is_finding())
     {
         Exit::Findings
     } else {
@@ -1141,25 +1248,25 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
 
 /// The diagnostic a blocked or failed deployment says on stderr.
 pub(crate) fn say(deployment: &Deployment, verdict: &Judged, items: &[Item]) {
-    let target = verdict
-        .target
-        .map(|at| deployment.candidates[at].version.clone())
-        .unwrap_or_default();
+    let candidate = verdict.target.map(|at| &deployment.candidates[at]);
+    let target = candidate.map_or("", |candidate| candidate.version.as_str());
+    let tag = candidate.map_or("", |candidate| candidate.tag.as_str());
     let item = items.iter().find(|item| item.id == deployment.id);
     let live = item.and_then(|item| item.live.as_ref());
     let live_version = live
         .and_then(|live| live.version.clone())
         .unwrap_or_default();
     let id = deployment.id.as_str();
+    let source = || verdict.waits_on.join(" ");
     match (verdict.state, verdict.reason) {
-        ("blocked", Some(judge::LIVE_AHEAD)) => report(
+        (State::Blocked, Some(judge::LIVE_AHEAD)) => report(
             &diagnostics::LIVE_AHEAD,
             &format!(
                 "{id}: {live_version} is live, newer than the target {target}; yank it or roll back with --to"
             ),
             id,
         ),
-        ("blocked", Some(judge::LIVE_UNKNOWN)) => report(
+        (State::Blocked, Some(judge::LIVE_UNKNOWN)) => report(
             &diagnostics::LIVE_UNKNOWN,
             &format!(
                 "{id}: the live build {} is no release of line {}",
@@ -1168,55 +1275,152 @@ pub(crate) fn say(deployment: &Deployment, verdict: &Judged, items: &[Item]) {
             ),
             id,
         ),
-        ("blocked", Some(judge::DRIFT)) => warn(
+        (State::Blocked, Some(judge::DRIFT)) => warn(
             &diagnostics::DEPLOY_DRIFT,
             &format!("{id}: the live {live_version} drifted from what was applied"),
             id,
         ),
-        ("error", Some(judge::TAG_INCOMPLETE)) => {
-            let candidate = verdict.target.map(|at| &deployment.candidates[at]);
+        (State::Blocked, Some(judge::SINCE_UNKNOWN)) => report(
+            &diagnostics::SINCE_UNKNOWN,
+            &format!(
+                "{id}: {} is live with no since, so its soak of {} cannot be judged",
+                source(),
+                deployment
+                    .promote
+                    .as_ref()
+                    .and_then(|promote| promote.soak.as_deref())
+                    .unwrap_or("0s")
+            ),
+            id,
+        ),
+        (State::Blocked, Some(judge::NO_RELEASE)) => report(
+            &diagnostics::NO_RELEASE,
+            &format!(
+                "{id}: every release of line {} on {} is yanked",
+                deployment.line, deployment.channel
+            ),
+            id,
+        ),
+        (State::Error, Some(judge::PROBE_UNKNOWN)) => report(
+            &diagnostics::PROBE_UNKNOWN,
+            &format!(
+                "{id}: the probe cannot say what is live: {}",
+                live.and_then(|live| live.detail.as_deref())
+                    .unwrap_or("it gave no detail")
+            ),
+            id,
+        ),
+        (State::Error, Some(judge::TAG_INCOMPLETE)) => {
+            let missing = item
+                .zip(candidate)
+                .and_then(|(item, candidate)| judge::missing_digest(item, candidate));
+            let (kind, file) = missing.unwrap_or(("sha256", String::new()));
             report(
                 &diagnostics::TAG_INCOMPLETE,
-                &format!(
-                    "{id}: tag {} lists no digest of every file the deployment needs",
-                    candidate.map_or("", |candidate| candidate.tag.as_str())
-                ),
+                &format!("{id}: tag {tag} lists no {kind} digest of {file}"),
                 id,
             );
         }
+        (State::Error, Some(judge::TAG_NOT_ANNOTATED)) => report(
+            &diagnostics::TAG_NOT_ANNOTATED,
+            &format!("{id}: tag {tag} carries no identity to compare"),
+            id,
+        ),
+        (State::Error, Some(judge::TAG_MOVED)) => report(
+            &diagnostics::TAG_MOVED,
+            &format!(
+                "{id}: tag {tag} names another commit than the release commit of {}",
+                candidate.map_or("", |candidate| candidate.release.as_str())
+            ),
+            id,
+        ),
+        (State::Error, Some(judge::PUBLISHED_VERSION_CHANGED)) => report(
+            &diagnostics::PUBLISHED_VERSION_CHANGED,
+            &format!(
+                "{id}: tag {tag} carries another identity than the version file of {target}: the published release changed"
+            ),
+            id,
+        ),
+        (State::Error, Some(judge::RELEASE_COMMIT_UNKNOWN)) => report(
+            &diagnostics::RELEASE_COMMIT_UNKNOWN,
+            &format!(
+                "{id}: no commit of HEAD's history touched {}, so tag {tag} cannot be checked against its release commit; in a shallow checkout run git fetch --unshallow",
+                candidate.map_or("", |candidate| candidate.release.as_str())
+            ),
+            id,
+        ),
         _ => {}
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// The environments a plan reports, and those it read: a reported
+/// environment's promotion sources, listed with `apply: false`.
+struct Envs<'a> {
+    shown: &'a [String],
+    read: &'a [String],
+}
+
+/// The deployments a plan reports, with their items and verdicts.
+struct Shown<'a, 'd> {
+    ids: &'a [&'d Deployment],
+    items: &'a [Item],
+    judged: &'a [Judged],
+}
+
 fn plan_document(
     world: &World<'_>,
-    ids: &[&Deployment],
-    items: &[Item],
-    judged: &[Judged],
-    probed: &BTreeMap<String, (Live, String, Option<String>)>,
+    shown: &Shown<'_, '_>,
+    probed: &Probed,
     args: &PlanArgs,
     now: i64,
-    envs: &[String],
+    envs: &Envs<'_>,
 ) -> Value {
-    let mut counts: BTreeMap<&str, usize> =
-        ["deploy", "live", "waiting", "blocked", "error", "unprobed"]
-            .into_iter()
-            .map(|state| (state, 0))
-            .collect();
+    let Shown { ids, items, judged } = *shown;
+    let mut counts: BTreeMap<&str, usize> = State::ALL
+        .into_iter()
+        .map(|state| (state.as_str(), 0))
+        .collect();
     for verdict in judged {
-        *counts.entry(verdict.state).or_default() += 1;
+        *counts.entry(verdict.state.as_str()).or_default() += 1;
     }
     let deployments: Vec<Value> = ids
         .iter()
         .zip(items.iter().zip(judged))
         .map(|(deployment, (item, verdict))| {
-            plan_item(world, deployment, item, verdict, probed.get(&deployment.id))
+            plan_item(deployment, item, verdict, probed.get(&deployment.id))
         })
         .collect();
     let environments: Vec<Value> = envs
+        .read
         .iter()
         .map(|env| {
+            if !envs.shown.contains(env) {
+                // Read for the promotions it sources, never applied by
+                // this plan.
+                let members = world.of_env(env);
+                let approval = if members
+                    .iter()
+                    .any(|deployment| deployment.approval() == "environment")
+                {
+                    "environment"
+                } else {
+                    "none"
+                };
+                let after: Vec<&String> = world
+                    .env_after
+                    .get(env)
+                    .into_iter()
+                    .flatten()
+                    .filter(|before| envs.read.contains(before))
+                    .collect();
+                return json!({
+                    "name": env,
+                    "after": after,
+                    "approval": approval,
+                    "apply": false,
+                    "deployments": members.iter().map(|deployment| deployment.id.clone()).collect::<Vec<_>>(),
+                });
+            }
             let members: Vec<(&&Deployment, &Judged)> = ids
                 .iter()
                 .zip(judged)
@@ -1231,7 +1435,7 @@ fn plan_document(
                 "none"
             };
             let apply = members.iter().any(|(deployment, verdict)| {
-                verdict.state == "deploy"
+                verdict.state == State::Deploy
                     || (verdict.reason == Some(judge::PROMOTION)
                         && deployment
                             .promote
@@ -1240,7 +1444,7 @@ fn plan_document(
                         && verdict.waits_on.iter().all(|source| {
                             ids.iter().zip(judged).any(|(other, other_verdict)| {
                                 other.id == *source
-                                    && other_verdict.state == "deploy"
+                                    && other_verdict.state == State::Deploy
                                     && other_verdict.target.map(|at| &other.candidates[at].build)
                                         == verdict.target.map(|at| &deployment.candidates[at].build)
                             })
@@ -1251,7 +1455,7 @@ fn plan_document(
                 .get(env)
                 .into_iter()
                 .flatten()
-                .filter(|before| envs.contains(before))
+                .filter(|before| envs.read.contains(before))
                 .collect();
             json!({
                 "name": env,
@@ -1269,6 +1473,7 @@ fn plan_document(
         "remote": world.remote,
         "now": judge::format_time(now),
         "probed": !args.no_probe,
+        "to": args.to,
         "environments": environments,
         "order": ids.iter().map(|deployment| deployment.id.clone()).collect::<Vec<_>>(),
         "counts": counts,
@@ -1278,7 +1483,6 @@ fn plan_document(
 
 /// One deployment of a plan.
 pub(crate) fn plan_item(
-    world: &World<'_>,
     deployment: &Deployment,
     item: &Item,
     verdict: &Judged,
@@ -1330,8 +1534,11 @@ pub(crate) fn plan_item(
     );
     value.insert("before_code".into(), deployment.before_code.clone());
     value.insert("live".into(), json!(live));
-    value.insert("state".into(), json!(verdict.state));
-    value.insert("direction".into(), json!(verdict.direction));
+    value.insert("state".into(), json!(verdict.state.as_str()));
+    value.insert(
+        "direction".into(),
+        json!(verdict.direction.map(judge::Direction::as_str)),
+    );
     value.insert("reason".into(), json!(verdict.reason));
     value.insert("until".into(), json!(verdict.until));
     value.insert("after".into(), json!(verdict.after));
@@ -1342,7 +1549,6 @@ pub(crate) fn plan_item(
         json!(probed.and_then(|(_, _, prepared)| prepared.clone())),
     );
     value.insert("code".into(), json!(verdict.code));
-    let _ = world;
     Value::Object(value)
 }
 
@@ -1355,10 +1561,11 @@ fn print_plan(world: &World<'_>, ids: &[&Deployment], judged: &[Judged], documen
             .unwrap_or("null");
         let mut line = format!(
             "deployment {} {} version {version}",
-            deployment.id, verdict.state
+            deployment.id,
+            verdict.state.as_str()
         );
         if let Some(direction) = verdict.direction {
-            line.push_str(&format!(" direction {direction}"));
+            line.push_str(&format!(" direction {}", direction.as_str()));
         }
         if let Some(reason) = verdict.reason {
             line.push_str(&format!(" reason {reason}"));
@@ -1405,19 +1612,20 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
         );
         return Exit::Usage;
     }
+    let to = args.to.as_deref();
     let items: Vec<Item> = deployments
         .iter()
         .map(|deployment| deployment.item(None))
         .collect();
-    let targets = match judge::judge(&items, None, now, &BTreeMap::new()) {
+    let targets = match judge::judge(&items, to, now, &BTreeMap::new()) {
         Ok(judged) => judged,
-        Err(_) => return Exit::Withheld,
+        Err(refused) => return undeployable(&world, to.unwrap_or_default(), &refused),
     };
-    let mut entries: Vec<Value> = Vec::new();
+    let mut lives: Vec<(Live, (Option<i32>, u64))> = Vec::new();
     let mut failed = false;
     for (deployment, verdict) in deployments.iter().zip(&targets) {
         let candidate = verdict.target.map(|at| &deployment.candidates[at]);
-        let (mut live, task) = match form::probe_one(session, &world, deployment, candidate) {
+        let (mut live, task) = match form::probe_one(&world, deployment, candidate) {
             Ok(found) => found,
             Err(()) => {
                 failed = true;
@@ -1425,8 +1633,8 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
             }
         };
         if args.drift && live.state == LiveState::Live {
-            match form::drift(session, &world, deployment, candidate, &live) {
-                Ok(Some(drifted)) => live.drift = Some(drifted),
+            match form::drift(&world, deployment, candidate, &live) {
+                Ok(Some((drifted, _))) => live.drift = Some(drifted),
                 Ok(None) => {}
                 Err(()) => {
                     failed = true;
@@ -1434,12 +1642,31 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
                 }
             }
         }
+        lives.push((live, task));
+    }
+    if failed {
+        return Exit::Withheld;
+    }
+    // Judged again on what is live: the target and its direction are
+    // what an apply would deploy, so a prepared plan is made for them.
+    let items: Vec<Item> = deployments
+        .iter()
+        .zip(&lives)
+        .map(|(deployment, (live, _))| deployment.item(Some(live.clone())))
+        .collect();
+    let judged = match judge::judge(&items, to, now, &BTreeMap::new()) {
+        Ok(judged) => judged,
+        Err(refused) => return undeployable(&world, to.unwrap_or_default(), &refused),
+    };
+    let mut entries: Vec<Value> = Vec::new();
+    for ((deployment, verdict), (live, task)) in deployments.iter().zip(&judged).zip(&lives) {
+        let candidate = verdict.target.map(|at| &deployment.candidates[at]);
         let mut prepared = Value::Null;
         if let (Some(dir), Some(candidate)) = (&args.prepare, candidate)
-            && live.live_build() != Some(candidate.build.as_str())
+            && matches!(verdict.state, State::Deploy | State::Waiting)
             && form::has_plan(&world, deployment)
         {
-            match form::prepare(session, &world, deployment, candidate, &live, dir) {
+            match form::prepare(&world, deployment, candidate, live, verdict.direction, dir) {
                 Ok(found) => {
                     prepared = found;
                 }
@@ -1454,7 +1681,7 @@ fn probe(session: &Session<'_>, args: &ProbeArgs) -> Exit {
             "id": deployment.id,
             "version": candidate.map(|candidate| &candidate.version),
             "build": candidate.map(|candidate| &candidate.build),
-            "live": live_json(&live),
+            "live": live_json(live),
             "prepared": prepared,
             "task": task,
         }));

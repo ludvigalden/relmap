@@ -59,6 +59,14 @@ enum_type! {
 
 enum_type! {
     exhaustive;
+    pub enum Steps {
+        "newest" => Newest,
+        "all" => All,
+    }
+}
+
+enum_type! {
+    exhaustive;
     pub enum Access {
         "public" => Public,
         "restricted" => Restricted,
@@ -121,6 +129,7 @@ object_type! {
         "settings" => settings: ::std::collections::BTreeMap<String, Setting>,
         "promote" => promote: ::core::option::Option<Promote>,
         "drift" => drift: ::core::option::Option<DriftPolicy>,
+        "steps" => steps: ::core::option::Option<Steps>,
     }
 }
 
@@ -175,6 +184,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Checksum as ::kdlith_engine::Shaped>::SHAPE,
     <Approval as ::kdlith_engine::Shaped>::SHAPE,
     <DriftPolicy as ::kdlith_engine::Shaped>::SHAPE,
+    <Steps as ::kdlith_engine::Shaped>::SHAPE,
     <Access as ::kdlith_engine::Shaped>::SHAPE,
     <Target as ::kdlith_engine::Shaped>::SHAPE,
     <Setting as ::kdlith_engine::Shaped>::SHAPE,
