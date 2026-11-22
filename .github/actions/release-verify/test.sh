@@ -164,6 +164,18 @@ VERIFY="$(jq -nc --argjson a "$(tern_decision 1.4.0 published)" --argjson b "$RE
 run "a published and an unminted release" 0 "the tag tern-v1.5.0 is not minted in tern-dev/tern" verify
 check "only 1.5.0 is incomplete, with every known target" eval \
   '[ "$(output incomplete | jq -c "map([.version, .decision, (.missing | sort)])")" = "[[\"1.5.0\",\"release\",[\"dist\",\"ghcr\",\"github\",\"mirror-az\",\"mirror-gs\",\"npm\",\"tap\"]]]" ]'
+# A release of no files (a source tag) is complete once its tag is
+# minted: its GitHub target gets the tag alone, no GitHub release.
+fresh
+VERIFY="$(tern_source_decision 1.4.0 published)"
+run "a release of no files before its tag" 0 "the tag tern-v1.4.0 is not minted" verify
+check "its target is missing" eval 'is complete false && is missing "[\"github\"]"'
+rm -rf "$work/files" && mkdir -p "$work/files"
+RELEASE="$(tern_source_decision 1.4.0)"
+tern_mint
+run "a release of no files once its tag is minted" 0 "complete: true" verify
+check "asks for no GitHub release" eval 'count_is "releases" 0 && is unverified "[]"'
+
 VERIFY='[]'
 run "no decisions" 0 "complete: true" verify
 check "outputs complete" eval 'is complete true && is incomplete "[]"'

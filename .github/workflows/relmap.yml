@@ -1,0 +1,905 @@
+# relmap's checks, tests and releases for any repository with a map/,
+# as a reusable workflow: a repository calls it from a workflow file of
+# a few lines (.github/app/onboarding/relmap.yml is that file) and gets
+# what its own map declares. See README.md beside this file.
+#
+# `check` runs `relmap check` and `relmap test`. On a push to the
+# default branch, `plan` asks `relmap decide` what to release (the
+# release-plan action); `build` runs the repository's release-build
+# action once per planned release and runner; `publish` stages the
+# GitHub draft, mints each release's tag and publishes the draft, one
+# release after another; npm, oci, store and homebrew publish to the
+# other target kinds, each only where the plan has such a target; and
+# `verify` probes each line's current release.
+#
+# The relmap actions every job uses are this workflow's own, at the
+# commit the caller named in `uses:` (job.workflow_sha), checked out
+# into .relmap-workflow: a reusable workflow can name actions only by
+# a fixed ref, and ./ paths are the caller's checkout. The relmap
+# installed is that commit's too, unless version or relmap-ref says
+# otherwise.
+#
+# Concurrency is the caller's: GitHub runs a called workflow inside
+# the caller's run, and a group here that matched the caller's would
+# cancel or deadlock it. The caller file sets it.
+name: relmap
+
+on:
+  workflow_call:
+    inputs:
+      app-id:
+        description: >-
+          The relmap GitHub App's ID; empty takes the Actions variable
+          RELMAP_APP_ID. With either, each job mints the App's token
+          from the secret RELMAP_APP_KEY.
+        type: string
+        default: ""
+      checks:
+        description: Run `relmap check` on every push and pull request.
+        type: boolean
+        default: true
+      tests:
+        description: Run `relmap test` on every push and pull request; a map that declares no test runs none.
+        type: boolean
+        default: true
+      releases:
+        description: >-
+          On a push to the default branch: `auto` publishes what decide
+          plans when its files can be built (release-build names how,
+          or it ships none) and otherwise says why and skips; `true`
+          fails instead of skipping; `false` never plans.
+        type: string
+        default: auto
+      version:
+        description: A relmap release to install, X.Y.Z, instead of the relmap of the commit named in `uses:`.
+        type: string
+        default: ""
+      relmap-ref:
+        description: A branch, tag or commit of relmap to build instead of the commit named in `uses:`.
+        type: string
+        default: ""
+      check-args:
+        description: More arguments for `relmap check`, split on white space.
+        type: string
+        default: ""
+      test-args:
+        description: More arguments for `relmap test`, split on white space.
+        type: string
+        default: ""
+      runs-on:
+        description: The runner of every job, a label or a JSON array of labels.
+        type: string
+        default: ubuntu-latest
+      working-directory:
+        description: The repository root holding map/, from the checkout's root.
+        type: string
+        default: "."
+      release-build:
+        description: >-
+          The `relmap run` action, as NS.NAME, that writes a planned
+          release's files into the directory RELEASE_DIR names. Empty:
+          only releases of no files (source tags) are published.
+        type: string
+        default: ""
+      release-build-runs-on:
+        description: >-
+          A JSON array of the runners release-build runs on, once each
+          per release, each building the files of its platform (a label
+          or an array of labels each); empty runs it once, on runs-on.
+        type: string
+        default: ""
+      homebrew-template:
+        description: The formula template file, for homebrew-tap targets (release-homebrew's template).
+        type: string
+        default: ""
+      npm-registry:
+        description: The npm registry release-npm publishes to.
+        type: string
+        default: https://registry.npmjs.org
+      oci-username:
+        description: >-
+          The user name for the OCI registries that are not ghcr.io, ECR,
+          Artifact Registry or ACR, logged in with the secret
+          OCI_PASSWORD.
+        type: string
+        default: ""
+      aws-role:
+        description: The IAM role ARN the AWS OIDC login assumes, for s3:// object stores and ECR.
+        type: string
+        default: ""
+      aws-region:
+        description: The AWS region of that login.
+        type: string
+        default: us-east-1
+      gcp-workload-identity-provider:
+        description: The workload identity provider of the Google Cloud OIDC login, for gs:// stores and Artifact Registry.
+        type: string
+        default: ""
+      gcp-service-account:
+        description: The service account that login impersonates.
+        type: string
+        default: ""
+      azure-client-id:
+        description: The client ID of the Azure OIDC login, for blob stores and ACR.
+        type: string
+        default: ""
+      azure-tenant-id:
+        description: The tenant of that login.
+        type: string
+        default: ""
+      azure-subscription-id:
+        description: The subscription of that login.
+        type: string
+        default: ""
+    secrets:
+      RELMAP_APP_KEY:
+        description: The relmap GitHub App's private key.
+        required: false
+      RELMAP_READ_TOKEN:
+        description: Reads ludvigalden/relmap while it is private, where the App is not installed on it.
+        required: false
+      RELMAP_RELEASE_TOKEN:
+        description: Writes tags and releases where no App is set up (Contents and Workflows write).
+        required: false
+      RELMAP_TAP_TOKEN:
+        description: Writes the Homebrew taps where no App is installed on them.
+        required: false
+      NPM_TOKEN:
+        description: The npm registry's token, where trusted publishing is not set up.
+        required: false
+      OCI_PASSWORD:
+        description: The password of oci-username.
+        required: false
+
+permissions: {}
+
+jobs:
+  check:
+    if: inputs.checks || inputs.tests
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Changelog coverage, the commit checks and the per-version
+          # files read the commit graph and the tags.
+          fetch-depth: 0
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Keep relmap's actions out of the repository's status
+        run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      - uses: ./.relmap-workflow/.github/actions/setup-relmap
+        with:
+          repository: ${{ job.workflow_repository }}
+          version: ${{ inputs.version }}
+          ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          # Pull requests restore what the branches saved, and save
+          # nothing of their own.
+          save-cache: ${{ github.event_name == 'push' }}
+          working-directory: ${{ inputs.working-directory }}
+      - name: relmap check
+        if: inputs.checks
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CHECK_ARGS: ${{ inputs.check-args }}
+          # A pull request's change starts at its base branch.
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: |
+          # shellcheck disable=SC2086 # the arguments are split on white space
+          relmap check ${BASE:+--base "$BASE"} $CHECK_ARGS
+      - name: relmap test
+        if: inputs.tests
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TEST_ARGS: ${{ inputs.test-args }}
+        run: |
+          # A map that declares no test would make `relmap test` withhold
+          # its verdict (exit 3, no tasks): say so and pass instead.
+          # shellcheck disable=SC2086 # the arguments are split on white space
+          planned="$(relmap plan test --json $TEST_ARGS)"
+          tasks="$(jq -s 'map(select(.type == "plan"))[0].tasks // 0' <<<"$planned")"
+          if [ "$tasks" = 0 ]; then
+            echo "::notice title=relmap test::the map declares no test to run here; nothing was tested"
+            exit 0
+          fi
+          # shellcheck disable=SC2086
+          relmap test $TEST_ARGS
+
+  # What this push releases, once the checks passed: release-plan's
+  # decisions, and whether this repository can publish them (`enabled`).
+  plan:
+    needs: check
+    if: >-
+      !cancelled() && inputs.releases != 'false' && github.event_name == 'push'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && (needs.check.result == 'success' || needs.check.result == 'skipped')
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      releases: ${{ steps.plan.outputs.releases }}
+      count: ${{ steps.plan.outputs.count }}
+      published: ${{ steps.plan.outputs.published }}
+      published-count: ${{ steps.plan.outputs.published-count }}
+      enabled: ${{ steps.enabled.outputs.enabled }}
+      build: ${{ steps.enabled.outputs.build }}
+      build-count: ${{ steps.enabled.outputs.build-count }}
+      runners: ${{ steps.enabled.outputs.runners }}
+      github-release: ${{ steps.new.outputs.github-release }}
+      npm-registry: ${{ steps.new.outputs.npm-registry }}
+      oci-registry: ${{ steps.new.outputs.oci-registry }}
+      object-store: ${{ steps.new.outputs.object-store }}
+      homebrew-tap: ${{ steps.new.outputs.homebrew-tap }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # decide reads the commit graph and the release tags.
+          fetch-depth: 0
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Keep relmap's actions out of the repository's status
+        run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      - uses: ./.relmap-workflow/.github/actions/setup-relmap
+        with:
+          repository: ${{ job.workflow_repository }}
+          version: ${{ inputs.version }}
+          ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          build-group: check
+          save-cache: false
+          working-directory: ${{ inputs.working-directory }}
+      - id: plan
+        uses: ./.relmap-workflow/.github/actions/release-plan
+        with:
+          working-directory: ${{ inputs.working-directory }}
+      - id: new
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ steps.plan.outputs.releases }}
+      - id: all
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ steps.plan.outputs.published }}
+      # With files to ship and no release-build to make them, `auto`
+      # reports and publishes nothing (nor fails on what was published
+      # before), and `true` fails.
+      - id: enabled
+        env:
+          MODE: ${{ inputs.releases }}
+          BUILD: ${{ inputs.release-build }}
+          RUNS_ON: ${{ inputs.runs-on }}
+          BUILD_RUNS_ON: ${{ inputs.release-build-runs-on }}
+          RELEASES: ${{ steps.plan.outputs.releases }}
+          FILES: ${{ steps.new.outputs.files }}
+          PUBLISHED_FILES: ${{ steps.all.outputs.files }}
+        run: |
+          case "$MODE" in
+            auto | true) ;;
+            *) echo "::error title=relmap::releases is '$MODE'; give auto, true or false" && exit 1 ;;
+          esac
+          enabled=true
+          if [ -z "$BUILD" ] && { [ "$FILES" != 0 ] || [ "$PUBLISHED_FILES" != 0 ]; }; then
+            why="the releases decide plans (or has published) ship files, and no release-build input names the relmap run action that builds them"
+            if [ "$MODE" = true ]; then
+              echo "::error title=relmap releases::$why"
+              exit 1
+            fi
+            echo "::notice title=relmap releases::$why: nothing is published (releases: auto)"
+            enabled=false
+          fi
+          # The releases that ship files, for the build matrix.
+          build="$(jq -c '[.[] | select([.components[].publish[].files[]] | length > 0)]' <<<"$RELEASES")"
+          if [ -n "$BUILD_RUNS_ON" ]; then
+            runners="$(jq -c 'if type == "array" and length > 0 then . else error("not a non-empty array") end' <<<"$BUILD_RUNS_ON")" || {
+              echo "::error title=relmap::release-build-runs-on is not a JSON array of runners: $BUILD_RUNS_ON"
+              exit 1
+            }
+          elif [[ "$RUNS_ON" == "["* ]]; then
+            runners="$(jq -c '[.]' <<<"$RUNS_ON")"
+          else
+            runners="$(jq -nc --arg r "$RUNS_ON" '[$r]')"
+          fi
+          {
+            echo "enabled=$enabled"
+            echo "build=$build"
+            echo "build-count=$(jq length <<<"$build")"
+            echo "runners=$runners"
+          } >>"$GITHUB_OUTPUT"
+
+  # The files of each planned release that ships any, from its build
+  # commit: release-build once per runner, writing into RELEASE_DIR.
+  # relmap passes the caller's environment to the action's tasks, less
+  # its own RELMAP_* variables, so the release is described by these:
+  # RELEASE_DECISION (decide's decision, JSON), RELEASE_LINE,
+  # RELEASE_VERSION, RELEASE_TAG and RELEASE_FILES (the file names, one
+  # a line, of every platform: each runner writes those it can build).
+  build:
+    needs: plan
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && needs.plan.outputs.enabled == 'true' && needs.plan.outputs.build-count != '0'
+    strategy:
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.build) }}
+        runner: ${{ fromJSON(needs.plan.outputs.runners) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.release.build_commit }}
+          fetch-depth: 0
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - name: Keep relmap's actions out of the repository's status
+        run: echo /.relmap-workflow/ >>"$(git rev-parse --git-path info/exclude)"
+      - uses: ./.relmap-workflow/.github/actions/setup-relmap
+        with:
+          repository: ${{ job.workflow_repository }}
+          version: ${{ inputs.version }}
+          ref: ${{ inputs.version == '' && (inputs.relmap-ref || job.workflow_sha) || '' }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          build-group: release
+          working-directory: ${{ inputs.working-directory }}
+      - name: relmap run ${{ inputs.release-build }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          BUILD: ${{ inputs.release-build }}
+          RELEASE_DIR: ${{ runner.temp }}/relmap-release
+          RELEASE_DECISION: ${{ toJSON(matrix.release) }}
+          RELEASE_LINE: ${{ matrix.release.line }}
+          RELEASE_VERSION: ${{ matrix.release.version }}
+          RELEASE_TAG: ${{ matrix.release.tag }}
+        run: |
+          mkdir -p "$RELEASE_DIR"
+          RELEASE_FILES="$(jq -r '[.components[].publish[].files[].name] | unique | .[]' <<<"$RELEASE_DECISION")"
+          export RELEASE_FILES
+          relmap run "$BUILD"
+          # Each file written must be one of the release's; release-mint
+          # then holds them all together to the whole list.
+          written="$(cd "$RELEASE_DIR" && find . -mindepth 1 -maxdepth 1 | sed 's|^\./||' | LC_ALL=C sort)"
+          [ -n "$written" ] || { echo "::error title=relmap build::$BUILD wrote nothing into RELEASE_DIR"; exit 1; }
+          stray="$(LC_ALL=C comm -23 <(echo "$written") <(echo "$RELEASE_FILES" | LC_ALL=C sort))"
+          [ -z "$stray" ] || { echo "::error title=relmap build::$BUILD wrote files no artifact of $RELEASE_LINE $RELEASE_VERSION names: $(echo "$stray" | tr '\n' ' ')"; exit 1; }
+          echo "built: $(echo "$written" | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/relmap-release/*
+          if-no-files-found: error
+          retention-days: 3
+
+  # Each planned release on GitHub: its files staged on a draft (where a
+  # github-release target receives them), its annotated tag minted over
+  # their digests, then the draft published. A release of no files gets
+  # its tag alone. One release at a time, in decide's order; every step
+  # can run again: re-run the failed jobs of the run.
+  publish:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && (needs.build.result == 'success' || needs.build.result == 'skipped')
+      && needs.plan.outputs.enabled == 'true' && needs.plan.outputs.count != '0'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: ships
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ toJSON(matrix.release) }}
+      - run: mkdir -p "$RUNNER_TEMP/release"
+      - if: steps.ships.outputs.files != '0'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      # The release token: the App's (Contents and Workflows write, for
+      # a release commit whose workflow files differ from the default
+      # branch's), else RELMAP_RELEASE_TOKEN, else the workflow's own.
+      - id: release-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Name the release token
+        env:
+          SOURCE: ${{ steps.release-token.outputs.token != '' && 'app' || secrets.RELMAP_RELEASE_TOKEN != '' && 'secret' || 'workflow' }}
+        run: echo "RELMAP_RELEASE_TOKEN_SOURCE=$SOURCE" >>"$GITHUB_ENV"
+      - if: steps.ships.outputs.github-release == 'true'
+        uses: ./.relmap-workflow/.github/actions/release-github
+        with:
+          step: stage
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+          token: ${{ steps.release-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+      - uses: ./.relmap-workflow/.github/actions/release-mint
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+          token: ${{ steps.release-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+      - if: steps.ships.outputs.github-release == 'true'
+        uses: ./.relmap-workflow/.github/actions/release-github
+        with:
+          step: publish
+          release: ${{ toJSON(matrix.release) }}
+          token: ${{ steps.release-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
+
+  # The npm packages, once the tags are minted: NODE_AUTH_TOKEN is the
+  # secret NPM_TOKEN, or npm's trusted publishing through the job's OIDC
+  # token, which also signs the provenance.
+  npm:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success'
+      && needs.plan.outputs.npm-registry == 'true'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: ships
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ toJSON(matrix.release) }}
+      - if: steps.ships.outputs.npm-registry == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - if: steps.ships.outputs.npm-registry == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          registry-url: ${{ inputs.npm-registry }}
+      - if: steps.ships.outputs.npm-registry == 'true'
+        uses: ./.relmap-workflow/.github/actions/release-npm
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  # The OCI images, with crane, logged in to each registry the plan
+  # names: ghcr.io with the workflow's token, ECR, Artifact Registry
+  # and ACR through their clouds' OIDC logins, any other with
+  # oci-username and OCI_PASSWORD.
+  oci:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success'
+      && needs.plan.outputs.oci-registry == 'true'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: ships
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ toJSON(matrix.release) }}
+      - if: steps.ships.outputs.oci-registry == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - if: steps.ships.outputs.oci-registry == 'true'
+        uses: imjasonh/setup-crane@v0.4
+      - if: steps.ships.outputs.oci-registry == 'true' && inputs.aws-role != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws-role }}
+          aws-region: ${{ inputs.aws-region }}
+      - if: steps.ships.outputs.oci-registry == 'true' && inputs.gcp-workload-identity-provider != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+          service_account: ${{ inputs.gcp-service-account }}
+      - if: steps.ships.outputs.oci-registry == 'true' && inputs.azure-client-id != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ inputs.azure-client-id }}
+          tenant-id: ${{ inputs.azure-tenant-id }}
+          subscription-id: ${{ inputs.azure-subscription-id }}
+      - name: Log in to the registries
+        if: steps.ships.outputs.oci-registry == 'true'
+        env:
+          REGISTRIES: ${{ steps.ships.outputs.oci-registries }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          OCI_USERNAME: ${{ inputs.oci-username }}
+          OCI_PASSWORD: ${{ secrets.OCI_PASSWORD }}
+        run: |
+          while IFS= read -r host; do
+            [ -n "$host" ] || continue
+            case "$host" in
+              ghcr.io) docker login ghcr.io -u "$ACTOR" --password-stdin <<<"$GH_TOKEN" ;;
+              *.dkr.ecr.*.amazonaws.com)
+                region="$(cut -d. -f4 <<<"$host")"
+                aws ecr get-login-password --region "$region" | docker login "$host" -u AWS --password-stdin ;;
+              *-docker.pkg.dev | gcr.io | *.gcr.io) gcloud auth configure-docker "$host" --quiet ;;
+              *.azurecr.io) az acr login --name "${host%%.*}" ;;
+              *)
+                if [ -n "$OCI_USERNAME" ]; then
+                  docker login "$host" -u "$OCI_USERNAME" --password-stdin <<<"$OCI_PASSWORD"
+                else
+                  echo "::warning title=relmap oci::no login for $host: give oci-username and the secret OCI_PASSWORD if it needs one"
+                fi ;;
+            esac
+          done <<<"$REGISTRIES"
+      - if: steps.ships.outputs.oci-registry == 'true'
+        uses: ./.relmap-workflow/.github/actions/release-oci
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+          token: ${{ github.token }}
+
+  # The object stores, through their clouds' OIDC logins.
+  store:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success'
+      && needs.plan.outputs.object-store == 'true'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: ships
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ toJSON(matrix.release) }}
+      - if: steps.ships.outputs.object-store == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: relmap-files-${{ matrix.release.line }}-${{ matrix.release.version }}-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - if: steps.ships.outputs.object-store == 'true' && inputs.aws-role != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws-role }}
+          aws-region: ${{ inputs.aws-region }}
+      - if: steps.ships.outputs.object-store == 'true' && inputs.gcp-workload-identity-provider != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+          service_account: ${{ inputs.gcp-service-account }}
+      - if: steps.ships.outputs.object-store == 'true' && inputs.azure-client-id != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ inputs.azure-client-id }}
+          tenant-id: ${{ inputs.azure-tenant-id }}
+          subscription-id: ${{ inputs.azure-subscription-id }}
+      - if: steps.ships.outputs.object-store == 'true'
+        uses: ./.relmap-workflow/.github/actions/release-object-store
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+          token: ${{ github.token }}
+
+  # The Homebrew formulas, last: a formula downloads the published
+  # GitHub assets. The tap token is the App's, minted for the taps'
+  # owner (the App must be installed on the taps), else
+  # RELMAP_TAP_TOKEN.
+  homebrew:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && needs.publish.result == 'success'
+      && needs.plan.outputs.homebrew-tap == 'true'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # The formula template, as the pushed commit has it.
+      - uses: actions/checkout@v4
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: ships
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ toJSON(matrix.release) }}
+      - if: steps.ships.outputs.homebrew-tap == 'true' && inputs.homebrew-template == ''
+        run: |
+          echo "::error title=relmap homebrew::the release goes to a Homebrew tap, and no homebrew-template input names the formula template"
+          exit 1
+      - id: tap-token
+        if: steps.ships.outputs.homebrew-tap == 'true' && (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ${{ steps.ships.outputs.tap-owner }}
+          repositories: ${{ steps.ships.outputs.tap-repositories }}
+          permission-contents: write
+      - if: steps.ships.outputs.homebrew-tap == 'true'
+        uses: ./.relmap-workflow/.github/actions/release-homebrew
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          template: ${{ inputs.working-directory }}/${{ inputs.homebrew-template }}
+          tap-token: ${{ steps.tap-token.outputs.token || secrets.RELMAP_TAP_TOKEN }}
+          token: ${{ github.token }}
+
+  # Each line's current release is complete on every target, probed
+  # read-only. One whose publish broke off after its tag was minted
+  # fails this run: re-run the failed jobs of the run that minted it.
+  verify:
+    needs: plan
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && needs.plan.outputs.enabled == 'true' && needs.plan.outputs.published-count != '0'
+    runs-on: ${{ startsWith(inputs.runs-on, '[') && fromJSON(inputs.runs-on) || inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    steps:
+      - id: relmap-token
+        if: (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        # Where the App is not installed on relmap, the step says so and
+        # the job reads relmap with RELMAP_READ_TOKEN or its own token.
+        continue-on-error: true
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ludvigalden
+          repositories: relmap
+          permission-contents: read
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          token: ${{ steps.relmap-token.outputs.token || secrets.RELMAP_READ_TOKEN || github.token }}
+          path: .relmap-workflow
+          sparse-checkout: .github/actions
+          persist-credentials: false
+      - id: ships
+        uses: ./.relmap-workflow/.github/actions/release-targets
+        with:
+          releases: ${{ needs.plan.outputs.published }}
+      # The read credentials of the targets it probes.
+      - if: steps.ships.outputs.oci-registry == 'true'
+        uses: imjasonh/setup-crane@v0.4
+      - if: steps.ships.outputs.npm-registry == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          registry-url: ${{ inputs.npm-registry }}
+      - if: steps.ships.outputs.object-store == 'true' && inputs.aws-role != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ inputs.aws-role }}
+          aws-region: ${{ inputs.aws-region }}
+      - if: steps.ships.outputs.object-store == 'true' && inputs.gcp-workload-identity-provider != ''
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ inputs.gcp-workload-identity-provider }}
+          service_account: ${{ inputs.gcp-service-account }}
+      - if: steps.ships.outputs.object-store == 'true' && inputs.azure-client-id != ''
+        uses: azure/login@v2
+        with:
+          client-id: ${{ inputs.azure-client-id }}
+          tenant-id: ${{ inputs.azure-tenant-id }}
+          subscription-id: ${{ inputs.azure-subscription-id }}
+      - id: tap-token
+        if: steps.ships.outputs.homebrew-tap == 'true' && (inputs.app-id || vars.RELMAP_APP_ID) != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ inputs.app-id || vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
+          owner: ${{ steps.ships.outputs.tap-owner }}
+          repositories: ${{ steps.ships.outputs.tap-repositories }}
+          permission-contents: read
+      - id: verify
+        uses: ./.relmap-workflow/.github/actions/release-verify
+        with:
+          releases: ${{ needs.plan.outputs.published }}
+          tap-token: ${{ steps.tap-token.outputs.token || secrets.RELMAP_TAP_TOKEN || github.token }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Fail on an incomplete release
+        if: steps.verify.outputs.complete != 'true'
+        env:
+          INCOMPLETE: ${{ steps.verify.outputs.incomplete }}
+        run: |
+          jq -r '.[] | "::error title=verify::\(.line) \(.version) (\(.tag)) is not complete on \(.missing | join(", ")): re-run the failed publish jobs of the run that minted \(.tag)"' <<<"$INCOMPLETE"
+          exit 1

@@ -125,7 +125,11 @@ decision_load() {
   # the tag's annotation lists.
   jq -r '[.components[].publish[].files[].name] | unique | .[]' <<<"$decision" |
     LC_ALL=C sort -u >"$work/release.names"
-  [ -s "$work/release.names" ] || fail "the release decision of $what names no files"
+  # A release of no files (its artifacts are source tags, or name no
+  # files) is its tag alone: release-mint and release-verify, which set
+  # RELEASE_FILES_OPTIONAL, take one; a publisher has nothing to send.
+  [ -s "$work/release.names" ] || [ -n "${RELEASE_FILES_OPTIONAL:-}" ] ||
+    fail "the release decision of $what names no files"
   if grep -qxF SHA256SUMS "$work/release.names"; then
     fail "an artifact of $what names a file SHA256SUMS, which release-github writes"
   fi

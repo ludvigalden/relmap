@@ -13,7 +13,8 @@
     "workflows": "write",
     "pull_requests": "write",
     "actions": "read",
-    "environments": "read"
+    "environments": "read",
+    "secrets": "write"
   },
   "default_events": []
 }

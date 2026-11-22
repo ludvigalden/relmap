@@ -1,0 +1,58 @@
+# relmap: the checks, tests and releases this repository's map/
+# declares, run by relmap's reusable workflow on every push and pull
+# request. The relmap GitHub App's onboarding added this file; what it
+# runs and every input below are described in
+# https://github.com/ludvigalden/relmap/blob/main/.github/workflows/README.md
+name: relmap
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One run per ref: a pull request's newer push cancels its older run;
+# a push to the default branch waits, so a release is never cut off.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  relmap:
+    uses: ludvigalden/relmap/.github/workflows/relmap.yml@main
+    # The most any of its jobs asks for: a called workflow gets no more
+    # than this.
+    permissions:
+      contents: write # tags and GitHub releases
+      actions: read # whether a release commit passed this workflow
+      packages: write # images on ghcr.io
+      id-token: write # npm provenance and the clouds' OIDC logins
+    secrets: inherit
+    with:
+      # The relmap App's ID; onboarding fills it in. Its key is the
+      # Actions secret RELMAP_APP_KEY, the organization's or this
+      # repository's.
+      app-id: "{{app-id}}"
+      # Overrides, each shown with its default.
+      # checks: true
+      # tests: true
+      # releases: auto
+      # version: ""
+      # relmap-ref: ""
+      # check-args: ""
+      # test-args: ""
+      # runs-on: ubuntu-latest
+      # working-directory: "."
+      # release-build: ""
+      # release-build-runs-on: ""
+      # homebrew-template: ""
+      # npm-registry: https://registry.npmjs.org
+      # oci-username: ""
+      # aws-role: ""
+      # aws-region: us-east-1
+      # gcp-workload-identity-provider: ""
+      # gcp-service-account: ""
+      # azure-client-id: ""
+      # azure-tenant-id: ""
+      # azure-subscription-id: ""

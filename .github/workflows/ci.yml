@@ -102,9 +102,10 @@ jobs:
       - name: Run the gate
         run: relmap check
 
-  # The pipeline's own actions and the App creator, each against the
-  # fakes its test.sh puts on PATH: no relmap, no network, no GitHub.
-  # deploy-lib's holds its copy of the deployment contract to relmap's.
+  # The pipeline's own actions, the App creator and the App's
+  # onboarding, each against the fakes its test puts on PATH: no relmap,
+  # no network, no GitHub. deploy-lib's holds its copy of the deployment
+  # contract to relmap's.
   actions:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -115,7 +116,7 @@ jobs:
       - name: Run every action's test
         run: |
           status=0
-          for test in .github/actions/*/test.sh .github/app/test.sh; do
+          for test in .github/actions/*/test.sh .github/app/test.sh .github/app/onboarding/*test.sh; do
             echo "::group::$test"
             "$test" || { status=1; echo "::error title=actions::$test failed"; }
             echo "::endgroup::"

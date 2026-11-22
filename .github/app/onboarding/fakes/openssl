@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""A stand-in for openssl, for onboard-test.sh: `base64 -A` and
+`base64 -d -A`, and `dgst -sha256 -sign KEY -binary`, which signs with
+a digest of the key and the data instead of RSA, so the cases need no
+real key. A key file reading `not-a-key` cannot sign, as a broken key
+cannot.
+"""
+import base64
+import hashlib
+import sys
+
+argv = sys.argv[1:]
+data = sys.stdin.buffer.read()
+if argv in (["base64", "-A"],):
+    sys.stdout.write(base64.b64encode(data).decode())
+elif argv in (["base64", "-d", "-A"], ["base64", "-A", "-d"]):
+    sys.stdout.buffer.write(base64.b64decode(data))
+elif argv[:3] == ["dgst", "-sha256", "-sign"] and argv[4:] == ["-binary"]:
+    with open(argv[3], "rb") as f:
+        key = f.read()
+    if key.strip() == b"not-a-key":
+        print("Could not read private key from %s" % argv[3], file=sys.stderr)
+        sys.exit(1)
+    sys.stdout.buffer.write(b"fake-signature:" + hashlib.sha256(key + data).digest())
+else:
+    print("fake openssl: not served: %s" % " ".join(argv), file=sys.stderr)
+    sys.exit(64)
