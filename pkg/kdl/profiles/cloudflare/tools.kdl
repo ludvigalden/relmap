@@ -154,12 +154,18 @@ profile cloudflare layer=ecosystem {
         }
     }
     // The deploy action of a cloudflare-worker target: the bundle the
-    // tag lists, deployed under the environment's worker name with the
-    // version message `relmap VERSION BUILD`, which the probe reads back
-    // from the active deployment. The bundle is the --files copy, else
-    // downloaded from its first source; `main` and `route` are the
-    // environment's settings. node, which wrangler runs on, reads the
-    // JSON.
+    // tag lists, deployed as it is (--no-bundle) under the environment's
+    // worker name with the version message `relmap VERSION BUILD`, which
+    // the probe reads back from the active deployment, or from its one
+    // version when the deployment carries no message. The bundle is the
+    // --files copy, else downloaded from its first source (a private
+    // repository's release asset through the API, with GITHUB_TOKEN);
+    // either way its sha256 must be the one the tag lists, or nothing is
+    // deployed. `route` and `compatibility-date` are the environment's
+    // settings; without the date, the repository's wrangler
+    // configuration must give one. node, which wrangler runs on, reads
+    // the JSON. A worker whose active deployment carries no relmap
+    // message was never deployed by relmap: absent.
     action worker-deploy kind=deploy tool=cloudflare.wrangler {
         about "Deploys a worker bundle per deployment, stamped with its version and build"
         on repo
@@ -169,10 +175,75 @@ profile cloudflare layer=ecosystem {
         secret CLOUDFLARE_ACCOUNT_ID {
             optional #true
         }
-        probe "sh" "-c" #"wrangler deployments status --json --name "$RELMAP_DEPLOY_NAME" | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>{{const d=JSON.parse(t);const m=((d.annotations||{{}})["workers/message"]||"").split(" ");const live=m[0]==="relmap"&&m.length===3;process.stdout.write(JSON.stringify(live?{{schema:"relmap.deploy-live/1.0",state:"live",version:m[1],build:m[2],since:d.created_on||null,detail:"deployment "+d.id}}:{{schema:"relmap.deploy-live/1.0",state:"unknown",detail:"the active deployment carries no relmap version message"}}))}})'"# {
-            outcome absent exit=1 match="does not exist|not found|10007" stream=stderr
+        secret GITHUB_TOKEN {
+            optional #true
         }
-        apply "sh" "-c" #"file=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);const f=(d.artifact.files||[])[0]||{{}};process.stdout.write(f.path||"")') && if [ -z "$file" ]; then url=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_VARS);process.stdout.write(Object.values(d.relmap.files)[0]||"")') && file="$TMPDIR/worker.js" && curl -fsSL "$url" -o "$file"; fi && main=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);process.stdout.write(d.environment.settings.main||"")') && route=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);process.stdout.write(d.environment.settings.route||"")') && exec wrangler deploy "${{main:-$file}}" --name "$RELMAP_DEPLOY_NAME" ${{route:+--route "$route"}} --message "relmap $RELMAP_DEPLOY_VERSION $RELMAP_DEPLOY_BUILD""#
+        probe "sh" "-c" #"""
+            set -e
+            status=$(wrangler deployments status --json --name "$RELMAP_DEPLOY_NAME")
+            version=$(STATUS="$status" node -e 'const d=JSON.parse(process.env.STATUS);const v=d.versions||[];process.stdout.write(!(d.annotations||{{}})["workers/message"]&&v.length===1?v[0].version_id:"")')
+            view='{{}}'
+            if [ -n "$version" ]; then
+              view=$(wrangler versions view "$version" --name "$RELMAP_DEPLOY_NAME" --json)
+            fi
+            STATUS="$status" VIEW="$view" exec node -e '
+              const d=JSON.parse(process.env.STATUS),view=JSON.parse(process.env.VIEW);
+              const versions=d.versions||[];
+              const text=(d.annotations||{{}})["workers/message"]||(view.annotations||{{}})["workers/message"]||"";
+              const m=text.split(" ");
+              const doc={{schema:"relmap.deploy-live/1.0"}};
+              if(versions.length!==1||versions[0].percentage!==100){{
+                Object.assign(doc,{{state:"unknown",detail:"deployment "+d.id+" splits traffic between "+versions.length+" versions"}});
+              }}else if(m[0]!=="relmap"){{
+                Object.assign(doc,{{state:"absent",detail:"deployment "+d.id+" carries no relmap version message"}});
+              }}else if(m.length===3){{
+                Object.assign(doc,{{state:"live",version:m[1],build:m[2],since:d.created_on||null,detail:"deployment "+d.id}});
+              }}else{{
+                Object.assign(doc,{{state:"unknown",detail:"deployment "+d.id+" carries the message "+JSON.stringify(text)+", not relmap VERSION BUILD"}});
+              }}
+              process.stdout.write(JSON.stringify(doc));'
+            """# {
+            outcome absent exit=1 match="does not exist|not found|10007|has no deployments" stream=stderr
+        }
+        apply "sh" "-c" #"""
+            set -e
+            field() {{ node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);const f=(d.artifact.files||[])[0]||{{}};process.stdout.write(String(f[process.argv[1]]||""))' "$1"; }}
+            setting() {{ node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);process.stdout.write(d.environment.settings[process.argv[1]]||"")' "$1"; }}
+            name=$(field name)
+            want=$(field sha256)
+            file=$(field path)
+            if [ -z "$file" ]; then
+              url=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_VARS);process.stdout.write(d.relmap.files[process.argv[1]]||"")' "$name")
+              [ -n "$url" ] || {{ echo "worker-deploy: $name has no --files copy and no source to download it from" >&2; exit 1; }}
+              file="$TMPDIR/$name"
+              case "$url" in
+                https://github.com/*/releases/download/*)
+                  if [ -n "${{GITHUB_TOKEN:-}}" ]; then
+                    # The token goes in a header file, not on a command line.
+                    printf 'Authorization: Bearer %s\n' "$GITHUB_TOKEN" >"$TMPDIR/auth"
+                    rest=${{url#https://github.com/}}
+                    repo=${{rest%%/releases/download/*}}
+                    rest=${{rest#*/releases/download/}}
+                    release=$(curl -fsSL -H @"$TMPDIR/auth" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$repo/releases/tags/${{rest%%/*}}")
+                    asset=$(RELEASE="$release" node -e 'const a=(JSON.parse(process.env.RELEASE).assets||[]).find(a=>a.name===process.argv[1]);process.stdout.write(a?a.url:"")' "$name")
+                    [ -n "$asset" ] || {{ echo "worker-deploy: the release of $url has no asset $name" >&2; exit 1; }}
+                    curl -fsSL -H @"$TMPDIR/auth" -H "Accept: application/octet-stream" "$asset" -o "$file"
+                  else
+                    curl -fsSL "$url" -o "$file"
+                  fi
+                  ;;
+                *) curl -fsSL "$url" -o "$file" ;;
+              esac
+            fi
+            got=$(node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex"))' "$file")
+            if [ "$got" != "$want" ]; then
+              echo "worker-deploy: $name has sha256 $got, not the $want tag $RELMAP_DEPLOY_TAG lists: nothing was deployed" >&2
+              exit 1
+            fi
+            route=$(setting route)
+            date=$(setting compatibility-date)
+            exec wrangler deploy "$file" --name "$RELMAP_DEPLOY_NAME" --no-bundle ${{date:+--compatibility-date "$date"}} ${{route:+--route "$route"}} --message "relmap $RELMAP_DEPLOY_VERSION $RELMAP_DEPLOY_BUILD"
+            """#
     }
     action cf-run kind=run tool=cloudflare.cf {
         about "Runs cf with the arguments given after --"
