@@ -72,28 +72,36 @@ check "everything is checked before relmap runs" eval \
 check "the summary tables the result" eval 'grep -q "^| \`api-image@api-run/staging\` | deployed (forward) | 3.0.0 | 3.0.0 |" "$work/summary"'
 INPUT_ENVIRONMENT=staging run "apply staging again" 0 "" apply
 
-INPUT_ENVIRONMENT=production run "apply production, which requires a reviewer" 0 "requires a reviewer or a wait timer" apply
+INPUT_ENVIRONMENT=production run "apply production, which requires a reviewer" 0 "requires a reviewer, as approval=environment asks" apply
 check "asks GitHub for the environment's protection" eval 'count_is "^GET repos/tern-dev/tern/environments/production$" 1'
 check "checks the image in the registry and the bundle on its GitHub release" eval \
   'count_is "^crane digest ghcr.io/tern-dev/api:3.0.0$" 1 && count_is "^GET repos/tern-dev/tern/releases\\?per_page=100$" 1'
 check "outputs the waiting result" eval 'is deployed "[]" && is complete false'
 
-# The approval: required reviewers or a wait timer, or no deploy.
-for env_case in absent unprotected branch-policy no-reviewers wait-timer-zero; do
+# The approval: required reviewers, or no deploy; a wait timer alone
+# approves nothing.
+for env_case in absent unprotected branch-policy no-reviewers wait-timer-zero wait-timer; do
   setup
   case "$env_case" in
     absent) environments_set '{}'; want="has no GitHub environment production: a job naming one creates it with no protection" ;;
-    unprotected) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: []}}'; want="has neither required reviewers nor a wait timer" ;;
-    branch-policy) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "branch_policy"}]}}'; want="has neither required reviewers nor a wait timer" ;;
-    no-reviewers) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "required_reviewers", reviewers: []}]}}'; want="has neither required reviewers nor a wait timer" ;;
-    wait-timer-zero) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "wait_timer", wait_timer: 0}]}}'; want="has neither required reviewers nor a wait timer" ;;
+    unprotected) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: []}}'; want="requires no reviewer (a wait timer alone approves nothing)" ;;
+    branch-policy) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "branch_policy"}]}}'; want="requires no reviewer" ;;
+    no-reviewers) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "required_reviewers", reviewers: []}]}}'; want="requires no reviewer" ;;
+    wait-timer-zero) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "wait_timer", wait_timer: 0}]}}'; want="requires no reviewer" ;;
+    wait-timer) environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "wait_timer", wait_timer: 15}, {type: "branch_policy"}]}}'; want="requires no reviewer (a wait timer alone approves nothing)" ;;
   esac
   INPUT_ENVIRONMENT=production run "approval=environment, the GitHub environment $env_case" 1 "$want" apply
   check "one error, relmap not called, nothing checked further" eval 'one_error && relmap_not_called && count_is "^crane " 0'
 done
 setup
-environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "wait_timer", wait_timer: 15}]}}'
-INPUT_ENVIRONMENT=production run "approval=environment, a wait timer" 0 "requires a reviewer or a wait timer" apply
+environments_set '{"tern-dev/tern/production": {name: "production", protection_rules: [{type: "wait_timer", wait_timer: 15},
+  {type: "required_reviewers", reviewers: [{type: "Team", reviewer: {slug: "ops"}}]}]}}'
+INPUT_ENVIRONMENT=production run "approval=environment, reviewers and a wait timer" 0 "requires a reviewer, as approval=environment asks" apply
+setup
+plan_edit '(.environments[] | select(.name == "production")).name = "prod eu/1"
+  | (.deployments[] | select(.environment.name == "production")).environment.name = "prod eu/1"'
+INPUT_ENVIRONMENT="prod eu/1" run "an environment name with a space and a slash" 1 "has no GitHub environment prod eu/1" apply
+check "is asked for by its encoded name" eval 'count_is "^GET repos/tern-dev/tern/environments/prod%20eu%2F1$" 1 && relmap_not_called'
 setup
 FAKE_GH_FAIL='/environments/' INPUT_ENVIRONMENT=production run "GitHub cannot say what protects the environment" 1 "could not read the protection rules of the GitHub environment production" apply
 check "one error, relmap not called" eval 'one_error && relmap_not_called'
@@ -155,6 +163,23 @@ setup
 FAKE_GIT_HEAD=1111111111111111111111111111111111111111 INPUT_ENVIRONMENT=staging \
   run "a checkout at another commit than the plan's" 1 "the plan was made at $HEAD_SHA and this job checked out 1111111111111111111111111111111111111111" apply
 check "one error; nothing but git asked" eval 'one_error && [ "$(grep -vc "^git " "$work/log")" = 0 ]'
+
+# The branch's tip: an approval that waited while a yank landed.
+NEWER=2222222222222222222222222222222222222222
+FAKE_GIT_TIP="$NEWER" INPUT_ENVIRONMENT=production \
+  run "the branch moved on after the plan" 1 "the plan was made at $HEAD_SHA and main is at $NEWER on origin: something landed after the plan" apply
+check "asks the remote for the branch's tip; one error; nothing but git asked" eval \
+  'count_is "^git ls-remote origin refs/heads/main$" 1 && one_error && [ "$(grep -vc "^git " "$work/log")" = 0 ]'
+check "says nothing was applied and how to apply an older plan deliberately" eval 'said "nothing was applied. To apply it deliberately" && said "set allow-older-head to true"'
+FAKE_GIT_TIP="$NEWER" INPUT_ENVIRONMENT=staging INPUT_ALLOW_OLDER_HEAD=true \
+  run "allow-older-head applies an older plan deliberately" 0 "allow-older-head is true, so the older plan is applied" apply
+check "relmap applies it" eval 'asked "apply --plan $work/plan/plan.json --env staging --prepared $work/evidence/prepared --evidence $work/evidence"'
+FAKE_GIT_TIP="" FAKE_GIT_HEAD="$HEAD_SHA" INPUT_ENVIRONMENT=staging run "the remote has no such branch" 1 "origin has no branch main, which the plan was made for" apply
+check "relmap not called" relmap_not_called
+FAKE_GIT_FAIL='^git ls-remote' INPUT_ENVIRONMENT=staging run "the remote cannot be asked" 1 "could not ask origin for the tip of main" apply
+check "relmap not called" relmap_not_called
+INPUT_ENVIRONMENT=staging INPUT_ALLOW_OLDER_HEAD=yes run "an allow-older-head that is no boolean" 1 "the allow-older-head input is 'yes'" apply
+check "calls nothing" eval '[ ! -s "$work/log" ]'
 plan_edit '.schema = "relmap.deploy-plan/2.0"'
 INPUT_ENVIRONMENT=staging run "a plan of another schema" 1 "a document of schema relmap.deploy-plan/2.0; this action reads relmap.deploy-plan/1.0" apply
 check "calls nothing" eval '[ ! -s "$work/log" ]'
