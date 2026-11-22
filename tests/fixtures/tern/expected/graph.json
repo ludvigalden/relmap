@@ -722,24 +722,36 @@
       "name": "tern"
     }
   ],
-  "schema": "relmap.graph/1.0",
+  "schema": "relmap.graph/1.1",
   "targets": [
     {
       "environments": [
         {
+          "approval": "none",
           "channel": "stable",
           "deployment": "tern-api-demo",
-          "name": "demo"
+          "drift": "report",
+          "name": "demo",
+          "promote": null,
+          "soak": "0s"
         },
         {
+          "approval": "none",
           "channel": "stable",
           "deployment": "tern-api",
-          "name": "production"
+          "drift": "report",
+          "name": "production",
+          "promote": null,
+          "soak": "0s"
         },
         {
+          "approval": "none",
           "channel": "rc",
           "deployment": "tern-api-staging",
-          "name": "staging"
+          "drift": "report",
+          "name": "staging",
+          "promote": null,
+          "soak": "0s"
         }
       ],
       "kind": "cloudflare-worker",
@@ -748,9 +760,13 @@
     {
       "environments": [
         {
+          "approval": "none",
           "channel": "stable",
           "deployment": "tern-docs",
-          "name": "production"
+          "drift": "report",
+          "name": "production",
+          "promote": null,
+          "soak": "0s"
         }
       ],
       "kind": "cloudflare-worker",
@@ -769,14 +785,22 @@
     {
       "environments": [
         {
+          "approval": "none",
           "channel": "stable",
           "deployment": "tern-notify",
-          "name": "production"
+          "drift": "report",
+          "name": "production",
+          "promote": null,
+          "soak": "0s"
         },
         {
+          "approval": "none",
           "channel": "rc",
           "deployment": "tern-notify-staging",
-          "name": "staging"
+          "drift": "report",
+          "name": "staging",
+          "promote": null,
+          "soak": "0s"
         }
       ],
       "kind": "cloudflare-worker",

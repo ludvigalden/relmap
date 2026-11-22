@@ -1,0 +1,10 @@
+#!/bin/sh
+# Run relmap with the arguments after the first, its stdout written to
+# the file the first names (directories made): how a case keeps the
+# document one deploy verb prints for the next to read. relmap's exit
+# is this script's.
+set -u
+out=$1
+shift
+mkdir -p "$(dirname "$out")"
+relmap "$@" > "$out"
