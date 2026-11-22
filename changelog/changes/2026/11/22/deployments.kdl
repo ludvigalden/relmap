@@ -5,6 +5,7 @@ change deployments {
     touches "input:library" "pkg/rs/changelog-kdl" "pkg/rs/changelog-model" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/map-model" "pkg/rs/release-model" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
     commit "8cd0a3f98858e79265605032ac13a1f393d4f395"
     commit "854a988511c0b234b0c8e65a312526f219d5b48f"
+    commit "bb70af57393fd9e104c184d9de217ed4d9112dc8"
     commit "71c3a834199a388c67d4f4aa691cf0717118acf1"
     commit "37ae8a22723d9211099b57a87d72948ac91b2e32"
     commit "c3e22a6815bf863738be517e4cad67e28c18dcba"
