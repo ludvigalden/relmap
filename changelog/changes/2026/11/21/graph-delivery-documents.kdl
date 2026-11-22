@@ -4,5 +4,6 @@ change graph-delivery-documents {
     impact public
     touches "tools/relmap" "pkg/rs/release-model" "pkg/rs/map-model" "pkg/rs/changelog-model"
     commit "9e11d355e8977a558d071dcb2e00e1b9e604369b"
+    commit "d0b7162bf017a6c8aede16c3611831cc3c3f6d97"
     detail "relmap export takes two new targets. --target graph writes graph.json (relmap.graph/1.0): the map's components, edges with typed origins and ordering, inputs, targets with their environments, artifacts and lines. --target delivery writes delivery.json (relmap.delivery/1.0): every delivery that should be live, with its version, its build (a promotion that adds no change to an artifact that does not embed its version carries the prerelease's build), the deliveries it follows, the inputs delivered before its code with their file hashes, and one total order. Both name the commit HEAD names when run in a git work tree, read without git. No delivery document, and no other target of the run, is written from a map or changelog that fails vet, from a missing or stale version file, or from lines that cannot be ordered; the export exits 1 naming each cause. A bare export still writes only the four changelog targets."
 }
