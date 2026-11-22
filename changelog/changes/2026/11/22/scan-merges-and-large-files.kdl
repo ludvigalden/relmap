@@ -1,0 +1,8 @@
+change scan-merges-and-large-files {
+    summary "Scan merge resolutions, and skip text files over 500 KiB"
+    category changed
+    impact public
+    touches "tools/relmap"
+    commit "8f16d799323bcc902b649aabe18985e29bf8467d"
+    detail "The scan of relmap check read only a merge's message. It now also reads the merge's resolution: the lines its combined diff adds that none of its parents has, such as a conflict resolved with a line neither side wrote, found as commit SHA adds PATH:LINE. What a merge keeps from a parent is read in that parent's commits, so an acceptance of the commit that added a line covers it wherever a merge carries it; the row says merge(s): message and resolution. A tracked text file over 500 KiB (512,000 bytes) now has its path read and its lines skipped; the run names each such file in a note on standard error and the row counts them."
+}
