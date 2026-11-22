@@ -481,15 +481,7 @@ fn stream(stream: read::Stream) -> Stream {
 
 /// A duration as written (`90s`, `10m`, `1h`) in seconds.
 fn seconds(duration: &str) -> Option<u64> {
-    let (digits, unit) = duration.split_at(duration.len().checked_sub(1)?);
-    let count: u64 = digits.parse().ok()?;
-    let scale = match unit {
-        "s" => 1,
-        "m" => 60,
-        "h" => 3600,
-        _ => return None,
-    };
-    count.checked_mul(scale)
+    diagnostics::time::duration_secs(duration)
 }
 
 /// A condition as `when`, `unless` and a concern write it: conditions

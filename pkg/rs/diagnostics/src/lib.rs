@@ -3,6 +3,7 @@
 //! never renumbered or reused.
 
 pub mod json;
+pub mod time;
 
 /// How much a diagnostic weighs: an error fails the run, a warning is
 /// reported and never does.
