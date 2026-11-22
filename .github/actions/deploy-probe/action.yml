@@ -5,7 +5,7 @@ description: >-
   Run `relmap deploy probe` for one environment under its read-only
   identity: write live-<environment>.json for the decide job, save the
   plan of each deployment that is not live yet for the protected apply
-  job, and show both in the job summary.
+  job, and show both in the job summary (the plans' text there only).
 
 inputs:
   environment:
@@ -19,6 +19,11 @@ inputs:
       repository should (its artifacts are readable by anyone who can
       read the repository).
     default: "true"
+  to:
+    description: >-
+      Break-glass: the published version to roll this environment to,
+      as deploy-plan's to; the plans saved here are that version's.
+    default: ""
   drift:
     description: "'true' to run each deployment's drift form too."
     default: "false"
@@ -70,6 +75,7 @@ runs:
       env:
         INPUT_ENVIRONMENT: ${{ inputs.environment }}
         INPUT_SPLIT: ${{ inputs.split }}
+        INPUT_TO: ${{ inputs.to }}
         INPUT_DRIFT: ${{ inputs.drift }}
         INPUT_MODE: ${{ inputs.mode }}
         INPUT_OUT: ${{ inputs.out }}

@@ -36,7 +36,16 @@ text of each saved plan (the plan form's stdout, the tool's account of
 what applying it changes, which relmap keeps as `prepared/<id>/plan.txt`)
 and what relmap printed on stderr while probing, so a reviewer reads
 what is about to be applied before approving the protected job. relmap
-redacts the secrets it hands a task from that output.
+redacts the secrets it hands a task from both. Each block is fenced by
+more backticks than any run in the text, so no line of a tool's output
+ends it and is read as markdown, and is cut at 64 KiB (a step's
+summary holds 1 MiB), saying so. The whole text goes to the job's log,
+in a group, and `plan.txt` is then removed: the directory the job
+uploads holds the plans and the probe document, not their text.
+
+With `to` (break-glass, as on deploy-plan), the plans saved are those
+of that version: the template passes it to the probe of the
+environment it rolls, and to no other.
 
 ## Split, or plan where it is applied
 
@@ -45,8 +54,8 @@ artifact is readable by anyone who can read the repository. In a
 private repository the split keeps the plan for one day
 (`retention-days: 1` on the upload). A public repository sets
 `split: false` here and on deploy-apply: nothing is saved, the
-reviewer reads this job's summary, and the apply job plans and applies
-in one.
+reviewer sees what is live and the target version in this job's
+summary, not the plan, and the apply job plans and applies in one.
 
 ## Verify
 
@@ -71,6 +80,7 @@ answers for another environment, and when the tags cannot be fetched.
 | ------------------- | ---------------------------- | --------------------------------------------------------------- |
 | `environment`       |                              | the environment to probe                                        |
 | `split`             | `true`                       | save the plans for the apply job; `false` saves none            |
+| `to`                |                              | break-glass: save the plans of this published version           |
 | `drift`             | `false`                      | run each deployment's `drift` form too                          |
 | `mode`              | `probe`                      | `verify`: save nothing, output `complete`, `missing`, `drifted` |
 | `out`               | `$RUNNER_TEMP/relmap-deploy` | where `live-<environment>.json` and `prepared/` are written     |
@@ -99,7 +109,10 @@ The action takes no cloud credential.
 [`../release-lib/fakes`](../release-lib/README.md), with no network:
 production probed with its plans saved (the document byte for byte,
 `prepared/<id>/plan` and `prepared.json`, the summary with the plan
-form's output); a second probe saving afresh; staging with `split:
+form's output, the text then in the log and out of the directory); a
+second probe saving afresh; a plan text holding code fences (fenced by
+more backticks) and one longer than the cut (cut, said); `to` passed as
+`--to`; staging with `split:
 false`, `drift` and `now`; `verify` with everything live and with a
 drifted deployment; relmap unable to probe (exit 3); a document of
 schema `relmap.deploy-probe/2.0`; an environment relmap refuses (exit
