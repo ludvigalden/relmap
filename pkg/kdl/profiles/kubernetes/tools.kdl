@@ -400,18 +400,9 @@ profile kubernetes layer=ecosystem {
         }
         probe "sh" "-c" #"""
             set -e
-            # An optional setting, from the vars file relmap writes (pretty
-            # JSON, sorted): a {{deploy.setting.NAME}} that is not set does
-            # not expand.
-            setting() {{
-              awk -v key="      \"$1\": \"" '
-                /^    "settings": \{{$/ {{ on = 1; next }}
-                on && /^    \}}/ {{ on = 0 }}
-                on && index($0, key) == 1 {{ value = substr($0, length(key) + 1); sub(/",?$/, "", value); print value }}
-              ' "$RELMAP_DEPLOY_VARS"
-            }}
-            branch=$(setting branch)
-            branch=${{branch:-main}}
+            # The optional settings: a {{deploy.setting.NAME}} that is not
+            # set does not expand, and its variable is unset.
+            branch=${{RELMAP_DEPLOY_SETTING_BRANCH:-main}}
             if [ -n "${{GITHUB_TOKEN:-}}" ]; then
               # The token reaches git through its environment, never a
               # command line, and only for github.com.
@@ -428,18 +419,9 @@ profile kubernetes layer=ecosystem {
             """# "sh" "{deploy.setting.repository}" "{deploy.setting.path}"
         apply "sh" "-c" #"""
             set -e
-            # An optional setting, from the vars file relmap writes (pretty
-            # JSON, sorted): a {{deploy.setting.NAME}} that is not set does
-            # not expand.
-            setting() {{
-              awk -v key="      \"$1\": \"" '
-                /^    "settings": \{{$/ {{ on = 1; next }}
-                on && /^    \}}/ {{ on = 0 }}
-                on && index($0, key) == 1 {{ value = substr($0, length(key) + 1); sub(/",?$/, "", value); print value }}
-              ' "$RELMAP_DEPLOY_VARS"
-            }}
-            branch=$(setting branch)
-            branch=${{branch:-main}}
+            # The optional settings: a {{deploy.setting.NAME}} that is not
+            # set does not expand, and its variable is unset.
+            branch=${{RELMAP_DEPLOY_SETTING_BRANCH:-main}}
             if [ -n "${{GITHUB_TOKEN:-}}" ]; then
               # The token reaches git through its environment, never a
               # command line, and only for github.com.
@@ -448,7 +430,7 @@ profile kubernetes layer=ecosystem {
               export GIT_CONFIG_VALUE_0
             fi
             git clone --quiet --depth 1 --branch "$branch" "$1" "$TMPDIR/gitops" >&2
-            kustomization=$(setting kustomization)
+            kustomization=${{RELMAP_DEPLOY_SETTING_KUSTOMIZATION:-}}
             cd "$TMPDIR/gitops"
             mkdir -p "$(dirname "$2")"
             printf '{{"schema":"relmap.deploy-live/1.0","state":"live","version":"%s","build":"%s","since":"%s","detail":"%s"}}\n' "$RELMAP_DEPLOY_VERSION" "$RELMAP_DEPLOY_BUILD" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$RELMAP_DEPLOY_IMAGE" >"$2"

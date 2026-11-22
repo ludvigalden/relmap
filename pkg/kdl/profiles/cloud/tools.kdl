@@ -400,7 +400,7 @@ profile cloud layer=ecosystem {
             import json, os, sys
             described = json.load(open(sys.argv[1]))
             task, tags = described["taskDefinition"], described.get("tags") or []
-            want = json.load(open(os.environ["RELMAP_DEPLOY_VARS"]))["relmap"]["settings"].get("container", "")
+            want = os.environ.get("RELMAP_DEPLOY_SETTING_CONTAINER", "")
             containers = task["containerDefinitions"]
             names = ", ".join(c["name"] for c in containers)
             if want:

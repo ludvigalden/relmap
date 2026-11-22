@@ -208,7 +208,6 @@ profile cloudflare layer=ecosystem {
         apply "sh" "-c" #"""
             set -e
             field() {{ node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);const f=(d.artifact.files||[])[0]||{{}};process.stdout.write(String(f[process.argv[1]]||""))' "$1"; }}
-            setting() {{ node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);process.stdout.write(d.environment.settings[process.argv[1]]||"")' "$1"; }}
             name=$(field name)
             want=$(field sha256)
             file=$(field path)
@@ -240,9 +239,11 @@ profile cloudflare layer=ecosystem {
               echo "worker-deploy: $name has sha256 $got, not the $want tag $RELMAP_DEPLOY_TAG lists: nothing was deployed" >&2
               exit 1
             fi
-            route=$(setting route)
-            date=$(setting compatibility-date)
-            exec wrangler deploy "$file" --name "$RELMAP_DEPLOY_NAME" --no-bundle ${{date:+--compatibility-date "$date"}} ${{route:+--route "$route"}} --message "relmap $RELMAP_DEPLOY_VERSION $RELMAP_DEPLOY_BUILD"
+            # route and compatibility-date are optional settings: unset
+            # when the environment does not give them.
+            exec wrangler deploy "$file" --name "$RELMAP_DEPLOY_NAME" --no-bundle \
+              ${{RELMAP_DEPLOY_SETTING_COMPATIBILITY_DATE:+--compatibility-date "$RELMAP_DEPLOY_SETTING_COMPATIBILITY_DATE"}} \
+              ${{RELMAP_DEPLOY_SETTING_ROUTE:+--route "$RELMAP_DEPLOY_SETTING_ROUTE"}} --message "relmap $RELMAP_DEPLOY_VERSION $RELMAP_DEPLOY_BUILD"
             """#
     }
     action cf-run kind=run tool=cloudflare.cf {
