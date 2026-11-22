@@ -99,8 +99,9 @@ jobs:
       - name: Run the gate
         run: relmap check
 
-  # The pipeline's own actions and the App creator, each against the
-  # fakes its test.sh puts on PATH: no relmap, no network, no GitHub.
+  # The pipeline's own actions, the App creator and the App's
+  # onboarding, each against the fakes its test puts on PATH: no relmap,
+  # no network, no GitHub.
   actions:
     runs-on: ubuntu-latest
     timeout-minutes: 15
