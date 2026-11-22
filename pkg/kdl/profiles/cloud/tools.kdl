@@ -255,22 +255,37 @@ profile cloud layer=ecosystem {
     // ({deploy.image}) and stamps the service with relmap-version and
     // relmap-build, which its probe reads back with the time the
     // revision went live. The service is the environment's deployment
-    // name; region, cluster and resource group are settings.
+    // name; region, cluster and resource group are settings. A service
+    // that exists and carries no stamp was never deployed by relmap: it
+    // reads as absent, so the first deploy can update it.
+    //
+    // Cloud Run: the probe's wrapper says whether the service serves its
+    // newest revision, ready, with all of the traffic; when a rollout
+    // failed (the new revision not ready, the traffic still on the old
+    // one) or traffic is split, what is live is unknown, not the
+    // template's build.
     parser cloud-run-live format=json {
-        live "svc" {
-            version "spec.template.spec.containers[*].env[name=RELMAP_VERSION].value"
-            build "spec.template.spec.containers[*].env[name=RELMAP_BUILD].value"
-            since "status.conditions[type=Ready].lastTransitionTime"
+        live "probe" {
+            state "state" {
+                map live live
+                map unknown unknown
+            }
+            version "svc.spec.template.spec.containers[*].env[name=RELMAP_VERSION].value"
+            build "svc.spec.template.spec.containers[*].env[name=RELMAP_BUILD].value"
+            since "svc.status.conditions[type=Ready].lastTransitionTime"
+            detail "detail"
         }
     }
+    // The probe's --query: the function's tags and when it last changed.
     parser lambda-live format=json {
-        live "Tags" {
-            version "relmap-version"
-            build "relmap-build"
+        live "fn" absent-when-missing=#true absent-when-unstamped=#true {
+            version "tags.relmap-version"
+            build "tags.relmap-build"
+            since "modified"
         }
     }
     parser ecs-live format=json {
-        live "services[*]" absent-when-missing=#true {
+        live "services[*]" absent-when-missing=#true absent-when-unstamped=#true {
             state "status" {
                 map ACTIVE live
                 map INACTIVE absent
@@ -281,15 +296,19 @@ profile cloud layer=ecosystem {
             since "deployments[*].updatedAt"
         }
     }
+    // The probe's --query: the app's tags and when it last changed.
     parser container-app-live format=json {
-        live "tags" {
-            version "relmap-version"
-            build "relmap-build"
+        live "app" absent-when-missing=#true absent-when-unstamped=#true {
+            version "tags.relmap-version"
+            build "tags.relmap-build"
+            since "modified"
         }
     }
 
     // Cloud Run: the image deployed as a new revision with RELMAP_VERSION
     // and RELMAP_BUILD in its environment (a label holds no colon).
+    // gcloud fails the deploy when the new revision does not become
+    // ready, and the traffic stays where it was.
     action cloud-run-deploy kind=deploy tool=cloud.gcloud {
         about "Deploys a Cloud Run service per deployment by image digest"
         on repo
@@ -301,13 +320,32 @@ profile cloud layer=ecosystem {
         secret "CLOUDSDK_*" {
             optional #true
         }
-        probe "sh" "-c" #"service=$(gcloud run services describe "$RELMAP_DEPLOY_NAME" --region "$1" --format=json) && printf '{{"svc":%s}}' "$service""# "sh" "{deploy.setting.region}" {
+        probe "sh" "-c" #"""
+            set -e
+            service=$(gcloud run services describe "$RELMAP_DEPLOY_NAME" --region "$1" --format=json)
+            SERVICE="$service" exec python3 -c '
+            import json, os
+            svc = json.loads(os.environ["SERVICE"])
+            status = svc.get("status") or {{}}
+            ready = next((c.get("status") for c in status.get("conditions") or [] if c.get("type") == "Ready"), "Unknown")
+            created = status.get("latestCreatedRevisionName")
+            served = status.get("latestReadyRevisionName")
+            traffic = sorted({{t.get("revisionName") or served for t in status.get("traffic") or [] if t.get("percent")}})
+            if ready == "True" and created == served and traffic == [served]:
+                state, detail = "live", "revision %s" % served
+            else:
+                state = "unknown"
+                detail = "the newest revision %s is%s the ready one (Ready %s), and %s serves the traffic" % (
+                    created, "" if created == served else " not", ready, ", ".join(str(t) for t in traffic) or "no revision")
+            print(json.dumps({{"probe": {{"svc": svc, "state": state, "detail": detail}}}}))'
+            """# "sh" "{deploy.setting.region}" {
             parse cloud.cloud-run-live
-            outcome absent exit=1 match="could not be found|NOT_FOUND" stream=stderr
+            outcome absent exit=1 match="Cannot find service|could not be found|NOT_FOUND" stream=stderr
         }
         apply "gcloud" "run" "deploy" "{deploy.deployment}" "--image" "{deploy.image}" "--region" "{deploy.setting.region}" "--update-env-vars" "RELMAP_VERSION={deploy.version},RELMAP_BUILD={deploy.build}" "--quiet"
     }
-    // Lambda: the function's image updated, then tagged.
+    // Lambda: the function's image updated, then tagged. The image must
+    // be in ECR, in the function's region.
     action lambda-deploy kind=deploy tool=cloud.awscli {
         about "Updates a Lambda function's image per deployment and tags it"
         on repo
@@ -322,15 +360,19 @@ profile cloud layer=ecosystem {
         secret ACTIONS_ID_TOKEN_REQUEST_URL {
             optional #true
         }
-        probe "sh" "-c" #"aws lambda get-function --function-name "$RELMAP_DEPLOY_NAME" --output json"# {
+        probe "aws" "lambda" "get-function" "--function-name" "{deploy.deployment}" "--query" "{{fn: {{tags: Tags, modified: Configuration.LastModified}}}}" "--output" "json" {
             parse cloud.lambda-live
             outcome absent exit=254 match="ResourceNotFoundException" stream=stderr
         }
         apply "sh" "-c" #"arn=$(aws lambda update-function-code --function-name "$RELMAP_DEPLOY_NAME" --image-uri "$RELMAP_DEPLOY_IMAGE" --query FunctionArn --output text) && aws lambda wait function-updated --function-name "$RELMAP_DEPLOY_NAME" && exec aws lambda tag-resource --resource "$arn" --tags "relmap-version=$RELMAP_DEPLOY_VERSION,relmap-build=$RELMAP_DEPLOY_BUILD""#
     }
-    // ECS: a revision of the service's task definition with every
-    // container's image replaced by the digest, the service moved to it
-    // and tagged.
+    // ECS: a revision of the service's task definition with one
+    // container's image replaced by the digest (the `container` setting,
+    // or the only container), every other field and the definition's
+    // tags kept; the service moved to it, and tagged once it is stable
+    // on that revision. With the deployment circuit breaker's rollback,
+    // a service can be stable on the old revision: that fails the
+    // deploy, untagged.
     action ecs-deploy kind=deploy tool=cloud.awscli {
         about "Moves an ECS service per deployment to a task definition of the image digest"
         on repo
@@ -349,9 +391,49 @@ profile cloud layer=ecosystem {
         probe "aws" "ecs" "describe-services" "--cluster" "{deploy.setting.cluster}" "--services" "{deploy.deployment}" "--include" "TAGS" "--output" "json" {
             parse cloud.ecs-live
         }
-        apply "sh" "-c" #"family=$(aws ecs describe-services --cluster "$1" --services "$RELMAP_DEPLOY_NAME" --query 'services[0].taskDefinition' --output text) && aws ecs describe-task-definition --task-definition "$family" --query taskDefinition --output json | python3 -c 'import json,os,sys;d=json.load(sys.stdin);[c.__setitem__("image",os.environ["RELMAP_DEPLOY_IMAGE"]) for c in d["containerDefinitions"]];keep=["family","taskRoleArn","executionRoleArn","networkMode","containerDefinitions","volumes","placementConstraints","requiresCompatibilities","cpu","memory","runtimePlatform"];json.dump({{k:v for k,v in d.items() if k in keep}},sys.stdout)' > "$TMPDIR/task.json" && arn=$(aws ecs register-task-definition --cli-input-json "file://$TMPDIR/task.json" --query taskDefinition.taskDefinitionArn --output text) && service=$(aws ecs update-service --cluster "$1" --service "$RELMAP_DEPLOY_NAME" --task-definition "$arn" --query service.serviceArn --output text) && aws ecs wait services-stable --cluster "$1" --services "$RELMAP_DEPLOY_NAME" && exec aws ecs tag-resource --resource-arn "$service" --tags "key=relmap-version,value=$RELMAP_DEPLOY_VERSION" "key=relmap-build,value=$RELMAP_DEPLOY_BUILD""# "sh" "{deploy.setting.cluster}"
+        apply "sh" "-c" #"""
+            set -e
+            cluster="$1"
+            current=$(aws ecs describe-services --cluster "$cluster" --services "$RELMAP_DEPLOY_NAME" --query 'services[0].taskDefinition' --output text)
+            aws ecs describe-task-definition --task-definition "$current" --include TAGS --output json >"$TMPDIR/current.json"
+            python3 -c '
+            import json, os, sys
+            described = json.load(open(sys.argv[1]))
+            task, tags = described["taskDefinition"], described.get("tags") or []
+            want = json.load(open(os.environ["RELMAP_DEPLOY_VARS"]))["relmap"]["settings"].get("container", "")
+            containers = task["containerDefinitions"]
+            names = ", ".join(c["name"] for c in containers)
+            if want:
+                chosen = [c for c in containers if c["name"] == want]
+                if not chosen:
+                    sys.exit("ecs-deploy: %s has no container %s; it has %s" % (task["taskDefinitionArn"], want, names))
+            elif len(containers) == 1:
+                chosen = containers
+            else:
+                sys.exit("ecs-deploy: %s has the containers %s: name the one to deploy with the setting container" % (task["taskDefinitionArn"], names))
+            chosen[0]["image"] = os.environ["RELMAP_DEPLOY_IMAGE"]
+            keep = ["family", "taskRoleArn", "executionRoleArn", "networkMode", "containerDefinitions", "volumes",
+                    "placementConstraints", "requiresCompatibilities", "cpu", "memory", "pidMode", "ipcMode",
+                    "proxyConfiguration", "inferenceAccelerators", "ephemeralStorage", "runtimePlatform",
+                    "enableFaultInjection", "trustedExecutionConfiguration"]
+            out = {{key: value for key, value in task.items() if key in keep}}
+            if tags:
+                out["tags"] = tags
+            json.dump(out, sys.stdout)' "$TMPDIR/current.json" >"$TMPDIR/task.json"
+            arn=$(aws ecs register-task-definition --cli-input-json "file://$TMPDIR/task.json" --query taskDefinition.taskDefinitionArn --output text)
+            service=$(aws ecs update-service --cluster "$cluster" --service "$RELMAP_DEPLOY_NAME" --task-definition "$arn" --query service.serviceArn --output text)
+            aws ecs wait services-stable --cluster "$cluster" --services "$RELMAP_DEPLOY_NAME"
+            running=$(aws ecs describe-services --cluster "$cluster" --services "$RELMAP_DEPLOY_NAME" --query 'services[0].deployments[0].taskDefinition' --output text)
+            rollout=$(aws ecs describe-services --cluster "$cluster" --services "$RELMAP_DEPLOY_NAME" --query 'services[0].deployments[0].rolloutState' --output text)
+            if [ "$running" != "$arn" ] || [ "$rollout" = FAILED ]; then
+              echo "ecs-deploy: $RELMAP_DEPLOY_NAME is stable on $running ($rollout), not $arn: the deployment was rolled back, and the service is not tagged" >&2
+              exit 1
+            fi
+            exec aws ecs tag-resource --resource-arn "$service" --tags "key=relmap-version,value=$RELMAP_DEPLOY_VERSION" "key=relmap-build,value=$RELMAP_DEPLOY_BUILD"
+            """# "sh" "{deploy.setting.cluster}"
     }
-    // Container Apps: the app's image updated and tagged in one call.
+    // Container Apps: the app's image updated and tagged in one call;
+    // --tags adds to the app's tags and replaces none of the others.
     action container-app-deploy kind=deploy tool=cloud.azure-cli {
         about "Updates an Azure Container App per deployment by image digest"
         on repo
@@ -363,7 +445,7 @@ profile cloud layer=ecosystem {
         secret "AZURE_*" {
             optional #true
         }
-        probe "az" "containerapp" "show" "--name" "{deploy.deployment}" "--resource-group" "{deploy.setting.resource-group}" "--output" "json" {
+        probe "az" "containerapp" "show" "--name" "{deploy.deployment}" "--resource-group" "{deploy.setting.resource-group}" "--query" "{{app: {{tags: tags, modified: systemData.lastModifiedAt}}}}" "--output" "json" {
             parse cloud.container-app-live
             outcome absent exit=3 match="ResourceNotFound|was not found" stream=stderr
         }
