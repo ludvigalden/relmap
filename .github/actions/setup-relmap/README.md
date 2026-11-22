@@ -210,13 +210,33 @@ the changelog's exports need `fetch-depth: 0`.
 ### Releasing what the changelog says
 
 `relmap decide` answers, per line and channel of the pushed branch,
-which sealed versions are to be released; it reads git and the
-remote's tags and never tags or publishes. Two actions beside this one
-turn that into releases once the gate has passed:
-[release-plan](../release-plan/README.md) says which releases this run
-may publish, and [release-github](../release-github/README.md)
-publishes one as a GitHub release and mints its tag. The build between
-them is the caller's own:
+which sealed versions are to be released (`release` decisions) and
+which release is each channel's current one (`published`); it reads git
+and the remote's tags and never tags or publishes. The actions beside
+this one turn that into releases once the gate has passed, in this
+order for each release:
+
+1. [release-plan](../release-plan/README.md) says which releases this
+   run may publish;
+2. the caller's own build makes their files, from each release's
+   `build_commit`;
+3. [release-github](../release-github/README.md) (`step: stage`) stages
+   what can be staged privately: the GitHub files on a draft release;
+4. [release-mint](../release-mint/README.md) mints the annotated tag at
+   the build commit, listing the sha256 of every file: the release's
+   commitment, before anything is public;
+5. one publisher per target kind, each refusing files the tag does not
+   list: release-github (`step: publish`),
+   [release-npm](../release-npm/README.md),
+   [release-oci](../release-oci/README.md),
+   [release-object-store](../release-object-store/README.md);
+6. [release-homebrew](../release-homebrew/README.md) last, as its
+   formula downloads the published GitHub assets.
+
+Each target is the record of its own completeness: every publisher
+probes it, skips what is there with the right digest, and fails before
+writing on what is there with another. Each job runs the releases one
+at a time (`max-parallel: 1`), in decide's order.
 
 ```yaml
 jobs:
@@ -246,15 +266,27 @@ jobs:
     strategy:
       matrix:
         release: ${{ fromJSON(needs.plan.outputs.releases) }}
-    runs-on: ubuntu-latest
+        part: [cli-linux, cli-macos, npm, image]
+        include:
+          - { part: cli-linux, runner: ubuntu-latest }
+          - { part: cli-macos, runner: macos-15 }
+          - { part: npm, runner: ubuntu-latest }
+          - { part: image, runner: ubuntu-latest }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.release.build_commit }}
-      # Build the files matrix.release.components[].publish[].files
-      # name, and upload them as artifacts named after the release.
+      # Build this part's files, as matrix.release.components[].publish[]
+      # .files[] names them (an OCI image as a layout archive:
+      # `docker buildx build --output type=oci,dest=<name>`), into out/.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.release.line }}-${{ matrix.release.version }}-${{ matrix.part }}
+          path: out/*
 
-  publish:
+  # Stage the GitHub draft, then mint the tag over every file.
+  mint:
     needs: [plan, build]
     if: needs.plan.outputs.count != '0'
     strategy:
@@ -272,15 +304,176 @@ jobs:
           merge-multiple: true
       - uses: ludvigalden/relmap/.github/actions/release-github@main
         with:
+          step: stage
           release: ${{ toJSON(matrix.release) }}
           files: dist
+      - uses: ludvigalden/relmap/.github/actions/release-mint@main
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: dist
+
+  github:
+    needs: [plan, mint]
+    strategy:
+      max-parallel: 1
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: ludvigalden/relmap/.github/actions/release-github@main
+        with:
+          step: publish
+          release: ${{ toJSON(matrix.release) }}
+
+  npm:
+    needs: [plan, mint]
+    strategy:
+      max-parallel: 1
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm --provenance
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-npm
+          path: dist
+          merge-multiple: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - uses: ludvigalden/relmap/.github/actions/release-npm@main
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: dist
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  oci:
+    needs: [plan, mint]
+    strategy:
+      max-parallel: 1
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-image
+          path: dist
+          merge-multiple: true
+      - uses: imjasonh/setup-crane@v0.4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: ludvigalden/relmap/.github/actions/release-oci@main
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: dist
+
+  store:
+    needs: [plan, mint]
+    strategy:
+      max-parallel: 1
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # the clouds' OIDC logins
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-cli-*
+          path: dist
+          merge-multiple: true
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.RELEASE_ROLE_ARN }}
+          aws-region: eu-north-1
+      - uses: ludvigalden/relmap/.github/actions/release-object-store@main
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: dist
+
+  homebrew:
+    needs: [plan, github]
+    strategy:
+      max-parallel: 1
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4 # the formula template
+      - id: app
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.TAP_APP_ID }}
+          private-key: ${{ secrets.TAP_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: homebrew-tap
+      - uses: ludvigalden/relmap/.github/actions/release-homebrew@main
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          template: .github/formula.rb.in
+          tap-token: ${{ steps.app.outputs.token }}
 ```
 
-relmap's own `gate` workflow does this for relmap's archives, after
-its checks pass on a push to main. `relmap export --target delivery`
-writes the same decisions as a document of what should be live, with
-each delivery's build and one total order across the lines, for a
-deploy that must respect it.
+A failure stops the job it is in, and the jobs that need it; re-run
+the failed jobs of the run, which keeps the decisions it planned, and
+every step finishes what it had not done.
+
+relmap's own `gate` workflow is this pipeline for its one target, a
+GitHub release: `publish` stages, mints and publishes in one job, and
+`verify` checks each published release. `relmap export --target
+delivery` writes the same decisions as a document of what should be
+live, with each delivery's build and one total order across the lines,
+for a deploy that must respect it.
+
+#### Finishing an interrupted release
+
+Once its tag is minted, decide no longer plans a release: it is the
+channel's `published` release. When a publish broke off after the mint
+(a job failed, or the run is too old to re-run), a later run finishes
+it: [release-verify](../release-verify/README.md) probes the
+`published` decisions' targets read-only and outputs the `incomplete`
+ones, and the pipeline builds and publishes those again, ahead of the
+new releases, through the same jobs. Every step is idempotent, and the
+mint and the publishers compare digests with the tag, so a rebuild that
+is not byte for byte the minted build is refused rather than published.
+
+```yaml
+# In plan, after release-plan; the job also needs the read
+# credentials of the targets it probes.
+- id: verify
+  uses: ludvigalden/relmap/.github/actions/release-verify@main
+  with:
+    releases: ${{ steps.plan.outputs.published }}
+- id: todo
+  env:
+    NEW: ${{ steps.plan.outputs.releases }}
+    UNFINISHED: ${{ steps.verify.outputs.incomplete }}
+  run: |
+    todo="$(jq -c --argjson unfinished "$UNFINISHED" '$unfinished + .' <<<"$NEW")"
+    echo "releases=$todo" >>"$GITHUB_OUTPUT"
+    echo "count=$(jq length <<<"$todo")" >>"$GITHUB_OUTPUT"
+```
+
+with the job's `releases` and `count` outputs taken from `todo`. Where
+the GitHub draft holds every built file, as for relmap, nothing needs
+rebuilding: release-github's `publish` step finishes it.
 
 ### Previews
 
