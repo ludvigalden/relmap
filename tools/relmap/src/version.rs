@@ -206,15 +206,17 @@ pub(crate) fn declaring(
     })
 }
 
-/// Every line's changes that need its release and that the line has
-/// not released on any channel that is not ephemeral, by line then
-/// change id: what decide counts as waiting for a release record.
-pub(crate) fn unreleased_by_line(
+/// Every line's changes that need its release, by line then change id,
+/// and of them those the line has not released on any channel that is
+/// not ephemeral: what decide counts as waiting for a release record.
+pub(crate) fn needs_by_line(
     mapped: &vet::Mapped,
     declared: &Declared,
-) -> Result<std::collections::BTreeMap<String, Vec<String>>, String> {
+) -> Result<(ByLine, ByLine), String> {
     let state = ReleaseState::new(&declared.records, &declared.config);
     let mut released: std::collections::BTreeMap<String, BTreeSet<String>> =
+        std::collections::BTreeMap::new();
+    let mut needs: std::collections::BTreeMap<String, BTreeSet<String>> =
         std::collections::BTreeMap::new();
     let mut found: std::collections::BTreeMap<String, BTreeSet<String>> =
         std::collections::BTreeMap::new();
@@ -227,16 +229,22 @@ pub(crate) fn unreleased_by_line(
             if !released.contains_key(line) {
                 released.insert(line.clone(), state.released_changes(Some(line), None)?);
             }
+            needs.entry(line.clone()).or_default().insert(id.clone());
             if !released[line].contains(id) {
                 found.entry(line.clone()).or_default().insert(id.clone());
             }
         }
     }
-    Ok(found
-        .into_iter()
-        .map(|(line, ids)| (line, ids.into_iter().collect()))
-        .collect())
+    let listed = |by: std::collections::BTreeMap<String, BTreeSet<String>>| -> ByLine {
+        by.into_iter()
+            .map(|(line, ids)| (line, ids.into_iter().collect()))
+            .collect()
+    };
+    Ok((listed(needs), listed(found)))
 }
+
+/// Change ids by line.
+pub(crate) type ByLine = std::collections::BTreeMap<String, Vec<String>>;
 
 /// The uncovered commits on `line` since its last release, with their
 /// subjects, whatever the coverage policy (it decides failure, not

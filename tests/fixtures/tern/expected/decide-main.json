@@ -1,168 +1,89 @@
 {
-  "schema": 1,
-  "query": "decide",
   "branch": "main",
-  "head": "c0ffee0000000000000000000000000000000030",
   "channels": [
     "rc",
     "stable"
   ],
   "decisions": [
     {
+      "channel": "stable",
+      "decision": "none",
       "line": "go-sdk",
-      "channel": "stable",
-      "decision": "none",
-      "version": "0.9.0",
+      "reason": "tag exists and identity matches",
       "tag": "v0.9.0",
-      "reason": "tag exists and identity matches"
+      "version": "0.9.0"
     },
     {
-      "line": "notify",
       "channel": "stable",
       "decision": "none",
-      "version": "1.0.0",
+      "line": "notify",
+      "reason": "tag exists and identity matches",
       "tag": "notify-v1.0.0",
-      "reason": "tag exists and identity matches"
+      "version": "1.0.0"
     },
     {
+      "channel": "rc",
+      "decision": "none",
       "line": "notify",
-      "channel": "rc",
-      "decision": "none",
-      "version": null,
-      "reason": "no release on this channel"
+      "reason": "no release on this channel",
+      "version": null
     },
     {
-      "line": "api",
       "channel": "stable",
-      "decision": "error",
-      "error": "uncovered-commits",
       "commits": [
         "c0ffee0000000000000000000000000000000029"
-      ]
+      ],
+      "decision": "error",
+      "error": "uncovered-commits",
+      "line": "api"
     },
     {
-      "line": "api",
       "channel": "rc",
-      "decision": "error",
-      "error": "uncovered-commits",
       "commits": [
         "c0ffee0000000000000000000000000000000029"
-      ]
+      ],
+      "decision": "error",
+      "error": "uncovered-commits",
+      "line": "api"
     },
     {
+      "channel": "stable",
+      "decision": "none",
       "line": "site-docs",
-      "channel": "stable",
-      "decision": "none",
-      "version": "1.5.0",
+      "pending": 2,
+      "reason": "unreleased changes need a release record",
       "tag": "docs-v1.5.0",
-      "reason": "unreleased changes need a release record",
-      "pending": 2
+      "version": "1.5.0"
     },
     {
-      "line": "tern",
       "channel": "stable",
       "decision": "none",
-      "version": "0.3.0",
+      "line": "tern",
+      "pending": 2,
+      "reason": "unreleased changes need a release record",
       "tag": "tern-v0.3.0",
-      "reason": "unreleased changes need a release record",
-      "pending": 2
+      "version": "0.3.0"
     },
     {
-      "line": "tern",
       "channel": "rc",
-      "decision": "release",
-      "version": "0.4.0-rc.2",
+      "decision": "none",
+      "line": "tern",
+      "pending": 2,
+      "reason": "release is not sealed",
       "tag": "tern-v0.4.0-rc.2",
-      "build_commit": "c0ffee0000000000000000000000000000000030",
-      "rebuilt_at": "c0ffee0000000000000000000000000000000021",
-      "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
-      "coverage": "pass",
-      "components": [
-        {
-          "component": "tools-tern",
-          "record": "changelog/versions/tools-tern/0.4.0-rc.2.json",
-          "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
-          "publish": [
-            {
-              "artifact": "cli-tarball",
-              "to": [
-                "github-release"
-              ]
-            },
-            {
-              "artifact": "homebrew-formula",
-              "to": [
-                "tap formula tern-beta"
-              ]
-            }
-          ]
-        },
-        {
-          "component": "pkg-es-carrier-darwin-arm64",
-          "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
-          "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
-          "publish": [
-            {
-              "artifact": "carrier-darwin-arm64",
-              "to": [
-                "npm dist-tag next"
-              ]
-            }
-          ]
-        },
-        {
-          "component": "pkg-es-carrier-linux-x64",
-          "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
-          "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
-          "publish": [
-            {
-              "artifact": "carrier-linux-x64",
-              "to": [
-                "npm dist-tag next"
-              ]
-            }
-          ]
-        },
-        {
-          "component": "pkg-es-cli",
-          "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json",
-          "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
-          "publish": [
-            {
-              "artifact": "cli-wrapper",
-              "to": [
-                "npm dist-tag next"
-              ]
-            }
-          ]
-        }
-      ],
-      "order": [
-        "cli-tarball",
-        "carrier-darwin-arm64",
-        "carrier-linux-x64",
-        "cli-wrapper",
-        "homebrew-formula"
-      ],
-      "pending_not_blocking": [
-        {
-          "change": "ledger-v2-schema",
-          "reason": "deferred by 0.4.0-rc.2"
-        },
-        {
-          "change": "ledger-v2-migrate-command",
-          "reason": "deferred by 0.4.0-rc.2"
-        }
-      ]
+      "version": "0.4.0-rc.2"
     },
     {
-      "line": "es-runtime",
       "channel": "stable",
       "decision": "none",
-      "version": "1.2.0",
+      "line": "es-runtime",
+      "reason": "tag exists and identity matches",
       "tag": "runtime-v1.2.0",
-      "reason": "tag exists and identity matches"
+      "version": "1.2.0"
     }
   ],
-  "map_local": null
+  "head": "c0ffee0000000000000000000000000000000030",
+  "map_local": null,
+  "query": "decide",
+  "schema": 2
 }

@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use changelog_model::TagObject;
 use diagnostics::Level;
 use release_model::decide::{
-    Candidate, Inputs as PlanInputs, PUBLISHED_VERSION_CHANGED, Publish, Tag, UNCOVERED_COMMITS,
+    Candidate, Inputs as PlanInputs, PUBLISHED_VERSION_CHANGED, Publish, TAG_MOVED, Tag,
+    UNCOVERED_COMMITS, UNRELEASED_CODE,
 };
 use release_model::{Ancestry, Inputs, PINS_DIR, Pins, Record};
 use serde_json::{Map, Value, json};
@@ -19,7 +20,7 @@ use crate::session::Session;
 use crate::vet;
 
 /// The JSON document's shape version.
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
 
 /// What to ask, as the command line gives it.
 pub(crate) struct Args {
@@ -220,13 +221,25 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         .map(|row| (row.commit.clone(), row.lines.clone()))
         .collect();
     let declared = session.declared()?;
-    let unreleased = match crate::version::unreleased_by_line(mapped, declared) {
-        Ok(unreleased) => unreleased,
+    let (needs, unreleased) = match crate::version::needs_by_line(mapped, declared) {
+        Ok(found) => found,
         Err(message) => {
             eprintln!("relmap: {message}");
             return Err(Exit::Findings);
         }
     };
+    let mut change_commits: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for found in read.resolution.refs() {
+        if let (changelog_model::Owner::Change(change), Ok((commit, _))) =
+            (found.owner(), found.outcome())
+        {
+            let commits = change_commits.entry(change.clone()).or_default();
+            if !commits.iter().any(|known| known == commit) {
+                commits.push(commit.to_owned());
+            }
+        }
+    }
+    let published: BTreeSet<String> = listed.keys().cloned().collect();
     let plan_inputs = PlanInputs {
         branch: &args.branch,
         model: &mapped.model,
@@ -236,6 +249,9 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         records: &derived.records,
         uncovered: &uncovered,
         unreleased: &unreleased,
+        needs: &needs,
+        change_commits: &change_commits,
+        published: &published,
     };
     let candidates = match release_model::decide::plan(&plan_inputs) {
         Ok(candidates) => candidates,
@@ -256,6 +272,25 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
     // A decision cites the identity of a version file, so the written
     // files must be what the changelog derives.
     fresh(root, &candidates, &derived.records)?;
+    let (history, history_probes) = match Released::read(
+        root,
+        read.resolution.head(),
+        &release_model::decide::release_records(&candidates),
+        &release_model::decide::to_publish(&candidates),
+    ) {
+        Ok(found) => found,
+        Err(error) => {
+            coverage::git_error(&error);
+            return Err(Exit::Findings);
+        }
+    };
+    // A release commit at the cut of a shallow checkout may be where the
+    // cut makes the record look touched, not where it was.
+    let mut shallow = read.shallow;
+    if shallow.is_none() && !history.commits.is_empty() {
+        shallow = crate::git::shallow(root)
+            .filter(|cut| history.commits.values().any(|commit| cut.cuts(commit)));
+    }
     let wanted = release_model::decide::tags(&candidates);
     let mut remote: BTreeMap<String, Tag> = BTreeMap::new();
     let mut unannotated: Vec<String> = Vec::new();
@@ -298,6 +333,7 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
                     name.clone(),
                     Tag::Published {
                         identity: identity.to_owned(),
+                        commit: found.peeled.clone().unwrap_or_default(),
                     },
                 );
             }
@@ -361,10 +397,16 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
                 tag_probe.inputs()
             );
         }
+        for touch in &history_probes {
+            eprintln!(
+                "trace: decide git {} names={}",
+                touch.command(),
+                touch.inputs()
+            );
+        }
     }
     let head = read.resolution.head().to_owned();
-    let shallow = read.shallow;
-    let decisions = release_model::decide::decide(candidates, &remote, &order);
+    let decisions = release_model::decide::decide(candidates, &remote, &history, &order);
     let channels = release_model::decide::channels(settled, &args.branch);
     Ok(Evaluated {
         root,
@@ -381,6 +423,70 @@ pub(crate) fn evaluate<'s>(session: &'s Session<'_>, args: &Args) -> Result<Eval
         watermark,
         shallow,
     })
+}
+
+/// The branch's history as decide asks it: each cited release
+/// record's release commit, and what landed after each.
+struct Released {
+    /// The release commit of each record, by its path from the root.
+    commits: BTreeMap<String, String>,
+    /// The commits HEAD reaches that each release commit does not.
+    after: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Released {
+    /// The release commit of each of `releases`, one `git log` each, and
+    /// for each of `publish` whose release commit is not HEAD, one `git
+    /// rev-list` of what came after it. A directory-form record's notes are part of it, so its
+    /// directory is what a commit must touch.
+    fn read(
+        root: &Path,
+        head: &str,
+        releases: &[String],
+        publish: &[String],
+    ) -> Result<(Self, Vec<changelog_model::Probe>), changelog_model::GitError> {
+        let paths: Vec<String> = releases.iter().map(|release| written(release)).collect();
+        let (touched, mut probes) = changelog_model::last_touched(root, &paths)?;
+        let commits: BTreeMap<String, String> = releases
+            .iter()
+            .filter_map(|release| {
+                touched
+                    .get(&written(release))
+                    .map(|commit| (release.clone(), commit.clone()))
+            })
+            .collect();
+        let mut after = BTreeMap::new();
+        for commit in publish.iter().filter_map(|release| commits.get(release)) {
+            if commit == head || after.contains_key(commit) {
+                continue;
+            }
+            let (found, probe) = changelog_model::after(root, commit)?;
+            probes.push(probe);
+            after.insert(commit.clone(), found);
+        }
+        Ok((Self { commits, after }, probes))
+    }
+}
+
+/// The path a release record's release commit must touch: its directory
+/// in the directory form, else the file.
+fn written(release: &str) -> String {
+    release
+        .strip_suffix("/release.kdl")
+        .unwrap_or(release)
+        .to_owned()
+}
+
+impl release_model::decide::History for Released {
+    fn release_commit(&self, release: &str) -> Option<&str> {
+        self.commits.get(release).map(String::as_str)
+    }
+
+    fn reaches(&self, at: &str, commit: &str) -> bool {
+        self.after
+            .get(at)
+            .is_none_or(|after| !after.contains(commit))
+    }
 }
 
 /// Why the remote's tags could not be read; it always names the
@@ -466,14 +572,9 @@ fn behind_head(commits: &[changelog_model::Commit], head: &str, commit: &str) ->
 /// Fail naming every version file a decision cites that is missing or
 /// stale.
 fn fresh(root: &Path, candidates: &[Candidate], records: &[Record]) -> Result<(), Exit> {
-    let cited: BTreeSet<(String, String)> = candidates
-        .iter()
-        .filter_map(|candidate| match &candidate.state {
-            release_model::decide::State::Latest(latest) => {
-                Some((candidate.line.clone(), latest.version.clone()))
-            }
-            _ => None,
-        })
+    let cited: BTreeSet<(String, String)> = release_model::decide::cited(candidates)
+        .into_iter()
+        .map(|(line, latest)| (line, latest.version.clone()))
         .collect();
     let mut findings = 0usize;
     for record in records {
@@ -525,7 +626,11 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
             value.insert("decision".into(), json!("release"));
             value.insert("version".into(), json!(latest.version));
             value.insert("tag".into(), json!(latest.tag));
-            value.insert("build_commit".into(), json!(head));
+            value.insert("identity".into(), json!(latest.identity));
+            value.insert("tag_message".into(), json!(latest.identity));
+            let build = latest.build_commit.as_deref().unwrap_or(head);
+            value.insert("build_commit".into(), json!(build));
+            value.insert("at_head".into(), json!(build == head));
             let components: Vec<Value> = latest
                 .components
                 .iter()
@@ -571,9 +676,19 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
                 value.insert("pending".into(), json!(pending));
             }
         }
-        Outcome::Uncovered { commits } => {
+        Outcome::Uncovered {
+            version,
+            tag,
+            commits,
+        } => {
             value.insert("decision".into(), json!("error"));
             value.insert("error".into(), json!(UNCOVERED_COMMITS));
+            if let Some(version) = version {
+                value.insert("version".into(), json!(version));
+            }
+            if let Some(tag) = tag {
+                value.insert("tag".into(), json!(tag));
+            }
             value.insert("commits".into(), json!(commits));
         }
         Outcome::Changed {
@@ -589,6 +704,40 @@ pub(crate) fn decision_json(decision: &release_model::decide::Decision, head: &s
             value.insert("identity".into(), json!(identity));
             value.insert("published".into(), json!(published));
         }
+        Outcome::Unreleased {
+            version,
+            tag,
+            build_commit,
+            changes,
+        } => {
+            let commits: BTreeSet<&String> =
+                changes.iter().flat_map(|(_, commits)| commits).collect();
+            value.insert("decision".into(), json!("error"));
+            value.insert("error".into(), json!(UNRELEASED_CODE));
+            value.insert("version".into(), json!(version));
+            value.insert("tag".into(), json!(tag));
+            value.insert("build_commit".into(), json!(build_commit));
+            value.insert("at_head".into(), json!(build_commit == head));
+            value.insert("commits".into(), json!(commits));
+            let changes: Vec<Value> = changes
+                .iter()
+                .map(|(change, commits)| json!({ "change": change, "commits": commits }))
+                .collect();
+            value.insert("changes".into(), json!(changes));
+        }
+        Outcome::Moved {
+            version,
+            tag,
+            expected,
+            found,
+        } => {
+            value.insert("decision".into(), json!("error"));
+            value.insert("error".into(), json!(TAG_MOVED));
+            value.insert("version".into(), json!(version));
+            value.insert("tag".into(), json!(tag));
+            value.insert("expected".into(), json!(expected));
+            value.insert("found".into(), json!(found));
+        }
     }
     Value::Object(value)
 }
@@ -599,6 +748,47 @@ fn publish_json(publish: &Publish) -> Value {
     let mut value = Map::new();
     value.insert("artifact".into(), json!(publish.artifact));
     value.insert("to".into(), json!(publish.to));
+    value.insert("kind".into(), json!(publish.kind));
+    value.insert("checksum".into(), json!(publish.checksum));
+    value.insert("version_embedded".into(), json!(publish.version_embedded));
+    let files: Vec<Value> = publish
+        .files
+        .iter()
+        .map(|file| json!({ "platform": file.platform, "name": file.name }))
+        .collect();
+    value.insert("files".into(), json!(files));
+    let targets: Vec<Value> = publish
+        .targets
+        .iter()
+        .map(|target| {
+            let environments: Vec<Value> = target
+                .environments
+                .iter()
+                .map(|environment| {
+                    let mut bound = Map::new();
+                    bound.insert("env".into(), json!(environment.env));
+                    bound.insert("name".into(), json!(environment.name));
+                    if let Some(route) = &environment.route {
+                        bound.insert("route".into(), json!(route));
+                    }
+                    if let Some(main) = &environment.main {
+                        bound.insert("main".into(), json!(main));
+                    }
+                    Value::Object(bound)
+                })
+                .collect();
+            json!({
+                "name": target.name,
+                "kind": target.kind,
+                "repo": target.repo,
+                "access": target.access,
+                "dist_tag": target.dist_tag,
+                "formula": target.formula,
+                "environments": environments,
+            })
+        })
+        .collect();
+    value.insert("targets".into(), json!(targets));
     if !publish.environments.is_empty() {
         let environments: Vec<Value> = publish
             .environments
@@ -668,8 +858,10 @@ fn print(
         match &decision.outcome {
             Outcome::Release(latest) => {
                 counts.0 += 1;
+                let build = latest.build_commit.as_deref().unwrap_or(head);
+                let at = if build == head { " at-head" } else { "" };
                 println!(
-                    "decision {} {} release {} tag {} rebuild-at {} release-file {}",
+                    "decision {} {} release {} tag {} rebuild-at {} release-file {} build-commit {build}{at}",
                     decision.line,
                     decision.channel,
                     latest.version,
@@ -677,6 +869,7 @@ fn print(
                     latest.rebuilt_at.as_deref().unwrap_or("null"),
                     latest.release
                 );
+                println!("tag-message {} {}", latest.tag, latest.identity);
                 for component in &latest.components {
                     for publish in &component.publish {
                         println!(
@@ -685,6 +878,15 @@ fn print(
                             publish.artifact,
                             publish.to.join(" ")
                         );
+                        for file in &publish.files {
+                            println!(
+                                "file {} {} {} {}",
+                                component.component,
+                                publish.artifact,
+                                file.platform.as_deref().unwrap_or("-"),
+                                file.name
+                            );
+                        }
                         for environment in &publish.environments {
                             println!(
                                 "environment {} {} {} {} name {}",
@@ -734,10 +936,18 @@ fn print(
                     decision.line, decision.channel
                 );
             }
-            Outcome::Uncovered { commits } => {
+            Outcome::Uncovered {
+                version,
+                tag,
+                commits,
+            } => {
                 counts.2 += 1;
+                let version = match (version, tag) {
+                    (Some(version), Some(tag)) => format!(" version {version} tag {tag}"),
+                    _ => String::new(),
+                };
                 println!(
-                    "decision {} {} error {UNCOVERED_COMMITS} commits [{}]",
+                    "decision {} {} error {UNCOVERED_COMMITS}{version} commits [{}]",
                     decision.line,
                     decision.channel,
                     commits.join(" ")
@@ -752,6 +962,36 @@ fn print(
                 counts.2 += 1;
                 println!(
                     "decision {} {} error {PUBLISHED_VERSION_CHANGED} version {version} tag {tag} identity {identity} published {published}",
+                    decision.line, decision.channel
+                );
+            }
+            Outcome::Unreleased {
+                version,
+                tag,
+                build_commit,
+                changes,
+            } => {
+                counts.2 += 1;
+                let changes: Vec<String> = changes
+                    .iter()
+                    .map(|(change, commits)| format!("{change}@{}", commits.join(",")))
+                    .collect();
+                println!(
+                    "decision {} {} error {UNRELEASED_CODE} version {version} tag {tag} build-commit {build_commit} changes [{}]",
+                    decision.line,
+                    decision.channel,
+                    changes.join(" ")
+                );
+            }
+            Outcome::Moved {
+                version,
+                tag,
+                expected,
+                found,
+            } => {
+                counts.2 += 1;
+                println!(
+                    "decision {} {} error {TAG_MOVED} version {version} tag {tag} expected {expected} found {found}",
                     decision.line, decision.channel
                 );
             }

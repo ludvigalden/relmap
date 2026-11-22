@@ -190,7 +190,9 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
         } => format!("{version} tag {tag}"),
         Outcome::None { .. } => "nothing".to_owned(),
         Outcome::Uncovered { .. } => "blocked".to_owned(),
-        Outcome::Changed { version, tag, .. } => format!("{version} tag {tag}"),
+        Outcome::Changed { version, tag, .. }
+        | Outcome::Unreleased { version, tag, .. }
+        | Outcome::Moved { version, tag, .. } => format!("{version} tag {tag}"),
     };
     text.push(format!(
         "explain {line} {channel} decision {} {head}",
@@ -205,12 +207,13 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
         Outcome::Release(latest) => {
             let tag = tag_json(evaluated, &latest.tag);
             text.push(format!(
-                "tag {} {} on remote {remote}: CD releases {} at head {} rebuilt at {}",
+                "tag {} {} on remote {remote}: CD releases {} at release commit {} rebuilt at {}; the tag's message is {}",
                 latest.tag,
                 tag_word(evaluated, &latest.tag),
                 latest.version,
-                evaluated.head,
-                latest.rebuilt_at.as_deref().unwrap_or("null")
+                latest.build_commit.as_deref().unwrap_or(&evaluated.head),
+                latest.rebuilt_at.as_deref().unwrap_or("null"),
+                latest.identity
             ));
             value.insert("tag".into(), tag);
             release(evaluated, latest, &mut value, &mut text);
@@ -238,7 +241,7 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
             value.insert("tag".into(), Value::Null);
             no_release(evaluated, line, channel, reason, &mut value, &mut text);
         }
-        Outcome::Uncovered { commits } => {
+        Outcome::Uncovered { commits, .. } => {
             value.insert("tag".into(), Value::Null);
             blocked(evaluated, line, commits, &mut value, &mut text);
         }
@@ -250,6 +253,33 @@ fn explain(evaluated: &Evaluated, decision: &Decision, remote: &str) -> Explaine
         } => {
             text.push(format!(
                 "tag {tag} published on remote {remote} with identity {published}, but {version} now derives {identity}: its contents changed after release; cut a new version"
+            ));
+            value.insert("tag".into(), tag_json(evaluated, tag));
+            versions(evaluated, line, version, &mut value, &mut text);
+        }
+        Outcome::Unreleased {
+            version,
+            tag,
+            build_commit,
+            changes,
+        } => {
+            for (change, named) in changes {
+                text.push(format!(
+                    "unreleased {line} {channel} {version}: change {change} commits [{}] are in release commit {build_commit}, but {version} neither includes nor defers it",
+                    named.join(" ")
+                ));
+            }
+            value.insert("tag".into(), tag_json(evaluated, tag));
+            versions(evaluated, line, version, &mut value, &mut text);
+        }
+        Outcome::Moved {
+            version,
+            tag,
+            expected,
+            found,
+        } => {
+            text.push(format!(
+                "tag {tag} on remote {remote} points at {found}, but {version}'s release commit is {expected}: the record changed after the tag was made"
             ));
             value.insert("tag".into(), tag_json(evaluated, tag));
             versions(evaluated, line, version, &mut value, &mut text);
@@ -271,8 +301,8 @@ fn tag_word(evaluated: &Evaluated, tag: &str) -> &'static str {
 
 fn tag_json(evaluated: &Evaluated, tag: &str) -> Value {
     match evaluated.remote.get(tag) {
-        Some(Tag::Published { identity }) => {
-            json!({ "name": tag, "state": "published", "identity": identity })
+        Some(Tag::Published { identity, commit }) => {
+            json!({ "name": tag, "state": "published", "identity": identity, "commit": commit })
         }
         _ => json!({ "name": tag, "state": "absent" }),
     }

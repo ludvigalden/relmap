@@ -7,4 +7,6 @@ release site-docs version="1.5.1" channel=stable {
     section changed {
         item "Docs use the shared design tokens" covers=tern-gen-theme-tokens
     }
+    defer ledger-v2-migrate-command reason="the ledger v2 guide waits for 0.5.0"
+    sealed at="c0ffee0000000000000000000000000000000030"
 }

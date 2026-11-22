@@ -88,9 +88,17 @@ impl<'r, 'c> ReleaseState<'r, 'c> {
     /// highest precedence there, sealed or not. On a branch, an
     /// ephemeral channel's current release is one the branch cut.
     pub fn current(&self, line: &str, channel: &str) -> Option<&'r Release> {
+        self.in_view(line, channel).into_iter().next()
+    }
+
+    /// The records of `line` on `channel` that are in view, highest
+    /// precedence first: on a branch, an ephemeral channel's records
+    /// are the ones the branch cut.
+    pub fn in_view(&self, line: &str, channel: &str) -> Vec<&'r Release> {
         self.on_channel(line, channel)
             .into_iter()
-            .find(|release| self.admitted(release))
+            .filter(|release| self.admitted(release))
+            .collect()
     }
 
     /// The current release of `line` over all its channels: of the

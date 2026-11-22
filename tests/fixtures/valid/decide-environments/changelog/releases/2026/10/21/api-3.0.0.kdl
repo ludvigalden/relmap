@@ -10,4 +10,6 @@ release api version="3.0.0" channel=stable {
     section dependencies {
         item "The console builds with the new vite" covers=console-vite-bump
     }
+    defer tern-gen-theme-tokens reason="ships with the next console release"
+    sealed at="c0ffee0000000000000000000000000000000030"
 }
