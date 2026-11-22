@@ -1,0 +1,11 @@
+// api's paginated listings: the breaking contract change is a major
+// release, cut and sealed for the deployments to roll out.
+release api version="3.0.0" channel=stable {
+    summary "Paginated ledger listings"
+    paragraph "Ledger listings return a cursor instead of the full set; clients follow the next cursor."
+    includes api-contract-pagination
+    section breaking {
+        item "Ledger listings are paginated" covers=api-contract-pagination
+    }
+    sealed at="c0ffee0000000000000000000000000000000034"
+}

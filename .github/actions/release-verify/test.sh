@@ -128,6 +128,22 @@ restore
 cp "$work/files/tern-docs-1.4.0.zip" "$FAKE_NPM_STATE/tarballs/@tern+runtime@1.4.0.tgz"
 run "an npm tarball of another build" 1 "is not the file tern-runtime-1.4.0.tgz the tag lists" verify
 restore
+other_digest="sha256:$(printf '%064d' 0)"
+jq --arg d "$other_digest" '.["ghcr.io/tern-dev/api"]["1.4.0"] = $d' "$FAKE_CRANE_STATE/tags.json" >"$work/t" &&
+  mv "$work/t" "$FAKE_CRANE_STATE/tags.json"
+run "an OCI version tag at another manifest than the tag lists" 1 "ghcr.io/tern-dev/api:1.4.0 is the manifest $other_digest; the tag tern-v1.4.0 lists sha256:" verify
+check "names it in conflicts" eval 'is conflicts "[\"ghcr\"]"'
+restore
+# A tag minted before release-mint listed manifest digests: the image
+# is checked for presence only, and said so.
+sha="$(jq -r '.["refs/tags/tern-v1.4.0"].sha' "$FAKE_GH_STATE/refs.json")"
+jq --arg s "$sha" '.[$s].message |= sub("\n\noci [^\n]*\n$"; "\n")' "$FAKE_GH_STATE/tags.json" >"$work/t" &&
+  mv "$work/t" "$FAKE_GH_STATE/tags.json"
+jq --arg d "$other_digest" '.["ghcr.io/tern-dev/api"]["1.4.0"] = $d | .["ghcr.io/tern-dev/api"].latest = $d | .["ghcr.io/tern-dev/api"]["1"] = $d' \
+  "$FAKE_CRANE_STATE/tags.json" >"$work/t" && mv "$work/t" "$FAKE_CRANE_STATE/tags.json"
+run "a tag without OCI lines" 0 "is checked for presence only" verify
+check "the image is complete" eval 'is complete true && said ": ghcr (oci-registry) is complete"'
+restore
 
 # A target that cannot be asked fails the step: no verdict without a
 # probe.

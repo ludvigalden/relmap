@@ -22,7 +22,7 @@ Every target is held to the release's annotated tag (its digest lines):
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `github-release` | the release is published (not a draft) with exactly the assets the tag lists, at its digests, and `SHA256SUMS`                        |
 | `npm-registry`   | `<package>@<version>` is in the registry, its tarball (`npm pack`) has the tag's sha256, and every channel tag points at it or higher |
-| `oci-registry`   | `REF:<version>` exists, and every channel tag points at its digest or at a higher version's                                           |
+| `oci-registry`   | `REF:<version>` is the manifest digest the tag lists, and every channel tag points at its digest or at a higher version's             |
 | `object-store`   | every object is there with `sha256` metadata equal to the tag's                                                                       |
 | `homebrew-tap`   | the formula is of a higher version, or of this one with every file's sha256 in it                                                     |
 
@@ -36,10 +36,12 @@ with no outputs: there is no verdict without a probe. A target of a kind
 no release action knows is reported with a warning, left out of
 `complete`, and listed in `unverified`.
 
-The OCI registry is checked for presence only: the tag lists the
-layout archive's sha256, not the manifest digest, and the action has no
-archive to read it from. release-oci compares the digest when it
-publishes.
+The OCI registry is held to the manifest digest of the image's layout
+archive, which release-mint lists in the tag's third block (`oci
+sha256:DIGEST  FILE`): a version tag at another manifest is a
+conflict. A tag minted before release-mint wrote those lines lists
+none, and the version tag is then checked for presence only, which the
+step says.
 
 ## Finishing a release
 
@@ -83,8 +85,9 @@ release actions and their fakes, then probes: everything complete (the
 unknown kind unverified, nothing written); each target missing one
 piece (a draft, an older formula, an absent object, an older dist-tag,
 an absent npm version, an absent OCI channel tag); a tap and a dist-tag
-at a higher version (complete); an object, a published GitHub asset and
-an npm tarball of another digest (conflicts, the step fails); a
+at a higher version (complete); an object, a published GitHub asset, an
+npm tarball and an OCI version tag of another digest (conflicts, the
+step fails); a tag without OCI lines (the image checked for presence); a
 published release beside one whose tag is not minted; probes of
 GitHub, npm, crane, S3 and Cloud Storage that fail (the step fails, no
 verdict); no decisions; a `none` decision.

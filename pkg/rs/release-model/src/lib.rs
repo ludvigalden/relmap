@@ -4,7 +4,9 @@
 
 mod ancestry;
 mod basis;
+pub mod commitment;
 pub mod decide;
+pub mod deploy;
 mod derive;
 mod desired;
 mod identity;
@@ -16,7 +18,7 @@ mod write;
 pub use ancestry::{Ancestry, AncestryError, read_ancestry};
 pub use basis::{Basis, bump_basis};
 pub use derive::{ChangeEntry, Derived, Inputs, Problem, Reason, Record, derive};
-pub use desired::{Delivery, Desired, DesiredInputs, desired};
+pub use desired::{Delivery, Desired, DesiredInputs, artifact_build, desired};
 pub use pin::{LEGACY_PINS_DIR, PINS_DIR, Pin, Pins};
 pub use presented::{
     Base, ChannelError, DEFAULT_CHANNEL, Legs, Marker, Presented, Source, base, channel, marker,

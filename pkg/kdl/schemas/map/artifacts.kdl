@@ -11,6 +11,9 @@ schema map version="0" {
             member cloudflare-worker
             member oci-registry
             member object-store
+            // A deployment: a `kind=deploy` action probes and applies
+            // each environment of it.
+            member deployment
         }
         enum ArtifactKind {
             member tarball
@@ -24,6 +27,19 @@ schema map version="0" {
         }
         enum Checksum {
             member sha256
+        }
+        // Who says yes to a promotion: the protection rules of the
+        // GitHub environment of the same name, or nobody once the soak
+        // has passed.
+        enum Approval {
+            member environment
+            member none
+        }
+        // What a drift the probe reports does: block the deployment, or
+        // deploy the live build again.
+        enum DriftPolicy {
+            member report
+            member reconcile
         }
         enum Access {
             member public
@@ -45,6 +61,23 @@ schema map version="0" {
             field key "optional<Template>"
             field channel-tags "map<String, ChannelTag>"
             field envs "map<String, TargetEnv>"
+            // A deployment target: the `kind=deploy` action, NS.NAME,
+            // that probes and applies it, and the settings it is handed.
+            field deploy "optional<QualifiedSpelling>"
+            field settings "map<String, Setting>"
+        }
+        // A free string setting of a deployment target or environment.
+        object Setting {
+            field value String
+        }
+        // The environment deploys a build only once the same target's
+        // environment `from` has held that build live for `soak`.
+        object Promote {
+            field from Name
+            field soak "optional<Duration>"
+            field approval Approval {
+                fallback environment
+            }
         }
         // The registry tags a channel's releases publish under.
         object ChannelTag {
@@ -55,6 +88,9 @@ schema map version="0" {
             field channel Name
             field route "optional<String>"
             field main "optional<String>"
+            field settings "map<String, Setting>"
+            field promote "optional<Promote>"
+            field drift "optional<DriftPolicy>"
         }
         object Artifact {
             field name Name
@@ -110,7 +146,21 @@ schema map version="0" {
             }
             duplicate-keys reject
         }
+        field deploy {
+            from {
+                child deploy {
+                    argument 0
+                }
+            }
+        }
+        field settings {
+            from {
+                entries setting key="arg(0)" value=Setting
+            }
+            duplicate-keys reject
+        }
         children key max-occurs=1
+        children deploy max-occurs=1
         identity {
             domain targets
             compose qualified-name name
@@ -130,6 +180,33 @@ schema map version="0" {
         field channel property=channel
         field route property=route
         field main property=main
+        field settings {
+            from {
+                entries setting key="arg(0)" value=Setting
+            }
+            duplicate-keys reject
+        }
+        field promote child=promote
+        field drift {
+            from {
+                child drift {
+                    argument 0
+                }
+            }
+        }
+        children promote max-occurs=1
+        children drift max-occurs=1
+    }
+
+    node setting type=Setting {
+        parents target env
+        field value arg=1
+    }
+
+    node promote type=Promote parent=env {
+        field from property=from
+        field soak property=soak
+        field approval property=approval
     }
 
     node artifact role=declaration type=Artifact {

@@ -7,9 +7,12 @@
 #
 # The message is the decision's tag_message, a blank line, and the
 # sha256sum lines of every file of the release (all artifacts, all
-# platforms), sorted by name. The tag is written through the Git
-# database API: a tag object, then the ref, whose creation fails when
-# the ref exists, so a tag made meanwhile is never taken over.
+# platforms), sorted by name; then, when the release has OCI image
+# layout archives (*.oci.tar), a blank line and an `oci sha256:DIGEST
+# FILE` line for each, its manifest digest, which is what a deploy
+# pins the image by. The tag is written through the Git database API:
+# a tag object, then the ref, whose creation fails when the ref exists,
+# so a tag made meanwhile is never taken over.
 #
 # Inputs come from INPUT_* variables the action sets; results are step
 # outputs.
@@ -22,6 +25,8 @@ lib="$(cd "$(dirname "$0")/../release-lib" && pwd)"
 . "$lib/release.sh"
 # shellcheck source=../release-lib/github.sh
 . "$lib/github.sh"
+# shellcheck source=../release-lib/oci.sh
+. "$lib/oci.sh"
 release_init
 
 decision_load "${INPUT_RELEASE:?the release input is empty}"
@@ -31,6 +36,16 @@ repo="${INPUT_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 
 files_check "$files" "$work/release.names" "$work/built.sums"
 say "built $(wc -l <"$work/release.names" | tr -d ' ') file(s) of $what"
+
+# The manifest digest of each OCI image layout archive, sorted by name
+# as release.names is.
+n=0
+while IFS= read -r name; do
+  case "$name" in *.oci.tar) ;; *) continue ;; esac
+  n=$((n + 1))
+  digest="$(oci_layout_digest "$files/$name" "$work/layout-$n")"
+  printf 'oci %s  %s\n' "$digest" "$name"
+done <"$work/release.names" >"$work/built.oci"
 
 tag_read "$repo"
 created=false
@@ -44,11 +59,25 @@ if [ "$tag_state" = minted ]; then
       "$work/built.sums" "$work/tag.sums")"
     fail "the tag $tag in $repo lists other digests than the files of $what:$differ. The build is not the one minted: rebuild from $commit reproducibly, or use the files that were minted: nothing was changed"
   fi
+  if [ -s "$work/built.oci" ] && [ ! -s "$work/tag.oci" ]; then
+    # A tag minted before the OCI lines existed stays as it is: a tag
+    # is never rewritten.
+    warn "the tag $tag in $repo was minted before release-mint listed OCI manifest digests: it stands as it is, and relmap deploy refuses to deploy an image of $what from it (tag-incomplete)"
+  elif ! cmp -s "$work/built.oci" "$work/tag.oci"; then
+    fail "the tag $tag in $repo lists other OCI manifest digests than the image layouts of $what: $(tr '\n' ' ' <"$work/tag.oci"); built: $(tr '\n' ' ' <"$work/built.oci"). The build is not the one minted: nothing was changed"
+  fi
   say "the tag $tag exists at $commit with these digests: nothing to do"
 else
   [ "$word" = release ] ||
     fail "decide says $what is published, but $repo has no tag $tag: fetch the tags and decide again"
-  { printf '%s\n\n' "$tag_message"; cat "$work/built.sums"; } >"$work/message"
+  {
+    printf '%s\n\n' "$tag_message"
+    cat "$work/built.sums"
+    if [ -s "$work/built.oci" ]; then
+      echo
+      cat "$work/built.oci"
+    fi
+  } >"$work/message"
   jq -n --arg tag "$tag" --rawfile message "$work/message" --arg commit "$commit" \
     '{tag: $tag, message: $message, object: $commit, type: "commit"}' >"$work/tag.json"
   object="$(api -X POST "repos/$repo/git/tags" --input "$work/tag.json")" ||
@@ -64,3 +93,4 @@ fi
 out tag "$tag"
 out created "$created"
 out_lines sums "$work/built.sums"
+out_lines oci "$work/built.oci"

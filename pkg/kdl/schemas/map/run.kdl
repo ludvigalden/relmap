@@ -18,6 +18,9 @@ schema map version="0" {
             member generate
             member install
             member run
+            // Probes and applies a deployment; only `relmap deploy` runs
+            // one.
+            member deploy
         }
         // What one member of an action's selection is.
         enum ScopeLevel {
@@ -56,6 +59,8 @@ schema map version="0" {
             member findings
             member error
             member skip
+            // A deploy probe's "nothing is deployed here".
+            member absent
         }
         enum ProvideMethod {
             member host description="Found on PATH; used only when its probed version satisfies the pin"
@@ -548,6 +553,14 @@ schema map version="0" {
             field check "optional<Invocation>"
             field fix "optional<Invocation>"
             field run "optional<Invocation>"
+            // A deploy action's forms: `probe` and `apply` required,
+            // `plan` and `drift` optional; `destroy` is reserved for the
+            // removal of a deployment and never run.
+            field probe "optional<Invocation>"
+            field plan "optional<Invocation>"
+            field apply "optional<Invocation>"
+            field drift "optional<Invocation>"
+            field destroy "optional<Invocation>"
             // The tasks need the network; offline, they are skipped.
             field network "optional<Bool>"
             // A run action's task owns the terminal: not captured, run
@@ -723,6 +736,11 @@ schema map version="0" {
             field check "optional<Invocation>"
             field fix "optional<Invocation>"
             field run "optional<Invocation>"
+            field probe "optional<Invocation>"
+            field plan "optional<Invocation>"
+            field apply "optional<Invocation>"
+            field drift "optional<Invocation>"
+            field destroy "optional<Invocation>"
             field version "optional<Probe>"
             field env-drop "optional<list<EnvName>>"
             field pins "optional<list<Pin>>"
@@ -1400,6 +1418,11 @@ schema map version="0" {
         field check child=check
         field fix child=fix
         field run child=run
+        field probe child=probe
+        field plan child=plan
+        field apply child=apply
+        field drift child=drift
+        field destroy child=destroy
         field network {
             from {
                 child network {
@@ -1459,6 +1482,11 @@ schema map version="0" {
         children check max-occurs=1
         children fix max-occurs=1
         children run max-occurs=1
+        children probe max-occurs=1
+        children plan max-occurs=1
+        children apply max-occurs=1
+        children drift max-occurs=1
+        children destroy max-occurs=1
         children network max-occurs=1
         children interactive max-occurs=1
         children cwd max-occurs=1
@@ -1633,7 +1661,7 @@ schema map version="0" {
         field unless property=unless
     }
 
-    node check fix run type=Invocation {
+    node check fix run probe plan apply drift destroy type=Invocation {
         parents action configure
         field program arg=0
         field args {
@@ -1691,7 +1719,7 @@ schema map version="0" {
     }
 
     node parse type=ParseUse {
-        parents check fix run claim
+        parents check fix run probe plan apply drift destroy claim
         field parser arg=0
         field stream property=stream
         field rule property=rule
@@ -1702,7 +1730,7 @@ schema map version="0" {
     }
 
     node capture type=CaptureSpec {
-        parents check fix run
+        parents check fix run probe plan apply drift destroy
         field key property=key
         field value property=value
         field stream property=stream
@@ -1714,7 +1742,7 @@ schema map version="0" {
     }
 
     node outcome type=Outcome {
-        parents check fix run
+        parents check fix run probe plan apply drift destroy
         field class arg=0
         field exit property=exit
         field match property=match
@@ -1888,6 +1916,11 @@ schema map version="0" {
         field check child=check
         field fix child=fix
         field run child=run
+        field probe child=probe
+        field plan child=plan
+        field apply child=apply
+        field drift child=drift
+        field destroy child=destroy
         field needs {
             from {
                 children needs {
@@ -2013,6 +2046,11 @@ schema map version="0" {
         children check max-occurs=1
         children fix max-occurs=1
         children run max-occurs=1
+        children probe max-occurs=1
+        children plan max-occurs=1
+        children apply max-occurs=1
+        children drift max-occurs=1
+        children destroy max-occurs=1
         children version max-occurs=1
         field work child=work
         children work max-occurs=1

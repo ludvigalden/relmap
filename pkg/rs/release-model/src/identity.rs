@@ -24,6 +24,7 @@ pub(crate) fn identity(
     let mut record = serde_json::to_value(release).unwrap_or(Value::Null);
     if let Value::Object(fields) = &mut record {
         fields.remove("sealed");
+        fields.remove("yanked");
         fields.remove("deferrals");
     }
     let mut changes: Vec<Value> = changes

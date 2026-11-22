@@ -153,6 +153,27 @@ profile cloudflare layer=ecosystem {
             parse core.exit
         }
     }
+    // The deploy action of a cloudflare-worker target: the bundle the
+    // tag lists, deployed under the environment's worker name with the
+    // version message `relmap VERSION BUILD`, which the probe reads back
+    // from the active deployment. The bundle is the --files copy, else
+    // downloaded from its first source; `main` and `route` are the
+    // environment's settings. node, which wrangler runs on, reads the
+    // JSON.
+    action worker-deploy kind=deploy tool=cloudflare.wrangler {
+        about "Deploys a worker bundle per deployment, stamped with its version and build"
+        on repo
+        network #true
+        timeout "15m"
+        secret CLOUDFLARE_API_TOKEN
+        secret CLOUDFLARE_ACCOUNT_ID {
+            optional #true
+        }
+        probe "sh" "-c" #"wrangler deployments status --json --name "$RELMAP_DEPLOY_NAME" | node -e 'let t="";process.stdin.on("data",c=>t+=c).on("end",()=>{{const d=JSON.parse(t);const m=((d.annotations||{{}})["workers/message"]||"").split(" ");const live=m[0]==="relmap"&&m.length===3;process.stdout.write(JSON.stringify(live?{{schema:"relmap.deploy-live/1.0",state:"live",version:m[1],build:m[2],since:d.created_on||null,detail:"deployment "+d.id}}:{{schema:"relmap.deploy-live/1.0",state:"unknown",detail:"the active deployment carries no relmap version message"}}))}})'"# {
+            outcome absent exit=1 match="does not exist|not found|10007" stream=stderr
+        }
+        apply "sh" "-c" #"file=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);const f=(d.artifact.files||[])[0]||{{}};process.stdout.write(f.path||"")') && if [ -z "$file" ]; then url=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_VARS);process.stdout.write(Object.values(d.relmap.files)[0]||"")') && file="$TMPDIR/worker.js" && curl -fsSL "$url" -o "$file"; fi && main=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);process.stdout.write(d.environment.settings.main||"")') && route=$(node -e 'const d=require(process.env.RELMAP_DEPLOY_FILE);process.stdout.write(d.environment.settings.route||"")') && exec wrangler deploy "${{main:-$file}}" --name "$RELMAP_DEPLOY_NAME" ${{route:+--route "$route"}} --message "relmap $RELMAP_DEPLOY_VERSION $RELMAP_DEPLOY_BUILD""#
+    }
     action cf-run kind=run tool=cloudflare.cf {
         about "Runs cf with the arguments given after --"
         on repo

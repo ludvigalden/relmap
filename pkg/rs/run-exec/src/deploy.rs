@@ -1,0 +1,125 @@
+//! One form of a deploy action, run as one task: the action's tool from
+//! the store, its secrets from their sources, the caller's credentials
+//! withheld, its declared environment and the deployment's own
+//! variables set. What it printed comes back whole, for `relmap deploy`
+//! to read; nothing is rendered as a verdict.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
+use run_model::expand::Arg;
+use run_model::plan::Task;
+use run_model::secret::Redactor;
+
+use crate::exec::{self, Cx};
+use crate::proc::{Cancel, Limits};
+use crate::{Session, engine, providers, scratch, secrets};
+
+/// What running one deploy form came to.
+#[derive(Clone, Debug, Default)]
+pub struct FormRun {
+    /// The process's exit code; `None` when it did not start or was
+    /// ended by a signal.
+    pub exit: Option<i32>,
+    /// Everything it printed on stdout, as it printed it.
+    pub stdout: Vec<u8>,
+    /// What it printed on stderr, every known secret value masked.
+    pub stderr: Vec<u8>,
+    pub seconds: f64,
+    /// The task timed out.
+    pub timed_out: bool,
+    /// Why the task did not start: its tool, a secret or the program
+    /// could not be had.
+    pub refused: Option<String>,
+    /// The secret values the run knows, to mask what is shown of it.
+    pub redactor: Redactor,
+}
+
+/// Run `task`, one planned form of a deploy action, with `env` set
+/// after the action's own environment. The task's tool is provisioned
+/// for it alone, and its secrets are released when it ends.
+pub fn run(session: &Session<'_>, task: &Task, env: &[(String, String)]) -> FormRun {
+    let Session {
+        decls,
+        index,
+        store,
+        options,
+        ..
+    } = *session;
+    let repo = std::fs::canonicalize(session.repo_root)
+        .unwrap_or_else(|_| session.repo_root.to_path_buf());
+    let scratch = match scratch::Scratch::create(
+        options.scratch_base.as_deref(),
+        &repo,
+        &options.env,
+        options.keep_scratch,
+    ) {
+        Ok(scratch) => scratch,
+        Err(error) => {
+            return FormRun {
+                refused: Some(format!("no scratch directory: {error}")),
+                ..FormRun::default()
+            };
+        }
+    };
+    let tools = engine::provision(decls, store, &[task], options.max_tools);
+    let limits = Limits {
+        spill: options.spill_limit,
+        read: options.output_limit,
+        grace: options.grace,
+        linger: options.linger,
+    };
+    let vault = secrets::Vault::new(decls, options, store, &repo, &scratch, limits);
+    let mut request = session.request.clone();
+    for (name, state) in &tools {
+        if let Ok(resolved) = state {
+            request.facts.insert(name.clone(), resolved.facts.clone());
+            if let Some(exe) = resolved.exe() {
+                request
+                    .tools
+                    .insert(name.clone(), exe.to_string_lossy().into_owned());
+            }
+        }
+    }
+    let cx = Cx {
+        decls,
+        index,
+        store,
+        options,
+        request,
+        repo: repo.clone(),
+        roots: vec![repo.to_string_lossy().into_owned()],
+        scratch: &scratch,
+        tools,
+        captures: Mutex::new(BTreeMap::new()),
+        notes: Mutex::new(Vec::new()),
+        limits,
+        vault: &vault,
+        evidence: None,
+        providers: providers::State::default(),
+    };
+    let mut task = task.clone();
+    for (name, value) in env {
+        task.env.retain(|(held, _)| held != name);
+        task.env.push((name.clone(), Arg::lit(value)));
+    }
+    let ran = exec::run_deploy(&cx, &task, &Cancel::default());
+    let _ = vault.release();
+    let redactor = vault.redactor();
+    match ran {
+        Ok(output) => FormRun {
+            exit: output.exit,
+            stderr: redactor.bytes(&output.stderr),
+            stdout: output.stdout,
+            seconds: output.seconds,
+            timed_out: output.timed_out,
+            refused: None,
+            redactor,
+        },
+        Err(why) => FormRun {
+            refused: Some(redactor.text(&why)),
+            redactor,
+            ..FormRun::default()
+        },
+    }
+}

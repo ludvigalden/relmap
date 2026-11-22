@@ -1,0 +1,81 @@
+# Applies one environment of a deploy plan with `relmap deploy apply`.
+# See README.md beside this file.
+name: Apply relmap deployments
+description: >-
+  In the protected job of one environment: check that the plan was made
+  at the checked-out commit, that an environment the map has approved
+  by GitHub requires a reviewer or a wait timer, and that each
+  artifact's sources hold its tag's digest; then run `relmap deploy
+  apply`.
+
+inputs:
+  plan:
+    description: The plan.json of the decide job (relmap.deploy-plan/1.0).
+    required: true
+  environment:
+    description: The environment to apply, as the plan names it; the job's GitHub environment.
+    required: true
+  prepared:
+    description: The directory the probe job's saved plans were downloaded to (prepared/<id>/); with split, required.
+    default: ""
+  evidence:
+    description: Directories, one a line, holding this run's probe and result documents of the other environments.
+    default: ""
+  files:
+    description: A directory holding the artifacts' files, for a deployment that reads them locally; relmap refuses one whose sha256 is not its tag's.
+    default: ""
+  split:
+    description: "'true' to apply the plans the probe job saved; 'false' to plan and apply here, as deploy-probe's split: false."
+    default: "true"
+  repository:
+    description: The repository whose GitHub environment holds the approval, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: >-
+      A token that can read the repository's environments and releases
+      (GET repos/{repo}/environments/{name}; the template's job grants
+      contents and actions read).
+    default: ${{ github.token }}
+  remote:
+    description: The remote whose tags relmap reads.
+    default: origin
+  out:
+    description: The directory to write result-<environment>.json to; by default under the runner's temporary directory.
+    default: ""
+  now:
+    description: The time relmap judges soaks at, RFC 3339; by default the clock. For tests.
+    default: ""
+  working-directory:
+    description: The repository root holding map/, from the workspace.
+    default: "."
+
+outputs:
+  result:
+    description: The path of the result document (relmap.deploy-result/1.0), result-<environment>.json; empty when relmap wrote none.
+    value: ${{ steps.apply.outputs.result }}
+  deployed:
+    description: A JSON array of the ids of the deployments this run deployed.
+    value: ${{ steps.apply.outputs.deployed }}
+  complete:
+    description: "'true' when every deployment of the environment is deployed or live."
+    value: ${{ steps.apply.outputs.complete }}
+
+runs:
+  using: composite
+  steps:
+    - id: apply
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/apply.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_PLAN: ${{ inputs.plan }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_PREPARED: ${{ inputs.prepared }}
+        INPUT_EVIDENCE: ${{ inputs.evidence }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_SPLIT: ${{ inputs.split }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_REMOTE: ${{ inputs.remote }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_NOW: ${{ inputs.now }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}

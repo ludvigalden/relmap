@@ -1,0 +1,7 @@
+// The local backend's state of each deployment, outside the checkout:
+// e2e-tofu.sh writes its scratch directory in place of @STATE@.
+repo tern {
+    configure terraform.tofu-deploy {
+        env RELMAP_DEPLOY_BACKEND "path=@STATE@/{deploy.deployment}.tfstate"
+    }
+}

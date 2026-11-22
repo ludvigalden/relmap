@@ -3,6 +3,7 @@
 //! reports via `run-model` records, and releases and redacts secrets.
 
 mod cases;
+pub mod deploy;
 pub mod discover;
 mod earlier;
 mod engine;

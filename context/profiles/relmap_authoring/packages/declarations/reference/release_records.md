@@ -87,6 +87,17 @@ release demo version="0.1.0" channel=stable {
   changes, and `relmap decide` does not publish it. A seal is not
   content: it leaves the release's identity unchanged, so adding it
   regenerates no version file.
+- `yanked reason="TEXT"` — on a sealed release only
+  (`RELMAP-REL005`): the release must not run anywhere any more.
+  Merging the record with it is the approval, as a release's is. Like
+  a seal it is not content: the identity and the version files stay as
+  they are. The release below it that is not yanked is then the
+  channel's current release: the delivery export stops naming the
+  yanked one, `relmap decide` never publishes a yanked release it has
+  not published (`none`, `release is yanked`), and every deployment
+  running it rolls back to the highest published release that is not
+  yanked (`reference/deployments.md`). Registry channel tags, npm
+  deprecation and the forge's release are left as they are.
 
 A release's release commit is the newest commit of the branch's
 first-parent history that touched its record (in the directory form,

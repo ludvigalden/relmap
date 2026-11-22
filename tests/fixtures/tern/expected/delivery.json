@@ -321,5 +321,5 @@
     "runtime-package@npm:beta",
     "runtime-package@npm:stable"
   ],
-  "schema": "relmap.delivery/1.0"
+  "schema": "relmap.delivery/1.1"
 }

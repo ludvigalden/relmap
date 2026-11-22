@@ -1,0 +1,79 @@
+# Probes one deployment environment with `relmap deploy probe`,
+# read-only. See README.md beside this file.
+name: Probe relmap deployments
+description: >-
+  Run `relmap deploy probe` for one environment under its read-only
+  identity: write live-<environment>.json for the decide job, save the
+  plan of each deployment that is not live yet for the protected apply
+  job, and show both in the job summary.
+
+inputs:
+  environment:
+    description: The environment to probe, as the plan names it.
+    required: true
+  split:
+    description: >-
+      'true' to save each deployment's plan here, for the apply job to
+      apply as it is (plan and apply split); 'false' to save none, the
+      apply job then planning and applying in one, as a public
+      repository should (its artifacts are readable by anyone who can
+      read the repository).
+    default: "true"
+  drift:
+    description: "'true' to run each deployment's drift form too."
+    default: "false"
+  mode:
+    description: "probe (the default), or verify: save no plan and output whether every deployment is live at its target build."
+    default: probe
+  out:
+    description: The directory to write live-<environment>.json and prepared/ to; by default under the runner's temporary directory.
+    default: ""
+  branch:
+    description: The branch whose channels may deploy; by default the one the run is for.
+    default: ${{ github.ref_name }}
+  remote:
+    description: The remote whose tags relmap reads.
+    default: origin
+  now:
+    description: The time relmap probes at, RFC 3339; by default the clock. For tests.
+    default: ""
+  working-directory:
+    description: The repository root holding map/, from the workspace.
+    default: "."
+
+outputs:
+  live:
+    description: The path of the probe document (relmap.deploy-probe/1.0), live-<environment>.json.
+    value: ${{ steps.probe.outputs.live }}
+  out:
+    description: The directory holding it and prepared/, to upload as the environment's artifact.
+    value: ${{ steps.probe.outputs.out }}
+  prepared:
+    description: The directory of the saved plans, prepared/<id>/; empty when none were saved.
+    value: ${{ steps.probe.outputs.prepared }}
+  complete:
+    description: "'true' when every deployment is live at its target build without drift."
+    value: ${{ steps.probe.outputs.complete }}
+  missing:
+    description: A JSON array of the ids of the deployments not live at their target build.
+    value: ${{ steps.probe.outputs.missing }}
+  drifted:
+    description: A JSON array of the ids of the deployments whose drift form found drift.
+    value: ${{ steps.probe.outputs.drifted }}
+
+runs:
+  using: composite
+  steps:
+    - id: probe
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/probe.sh"'
+      env:
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_SPLIT: ${{ inputs.split }}
+        INPUT_DRIFT: ${{ inputs.drift }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_REMOTE: ${{ inputs.remote }}
+        INPUT_NOW: ${{ inputs.now }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
