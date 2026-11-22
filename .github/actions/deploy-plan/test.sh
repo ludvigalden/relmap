@@ -77,7 +77,10 @@ FAKE_RELMAP_SCENARIO=cannot INPUT_STAGE=decide INPUT_LIVE="$work/live" \
   run "relmap cannot decide (exit 3)" 1 "could not decide what main deploys (exit 3): error\[RELMAP-DEP001\]" plan
 check "one error, no outputs" eval 'one_error && [ ! -s "$work/output" ]'
 
-for schema in relmap.deploy-plan/2.0 relmap.deploy-plan/1.1 relmap.deploy-probe/1.0; do
+FAKE_RELMAP_SCHEMA=relmap.deploy-plan/1.1 INPUT_STAGE=decide INPUT_LIVE="$work/live" \
+  run "a later minor of the schema is read" 0 "" plan
+check "outputs the plan" eval '[ -s "$work/output" ]'
+for schema in relmap.deploy-plan/2.0 relmap.deploy-plan/1.x relmap.deploy-probe/1.0; do
   FAKE_RELMAP_SCHEMA="$schema" INPUT_STAGE=decide INPUT_LIVE="$work/live" \
     run "a document of schema $schema is refused" 1 "a document of schema $schema; this action reads relmap.deploy-plan/1.0" plan
   check "one error, no outputs" eval 'one_error && [ ! -s "$work/output" ]'

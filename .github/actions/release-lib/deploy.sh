@@ -13,9 +13,10 @@
 # Its globals are shared with the sourcing script, which shellcheck
 # does not see from here: hence SC2034 and SC2154 are off.
 
-# The schemas these actions read. A reader stops on any other: a
-# document of another major or minor revision is one this action was
-# not written against.
+# The schemas these actions read. Like every reader of relmap's
+# documents (exports.md, schema identities), they take a later minor of
+# the same name and major, whose added members they ignore, and stop on
+# any other name or major.
 PLAN_SCHEMA=relmap.deploy-plan/1.0
 PROBE_SCHEMA=relmap.deploy-probe/1.0
 RESULT_SCHEMA=relmap.deploy-result/1.0
@@ -55,16 +56,20 @@ relmap_said() {
   echo "::endgroup::" >&2
 }
 
-# doc_check FILE SCHEMA: the document must be JSON of exactly that
-# schema.
+# doc_check FILE SCHEMA: the document must be JSON of that schema's
+# name and major, of any minor.
 doc_check() {
-  local file="$1" want="$2" got
+  local file="$1" want="$2" got minor
   if [ ! -s "$file" ] || ! jq -e 'type == "object"' "$file" >/dev/null 2>&1; then
     fail "relmap deploy wrote no JSON document where $want was due"
   fi
   got="$(jq -r '.schema // "none"' "$file")"
-  [ "$got" = "$want" ] ||
-    fail "relmap deploy wrote a document of schema $got; this action reads $want. Use the deploy actions of the same revision as the relmap that deploys"
+  # The minor of $got when it has $want's name and major, else $got.
+  minor="${got#"${want%.*}".}"
+  if [ "$minor" != "$got" ] && [ -n "$minor" ] && [ -z "$(printf %s "$minor" | tr -d 0-9)" ]; then
+    return 0
+  fi
+  fail "relmap deploy wrote a document of schema $got; this action reads $want. Use the deploy actions of the same revision as the relmap that deploys"
 }
 
 # The environments of the plan $1 in its order (by the first of their
