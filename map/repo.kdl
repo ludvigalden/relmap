@@ -47,6 +47,12 @@ repo relmap {
         tags generated
         glob "kdlith-manifest"
     }
+    // The onboarding test's stand-ins for gh and openssl: Python
+    // programs named as the tools they replace on PATH.
+    class python-executable {
+        tags code source
+        content #"\A#!\s*/usr/bin/env\s+python3\b"#
+    }
 
     // cargo fetches the kdlith crates the generated readers depend on:
     // the repository must be reachable, and nothing is checked out.
