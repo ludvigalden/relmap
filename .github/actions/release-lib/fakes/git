@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# A stand-in for git, for the deploy actions' test.sh: the two calls
+# A stand-in for git, for the deploy actions' test.sh: the three calls
 # their scripts make, with no repository.
 #
 #   FAKE_GIT_HEAD  the commit `git rev-parse HEAD` answers; unset, the
 #                  call fails as it does outside a repository
+#   FAKE_GIT_TIP   the commit `git ls-remote REMOTE refs/heads/BRANCH`
+#                  answers for the branch; FAKE_GIT_HEAD when unset, and
+#                  nothing (no such branch) when both are unset
 #   FAKE_GIT_LOG   a file each call is appended to, as `git ARGS`
 #   FAKE_GIT_FAIL  an extended regex over `git ARGS`: a matching call
 #                  fails as an unreachable remote does
@@ -29,6 +32,14 @@ case "${1:-}" in
       exit 128
     }
     echo "$FAKE_GIT_HEAD"
+    ;;
+  ls-remote)
+    case "$#:${3:-}" in
+      3:refs/heads/?*) ;;
+      *) echo "fake git: not served: ls-remote ${*:2}" >&2; exit 64 ;;
+    esac
+    tip="${FAKE_GIT_TIP-${FAKE_GIT_HEAD:-}}"
+    [ -z "$tip" ] || printf '%s\t%s\n' "$tip" "$3"
     ;;
   *)
     echo "fake git: not served: $*" >&2

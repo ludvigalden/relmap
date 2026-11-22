@@ -48,6 +48,14 @@ relmap_deploy() {
   relmap deploy "$@" --json >"$out" 2>"$work/relmap.err" </dev/null || relmap_status=$?
 }
 
+# The first line of relmap's stderr that says what went wrong: a
+# diagnostic (`error[...]`, `error:`), else one of its `relmap:` lines.
+relmap_first_error() {
+  grep -m1 '^error' "$work/relmap.err" 2>/dev/null ||
+    grep -m1 '^relmap: ' "$work/relmap.err" 2>/dev/null ||
+    echo "see its output above"
+}
+
 # Shows what relmap said on stderr, in a group of the log.
 relmap_said() {
   [ -s "$work/relmap.err" ] || return 0
@@ -73,26 +81,30 @@ doc_check() {
 }
 
 # The environments of the plan $1 in its order (by the first of their
-# deployments in `order`), each as {name, observe, apply, approval};
-# observe is the unprotected GitHub environment of the read-only probe
-# identity, <name>-observe.
+# deployments in `order`), each as {name, observe, apply, approval,
+# after}; observe is the unprotected GitHub environment of the
+# read-only probe identity, <name>-observe, and after the environments
+# it follows (promotes from).
 plan_environments() {
   jq -c '.order as $order
     | [.environments[]
-       | {name, observe: "\(.name)-observe", apply, approval,
+       | {name, observe: "\(.name)-observe", apply, approval, after: (.after // []),
           at: ([.deployments[] as $d | $order | index($d)] | map(select(. != null)) | min // 1e9)}]
     | sort_by(.at) | map(del(.at))' "$1"
 }
 
-# Sets protection to `protected` (required reviewers or a wait timer),
-# `unprotected` (neither; branch policies alone hold no deploy back),
-# or `absent` (GitHub has no such environment: one a job names is
-# created on its first use, with no protection) for the environment $2
-# of the repository $1. A failed lookup fails the step: approval is
-# never assumed.
+# Sets protection to `protected` (required reviewers, at least one),
+# `unprotected` (none; a wait timer delays a deploy and approves
+# nothing, and branch policies alone hold no deploy back), or `absent`
+# (GitHub has no such environment: one a job names is created on its
+# first use, with no protection) for the environment $2 of the
+# repository $1. The name goes into the path encoded: an environment's
+# name may hold spaces and slashes. A failed lookup fails the step:
+# approval is never assumed.
 environment_protection() {
-  local repo="$1" name="$2" body
-  if ! body="$(api "repos/$repo/environments/$name")"; then
+  local repo="$1" name="$2" body encoded
+  encoded="$(jq -rn --arg n "$name" '$n | @uri')"
+  if ! body="$(api "repos/$repo/environments/$encoded")"; then
     if not_found; then
       protection=absent
       return 0
@@ -100,8 +112,7 @@ environment_protection() {
     api_failed "could not read the protection rules of the GitHub environment $name of $repo, which this deploy needs approved: give the token read access to the repository's environments (actions: read)"
   fi
   if jq -e '[.protection_rules // [] | .[]
-      | select((.type == "required_reviewers" and ((.reviewers // []) | length) > 0)
-               or (.type == "wait_timer" and (.wait_timer // 0) > 0))] | length > 0' \
+      | select(.type == "required_reviewers" and ((.reviewers // []) | length) > 0)] | length > 0' \
     >/dev/null <<<"$body"; then
     protection=protected
   else

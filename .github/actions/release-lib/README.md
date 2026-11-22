@@ -45,7 +45,7 @@ changing nothing:
 | `crane`               | `FAKE_CRANE_STATE`                 | `FAKE_CRANE_FAIL` over `crane ARGS` |
 | `aws`, `gcloud`, `az` | `FAKE_STORE_STATE`                 | `FAKE_STORE_FAIL` over `CLI ARGS`   |
 | `relmap`              | `FAKE_RELMAP_CONTRACT` (read only) | `FAKE_RELMAP_SCENARIO`              |
-| `git`                 | `FAKE_GIT_HEAD`                    | `FAKE_GIT_FAIL` over `git ARGS`     |
+| `git`                 | `FAKE_GIT_HEAD`, `FAKE_GIT_TIP`    | `FAKE_GIT_FAIL` over `git ARGS`     |
 
 `gh` also serves a repository's deployment environments
 (`GET repos/{repo}/environments/{name}`, from `environments.json`).
@@ -55,8 +55,13 @@ replays the contract documents of
 `tests/fixtures/contract/deploy`, as relmap prints them, or a
 document derived from one, as the scenario `FAKE_RELMAP_SCENARIO`
 names (the table is in the fake's header), and refuses any other verb
-and any flag the deploy verb does not take. `git` answers `fetch` and
-`rev-parse HEAD`, and refuses the rest.
+and any flag the deploy verb does not take. As relmap does, it refuses
+a `--to` without exactly one `--env` (exit 2), probes when a plan has
+neither `--live` nor `--no-probe`, and prints its diagnostics as
+relmap renders them (`error[CODE]: MESSAGE`, then `  --> ID`), in
+relmap's words. `git` answers `fetch`, `rev-parse HEAD` and
+`ls-remote REMOTE refs/heads/BRANCH` (the tip `FAKE_GIT_TIP` names,
+else `FAKE_GIT_HEAD`), and refuses the rest.
 
 They answer the commands the scripts run, with the output shapes and
 error lines of the real tools: npm 10's `--json` errors and gcloud

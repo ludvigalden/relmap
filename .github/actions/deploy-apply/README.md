@@ -17,23 +17,31 @@ checkout must be the plan's `head` with its history.
 
 ## Before relmap runs
 
-relmap judges a deployment from git and the cloud; three things it
+relmap judges a deployment from git and the cloud; four things it
 cannot see are held first, and any that fails stops the step with one
 error, nothing applied and relmap not called:
 
 1. **The commit.** The plan's `head` must be the checkout's `HEAD`: the
    forms run in the tree that was planned.
-2. **The approval.** Where the plan gives the environment
+2. **The branch's tip.** The plan's `head` must still be the tip of
+   the plan's `branch` on `remote` (`git ls-remote`). A protected job
+   can wait hours for its reviewer; a yank, a release or any merge that
+   lands meanwhile is planned by the run of the newer commit, so the
+   older plan is refused, not applied: approving it applies nothing.
+   `allow-older-head: true` applies an older plan deliberately (a
+   re-run of an older run).
+3. **The approval.** Where the plan gives the environment
    `approval: environment` (a `promote` with the default approval), the
-   GitHub environment of that name must require a reviewer or have a
-   wait timer (`GET repos/{repo}/environments/{name}`: a
-   `required_reviewers` rule with a reviewer, or a `wait_timer` above
-   zero). A branch policy alone approves nothing. An environment GitHub
-   does not have fails too: a job that names one creates it, with no
-   protection. A lookup that fails fails the step: approval is never
-   assumed. `approval: none` (the first environment, or `promote ...
+   GitHub environment of that name must require a reviewer
+   (`GET repos/{repo}/environments/{name}`, the name URL-encoded: a
+   `required_reviewers` rule with at least one reviewer). A wait timer
+   delays a deploy and approves nothing, and a branch policy alone
+   approves nothing either. An environment GitHub does not have fails
+   too: a job that names one creates it, with no protection. A lookup
+   that fails fails the step: approval is never assumed.
+   `approval: none` (the first environment, or `promote ...
 approval=none`) is not looked up.
-3. **The sources.** Each deployment of the environment that the plan
+4. **The sources.** Each deployment of the environment that the plan
    has `deploy` or `waiting` must find its artifact where its release
    put it, at the digest its tag lists: an `oci-registry` source's
    version tag must be the image's manifest digest (`crane digest`), a
@@ -84,7 +92,8 @@ applied here.
 | `split`             | `true`                             | apply the saved plans; `false` plans here                                 |
 | `repository`        | `github.repository`                | the repository whose environment holds the approval                       |
 | `token`             | `github.token`                     | reads the environment and the releases                                    |
-| `remote`            | `origin`                           | the remote whose tags relmap reads                                        |
+| `remote`            | `origin`                           | the remote whose tags relmap reads and whose branch tip is the plan's     |
+| `allow-older-head`  | `false`                            | `true` applies a plan whose head is no longer its branch's tip            |
 | `out`               | `$RUNNER_TEMP/relmap-deploy-apply` | where `result-<environment>.json` is written                              |
 | `now`               |                                    | the time relmap judges soaks at (RFC 3339), for tests                     |
 | `working-directory` | `.`                                | the repository root holding `map/`                                        |
@@ -111,17 +120,23 @@ does; the action takes no cloud credential.
 staging applied (relmap's arguments, the result byte for byte, the
 outputs, no environment lookup for `approval: none`, the image checked
 and nothing after relmap) and applied again; production with a required
-reviewer, and with a wait timer; production's GitHub environment
-absent, without rules, with a branch policy only, with no reviewers
-and with a zero wait timer, and GitHub failing to answer (all refused,
-relmap not called); an image the registry lacks, holds at another
-digest, or cannot be asked about; a release asset of another digest; a
-draft release beside a wrong image (both named in one error); an
-object of the right and of another digest; a source of a kind it
-cannot check; relmap refusing an item (exit 1), a form failing (exit 3) with and without a result, and a result of another schema; a
-checkout at another commit, a plan of another schema, an environment
-the plan lacks, no plan file and a missing evidence directory; and
-split without `prepared`, with no saved plan, and `split: false`.
+reviewer, and with reviewers and a wait timer; production's GitHub
+environment absent, without rules, with a branch policy only, with no
+reviewers, with a zero wait timer and with a wait timer alone, and
+GitHub failing to answer (all refused, relmap not called); an
+environment name with a space and a slash, looked up encoded; an image
+the registry lacks, holds at another digest, or cannot be asked about;
+a release asset of another digest; a draft release beside a wrong image
+(both named in one error); an object of the right and of another
+digest; a source of a kind it cannot check; relmap refusing an item
+(exit 1), a form failing (exit 3) with and without a result, and a
+result of another schema; a checkout at another commit; a branch that
+moved on after the plan (refused, nothing but git asked), the same
+applied with `allow-older-head: true`, a remote without the branch, a
+remote that cannot be asked and an `allow-older-head` that is no
+boolean; a plan of another schema, an environment the plan lacks, no
+plan file and a missing evidence directory; and split without
+`prepared`, with no saved plan, and `split: false`.
 
 ```sh
 .github/actions/deploy-apply/test.sh

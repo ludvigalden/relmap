@@ -11,6 +11,12 @@
 # verify it prepares nothing and says whether every deployment is live
 # at its target build.
 #
+# Each saved plan's text (plan.txt, the plan form's stdout, which relmap
+# masks as it masks stderr) is shown in the job summary, each in a code
+# fence no line of it can close and cut at PLAN_TEXT_MAX bytes, and
+# then removed from the directory: the apply job needs only the plan,
+# and the uploaded artifact keeps no copy of the text.
+#
 # Inputs come from INPUT_* variables the action sets; results are step
 # outputs.
 # shellcheck source-path=SCRIPTDIR
@@ -36,6 +42,10 @@ remote="${INPUT_REMOTE:-origin}"
 mode="${INPUT_MODE:-probe}"
 split="${INPUT_SPLIT:-true}"
 drift="${INPUT_DRIFT:-false}"
+to="${INPUT_TO:-}"
+# The summary of a step holds at most 1 MiB; the plans' text takes at
+# most this much of it, per plan.
+PLAN_TEXT_MAX=65536
 out="$(abs_path "${INPUT_OUT:-${RUNNER_TEMP:+$RUNNER_TEMP/relmap-deploy}}")"
 
 [ -n "$environment" ] || fail "no environment to probe: give the environment input"
@@ -60,6 +70,7 @@ else
   prepared=""
 fi
 [ "$drift" = false ] || args+=(--drift)
+[ -z "$to" ] || args+=(--to "$to")
 [ -z "${INPUT_NOW:-}" ] || args+=(--now "$INPUT_NOW")
 
 relmap_deploy "$live" "${args[@]}"
@@ -67,7 +78,7 @@ relmap_said probe
 case "$relmap_status" in
   0) ;;
   2) fail "relmap deploy probe refused its arguments (exit 2): $(grep -m1 . "$work/relmap.err" || echo "no message")" ;;
-  3) fail "relmap deploy probe could not probe $environment (exit 3): $(grep -m1 'error' "$work/relmap.err" || echo "see its output above"). No verdict without a probe: check the observe identity's access to the deployment" ;;
+  3) fail "relmap deploy probe could not probe $environment (exit 3): $(relmap_first_error). No verdict without a probe: check the observe identity's access to the deployment" ;;
   *) fail "relmap deploy probe exited $relmap_status" ;;
 esac
 doc_check "$live" "$PROBE_SCHEMA"
@@ -93,6 +104,26 @@ out complete "$complete"
 out missing "$missing"
 out drifted "$drifted"
 
+# fenced FILE: FILE's first PLAN_TEXT_MAX bytes in a code fence longer
+# than any run of backticks in them, so no line of the tool's text ends
+# the block and becomes markdown of the summary; a note when cut.
+fenced() {
+  local fence='```' size
+  head -c "$PLAN_TEXT_MAX" "$1" >"$work/fenced"
+  while grep -qF -- "$fence" "$work/fenced"; do
+    fence="$fence\`"
+  done
+  echo "${fence}text"
+  cat "$work/fenced"
+  [ -z "$(tail -c 1 "$work/fenced")" ] || echo
+  echo "$fence"
+  size="$(wc -c <"$1" | tr -d ' ')"
+  if [ "$size" -gt "$PLAN_TEXT_MAX" ]; then
+    echo
+    echo "Cut at $PLAN_TEXT_MAX of its $size bytes; the job's log has all of it."
+  fi
+}
+
 {
   echo "### relmap deploy probe of $environment at \`$(jq -r .head "$live")\`"
   echo
@@ -109,9 +140,7 @@ out drifted "$drifted"
       echo
       echo "<details><summary>The saved plan <code>$path</code></summary>"
       echo
-      echo '```text'
-      cat "$text"
-      echo '```'
+      fenced "$text"
       echo
       echo "</details>"
     done < <(jq -r '.deployments[] | .prepared // empty | .path' "$live")
@@ -120,13 +149,26 @@ out drifted "$drifted"
     echo
     echo "<details><summary>What relmap printed while probing</summary>"
     echo
-    echo '```text'
-    cat "$work/relmap.err"
-    echo '```'
+    fenced "$work/relmap.err"
     echo
     echo "</details>"
   fi
 } >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+# The plans' text, whole, in the job's log, where GitHub masks the
+# secrets it knows of; then out of the directory the job uploads.
+if [ -n "$prepared" ]; then
+  while IFS= read -r path; do
+    text="$prepared/$(dirname "$path")/plan.txt"
+    [ -f "$text" ] || continue
+    if [ -s "$text" ]; then
+      echo "::group::The saved plan $path" >&2
+      cat "$text" >&2
+      echo "::endgroup::" >&2
+    fi
+    rm -f "$text"
+  done < <(jq -r '.deployments[] | .prepared // empty | .path' "$live")
+fi
 
 if [ "$mode" = verify ]; then
   say "$environment complete: $complete; missing: $missing; drifted: $drifted"

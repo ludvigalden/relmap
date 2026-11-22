@@ -11,7 +11,8 @@
 # four shards side by side, each taking every fourth case of the suite's
 # own list (tests/fixtures/cases.txt), so together they run every case.
 # `deploy-e2e` drives the deploy actions against that relmap and a fake
-# cloud (.github/actions/deploy-lib/e2e.sh).
+# cloud (.github/actions/deploy-lib/e2e.sh); a release waits for it as
+# for the other jobs of the gate.
 #
 # Pushes to main keep the build they save, for the next run to start
 # from. A pull request's run saves its build only for its own jobs to
@@ -103,6 +104,7 @@ jobs:
 
   # The pipeline's own actions and the App creator, each against the
   # fakes its test.sh puts on PATH: no relmap, no network, no GitHub.
+  # deploy-lib's holds its copy of the deployment contract to relmap's.
   actions:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -181,7 +183,7 @@ jobs:
   # What this push releases: the release decisions whose build commit
   # this run or an earlier green run of this workflow has gated.
   plan:
-    needs: [check, fixtures, actions]
+    needs: [check, fixtures, actions, deploy-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -389,7 +391,7 @@ jobs:
   # once they are done, so pull requests do not crowd main's builds out
   # of the repository's cache quota.
   cleanup:
-    needs: [build, check, fixtures, actions]
+    needs: [build, check, fixtures, actions, deploy-e2e]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5

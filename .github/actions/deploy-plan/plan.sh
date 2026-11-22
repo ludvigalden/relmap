@@ -11,6 +11,13 @@
 #            which environments have something to apply, and what waits
 #            or is blocked.
 #
+# At the decide stage with the environments input (the desired stage's
+# environments output), an environment whose probe document is missing
+# (its probe job failed) is left out, with every environment that
+# follows it (its `after`, transitively), and the others are planned
+# with --env: one failed probe never stops the rest. The step outputs
+# them as unprobed-environments; the workflow fails the run on them.
+#
 # relmap exits 1 when an item is blocked or an error; the plan is still
 # a plan, so the step writes its outputs and succeeds, and the workflow
 # fails the run after what can deploy has deployed: a blocked
@@ -41,6 +48,7 @@ branch="${INPUT_BRANCH:-${GITHUB_REF_NAME:-}}"
 environment="${INPUT_ENVIRONMENT:-}"
 to="${INPUT_TO:-}"
 live="$(abs_path "${INPUT_LIVE:-}")"
+expected="${INPUT_ENVIRONMENTS:-}"
 remote="${INPUT_REMOTE:-origin}"
 out="$(abs_path "${INPUT_OUT:-${RUNNER_TEMP:+$RUNNER_TEMP/relmap-deploy-plan}}")"
 
@@ -53,6 +61,11 @@ esac
 if [ -n "$to" ]; then
   [ "$stage" = decide ] || fail "the to input rolls an environment to a version when the plan is decided: give it to the decide stage, not to $stage"
   [ -n "$environment" ] || fail "the to input names a version for one environment: give the environment input too"
+fi
+if [ -n "$expected" ]; then
+  [ "$stage" = decide ] || fail "the environments input names the environments whose probe documents the decide stage expects: give it to the decide stage, not to $stage"
+  jq -e 'type == "array" and all(.[]; type == "object" and (.name | type) == "string")' >/dev/null 2>&1 <<<"$expected" ||
+    fail "the environments input is no JSON array of {name, ...}: give the desired stage's environments output"
 fi
 if [ "$stage" = decide ]; then
   [ -n "$live" ] || fail "the decide stage judges the probe jobs' documents: give the live input, the directory they were downloaded to"
@@ -71,7 +84,29 @@ if [ "$stage" = desired ]; then
 else
   args+=(--live "$live")
 fi
-[ -z "$environment" ] || args+=(--env "$environment")
+unprobed="[]"
+if [ -n "$environment" ]; then
+  args+=(--env "$environment")
+elif [ -n "$expected" ]; then
+  # The environments with a probe document, and those left out: without
+  # their own document, or after one left out.
+  probed="$(find "$live" -name 'live-*.json' -print | sed 's|.*/live-||; s|\.json$||' | jq -Rsc 'split("\n") | map(select(length > 0))')"
+  unprobed="$(jq -c --argjson probed "$probed" '
+    . as $all
+    | def grow($left): ([$all[] | .name as $n
+          | select(($probed | index($n)) == null or any((.after // [])[]; . as $a | $left | index($a) != null))
+          | $n] | unique) as $next
+        | if $next == $left then $left else grow($next) end;
+      grow([])' <<<"$expected")"
+  if [ "$unprobed" != "[]" ]; then
+    planned="$(jq -c --argjson left "$unprobed" '[.[] | .name | select(. as $n | $left | index($n) == null)]' <<<"$expected")"
+    [ "$planned" != "[]" ] || fail "no environment has a probe document under $live: every probe job failed, so nothing can be decided"
+    jq -r '.[] | "::warning title=deploy-plan::\(.) has no probe document, or follows one that has none: it is not planned in this run"' <<<"$unprobed" >&2
+    while IFS= read -r name; do
+      args+=(--env "$name")
+    done < <(jq -r '.[]' <<<"$planned")
+  fi
+fi
 [ -z "$to" ] || args+=(--to "$to")
 [ -z "${INPUT_NOW:-}" ] || args+=(--now "$INPUT_NOW")
 
@@ -80,16 +115,16 @@ relmap_said plan
 case "$relmap_status" in
   0 | 1) ;;
   2) fail "relmap deploy plan refused its arguments (exit 2): $(grep -m1 . "$work/relmap.err" || echo "no message")" ;;
-  3) fail "relmap deploy plan could not decide what $branch deploys (exit 3): $(grep -m1 'error' "$work/relmap.err" || echo "see its output above")" ;;
+  3) fail "relmap deploy plan could not decide what $branch deploys (exit 3): $(relmap_first_error)" ;;
   *) fail "relmap deploy plan exited $relmap_status" ;;
 esac
 if [ "$relmap_status" = 1 ] && [ ! -s "$plan" ]; then
-  fail "relmap deploy plan refused the plan (exit 1): $(grep -m1 'error' "$work/relmap.err" || echo "see its output above")"
+  fail "relmap deploy plan refused the plan (exit 1): $(relmap_first_error)"
 fi
 doc_check "$plan" "$PLAN_SCHEMA"
 stopped="$(jq '[.deployments[] | select(.state == "blocked" or .state == "error")] | length' "$plan")"
 if [ "$relmap_status" = 1 ] && [ "$stopped" = 0 ]; then
-  fail "relmap deploy plan exited 1 with no blocked or error item: $(grep -m1 'error' "$work/relmap.err" || echo "see its output above")"
+  fail "relmap deploy plan exited 1 with no blocked or error item: $(relmap_first_error)"
 fi
 
 head="$(jq -r '.head // ""' "$plan")"
@@ -113,6 +148,7 @@ out apply-environments "$apply_environments"
 out apply-count "$(jq length <<<"$apply_environments")"
 out waiting "$waiting"
 out blocked "$blocked"
+out unprobed-environments "$unprobed"
 
 {
   echo "### relmap deploy plan ($stage) of $branch at \`$head\`"

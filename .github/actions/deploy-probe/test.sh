@@ -42,8 +42,25 @@ check "the summary tables live and target, and shows the saved plan's text and r
    grep -q "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$" "$work/summary"'
 check "nothing is complete yet" eval \
   'is complete false && is missing "[\"api-bundle@api-worker/production\",\"api-image@api-run/production\"]" && is drifted "[]"'
+check "the plan's text is left out of the directory the job uploads, and is in the log" eval \
+  '[ ! -e "$out_dir/prepared/api-image@api-run/production/plan.txt" ] && said "^::group::The saved plan api-image@api-run/production/plan$" &&
+   said "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$"'
 INPUT_ENVIRONMENT=production run "probe it again" 0 "" probe
 check "saves the plans afresh" eval '[ -f "$out_dir/prepared/api-image@api-run/production/plan" ]'
+
+# A tool's text cannot end the summary's code block, and a long one is
+# cut there.
+printf 'line one\n```\n## not a heading\n````\n<img src=x>\n' >"$work/plan-text"
+FAKE_RELMAP_PLAN_TEXT="$work/plan-text" INPUT_ENVIRONMENT=production run "a plan text holding code fences" 0 "" probe
+check "is fenced by more backticks than any run in it" eval \
+  'grep -qx "\`\`\`\`\`text" "$work/summary" && grep -qx "\`\`\`\`\`" "$work/summary" && grep -qx "## not a heading" "$work/summary"'
+head -c 70000 /dev/zero | tr "\0" "x" >"$work/plan-text"
+FAKE_RELMAP_PLAN_TEXT="$work/plan-text" INPUT_ENVIRONMENT=production run "a plan text longer than the cut" 0 "" probe
+check "is cut, and says so" eval \
+  'grep -q "^Cut at 65536 of its 70000 bytes; the job'"'"'s log has all of it.$" "$work/summary" && [ "$(wc -c <"$work/summary" | tr -d " ")" -lt 70000 ]'
+
+INPUT_ENVIRONMENT=production INPUT_TO=2.7.0 run "break-glass: the plans of the version to roll to" 0 "" probe
+check "asks relmap with --to" eval 'asked "probe --env production --branch main --remote origin --prepare $out_dir/prepared --to 2.7.0"'
 
 INPUT_ENVIRONMENT=staging INPUT_SPLIT=false INPUT_DRIFT=true INPUT_NOW=2026-11-22T11:58:02Z \
   run "split false: no saved plans, with drift" 0 "probed 2 deployment(s) of staging" probe
