@@ -87,23 +87,20 @@ The general answer is a GitHub App of your own: one App, installed on
 the repositories that release, gives every run a token of its own that
 expires within the hour, and nothing to rotate or tie to a person.
 
-1. Create a GitHub App (_Settings → Developer settings → GitHub Apps_,
-   for your account or an organization) with no webhook and the
-   repository permissions _Contents: read and write_ and _Workflows:
-   read and write_. Generate a private key.
+1. Create it with [`.github/app/create.sh`](../../app/README.md):
+   one browser confirmation makes an App with these permissions and
+   stores its ID as the Actions variable `RELMAP_APP_ID` and its key as
+   the secret `RELMAP_APP_KEY`.
 2. Install it on the repositories that release.
-3. In each of them (or once for an organization), store the App's ID as
-   the Actions variable `RELMAP_RELEASE_APP_ID` and its private key as
-   the Actions secret `RELMAP_RELEASE_APP_KEY`.
-4. Mint the token before the release steps and pass it:
+3. Mint the token before the release steps and pass it:
 
 ```yaml
 - id: app-token
-  if: vars.RELMAP_RELEASE_APP_ID != ''
+  if: vars.RELMAP_APP_ID != ''
   uses: actions/create-github-app-token@v2
   with:
-    app-id: ${{ vars.RELMAP_RELEASE_APP_ID }}
-    private-key: ${{ secrets.RELMAP_RELEASE_APP_KEY }}
+    app-id: ${{ vars.RELMAP_APP_ID }}
+    private-key: ${{ secrets.RELMAP_APP_KEY }}
     permission-contents: write
     permission-workflows: write
 # ...

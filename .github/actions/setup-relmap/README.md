@@ -153,7 +153,10 @@ reinstalls that tool every time until the key moves.
   _Contents: read_ on that repository alone, stored as a secret of the
   calling repository (`RELMAP_READ_TOKEN` above), or a GitHub App
   installation token. The workflow's own `github.token` reads only its
-  own repository.
+  own repository. The [relmap App](../../app/README.md), installed on
+  `ludvigalden/relmap` as well, does it without a token of its own:
+  mint its token with `owner: ludvigalden` and `repositories: relmap`
+  and pass it as `token`.
 - `uses: ludvigalden/relmap/...` needs the relmap repository's Actions
   settings to allow access from the caller's repositories (_Settings →
   Actions → General → Access_).
@@ -439,7 +442,8 @@ refuses to create a release, tag or ref at a commit whose
 `.github/workflows` differ from the default branch's otherwise, and
 `GITHUB_TOKEN` never may; a release is built from its own commit, so
 after any later workflow edit it needs one. The general way is a GitHub
-App of your own with _Contents_ and _Workflows_ read and write, its
+App of your own with _Contents_ and _Workflows_ read and write
+([`.github/app/create.sh`](../../app/README.md) makes one), its
 token minted per run by `actions/create-github-app-token` (relmap's own
 gate does this); `RELMAP_RELEASE_TOKEN` above stands for that token or
 a fine-grained one stored as a secret. Without either the `mint` and

@@ -283,15 +283,15 @@ jobs:
       # later workflow edit makes them differ) takes no ref from the
       # workflow's own token: GitHub wants the Workflows permission,
       # which the workflow's token never has. The release token is the
-      # GitHub App's when the variable RELMAP_RELEASE_APP_ID names one
-      # (with its key in the secret RELMAP_RELEASE_APP_KEY), else the
+      # GitHub App's when the variable RELMAP_APP_ID names one
+      # (with its key in the secret RELMAP_APP_KEY), else the
       # secret RELMAP_RELEASE_TOKEN, else the workflow's own.
       - id: app-token
-        if: vars.RELMAP_RELEASE_APP_ID != ''
+        if: vars.RELMAP_APP_ID != ''
         uses: actions/create-github-app-token@v2
         with:
-          app-id: ${{ vars.RELMAP_RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELMAP_RELEASE_APP_KEY }}
+          app-id: ${{ vars.RELMAP_APP_ID }}
+          private-key: ${{ secrets.RELMAP_APP_KEY }}
           permission-contents: write
           permission-workflows: write
       # Which token the release steps get, so a refused ref says which

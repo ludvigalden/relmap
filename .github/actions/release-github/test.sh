@@ -303,7 +303,7 @@ for mode in digest download; do
     # refused.
     for source in "workflow:No release token is visible to this job" \
       "secret:the token in the secret RELMAP_RELEASE_TOKEN was refused" \
-      "app:the GitHub App's token (RELMAP_RELEASE_APP_ID) was refused"; do
+      "app:the GitHub App's token (RELMAP_APP_ID) was refused"; do
       RELMAP_RELEASE_TOKEN_SOURCE="${source%%:*}" FAKE_GH_FORBID="$call" \
         run "the ${source%%:*} token refused ($call)" 1 "${source#*:}"
       check "one error, naming the Workflows permission" eval \

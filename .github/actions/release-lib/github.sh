@@ -37,13 +37,13 @@ ref_failed() {
     local need="Contents read/write and Workflows read/write on $repo"
     case "${RELMAP_RELEASE_TOKEN_SOURCE:-}" in
     app)
-      fail "$* (HTTP 403): the GitHub App's token (RELMAP_RELEASE_APP_ID) was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. The App needs $need: grant both in the App's permissions, accept the change on its installation, and install it on $repo"
+      fail "$* (HTTP 403): the GitHub App's token (RELMAP_APP_ID) was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. The App needs $need: grant both in the App's permissions, accept the change on its installation, and install it on $repo"
       ;;
     secret)
       fail "$* (HTTP 403): the token in the secret RELMAP_RELEASE_TOKEN was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. It needs $need: a fine-grained token must list this repository and not be expired"
       ;;
     workflow)
-      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. No release token is visible to this job: install a GitHub App with $need and set the variable RELMAP_RELEASE_APP_ID and the secret RELMAP_RELEASE_APP_KEY (its private key), or store a fine-grained token with those permissions as the secret RELMAP_RELEASE_TOKEN; either must be a repository or organization Actions variable or secret, not an environment's"
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. No release token is visible to this job: install a GitHub App with $need and set the variable RELMAP_APP_ID and the secret RELMAP_APP_KEY (its private key), or store a fine-grained token with those permissions as the secret RELMAP_RELEASE_TOKEN; either must be a repository or organization Actions variable or secret, not an environment's"
       ;;
     *)
       fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Pass this action a token with $need as its token input: a GitHub App installation token (actions/create-github-app-token), or a fine-grained token stored as the secret RELMAP_RELEASE_TOKEN"
