@@ -1,10 +1,8 @@
-//! The RFC 3339 instants and `30m`-style durations relmap reads and
-//! writes, as seconds: one implementation for every crate.
+//! RFC 3339 instants and `30m` durations, as seconds, for every crate.
 
-/// Seconds since the epoch of an RFC 3339 time:
-/// `YYYY-MM-DDTHH:MM:SS[.fraction]` then `Z`, `±HH:MM` or `±HHMM` (as
-/// some tools print it). `T` may be `t` or a space; surrounding white
-/// space is ignored. A day past its month's length is no time.
+/// Seconds since the epoch of an RFC 3339 time, its offset `Z`, `±HH:MM`
+/// or `±HHMM`, its `T` also `t` or a space; a day past its month's length
+/// is none.
 pub fn rfc3339(text: &str) -> Option<i64> {
     let text = text.trim();
     if !text.is_ascii() {
