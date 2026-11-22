@@ -488,6 +488,18 @@ with the job's `releases` and `count` outputs taken from `todo`. Where
 the GitHub draft holds every built file, as for relmap, nothing needs
 rebuilding: release-github's `publish` step finishes it.
 
+### Deploying what is published
+
+A map whose targets include deployment environments deploys each
+published release with `relmap deploy`, through
+[deploy-plan](../deploy-plan/README.md),
+[deploy-probe](../deploy-probe/README.md) and
+[deploy-apply](../deploy-apply/README.md): a deploy workflow the gate
+calls after `verify`, which probes each environment under a read-only
+identity, decides, and applies in each environment's protected job.
+Copy the template in [deploy-lib](../deploy-lib/README.md), which also
+says how to set up the GitHub environments and the clouds' OIDC trust.
+
 ### Previews
 
 A pull request or `staging` build that carries changes no release

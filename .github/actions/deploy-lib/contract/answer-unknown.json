@@ -1,0 +1,5 @@
+{
+  "detail": "two revisions serve traffic: tern-api-00038 (50%), tern-api-00041 (50%)",
+  "schema": "relmap.deploy-live/1.0",
+  "state": "unknown"
+}

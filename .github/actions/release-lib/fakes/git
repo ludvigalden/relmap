@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# A stand-in for git, for the deploy actions' test.sh: the two calls
+# their scripts make, with no repository.
+#
+#   FAKE_GIT_HEAD  the commit `git rev-parse HEAD` answers; unset, the
+#                  call fails as it does outside a repository
+#   FAKE_GIT_LOG   a file each call is appended to, as `git ARGS`
+#   FAKE_GIT_FAIL  an extended regex over `git ARGS`: a matching call
+#                  fails as an unreachable remote does
+#
+# `git fetch ...` succeeds and fetches nothing. Any other call fails:
+# a script that needs more of git needs a real repository in its test.
+set -euo pipefail
+
+echo "git $*" >>"${FAKE_GIT_LOG:-/dev/null}"
+if [ -n "${FAKE_GIT_FAIL:-}" ] && echo "git $*" | grep -Eq -- "$FAKE_GIT_FAIL"; then
+  echo "fatal: unable to access 'https://github.test/origin.git/': Could not resolve host: github.test" >&2
+  exit 128
+fi
+while [ "${1:-}" = -C ]; do
+  shift 2
+done
+case "${1:-}" in
+  fetch) ;;
+  rev-parse)
+    [ "${2:-}" = HEAD ] && [ "$#" = 2 ] || { echo "fake git: not served: rev-parse ${*:2}" >&2; exit 64; }
+    [ -n "${FAKE_GIT_HEAD:-}" ] || {
+      echo "fatal: not a git repository (or any of the parent directories): .git" >&2
+      exit 128
+    }
+    echo "$FAKE_GIT_HEAD"
+    ;;
+  *)
+    echo "fake git: not served: $*" >&2
+    exit 64
+    ;;
+esac

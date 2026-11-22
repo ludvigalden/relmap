@@ -66,7 +66,7 @@ oci_layout_digest() {
     fail "$archive is not an OCI image layout (no oci-layout and index.json at its top)"
   count="$(jq '.manifests | length' "$dir/index.json")"
   [ "$count" = 1 ] ||
-    fail "the index.json of $archive names $count manifests; release-oci pushes a layout of one image or one image index"
+    fail "the index.json of $archive names $count manifests; a release's OCI archive is the layout of one image or one image index"
   digest="$(jq -r '.manifests[0].digest' "$dir/index.json")"
   case "$digest" in
     sha256:*) hex="${digest#sha256:}" ;;

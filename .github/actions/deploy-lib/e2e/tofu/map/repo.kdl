@@ -1,0 +1,14 @@
+// e2e-tofu.sh's scratch repository: e2e.sh's, with the stack under
+// infra/ that OpenTofu applies in place of the fake cloud.
+repo tern {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/terraform/tools.kdl"
+    area "services" "map" "changelog" "infra"
+
+    line api {
+        components "services/api"
+        tag "api-v{version}"
+        channels stable
+    }
+}

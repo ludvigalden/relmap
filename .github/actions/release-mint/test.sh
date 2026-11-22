@@ -24,7 +24,8 @@ mint() {
 no_writes() { count_is '^(POST|PATCH|PUT|DELETE) ' 0; }
 # The minted tag: annotated, at the build commit, the message's first
 # line tag_message, then a blank line and the sha256sum lines of every
-# file of the release, sorted by name; the sums output is the same.
+# file of the release, sorted by name, then a blank line and the OCI
+# image's manifest digest line; the sums and oci outputs are the same.
 minted_ok() {
   local ref obj
   ref="$(jq -c '.["refs/tags/tern-v1.4.0"]' "$FAKE_GH_STATE/refs.json")"
@@ -32,10 +33,23 @@ minted_ok() {
   obj="$(jq -c --arg s "$(jq -r .sha <<<"$ref")" '.[$s]' "$FAKE_GH_STATE/tags.json")"
   [ "$(jq -r .object.sha <<<"$obj")" = "$COMMIT" ] || return 1
   (cd "$work/files" && find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum) >"$work/want.sums"
-  { echo "blake3:2222"; echo; cat "$work/want.sums"; } >"$work/want.message"
+  echo "oci $(tern_image_digest 1.4.0)  tern-api-1.4.0.oci.tar" >"$work/want.oci"
+  { echo "blake3:2222"; echo; cat "$work/want.sums"; echo; cat "$work/want.oci"; } >"$work/want.message"
   jq -j .message <<<"$obj" | cmp -s - "$work/want.message" || return 1
   [ "$(wc -l <"$work/want.sums")" -eq 5 ] || return 1
-  awk '/^sums<</ { on = 1; next } on && /^EOF_/ { on = 0 } on' "$work/output" | cmp -s - "$work/want.sums"
+  output_lines sums | cmp -s - "$work/want.sums" || return 1
+  output_lines oci | cmp -s - "$work/want.oci"
+}
+# The lines of the multi-line step output $1 of the last run.
+output_lines() {
+  awk -v k="$1" '$0 ~ "^" k "<<" { on = 1; next } on && /^EOF_/ { on = 0 } on' "$work/output"
+}
+# Rewrites the message of the minted tag of tern 1.4.0 with the jq
+# filter $1 over it.
+tag_message_edit() {
+  local sha
+  sha="$(jq -r '.["refs/tags/tern-v1.4.0"].sha' "$FAKE_GH_STATE/refs.json")"
+  jq --arg s "$sha" ".[\$s].message |= ($1)" "$FAKE_GH_STATE/tags.json" >"$work/t" && mv "$work/t" "$FAKE_GH_STATE/tags.json"
 }
 
 RELEASE="$(tern_decision 1.4.0)"
@@ -117,6 +131,34 @@ for kind in lightweight elsewhere message files; do
   run "the tag exists: $kind" 1 "$want" mint
   check "writes nothing" no_writes
 done
+
+# The OCI lines: a tag minted before them stands, one with other
+# digests is another build, and an archive that is no image layout has
+# no digest to list.
+fresh
+tern_build 1.4.0
+run "mint (to drop its OCI lines)" 0 "" mint
+tag_message_edit 'sub("\n\noci [^\n]*\n$"; "\n")'
+run "a tag minted before the OCI lines" 0 "minted before release-mint listed OCI manifest digests" mint
+check "writes nothing, warns once and outputs the OCI lines built" eval \
+  'no_writes && [ "$(grep -c "^::warning" "$work/stderr")" = 1 ] && [ "$(output_lines oci | wc -l)" -eq 1 ]'
+fresh
+tern_build 1.4.0
+run "mint (to change its OCI digest)" 0 "" mint
+tag_message_edit 'sub("oci sha256:[0-9a-f]+"; "oci sha256:\("0" * 64)")'
+run "a tag listing another OCI digest" 1 "lists other OCI manifest digests than the image layouts of tern 1.4.0" mint
+check "writes nothing" no_writes
+fresh
+tern_build 1.4.0
+run "mint (to add a line after the OCI lines)" 0 "" mint
+tag_message_edit '. + "signed-off: someone\n"'
+run "a tag with a line that is no OCI line after the digests" 1 "no 'oci sha256:DIGEST  FILE' lines" mint
+check "writes nothing" no_writes
+fresh
+tern_build 1.4.0
+echo "not a layout" >"$work/files/tern-api-1.4.0.oci.tar"
+run "an OCI archive that is no image layout" 1 "could not unpack .*tern-api-1.4.0.oci.tar" mint
+check "calls nothing" eval '[ ! -s "$work/log" ]'
 
 fresh
 tern_build 1.4.0
