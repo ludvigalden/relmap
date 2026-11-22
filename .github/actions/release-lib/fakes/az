@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# A stand-in for `az storage blob` that keeps Azure Blob Storage
+# containers in a directory, for the release actions' test.sh: `blob
+# show` and a create-only `blob upload`, answering as the Azure CLI's
+# documentation says it does.
+#
+#   FAKE_STORE_STATE  the directory the blobs live in
+#                     (az/ACCOUNT/CONTAINER/NAME, metadata beside each
+#                     as NAME.meta.json)
+#   FAKE_STORE_LOG    a file each call is appended to, as `az ARGS`
+#   FAKE_STORE_FAIL   an extended regex over `az ARGS`: a matching call
+#                     fails as a service error and changes nothing
+set -euo pipefail
+
+state="${FAKE_STORE_STATE:?}/az"
+echo "az $*" >>"${FAKE_STORE_LOG:-/dev/null}"
+if [ -n "${FAKE_STORE_FAIL:-}" ] && echo "az $*" | grep -Eq -- "$FAKE_STORE_FAIL"; then
+  echo "ERROR: Server failed to authenticate the request. ErrorCode:InternalError" >&2
+  exit 1
+fi
+[ "${1:-} ${2:-}" = "storage blob" ] || { echo "fake az: only storage blob is served" >&2; exit 64; }
+op="$3"
+shift 3
+account=""
+container=""
+name=""
+file=""
+meta=""
+none_match=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --account-name) account="$2"; shift 2 ;;
+    --container-name) container="$2"; shift 2 ;;
+    --name) name="$2"; shift 2 ;;
+    --file) file="$2"; shift 2 ;;
+    --metadata) meta="$2"; shift 2 ;;
+    --if-none-match) none_match="$2"; shift 2 ;;
+    --auth-mode | --output) shift 2 ;;
+    --only-show-errors | --no-progress) shift ;;
+    *) echo "fake az: unknown flag $1" >&2; exit 64 ;;
+  esac
+done
+blob="$state/$account/$container/$name"
+
+case "$op" in
+  show)
+    if [ ! -f "$blob" ]; then
+      echo "ERROR: The specified blob does not exist. ErrorCode:BlobNotFound" >&2
+      exit 3
+    fi
+    jq -n --slurpfile m "$blob.meta.json" --arg n "$name" --arg c "$container" \
+      '{name: $n, container: $c, metadata: $m[0]}'
+    ;;
+  upload)
+    if [ "$none_match" = '*' ] && [ -f "$blob" ]; then
+      echo "ERROR: The specified blob already exists. ErrorCode:BlobAlreadyExists" >&2
+      exit 1
+    fi
+    mkdir -p "$(dirname "$blob")"
+    cp "$file" "$blob"
+    printf '%s' "$meta" | tr ' ' '\n' | jq -Rn '[inputs | select(length > 0) | capture("^(?<key>[^=]*)=(?<value>.*)$")] | from_entries' >"$blob.meta.json"
+    echo '{"etag": "\"fake\""}'
+    ;;
+  *)
+    echo "fake az: no storage blob $op" >&2
+    exit 64
+    ;;
+esac

@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# A stand-in for `gcloud storage` that keeps Cloud Storage buckets in a
+# directory, for the release actions' test.sh: `objects describe --raw`
+# and a create-only `cp`, answering as gcloud 570 does (its not-found
+# line was observed against a public bucket).
+#
+#   FAKE_STORE_STATE  the directory the objects live in (gs/BUCKET/KEY,
+#                     metadata beside each as KEY.meta.json)
+#   FAKE_STORE_LOG    a file each call is appended to, as `gcloud ARGS`
+#   FAKE_STORE_FAIL   an extended regex over `gcloud ARGS`: a matching
+#                     call fails as a service error and changes nothing
+set -euo pipefail
+
+state="${FAKE_STORE_STATE:?}/gs"
+echo "gcloud $*" >>"${FAKE_STORE_LOG:-/dev/null}"
+if [ -n "${FAKE_STORE_FAIL:-}" ] && echo "gcloud $*" | grep -Eq -- "$FAKE_STORE_FAIL"; then
+  echo "ERROR: (gcloud.storage) HTTPError 503: Service Unavailable" >&2
+  exit 1
+fi
+[ "${1:-}" = storage ] || { echo "fake gcloud: only storage is served" >&2; exit 64; }
+
+case "$2 ${3:-}" in
+  "objects describe")
+    url="$4"
+    object="$state/${url#gs://}"
+    if [ ! -f "$object" ]; then
+      echo "ERROR: (gcloud.storage.objects.describe) $url not found: 404." >&2
+      exit 1
+    fi
+    rest="${url#gs://}"
+    jq -n --slurpfile m "$object.meta.json" --arg b "${rest%%/*}" --arg n "${rest#*/}" \
+      '{kind: "storage#object", bucket: $b, name: $n, metadata: $m[0]}'
+    ;;
+  "cp "*)
+    file="$3"
+    url="$4"
+    shift 4
+    meta=""
+    generation=""
+    for arg in "$@"; do
+      case "$arg" in
+        --custom-metadata=*) meta="${arg#--custom-metadata=}" ;;
+        --if-generation-match=*) generation="${arg#--if-generation-match=}" ;;
+        *) echo "fake gcloud: unknown flag $arg" >&2; exit 64 ;;
+      esac
+    done
+    object="$state/${url#gs://}"
+    if [ "$generation" = 0 ] && [ -f "$object" ]; then
+      echo "ERROR: HTTPError 412: At least one of the pre-conditions you specified did not hold." >&2
+      exit 1
+    fi
+    mkdir -p "$(dirname "$object")"
+    cp "$file" "$object"
+    printf '%s' "$meta" | tr ',' '\n' | jq -Rn '[inputs | select(length > 0) | capture("^(?<key>[^=]*)=(?<value>.*)$")] | from_entries' >"$object.meta.json"
+    echo "Copying file://$file to $url" >&2
+    ;;
+  *)
+    echo "fake gcloud: not served: $*" >&2
+    exit 64
+    ;;
+esac

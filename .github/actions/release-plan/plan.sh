@@ -14,6 +14,9 @@
 # first release of a (line, channel) that waits holds back every later
 # one of the same pair.
 #
+# decide's `published` decisions, each channel's current release with
+# its tag in place, are passed on as they are: they need no gate.
+#
 # Inputs come from INPUT_* variables the action sets; results are step
 # outputs.
 set -euo pipefail
@@ -84,8 +87,8 @@ esac
 jq -e . "$work/decide.json" >/dev/null 2>&1 ||
   fail "relmap decide wrote no JSON document"
 schema="$(jq -r '.schema // "none"' "$work/decide.json")"
-if [ "$schema" != 2 ]; then
-  fail "relmap decide wrote a document of schema $schema; this action reads schema 2. Use a release-plan of the same revision as the relmap that decides."
+if [ "$schema" != 3 ]; then
+  fail "relmap decide wrote a document of schema $schema; this action reads schema 3. Use a release-plan of the same revision as the relmap that decides."
 fi
 
 head="$(jq -r '.head // ""' "$work/decide.json")"
@@ -119,6 +122,9 @@ gated() {
 }
 
 jq -c '.decisions[] | select(.decision == "release")' "$work/decide.json" >"$work/releases.ndjson"
+# The channels' current releases, tagged already: nothing to gate, only
+# to verify (release-verify) and to finish where a publish broke off.
+published="$(jq -c '[.decisions[] | select(.decision == "published")]' "$work/decide.json")"
 
 : >"$work/publish.ndjson"
 : >"$work/waiting.ndjson"
@@ -150,4 +156,6 @@ count="$(jq length <<<"$releases")"
 out releases "$releases"
 out count "$count"
 out waiting "$waiting"
-echo "release-plan: $count release(s) to publish, $(jq length <<<"$waiting") waiting" >&2
+out published "$published"
+out published-count "$(jq length <<<"$published")"
+echo "release-plan: $count release(s) to publish, $(jq length <<<"$waiting") waiting, $(jq length <<<"$published") published" >&2

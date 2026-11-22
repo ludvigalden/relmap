@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# A stand-in for crane that keeps tiny OCI registries in a directory,
+# for the release actions' test.sh: the tags of each repository and the
+# digests they point at, through the commands release-oci and
+# release-verify run.
+#
+#   FAKE_CRANE_STATE  the directory the registries live in: tags.json,
+#                     {"REGISTRY/REPOSITORY": {"TAG": "sha256:..."}}
+#   FAKE_CRANE_LOG    a file each call is appended to, as `crane ARGS`
+#   FAKE_CRANE_FAIL   an extended regex over `crane ARGS`: a matching
+#                     call fails as a registry error and changes nothing
+set -euo pipefail
+
+state="${FAKE_CRANE_STATE:?}"
+mkdir -p "$state"
+[ -f "$state/tags.json" ] || echo '{}' >"$state/tags.json"
+echo "crane $*" >>"${FAKE_CRANE_LOG:-/dev/null}"
+if [ -n "${FAKE_CRANE_FAIL:-}" ] && echo "crane $*" | grep -Eq -- "$FAKE_CRANE_FAIL"; then
+  echo "Error: PUT https://registry.test/v2/: UNAVAILABLE: service unavailable" >&2
+  exit 1
+fi
+
+# REPO, and TAG or DIGEST, of a reference.
+split_ref() {
+  case "$1" in
+    *@*) repo="${1%@*}"; tag=""; digest="${1#*@}" ;;
+    *) repo="${1%:*}"; tag="${1##*:}"; digest="" ;;
+  esac
+}
+
+resolve() {
+  split_ref "$1"
+  if [ -n "$tag" ]; then
+    digest="$(jq -r --arg r "$repo" --arg t "$tag" '.[$r][$t] // ""' "$state/tags.json")"
+  elif ! jq -e --arg r "$repo" --arg d "$digest" '.[$r] // {} | any(.[]; . == $d)' "$state/tags.json" >/dev/null; then
+    digest=""
+  fi
+  if [ -z "$digest" ]; then
+    echo "Error: GET https://${repo%%/*}/v2/${repo#*/}/manifests/${tag:-$digest}: MANIFEST_UNKNOWN: manifest unknown" >&2
+    exit 1
+  fi
+}
+
+set_tag() {
+  jq --arg r "$1" --arg t "$2" --arg d "$3" '.[$r][$t] = $d' "$state/tags.json" >"$state/tags.new"
+  mv "$state/tags.new" "$state/tags.json"
+}
+
+case "${1:-}" in
+  digest)
+    resolve "$2"
+    echo "$digest"
+    ;;
+  push)
+    layout="$2"
+    [ -d "$layout" ] || { echo "Error: $layout is not an OCI layout" >&2; exit 1; }
+    split_ref "$3"
+    pushed="$(jq -r '.manifests[0].digest' "$layout/index.json")"
+    set_tag "$repo" "$tag" "$pushed"
+    echo "$repo@$pushed"
+    ;;
+  tag)
+    resolve "$2"
+    set_tag "$repo" "$3" "$digest"
+    echo "$repo:$3"
+    ;;
+  ls)
+    jq -e --arg r "$2" 'has($r)' "$state/tags.json" >/dev/null || {
+      echo "Error: GET https://${2%%/*}/v2/${2#*/}/tags/list: NAME_UNKNOWN: repository name not known to registry" >&2
+      exit 1
+    }
+    jq -r --arg r "$2" '.[$r] | keys[]' "$state/tags.json"
+    ;;
+  *)
+    echo "fake crane: not served: $*" >&2
+    exit 64
+    ;;
+esac

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Runs publish.sh against fake-gh, a GitHub kept in a directory, with
-# no network: a fresh publish, a run again after a failure in each of
-# its steps, and the states it must refuse. Each case starts from the
-# state the previous steps left, as a re-run would.
+# Runs publish.sh against fake-gh (../release-lib/fakes/gh), a GitHub
+# kept in a directory, with no network, as relmap's publish job runs it:
+# the stage step, release-mint, then the publish step. A fresh release,
+# a run again after a failure in each of them, and the states they must
+# refuse. Each case starts from the state the previous steps left, as a
+# re-run would.
 #
 #   .github/actions/release-github/test.sh
 #
@@ -10,17 +12,18 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+fakes="$here/../release-lib/fakes"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
-ln -s "$here/fake-gh" "$work/bin/gh"
+ln -s "$fakes/gh" "$work/bin/gh"
 
 COMMIT=3333333333333333333333333333333333333333
 OTHER=4444444444444444444444444444444444444444
 TAGOBJ=abababababababababababababababababababab
 TARGETS="x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-apple-darwin aarch64-apple-darwin"
 
-# A release decision of schema 2 for relmap $1 built from $2.
+# A release decision of schema 3 for relmap $1 built from $2.
 decision() {
   local version="$1" commit="$2"
   jq -nc --arg v "$version" --arg c "$commit" --arg triples "$TARGETS" '
@@ -34,9 +37,7 @@ decision() {
          publish: [{artifact: "relmap-archive", kind: "tarball", checksum: "sha256",
            version_embedded: true,
            files: [$t[] | {platform: ., name: "relmap-\($v)-\(.).tar.gz"}],
-           to: ["github"],
-           targets: [{name: "github", kind: "github-release", repo: "o/r",
-             access: null, dist_tag: null, formula: null, environments: []}]}]}],
+           targets: [{name: "github", kind: "github-release", repo: "o/r"}]}]}],
        order: ["relmap-archive"]}'
 }
 
@@ -56,17 +57,47 @@ fresh() {
 }
 
 failures=0
-# run NAME EXPECT_EXIT [STDERR_PATTERN]: one publish of $RELEASE.
+# STEPS: what run runs, in order, stopping at the first failure: the
+# stage step, release-mint, the publish step.
+STEPS="stage mint publish"
+# run NAME EXPECT_EXIT [STDERR_PATTERN]: the STEPS for $RELEASE.
 run() {
-  local name="$1" expect="$2" pattern="${3:-}" status=0
+  local name="$1" expect="$2" pattern="${3:-}" status=0 step
   : >"$work/log"
-  PATH="$work/bin:$PATH" FAKE_GH_STATE="$work/state" FAKE_GH_LOG="$work/log" \
-    INPUT_RELEASE="$RELEASE" INPUT_FILES="$work/files" \
-    "$here/publish.sh" >"$work/stdout" 2>"$work/stderr" || status=$?
+  : >"$work/stderr"
+  for step in $STEPS; do
+    if [ "$step" = mint ]; then
+      PATH="$work/bin:$PATH" FAKE_GH_STATE="$work/state" FAKE_GH_LOG="$work/log" \
+        GITHUB_REPOSITORY=o/r INPUT_RELEASE="$RELEASE" INPUT_FILES="$work/files" \
+        "$here/../release-mint/mint.sh" >"$work/stdout" 2>>"$work/stderr" || status=$?
+    else
+      PATH="$work/bin:$PATH" FAKE_GH_STATE="$work/state" FAKE_GH_LOG="$work/log" \
+        INPUT_STEP="$step" INPUT_RELEASE="$RELEASE" INPUT_FILES="$work/files" \
+        "$here/publish.sh" >"$work/stdout" 2>>"$work/stderr" || status=$?
+    fi
+    [ "$status" = 0 ] || break
+  done
   verdict=ok
   if [ "$status" != "$expect" ]; then
     verdict="FAIL (exit $status, want $expect)"
   elif [ -n "$pattern" ] && ! grep -q -- "$pattern" "$work/stderr"; then
+    verdict="FAIL (stderr lacks: $pattern)"
+  fi
+  report "$name"
+}
+
+# step_run NAME EXPECT_EXIT PATTERN: publish.sh once, with the step
+# input $STEPS as it is.
+step_run() {
+  local name="$1" expect="$2" pattern="$3" status=0
+  : >"$work/log"
+  PATH="$work/bin:$PATH" FAKE_GH_STATE="$work/state" FAKE_GH_LOG="$work/log" \
+    INPUT_STEP="$STEPS" INPUT_RELEASE="$RELEASE" INPUT_FILES="$work/files" \
+    "$here/publish.sh" >"$work/stdout" 2>"$work/stderr" || status=$?
+  verdict=ok
+  if [ "$status" != "$expect" ]; then
+    verdict="FAIL (exit $status, want $expect)"
+  elif ! grep -q -- "$pattern" "$work/stderr"; then
     verdict="FAIL (stderr lacks: $pattern)"
   fi
   report "$name"
@@ -207,8 +238,9 @@ for mode in digest download; do
   build 0.3.0
   FAKE_GH_FAIL='PATCH ' run "d fails, then the files are rebuilt with other digests" 1 "could not publish"
   build 0.3.0 rebuilt
-  run "re-run keeps the draft's assets, which the tag lists" 0 "published relmap 0.3.0"
-  check "uploads nothing" eval 'writes "^POST .*/assets\?name=" 0'
+  run "re-run keeps the draft's assets, and mint refuses the rebuild" 1 "lists other digests than the files of relmap 0.3.0"
+  check "uploads nothing and publishes nothing" eval 'writes "^POST .*/assets\?name=" 0 && writes "^PATCH " 0'
+  STEPS=publish run "the publish step alone publishes the draft the tag lists" 0 "published relmap 0.3.0"
   check "publishes what the tag lists" published_ok 0.3.0
 
   fresh
@@ -252,6 +284,31 @@ for mode in digest download; do
   echo tampered >"$work/state/assets/$id"
   run "published release with another digest" 1 "does not carry what its tag lists: relmap-0.3.0-x86_64-unknown-linux-gnu.tar.gz (sha256"
   check "changes nothing" no_writes
+
+  # The steps in the wrong order, or misnamed.
+  fresh
+  build 0.3.0
+  STEPS=publish run "publish before stage and mint" 1 "run release-mint between the stage and publish steps"
+  check "changes nothing" no_writes
+  STEPS=stage run "stage alone" 0 "staged relmap 0.3.0"
+  check "mints no tag" no_tags
+  STEPS=publish run "publish before mint" 1 "run release-mint between the stage and publish steps"
+  check "changes nothing" no_writes
+  STEPS="mint publish" run "then mint and publish" 0 "published relmap 0.3.0"
+  check "publishes" published_ok 0.3.0
+  fresh
+  build 0.3.0
+  STEPS=mint run "mint with no draft" 0 "minted the tag v0.3.0"
+  STEPS=publish run "publish with a tag but no draft" 1 "no draft release of v0.3.0 to publish: run the stage step first"
+  check "changes nothing" no_writes
+  STEPS="stage publish" run "stage under the minted tag, then publish" 0 "published relmap 0.3.0"
+  check "publishes" published_ok 0.3.0
+  for bad in "" release; do
+    fresh
+    build 0.3.0
+    STEPS="$bad" step_run "the step input is '$bad'" 1 "give stage (before release-mint) or publish (after it)"
+    check "calls nothing" no_calls
+  done
 
   # Two releases in a row, as the publish job runs them.
   fresh

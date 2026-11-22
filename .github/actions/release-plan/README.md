@@ -41,9 +41,10 @@ go ahead.
 ## Failures
 
 The step fails, with decide's own stderr shown, when decide exits 1
-(a decision is an `error`: uncovered commits, a published version
-changed, a tag moved; each gets an annotation) or 3 (it could not
-decide). It also fails on a document whose `schema` is not 2, the
+(a decision is an `error`: uncovered commits, unreleased code, a
+published version changed, a tag moved; each gets an annotation) or 3
+(it could not decide). It also fails on a document whose `schema` is
+not 3, the
 contract this action reads: use the action from the same revision as
 the relmap that decides.
 
@@ -55,16 +56,28 @@ the relmap that decides.
 | `token`             | `github.token`    | reads this repository's workflow runs (actions read) |
 | `working-directory` | `.`               | the repository root holding `map/`                   |
 
-| Output     | What it holds                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| `releases` | a JSON array of the release decisions to publish, in decide's order                           |
-| `count`    | how many `releases` holds; `'0'` when there is nothing to publish                             |
-| `waiting`  | a JSON array of the release decisions that wait for an older commit's gate, or behind another |
+| Output            | What it holds                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `releases`        | a JSON array of the release decisions to publish, in decide's order                                     |
+| `count`           | how many `releases` holds; `'0'` when there is nothing to publish                                       |
+| `waiting`         | a JSON array of the release decisions that wait for an older commit's gate, or behind another           |
+| `published`       | a JSON array of decide's `published` decisions: each line and channel's current release, tagged already |
+| `published-count` | how many `published` holds                                                                              |
 
 Each decision is decide's object unchanged (`line`, `channel`,
-`version`, `tag`, `build_commit`, `tag_message`, `components` with
-what each artifact publishes and where), ready for a build matrix and
-for the release-github action.
+`version`, `tag`, `build_commit`, `tag_message`, `order`, `components`
+with each artifact's files and the targets it goes to), ready for a
+build matrix and for the release actions.
+
+## Published releases
+
+decide also gives each line and channel's current release, already
+tagged with the right identity at its release commit, as a `published`
+decision with the same fields. The action passes them on in `published`
+without a gate (nothing is built from them by default): give them to
+[release-verify](../release-verify/README.md), which says which are
+incomplete, so a pipeline can finish a publish that broke off after
+the tag was minted.
 
 The job needs `actions: read` for the runs query, and `contents: read`.
 
@@ -73,8 +86,9 @@ The job needs `actions: read` for the runs query, and `contents: read`.
 `test.sh` runs the script against stubs of `relmap` and `gh` and a
 local origin, with no network: nothing to release, a release at the
 run's commit, one at an older commit with and without a green run, two
-versions where the first waits, an `error` decision, decide failing to
-decide, and a schema 1 document.
+versions where the first waits, a `published` decision beside a release
+and alone (no gate asked), an `error` decision, decide failing to
+decide, and a schema 2 document.
 
 ```sh
 .github/actions/release-plan/test.sh

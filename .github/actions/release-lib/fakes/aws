@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# A stand-in for `aws s3api` that keeps S3 buckets in a directory, for
+# the release actions' test.sh: head-object and a create-only
+# put-object, answering as the AWS CLI v2 does.
+#
+#   FAKE_STORE_STATE  the directory the objects live in (s3/BUCKET/KEY,
+#                     metadata beside each as KEY.meta.json)
+#   FAKE_STORE_LOG    a file each call is appended to, as `aws ARGS`
+#   FAKE_STORE_FAIL   an extended regex over `aws ARGS`: a matching
+#                     call fails as a service error and changes nothing
+set -euo pipefail
+
+state="${FAKE_STORE_STATE:?}/s3"
+echo "aws $*" >>"${FAKE_STORE_LOG:-/dev/null}"
+if [ -n "${FAKE_STORE_FAIL:-}" ] && echo "aws $*" | grep -Eq -- "$FAKE_STORE_FAIL"; then
+  echo "An error occurred (InternalError) when calling the operation: We encountered an internal error." >&2
+  exit 254
+fi
+[ "${1:-}" = s3api ] || { echo "fake aws: only s3api is served" >&2; exit 64; }
+op="$2"
+shift 2
+bucket=""
+key=""
+body=""
+meta=""
+none_match=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --bucket) bucket="$2"; shift 2 ;;
+    --key) key="$2"; shift 2 ;;
+    --body) body="$2"; shift 2 ;;
+    --metadata) meta="$2"; shift 2 ;;
+    --if-none-match) none_match="$2"; shift 2 ;;
+    --output) shift 2 ;;
+    *) echo "fake aws: unknown flag $1" >&2; exit 64 ;;
+  esac
+done
+object="$state/$bucket/$key"
+
+case "$op" in
+  head-object)
+    if [ ! -f "$object" ]; then
+      echo "An error occurred (404) when calling the HeadObject operation: Not Found" >&2
+      exit 254
+    fi
+    jq -n --slurpfile m "$object.meta.json" --arg n "$(wc -c <"$object" | tr -d ' ')" \
+      '{AcceptRanges: "bytes", ContentLength: ($n | tonumber), Metadata: $m[0]}'
+    ;;
+  put-object)
+    if [ "$none_match" = '*' ] && [ -f "$object" ]; then
+      echo "An error occurred (PreconditionFailed) when calling the PutObject operation: At least one of the pre-conditions you specified did not hold" >&2
+      exit 254
+    fi
+    mkdir -p "$(dirname "$object")"
+    cp "$body" "$object"
+    # sha256=HEX[,k=v...]
+    printf '%s' "$meta" | tr ',' '\n' | jq -Rn '[inputs | select(length > 0) | capture("^(?<key>[^=]*)=(?<value>.*)$")] | from_entries' >"$object.meta.json"
+    echo '{"ETag": "\"fake\""}'
+    ;;
+  *)
+    echo "fake aws: no s3api $op" >&2
+    exit 64
+    ;;
+esac

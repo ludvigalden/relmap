@@ -1,0 +1,85 @@
+# release-mint
+
+A composite action that creates the annotated tag of one release
+decision of `relmap decide` at its `build_commit`. The tag is the
+release's commitment: it is created after the build and after what can
+be staged privately (the GitHub draft), and before anything is
+published anywhere, and every publisher reads it and refuses files it
+does not list.
+
+```yaml
+- uses: ludvigalden/relmap/.github/actions/release-mint@main
+  with:
+    release: ${{ toJSON(matrix.release) }}
+    files: dist
+```
+
+## The tag
+
+- Name: the decision's `tag`; object: its `build_commit`.
+- Message: `tag_message` on the first line, a blank line, then the
+  `sha256sum` lines of every file of the release (all artifacts, all
+  platforms), sorted by name:
+
+  ```text
+  blake3:…
+
+  0b9c…  tern-1.4.0-aarch64-apple-darwin.tar.gz
+  7d1e…  tern-1.4.0-x86_64-unknown-linux-gnu.tar.gz
+  a4f2…  tern-api-1.4.0.oci.tar
+  c8e0…  tern-runtime-1.4.0.tgz
+  ```
+
+`git cat-file tag <tag>` shows what was released, and the GitHub
+release's `SHA256SUMS` is the same lines for its own files.
+
+It is written through the Git database API: `POST git/tags` makes the
+tag object, then `POST git/refs` the ref, which fails when the ref
+exists, so a tag made meanwhile by anyone is never taken over.
+
+## Running it again
+
+- No tag yet: it is minted. A stray tag object from a run that failed
+  before its ref is harmless; the re-run makes another.
+- A tag of that name exists: it is accepted only when it is annotated,
+  peels to `build_commit`, its first line is `tag_message`, and its
+  digest lines equal those of `files`; the step then changes nothing.
+  Anything else fails the step without writing: a lightweight tag,
+  another commit, another message, another list of files, or files
+  rebuilt with other digests (a build that is not reproducible cannot
+  be published under a tag minted from another one).
+- A `published` decision is accepted the same way; with no tag at all,
+  the step fails (decide read other tags than the repository has).
+
+## Inputs and outputs
+
+| Input        | Default             | What it does                                                |
+| ------------ | ------------------- | ----------------------------------------------------------- |
+| `release`    |                     | one release or published decision (schema 3), as JSON       |
+| `files`      |                     | the directory holding exactly every file of the release     |
+| `repository` | `github.repository` | the repository to mint in, the one holding the build commit |
+| `token`      | `github.token`      | writes the repository's contents (`contents: write`)        |
+
+`files` must hold exactly the release's files, no more and no fewer; a
+`SHA256SUMS` there (release-github's `stage` writes one) is ignored.
+
+| Output    | What it holds                                     |
+| --------- | ------------------------------------------------- |
+| `tag`     | the tag's name                                    |
+| `created` | `true` when this run created it, else `false`     |
+| `sums`    | the sha256sum lines the tag lists, sorted by name |
+
+## Testing
+
+`test.sh` runs the script against the fake `gh` of
+[`../release-lib/fakes`](../release-lib/README.md) with the sample
+release there: a fresh mint listing all five files of four artifacts; a
+re-run once minted; a re-run after the tag object or the ref fails; a
+rebuild with other digests; a missing file; a `SHA256SUMS` beside the
+files; a lightweight tag, one at another commit, one with another
+message and one listing other files; a `published` decision with and
+without its tag; a `none` decision.
+
+```sh
+.github/actions/release-mint/test.sh
+```

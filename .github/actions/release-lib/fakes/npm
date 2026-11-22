@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# A stand-in for npm that keeps a tiny registry in a directory, for the
+# release actions' test.sh: the commands release-npm and release-verify
+# run, answering as npm 10 does (`--json` errors as {"error":{"code"}}).
+#
+#   FAKE_NPM_STATE  the directory the registry lives in: one tarball
+#                   per version under tarballs/, dist-tags.json
+#   FAKE_NPM_LOG    a file each call is appended to, as `npm ARGS`
+#   FAKE_NPM_FAIL   an extended regex over `npm ARGS`: a matching call
+#                   fails as a registry error and changes nothing
+set -euo pipefail
+
+state="${FAKE_NPM_STATE:?}"
+mkdir -p "$state/tarballs"
+[ -f "$state/dist-tags.json" ] || echo '{}' >"$state/dist-tags.json"
+echo "npm $*" >>"${FAKE_NPM_LOG:-/dev/null}"
+
+# npm's error lines for the HTTP status $1: its code is E and the
+# status.
+npm_error() {
+  echo "npm error code E$1" >&2
+  echo "npm error $1 $2" >&2
+}
+
+if [ -n "${FAKE_NPM_FAIL:-}" ] && echo "npm $*" | grep -Eq -- "$FAKE_NPM_FAIL"; then
+  npm_error 500 "Internal Server Error"
+  exit 1
+fi
+
+# The file a version's tarball is kept in.
+kept() {
+  printf '%s/tarballs/%s@%s.tgz' "$state" "$(printf '%s' "$1" | tr '/' '+')" "$2"
+}
+
+e404() {
+  local status=404
+  npm_error "$status" "'$1' is not in this registry."
+  jq -n --arg s "$1" --arg code "E$status" '{error: {code: $code, summary: "No match found for \($s)"}}'
+  exit 1
+}
+
+has_package() {
+  ls "$state/tarballs/$(printf '%s' "$1" | tr '/' '+')@"* >/dev/null 2>&1
+}
+
+# NAME@VERSION, with a scope's leading @ kept.
+split_spec() {
+  local spec="$1" rest
+  case "$spec" in
+    @*) rest="${spec#@}"; pkg="@${rest%%@*}"; ver="${rest#*@}"; [ "$ver" != "$rest" ] || ver="" ;;
+    *) pkg="${spec%%@*}"; ver="${spec#*@}"; [ "$ver" != "$spec" ] || ver="" ;;
+  esac
+}
+
+tags_set() {
+  jq --arg p "$1" --arg t "$2" --arg v "$3" '.[$p][$t] = $v' "$state/dist-tags.json" >"$state/dist-tags.new"
+  mv "$state/dist-tags.new" "$state/dist-tags.json"
+}
+
+case "${1:-}" in
+  view)
+    split_spec "$2"
+    field="$3"
+    has_package "$pkg" || e404 "$2"
+    case "$field" in
+      dist-tags)
+        jq --arg p "$pkg" '.[$p] // {}' "$state/dist-tags.json"
+        ;;
+      dist.integrity)
+        [ -f "$(kept "$pkg" "$ver")" ] || e404 "$2"
+        printf '"sha512-%s"\n' "$(openssl dgst -sha512 -binary "$(kept "$pkg" "$ver")" | openssl base64 -A)"
+        ;;
+      *) echo "fake npm: no field $field" >&2; exit 64 ;;
+    esac
+    ;;
+  publish)
+    file="$2"
+    shift 2
+    tag=latest
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --tag) tag="$2"; shift 2 ;;
+        --access) shift 2 ;;
+        --provenance) shift ;;
+        *) echo "fake npm: unknown publish flag $1" >&2; exit 64 ;;
+      esac
+    done
+    manifest="$(tar -tzf "$file" | grep -m 1 -E '^[^/]+/package\.json$')"
+    pkg="$(tar -xzOf "$file" "$manifest" | jq -r .name)"
+    ver="$(tar -xzOf "$file" "$manifest" | jq -r .version)"
+    if [ -f "$(kept "$pkg" "$ver")" ]; then
+      npm_error 403 "You cannot publish over the previously published versions: $ver."
+      exit 1
+    fi
+    cp "$file" "$(kept "$pkg" "$ver")"
+    tags_set "$pkg" "$tag" "$ver"
+    echo "+ $pkg@$ver"
+    ;;
+  dist-tag)
+    case "$2" in
+      add)
+        split_spec "$3"
+        [ -f "$(kept "$pkg" "$ver")" ] || e404 "$3"
+        tags_set "$pkg" "$4" "$ver"
+        echo "+$4: $pkg@$ver"
+        ;;
+      rm)
+        jq --arg p "$3" --arg t "$4" 'del(.[$p][$t])' "$state/dist-tags.json" >"$state/dist-tags.new"
+        mv "$state/dist-tags.new" "$state/dist-tags.json"
+        echo "-$4: $3"
+        ;;
+      *) echo "fake npm: no dist-tag $2" >&2; exit 64 ;;
+    esac
+    ;;
+  pack)
+    split_spec "$2"
+    [ "$3" = --pack-destination ] || { echo "fake npm: pack wants --pack-destination" >&2; exit 64; }
+    [ -f "$(kept "$pkg" "$ver")" ] || e404 "$2"
+    name="$(printf '%s' "${pkg#@}" | tr '/' '-')-$ver.tgz"
+    cp "$(kept "$pkg" "$ver")" "$4/$name"
+    jq -n --arg f "$name" '[{filename: $f}]'
+    ;;
+  *)
+    echo "fake npm: not served: $*" >&2
+    exit 64
+    ;;
+esac

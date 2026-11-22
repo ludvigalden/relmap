@@ -1,0 +1,45 @@
+# Mints the annotated tag of one release decision of `relmap decide`
+# at its build commit. See README.md beside this file.
+name: Mint a relmap release's tag
+description: >-
+  Create the annotated tag of a release decision at its build commit,
+  listing the SHA-256 digest of every file of the release, once the
+  build is done and before anything is published; a re-run accepts only
+  the same tag with the same digests.
+
+inputs:
+  release:
+    description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
+    required: true
+  files:
+    description: The directory holding exactly every file of the release, of all its artifacts and platforms.
+    required: true
+  repository:
+    description: The repository to mint the tag in, as owner/name; the one holding the build commit.
+    default: ${{ github.repository }}
+  token:
+    description: A token that can write the repository's contents (contents write).
+    default: ${{ github.token }}
+
+outputs:
+  tag:
+    description: The tag's name.
+    value: ${{ steps.mint.outputs.tag }}
+  created:
+    description: "'true' when this run created the tag, 'false' when it was there with the same digests."
+    value: ${{ steps.mint.outputs.created }}
+  sums:
+    description: The sha256sum lines the tag's annotation lists, sorted by name.
+    value: ${{ steps.mint.outputs.sums }}
+
+runs:
+  using: composite
+  steps:
+    - id: mint
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/mint.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
