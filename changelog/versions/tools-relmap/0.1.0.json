@@ -1,0 +1,20 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "initial",
+  "changes": [],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [],
+  "id": "relmap",
+  "identity": "blake3:d2071b9ecee76bf3fbc107e6133acc644508811d5f2f3b8e30bcb2fb5cff9c7b",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "line",
+  "rebuilt_at": null,
+  "release": "changelog/releases/2026/11/16/relmap-0.1.0.kdl",
+  "schema": 1,
+  "version": "0.1.0"
+}

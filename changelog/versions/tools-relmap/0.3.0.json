@@ -1,0 +1,112 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006"
+      ],
+      "id": "changelog-commit-type",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "5adc9cac5b49d48e93a84e8cc744ea1b5eef9541"
+      ],
+      "id": "export-schema-names",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "9e11d355e8977a558d071dcb2e00e1b9e604369b",
+        "d0b7162bf017a6c8aede16c3611831cc3c3f6d97"
+      ],
+      "id": "graph-delivery-documents",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8f7a4951452e95c19d70bc9d29eda7ef80e0729c"
+      ],
+      "id": "lfs-rule",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7589462ac09b3e52f8a945cc3ee315f29f170daa",
+        "c1b92868ef343b6c2700620b05f79f0b7b50d897"
+      ],
+      "id": "pattern-scan",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "b3bde9d9efaa8198ddbc2c4bb5d9ad28f2ccdcb6"
+      ],
+      "id": "relmap-release-source",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3b0af8656fc25888ce17b57feaa49a078f26d0c1"
+      ],
+      "id": "scan-excuses-grouped",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "0db3837c3f4ecf42c3541636860bce14d8fc4105"
+      ],
+      "id": "unchecked-withhold",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "a51fbf7a8a5fe0c8bf7b4d16481f3a0790f325c0"
+      ],
+      "id": "undeclared-import",
+      "via": [
+        "pkg/rs/map-model",
+        "build",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006"
+  ],
+  "id": "relmap",
+  "identity": "blake3:2ea24cc5c99c039eb049057ebdc16584b631d12a79dead377127dd64d0b2b7b8",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "d8e7be5c5bf44f7ba75996aea5b8ec2189e28006",
+  "release": "changelog/releases/2026/11/22/relmap-0.3.0.kdl",
+  "schema": 1,
+  "version": "0.3.0"
+}

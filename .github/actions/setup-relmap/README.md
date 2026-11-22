@@ -210,23 +210,26 @@ the changelog's exports need `fetch-depth: 0`.
 ### Releasing what the changelog says
 
 `relmap decide` answers, per line and channel of the pushed branch,
-which sealed versions above the highest tagged one are to be released,
-lowest first, each with its `build_commit` (the newest commit that
-touched its release record) to build and tag; it reads git and the
-remote's tags and never tags or publishes. A release
-workflow turns its `release` decisions into a matrix:
+which sealed versions are to be released; it reads git and the
+remote's tags and never tags or publishes. Two actions beside this one
+turn that into releases once the gate has passed:
+[release-plan](../release-plan/README.md) says which releases this run
+may publish, and [release-github](../release-github/README.md)
+publishes one as a GitHub release and mints its tag. The build between
+them is the caller's own:
 
 ```yaml
-name: release
-on:
-  push:
-    branches: [main, staging]
-
 jobs:
-  decide:
+  plan:
+    needs: check
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
-      releases: ${{ steps.decide.outputs.releases }}
+      releases: ${{ steps.plan.outputs.releases }}
+      count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -234,38 +237,50 @@ jobs:
       - uses: ludvigalden/relmap/.github/actions/setup-relmap@main
         with:
           token: ${{ secrets.RELMAP_READ_TOKEN }}
-      - id: decide
-        run: |
-          relmap decide --branch "$GITHUB_REF_NAME" --json > decide.json
-          echo "releases=$(jq -c '[.decisions[] | select(.decision == "release")]' decide.json)" >> "$GITHUB_OUTPUT"
+      - id: plan
+        uses: ludvigalden/relmap/.github/actions/release-plan@main
 
-  release:
-    needs: decide
-    if: needs.decide.outputs.releases != '[]'
+  build:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
     strategy:
-      # Versions of one channel come lowest first; publish them in turn.
-      max-parallel: 1
       matrix:
-        release: ${{ fromJSON(needs.decide.outputs.releases) }}
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
     runs-on: ubuntu-latest
-    environment: ${{ matrix.release.channel }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.release.build_commit }}
-      # Build and publish matrix.release.line at matrix.release.version,
-      # then push matrix.release.tag on this commit, annotated with
-      # matrix.release.tag_message.
+      # Build the files matrix.release.components[].publish[].files
+      # name, and upload them as artifacts named after the release.
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      max-parallel: 1
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ matrix.release.line }}-${{ matrix.release.version }}-*
+          path: dist
+          merge-multiple: true
+      - uses: ludvigalden/relmap/.github/actions/release-github@main
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: dist
 ```
 
-`relmap export --target delivery` writes the same decisions as a
-document of what should be live, with each delivery's build and one
-total order across the lines, for a deploy that must respect it.
-
-A workflow that releases from a pushed tag instead can hold the tag to
-the changelog first, as relmap's own `release.yml` does: the tag must
-be the latest sealed release of its line (`relmap latest --json`) and
-the version files must agree (`relmap versions`).
+relmap's own `gate` workflow does this for relmap's archives, after
+its checks pass on a push to main. `relmap export --target delivery`
+writes the same decisions as a document of what should be live, with
+each delivery's build and one total order across the lines, for a
+deploy that must respect it.
 
 ### Previews
 

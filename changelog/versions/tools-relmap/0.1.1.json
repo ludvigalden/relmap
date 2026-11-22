@@ -1,0 +1,32 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "patch",
+  "changes": [
+    {
+      "commits": [
+        "91f83c72e77a04d18d582acbfb0cf1b39b2d5976"
+      ],
+      "id": "workspace-version",
+      "via": [
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "91f83c72e77a04d18d582acbfb0cf1b39b2d5976"
+  ],
+  "id": "relmap",
+  "identity": "blake3:5fb58058af4916463e30e57bf7395bfcc4fc95706f418d0d331dd8a6bf4a130e",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "91f83c72e77a04d18d582acbfb0cf1b39b2d5976",
+  "release": "changelog/releases/2026/11/17/relmap-0.1.1.kdl",
+  "schema": 1,
+  "version": "0.1.1"
+}

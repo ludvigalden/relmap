@@ -1,0 +1,554 @@
+{
+  "artifacts": [
+    "relmap-archive"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "21b24d0a9f0122d3969eff64236973be37581bc6",
+        "433a2e35198cedc42ab775ad78331c0e422b41d4"
+      ],
+      "id": "change-date-folders",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "21b24d0a9f0122d3969eff64236973be37581bc6"
+      ],
+      "id": "changes-and-rewrites-verbs",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "21b24d0a9f0122d3969eff64236973be37581bc6"
+      ],
+      "id": "coverage-base",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3297cd443e834b508af80b7ca9ea75a95698b73d"
+      ],
+      "id": "decide-exit",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "402eff9115dd5d764d05565db0e97c794df80a4b"
+      ],
+      "id": "dependency-scheduling",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "2e1d5c3c8b6c73a136830250302996fad5fb3f65"
+      ],
+      "id": "dependents-files",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "602c6b60157982c9f4d86c820a4187356c6a6f23"
+      ],
+      "id": "disabled-test-run",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e7fa52aa3208776981904075b6466107413c68bc"
+      ],
+      "id": "files-fixable",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c372742c91627776cd83ac26befac5862d0285ee"
+      ],
+      "id": "format-verdict-memo",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "237dced029af5d7722be02e327c8634219d9322a"
+      ],
+      "id": "incremental-tsc",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "05da84740855bbcf6cdb9c7a00e9937b43e4a72d"
+      ],
+      "id": "index-refusal",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "880a0cf8a232bd49a81f24c7017ab7c81b0a1a99"
+      ],
+      "id": "json-writer",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+      ],
+      "id": "junit-reports",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+      ],
+      "id": "maven-test",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "fd71ff96a65804cdb8b92eee119de13f2517d83d"
+      ],
+      "id": "max-tools-default",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "0e0101c3a585e483321e36a428d48b96562ea3ec"
+      ],
+      "id": "merged-profile-fixes",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "73af737af168b18c6a7fab69f2405b51c3210c39"
+      ],
+      "id": "merged-run-fixes",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "d22198a9fbaf45b016207741439345c257a368d6"
+      ],
+      "id": "one-session",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "73af737af168b18c6a7fab69f2405b51c3210c39"
+      ],
+      "id": "only-builtins",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+      ],
+      "id": "phpunit",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+      ],
+      "id": "phpunit-result-cache",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8788991521f6668cb13171154f8342cb7b568735"
+      ],
+      "id": "plan-predicts",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c0596e7aeabe004efed3e4323e17e97d6cc18c27"
+      ],
+      "id": "prerequisite-findings",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "3e08fa648065aef322d558fcb4684e1e463ed469"
+      ],
+      "id": "probe-one-line",
+      "via": [
+        "pkg/rs/tool-store",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "21d9899ff6003a2ebb4d3f2f708743b12de68949"
+      ],
+      "id": "profiles-betterleaks-tree",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "23d2f532fe545929efd85073c2b641b8de4401b8"
+      ],
+      "id": "profiles-core-text-hygiene",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "9d8af1c96e619362c9609d8bb937169dbd62548f"
+      ],
+      "id": "profiles-fixture-data-passed-by",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "2bb37ea7e4a088d02359396a411befc6f827559e"
+      ],
+      "id": "profiles-format-ungated",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "0e0101c3a585e483321e36a428d48b96562ea3ec"
+      ],
+      "id": "profiles-go-findings-tidy",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "237dced029af5d7722be02e327c8634219d9322a"
+      ],
+      "id": "profiles-pnpm-probe-touched-lock",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8e2a50bf1fcd11f0ee11298c633562c5e4c02a7d"
+      ],
+      "id": "profiles-python-tasks",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+      ],
+      "id": "profiles-ruby-zig-gleam",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "e27a1a920bebcc46b4bef0ec5581aa00ba832088"
+      ],
+      "id": "profiles-rust-locked",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8e2a50bf1fcd11f0ee11298c633562c5e4c02a7d"
+      ],
+      "id": "pytest-plugins",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "d16d6434667c673f9f44b8f9c61dc87ffac2093e"
+      ],
+      "id": "reading-pass-guard",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7b19b40adc0fbdf08fcbefc4eec082c554772a50"
+      ],
+      "id": "release-state",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "1731002a01543f4bf1544f5a27f8ab640a5ab244"
+      ],
+      "id": "relmap-release-tool",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "12e4346f972510e19f90ed88ec71eb8ecc2197d1",
+        "3076a85de7715066edaee887e5f86321574c80dd",
+        "8075a02d6446a5762701810e277e997cd5e55d8d",
+        "cd08135a105267b0e0033144e1389cbf2fc53b64"
+      ],
+      "id": "repositories-needed",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "cc241d46a3fe675b8dd5f17ab4f8c2232eb71d8c"
+      ],
+      "id": "ruby-tests",
+      "via": [
+        "input:library",
+        "data",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "1092d69b09d724d13a79481a8d648a1be6283332"
+      ],
+      "id": "rule-evaluation",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "8788991521f6668cb13171154f8342cb7b568735"
+      ],
+      "id": "scratch-names",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "097f90a369f6ccbda89c9938b80b2e533e506ca9"
+      ],
+      "id": "several-roots",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "21b24d0a9f0122d3969eff64236973be37581bc6"
+      ],
+      "id": "shallow-checkouts",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "7bd6940e56e003889efa1e2ac82f6acdf53e1d45"
+      ],
+      "id": "skip-rows",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "fd71ff96a65804cdb8b92eee119de13f2517d83d"
+      ],
+      "id": "slots-placeholder",
+      "via": [
+        "pkg/rs/run-model",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "d16d6434667c673f9f44b8f9c61dc87ffac2093e"
+      ],
+      "id": "staged-fix",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "435873b34057c2efce8624df57388b5b6a147938"
+      ],
+      "id": "suggest-first-map",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "12e4346f972510e19f90ed88ec71eb8ecc2197d1",
+        "2603efcdbf72c07f6dd44955967aff2f21ca19f6",
+        "cf9cc72cbd4d2ed21c7f07bf3296e47cc19350b7"
+      ],
+      "id": "tool-hints",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "be02661eecad3f8b3cae4d4b38586d0f1b3c4140",
+        "c47aa6ba2639d5df03625c41bc4f18016a6cc341",
+        "e1c8e4b0fde864b100f23d1487f066995a24b6f4",
+        "e6781fae2dac10456823023ce8fdf7476763d834",
+        "f880f757d6eaf9d7042c88be77b43c547d0842f0"
+      ],
+      "id": "tools-outside-run",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "c47aa6ba2639d5df03625c41bc4f18016a6cc341",
+        "f880f757d6eaf9d7042c88be77b43c547d0842f0"
+      ],
+      "id": "tools-record-contract",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "18f71dc680cea7140572269209397cfb19bec5e6"
+      ],
+      "id": "unchecked-files",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "59c81d4574408436bc868b9f9003049f03852e17"
+      ],
+      "id": "unhanded-widened",
+      "via": [
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "19dad94f9e2989f61918b0779116c200806bec29"
+      ],
+      "id": "vacuous-test-run",
+      "via": [
+        "pkg/rs/run-exec",
+        "build",
+        "tools/relmap"
+      ]
+    },
+    {
+      "commits": [
+        "6c87e1696508f2501668848aa051ea6917645b7c"
+      ],
+      "id": "zero-major-breaking-category",
+      "via": [
+        "pkg/rs/map-model",
+        "build",
+        "tools/relmap"
+      ]
+    }
+  ],
+  "channel": "stable",
+  "component": "tools-relmap",
+  "heads": [
+    "6c87e1696508f2501668848aa051ea6917645b7c"
+  ],
+  "id": "relmap",
+  "identity": "blake3:0ec3198dad97bd0233a8fe365fb53c3352c2fbe70a10126db8cb7929c7620361",
+  "line": "relmap",
+  "path": "tools/relmap",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "6c87e1696508f2501668848aa051ea6917645b7c",
+  "release": "changelog/releases/2026/11/20/relmap-0.2.0.kdl",
+  "schema": 1,
+  "version": "0.2.0"
+}
