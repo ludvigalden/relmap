@@ -1,0 +1,6 @@
+title: Sample
+description: >-
+  Shared context for work on the sample repository.
+path: github.com/example/sample/context
+requires: []
+default_profiles: [core]

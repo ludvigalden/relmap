@@ -1,0 +1,9 @@
+// A repository holding two context modules side by side, as ctxmod
+// lays them out: the shared one under context/ and the internal one
+// under context.internal/, which requires it. The recorded tool outputs
+// the cases replay are no part of it.
+repo sample {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/ctxmod/tools.kdl"
+    area "context" "context.internal"
+}

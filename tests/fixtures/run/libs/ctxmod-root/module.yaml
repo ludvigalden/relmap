@@ -1,0 +1,4 @@
+title: State
+path: github.com/example/state
+private: true
+holds: [work, sessions]

@@ -1,0 +1,112 @@
+// The ctxmod run library: ctxmod, the context-module command line, and
+// its clean-admission gate. A map that imports this document has its
+// actions in effect; each is named ctxmod.NAME, here too.
+//
+// ctxmod publishes no release artifacts: a source checkout is its only
+// install path, so the tool is taken from the host (or from the
+// executable CTXMOD_BINARY_PATH names, as ctxmod's own harness and
+// plugin take it) and never installed into the store. The hint is how
+// a host gets one.
+//
+// `ctxmod vet --root DIR` vets every context root at DIR, the modules
+// they declare and the modules they require: it exits 0 when it found
+// no error, warnings and notes included, 1 when it found one. With
+// --stdout-format json its standard output is one document whose
+// `diagnostics` carry each finding's code, severity, message, the
+// module path or directory it is about (`source_path`) and, where the
+// file is known, its absolute path (`location`) and position. A note
+// is informational: CTX-VET005, a tool declaration whose program is
+// looked up only at `tool run`, is the note a clean pass may carry, and
+// the vet action leaves it out (`ctxmod.admission`); `ctxmod.diagnostics`
+// reads every diagnostic, a map that wants the notes too names it:
+//
+//   configure ctxmod.vet {
+//       check "ctxmod" "vet" "--root" "." "--stdout-format" "json" {
+//           ok 0
+//           findings 1
+//           parse ctxmod.diagnostics
+//       }
+//   }
+//
+// A module's `requires` are fetched over the network unless
+// CTXMOD_WORKSPACE_DIRS (`:`-separated absolute paths, globs allowed)
+// names local checkouts holding them; a task inherits it from the
+// caller, under `--env clean` with `--env-allow CTXMOD_WORKSPACE_DIRS`.
+// Verified against ctxmod 0.1.0.
+profile ctxmod layer=ecosystem {
+    import "profile.kdl" repeated=coalesce
+
+    tool ctxmod {
+        about "ctxmod, the context-module command line"
+        version "ctxmod" "--version" match=#"^ctxmod (?<version>\d+\.\d+\.\d+\S*)"#
+        provide env "CTXMOD_BINARY_PATH"
+        provide host
+        hint "cargo install --locked --git https://github.com/ludvigalden/ctxmod ctxmod"
+    }
+
+    // The diagnostics of one vet: placed at the file where ctxmod names
+    // one, else at the directory or file `source_path` names when that
+    // is a path (a root without a manifest, a manifest without a path);
+    // a finding about a module by its path alone has no place in the
+    // tree. A note is info.
+    parser diagnostics format=json {
+        records "diagnostics"
+        path "location"
+        line "line"
+        column "col"
+        severity "severity" default=info {
+            map error error
+            map warning warn
+            map note info
+        }
+        rule "code"
+        message "message"
+        detail "correction"
+        match "source_path" #"^(?<path>/.+)$"#
+    }
+    // The same, less what the clean-admission gate accepts: the
+    // CTX-VET005 notes of tool declarations whose program is looked up
+    // only at `tool run`. Any other diagnostic, a note included, is a
+    // defect of the tree; any finding fails a run unless `fail-on` says
+    // otherwise, so a clean pass is a clean task.
+    parser admission format=json {
+        records "diagnostics"
+        where "code" differs="CTX-VET005"
+        path "location"
+        line "line"
+        column "col"
+        severity "severity" default=info {
+            map error error
+            map warning warn
+            map note info
+        }
+        rule "code"
+        message "message"
+        detail "correction"
+        match "source_path" #"^(?<path>/.+)$"#
+    }
+
+    // One task a repository: ctxmod reads every context root at the
+    // root it is given, so its members are the repository's context
+    // files, and a request on any of them runs the whole vet.
+    action vet kind=lint tool=ctxmod.ctxmod {
+        about "Vets the repository's context modules with ctxmod"
+        on files {
+            glob "module.yaml" "**/context/**" "**/context.*/**" "profile.yaml" "package.yaml" "skill.yaml" "source.yaml" "tool.yaml"
+            not-tags generated fixture
+        }
+        except "**/context.local/**"
+        narrow widen
+        check "ctxmod" "vet" "--root" "." "--stdout-format" "json" {
+            ok 0
+            findings 1
+            parse ctxmod.admission
+        }
+    }
+
+    action ctxmod-run kind=run tool=ctxmod.ctxmod {
+        about "Runs ctxmod with the arguments given after --"
+        on repo
+        run "ctxmod"
+    }
+}

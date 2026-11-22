@@ -1,0 +1,11 @@
+// The ctxmod library configured from the map: the vet reads every
+// diagnostic, the CTX-VET005 notes included, which are info.
+repo sample {
+    configure ctxmod.vet {
+        check "ctxmod" "vet" "--root" "." "--stdout-format" "json" {
+            ok 0
+            findings 1
+            parse ctxmod.diagnostics
+        }
+    }
+}

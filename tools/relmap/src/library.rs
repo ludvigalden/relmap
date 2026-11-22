@@ -45,6 +45,8 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/core/profile.kdl",
     "profiles/core/style.kdl",
     "profiles/core/tools.kdl",
+    "profiles/ctxmod/profile.kdl",
+    "profiles/ctxmod/tools.kdl",
     "profiles/dart/profile.kdl",
     "profiles/dart/tools.kdl",
     "profiles/deno/profile.kdl",
