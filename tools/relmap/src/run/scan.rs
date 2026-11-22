@@ -192,10 +192,9 @@ fn header_path(rest: &str) -> Option<String> {
     unquoted.strip_prefix("b/").map(str::to_owned)
 }
 
-/// The added lines of a commit's patch against its first parent (all of
-/// its lines for a root commit), and the paths it touches. A merge's
-/// combined diff has a column per parent: a line is added when every
-/// column holds `+`, and it is in the merge's tree unless one holds `-`.
+/// The added lines of a commit's patch (all of a root commit's lines),
+/// and the paths it touches. A merge's combined diff has a column per
+/// parent: a line is added only where every column holds `+`.
 fn added(patch: &str, parents: usize) -> Vec<(String, Vec<(u32, String)>)> {
     let columns = parents.max(1);
     let mut files: Vec<(String, Vec<(u32, String)>)> = Vec::new();
