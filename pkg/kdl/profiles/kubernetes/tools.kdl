@@ -325,6 +325,51 @@ profile kubernetes layer=ecosystem {
 
     // ---- run ----------------------------------------------------------------
 
+    // ---- deployments ---------------------------------------------------------
+
+    // helm get values (the relmap values the release was installed
+    // with) and helm status (when it was deployed), read as one
+    // document.
+    parser helm-live format=json {
+        live "probe" {
+            version "values.relmap.version"
+            build "values.relmap.build"
+            since "status.info.last_deployed"
+        }
+    }
+    // A release per deployment, named after it, installed from the
+    // chart the `chart` setting names with $RELMAP_DEPLOY_VARS as values
+    // ({{ .Values.relmap.image }} is the digest), in the namespace the
+    // `namespace` setting names; --atomic rolls a failed upgrade back.
+    action helm-deploy kind=deploy tool=kubernetes.helm {
+        about "Installs or upgrades a Helm release per deployment, its values the deployment's"
+        on repo
+        network #true
+        timeout "30m"
+        probe "sh" "-c" #"values=$(helm get values "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) && status=$(helm status "$RELMAP_DEPLOY_NAME" --namespace "$1" --output json) && printf '{{"probe":{{"values":%s,"status":%s}}}}' "$values" "$status""# "sh" "{deploy.setting.namespace}" {
+            parse kubernetes.helm-live
+            outcome absent exit=1 match="release: not found" stream=stderr
+        }
+        apply "helm" "upgrade" "{deploy.deployment}" "{deploy.setting.chart}" "--install" "--atomic" "--wait" "--namespace" "{deploy.setting.namespace}" "--values" "{deploy.vars}"
+    }
+    // GitOps: the deployment's stamp, a relmap.deploy-live/1.0 document
+    // with the image, committed to the file the `path` setting names in
+    // the repository the `repository` setting names (`branch`, default
+    // main); the cluster's controller does the rest. The probe reads
+    // the file back, so it says what is declared, not what the cluster
+    // runs.
+    action gitops-commit kind=deploy tool=kubernetes.kubectl {
+        about "Commits a deployment's image and stamp to a GitOps repository"
+        on repo
+        network #true
+        timeout "10m"
+        secret GITHUB_TOKEN {
+            optional #true
+        }
+        probe "sh" "-c" #"git clone --quiet --depth 1 --branch "${{2:-main}}" "$1" "$TMPDIR/gitops" >&2 && if [ -f "$TMPDIR/gitops/$3" ]; then cat "$TMPDIR/gitops/$3"; else echo '{{"schema":"relmap.deploy-live/1.0","state":"absent"}}'; fi"# "sh" "{deploy.setting.repository}" "{deploy.setting.branch}" "{deploy.setting.path}"
+        apply "sh" "-c" #"git clone --quiet --depth 1 --branch "${{2:-main}}" "$1" "$TMPDIR/gitops" >&2 && mkdir -p "$(dirname "$TMPDIR/gitops/$3")" && printf '{{"schema":"relmap.deploy-live/1.0","state":"live","version":"%s","build":"%s","since":"%s","detail":"%s"}}\n' "$RELMAP_DEPLOY_VERSION" "$RELMAP_DEPLOY_BUILD" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$RELMAP_DEPLOY_IMAGE" > "$TMPDIR/gitops/$3" && cd "$TMPDIR/gitops" && git add "$3" && git -c user.name=relmap -c user.email=relmap@localhost commit --quiet -m "deploy $RELMAP_DEPLOY_ID $RELMAP_DEPLOY_VERSION" && exec git push --quiet origin "HEAD:${{2:-main}}""# "sh" "{deploy.setting.repository}" "{deploy.setting.branch}" "{deploy.setting.path}"
+    }
+
     action kubectl-run kind=run tool=kubernetes.kubectl {
         about "Runs kubectl with the arguments given after --"
         on repo

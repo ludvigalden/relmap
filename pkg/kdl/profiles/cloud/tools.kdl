@@ -249,6 +249,127 @@ profile cloud layer=ecosystem {
         network #true
         run "gcloud" "auth" "print-access-token"
     }
+    // ---- deployments ---------------------------------------------------------
+
+    // Each deploys the image a deployment's tag names by digest
+    // ({deploy.image}) and stamps the service with relmap-version and
+    // relmap-build, which its probe reads back with the time the
+    // revision went live. The service is the environment's deployment
+    // name; region, cluster and resource group are settings.
+    parser cloud-run-live format=json {
+        live "svc" {
+            version "spec.template.spec.containers[*].env[name=RELMAP_VERSION].value"
+            build "spec.template.spec.containers[*].env[name=RELMAP_BUILD].value"
+            since "status.conditions[type=Ready].lastTransitionTime"
+        }
+    }
+    parser lambda-live format=json {
+        live "Tags" {
+            version "relmap-version"
+            build "relmap-build"
+        }
+    }
+    parser ecs-live format=json {
+        live "services[*]" absent-when-missing=#true {
+            state "status" {
+                map ACTIVE live
+                map INACTIVE absent
+                map DRAINING unknown
+            }
+            version "tags[key=relmap-version].value"
+            build "tags[key=relmap-build].value"
+            since "deployments[*].updatedAt"
+        }
+    }
+    parser container-app-live format=json {
+        live "tags" {
+            version "relmap-version"
+            build "relmap-build"
+        }
+    }
+
+    // Cloud Run: the image deployed as a new revision with RELMAP_VERSION
+    // and RELMAP_BUILD in its environment (a label holds no colon).
+    action cloud-run-deploy kind=deploy tool=cloud.gcloud {
+        about "Deploys a Cloud Run service per deployment by image digest"
+        on repo
+        network #true
+        timeout "20m"
+        secret "GOOGLE_*" {
+            optional #true
+        }
+        secret "CLOUDSDK_*" {
+            optional #true
+        }
+        probe "sh" "-c" #"service=$(gcloud run services describe "$RELMAP_DEPLOY_NAME" --region "$1" --format=json) && printf '{{"svc":%s}}' "$service""# "sh" "{deploy.setting.region}" {
+            parse cloud.cloud-run-live
+            outcome absent exit=1 match="could not be found|NOT_FOUND" stream=stderr
+        }
+        apply "gcloud" "run" "deploy" "{deploy.deployment}" "--image" "{deploy.image}" "--region" "{deploy.setting.region}" "--update-env-vars" "RELMAP_VERSION={deploy.version},RELMAP_BUILD={deploy.build}" "--quiet"
+    }
+    // Lambda: the function's image updated, then tagged.
+    action lambda-deploy kind=deploy tool=cloud.awscli {
+        about "Updates a Lambda function's image per deployment and tags it"
+        on repo
+        network #true
+        timeout "20m"
+        secret "AWS_*" {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_URL {
+            optional #true
+        }
+        probe "sh" "-c" #"aws lambda get-function --function-name "$RELMAP_DEPLOY_NAME" --output json"# {
+            parse cloud.lambda-live
+            outcome absent exit=254 match="ResourceNotFoundException" stream=stderr
+        }
+        apply "sh" "-c" #"arn=$(aws lambda update-function-code --function-name "$RELMAP_DEPLOY_NAME" --image-uri "$RELMAP_DEPLOY_IMAGE" --query FunctionArn --output text) && aws lambda wait function-updated --function-name "$RELMAP_DEPLOY_NAME" && exec aws lambda tag-resource --resource "$arn" --tags "relmap-version=$RELMAP_DEPLOY_VERSION,relmap-build=$RELMAP_DEPLOY_BUILD""#
+    }
+    // ECS: a revision of the service's task definition with every
+    // container's image replaced by the digest, the service moved to it
+    // and tagged.
+    action ecs-deploy kind=deploy tool=cloud.awscli {
+        about "Moves an ECS service per deployment to a task definition of the image digest"
+        on repo
+        network #true
+        timeout "30m"
+        needs-tool cloud.python3
+        secret "AWS_*" {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_TOKEN {
+            optional #true
+        }
+        secret ACTIONS_ID_TOKEN_REQUEST_URL {
+            optional #true
+        }
+        probe "aws" "ecs" "describe-services" "--cluster" "{deploy.setting.cluster}" "--services" "{deploy.deployment}" "--include" "TAGS" "--output" "json" {
+            parse cloud.ecs-live
+        }
+        apply "sh" "-c" #"family=$(aws ecs describe-services --cluster "$1" --services "$RELMAP_DEPLOY_NAME" --query 'services[0].taskDefinition' --output text) && aws ecs describe-task-definition --task-definition "$family" --query taskDefinition --output json | python3 -c 'import json,os,sys;d=json.load(sys.stdin);[c.__setitem__("image",os.environ["RELMAP_DEPLOY_IMAGE"]) for c in d["containerDefinitions"]];keep=["family","taskRoleArn","executionRoleArn","networkMode","containerDefinitions","volumes","placementConstraints","requiresCompatibilities","cpu","memory","runtimePlatform"];json.dump({{k:v for k,v in d.items() if k in keep}},sys.stdout)' > "$TMPDIR/task.json" && arn=$(aws ecs register-task-definition --cli-input-json "file://$TMPDIR/task.json" --query taskDefinition.taskDefinitionArn --output text) && service=$(aws ecs update-service --cluster "$1" --service "$RELMAP_DEPLOY_NAME" --task-definition "$arn" --query service.serviceArn --output text) && aws ecs wait services-stable --cluster "$1" --services "$RELMAP_DEPLOY_NAME" && exec aws ecs tag-resource --resource-arn "$service" --tags "key=relmap-version,value=$RELMAP_DEPLOY_VERSION" "key=relmap-build,value=$RELMAP_DEPLOY_BUILD""# "sh" "{deploy.setting.cluster}"
+    }
+    // Container Apps: the app's image updated and tagged in one call.
+    action container-app-deploy kind=deploy tool=cloud.azure-cli {
+        about "Updates an Azure Container App per deployment by image digest"
+        on repo
+        network #true
+        timeout "20m"
+        secret "ARM_*" {
+            optional #true
+        }
+        secret "AZURE_*" {
+            optional #true
+        }
+        probe "az" "containerapp" "show" "--name" "{deploy.deployment}" "--resource-group" "{deploy.setting.resource-group}" "--output" "json" {
+            parse cloud.container-app-live
+            outcome absent exit=3 match="ResourceNotFound|was not found" stream=stderr
+        }
+        apply "az" "containerapp" "update" "--name" "{deploy.deployment}" "--resource-group" "{deploy.setting.resource-group}" "--image" "{deploy.image}" "--tags" "relmap-version={deploy.version}" "relmap-build={deploy.build}" "--output" "none"
+    }
+
     // ---- run ----------------------------------------------------------------
 
     action awscli-run kind=run tool=cloud.awscli {
