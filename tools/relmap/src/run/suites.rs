@@ -600,11 +600,8 @@ pub(crate) fn prepare(
         && (!asked.cases.is_empty() || !asked.suites.is_empty() || chosen.filtered());
 
     // ---- what is known of each candidate --------------------------------
-    // A plan reads what is known with nothing run: the static
-    // enumerators and the listings cached earlier. A run asks each
-    // engine that lists its own cases, unless what it said of the same
-    // inputs is cached. The work tree is recorded first: a listing
-    // writes nothing to it.
+    // A plan reads static enumerators and cached listings; a run asks
+    // each listing engine, unless cached. The tree is recorded first.
     let statics = crate::test_layer::statics(&world.mapped, &world.root, &world.decls);
     let cache = Cache::of(&world.root, &options.env);
     let listed = suites.iter().any(|suite| suite.engine_discovery.is_some());

@@ -436,10 +436,9 @@ struct Released {
 }
 
 impl Released {
-    /// The release commit of each of `releases`, one `git log` each, and
-    /// for each of `publish` whose release commit is not HEAD, one `git
-    /// rev-list` of what came after it. A directory-form record's notes are part of it, so its
-    /// directory is what a commit must touch.
+    /// The release commit of each of `releases` (a `git log` each) and,
+    /// where a `publish` one is not HEAD, a `git rev-list` of what came
+    /// after. A directory-form record's notes are part of it.
     fn read(
         root: &Path,
         head: &str,

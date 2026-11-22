@@ -668,20 +668,10 @@ fn outcome_word(outcome: Outcome) -> &'static str {
     }
 }
 
-/// The text form, one line per fact:
-///
-/// - `head <commit>`;
-/// - `base <ref> at <commit>...` when the question is bounded at a base;
-/// - `boundary <line> <release> sealed-at <commit>` per bounded line;
-/// - `boundary-for-lineless <line> <release> sealed-at <commit>`, or
-///   `scope <note>` when no release is sealed;
-/// - `commit <commit> <verdict> lines [<line>...] <detail>` per
-///   in-scope commit, the detail naming the changes and rewrites, or
-///   the exemption;
-/// - `uncovered <commit> <date> lines [...] units [...]` then
-///   `suggest <note>` per uncovered commit;
-/// - `coverage verdict=<pass|fail> policy=<policy> in-scope=<n>
-///   uncovered=<n> touches-warnings=<n>`.
+/// The text form, one fact a line: `head`, `base`, a `boundary` per
+/// bounded line (or `scope`), a `commit` line per in-scope commit, an
+/// `uncovered` and `suggest` pair per uncovered one, and a closing
+/// `coverage verdict=…` summary.
 fn print(
     report: &Report,
     base: Option<&Base>,

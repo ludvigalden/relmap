@@ -1221,14 +1221,8 @@ pub fn crlf_normalised(context: &Context<'_>, text: &str) -> Vec<String> {
 
 // ---- vet --------------------------------------------------------------------
 
-/// What `vet` says of the git declarations: conditions that read the
-/// classified tree (`RELMAP-FILE016`) or do not read, tracked paths
-/// relmap keeps for itself (`RELMAP-FILE010`), an `ignore` that hides a
-/// whole area (`RELMAP-FILE012`), class attributes `.gitattributes`
-/// cannot carry (`RELMAP-FILE017`), git declarations under `map.local/`
-/// (`RELMAP-FILE014`), `attributes` placeholders that name nothing
-/// (`RELMAP-FILE007`), and an `lfs` size that does not read
-/// (`RELMAP-FILE022`).
+/// What `vet` says of the git declarations: what does not read, what
+/// relmap keeps, and what `map.local/` may not say.
 pub fn vet(declared: &Declarations, context: &Context<'_>) -> Vec<Finding> {
     let mut findings = Vec::new();
     let mut conditions: Vec<(&str, &Site)> = Vec::new();

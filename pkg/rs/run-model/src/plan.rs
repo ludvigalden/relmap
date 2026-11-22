@@ -2451,11 +2451,10 @@ struct World<'a> {
     req: &'a PlanRequest,
 }
 
-/// Whether a prerequisite task of the group `group` serves `needer`:
-/// their groups lie on one ancestry line, or, for an action on the
-/// repository attached to units, one of those units lies on one line
-/// with it, so a harness attached to one crate needs the build of its
-/// workspace and no other.
+/// Whether a prerequisite of the group `group` serves `needer`: their
+/// groups share an ancestry line, or, for a repository action attached
+/// to units, one of those units does, so a crate's harness needs only
+/// its workspace's build.
 fn serves(needer: &Task, group: &str) -> bool {
     let on_line = |left: &str, right: &str| under(left, right) || under(right, left);
     if needer.on == On::Repo && !needer.members.is_empty() {
@@ -2465,10 +2464,9 @@ fn serves(needer: &Task, group: &str) -> bool {
 }
 
 /// Whether a gating task `other` can withhold anything of `task`: for
-/// an action on the repository that speaks for units, one of the
-/// gating task's members (or its group, where it has none) lies on one
-/// line with what the action covers; for any other, always, as their
-/// members are compared when the gate is applied.
+/// a repository action speaking for units, when a member (or group) of
+/// `other` shares a line with them; otherwise always, as members are
+/// compared when the gate applies.
 fn covers(task: &Task, other: &Task) -> bool {
     if task.on != On::Repo || task.cover.is_empty() {
         return true;
@@ -2525,10 +2523,9 @@ fn relate(cx: &Cx<'_>, tasks: &mut [Task], errors: &mut Vec<PlanError>) {
         }
         speculative[at] = !gated[at].is_empty() && !firm;
     }
-    // The order between tasks, beside `needs`: firm gates; writers
-    // follow the declared fix order, and a fixer starts only when
-    // everything that reads the tree (gates, prerequisites) is done;
-    // generators write before anything reads what they generate.
+    // The order beside `needs`: firm gates; writers in fix order, each
+    // after every reader of the tree; generators before what reads
+    // their output.
     let rank = |task: &Task| cx.decls.fix_rank(namespace(&task.action), task.kind);
     let generator = |other: &Task| other.writer && other.kind == ActionKind::Generate;
     let mut after: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); count];

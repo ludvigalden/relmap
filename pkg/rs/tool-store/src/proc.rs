@@ -185,10 +185,9 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> Receiver<Vec<u8>> {
     read
 }
 
-/// Whether the group may still be signalled: before its leader is
-/// reaped it is ours; after, only while no process has the group's
-/// number as its own id. The kernel does not hand out an id a live
-/// group still holds, so a process with it is a new group's leader.
+/// Whether the group may still be signalled: until its leader is
+/// reaped, always; after, only while no process holds its number, as
+/// the kernel gives a live group's id to no one else.
 fn ours(group: Pid, reaped: bool) -> bool {
     !reaped || test_kill_process(group).is_err()
 }
