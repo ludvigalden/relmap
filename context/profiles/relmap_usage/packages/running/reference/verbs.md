@@ -30,7 +30,7 @@ degradation.
 | `map [--check]`                                                                                                                               | regenerate the per-version files under `changelog/versions/` (moving any still under `.config/generated/releases/`, which is read for one more minor version) and the configured markdown changelog; `--check` writes nothing; reads git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `files [PATH \| NS.NAME]... [--check] [--diff] [--force] [--prune]`                                                                           | write the owned files in effect (configuration files, `.editorconfig`) that are missing, not committed, or adopted and not current: JSON(C) and TOML edited in place, others rendered and then formatted by the format action that formats them; a file that exists, differs and is not adopted is left alone (`RELMAP-FILE004`); `--check` writes nothing and exits 1 when one is missing or not current; `--diff` prints what would change as a unified diff and, like `--check`, writes nothing and exits 1 when a file differs; `--force` writes over such a file and over one git shows modified and unstaged; `--prune` removes a per-unit file whose unit is gone where git tracks it unmodified                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `files adopt <PATH> [--write FILE]` / `files explain <PATH>`                                                                                  | the `adopt` line and `configure` block that make the map render an existing file as it is (added to a map document with `--write`); where an owned file comes from: each layer's operations, the placeholders' values, the action it configures, how it stands                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `decide --branch <BRANCH> [--remote] [--assume-covered] --json`                                                                               | for each line and channel the branch may publish on: release, none, or error; reads git and the remote's tags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `decide --branch <BRANCH> [--remote] [--assume-covered] --json`                                                                               | for each line and channel the branch may publish on: release, published, none, or error; reads git and the remote's tags                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `explain <LINE \| COMPONENT> [VERSION] --branch --channel --json`                                                                             | what is behind each decision, or behind one version file                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `check [PATH]...`                                                                                                                             | type-check, lint, check the formatting and the generated files of the paths (default: everything under the current directory); with no `--only` or `--kind`, or with `--only files`, the `files` task first checks the owned files in effect under the paths (`RELMAP-FILE001` not current, `FILE002` missing, `FILE004` not adopted, `FILE011` a tracked file the generated `.gitignore` would hide, `FILE023` a tracked file an `lfs` rule sends through git-lfs held as a plain blob); where the map declares a `commits` policy (and with no `--only`, or `--kind lint`), the `commits` task checks each commit from the base to `HEAD` against it (`RELMAP-COMMIT001`…`004`; skipped with `no-base` without a base); in a git work tree (and with no `--only`, or `--kind lint`), the `committed-tests` task refuses the test code the change being checked adds to tracked files (`RELMAP-POL001`; the map's `committed-tests` policy and its `tests allow` lines decide, see the authoring reference on committed tests) and the tracked files git's own ignore rules ignore (`RELMAP-POL003`), and ends the run with its summary notes; where the map declares a `scan` block (and with no `--only`, or `--kind lint`), the `scan` task reads every tracked file's lines and path and the commits of the window for the patterns in effect (`RELMAP-POL004`, the disables and acceptances said as `POL005`, one line for each target and reason, a stale acceptance `POL006`; a window it cannot read withholds the verdict, exit 3; see the authoring reference on pattern scans); `--strict-tests` also reports, as warnings that leave the exit unchanged, the committed test code the policy leaves alone because it was there before; writes nothing tracked; the run flags below |
 | `fix [PATH]... [--widen]`                                                                                                                     | the owned files relmap may write under the paths written first (with no `--only` or `--kind`), then `check` over the paths, then the writing forms of the generators, linters and formatters whose check found something to fix, then `check` again over what their writes can have changed: that second check is the verdict (`reference/run_verdicts.md`, Fixing)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -466,23 +466,33 @@ once with `relmap files`.
 count of what lies below it, and each stray file beside an area.
 
     $ relmap decide --branch beta
-    decision es-runtime beta none version 1.2.0-beta.1 tag runtime-v1.2.0-beta.1 reason tag exists and identity matches
-    decide branch=beta head=96db6c… channels=[beta] decisions=1 release=0 none=1 error=0
+    decision es-runtime beta published 1.2.0-beta.1 tag runtime-v1.2.0-beta.1 rebuild-at 5d0e1f… release-file changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl build-commit 7a41c2…
+    tag-message runtime-v1.2.0-beta.1 blake3:310d6b…
+    publish pkg-es-runtime runtime-package to [npm]
+    target pkg-es-runtime runtime-package npm kind npm-registry access public
+    order [runtime-package]
+    decide branch=beta head=96db6c… channels=[beta] decisions=1 release=0 published=1 none=0 error=0
 
-A decision is `release` (publish this version), `none` (already
-published or nothing to publish) or `error` (blocked, with its
-reason). For each line and channel, `decide` looks at the release
+A decision is `release` (build and publish this version), `published`
+(this version is published: its tag is made), `none` (nothing to
+publish) or `error` (blocked, with its reason). For each line and
+channel, `decide` looks at the release
 records on the channel above the highest version whose tag the remote
 has, lowest first, and answers once for each: `release` for a sealed
 one, `none` with the reason `release is not sealed` for one without
 `sealed` (it is still open), and `none` with `release record is not
 committed` for a sealed record no commit of the branch touched. When
 the channel's current release is tagged, it answers once for that
-release: `none` when the tag's first message line is the version's
+release: `published` when the tag's first message line is the version's
 identity and the tag names its release commit, else `error` with
 `published-version-changed` or `tag-moved` (with `expected`, the
 release commit, and `found`, the tag's commit). Older tagged versions
-are not checked again.
+are not checked again. A `published` decision carries everything a
+`release` of that version would, built at the tagged commit, so a
+pipeline can check that each target holds the release, or finish
+publishing one that stopped after its tag was made; it is `published`
+too while changes wait for the next release record, and then carries
+their count as `pending`.
 
 A release is built at its release commit: the newest commit of the
 branch's first-parent history (HEAD's) that touched the release record
@@ -505,24 +515,52 @@ released on any channel that is not ephemeral is `none` with the
 reason `unreleased changes need a release record` and their count, as
 `pending N` (in JSON, `pending`), on each of its channels; this holds
 for a line that delivers no artifact too, which `decide` never
-publishes.
+publishes, and that is `none` even where its release is tagged. On a
+line that delivers, such a tagged release is `published` with
+`pending`.
 
-The JSON document is `"schema": 2`. A `release` decision carries
-`version`, `tag`, `identity` and `tag_message` (the first line the
-annotated tag must carry: the identity), `build_commit` (the release
-commit) and `at_head`, `release` (the record), `rebuilt_at`,
-`components`, `order` and `pending_not_blocking`. Each published
-artifact of a component carries `artifact`, `kind`, `checksum` (or
-null), `version_embedded`, `files` (its `name` template expanded for
-the version, one `{"platform", "name"}` per platform, one with platform
-null when it declares none, none without a template), `to` (the
-target, its formula and dist-tag, as text), `targets` (each target it
-goes to on the channel: `name`, `kind`, `repo`, `access`, `dist_tag`,
-`formula`, and `environments`, each `env` and `name` with `route` and
-`main` when declared), and, when the map says so, `environments` and
-`reuse_from`. The text form adds `build-commit HASH` (and `at-head`)
-to a release's line, a `tag-message TAG IDENTITY` line, and a `file
-COMPONENT ARTIFACT PLATFORM NAME` line per file (`-` for no platform).
+The JSON document is `"schema": 3`. A `release` decision and a
+`published` one carry `version`, `tag`, `identity` and `tag_message`
+(the first line the annotated tag carries: the identity),
+`build_commit` (the release commit; for `published`, the commit the
+tag names, which is the same) and `at_head`, `release` (the record),
+`rebuilt_at`, `coverage`, `components`, `order` and
+`pending_not_blocking`; a `published` one adds `pending` when changes
+wait for a record. Each component carries `component`, `record`,
+`identity` and `publish`, one entry per artifact it delivers on the
+channel:
+
+- `artifact`, `kind`, `checksum` (or null) and `version_embedded`;
+- `package`: the public identifier it publishes as, for an
+  `npm-tarball` the npm package name and for an `oci-image` the
+  component's declared `id` (`reference/artifacts_targets.md` in the
+  authoring profile), else null;
+- `files`: its `name` template expanded for the version, one
+  `{"platform", "name"}` per platform, one with platform null when it
+  declares none, none without a template;
+- `to`: the name of each target it goes to on the channel;
+- `targets`: each of those targets, with `name`, `kind`, and its
+  settings, null or empty where it has none: `repo`, `access`,
+  `registry`, `repository` (as declared, else, for an `oci-registry`,
+  the package), `url`, `formula` (the delivery's), `channel_tags` (the
+  tags the target gives the channel) and `environments` (each `env`
+  and `name` bound to the channel, with `route` and `main` when
+  declared). An `object-store` target adds `objects`, one `{"file",
+"key"}` per file, the key its `key` template expanded with the
+  line, version, channel, file and component, stored below the
+  `url`'s prefix;
+- `reuse_from`, when the map says the artifact may be reused.
+
+The text form gives a release and a published decision the same
+lines: `decision LINE CHANNEL release|published VERSION tag TAG
+rebuild-at … release-file … build-commit HASH` (with `at-head`, and
+`pending N` for a published one), a `tag-message TAG IDENTITY` line,
+and per artifact a `publish COMPONENT ARTIFACT to [TARGET...]` line, a
+`target COMPONENT ARTIFACT NAME kind KIND …` line per target with its
+settings and `channel-tags [TAG...]`, an `object COMPONENT ARTIFACT
+TARGET FILE key KEY` line per object, a `file COMPONENT ARTIFACT
+PLATFORM NAME` line per file (`-` for no platform), and its
+`environment` and `reuse` lines. The closing line counts each word.
 
 `decide` exits 0 when no decision is `error` and 1 when one is; a run
 that could not decide at all (the remote's tags, the coverage walk,
@@ -535,9 +573,9 @@ functions that fill the delivery document of `export --target
 delivery` (`reference/exports.md`), so the two cannot disagree.
 
     $ relmap explain --branch beta es-runtime
-    explain es-runtime beta decision none 1.2.0-beta.1 tag runtime-v1.2.0-beta.1
+    explain es-runtime beta decision published 1.2.0-beta.1 tag runtime-v1.2.0-beta.1 release-file changelog/releases/2026/10/08/es-runtime-1.2.0-beta.1.kdl
     delivery es-runtime position 6 of 6 order [go-sdk notify api site-docs tern es-runtime]
-    tag runtime-v1.2.0-beta.1 published on remote origin: tag exists and identity matches
+    tag runtime-v1.2.0-beta.1 published on remote origin: 1.2.0-beta.1 is released at 7a41c2…, its release commit, with identity blake3:310d6b…; each target should hold it
     …
 
 `explain <COMPONENT> <VERSION>` explains one derived version file

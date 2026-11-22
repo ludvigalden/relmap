@@ -10,8 +10,15 @@ declarations are what a pipeline reads to decide.
 repo demo {
     target github kind=github-release repo="demo-org/demo"
     target npm kind=npm-registry access=public {
-        dist-tag stable "latest"
-        dist-tag rc "next"
+        channel-tag stable "latest"
+        channel-tag rc "next"
+    }
+    target ghcr kind=oci-registry registry="ghcr.io" repository="demo-org/demo" {
+        channel-tag stable "latest" "1"
+        channel-tag rc "rc"
+    }
+    target downloads kind=object-store url="s3://demo-downloads/cli" {
+        key "{line}/{channel}/{version}/{file}"
     }
     target api-worker kind=cloudflare-worker {
         env production name="demo-api" channel=stable route="api.demo.dev/*"
@@ -21,15 +28,37 @@ repo demo {
 ```
 
 The target kinds: `github-release`, `homebrew-tap`, `npm-registry`,
-`go-module-proxy`, `cloudflare-worker`.
+`go-module-proxy`, `cloudflare-worker`, `oci-registry`,
+`object-store`.
 
 - `repo`, `access public|restricted` — where the target lives and who
   may read it;
-- `dist-tag CHANNEL TAG` — the registry tag a channel's releases
-  publish under;
+- `channel-tag CHANNEL TAG...` — the registry tags a channel's
+  releases publish under, one or more (`channel-tag stable "latest"
+"1"`); only `npm-registry` and `oci-registry` targets take it;
+- `registry="HOST"`, `repository="OWNER/NAME"` — an `oci-registry`
+  target's registry host, which it must name, and the repository in
+  it. Without `repository`, an image goes to the repository its
+  artifact's package names (the component's declared `id`; see
+  below), and to none when nothing names it;
+- `url="BUCKET-URL"`, `key "TEMPLATE"` — an `object-store` target's
+  bucket, which it must name, as `s3://BUCKET/PREFIX`,
+  `gs://BUCKET/PREFIX` or
+  `https://ACCOUNT.blob.core.windows.net/CONTAINER/PREFIX` (the prefix
+  is optional), and the key each file of a release is stored under,
+  below the prefix. The template expands `{line}`, `{version}`,
+  `{channel}`, `{file}` (the file's name) and `{component}` (the last
+  segment of the component's path), and must name `{file}`, so each
+  file gets its own key; without `key` it is
+  `"{line}/{version}/{file}"`. Any other placeholder is refused;
 - `env NAME name=... channel=... route=... main=...` — a named deploy
   environment bound to a channel; `route` is the traffic route and
   `main` the entry module when it differs from the default.
+
+A setting the target's kind does not take, an `oci-registry` without
+`registry`, an `object-store` without a bucket `url`, and a `key` that
+names an unknown placeholder or no `{file}` fail `vet map`
+(`RELMAP-MAP016`).
 
 ## Artifacts
 
@@ -40,10 +69,14 @@ repo demo {
         checksum sha256
         platforms "aarch64-apple-darwin" "x86_64-unknown-linux-gnu"
         to github
+        to downloads
     }
     artifact console-dist component="apps/console" kind=static version-embedded=#false
     artifact runtime-package component="pkg/es/runtime" kind=npm-tarball {
         to npm
+    }
+    artifact api-image component="services/api" kind=oci-image {
+        to ghcr
     }
     artifact api-bundle component="services/api" kind=worker-bundle {
         to api-worker
@@ -52,7 +85,14 @@ repo demo {
 ```
 
 The artifact kinds: `tarball`, `formula`, `npm-tarball`, `static`,
-`worker-bundle`, `source-tag`, `binary`.
+`worker-bundle`, `source-tag`, `binary`, `oci-image`.
+
+An artifact's package is the public identifier `relmap decide` names
+it by (`relmap identity` shows where each comes from): for an
+`npm-tarball`, the component's declared `id`, else its id in the node
+dimension (the `package.json` name); for an `oci-image`, the
+component's declared `id` only, since no kind reads an image name. Any
+other kind has none.
 
 - `component` or `part` — what the artifact is built from, exactly one
   of the two;
