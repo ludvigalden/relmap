@@ -113,7 +113,7 @@ release() {
   tag_message="$(jq -r .tag_message <<<"$decision")"
   build_commit="$(jq -r .build_commit <<<"$decision")"
   echo "bundle $v" >"$work/files/api-bundle-$v.js"
-  sha="$(sha256sum "$work/files/api-bundle-$v.js" | cut -d' ' -f1)"
+  sha="$({ sha256sum "$work/files/api-bundle-$v.js" 2>/dev/null || shasum -a 256 "$work/files/api-bundle-$v.js"; } | cut -d' ' -f1)"
   printf '%s\n\n%s  %s\n' "$tag_message" "$sha" "api-bundle-$v.js" >"$work/message"
   g tag -a --cleanup=verbatim -F "$work/message" "api-v$v" "$build_commit"
   g push -q origin "refs/tags/api-v$v" 2>/dev/null
