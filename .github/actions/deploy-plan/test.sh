@@ -35,7 +35,7 @@ INPUT_STAGE=desired run "desired: the environments to probe" 0 "unprobed 4; 0 en
 check "asks relmap with --no-probe after fetching the tags" eval \
   'asked "plan --branch main --remote origin --no-probe" && count_is "^git fetch --quiet --tags origin$" 1'
 check "outputs the environments in order, with their observe environments" eval \
-  'is environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":false,\"approval\":\"none\"},{\"name\":\"production\",\"observe\":\"production-observe\",\"apply\":false,\"approval\":\"environment\"}]" && is count 2'
+  'is environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":false,\"approval\":\"none\",\"after\":[]},{\"name\":\"production\",\"observe\":\"production-observe\",\"apply\":false,\"approval\":\"environment\",\"after\":[\"staging\"]}]" && is count 2'
 check "nothing to apply, nothing waits or is blocked" eval \
   'is apply-environments "[]" && is apply-count 0 && is waiting "[]" && is blocked "[]"'
 check "outputs the plan's path and head" eval \
@@ -48,7 +48,7 @@ check "asks relmap with --live and --now" eval \
 check "the plan is relmap's document, byte for byte" eval \
   'jq -S . "$contract/plan.json" | cmp -s - "$(output plan)"'
 check "staging is to apply; production waits" eval \
-  'is apply-environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":true,\"approval\":\"none\"}]" && is apply-count 1'
+  'is apply-environments "[{\"name\":\"staging\",\"observe\":\"staging-observe\",\"apply\":true,\"approval\":\"none\",\"after\":[]}]" && is apply-count 1 && is unprobed-environments "[]"'
 check "the waiting items, with the soak's until" eval \
   'is waiting "[{\"id\":\"api-bundle@api-worker/production\",\"reason\":\"soak\",\"until\":\"2026-11-22T12:05:00Z\"},{\"id\":\"api-image@api-run/production\",\"reason\":\"promotion\"}]" && is blocked "[]"'
 check "the summary tables every deployment" eval \
@@ -66,7 +66,7 @@ check "outputs them as blocked, and staging still applies" eval \
   'is blocked "[{\"id\":\"api-bundle@api-worker/production\",\"state\":\"error\",\"reason\":\"probe-unknown\",\"code\":null},{\"id\":\"api-image@api-run/production\",\"state\":\"blocked\",\"reason\":\"live-ahead\",\"code\":\"RELMAP-DEP002\"}]" && is apply-count 1'
 check "a warning each, no error" eval \
   '[ "$(grep -c "^::warning title=deploy-plan::" "$work/stderr")" = 2 ] && ! grep -q "^::error" "$work/stderr"'
-check "shows relmap's stderr" eval 'said "live at 3.1.0, ahead of 3.0.0"'
+check "shows relmap's stderr" eval 'said "3.1.0 is live, newer than the target 3.0.0"'
 
 FAKE_RELMAP_SCENARIO=to-refused INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENT=production INPUT_TO=9.9.9 \
   run "a refused --to fails the step" 1 "refused the plan (exit 1): error\[RELMAP-DEP008\]" plan
@@ -76,6 +76,28 @@ check "outputs nothing" eval '[ ! -s "$work/output" ]'
 FAKE_RELMAP_SCENARIO=cannot INPUT_STAGE=decide INPUT_LIVE="$work/live" \
   run "relmap cannot decide (exit 3)" 1 "could not decide what main deploys (exit 3): error\[RELMAP-DEP001\]" plan
 check "one error, no outputs" eval 'one_error && [ ! -s "$work/output" ]'
+
+# The environments of the desired stage, and a probe that failed.
+ENVS='[{"name":"staging","observe":"staging-observe","apply":false,"approval":"none","after":[]},{"name":"production","observe":"production-observe","apply":false,"approval":"environment","after":["staging"]},{"name":"edge","observe":"edge-observe","apply":false,"approval":"none","after":["production"]}]'
+mkdir -p "$work/live-some"
+cp "$contract/live-staging.json" "$work/live-some/"
+INPUT_STAGE=decide INPUT_LIVE="$work/live-some" INPUT_ENVIRONMENTS="$ENVS" \
+  run "decide: a probe document missing leaves its environment out" 0 "production has no probe document, or follows one that has none" plan
+check "plans only the environments with documents, the ones after the missing one left out too" eval \
+  'asked "plan --branch main --remote origin --live $work/live-some --env staging" && is unprobed-environments "[\"edge\",\"production\"]"'
+check "a warning for each left out" eval '[ "$(grep -c "^::warning title=deploy-plan::.* has no probe document" "$work/stderr")" = 2 ]'
+cp "$contract/live-production.json" "$work/live-some/"
+INPUT_STAGE=decide INPUT_LIVE="$work/live-some" INPUT_ENVIRONMENTS="$ENVS" run "decide: the last environment's probe missing" 0 "" plan
+check "plans the two with documents" eval \
+  'asked "plan --branch main --remote origin --live $work/live-some --env staging --env production" && is unprobed-environments "[\"edge\"]"'
+INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENTS='[{"name":"staging"},{"name":"production"}]' run "decide: every document there" 0 "" plan
+check "no --env: relmap plans them all" eval 'asked "plan --branch main --remote origin --live $work/live" && is unprobed-environments "[]"'
+INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENTS='[{"name":"qa"}]' run "decide: no document of any environment expected" 1 "every probe job failed, so nothing can be decided" plan
+check "relmap not called" relmap_not_called
+INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENTS='staging' run "environments that is no JSON array" 1 "the environments input is no JSON array" plan
+check "calls nothing" eval '[ ! -s "$work/log" ]'
+INPUT_STAGE=desired INPUT_ENVIRONMENTS="$ENVS" run "environments at the desired stage" 1 "give it to the decide stage, not to desired" plan
+check "calls nothing" eval '[ ! -s "$work/log" ]'
 
 FAKE_RELMAP_SCHEMA=relmap.deploy-plan/1.1 INPUT_STAGE=decide INPUT_LIVE="$work/live" \
   run "a later minor of the schema is read" 0 "" plan
