@@ -21,7 +21,8 @@
 # the others are derived from one, as said:
 #
 #   plan   ok          --live DIR, or neither --live nor --no-probe:
-#                      plan.json (exit 0); --no-probe: plan.json unprobed
+#                      plan.json (exit 0), its `to` the --to given;
+#                      --no-probe: plan.json unprobed
 #                      (no live, every item `unprobed`, no environment
 #                      to apply)
 #          blocked     plan.json with api-image@api-run/production blocked
@@ -161,7 +162,8 @@ case "$verb" in
             echo "relmap: --live $live is no directory" >&2
             exit 2
           fi
-          print plan.json
+          # The plan records what --to rolls to (null without it).
+          print plan.json "$(if [ -n "$to" ]; then printf '.to = "%s"' "$to"; else echo .; fi)"
         fi
         ;;
       blocked)

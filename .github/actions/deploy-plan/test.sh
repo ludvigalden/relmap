@@ -57,6 +57,7 @@ check "the summary tables every deployment" eval \
 INPUT_STAGE=decide INPUT_LIVE="$work/live" INPUT_ENVIRONMENT=production INPUT_TO=3.0.0 \
   run "decide: break-glass to a version for one environment" 0 "" plan
 check "asks relmap with --env and --to" eval 'asked "plan --branch main --remote origin --live $work/live --env production --to 3.0.0"'
+check "the plan relmap wrote records the version rolled to" eval '[ "$(jq -r .to "$(output plan)")" = 3.0.0 ]'
 check "the summary says it writes nothing durable and points at the yank" eval \
   'grep -q "^Break-glass: production rolls to 3.0.0 for this run only. Nothing durable is written" "$work/summary" && grep -q "yank it in its release record" "$work/summary"'
 
