@@ -482,7 +482,10 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
         eprintln!("note: scan: {path} is over 500 KiB: its path is read, its lines are not");
     }
     if !large.is_empty() {
-        detail.push_str(&format!("; {} text file(s) over 500 KiB not read", large.len()));
+        detail.push_str(&format!(
+            "; {} text file(s) over 500 KiB not read",
+            large.len()
+        ));
     }
     if merges > 0 {
         detail.push_str(&format!("; {merges} merge(s): message and resolution"));

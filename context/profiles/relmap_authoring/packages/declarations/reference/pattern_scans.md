@@ -153,10 +153,10 @@ or `accept` without `reason=` does not read.
 - the content of binary files (a NUL in their first 8000 bytes), whose
   paths are still read; the row counts them;
 - the lines of a text file over 500 KiB (512,000 bytes; a file of
-  exactly that size is read), whose path is still read: each one is
-  named on standard error (`note: scan: PATH is over 500 KiB: its path
-  is read, its lines are not`) and the row counts them, so a run says
-  what it did not read;
+  exactly that size is read), whose path is still read: the run names
+  each one on standard error and counts them in its row, so it says
+  what it did not read:
+  `note: scan: PATH is over 500 KiB: its path is read, its lines are not`;
 - what a merge keeps from its parents, which their commits carry.
 
 The scan writes nothing and fixes nothing: `relmap fix` does not run
