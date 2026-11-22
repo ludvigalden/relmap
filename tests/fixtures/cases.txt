@@ -637,7 +637,7 @@ case library-matches-checkout
     fixture tern
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=104
+    stdout ok: library check files=105
     errors
 
 # Classification controls.
@@ -4724,7 +4724,7 @@ case library-check-without-git
     path-without git
     run library check ../../../pkg/kdl
     exit 0
-    stdout ok: library check files=104
+    stdout ok: library check files=105
     errors
 
 # Writing the version files needs the commit graph as checking them
