@@ -31,18 +31,22 @@ api_failed() {
 ref_failed() {
   if grep -q 'HTTP 403' "$work/api.err"; then
     sed 's/^/  /' "$work/api.err" >&2
-    # The job may say whether it passed RELMAP_RELEASE_TOKEN
-    # (RELMAP_RELEASE_TOKEN_SET, true or false), so the error can say
-    # which token was refused rather than which one might have been.
-    case "${RELMAP_RELEASE_TOKEN_SET:-}" in
-    true)
-      fail "$* (HTTP 403): the token in the secret RELMAP_RELEASE_TOKEN was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. It needs Contents read/write and Workflows read/write on $repo: a fine-grained token must list this repository and not be expired, a GitHub App installation must grant both permissions"
+    # The job may name the token it passed (RELMAP_RELEASE_TOKEN_SOURCE:
+    # app, secret or workflow), so the error can say which token was
+    # refused rather than which one might have been.
+    local need="Contents read/write and Workflows read/write on $repo"
+    case "${RELMAP_RELEASE_TOKEN_SOURCE:-}" in
+    app)
+      fail "$* (HTTP 403): the GitHub App's token (RELMAP_RELEASE_APP_ID) was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. The App needs $need: grant both in the App's permissions, accept the change on its installation, and install it on $repo"
       ;;
-    false)
-      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. The secret RELMAP_RELEASE_TOKEN is not set, or not visible to this job (it must be a repository or organization Actions secret, not an environment's or Dependabot's): store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) under that name"
+    secret)
+      fail "$* (HTTP 403): the token in the secret RELMAP_RELEASE_TOKEN was refused a ref at the commit $commit of $tag, whose workflow files differ from the default branch's. It needs $need: a fine-grained token must list this repository and not be expired"
+      ;;
+    workflow)
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. No release token is visible to this job: install a GitHub App with $need and set the variable RELMAP_RELEASE_APP_ID and the secret RELMAP_RELEASE_APP_KEY (its private key), or store a fine-grained token with those permissions as the secret RELMAP_RELEASE_TOKEN; either must be a repository or organization Actions variable or secret, not an environment's"
       ;;
     *)
-      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) as the secret RELMAP_RELEASE_TOKEN, and pass it as this action's token input"
+      fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Pass this action a token with $need as its token input: a GitHub App installation token (actions/create-github-app-token), or a fine-grained token stored as the secret RELMAP_RELEASE_TOKEN"
       ;;
     esac
   fi

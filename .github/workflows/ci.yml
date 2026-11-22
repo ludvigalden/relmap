@@ -272,10 +272,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-    env:
-      # Whether the release token is there, so a refused ref says which
-      # token GitHub refused (release-lib's ref_failed).
-      RELMAP_RELEASE_TOKEN_SET: ${{ secrets.RELMAP_RELEASE_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -286,23 +282,40 @@ jobs:
       # A release commit whose workflow files differ from main's (any
       # later workflow edit makes them differ) takes no ref from the
       # workflow's own token: GitHub wants the Workflows permission,
-      # which only a stored token has.
+      # which the workflow's token never has. The release token is the
+      # GitHub App's when the variable RELMAP_RELEASE_APP_ID names one
+      # (with its key in the secret RELMAP_RELEASE_APP_KEY), else the
+      # secret RELMAP_RELEASE_TOKEN, else the workflow's own.
+      - id: app-token
+        if: vars.RELMAP_RELEASE_APP_ID != ''
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELMAP_RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELMAP_RELEASE_APP_KEY }}
+          permission-contents: write
+          permission-workflows: write
+      # Which token the release steps get, so a refused ref says which
+      # one GitHub refused (release-lib's ref_failed).
+      - name: Name the release token
+        env:
+          SOURCE: ${{ steps.app-token.outputs.token != '' && 'app' || secrets.RELMAP_RELEASE_TOKEN != '' && 'secret' || 'workflow' }}
+        run: echo "RELMAP_RELEASE_TOKEN_SOURCE=$SOURCE" >>"$GITHUB_ENV"
       - uses: ./.github/actions/release-github
         with:
           step: stage
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
-          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ./.github/actions/release-mint
         with:
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
-          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ./.github/actions/release-github
         with:
           step: publish
           release: ${{ toJSON(matrix.release) }}
-          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token || secrets.RELMAP_RELEASE_TOKEN || github.token }}
 
   # Each line's current release is complete: published on GitHub with
   # the assets its tag lists. One whose publish broke off after the tag
