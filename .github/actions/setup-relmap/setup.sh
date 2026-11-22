@@ -276,8 +276,9 @@ install_release() {
 # command line into a target directory the build cache keeps.
 install_build() {
   local src="$1" channel
-  [ -f "$src/Cargo.toml" ] && [ -d "$src/tools/relmap" ] ||
+  if [ ! -f "$src/Cargo.toml" ] || [ ! -d "$src/tools/relmap" ]; then
     fail "$src is not a relmap checkout"
+  fi
   command -v cargo >/dev/null || fail "building relmap needs cargo (rustup) on PATH"
   channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' "$src/rust-toolchain.toml" 2>/dev/null || true)"
   if [ -n "$channel" ] && command -v rustup >/dev/null; then

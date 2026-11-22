@@ -139,10 +139,18 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
           ${{ steps.plan.outputs.bootstrap-target }}
-        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: |
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-
+        key: >-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target
+          }}-${{ inputs.build-group || github.job }}-${{
+          steps.plan.outputs.digest }}-${{ github.run_id }}-${{
+          github.run_attempt }}
+        restore-keys: >
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target
+          }}-${{ inputs.build-group || github.job }}-${{
+          steps.plan.outputs.digest }}-
+
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-
+
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
     - if: inputs.cache == 'true' && inputs.save-cache != 'true'
       uses: actions/cache/restore@v4
@@ -150,10 +158,18 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/cache
           ${{ steps.plan.outputs.bootstrap-target }}
-        key: ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-${{ github.run_id }}-${{ github.run_attempt }}
-        restore-keys: |
-          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-${{ steps.plan.outputs.digest }}-
+        key: >-
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target
+          }}-${{ inputs.build-group || github.job }}-${{
+          steps.plan.outputs.digest }}-${{ github.run_id }}-${{
+          github.run_attempt }}
+        restore-keys: >
+          ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target
+          }}-${{ inputs.build-group || github.job }}-${{
+          steps.plan.outputs.digest }}-
+
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-${{ inputs.build-group || github.job }}-
+
           ${{ inputs.cache-prefix }}-build-${{ steps.plan.outputs.target }}-
 
     # relmap itself with the version it presents, per commit (or per
@@ -203,7 +219,10 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/entries
           ${{ steps.plan.outputs.store }}/v1/downloads
-        key: ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.base-version }}-${{ steps.plan.outputs.digest }}
+        key: >-
+          ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target
+          }}-${{ steps.install.outputs.base-version }}-${{
+          steps.plan.outputs.digest }}
         restore-keys: |
           ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.base-version }}-
           ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-
@@ -214,7 +233,10 @@ runs:
         path: |
           ${{ steps.plan.outputs.store }}/v1/entries
           ${{ steps.plan.outputs.store }}/v1/downloads
-        key: ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.base-version }}-${{ steps.plan.outputs.digest }}
+        key: >-
+          ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target
+          }}-${{ steps.install.outputs.base-version }}-${{
+          steps.plan.outputs.digest }}
         restore-keys: |
           ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-${{ steps.install.outputs.base-version }}-
           ${{ inputs.cache-prefix }}-tools-${{ steps.plan.outputs.target }}-
@@ -222,7 +244,9 @@ runs:
     # Restored from an older key, the store can hold entries no pin
     # names any more: drop those not used for a month before the new
     # key saves them again.
-    - if: inputs.cache == 'true' && (steps.tools-save.outputs.cache-hit || steps.tools-restore.outputs.cache-hit) != 'true'
+    - if: >-
+        inputs.cache == 'true' && (steps.tools-save.outputs.cache-hit
+        || steps.tools-restore.outputs.cache-hit) != 'true'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       run: relmap store gc --older-than 30
