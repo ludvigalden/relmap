@@ -53,7 +53,10 @@ unset BRANCH GITHUB_API_URL FAKE_GH_FAIL FAKE_GH_FORBID
 # Its expressions open with ${{, which is no placeholder.
 cat >"$work/template.yml" <<'EOF'
 name: relmap
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 jobs:
@@ -90,7 +93,7 @@ repo() {
     (.installations[] | select(.id == \$inst) | .account.type) as \$type
     | .repos[\$name] = ({installation: \$inst, owner_type: \$type, default_branch: \"main\",
         pulls: [], secrets: {}, org_secrets: [], files: {}} + (${3:-{\}}))
-    | .repos[\$name] |= (.refs = {main: (\$name + \"-c0\")}
+    | .repos[\$name] |= (.refs = {(.default_branch): (\$name + \"-c0\")}
         | .trees = {(\$name + \"-c0\"): .files}
         | if .branch_files then
             .refs[\"relmap/onboard\"] = (\$name + \"-c1\")
@@ -150,6 +153,7 @@ installation 4 big User
 # failure stops nothing.
 repo octo/aaa-broken 1 "{files: {$MAP}}"
 repo octo/tern 1 "{files: {$MAP}}"
+repo octo/trunk 1 "{files: {$MAP}, default_branch: \"trunk\"}"
 repo octo/plain 1 '{files: {"README.md": "plain\n"}}'
 repo octo/mapfile 1 '{files: {"map": "not a directory\n"}}'
 repo octo/relmap 1 "{files: {$MAP, $CI, $REUSABLE}}"
@@ -193,6 +197,11 @@ check "and no placeholder, its expressions kept" eval \
   '! branch_file octo/tern | grep -Eq "$placeholder" && branch_file octo/tern | grep -qF "\${{ github.ref }}"'
 check "the file is the template, otherwise unchanged" eval \
   '[ "$(branch_file octo/tern)" = "$(sed "s/{{app-id}}/4242/" "$TEMPLATE")" ]'
+check "a repository releasing from another branch gets that branch in the file" eval \
+  'branch_file octo/trunk | grep -qx "    branches: \[\"trunk\"\]"'
+check "and the file is otherwise the template" eval \
+  '[ "$(branch_file octo/trunk | grep -v "^    branches: ")" = "$(sed "s/{{app-id}}/4242/" "$TEMPLATE" | grep -v "^    branches: ")" ]'
+check "and its pull request goes to that branch" [ "$(pull octo/trunk base)" = trunk ]
 check "the pull request goes from relmap/onboard to main" \
   [ "$(pull octo/tern head) $(pull octo/tern base)" = "relmap/onboard main" ]
 check "its title names the change" [ "$(pull octo/tern title)" = "Add relmap's workflow" ]

@@ -122,7 +122,6 @@ sed "s/{{app-id}}/$APP_ID/g" "$template" >"$work/relmap.yml"
 grep -qF "$reusable@" "$work/relmap.yml" ||
   die "$template does not call $reusable@REF: restore its uses: line"
 uses="$(grep -o "$reusable@[^[:space:]\"']*" "$work/relmap.yml" | sed -n 1p)"
-content="$(openssl base64 -A <"$work/relmap.yml")"
 workflow_path=.github/workflows/relmap.yml
 
 b64url() {
@@ -271,7 +270,7 @@ EOF
 # $1, with the installation's token in $token. Runs in a subshell.
 onboard_repo() {
   local meta="$1" owner owner_type default head_sha path caller_file="" own_file="" foreign=0
-  local open merged closed key="" have_branch=0 write=0 file_sha="" url
+  local open merged closed key="" have_branch=0 write=0 file_sha="" url repo_content
   repo="$(jq -r .full_name "$meta")"
   owner="$(jq -r .owner.login "$meta")"
   owner_type="$(jq -r .owner.type "$meta")"
@@ -392,6 +391,18 @@ onboard_repo() {
     fi
   fi
 
+  # The template runs on pushes to main; a repository whose default
+  # branch is another gets that branch instead (quoted, as a branch name
+  # can hold characters YAML would read otherwise).
+  if [ "$default" = main ]; then
+    cp "$work/relmap.yml" "$work/repo.yml"
+  else
+    awk -v quoted="$(jq -n --arg b "$default" '$b')" \
+      '/^    branches: \[main\]$/ { print "    branches: [" quoted "]"; next } { print }' \
+      "$work/relmap.yml" >"$work/repo.yml"
+  fi
+  repo_content="$(openssl base64 -A <"$work/repo.yml")"
+
   if api "$token" "repos/$repo/git/ref/heads/$branch" >/dev/null; then
     have_branch=1
   elif ! status_is 404; then
@@ -403,7 +414,7 @@ onboard_repo() {
     if api "$token" "repos/$repo/contents/$workflow_path?ref=$(enc "$branch")" >"$work/file.json"; then
       file_sha="$(jq -r .sha "$work/file.json")"
       jq -r .content "$work/file.json" | tr -d '\n' | openssl base64 -d -A >"$work/file" 2>/dev/null || true
-      cmp -s "$work/file" "$work/relmap.yml" || write=1
+      cmp -s "$work/file" "$work/repo.yml" || write=1
     elif status_is 404; then
       write=1
     else
@@ -434,7 +445,7 @@ onboard_repo() {
       repo_fail "could not create the branch $branch" "$(fix_for Contents)"
   fi
   if [ "$write" = 1 ]; then
-    jq -n --arg content "$content" --arg branch "$branch" --arg sha "$file_sha" \
+    jq -n --arg content "$repo_content" --arg branch "$branch" --arg sha "$file_sha" \
       '{message: "Add relmap'"'"'s workflow", content: $content, branch: $branch}
        + (if $sha == "" then {} else {sha: $sha} end)' >"$work/put.json"
     api "$token" -X PUT "repos/$repo/contents/$workflow_path" --input "$work/put.json" >/dev/null ||
