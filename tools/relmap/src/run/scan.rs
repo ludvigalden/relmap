@@ -503,10 +503,9 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
     Some((record, scanner.findings))
 }
 
-/// Every disable and acceptance in force, with its reason: one line for
-/// the excuses that name the same files or commit for the same reason,
-/// their patterns in the order the map writes them, at the first one's
-/// place, so a pattern set turned off for one corpus is said once.
+/// Every disable and acceptance in force, with its reason: one line,
+/// at the first one's place, for the excuses of one target and reason,
+/// so a pattern set turned off for one corpus is said once.
 fn say_excuses(world: &World, policy: &Policy) {
     let mut groups: Vec<(&Excuse, String, Vec<&str>)> = Vec::new();
     for excuse in &policy.excuses {
