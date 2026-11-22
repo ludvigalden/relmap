@@ -128,6 +128,21 @@ run "mint (for the published decision)" 0 "" mint
 RELEASE="$(tern_decision 1.4.0 published)"
 run "a published decision with its tag" 0 "nothing to do" mint
 
+# A release of no files (a source tag): its tag alone, listing nothing.
+fresh
+rm -rf "$work/files" && mkdir -p "$work/files"
+RELEASE="$(tern_source_decision 1.4.0)"
+run "a release of no files" 0 "minted the tag tern-v1.4.0" mint
+check "an annotated tag whose message is the tag_message alone" eval \
+  '[ "$(jq -r '"'"'.[] | .message'"'"' "$FAKE_GH_STATE/tags.json")" = blake3:2222 ] && [ -z "$(output sums)" ]'
+run "re-run once minted" 0 "nothing to do" mint
+check "writes nothing" no_writes
+echo stray >"$work/files/stray.tar.gz"
+run "a file beside a release of no files" 1 "unexpected: stray.tar.gz" mint
+RELEASE="$(tern_decision 1.4.0)"
+tern_build 1.4.0
+run "a release with files against a tag that lists none" 1 "lists other files than tern 1.4.0 carries" mint
+
 RELEASE='{"decision":"none","line":"tern"}'
 run "a none decision" 1 "not a release or published decision" mint
 check "calls nothing" eval '[ ! -s "$work/log" ]'

@@ -73,6 +73,16 @@ tern_decision() {
             targets: [{name: "ghcr", kind: "oci-registry", registry: "ghcr.io", repository: "tern-dev/api", channel_tags: $tags}]}]}]}'
 }
 
+# A decision of tern $1 (default 1.4.0) as decision $2 (default
+# release) whose one artifact is a source tag: it names no files, so
+# the tag is the whole release.
+tern_source_decision() {
+  tern_decision "${1:-1.4.0}" "${2:-release}" | jq -c '.order = ["source"]
+    | .components[0].publish = [{artifact: "source", kind: "source-tag", package: null,
+        checksum: null, version_embedded: true, files: [],
+        targets: [{name: "github", kind: "github-release", repo: "tern-dev/tern"}]}]'
+}
+
 # The built files of tern $1 in $work/files, their content salted with
 # $2 so a rebuild can differ; built byte for byte the same otherwise.
 tern_build() {
