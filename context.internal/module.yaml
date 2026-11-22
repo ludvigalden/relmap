@@ -1,0 +1,10 @@
+title: relmap internal
+description: >-
+  Development-only context for work on the relmap repository itself:
+  the architecture and standing decisions a maintainer works within,
+  the developer-environments plan and what was built of it, and the
+  proposal for release state, desired state and delivery.
+path: github.com/ludvigalden/relmap/context.internal
+private: true
+requires:
+  - github.com/ludvigalden/relmap
