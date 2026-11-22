@@ -3,10 +3,10 @@
 name: Apply relmap deployments
 description: >-
   In the protected job of one environment: check that the plan was made
-  at the checked-out commit and that it is still the tip of the plan's
-  branch, that an environment the map has approved by GitHub requires a
-  reviewer, and that each artifact's sources hold its tag's digest; then
-  run `relmap deploy apply`.
+  at the checked-out commit, that an environment the map has approved by
+  GitHub requires a reviewer, and that each artifact's sources hold its
+  tag's digest; then run `relmap deploy apply`, which refuses a plan
+  whose head is no longer its branch's tip.
 
 inputs:
   plan:
@@ -37,15 +37,15 @@ inputs:
       contents and actions read).
     default: ${{ github.token }}
   remote:
-    description: The remote whose tags relmap reads, and whose branch tip the plan's head must be.
+    description: The remote whose tags are fetched before relmap runs; relmap holds the plan to its branch's tip on the plan's own remote.
     default: origin
-  allow-older-head:
+  allow-behind:
     description: >-
-      'true' to apply a plan made at a commit that is no longer the tip
-      of its branch (a deliberate re-run of an older run). By default
-      such a plan is refused: an approval that waited while a yank or
-      another merge landed applies nothing, and the newer run plans
-      again.
+      'true' to pass --allow-behind: apply a plan made at a commit that
+      is no longer the tip of its branch (a deliberate re-run of an
+      older run). By default relmap refuses such a plan
+      (RELMAP-DEP020): an approval that waited while a yank or another
+      merge landed applies nothing, and the newer run plans again.
     default: "false"
   out:
     description: The directory to write result-<environment>.json to; by default under the runner's temporary directory.
@@ -84,7 +84,7 @@ runs:
         INPUT_SPLIT: ${{ inputs.split }}
         INPUT_REPOSITORY: ${{ inputs.repository }}
         INPUT_REMOTE: ${{ inputs.remote }}
-        INPUT_ALLOW_OLDER_HEAD: ${{ inputs.allow-older-head }}
+        INPUT_ALLOW_BEHIND: ${{ inputs.allow-behind }}
         INPUT_OUT: ${{ inputs.out }}
         INPUT_NOW: ${{ inputs.now }}
         INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}

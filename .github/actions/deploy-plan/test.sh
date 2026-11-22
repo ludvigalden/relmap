@@ -63,8 +63,8 @@ check "the summary says it writes nothing durable and points at the yank" eval \
 
 FAKE_RELMAP_SCENARIO=blocked INPUT_STAGE=decide INPUT_LIVE="$work/live" \
   run "blocked and error items do not fail the step" 0 "api-image@api-run/production is blocked: live-ahead (RELMAP-DEP002)" plan
-check "outputs them as blocked, and staging still applies" eval \
-  'is blocked "[{\"id\":\"api-bundle@api-worker/production\",\"state\":\"error\",\"reason\":\"probe-unknown\",\"code\":null},{\"id\":\"api-image@api-run/production\",\"state\":\"blocked\",\"reason\":\"live-ahead\",\"code\":\"RELMAP-DEP002\"}]" && is apply-count 1'
+check "outputs them as blocked, each with its code, and staging still applies" eval \
+  'is blocked "[{\"id\":\"api-bundle@api-worker/production\",\"state\":\"error\",\"reason\":\"probe-unknown\",\"code\":\"RELMAP-DEP014\"},{\"id\":\"api-image@api-run/production\",\"state\":\"blocked\",\"reason\":\"live-ahead\",\"code\":\"RELMAP-DEP002\"}]" && is apply-count 1'
 check "a warning each, no error" eval \
   '[ "$(grep -c "^::warning title=deploy-plan::" "$work/stderr")" = 2 ] && ! grep -q "^::error" "$work/stderr"'
 check "shows relmap's stderr" eval 'said "3.1.0 is live, newer than the target 3.0.0"'

@@ -276,7 +276,7 @@ if [ "$variant" = fake ]; then
     '[ "$(applied)" = "staging production" ] && [ "$(planned staging)" = "deploy back -" ] && [ "$(planned production)" = "deploy back -" ] &&
      [ "$(live_in staging)" = 0.1.0 ]'
   check "5. production's apply refuses the plan of the older head, and applies nothing" eval \
-    'grep -q "and main is at .* on origin: something landed after the plan" "$run/stderr" && [ "$(live_in production)" = 0.2.0 ] &&
+    'grep -q "error\[RELMAP-DEP020\]: .* and main on origin is at .*: a newer run plans again; nothing was applied" "$run/stderr" && [ "$(live_in production)" = 0.2.0 ] &&
      ! grep -q "^apply api-bundle@api-run/production " "$FAKE_CLOUD/calls"'
   lands_before=""
   g pull -q --ff-only origin main

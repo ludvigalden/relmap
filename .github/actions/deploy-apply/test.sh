@@ -164,22 +164,40 @@ FAKE_GIT_HEAD=1111111111111111111111111111111111111111 INPUT_ENVIRONMENT=staging
   run "a checkout at another commit than the plan's" 1 "the plan was made at $HEAD_SHA and this job checked out 1111111111111111111111111111111111111111" apply
 check "one error; nothing but git asked" eval 'one_error && [ "$(grep -vc "^git " "$work/log")" = 0 ]'
 
-# The branch's tip: an approval that waited while a yank landed.
+# The branch's tip: an approval that waited while a yank landed. relmap
+# asks the remote and refuses; the action passes --allow-behind only
+# when its input says so.
 NEWER=2222222222222222222222222222222222222222
 FAKE_GIT_TIP="$NEWER" INPUT_ENVIRONMENT=production \
-  run "the branch moved on after the plan" 1 "the plan was made at $HEAD_SHA and main is at $NEWER on origin: something landed after the plan" apply
-check "asks the remote for the branch's tip; one error; nothing but git asked" eval \
-  'count_is "^git ls-remote origin refs/heads/main$" 1 && one_error && [ "$(grep -vc "^git " "$work/log")" = 0 ]'
-check "says nothing was applied and how to apply an older plan deliberately" eval 'said "nothing was applied. To apply it deliberately" && said "set allow-older-head to true"'
-FAKE_GIT_TIP="$NEWER" INPUT_ENVIRONMENT=staging INPUT_ALLOW_OLDER_HEAD=true \
-  run "allow-older-head applies an older plan deliberately" 0 "allow-older-head is true, so the older plan is applied" apply
-check "relmap applies it" eval 'asked "apply --plan $work/plan/plan.json --env staging --prepared $work/evidence/prepared --evidence $work/evidence"'
-FAKE_GIT_TIP="" FAKE_GIT_HEAD="$HEAD_SHA" INPUT_ENVIRONMENT=staging run "the remote has no such branch" 1 "origin has no branch main, which the plan was made for" apply
-check "relmap not called" relmap_not_called
-FAKE_GIT_FAIL='^git ls-remote' INPUT_ENVIRONMENT=staging run "the remote cannot be asked" 1 "could not ask origin for the tip of main" apply
-check "relmap not called" relmap_not_called
-INPUT_ENVIRONMENT=staging INPUT_ALLOW_OLDER_HEAD=yes run "an allow-older-head that is no boolean" 1 "the allow-older-head input is 'yes'" apply
+  run "the branch moved on after the plan" 1 "refused production (exit 1): error\[RELMAP-DEP020\]: $work/plan/plan.json was made at $HEAD_SHA, and main on origin is at $NEWER: a newer run plans again; nothing was applied" apply
+check "relmap asks the remote for the branch's tip, once; one error; no result" eval \
+  'count_is "^git ls-remote -- origin refs/heads/main$" 1 && one_error && [ -z "$(output result)" ]'
+check "says how to apply an older plan deliberately" eval 'said "set allow-behind to true"'
+check "relmap is asked without --allow-behind" eval \
+  'asked "apply --plan $work/plan/plan.json --env production --prepared $work/evidence/prepared --evidence $work/evidence"'
+FAKE_GIT_TIP="$NEWER" INPUT_ENVIRONMENT=staging INPUT_ALLOW_BEHIND=true \
+  run "allow-behind applies an older plan deliberately" 0 "allow-behind is true: the plan is applied even if main has moved past $HEAD_SHA" apply
+check "relmap applies it with --allow-behind, and asks no remote" eval \
+  'asked "apply --plan $work/plan/plan.json --env staging --allow-behind --prepared $work/evidence/prepared --evidence $work/evidence" && count_is "^git ls-remote" 0'
+FAKE_GIT_TIP="" FAKE_GIT_HEAD="$HEAD_SHA" INPUT_ENVIRONMENT=staging run "the remote has no such branch" 1 \
+  "failed in staging (exit 3): relmap: remote origin has no branch main, so whether the plan is current cannot be told; nothing was applied" apply
+check "one error, no result" eval 'one_error && [ -z "$(output result)" ]'
+FAKE_GIT_FAIL='^git ls-remote' INPUT_ENVIRONMENT=staging run "the remote cannot be asked" 1 \
+  "failed in staging (exit 3): relmap: cannot read branch main of remote origin: fatal: unable to access" apply
+check "one error, no result" eval 'one_error && [ -z "$(output result)" ]'
+INPUT_ENVIRONMENT=staging INPUT_ALLOW_BEHIND=yes run "an allow-behind that is no boolean" 1 "the allow-behind input is 'yes'" apply
 check "calls nothing" eval '[ ! -s "$work/log" ]'
+
+# What the plan deploys is what was approved: a target that changed
+# since the plan is refused.
+setup
+plan_edit '(.deployments[] | select(.id == "api-image@api-run/staging")) |= (.version = "2.9.0" | .build = "blake3:\("c" * 64)")'
+INPUT_ENVIRONMENT=staging run "a target other than the plan's" 1 \
+  "refused what changed or did not verify in staging (exit 1): api-image@api-run/staging refused (RELMAP-DEP013)" apply
+check "relmap says what the plan deploys and what the target is" eval \
+  'said "error\[RELMAP-DEP013\]: api-image@api-run/staging: the plan deploys 2.9.0, but 3.0.0 is the target now; plan again"'
+check "the result says target-changed" eval \
+  '[ "$(jq -r ".deployments[] | select(.id == \"api-image@api-run/staging\") | .reason" "$result_dir/result-staging.json")" = target-changed ]'
 plan_edit '.schema = "relmap.deploy-plan/2.0"'
 INPUT_ENVIRONMENT=staging run "a plan of another schema" 1 "a document of schema relmap.deploy-plan/2.0; this action reads relmap.deploy-plan/1.0" apply
 check "calls nothing" eval '[ ! -s "$work/log" ]'

@@ -185,8 +185,8 @@ jobs:
     # Never cancel a running deploy; a newer pending run of the
     # environment replaces an older pending one. A pending job approved
     # after its branch moved on (a yank merged meanwhile) applies
-    # nothing: deploy-apply refuses a plan whose head is no longer the
-    # tip, and the newer run plans again.
+    # nothing: relmap deploy apply refuses a plan whose head is no longer
+    # the tip (RELMAP-DEP020), and the newer run plans again.
     concurrency:
       group: deploy-${{ matrix.environment.name }}
       cancel-in-progress: false

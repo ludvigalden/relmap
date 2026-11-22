@@ -126,11 +126,12 @@ An approval can wait for hours, and the branch can move meanwhile: a
 yank of the release the job would deploy merges, and the run of the
 newer commit judges production `live` (it still runs the release
 before the yanked one, now the target) and has no apply job to replace the
-pending one. So deploy-apply applies a plan only while its `head` is
-still the tip of its branch on the remote: a pending job approved after
-anything landed applies nothing, says so, and the run of the newer
-commit is the one that deploys. A deliberate re-run of an older run
-sets deploy-apply's `allow-older-head: true`.
+pending one. So `relmap deploy apply` applies a plan only while its
+`head` is still the tip of its branch on the remote (`RELMAP-DEP020`
+otherwise): a pending job approved after anything landed applies
+nothing, says so, and the run of the newer commit is the one that
+deploys. A deliberate re-run of an older run sets deploy-apply's
+`allow-behind: true`, which passes `--allow-behind`.
 
 The hourly schedule and a slow reviewer: each run's apply job of a
 protected environment either replaces the pending one (item 1 below)

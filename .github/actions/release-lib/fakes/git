@@ -4,7 +4,7 @@
 #
 #   FAKE_GIT_HEAD  the commit `git rev-parse HEAD` answers; unset, the
 #                  call fails as it does outside a repository
-#   FAKE_GIT_TIP   the commit `git ls-remote REMOTE refs/heads/BRANCH`
+#   FAKE_GIT_TIP   the commit `git ls-remote [--] REMOTE refs/heads/BRANCH`
 #                  answers for the branch; FAKE_GIT_HEAD when unset, and
 #                  nothing (no such branch) when both are unset
 #   FAKE_GIT_LOG   a file each call is appended to, as `git ARGS`
@@ -34,12 +34,15 @@ case "${1:-}" in
     echo "$FAKE_GIT_HEAD"
     ;;
   ls-remote)
-    case "$#:${3:-}" in
-      3:refs/heads/?*) ;;
-      *) echo "fake git: not served: ls-remote ${*:2}" >&2; exit 64 ;;
+    # As relmap asks: `ls-remote -- REMOTE refs/heads/BRANCH`.
+    shift
+    [ "${1:-}" != -- ] || shift
+    case "$#:${2:-}" in
+      2:refs/heads/?*) ;;
+      *) echo "fake git: not served: ls-remote $*" >&2; exit 64 ;;
     esac
     tip="${FAKE_GIT_TIP-${FAKE_GIT_HEAD:-}}"
-    [ -z "$tip" ] || printf '%s\t%s\n' "$tip" "$3"
+    [ -z "$tip" ] || printf '%s\t%s\n' "$tip" "$2"
     ;;
   *)
     echo "fake git: not served: $*" >&2
