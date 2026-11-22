@@ -118,6 +118,7 @@ tool cargo {
 | `provide env "VAR"`                                                                                                                   | a path the named environment variable holds                                                                                                                                                             |
 | `provide recipe [relocatable=#false] [when=COND] [from=NS.TEMPLATE] { … }`                                                            | declared steps that fill an empty directory; `provide` nodes are tried in the order written, one whose `when` does not hold is passed over                                                              |
 | `hint "COMMAND" [when=COND]`                                                                                                          | a command that makes the host provide the tool, shown where the tool did not resolve from the host and never run (below)                                                                                |
+| `outside-runs #true`                                                                                                                  | the repository needs the tool outside its runs, whether or not an action uses it: `relmap tools install` and `relmap tools doctor` take it with the tools in use (below)                                |
 
 The names a tool's `provide host` nodes list and the `bin` names of its
 recipes are the executable names the tool provides outside a run:
@@ -207,6 +208,37 @@ command is text relmap neither parses nor runs. It takes `{version}`
 the tool's name) and no other placeholder (`RELMAP-RUN003`); a literal
 brace is doubled. A `configure` does not take a `hint`. Where the hints
 appear is in `reference/tools_and_store.md` of the usage profile.
+
+`outside-runs #true` says the repository needs a tool outside its runs:
+something that builds or checks it without relmap (a build script,
+another checker) runs the tool, and no action names it. With no tool
+named, `relmap tools install` and `relmap tools doctor` take the tools
+the actions use, with the tools they need; they take such a tool and
+the tools it needs too, so it is installed, or reported with its
+hints, like any tool in use. `relmap tools list` says `outside-runs
+yes` for it beside `used no`. A tool of a library the map imports is
+made one by a `configure`, whose value replaces the declaration's:
+
+```kdl
+repo demo {
+    import "$relmap/profiles/zig/tools.kdl"
+    configure zig.zig {
+        pin "0.16.0"
+        outside-runs #true
+    }
+    tool cc {
+        about "A C compiler for the cgo builds"
+        version "cc" "--version" match=#"(?<version>\d+\.\d+(\.\d+)?)"#
+        provide host
+        hint "apt-get install -y build-essential" when="distro ubuntu"
+        hint "xcode-select --install" when="os macos"
+        outside-runs #true
+    }
+}
+```
+
+`outside-runs` is a tool's alone: a `configure` of an action or a file
+that writes it is `RELMAP-RUN008`.
 
 A signature is checked by `minisign` or `gpg`, found where the
 recipe's `run` steps look (the tools it `requires`, then the host's
