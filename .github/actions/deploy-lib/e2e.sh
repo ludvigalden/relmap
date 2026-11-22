@@ -212,6 +212,7 @@ check "1. staging deploys forward to the newest release, 0.2.0" eval \
   '[ "$(planned staging)" = "deploy forward -" ] && [ "$(live_in staging)" = 0.2.0 ]'
 check "1. production waits for staging" eval '[ "$(planned production)" = "waiting forward promotion" ] && [ "$(live_in production)" = none ]'
 check "1. the bundle's GitHub release asset is checked before applying" eval 'grep -q "^GET repos/tern-dev/tern/releases" "$FAKE_GH_LOG"'
+check "1. the probe's summary shows the saved plan's text" eval 'grep -q "^plan: api-bundle@api-run/staging nothing to 0.2.0$" "$run/summary.md"'
 
 check "2. ten minutes on" flow 2 "$(at 10)"
 check "2. production waits for its soak, nothing applies" eval \

@@ -31,10 +31,12 @@ would otherwise fail only after a reviewer approved the apply job.
 ## The job summary
 
 The summary tables each deployment (what is live and since when, the
-target version, the saved plan) and shows what relmap printed on
-stderr while probing and planning, in a collapsed block, so a reviewer
-reads what is about to be applied before approving the protected job.
-relmap redacts the secrets it hands a task from that output.
+target version, the saved plan) and shows, in collapsed blocks, the
+text of each saved plan (the plan form's stdout, the tool's account of
+what applying it changes, which relmap keeps as `prepared/<id>/plan.txt`)
+and what relmap printed on stderr while probing, so a reviewer reads
+what is about to be applied before approving the protected job. relmap
+redacts the secrets it hands a task from that output.
 
 ## Split, or plan where it is applied
 

@@ -35,10 +35,11 @@ check "writes live-production.json, relmap's document byte for byte" eval \
   'jq -S . "$contract/live-production.json" | cmp -s - "$out_dir/live-production.json" && is live "$out_dir/live-production.json"'
 check "the saved plan of the image is under prepared/<id>/, with prepared.json" eval \
   '[ -f "$out_dir/prepared/api-image@api-run/production/plan" ] && jq -e ".build | startswith(\"blake3:\")" "$out_dir/prepared/api-image@api-run/production/prepared.json" >/dev/null && is prepared "$out_dir/prepared" && is out "$out_dir"'
-check "the summary tables live and target, and shows what the plan form printed" eval \
+check "the summary tables live and target, and shows the saved plan's text and relmap's stderr" eval \
   'grep -q "^| \`api-image@api-run/production\` | 2.7.0 since 2026-11-20T10:02:00Z | 3.0.0 | \`api-image@api-run/production/plan\` |" "$work/summary" &&
    grep -q "^| \`api-bundle@api-worker/production\` | absent | 3.0.0 |  |" "$work/summary" &&
-   grep -q "^plan api-image@api-run/production: 3.0.0 to apply" "$work/summary"'
+   grep -q "^plan api-image@api-run/production: 3.0.0 to apply" "$work/summary" &&
+   grep -q "^Plan: api-image@api-run/production to 3.0.0, 1 to change.$" "$work/summary"'
 check "nothing is complete yet" eval \
   'is complete false && is missing "[\"api-bundle@api-worker/production\",\"api-image@api-run/production\"]" && is drifted "[]"'
 INPUT_ENVIRONMENT=production run "probe it again" 0 "" probe

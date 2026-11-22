@@ -100,9 +100,25 @@ out drifted "$drifted"
   echo "| --- | --- | --- | --- |"
   jq -r '.deployments[] | "| `\(.id)` | \(if .live.state == "live" then "\(.live.version) since \(.live.since // "an unknown time")" else .live.state end)"
     + "\(if .live.drift == true then ", drifted" else "" end) | \(.version) | \(if .prepared then "`\(.prepared.path)`" else "" end) |"' "$live"
+  # The plan form's stdout of each saved plan (the tool's own account
+  # of what applying it changes), where relmap keeps it beside the plan.
+  if [ -n "$prepared" ]; then
+    while IFS= read -r path; do
+      text="$prepared/$(dirname "$path")/plan.txt"
+      [ -s "$text" ] || continue
+      echo
+      echo "<details><summary>The saved plan <code>$path</code></summary>"
+      echo
+      echo '```text'
+      cat "$text"
+      echo '```'
+      echo
+      echo "</details>"
+    done < <(jq -r '.deployments[] | .prepared // empty | .path' "$live")
+  fi
   if [ -s "$work/relmap.err" ]; then
     echo
-    echo "<details><summary>What the probe and plan forms printed</summary>"
+    echo "<details><summary>What relmap printed while probing</summary>"
     echo
     echo '```text'
     cat "$work/relmap.err"

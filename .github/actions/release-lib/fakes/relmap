@@ -25,7 +25,9 @@
 #          to-refused  no document, RELMAP-DEP008 on stderr; exit 1
 #          cannot      no document, RELMAP-DEP001 on stderr; exit 3
 #   probe  ok          live-<env>.json; with --prepare DIR, each prepared
-#                      item's plan and prepared.json under DIR/<id>/
+#                      item's plan and prepared.json under DIR/<id>/, and
+#                      plan.txt, the plan form's stdout, which relmap
+#                      keeps there too (not in the frozen contract)
 #          complete    live-<env>.json with every item live at its target
 #                      build, no drift
 #          drifted     as complete, its first item drifted
@@ -170,6 +172,7 @@ case "$verb" in
               id="$(jq -r .id <<<"$item")"
               mkdir -p "$prepare/$id"
               echo "fake saved plan of $id" >"$prepare/$id/plan"
+              echo "Plan: $id to $(jq -r '.prepared.version' <<<"$item"), 1 to change." >"$prepare/$id/plan.txt"
               jq -S .prepared <<<"$item" >"$prepare/$id/prepared.json"
               echo "plan $id: $(jq -r '.prepared.version' <<<"$item") to apply" >&2
             done
