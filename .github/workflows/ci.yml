@@ -14,6 +14,15 @@
 # Pushes to main keep the build they save, for the next run to start
 # from. A pull request's run saves its build only for its own jobs to
 # restore, and `cleanup` deletes it once they are done.
+#
+# A push to main that passes the gate then publishes what the changelog
+# releases, with no tag pushed by hand: `plan` asks `relmap decide`
+# (the release-plan action), `archives` builds each planned release
+# from its own commit for six platforms, and `publish` makes the GitHub
+# release and mints its tag (the release-github action), one release
+# after another in decide's order. With nothing planned, the two later
+# jobs are skipped. A publish is never cancelled: runs on main wait for
+# each other rather than cancel.
 name: gate
 
 on:
@@ -124,6 +133,150 @@ jobs:
             exit 1
           fi
           relmap test --only relmap.fixtures "${cases[@]}"
+
+  # What this push releases: the release decisions whose build commit
+  # this run or an earlier green run of this workflow has gated.
+  plan:
+    needs: [check, fixtures]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      releases: ${{ steps.plan.outputs.releases }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # decide reads the commit graph and the release tags.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-relmap
+        with:
+          build-group: gate
+          save-cache: false
+          cache-key-files: ${{ env.TOOL_INPUTS }}
+          build-inputs: ${{ env.BUILD_INPUTS }}
+      - id: plan
+        uses: ./.github/actions/release-plan
+
+  # One archive of relmap per planned release and platform, built from
+  # the release's own commit with the toolchain that commit pins. The
+  # Linux targets are built on a runner of their own architecture, the
+  # glibc ones on the oldest Ubuntu image so the binary asks for no
+  # newer glibc than it has; the musl ones on the same runners with the
+  # rustup musl target and Ubuntu's musl-tools (the C compiler blake3's
+  # build needs), so nothing is cross-compiled and the result is a
+  # static executable. Both macOS targets are built on the arm64 macOS
+  # runner, whose Apple toolchain compiles for either architecture.
+  #
+  # Before an archive is kept, the relmap unpacked from it must answer
+  # `--version` with the release's version on a system of its platform:
+  # the runner, an Alpine container for musl, and Rosetta 2 for the x64
+  # macOS build (GitHub's Intel macOS runners are being withdrawn).
+  archives:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+        target:
+          - x86_64-unknown-linux-gnu
+          - aarch64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+        include:
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-22.04-arm
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-22.04
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-22.04-arm
+          - target: x86_64-apple-darwin
+            runner: macos-15
+          - target: aarch64-apple-darwin
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ matrix.release.version }}
+      TARGET: ${{ matrix.target }}
+      ARCHIVE: relmap-${{ matrix.release.version }}-${{ matrix.target }}.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.release.build_commit }}
+      - name: Install the pinned toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target "$TARGET"
+      - name: Install the musl C compiler
+        if: endsWith(matrix.target, '-musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Install Rosetta 2
+        if: matrix.target == 'x86_64-apple-darwin'
+        run: softwareupdate --install-rosetta --agree-to-license
+      - name: Build relmap
+        run: cargo build --release --locked -p relmap --target "$TARGET"
+      # The archive holds `relmap` at its top level and nothing else.
+      - name: Pack the archive
+        run: tar -C "target/$TARGET/release" -czf "$ARCHIVE" relmap
+      - name: Run relmap from the archive
+        run: |
+          mkdir smoke
+          tar -C smoke -xzf "$ARCHIVE"
+          case "$TARGET" in
+            *-musl) said="$(docker run --rm -v "$PWD/smoke:/smoke:ro" alpine:3.22 /smoke/relmap --version)" ;;
+            *) said="$(./smoke/relmap --version)" ;;
+          esac
+          if [ "$said" != "relmap $VERSION" ]; then
+            echo "::error::$ARCHIVE holds a relmap that says: $said"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-${{ matrix.target }}
+          path: ${{ env.ARCHIVE }}
+          if-no-files-found: error
+          retention-days: 3
+
+  # The GitHub release of each planned release, with the archives and
+  # their SHA256SUMS as assets and the annotated tag minted at the build
+  # commit. One release at a time, in decide's order, and a failure
+  # stops the ones after it. Every step of release-github can run again:
+  # after a failure, re-run the failed jobs of this run (a fresh run
+  # would decide anew).
+  publish:
+    needs: [plan, archives]
+    if: needs.plan.outputs.count != '0'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        release: ${{ fromJSON(needs.plan.outputs.releases) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+      - uses: ./.github/actions/release-github
+        with:
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
 
   # A pull request's build was saved for this run's jobs alone: delete it
   # once they are done, so pull requests do not crowd main's builds out

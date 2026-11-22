@@ -1,81 +1,160 @@
 {
-  "schema": 1,
-  "query": "explain",
   "branch": "main",
-  "head": "c0ffee0000000000000000000000000000000030",
-  "remote": "origin",
-  "line": "tern",
   "explanations": [
     {
-      "line": "tern",
       "channel": "rc",
       "decision": {
-        "line": "tern",
+        "at_head": false,
+        "build_commit": "c0ffee0000000000000000000000000000000031",
         "channel": "rc",
-        "decision": "release",
-        "version": "0.4.0-rc.2",
-        "tag": "tern-v0.4.0-rc.2",
-        "build_commit": "c0ffee0000000000000000000000000000000030",
         "components": [
           {
             "component": "tools-tern",
-            "record": "changelog/versions/tools-tern/0.4.0-rc.2.json",
             "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
             "publish": [
               {
                 "artifact": "cli-tarball",
+                "checksum": "sha256",
+                "files": [
+                  {
+                    "name": "tern-0.4.0-rc.2-aarch64-apple-darwin.tar.gz",
+                    "platform": "aarch64-apple-darwin"
+                  },
+                  {
+                    "name": "tern-0.4.0-rc.2-x86_64-unknown-linux-gnu.tar.gz",
+                    "platform": "x86_64-unknown-linux-gnu"
+                  }
+                ],
+                "kind": "tarball",
+                "targets": [
+                  {
+                    "access": null,
+                    "dist_tag": null,
+                    "environments": [],
+                    "formula": null,
+                    "kind": "github-release",
+                    "name": "github-release",
+                    "repo": "tern-dev/tern"
+                  }
+                ],
                 "to": [
                   "github-release"
-                ]
+                ],
+                "version_embedded": true
               },
               {
                 "artifact": "homebrew-formula",
+                "checksum": null,
+                "files": [],
+                "kind": "formula",
+                "targets": [
+                  {
+                    "access": null,
+                    "dist_tag": null,
+                    "environments": [],
+                    "formula": "tern-beta",
+                    "kind": "homebrew-tap",
+                    "name": "tap",
+                    "repo": "tern-dev/homebrew-tern"
+                  }
+                ],
                 "to": [
                   "tap formula tern-beta"
-                ]
+                ],
+                "version_embedded": true
               }
-            ]
+            ],
+            "record": "changelog/versions/tools-tern/0.4.0-rc.2.json"
           },
           {
             "component": "pkg-es-carrier-darwin-arm64",
-            "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
             "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
             "publish": [
               {
                 "artifact": "carrier-darwin-arm64",
+                "checksum": null,
+                "files": [],
+                "kind": "npm-tarball",
+                "targets": [
+                  {
+                    "access": "public",
+                    "dist_tag": "next",
+                    "environments": [],
+                    "formula": null,
+                    "kind": "npm-registry",
+                    "name": "npm",
+                    "repo": null
+                  }
+                ],
                 "to": [
                   "npm dist-tag next"
-                ]
+                ],
+                "version_embedded": true
               }
-            ]
+            ],
+            "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json"
           },
           {
             "component": "pkg-es-carrier-linux-x64",
-            "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
             "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
             "publish": [
               {
                 "artifact": "carrier-linux-x64",
+                "checksum": null,
+                "files": [],
+                "kind": "npm-tarball",
+                "targets": [
+                  {
+                    "access": "public",
+                    "dist_tag": "next",
+                    "environments": [],
+                    "formula": null,
+                    "kind": "npm-registry",
+                    "name": "npm",
+                    "repo": null
+                  }
+                ],
                 "to": [
                   "npm dist-tag next"
-                ]
+                ],
+                "version_embedded": true
               }
-            ]
+            ],
+            "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json"
           },
           {
             "component": "pkg-es-cli",
-            "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json",
             "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
             "publish": [
               {
                 "artifact": "cli-wrapper",
+                "checksum": null,
+                "files": [],
+                "kind": "npm-tarball",
+                "targets": [
+                  {
+                    "access": "public",
+                    "dist_tag": "next",
+                    "environments": [],
+                    "formula": null,
+                    "kind": "npm-registry",
+                    "name": "npm",
+                    "repo": null
+                  }
+                ],
                 "to": [
                   "npm dist-tag next"
-                ]
+                ],
+                "version_embedded": true
               }
-            ]
+            ],
+            "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json"
           }
         ],
+        "coverage": "pass",
+        "decision": "release",
+        "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
+        "line": "tern",
         "order": [
           "cli-tarball",
           "carrier-darwin-arm64",
@@ -93,13 +172,13 @@
             "reason": "deferred by 0.4.0-rc.2"
           }
         ],
+        "rebuilt_at": "c0ffee0000000000000000000000000000000021",
         "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
-        "coverage": "pass",
-        "rebuilt_at": "c0ffee0000000000000000000000000000000021"
+        "tag": "tern-v0.4.0-rc.2",
+        "tag_message": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
+        "version": "0.4.0-rc.2"
       },
       "delivery": {
-        "position": 5,
-        "of": 6,
         "lines": [
           "go-sdk",
           "notify",
@@ -107,92 +186,90 @@
           "site-docs",
           "tern",
           "es-runtime"
-        ]
+        ],
+        "of": 6,
+        "position": 5
       },
+      "line": "tern",
+      "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
       "tag": {
         "name": "tern-v0.4.0-rc.2",
         "state": "absent"
       },
-      "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
       "versions": [
         {
-          "component": "tools-tern",
-          "path": "tools/tern",
-          "version": "0.4.0-rc.2",
-          "record": "changelog/versions/tools-tern/0.4.0-rc.2.json",
-          "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
-          "reason": "affected",
-          "pinned": false,
-          "bump": {
-            "bump": "minor",
-            "basis": "stable",
-            "from": "0.3.0",
-            "why": "compared with 0.3.0, the newest older stable release of line tern",
-            "categories": [
-              {
-                "change": "ledger-internal-cache",
-                "category": "performance",
-                "bump": "patch"
-              },
-              {
-                "change": "ledger-rounding",
-                "category": "fixed",
-                "bump": "patch"
-              },
-              {
-                "change": "report-csv-escape",
-                "category": "fixed",
-                "bump": "patch"
-              }
-            ]
-          },
-          "rebuilt_at": "c0ffee0000000000000000000000000000000021",
-          "rebuilt_at_reason": null,
-          "heads": [
-            "c0ffee0000000000000000000000000000000021"
-          ],
-          "changes": [
-            {
-              "id": "ledger-internal-cache",
-              "commits": [
-                "c0ffee0000000000000000000000000000000018"
-              ],
-              "via": [
-                "pkg/rs/ledger",
-                "build",
-                "tools/tern"
-              ],
-              "chain": "tools/tern ← build ← pkg/rs/ledger"
-            },
-            {
-              "id": "ledger-rounding",
-              "commits": [
-                "c0ffee0000000000000000000000000000000016"
-              ],
-              "via": [
-                "pkg/rs/ledger",
-                "build",
-                "tools/tern"
-              ],
-              "chain": "tools/tern ← build ← pkg/rs/ledger"
-            },
-            {
-              "id": "report-csv-escape",
-              "commits": [
-                "c0ffee0000000000000000000000000000000021"
-              ],
-              "via": [
-                "pkg/rs/report",
-                "build",
-                "tools/tern"
-              ],
-              "chain": "tools/tern ← build ← pkg/rs/report"
-            }
-          ],
           "artifacts": [
             "cli-tarball",
             "homebrew-formula"
           ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
+          "changes": [
+            {
+              "chain": "tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000018"
+              ],
+              "id": "ledger-internal-cache",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern"
+              ]
+            },
+            {
+              "chain": "tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000016"
+              ],
+              "id": "ledger-rounding",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern"
+              ]
+            },
+            {
+              "chain": "tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000021"
+              ],
+              "id": "report-csv-escape",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern"
+              ]
+            }
+          ],
+          "component": "tools-tern",
+          "heads": [
+            "c0ffee0000000000000000000000000000000021"
+          ],
+          "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
+          "path": "tools/tern",
+          "pinned": true,
           "publish": [
             {
               "artifact": "cli-tarball",
@@ -206,106 +283,106 @@
               "environments": [],
               "reuse_from": null
             }
-          ]
-        },
-        {
-          "component": "pkg-es-carrier-darwin-arm64",
-          "path": "pkg/es/carrier-darwin-arm64",
-          "version": "0.4.0-rc.2",
-          "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
-          "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
+          ],
           "reason": "affected",
-          "pinned": false,
-          "bump": {
-            "bump": "minor",
-            "basis": "stable",
-            "from": "0.3.0",
-            "why": "compared with 0.3.0, the newest older stable release of line tern",
-            "categories": [
-              {
-                "change": "cli-carriers",
-                "category": "added",
-                "bump": "minor"
-              },
-              {
-                "change": "ledger-internal-cache",
-                "category": "performance",
-                "bump": "patch"
-              },
-              {
-                "change": "ledger-rounding",
-                "category": "fixed",
-                "bump": "patch"
-              },
-              {
-                "change": "report-csv-escape",
-                "category": "fixed",
-                "bump": "patch"
-              }
-            ]
-          },
           "rebuilt_at": "c0ffee0000000000000000000000000000000021",
           "rebuilt_at_reason": null,
-          "heads": [
-            "c0ffee0000000000000000000000000000000021"
+          "record": "changelog/versions/tools-tern/0.4.0-rc.2.json",
+          "version": "0.4.0-rc.2"
+        },
+        {
+          "artifacts": [
+            "carrier-darwin-arm64"
           ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "minor",
+                "category": "added",
+                "change": "cli-carriers"
+              },
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
           "changes": [
             {
-              "id": "cli-carriers",
+              "chain": "pkg/es/carrier-darwin-arm64",
               "commits": [
                 "c0ffee0000000000000000000000000000000019"
               ],
+              "id": "cli-carriers",
               "via": [
                 "pkg/es/carrier-darwin-arm64"
-              ],
-              "chain": "pkg/es/carrier-darwin-arm64"
+              ]
             },
             {
-              "id": "ledger-internal-cache",
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
               "commits": [
                 "c0ffee0000000000000000000000000000000018"
               ],
+              "id": "ledger-internal-cache",
               "via": [
                 "pkg/rs/ledger",
                 "build",
                 "tools/tern",
                 "build",
                 "pkg/es/carrier-darwin-arm64"
-              ],
-              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger"
+              ]
             },
             {
-              "id": "ledger-rounding",
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
               "commits": [
                 "c0ffee0000000000000000000000000000000016"
               ],
+              "id": "ledger-rounding",
               "via": [
                 "pkg/rs/ledger",
                 "build",
                 "tools/tern",
                 "build",
                 "pkg/es/carrier-darwin-arm64"
-              ],
-              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger"
+              ]
             },
             {
-              "id": "report-csv-escape",
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report",
               "commits": [
                 "c0ffee0000000000000000000000000000000021"
               ],
+              "id": "report-csv-escape",
               "via": [
                 "pkg/rs/report",
                 "build",
                 "tools/tern",
                 "build",
                 "pkg/es/carrier-darwin-arm64"
-              ],
-              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report"
+              ]
             }
           ],
-          "artifacts": [
-            "carrier-darwin-arm64"
+          "component": "pkg-es-carrier-darwin-arm64",
+          "heads": [
+            "c0ffee0000000000000000000000000000000021"
           ],
+          "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
+          "path": "pkg/es/carrier-darwin-arm64",
+          "pinned": true,
           "publish": [
             {
               "artifact": "carrier-darwin-arm64",
@@ -313,106 +390,106 @@
               "environments": [],
               "reuse_from": null
             }
-          ]
-        },
-        {
-          "component": "pkg-es-carrier-linux-x64",
-          "path": "pkg/es/carrier-linux-x64",
-          "version": "0.4.0-rc.2",
-          "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
-          "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
+          ],
           "reason": "affected",
-          "pinned": false,
-          "bump": {
-            "bump": "minor",
-            "basis": "stable",
-            "from": "0.3.0",
-            "why": "compared with 0.3.0, the newest older stable release of line tern",
-            "categories": [
-              {
-                "change": "cli-carriers",
-                "category": "added",
-                "bump": "minor"
-              },
-              {
-                "change": "ledger-internal-cache",
-                "category": "performance",
-                "bump": "patch"
-              },
-              {
-                "change": "ledger-rounding",
-                "category": "fixed",
-                "bump": "patch"
-              },
-              {
-                "change": "report-csv-escape",
-                "category": "fixed",
-                "bump": "patch"
-              }
-            ]
-          },
           "rebuilt_at": "c0ffee0000000000000000000000000000000021",
           "rebuilt_at_reason": null,
-          "heads": [
-            "c0ffee0000000000000000000000000000000021"
+          "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json",
+          "version": "0.4.0-rc.2"
+        },
+        {
+          "artifacts": [
+            "carrier-linux-x64"
           ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "minor",
+                "category": "added",
+                "change": "cli-carriers"
+              },
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
           "changes": [
             {
-              "id": "cli-carriers",
+              "chain": "pkg/es/carrier-linux-x64",
               "commits": [
                 "c0ffee0000000000000000000000000000000019"
               ],
+              "id": "cli-carriers",
               "via": [
                 "pkg/es/carrier-linux-x64"
-              ],
-              "chain": "pkg/es/carrier-linux-x64"
+              ]
             },
             {
-              "id": "ledger-internal-cache",
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/ledger",
               "commits": [
                 "c0ffee0000000000000000000000000000000018"
               ],
+              "id": "ledger-internal-cache",
               "via": [
                 "pkg/rs/ledger",
                 "build",
                 "tools/tern",
                 "build",
                 "pkg/es/carrier-linux-x64"
-              ],
-              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/ledger"
+              ]
             },
             {
-              "id": "ledger-rounding",
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/ledger",
               "commits": [
                 "c0ffee0000000000000000000000000000000016"
               ],
+              "id": "ledger-rounding",
               "via": [
                 "pkg/rs/ledger",
                 "build",
                 "tools/tern",
                 "build",
                 "pkg/es/carrier-linux-x64"
-              ],
-              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/ledger"
+              ]
             },
             {
-              "id": "report-csv-escape",
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/report",
               "commits": [
                 "c0ffee0000000000000000000000000000000021"
               ],
+              "id": "report-csv-escape",
               "via": [
                 "pkg/rs/report",
                 "build",
                 "tools/tern",
                 "build",
                 "pkg/es/carrier-linux-x64"
-              ],
-              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/report"
+              ]
             }
           ],
-          "artifacts": [
-            "carrier-linux-x64"
+          "component": "pkg-es-carrier-linux-x64",
+          "heads": [
+            "c0ffee0000000000000000000000000000000021"
           ],
+          "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
+          "path": "pkg/es/carrier-linux-x64",
+          "pinned": true,
           "publish": [
             {
               "artifact": "carrier-linux-x64",
@@ -420,65 +497,62 @@
               "environments": [],
               "reuse_from": null
             }
-          ]
-        },
-        {
-          "component": "pkg-es-cli",
-          "path": "pkg/es/cli",
-          "version": "0.4.0-rc.2",
-          "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json",
-          "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
+          ],
           "reason": "affected",
-          "pinned": false,
-          "bump": {
-            "bump": "minor",
-            "basis": "stable",
-            "from": "0.3.0",
-            "why": "compared with 0.3.0, the newest older stable release of line tern",
-            "categories": [
-              {
-                "change": "cli-carriers",
-                "category": "added",
-                "bump": "minor"
-              },
-              {
-                "change": "ledger-internal-cache",
-                "category": "performance",
-                "bump": "patch"
-              },
-              {
-                "change": "ledger-rounding",
-                "category": "fixed",
-                "bump": "patch"
-              },
-              {
-                "change": "report-csv-escape",
-                "category": "fixed",
-                "bump": "patch"
-              }
-            ]
-          },
           "rebuilt_at": "c0ffee0000000000000000000000000000000021",
           "rebuilt_at_reason": null,
-          "heads": [
-            "c0ffee0000000000000000000000000000000021"
+          "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json",
+          "version": "0.4.0-rc.2"
+        },
+        {
+          "artifacts": [
+            "cli-wrapper"
           ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "minor",
+                "category": "added",
+                "change": "cli-carriers"
+              },
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
           "changes": [
             {
-              "id": "cli-carriers",
+              "chain": "pkg/es/cli",
               "commits": [
                 "c0ffee0000000000000000000000000000000019"
               ],
+              "id": "cli-carriers",
               "via": [
                 "pkg/es/cli"
-              ],
-              "chain": "pkg/es/cli"
+              ]
             },
             {
-              "id": "ledger-internal-cache",
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
               "commits": [
                 "c0ffee0000000000000000000000000000000018"
               ],
+              "id": "ledger-internal-cache",
               "via": [
                 "pkg/rs/ledger",
                 "build",
@@ -487,14 +561,14 @@
                 "pkg/es/carrier-darwin-arm64",
                 "build",
                 "pkg/es/cli"
-              ],
-              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger"
+              ]
             },
             {
-              "id": "ledger-rounding",
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
               "commits": [
                 "c0ffee0000000000000000000000000000000016"
               ],
+              "id": "ledger-rounding",
               "via": [
                 "pkg/rs/ledger",
                 "build",
@@ -503,14 +577,14 @@
                 "pkg/es/carrier-darwin-arm64",
                 "build",
                 "pkg/es/cli"
-              ],
-              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger"
+              ]
             },
             {
-              "id": "report-csv-escape",
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report",
               "commits": [
                 "c0ffee0000000000000000000000000000000021"
               ],
+              "id": "report-csv-escape",
               "via": [
                 "pkg/rs/report",
                 "build",
@@ -519,13 +593,16 @@
                 "pkg/es/carrier-darwin-arm64",
                 "build",
                 "pkg/es/cli"
-              ],
-              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report"
+              ]
             }
           ],
-          "artifacts": [
-            "cli-wrapper"
+          "component": "pkg-es-cli",
+          "heads": [
+            "c0ffee0000000000000000000000000000000021"
           ],
+          "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
+          "path": "pkg/es/cli",
+          "pinned": true,
           "publish": [
             {
               "artifact": "cli-wrapper",
@@ -533,10 +610,714 @@
               "environments": [],
               "reuse_from": null
             }
-          ]
+          ],
+          "reason": "affected",
+          "rebuilt_at": "c0ffee0000000000000000000000000000000021",
+          "rebuilt_at_reason": null,
+          "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json",
+          "version": "0.4.0-rc.2"
+        }
+      ]
+    },
+    {
+      "channel": "rc",
+      "decision": {
+        "at_head": true,
+        "build_commit": "c0ffee0000000000000000000000000000000033",
+        "channel": "rc",
+        "components": [
+          {
+            "component": "tools-tern",
+            "identity": "blake3:bc3f72d9e7026cc5a23d6dddfe921669f0e2320a6703d74e62c38fe522894a6e",
+            "publish": [
+              {
+                "artifact": "cli-tarball",
+                "checksum": "sha256",
+                "files": [
+                  {
+                    "name": "tern-0.4.0-rc.3-aarch64-apple-darwin.tar.gz",
+                    "platform": "aarch64-apple-darwin"
+                  },
+                  {
+                    "name": "tern-0.4.0-rc.3-x86_64-unknown-linux-gnu.tar.gz",
+                    "platform": "x86_64-unknown-linux-gnu"
+                  }
+                ],
+                "kind": "tarball",
+                "targets": [
+                  {
+                    "access": null,
+                    "dist_tag": null,
+                    "environments": [],
+                    "formula": null,
+                    "kind": "github-release",
+                    "name": "github-release",
+                    "repo": "tern-dev/tern"
+                  }
+                ],
+                "to": [
+                  "github-release"
+                ],
+                "version_embedded": true
+              },
+              {
+                "artifact": "homebrew-formula",
+                "checksum": null,
+                "files": [],
+                "kind": "formula",
+                "targets": [
+                  {
+                    "access": null,
+                    "dist_tag": null,
+                    "environments": [],
+                    "formula": "tern-beta",
+                    "kind": "homebrew-tap",
+                    "name": "tap",
+                    "repo": "tern-dev/homebrew-tern"
+                  }
+                ],
+                "to": [
+                  "tap formula tern-beta"
+                ],
+                "version_embedded": true
+              }
+            ],
+            "record": "changelog/versions/tools-tern/0.4.0-rc.3.json"
+          },
+          {
+            "component": "pkg-es-carrier-darwin-arm64",
+            "identity": "blake3:e9ad4d72bb9fa6c76e115e9fcd3390c3f4b9caf399e78ffc7dfadd185362587f",
+            "publish": [
+              {
+                "artifact": "carrier-darwin-arm64",
+                "checksum": null,
+                "files": [],
+                "kind": "npm-tarball",
+                "targets": [
+                  {
+                    "access": "public",
+                    "dist_tag": "next",
+                    "environments": [],
+                    "formula": null,
+                    "kind": "npm-registry",
+                    "name": "npm",
+                    "repo": null
+                  }
+                ],
+                "to": [
+                  "npm dist-tag next"
+                ],
+                "version_embedded": true
+              }
+            ],
+            "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.3.json"
+          },
+          {
+            "component": "pkg-es-carrier-linux-x64",
+            "identity": "blake3:808967f1fd20444efcbaaba2341153aaf7616bf94c87a9b98e56dca5d119ae0e",
+            "publish": [
+              {
+                "artifact": "carrier-linux-x64",
+                "checksum": null,
+                "files": [],
+                "kind": "npm-tarball",
+                "targets": [
+                  {
+                    "access": "public",
+                    "dist_tag": "next",
+                    "environments": [],
+                    "formula": null,
+                    "kind": "npm-registry",
+                    "name": "npm",
+                    "repo": null
+                  }
+                ],
+                "to": [
+                  "npm dist-tag next"
+                ],
+                "version_embedded": true
+              }
+            ],
+            "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.3.json"
+          },
+          {
+            "component": "pkg-es-cli",
+            "identity": "blake3:d29a37f84e08d8765274a1e85c34761f30f4cebd8f46964335227acccd8ff50e",
+            "publish": [
+              {
+                "artifact": "cli-wrapper",
+                "checksum": null,
+                "files": [],
+                "kind": "npm-tarball",
+                "targets": [
+                  {
+                    "access": "public",
+                    "dist_tag": "next",
+                    "environments": [],
+                    "formula": null,
+                    "kind": "npm-registry",
+                    "name": "npm",
+                    "repo": null
+                  }
+                ],
+                "to": [
+                  "npm dist-tag next"
+                ],
+                "version_embedded": true
+              }
+            ],
+            "record": "changelog/versions/pkg-es-cli/0.4.0-rc.3.json"
+          }
+        ],
+        "coverage": "pass",
+        "decision": "release",
+        "identity": "blake3:bc3f72d9e7026cc5a23d6dddfe921669f0e2320a6703d74e62c38fe522894a6e",
+        "line": "tern",
+        "order": [
+          "cli-tarball",
+          "carrier-darwin-arm64",
+          "carrier-linux-x64",
+          "cli-wrapper",
+          "homebrew-formula"
+        ],
+        "pending_not_blocking": [
+          {
+            "change": "ledger-v2-schema",
+            "reason": "deferred by 0.4.0-rc.3"
+          },
+          {
+            "change": "ledger-v2-migrate-command",
+            "reason": "deferred by 0.4.0-rc.3"
+          }
+        ],
+        "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+        "release": "changelog/releases/2026/10/23/tern-0.4.0-rc.3.kdl",
+        "tag": "tern-v0.4.0-rc.3",
+        "tag_message": "blake3:bc3f72d9e7026cc5a23d6dddfe921669f0e2320a6703d74e62c38fe522894a6e",
+        "version": "0.4.0-rc.3"
+      },
+      "delivery": {
+        "lines": [
+          "go-sdk",
+          "notify",
+          "api",
+          "site-docs",
+          "tern",
+          "es-runtime"
+        ],
+        "of": 6,
+        "position": 5
+      },
+      "line": "tern",
+      "release": "changelog/releases/2026/10/23/tern-0.4.0-rc.3.kdl",
+      "tag": {
+        "name": "tern-v0.4.0-rc.3",
+        "state": "absent"
+      },
+      "versions": [
+        {
+          "artifacts": [
+            "cli-tarball",
+            "homebrew-formula"
+          ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-tabs"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
+          "changes": [
+            {
+              "chain": "tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000018"
+              ],
+              "id": "ledger-internal-cache",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern"
+              ]
+            },
+            {
+              "chain": "tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000016"
+              ],
+              "id": "ledger-rounding",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern"
+              ]
+            },
+            {
+              "chain": "tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000021"
+              ],
+              "id": "report-csv-escape",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern"
+              ]
+            },
+            {
+              "chain": "tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000032"
+              ],
+              "id": "report-csv-tabs",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern"
+              ]
+            }
+          ],
+          "component": "tools-tern",
+          "heads": [
+            "c0ffee0000000000000000000000000000000032"
+          ],
+          "identity": "blake3:bc3f72d9e7026cc5a23d6dddfe921669f0e2320a6703d74e62c38fe522894a6e",
+          "path": "tools/tern",
+          "pinned": true,
+          "publish": [
+            {
+              "artifact": "cli-tarball",
+              "delivery": 1,
+              "environments": [],
+              "reuse_from": null
+            },
+            {
+              "artifact": "homebrew-formula",
+              "delivery": 5,
+              "environments": [],
+              "reuse_from": null
+            }
+          ],
+          "reason": "affected",
+          "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+          "rebuilt_at_reason": null,
+          "record": "changelog/versions/tools-tern/0.4.0-rc.3.json",
+          "version": "0.4.0-rc.3"
+        },
+        {
+          "artifacts": [
+            "carrier-darwin-arm64"
+          ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "minor",
+                "category": "added",
+                "change": "cli-carriers"
+              },
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-tabs"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
+          "changes": [
+            {
+              "chain": "pkg/es/carrier-darwin-arm64",
+              "commits": [
+                "c0ffee0000000000000000000000000000000019"
+              ],
+              "id": "cli-carriers",
+              "via": [
+                "pkg/es/carrier-darwin-arm64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000018"
+              ],
+              "id": "ledger-internal-cache",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000016"
+              ],
+              "id": "ledger-rounding",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000021"
+              ],
+              "id": "report-csv-escape",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000032"
+              ],
+              "id": "report-csv-tabs",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64"
+              ]
+            }
+          ],
+          "component": "pkg-es-carrier-darwin-arm64",
+          "heads": [
+            "c0ffee0000000000000000000000000000000032"
+          ],
+          "identity": "blake3:e9ad4d72bb9fa6c76e115e9fcd3390c3f4b9caf399e78ffc7dfadd185362587f",
+          "path": "pkg/es/carrier-darwin-arm64",
+          "pinned": true,
+          "publish": [
+            {
+              "artifact": "carrier-darwin-arm64",
+              "delivery": 2,
+              "environments": [],
+              "reuse_from": null
+            }
+          ],
+          "reason": "affected",
+          "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+          "rebuilt_at_reason": null,
+          "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.3.json",
+          "version": "0.4.0-rc.3"
+        },
+        {
+          "artifacts": [
+            "carrier-linux-x64"
+          ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "minor",
+                "category": "added",
+                "change": "cli-carriers"
+              },
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-tabs"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
+          "changes": [
+            {
+              "chain": "pkg/es/carrier-linux-x64",
+              "commits": [
+                "c0ffee0000000000000000000000000000000019"
+              ],
+              "id": "cli-carriers",
+              "via": [
+                "pkg/es/carrier-linux-x64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000018"
+              ],
+              "id": "ledger-internal-cache",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-linux-x64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000016"
+              ],
+              "id": "ledger-rounding",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-linux-x64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000021"
+              ],
+              "id": "report-csv-escape",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-linux-x64"
+              ]
+            },
+            {
+              "chain": "pkg/es/carrier-linux-x64 ← build ← tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000032"
+              ],
+              "id": "report-csv-tabs",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-linux-x64"
+              ]
+            }
+          ],
+          "component": "pkg-es-carrier-linux-x64",
+          "heads": [
+            "c0ffee0000000000000000000000000000000032"
+          ],
+          "identity": "blake3:808967f1fd20444efcbaaba2341153aaf7616bf94c87a9b98e56dca5d119ae0e",
+          "path": "pkg/es/carrier-linux-x64",
+          "pinned": true,
+          "publish": [
+            {
+              "artifact": "carrier-linux-x64",
+              "delivery": 3,
+              "environments": [],
+              "reuse_from": null
+            }
+          ],
+          "reason": "affected",
+          "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+          "rebuilt_at_reason": null,
+          "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.3.json",
+          "version": "0.4.0-rc.3"
+        },
+        {
+          "artifacts": [
+            "cli-wrapper"
+          ],
+          "bump": {
+            "basis": "stable",
+            "bump": "minor",
+            "categories": [
+              {
+                "bump": "minor",
+                "category": "added",
+                "change": "cli-carriers"
+              },
+              {
+                "bump": "patch",
+                "category": "performance",
+                "change": "ledger-internal-cache"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "ledger-rounding"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-escape"
+              },
+              {
+                "bump": "patch",
+                "category": "fixed",
+                "change": "report-csv-tabs"
+              }
+            ],
+            "from": "0.3.0",
+            "why": "compared with 0.3.0, the newest older stable release of line tern"
+          },
+          "changes": [
+            {
+              "chain": "pkg/es/cli",
+              "commits": [
+                "c0ffee0000000000000000000000000000000019"
+              ],
+              "id": "cli-carriers",
+              "via": [
+                "pkg/es/cli"
+              ]
+            },
+            {
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000018"
+              ],
+              "id": "ledger-internal-cache",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64",
+                "build",
+                "pkg/es/cli"
+              ]
+            },
+            {
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger",
+              "commits": [
+                "c0ffee0000000000000000000000000000000016"
+              ],
+              "id": "ledger-rounding",
+              "via": [
+                "pkg/rs/ledger",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64",
+                "build",
+                "pkg/es/cli"
+              ]
+            },
+            {
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000021"
+              ],
+              "id": "report-csv-escape",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64",
+                "build",
+                "pkg/es/cli"
+              ]
+            },
+            {
+              "chain": "pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/report",
+              "commits": [
+                "c0ffee0000000000000000000000000000000032"
+              ],
+              "id": "report-csv-tabs",
+              "via": [
+                "pkg/rs/report",
+                "build",
+                "tools/tern",
+                "build",
+                "pkg/es/carrier-darwin-arm64",
+                "build",
+                "pkg/es/cli"
+              ]
+            }
+          ],
+          "component": "pkg-es-cli",
+          "heads": [
+            "c0ffee0000000000000000000000000000000032"
+          ],
+          "identity": "blake3:d29a37f84e08d8765274a1e85c34761f30f4cebd8f46964335227acccd8ff50e",
+          "path": "pkg/es/cli",
+          "pinned": true,
+          "publish": [
+            {
+              "artifact": "cli-wrapper",
+              "delivery": 4,
+              "environments": [],
+              "reuse_from": null
+            }
+          ],
+          "reason": "affected",
+          "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+          "rebuilt_at_reason": null,
+          "record": "changelog/versions/pkg-es-cli/0.4.0-rc.3.json",
+          "version": "0.4.0-rc.3"
         }
       ]
     }
   ],
-  "map_local": null
+  "head": "c0ffee0000000000000000000000000000000033",
+  "line": "tern",
+  "map_local": null,
+  "query": "explain",
+  "remote": "origin",
+  "schema": 1
 }

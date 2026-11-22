@@ -65,90 +65,11 @@
       "version": "0.3.0"
     },
     {
-      "build_commit": "c0ffee0000000000000000000000000000000030",
       "channel": "rc",
-      "components": [
-        {
-          "component": "tools-tern",
-          "identity": "blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e",
-          "publish": [
-            {
-              "artifact": "cli-tarball",
-              "to": [
-                "github-release"
-              ]
-            },
-            {
-              "artifact": "homebrew-formula",
-              "to": [
-                "tap formula tern-beta"
-              ]
-            }
-          ],
-          "record": "changelog/versions/tools-tern/0.4.0-rc.2.json"
-        },
-        {
-          "component": "pkg-es-carrier-darwin-arm64",
-          "identity": "blake3:8563bd42379602cb06dc110d985a07b66d1004ae6ebf79c3c58959bb3ffb02d3",
-          "publish": [
-            {
-              "artifact": "carrier-darwin-arm64",
-              "to": [
-                "npm dist-tag next"
-              ]
-            }
-          ],
-          "record": "changelog/versions/pkg-es-carrier-darwin-arm64/0.4.0-rc.2.json"
-        },
-        {
-          "component": "pkg-es-carrier-linux-x64",
-          "identity": "blake3:fb3d65189a7d0735bc380f5cebd299637f15d3d0a8f99c892e3a4f1219449896",
-          "publish": [
-            {
-              "artifact": "carrier-linux-x64",
-              "to": [
-                "npm dist-tag next"
-              ]
-            }
-          ],
-          "record": "changelog/versions/pkg-es-carrier-linux-x64/0.4.0-rc.2.json"
-        },
-        {
-          "component": "pkg-es-cli",
-          "identity": "blake3:681ecf78b1ca8c8ed888370088142f7b16ec18eeef85f074cb1d668d02c782ae",
-          "publish": [
-            {
-              "artifact": "cli-wrapper",
-              "to": [
-                "npm dist-tag next"
-              ]
-            }
-          ],
-          "record": "changelog/versions/pkg-es-cli/0.4.0-rc.2.json"
-        }
-      ],
-      "coverage": "pass",
-      "decision": "release",
+      "decision": "none",
       "line": "tern",
-      "order": [
-        "cli-tarball",
-        "carrier-darwin-arm64",
-        "carrier-linux-x64",
-        "cli-wrapper",
-        "homebrew-formula"
-      ],
-      "pending_not_blocking": [
-        {
-          "change": "ledger-v2-schema",
-          "reason": "deferred by 0.4.0-rc.2"
-        },
-        {
-          "change": "ledger-v2-migrate-command",
-          "reason": "deferred by 0.4.0-rc.2"
-        }
-      ],
-      "rebuilt_at": "c0ffee0000000000000000000000000000000021",
-      "release": "changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl",
+      "pending": 2,
+      "reason": "release is not sealed",
       "tag": "tern-v0.4.0-rc.2",
       "version": "0.4.0-rc.2"
     },
@@ -164,5 +85,5 @@
   "head": "c0ffee0000000000000000000000000000000030",
   "map_local": null,
   "query": "decide",
-  "schema": 1
+  "schema": 2
 }

@@ -1,13 +1,14 @@
 //! What CD must do for each line and channel a branch publishes on:
-//! [`plan`] finds each latest version and its tag, the caller reads the
-//! remote's tags, and [`decide`] judges each in [`line_order`].
+//! [`plan`] finds every sealed version the remote has not tagged, or
+//! the tagged current one, the caller reads each release commit and the
+//! current tags' objects, and [`decide`] judges each in [`line_order`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use changelog_kdl::ItemKind;
 use changelog_kdl::types::Release;
 use changelog_model::{Family, Index, Settled};
-use map_kdl::types::{Delivery, Line};
+use map_kdl::types::{Artifact, Delivery, Line};
 use map_model::{Graph, Model};
 
 use crate::desired::{self, environments};
@@ -26,8 +27,25 @@ pub const TAG_MATCHES: &str = "tag exists and identity matches";
 /// publish until one is written.
 pub const UNRELEASED_CHANGES: &str = "unreleased changes need a release record";
 
+/// The reason of a `none` decision on a release record without `sealed`:
+/// the release is open and may still collect changes.
+pub const NOT_SEALED: &str = "release is not sealed";
+
+/// The reason of a `none` decision on a sealed release whose record no
+/// commit of the branch's first-parent history touched: there is no
+/// commit to build it at.
+pub const UNCOMMITTED: &str = "release record is not committed";
+
 /// The `error` of a decision blocked by uncovered commits.
 pub const UNCOVERED_COMMITS: &str = "uncovered-commits";
+
+/// The `error` of a release whose release commit holds work of changes
+/// that need the line's release and that no release accounts for.
+pub const UNRELEASED_CODE: &str = "unreleased-code";
+
+/// The `error` of a published tag that names another commit than the
+/// version's release commit.
+pub const TAG_MOVED: &str = "tag-moved";
 
 /// The `error` of a decision whose published tag carries another
 /// identity.
@@ -52,10 +70,16 @@ pub struct Inputs<'a> {
     /// Each line's changes that need its release and that the line has
     /// not released, by line.
     pub unreleased: &'a BTreeMap<String, Vec<String>>,
+    /// Each line's changes that need its release, released or not.
+    pub needs: &'a BTreeMap<String, Vec<String>>,
+    /// The commits each change names, as resolved, by change.
+    pub change_commits: &'a BTreeMap<String, Vec<String>>,
+    /// Every tag the remote has, by name.
+    pub published: &'a BTreeSet<String>,
 }
 
-/// One (line, channel) the branch may publish on, before the remote
-/// was asked.
+/// One (line, channel) the branch may publish on, before the remote's
+/// tag objects and the history were read.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Candidate {
@@ -65,18 +89,23 @@ pub struct Candidate {
     /// How many of the line's changes need a release no release record
     /// includes.
     pub pending: usize,
+    /// The uncovered commits that reach the line. They block each of its
+    /// decisions but a release, which only those its release commit
+    /// holds block.
+    pub uncovered: Vec<String>,
 }
 
-/// Where a candidate stands before its tag is looked up.
+/// Where a candidate stands before its tags and history are read.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum State {
-    /// The line holds uncovered commits, which block every channel.
-    Blocked { commits: Vec<String> },
     /// No release of the line is on the channel.
     NoRelease,
-    /// The channel's latest version, and the tag it is published as.
-    Latest(Box<Latest>),
+    /// The channel's current release, which the remote has tagged.
+    Tagged(Box<Latest>),
+    /// The channel's releases above the highest version the remote has
+    /// tagged, lowest first.
+    Unpublished(Vec<Unpublished>),
     /// A line that delivers nothing: only its latest version on the
     /// channel and that version's tag, which is never looked up.
     Undelivered {
@@ -85,7 +114,17 @@ pub enum State {
     },
 }
 
-/// A channel's latest version as the per-version records describe it.
+/// One release the remote has not tagged.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub enum Unpublished {
+    /// A sealed release: ready to publish.
+    Sealed(Box<Latest>),
+    /// A release record without `sealed`, still open.
+    Open { version: String, tag: String },
+}
+
+/// A version as the per-version records describe it.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Latest {
@@ -105,6 +144,12 @@ pub struct Latest {
     pub order: Vec<String>,
     /// The changes the release defers, in declaration order.
     pub deferred: Vec<String>,
+    /// Each change that needs the line's release and that neither this
+    /// release nor one of lower precedence of the line carries, nor this
+    /// one defers, with its commits.
+    pub unaccounted: Vec<(String, Vec<String>)>,
+    /// The commit to build: the release commit, once [`decide`] read it.
+    pub build_commit: Option<String>,
 }
 
 /// One member a release publishes.
@@ -124,14 +169,54 @@ pub struct Component {
 #[non_exhaustive]
 pub struct Publish {
     pub artifact: String,
+    pub kind: String,
+    pub checksum: Option<String>,
+    pub version_embedded: bool,
+    /// The files it is built as, one per platform.
+    pub files: Vec<File>,
     /// Every place it is delivered on the channel.
     pub to: Vec<String>,
+    /// Each target it is delivered to on the channel, as declared.
+    pub targets: Vec<To>,
     /// The deploy environments its targets bind to the channel, by
     /// target then environment name.
     pub environments: Vec<Environment>,
     /// The previous version whose artifact is the same build, when the
     /// artifact does not embed its version.
     pub reuse_from: Option<Reuse>,
+}
+
+/// One file an artifact is built as: its `name` template expanded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct File {
+    pub platform: Option<String>,
+    pub name: String,
+}
+
+/// One target a delivery goes to on a channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct To {
+    pub name: String,
+    pub kind: String,
+    pub repo: Option<String>,
+    pub access: Option<String>,
+    /// The registry tag the target gives the channel.
+    pub dist_tag: Option<String>,
+    pub formula: Option<String>,
+    /// The target's deploy environments bound to the channel, by name.
+    pub environments: Vec<Deploy>,
+}
+
+/// One deploy environment of a target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Deploy {
+    pub env: String,
+    pub name: String,
+    pub route: Option<String>,
+    pub main: Option<String>,
 }
 
 /// The previous version an artifact may be reused from.
@@ -150,8 +235,20 @@ pub struct Reuse {
 pub enum Tag {
     /// The remote has no such tag.
     Absent,
-    /// The tag exists; its annotation carries this identity.
-    Published { identity: String },
+    /// The tag exists; its annotation carries this identity, and it
+    /// names this commit.
+    Published { identity: String, commit: String },
+}
+
+/// What [`decide`] asks of the branch's history.
+pub trait History {
+    /// The release commit of a release record (its path from the
+    /// repository root): the newest commit of HEAD's first-parent
+    /// history that touched it. `None` when none did.
+    fn release_commit(&self, release: &str) -> Option<&str>;
+    /// Whether `commit`, a commit HEAD reaches, is `at` or one of its
+    /// ancestors.
+    fn reaches(&self, at: &str, commit: &str) -> bool;
 }
 
 /// One decision.
@@ -167,7 +264,7 @@ pub struct Decision {
 /// what a new outcome means before it compiles.
 #[derive(Clone, Debug)]
 pub enum Outcome {
-    /// Build and publish this version at HEAD.
+    /// Build this version at its release commit and publish it.
     Release(Box<Latest>),
     /// Nothing; `version` and `tag` when the channel has a release, and
     /// the count of changes waiting for a release record.
@@ -177,14 +274,35 @@ pub enum Outcome {
         reason: &'static str,
         pending: usize,
     },
-    /// The line's uncovered commits block the channel.
-    Uncovered { commits: Vec<String> },
+    /// Uncovered commits block the channel; for a release to publish,
+    /// those its release commit holds, and then its version and tag.
+    Uncovered {
+        version: Option<String>,
+        tag: Option<String>,
+        commits: Vec<String>,
+    },
+    /// The release commit holds work of changes no release accounts
+    /// for: each change with those of its commits the release commit
+    /// holds.
+    Unreleased {
+        version: String,
+        tag: String,
+        build_commit: String,
+        changes: Vec<(String, Vec<String>)>,
+    },
     /// The published tag carries another identity than the version.
     Changed {
         version: String,
         tag: String,
         identity: String,
         published: String,
+    },
+    /// The published tag names another commit than the release commit.
+    Moved {
+        version: String,
+        tag: String,
+        expected: String,
+        found: String,
     },
 }
 
@@ -194,7 +312,10 @@ impl Outcome {
         match self {
             Outcome::Release(_) => "release",
             Outcome::None { .. } => "none",
-            Outcome::Uncovered { .. } | Outcome::Changed { .. } => "error",
+            Outcome::Uncovered { .. }
+            | Outcome::Unreleased { .. }
+            | Outcome::Changed { .. }
+            | Outcome::Moved { .. } => "error",
         }
     }
 }
@@ -226,8 +347,9 @@ pub fn channels(config: &Settled, branch: &str) -> Vec<String> {
 
 /// Every candidate of the branch: for each line with a releasable
 /// member, or with changes waiting for a release record, and each of
-/// its channels the branch may publish on, the coverage gate first,
-/// then the channel's latest version and its tag.
+/// its channels the branch may publish on, the channel's current
+/// release when the remote has tagged it, else every release above the
+/// highest version the remote has tagged.
 pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
     let allowed = channels(inputs.config, inputs.branch);
     let records = typed_releases(inputs.index);
@@ -243,7 +365,7 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
         if members.is_empty() && pending == 0 {
             continue;
         }
-        let blocking: BTreeSet<String> = inputs
+        let uncovered: BTreeSet<String> = inputs
             .uncovered
             .iter()
             .filter(|(_, lines)| lines.iter().any(|reached| reached == name))
@@ -255,42 +377,58 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
             .map(|channel| channel.as_str())
             .filter(|channel| allowed.iter().any(|allowed| allowed == channel))
         {
-            let state = if !blocking.is_empty() {
-                State::Blocked {
-                    commits: blocking.iter().cloned().collect(),
-                }
-            } else {
-                // An ephemeral channel's releases belong to the branch
-                // that cut them.
-                let latest = state.current(name, channel);
-                match latest {
-                    None => State::NoRelease,
-                    Some(release) if members.is_empty() => State::Undelivered {
-                        version: Some(release.version().to_owned()),
-                        tag: Some(tag_of(line, release.version())),
-                    },
-                    Some(release) => {
-                        match latest_of(inputs, &state, line, &members, &records, release.version())
-                        {
-                            Ok(latest) => State::Latest(Box::new(latest)),
-                            Err(message) => {
-                                problems.push(PlanProblem {
-                                    line: name.to_owned(),
-                                    version: release.version().to_owned(),
-                                    message,
-                                });
-                                continue;
-                            }
-                        }
-                    }
-                }
+            let tagged = |release: &changelog_model::Release| {
+                inputs.published.contains(&tag_of(line, release.version()))
             };
-            candidates.push(Candidate {
-                line: name.to_owned(),
-                channel: channel.to_owned(),
-                state,
-                pending,
-            });
+            let latest = |release: &changelog_model::Release| {
+                latest_of(inputs, &state, line, &members, &records, release).map_err(|message| {
+                    PlanProblem {
+                        line: name.to_owned(),
+                        version: release.version().to_owned(),
+                        message,
+                    }
+                })
+            };
+            // An ephemeral channel's releases belong to the branch that
+            // cut them.
+            let in_view = state.in_view(name, channel);
+            let planned = match in_view.first() {
+                None => Ok(State::NoRelease),
+                Some(current) if members.is_empty() => Ok(State::Undelivered {
+                    version: Some(current.version().to_owned()),
+                    tag: Some(tag_of(line, current.version())),
+                }),
+                Some(current) if tagged(current) => {
+                    latest(current).map(|found| State::Tagged(Box::new(found)))
+                }
+                Some(_) => in_view
+                    .iter()
+                    .take_while(|release| !tagged(release))
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .map(|release| match release.sealed() {
+                        Some(_) => {
+                            latest(release).map(|found| Unpublished::Sealed(Box::new(found)))
+                        }
+                        None => Ok(Unpublished::Open {
+                            version: release.version().to_owned(),
+                            tag: tag_of(line, release.version()),
+                        }),
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(State::Unpublished),
+            };
+            match planned {
+                Ok(planned) => candidates.push(Candidate {
+                    line: name.to_owned(),
+                    channel: channel.to_owned(),
+                    state: planned,
+                    pending,
+                    uncovered: uncovered.iter().cloned().collect(),
+                }),
+                Err(problem) => problems.push(problem),
+            }
         }
     }
     if problems.is_empty() {
@@ -300,85 +438,242 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
     }
 }
 
-/// The tags `plan`'s candidates are published as, sorted and distinct.
+/// The tags whose objects [`decide`] compares: each channel's current
+/// release the remote has tagged, sorted and distinct.
 pub fn tags(candidates: &[Candidate]) -> Vec<String> {
     let found: BTreeSet<String> = candidates
         .iter()
         .filter_map(|candidate| match &candidate.state {
-            State::Latest(latest) => Some(latest.tag.clone()),
+            State::Tagged(latest) => Some(latest.tag.clone()),
             _ => None,
         })
         .collect();
     found.into_iter().collect()
 }
 
-/// Judge every candidate against the remote's tags, in delivery order:
-/// lines as `order` gives them, each line's channels as the line
-/// declares them. A tag `remote` does not name is absent.
+/// Every version a decision cites the version files of, by (line,
+/// version): each tagged current release and each sealed one to
+/// publish.
+pub fn cited(candidates: &[Candidate]) -> Vec<(String, &Latest)> {
+    candidates
+        .iter()
+        .flat_map(|candidate| match &candidate.state {
+            State::Tagged(latest) => vec![(candidate.line.clone(), latest.as_ref())],
+            State::Unpublished(versions) => versions
+                .iter()
+                .filter_map(|version| match version {
+                    Unpublished::Sealed(latest) => Some((candidate.line.clone(), latest.as_ref())),
+                    Unpublished::Open { .. } => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// Every release record [`decide`] needs the release commit of, from
+/// the repository root, sorted and distinct.
+pub fn release_records(candidates: &[Candidate]) -> Vec<String> {
+    let found: BTreeSet<String> = cited(candidates)
+        .into_iter()
+        .map(|(_, latest)| latest.release.clone())
+        .collect();
+    found.into_iter().collect()
+}
+
+/// Every release record of a sealed release to publish, from the
+/// repository root: the ones [`History::reaches`] is asked about.
+pub fn to_publish(candidates: &[Candidate]) -> Vec<String> {
+    let found: BTreeSet<String> = candidates
+        .iter()
+        .flat_map(|candidate| match &candidate.state {
+            State::Unpublished(versions) => versions
+                .iter()
+                .filter_map(|version| match version {
+                    Unpublished::Sealed(latest) => Some(latest.release.clone()),
+                    Unpublished::Open { .. } => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    found.into_iter().collect()
+}
+
+/// Judge every candidate against the remote's tags and the history, in
+/// delivery order: lines as `order` gives them, each line's channels as
+/// the line declares them, each channel's versions lowest first. A tag
+/// `remote` does not name is absent.
 pub fn decide(
     candidates: Vec<Candidate>,
     remote: &BTreeMap<String, Tag>,
+    history: &dyn History,
     order: &[String],
 ) -> Vec<Decision> {
-    let mut decisions: Vec<Decision> = candidates
-        .into_iter()
-        .map(|candidate| {
-            let pending = candidate.pending;
-            // Waiting changes outrank why nothing else is published.
-            let reason = |otherwise| {
-                if pending > 0 {
-                    UNRELEASED_CHANGES
-                } else {
-                    otherwise
-                }
-            };
-            let outcome = match candidate.state {
-                State::Blocked { commits } => Outcome::Uncovered { commits },
-                State::NoRelease => Outcome::None {
+    let mut decisions: Vec<Decision> = Vec::new();
+    for candidate in candidates {
+        let pending = candidate.pending;
+        // Waiting changes outrank why nothing else is published.
+        let reason = |otherwise| {
+            if pending > 0 {
+                UNRELEASED_CHANGES
+            } else {
+                otherwise
+            }
+        };
+        let uncovered = candidate.uncovered;
+        let blocked = || {
+            (!uncovered.is_empty()).then(|| Outcome::Uncovered {
+                version: None,
+                tag: None,
+                commits: uncovered.clone(),
+            })
+        };
+        let outcomes: Vec<Outcome> =
+            match candidate.state {
+                State::NoRelease => vec![blocked().unwrap_or(Outcome::None {
                     version: None,
                     tag: None,
                     reason: reason(NO_RELEASE),
                     pending,
-                },
-                State::Undelivered { version, tag } => Outcome::None {
+                })],
+                State::Undelivered { version, tag } => vec![blocked().unwrap_or(Outcome::None {
                     version,
                     tag,
                     reason: UNRELEASED_CHANGES,
                     pending,
-                },
-                State::Latest(latest) => match remote.get(&latest.tag) {
-                    None | Some(Tag::Absent) => Outcome::Release(latest),
-                    Some(Tag::Published { identity }) if *identity == latest.identity => {
-                        Outcome::None {
-                            version: Some(latest.version),
-                            tag: Some(latest.tag),
-                            reason: reason(TAG_MATCHES),
-                            pending,
-                        }
-                    }
-                    Some(Tag::Published { identity }) => Outcome::Changed {
-                        version: latest.version,
-                        tag: latest.tag,
-                        identity: latest.identity,
-                        published: identity.clone(),
-                    },
-                },
+                })],
+                State::Tagged(latest) => vec![blocked().unwrap_or_else(|| {
+                    tagged(*latest, remote, history, reason(TAG_MATCHES), pending)
+                })],
+                State::Unpublished(versions) => {
+                    let waiting = versions
+                        .iter()
+                        .any(|version| matches!(version, Unpublished::Sealed(_)));
+                    versions
+                        .into_iter()
+                        .map(|version| match version {
+                            // With a sealed release waiting, the open one
+                            // after it is no reason to block the channel.
+                            Unpublished::Open { version, tag } => {
+                                let open = Outcome::None {
+                                    version: Some(version),
+                                    tag: Some(tag),
+                                    reason: NOT_SEALED,
+                                    pending,
+                                };
+                                if waiting {
+                                    open
+                                } else {
+                                    blocked().unwrap_or(open)
+                                }
+                            }
+                            Unpublished::Sealed(latest) => {
+                                unpublished(*latest, &uncovered, history, pending)
+                            }
+                        })
+                        .collect()
+                }
             };
-            Decision {
-                line: candidate.line,
-                channel: candidate.channel,
-                outcome,
-            }
-        })
-        .collect();
-    // The plan holds each line's channels in declaration order; the
-    // stable sort keeps it.
+        decisions.extend(outcomes.into_iter().map(|outcome| Decision {
+            line: candidate.line.clone(),
+            channel: candidate.channel.clone(),
+            outcome,
+        }));
+    }
+    // The plan holds each line's channels in declaration order and each
+    // channel's versions lowest first; the stable sort keeps both.
     let rank = |line: &str| order.iter().position(|named| named == line);
     decisions.sort_by_key(|decision| rank(&decision.line));
     decisions
 }
 
-/// Every typed release record, by line and version.
+/// A current release the remote has tagged: the tag must carry its
+/// identity and name its release commit.
+fn tagged(
+    latest: Latest,
+    remote: &BTreeMap<String, Tag>,
+    history: &dyn History,
+    reason: &'static str,
+    pending: usize,
+) -> Outcome {
+    let unchanged = |latest: Latest| Outcome::None {
+        version: Some(latest.version),
+        tag: Some(latest.tag),
+        reason,
+        pending,
+    };
+    let Some(Tag::Published { identity, commit }) = remote.get(&latest.tag) else {
+        return unchanged(latest);
+    };
+    if *identity != latest.identity {
+        return Outcome::Changed {
+            version: latest.version,
+            tag: latest.tag,
+            identity: latest.identity,
+            published: identity.clone(),
+        };
+    }
+    match history.release_commit(&latest.release) {
+        Some(expected) if expected != commit => Outcome::Moved {
+            version: latest.version,
+            tag: latest.tag,
+            expected: expected.to_owned(),
+            found: commit.clone(),
+        },
+        _ => unchanged(latest),
+    }
+}
+
+/// A sealed release the remote has not tagged, judged at its release
+/// commit: work that landed after it never blocks it.
+fn unpublished(
+    mut latest: Latest,
+    uncovered: &[String],
+    history: &dyn History,
+    pending: usize,
+) -> Outcome {
+    let Some(at) = history.release_commit(&latest.release).map(str::to_owned) else {
+        return Outcome::None {
+            version: Some(latest.version),
+            tag: Some(latest.tag),
+            reason: UNCOMMITTED,
+            pending,
+        };
+    };
+    let held = |commits: &[String]| -> Vec<String> {
+        commits
+            .iter()
+            .filter(|commit| history.reaches(&at, commit))
+            .cloned()
+            .collect()
+    };
+    let commits = held(uncovered);
+    if !commits.is_empty() {
+        return Outcome::Uncovered {
+            version: Some(latest.version),
+            tag: Some(latest.tag),
+            commits,
+        };
+    }
+    let changes: Vec<(String, Vec<String>)> = latest
+        .unaccounted
+        .iter()
+        .map(|(change, commits)| (change.clone(), held(commits)))
+        .filter(|(_, commits)| !commits.is_empty())
+        .collect();
+    if !changes.is_empty() {
+        return Outcome::Unreleased {
+            version: latest.version,
+            tag: latest.tag,
+            build_commit: at,
+            changes,
+        };
+    }
+    latest.build_commit = Some(at);
+    Outcome::Release(Box::new(latest))
+}
+
 fn typed_releases(index: &Index) -> BTreeMap<(String, String), &Release> {
     let mut found = BTreeMap::new();
     for entry in index.entries() {
@@ -431,16 +726,17 @@ fn delivered(model: &Model, component: &str) -> bool {
     })
 }
 
-/// The latest version `version` of `line`, from its records.
+/// The release `ordered` of `line`, from its records.
 fn latest_of(
     inputs: &Inputs,
     state: &ReleaseState<'_, '_>,
     line: &Line,
     members: &[String],
     releases: &BTreeMap<(String, String), &Release>,
-    version: &str,
+    ordered: &changelog_model::Release,
 ) -> Result<Latest, String> {
     let name = line.name.as_str();
+    let version = ordered.version();
     let release = releases
         .get(&(name.to_owned(), version.to_owned()))
         .ok_or_else(|| format!("release {name} {version} is not declared"))?;
@@ -480,6 +776,10 @@ fn latest_of(
                     return None;
                 }
                 let name = artifact.name.as_str();
+                let targets = delivered
+                    .iter()
+                    .filter_map(|delivery| to_target(inputs.model, delivery, channel))
+                    .collect();
                 // A null rebuilt_at (divergent heads) never matches.
                 let reuse_from = previous
                     .filter(|earlier| {
@@ -495,6 +795,13 @@ fn latest_of(
                     });
                 Some(Publish {
                     artifact: name.to_owned(),
+                    kind: artifact.kind.member().to_owned(),
+                    checksum: artifact
+                        .checksum
+                        .map(|checksum| checksum.member().to_owned()),
+                    version_embedded: artifact.version_embedded,
+                    files: files(artifact, &record.path, version),
+                    targets,
                     to: delivered
                         .iter()
                         .map(|delivery| destination(inputs.model, delivery, channel))
@@ -537,6 +844,7 @@ fn latest_of(
         .flat_map(|deferral| deferral.changes.iter())
         .map(|change| change.written().to_owned())
         .collect();
+    let unaccounted = unaccounted(inputs, state, ordered)?;
     Ok(Latest {
         version: version.to_owned(),
         tag: tag_of(line, version),
@@ -546,6 +854,107 @@ fn latest_of(
         components,
         order,
         deferred,
+        unaccounted,
+        build_commit: None,
+    })
+}
+
+/// Each change that needs the line's release and that `release` does
+/// not account for, with its commits: neither it nor a release of the
+/// line of lower precedence, on any channel, carries it, and it does
+/// not defer it. A stable release's changes never block the next rc.
+fn unaccounted(
+    inputs: &Inputs,
+    state: &ReleaseState<'_, '_>,
+    release: &changelog_model::Release,
+) -> Result<Vec<(String, Vec<String>)>, String> {
+    let line = release.line();
+    let Some(needs) = inputs.needs.get(line) else {
+        return Ok(Vec::new());
+    };
+    let mut accounted = state.carried(release)?;
+    accounted.extend(release.deferred().iter().cloned());
+    for earlier in state.below(line, release.version(), |_| true) {
+        accounted.extend(state.carried(earlier)?);
+    }
+    Ok(needs
+        .iter()
+        .filter(|change| !accounted.contains(*change))
+        .map(|change| {
+            let commits = inputs
+                .change_commits
+                .get(change)
+                .cloned()
+                .unwrap_or_default();
+            (change.clone(), commits)
+        })
+        .collect())
+}
+
+/// The files `artifact` is built as for `version`: its `name` template
+/// expanded once per platform, or once with no platform. `{version}`
+/// is the version, `{triple}` the platform, `{binary}` and
+/// `{component}` the last segment of the component's path; any other
+/// placeholder, or one without a value, stays as written.
+fn files(artifact: &Artifact, component: &str, version: &str) -> Vec<File> {
+    let Some(template) = &artifact.file_name else {
+        return Vec::new();
+    };
+    let base = component.rsplit('/').next().unwrap_or(component);
+    let expand = |platform: Option<&String>| {
+        let mut name = template
+            .as_str()
+            .replace("{version}", version)
+            .replace("{binary}", base)
+            .replace("{component}", base);
+        if let Some(platform) = platform {
+            name = name.replace("{triple}", platform);
+        }
+        File {
+            platform: platform.cloned(),
+            name,
+        }
+    };
+    if artifact.platforms.is_empty() {
+        return vec![expand(None)];
+    }
+    artifact
+        .platforms
+        .iter()
+        .map(|platform| expand(Some(platform)))
+        .collect()
+}
+
+/// The target one delivery goes to on `channel`, as the map declares
+/// it; `None` for a target the map does not declare.
+fn to_target(model: &Model, delivery: &Delivery, channel: &str) -> Option<To> {
+    let name = delivery.target.written();
+    let declared = model.target(name)?;
+    let environments = declared
+        .envs
+        .iter()
+        .filter(|(_, bound)| bound.channel.as_str() == channel)
+        .map(|(env, bound)| Deploy {
+            env: env.clone(),
+            name: bound.name.as_str().to_owned(),
+            route: bound.route.clone(),
+            main: bound.main.clone(),
+        })
+        .collect();
+    Some(To {
+        name: name.to_owned(),
+        kind: declared.kind.member().to_owned(),
+        repo: declared.repo.clone(),
+        access: declared.access.map(|access| access.member().to_owned()),
+        dist_tag: declared
+            .dist_tags
+            .get(channel)
+            .map(|tag| tag.tag.as_str().to_owned()),
+        formula: delivery
+            .formula
+            .as_ref()
+            .map(|formula| formula.as_str().to_owned()),
+        environments,
     })
 }
 

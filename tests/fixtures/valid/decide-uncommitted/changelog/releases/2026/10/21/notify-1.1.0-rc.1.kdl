@@ -1,0 +1,7 @@
+// Sealed in the work tree but never committed: no commit of the branch
+// touched it, so there is no release commit to build.
+release notify version="1.1.0-rc.1" channel=rc {
+    summary "Digest candidate"
+    paragraph "A release candidate of the notify worker for the staging environment."
+    sealed at="c0ffee0000000000000000000000000000000030"
+}

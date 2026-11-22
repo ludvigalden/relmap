@@ -47,8 +47,8 @@ pub use reading::{ReadingError, read, read_index};
 pub use releases::{Release, Releases, releases, releases_with};
 pub use remote::{RemoteTag, TagObject, remote_tags, tag_objects};
 pub use resolve::{
-    GitError, Owner, Probe, Ref, Resolution, Unresolved, Via, Walked, adders, merge_bases, resolve,
-    resolve_declared, resolve_walking,
+    GitError, Owner, Probe, Ref, Resolution, Unresolved, Via, Walked, adders, after, last_touched,
+    merge_bases, resolve, resolve_declared, resolve_walking,
 };
 pub use rewrites::{
     Fallback, MAX_CHAIN, Replaced, Replacement, Rewrites, covers, rewrites, rewrites_with, unused,

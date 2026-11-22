@@ -1,0 +1,84 @@
+{
+  "artifacts": [
+    "carrier-darwin-arm64"
+  ],
+  "bump": "minor",
+  "changes": [
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000019"
+      ],
+      "id": "cli-carriers",
+      "via": [
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000018"
+      ],
+      "id": "ledger-internal-cache",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000016"
+      ],
+      "id": "ledger-rounding",
+      "via": [
+        "pkg/rs/ledger",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000021"
+      ],
+      "id": "report-csv-escape",
+      "via": [
+        "pkg/rs/report",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    },
+    {
+      "commits": [
+        "c0ffee0000000000000000000000000000000032"
+      ],
+      "id": "report-csv-tabs",
+      "via": [
+        "pkg/rs/report",
+        "build",
+        "tools/tern",
+        "build",
+        "pkg/es/carrier-darwin-arm64"
+      ]
+    }
+  ],
+  "channel": "rc",
+  "component": "pkg-es-carrier-darwin-arm64",
+  "heads": [
+    "c0ffee0000000000000000000000000000000032"
+  ],
+  "id": "@tern/cli-darwin-arm64",
+  "identity": "blake3:e9ad4d72bb9fa6c76e115e9fcd3390c3f4b9caf399e78ffc7dfadd185362587f",
+  "line": "tern",
+  "path": "pkg/es/carrier-darwin-arm64",
+  "promotes": null,
+  "reason": "affected",
+  "rebuilt_at": "c0ffee0000000000000000000000000000000032",
+  "release": "changelog/releases/2026/10/23/tern-0.4.0-rc.3.kdl",
+  "schema": 1,
+  "version": "0.4.0-rc.3"
+}

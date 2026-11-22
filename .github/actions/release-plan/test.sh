@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Runs plan.sh against stubs, with no network and no GitHub: a `relmap`
+# that prints a prepared decide document, a `gh` that answers the
+# workflow-runs query from a list of green commits, and a repository
+# whose origin is a local bare clone. Each case states what decide says
+# and what the plan must output.
+#
+#   .github/actions/release-plan/test.sh
+#
+# Prints one line per case and exits nonzero when one fails.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin"
+
+# relmap: prints $FAKE_DECIDE, writes $FAKE_DECIDE_ERR to stderr and
+# exits $FAKE_DECIDE_EXIT.
+cat >"$work/bin/relmap" <<'STUB'
+#!/usr/bin/env bash
+[ "$1 $2" = "decide --branch" ] || { echo "unexpected: relmap $*" >&2; exit 64; }
+[ -n "${FAKE_DECIDE:-}" ] && cat "$FAKE_DECIDE"
+[ -n "${FAKE_DECIDE_ERR:-}" ] && echo "$FAKE_DECIDE_ERR" >&2
+exit "${FAKE_DECIDE_EXIT:-0}"
+STUB
+# gh: answers only `api -X GET .../runs -f head_sha=SHA ... --jq .total_count`,
+# counting SHA as green when it is in $FAKE_GREEN, and logs each call.
+cat >"$work/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+echo "gh $*" >>"$FAKE_GH_LOG"
+sha=""
+for arg in "$@"; do
+  case "$arg" in head_sha=*) sha="${arg#head_sha=}" ;; esac
+done
+case "$*" in
+  *"/actions/workflows/ci.yml/runs"*) ;;
+  *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+case " ${FAKE_GREEN:-} " in
+  *" $sha "*) echo 1 ;;
+  *) echo 0 ;;
+esac
+STUB
+chmod +x "$work/bin/relmap" "$work/bin/gh"
+
+git init -q --bare "$work/origin.git"
+git init -q "$work/repo"
+git -C "$work/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$work/repo" remote add origin "$work/origin.git"
+git -C "$work/repo" push -q origin HEAD:refs/heads/main 2>/dev/null
+
+HEAD_SHA=1111111111111111111111111111111111111111
+OLD_SHA=2222222222222222222222222222222222222222
+
+# A decide document of schema $1 holding the decisions given as JSON.
+doc() {
+  local schema="$1"
+  shift
+  jq -n --argjson schema "$schema" --arg head "$HEAD_SHA" \
+    '{schema: $schema, query: "decide", branch: "main", head: $head,
+      channels: ["stable"], decisions: $ARGS.positional}' --jsonargs "$@"
+}
+release() {
+  jq -nc --arg v "$1" --arg c "$2" --arg line "${3:-relmap}" \
+    '{decision: "release", line: $line, channel: "stable", version: $v,
+      tag: "v\($v)", build_commit: $c, at_head: false, components: [], order: []}'
+}
+
+failures=0
+# run NAME EXPECT_EXIT JQ_CHECK: runs the plan with the stubs; the
+# check is a jq expression over {releases, waiting, count, log}.
+run() {
+  local name="$1" expect="$2" check="$3" status=0
+  : >"$work/out"
+  : >"$work/gh.log"
+  (
+    cd "$work/repo"
+    PATH="$work/bin:$PATH" GITHUB_OUTPUT="$work/out" GITHUB_SHA="$HEAD_SHA" \
+      GITHUB_REPOSITORY=o/r GITHUB_REF_NAME=main \
+      GITHUB_WORKFLOW_REF=o/r/.github/workflows/ci.yml@refs/heads/main \
+      FAKE_GH_LOG="$work/gh.log" "$here/plan.sh"
+  ) >"$work/stdout" 2>"$work/stderr" || status=$?
+  local verdict=ok
+  if [ "$status" != "$expect" ]; then
+    verdict="FAIL (exit $status, want $expect)"
+  elif [ "$expect" = 0 ]; then
+    if ! jq -en --rawfile out "$work/out" --rawfile log "$work/gh.log" "
+      (\$out | split(\"\n\") | map(select(length > 0) | capture(\"^(?<key>[^=]*)=(?<value>.*)\$\"))
+        | from_entries | .releases |= fromjson | .waiting |= fromjson | .count |= tonumber)
+      | .log = \$log | $check" >/dev/null; then
+      verdict="FAIL (outputs: $(tr '\n' ' ' <"$work/out"))"
+    fi
+  elif ! grep -q "$check" "$work/stderr"; then
+    verdict="FAIL (stderr lacks: $check)"
+  fi
+  echo "$name: $verdict"
+  if [ "$verdict" != ok ]; then
+    failures=$((failures + 1))
+    sed 's/^/  | /' "$work/stderr"
+  fi
+}
+
+export FAKE_DECIDE="$work/decide.json"
+
+doc 2 '{"decision":"none","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","reason":"released"}' >"$FAKE_DECIDE"
+run "nothing to release" 0 '.count == 0 and .releases == [] and .waiting == [] and .log == ""'
+
+doc 2 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
+run "one release at the run's commit" 0 '.count == 1 and .releases[0].version == "0.3.0" and .waiting == [] and .log == ""'
+
+doc 2 "$(release 0.3.0 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="$OLD_SHA" run "one release at an older green commit" 0 '.count == 1 and .releases[0].build_commit == "'"$OLD_SHA"'" and (.log | test("head_sha='"$OLD_SHA"'"))'
+FAKE_GREEN="" run "one release at an older commit with no green run" 0 '.count == 0 and .waiting[0].version == "0.3.0"'
+grep -q "::warning title=release-plan::relmap 0.3.0 (v0.3.0) on stable is built from $OLD_SHA, which has no green run of ci.yml" "$work/stderr" ||
+  { echo "  the waiting release's warning is missing"; failures=$((failures + 1)); }
+
+doc 2 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.4.0 "$HEAD_SHA")" "$(release 1.0.0 "$HEAD_SHA" other)" >"$FAKE_DECIDE"
+FAKE_GREEN="" run "two versions where the first waits" 0 '.count == 1 and .releases[0].line == "other" and ([.waiting[].version] == ["0.3.0", "0.4.0"])'
+FAKE_GREEN="$OLD_SHA" run "two versions where both are publishable" 0 '[.releases[] | "\(.line) \(.version)"] == ["relmap 0.3.0", "relmap 0.4.0", "other 1.0.0"] and .waiting == []'
+
+doc 2 "$(release 0.3.0 "$OLD_SHA")" "$(release 0.3.1 "$OLD_SHA")" >"$FAKE_DECIDE"
+FAKE_GREEN="$OLD_SHA" run "two releases of one commit ask once" 0 '.count == 2 and (.log | split("\n") | map(select(length > 0)) | length) == 1'
+
+doc 2 '{"decision":"error","line":"relmap","channel":"stable","version":"0.3.0","tag":"v0.3.0","error":"tag-moved","reason":"v0.3.0 is not the release commit"}' >"$FAKE_DECIDE"
+FAKE_DECIDE_EXIT=1 FAKE_DECIDE_ERR="error: tag v0.3.0 moved" run "an error decision" 1 "relmap 0.3.0 on stable: tag-moved: v0.3.0 is not the release commit"
+grep -q "error: tag v0.3.0 moved" "$work/stderr" ||
+  { echo "  decide's stderr is not shown"; failures=$((failures + 1)); }
+
+FAKE_DECIDE=/dev/null FAKE_DECIDE_EXIT=3 FAKE_DECIDE_ERR="error: no map" run "decide cannot decide" 1 "could not decide what main releases (exit 3)"
+
+doc 1 "$(release 0.3.0 "$HEAD_SHA")" >"$FAKE_DECIDE"
+run "a schema 1 document" 1 "a document of schema 1; this action reads schema 2"
+
+if [ "$failures" -gt 0 ]; then
+  echo "$failures case(s) failed"
+  exit 1
+fi
+echo "every case passed"

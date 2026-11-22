@@ -1,0 +1,13 @@
+// The third 0.4.0 candidate, cut and sealed in one commit for the tab
+// fix that landed after rc.2's release commit.
+release tern version="0.4.0-rc.3" channel=rc {
+    summary "CSV tab quoting on top of rc.2"
+    paragraph "Third release candidate for 0.4.0. It carries everything in rc.2 and quotes tabs in CSV report output."
+    base "0.4.0-rc.2"
+    includes report-csv-tabs
+    defer ledger-v2-schema ledger-v2-migrate-command reason="lands in 0.5.0 behind the ledger-v2 flag"
+    section fixed {
+        item "CSV reports quote tabs" covers=report-csv-tabs
+    }
+    sealed at="c0ffee0000000000000000000000000000000032"
+}

@@ -469,14 +469,61 @@ count of what lies below it, and each stray file beside an area.
     decision es-runtime beta none version 1.2.0-beta.1 tag runtime-v1.2.0-beta.1 reason tag exists and identity matches
     decide branch=beta head=96db6c… channels=[beta] decisions=1 release=0 none=1 error=0
 
-A decision is `release` (publish the line's latest version), `none`
-(already published or nothing to publish) or `error` (blocked, with
-its reason). A line with changes that need its release and that it
-has not released on any channel that is not ephemeral is `none` with
-the reason `unreleased changes need a release record` and their count,
-as `pending N` (in JSON, `pending`), on each of its channels; this
-holds for a line that delivers no artifact too, which `decide` never
+A decision is `release` (publish this version), `none` (already
+published or nothing to publish) or `error` (blocked, with its
+reason). For each line and channel, `decide` looks at the release
+records on the channel above the highest version whose tag the remote
+has, lowest first, and answers once for each: `release` for a sealed
+one, `none` with the reason `release is not sealed` for one without
+`sealed` (it is still open), and `none` with `release record is not
+committed` for a sealed record no commit of the branch touched. When
+the channel's current release is tagged, it answers once for that
+release: `none` when the tag's first message line is the version's
+identity and the tag names its release commit, else `error` with
+`published-version-changed` or `tag-moved` (with `expected`, the
+release commit, and `found`, the tag's commit). Older tagged versions
+are not checked again.
+
+A release is built at its release commit: the newest commit of the
+branch's first-parent history (HEAD's) that touched the release record
+(its directory, in the directory form). It is the commit that sealed
+the record, or a later fix of it; on a merge, the merge commit, so
+release commits, and the tags that must name them, are read on the
+history of the branch that publishes. `decide` judges a release at its
+release commit, and work that landed after it never blocks it. It is
+`error` instead of `release` when that commit holds uncovered commits
+that reach the line (`uncovered-commits`, with `version`, `tag` and
+`commits`), or commits of a change that needs the line's release and
+that neither this release nor one of the line's releases of lower
+precedence, on any channel, carries, and that this one does not defer
+(`unreleased-code`, with `build_commit` and each change's `commits`).
+Uncovered commits that reach a line make every decision of it but a
+pending release `error` (`uncovered-commits`), as before.
+
+A line with changes that need its release and that it has not
+released on any channel that is not ephemeral is `none` with the
+reason `unreleased changes need a release record` and their count, as
+`pending N` (in JSON, `pending`), on each of its channels; this holds
+for a line that delivers no artifact too, which `decide` never
 publishes.
+
+The JSON document is `"schema": 2`. A `release` decision carries
+`version`, `tag`, `identity` and `tag_message` (the first line the
+annotated tag must carry: the identity), `build_commit` (the release
+commit) and `at_head`, `release` (the record), `rebuilt_at`,
+`components`, `order` and `pending_not_blocking`. Each published
+artifact of a component carries `artifact`, `kind`, `checksum` (or
+null), `version_embedded`, `files` (its `name` template expanded for
+the version, one `{"platform", "name"}` per platform, one with platform
+null when it declares none, none without a template), `to` (the
+target, its formula and dist-tag, as text), `targets` (each target it
+goes to on the channel: `name`, `kind`, `repo`, `access`, `dist_tag`,
+`formula`, and `environments`, each `env` and `name` with `route` and
+`main` when declared), and, when the map says so, `environments` and
+`reuse_from`. The text form adds `build-commit HASH` (and `at-head`)
+to a release's line, a `tag-message TAG IDENTITY` line, and a `file
+COMPONENT ARTIFACT PLATFORM NAME` line per file (`-` for no platform).
+
 `decide` exits 0 when no decision is `error` and 1 when one is; a run
 that could not decide at all (the remote's tags, the coverage walk,
 the derivation or the version files stopped it) prints no decision and

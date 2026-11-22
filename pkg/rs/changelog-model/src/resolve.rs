@@ -692,6 +692,48 @@ pub fn adders(
     Ok((found, probes))
 }
 
+/// The newest commit of HEAD's first-parent history that touched each
+/// of `paths` (a file or a directory, from `root`), by path; a path no
+/// such commit touched is left out. Each path costs one `git log`.
+pub fn last_touched(
+    root: &Path,
+    paths: &[String],
+) -> Result<(BTreeMap<String, String>, Vec<Probe>), GitError> {
+    const LOG: &str = "log -1 --first-parent";
+    let mut found = BTreeMap::new();
+    let mut probes = Vec::new();
+    for path in paths {
+        probes.push(Probe::new(LOG, 1));
+        let output = git(
+            root,
+            &["log", "--format=%H", "-1", "--first-parent", "--", path],
+            b"",
+        )?;
+        if let Some(line) = String::from_utf8_lossy(&output).lines().next() {
+            found.insert(path.clone(), line.to_owned());
+        }
+    }
+    Ok((found, probes))
+}
+
+/// Every commit HEAD reaches that `commit` does not: what landed after
+/// it. One `git rev-list`.
+pub fn after(root: &Path, commit: &str) -> Result<(BTreeSet<String>, Probe), GitError> {
+    const REV_LIST: &str = "rev-list HEAD ^COMMIT";
+    let not = format!("^{commit}");
+    let output = git(root, &["rev-list", "HEAD", &not], b"")?;
+    let text = String::from_utf8(output).map_err(|_| GitError::Output {
+        command: REV_LIST.to_owned(),
+        detail: "non-UTF-8 output".to_owned(),
+    })?;
+    let found = text
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    Ok((found, Probe::new(REV_LIST, 2)))
+}
+
 /// Every merge base of HEAD and `commit`: one `git merge-base --all`.
 /// Empty when the two share no history.
 pub fn merge_bases(root: &Path, commit: &str) -> Result<(Vec<String>, Probe), GitError> {

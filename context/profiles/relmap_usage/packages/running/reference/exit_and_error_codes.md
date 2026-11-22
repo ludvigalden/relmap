@@ -37,7 +37,9 @@ in delivery order (`reference/exports.md`).
 the only refs that do not resolve are behind the cut of a shallow
 checkout; `coverage`, `decide`, `explain`, `changes draft`, `changes
 place` and `lock suggest` exit 3 instead of 0 when the cut keeps them
-from seeing what they judge. Each ends with the line that says so
+from seeing what they judge; for `decide` that includes a release
+commit at the cut, where the cut, not the history, makes the record
+look touched. Each ends with the line that says so
 (`reference/verbs.md`, "Shallow checkouts").
 
 `--help` and `--version` exit 0.

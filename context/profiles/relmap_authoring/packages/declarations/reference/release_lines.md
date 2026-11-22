@@ -70,4 +70,6 @@ that its changes need a release record.
 Template placeholders `{name}` expand when relmap reads them; a filter
 spells the value, as in `{component.id|snake}` or `{path|basename}`.
 `{version}` in a tag template yields the release version, so
-`demo-v{version}` seals `0.2.0` as `demo-v0.2.0`.
+`demo-v{version}` seals `0.2.0` as `demo-v0.2.0`. An artifact's `name`
+template takes `{version}`, `{triple}`, `{binary}` and `{component}`
+(`artifacts_targets.md`).

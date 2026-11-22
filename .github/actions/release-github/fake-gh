@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# A stand-in for `gh api` that keeps a tiny GitHub in a directory, for
+# test.sh: the releases of a repository with their assets, its tag refs
+# and its tag objects, served on the paths publish.sh calls.
+#
+#   FAKE_GH_STATE    the directory the state lives in
+#   FAKE_GH_LOG      a file each call is appended to, as `METHOD PATH`
+#   FAKE_GH_FAIL     an extended regex over `METHOD PATH`: a matching
+#                    call fails as a server error and changes nothing
+#   FAKE_GH_NO_DIGEST  set: assets carry no `digest` field
+#
+# Like GitHub, publishing a release whose tag does not exist creates a
+# lightweight tag at the release's target commit.
+#
+# The single-quoted `$name`s handed to update() are jq variables.
+# shellcheck disable=SC2016
+set -euo pipefail
+
+state="${FAKE_GH_STATE:?}"
+[ "${1:-}" = api ] || { echo "fake-gh: only api is served, not: $*" >&2; exit 64; }
+shift
+
+method=GET
+input=""
+query=""
+path=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -X) method="$2"; shift 2 ;;
+    --input) input="$2"; shift 2 ;;
+    --jq) query="$2"; shift 2 ;;
+    -H | -f | -F) shift 2 ;;
+    --paginate) shift ;;
+    -*) echo "fake-gh: unknown flag $1" >&2; exit 64 ;;
+    *) path="$1"; shift ;;
+  esac
+done
+path="${path#https://uploads.github.com/}"
+echo "$method $path" >>"${FAKE_GH_LOG:-/dev/null}"
+
+if [ -n "${FAKE_GH_FAIL:-}" ] && echo "$method $path" | grep -Eq -- "$FAKE_GH_FAIL"; then
+  echo '{"message":"Server Error"}'
+  echo "gh: Server Error (HTTP 502)" >&2
+  exit 1
+fi
+
+for file in releases.json refs.json tags.json; do
+  [ -f "$state/$file" ] || case "$file" in
+    releases.json) echo '[]' >"$state/$file" ;;
+    *) echo '{}' >"$state/$file" ;;
+  esac
+done
+mkdir -p "$state/assets"
+
+next_id() {
+  local n
+  n="$(cat "$state/next" 2>/dev/null || echo 100)"
+  echo $((n + 1)) >"$state/next"
+  echo "$n"
+}
+
+missing() {
+  echo '{"message":"Not Found"}'
+  echo "gh: Not Found (HTTP 404)" >&2
+  exit 1
+}
+
+invalid() {
+  echo "{\"message\":\"$1\"}"
+  echo "gh: $1 (HTTP 422)" >&2
+  exit 1
+}
+
+# Prints one response, through the --jq query when one is given.
+respond() {
+  local filter='.'
+  [ -n "${FAKE_GH_NO_DIGEST:-}" ] && filter='walk(if type == "object" then del(.digest) else . end)'
+  if [ -n "$query" ]; then
+    jq -r "$filter | $query"
+  else
+    jq "$filter"
+  fi
+}
+
+update() {
+  local file="$1"
+  shift
+  jq "$@" "$state/$file" >"$state/$file.new"
+  mv "$state/$file.new" "$state/$file"
+}
+
+repo='repos/[^/]+/[^/]+'
+if [[ "$method $path" =~ ^GET\ $repo/releases(\?.*)?$ ]]; then
+  respond <"$state/releases.json"
+elif [[ "$method $path" =~ ^POST\ $repo/releases$ ]]; then
+  id="$(next_id)"
+  update releases.json --argjson id "$id" --slurpfile r "$input" \
+    '. + [$r[0] + {id: $id, assets: [], html_url: "https://github.test/releases/\($id)"}]'
+  jq --argjson id "$id" '.[] | select(.id == $id)' "$state/releases.json" | respond
+elif [[ "$method $path" =~ ^PATCH\ $repo/releases/([0-9]+)$ ]]; then
+  id="${BASH_REMATCH[1]}"
+  jq -e --argjson id "$id" 'any(.[]; .id == $id)' "$state/releases.json" >/dev/null || missing
+  update releases.json --argjson id "$id" --slurpfile r "$input" \
+    'map(if .id == $id then . + $r[0] else . end)'
+  rel="$(jq -c --argjson id "$id" '.[] | select(.id == $id)' "$state/releases.json")"
+  if [ "$(jq -r .draft <<<"$rel")" = false ]; then
+    ref="refs/tags/$(jq -r .tag_name <<<"$rel")"
+    if ! jq -e --arg ref "$ref" 'has($ref)' "$state/refs.json" >/dev/null; then
+      update refs.json --arg ref "$ref" --arg sha "$(jq -r .target_commitish <<<"$rel")" \
+        '.[$ref] = {type: "commit", sha: $sha}'
+    fi
+  fi
+  respond <<<"$rel"
+elif [[ "$method $path" =~ ^DELETE\ $repo/releases/assets/([0-9]+)$ ]]; then
+  id="${BASH_REMATCH[1]}"
+  update releases.json --argjson id "$id" 'map(.assets |= map(select(.id != $id)))'
+  rm -f "$state/assets/$id"
+elif [[ "$method $path" =~ ^POST\ $repo/releases/([0-9]+)/assets\?name=(.+)$ ]]; then
+  rid="${BASH_REMATCH[1]}"
+  name="${BASH_REMATCH[2]}"
+  jq -e --argjson id "$rid" --arg n "$name" \
+    '.[] | select(.id == $id) | any(.assets[]; .name == $n) | not' "$state/releases.json" >/dev/null ||
+    invalid "Validation Failed: already_exists"
+  id="$(next_id)"
+  cp "$input" "$state/assets/$id"
+  digest="sha256:$(sha256sum "$input" | cut -d' ' -f1)"
+  update releases.json --argjson rid "$rid" --argjson id "$id" --arg n "$name" --arg d "$digest" \
+    'map(if .id == $rid then .assets += [{id: $id, name: $n, state: "uploaded", digest: $d}] else . end)'
+  jq -n --argjson id "$id" --arg n "$name" --arg d "$digest" '{id: $id, name: $n, state: "uploaded", digest: $d}' | respond
+elif [[ "$method $path" =~ ^GET\ $repo/releases/assets/([0-9]+)$ ]]; then
+  [ -f "$state/assets/${BASH_REMATCH[1]}" ] || missing
+  cat "$state/assets/${BASH_REMATCH[1]}"
+elif [[ "$method $path" =~ ^GET\ $repo/git/ref/(tags/.+)$ ]]; then
+  ref="refs/${BASH_REMATCH[1]}"
+  jq -e --arg ref "$ref" 'has($ref)' "$state/refs.json" >/dev/null || missing
+  jq --arg ref "$ref" '{ref: $ref, object: .[$ref]}' "$state/refs.json" | respond
+elif [[ "$method $path" =~ ^POST\ $repo/git/tags$ ]]; then
+  sha="$(sha1sum "$input" | cut -d' ' -f1)"
+  update tags.json --arg sha "$sha" --slurpfile t "$input" \
+    '.[$sha] = {sha: $sha, tag: $t[0].tag, message: $t[0].message, object: {type: $t[0].type, sha: $t[0].object}}'
+  jq --arg sha "$sha" '.[$sha]' "$state/tags.json" | respond
+elif [[ "$method $path" =~ ^GET\ $repo/git/tags/([0-9a-f]+)$ ]]; then
+  sha="${BASH_REMATCH[1]}"
+  jq -e --arg sha "$sha" 'has($sha)' "$state/tags.json" >/dev/null || missing
+  jq --arg sha "$sha" '.[$sha]' "$state/tags.json" | respond
+elif [[ "$method $path" =~ ^POST\ $repo/git/refs$ ]]; then
+  ref="$(jq -r .ref "$input")"
+  sha="$(jq -r .sha "$input")"
+  jq -e --arg ref "$ref" 'has($ref) | not' "$state/refs.json" >/dev/null ||
+    invalid "Reference already exists"
+  type=commit
+  jq -e --arg sha "$sha" 'has($sha)' "$state/tags.json" >/dev/null && type=tag
+  update refs.json --arg ref "$ref" --arg sha "$sha" --arg type "$type" '.[$ref] = {type: $type, sha: $sha}'
+  jq --arg ref "$ref" '{ref: $ref, object: .[$ref]}' "$state/refs.json" | respond
+else
+  echo "fake-gh: no route for $method $path" >&2
+  exit 64
+fi

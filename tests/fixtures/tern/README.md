@@ -24,7 +24,7 @@ implement; they define the behaviour those queries must reproduce.
 | `changelog/changes/2026/09.lock.rkyv` | A month lock. **Not committed**: see "Locks" below. |
 | `changelog/versions/<component-key>/<version>.json` | The per-version commit maps the pre-commit hook regenerates. |
 | `fixtures/history.tsv` | The synthetic commit graph: parents, committer time, changed paths, subjects. |
-| `fixtures/tags.txt` | The remote tags CD sees, with their identity annotations. |
+| `fixtures/tags.txt` | The remote tags CD sees, each on its release commit, with their identity annotations. |
 | `expected/*` | Hand-derived outputs of relmap queries at HEAD. |
 | `scenarios/feature-ledger-v2/` | The feature-branch tip before the squash, with its original hashes. |
 | `scenarios/no-release/` | HEAD at `…0003`, before any release was sealed, with the expected whole-history coverage. |
@@ -287,6 +287,7 @@ records' `replace` pairs form one map, applied before any fallback.
 | The UTC committer date, not the author date, places a file | `changelog/changes/2026/10/13/ledger-rounding.kdl` |
 | The Go line owns bare `v` tags | `map/lines.kdl` `line go-sdk` |
 | Only sealed, non-ephemeral releases bound coverage | `changelog/releases/2026/10/18/tern-0.4.0-rc.2.kdl`, `scenarios/no-release/` |
+| Only sealed releases are published, each at its release commit (the newest first-parent commit touching its record), and each tag names that commit | `fixtures/tags.txt`, `scenarios/sealed-releases/` and the `decide-sealed-releases`, `decide-unreleased-code`, `decide-tag-moved` cases |
 | Strict length limits counted in graphemes (49/249/72) | the core defaults imported by `changelog/config.kdl` |
 | Impact defaults to public | the core defaults imported by `changelog/config.kdl` |
 | A rewrite's mode constrains its children | `changelog/rewrites/**`, see "Rewrite modes" |

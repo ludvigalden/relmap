@@ -1,0 +1,14 @@
+// Where relmap's releases go: one archive of the command line per
+// platform, with the digest list beside them, as the assets of a
+// GitHub release of this repository. The gate's publish jobs read this
+// through `relmap decide`; the six platforms are the targets the gate's
+// archive matrix builds.
+repo relmap {
+    target github kind=github-release repo="ludvigalden/relmap"
+    artifact relmap-archive component="tools/relmap" kind=tarball {
+        name "relmap-{version}-{triple}.tar.gz"
+        checksum sha256
+        platforms "x86_64-unknown-linux-gnu" "aarch64-unknown-linux-gnu" "x86_64-unknown-linux-musl" "aarch64-unknown-linux-musl" "x86_64-apple-darwin" "aarch64-apple-darwin"
+        to github
+    }
+}
