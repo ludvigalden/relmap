@@ -1,0 +1,7 @@
+title: Sample Internal
+description: >-
+  Development-only context for maintaining the sample repository itself.
+path: github.com/example/sample/context.internal
+private: true
+requires:
+  - github.com/example/sample/context

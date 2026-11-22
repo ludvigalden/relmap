@@ -1,0 +1,9 @@
+no_force_push:
+  description: Any git push --force.
+  match:
+    operation: [git.push]
+    where:
+      any:
+        - args: ["--force", "-f"]
+  message: >-
+    A forced push rewrites history others may hold. Push a new commit instead.

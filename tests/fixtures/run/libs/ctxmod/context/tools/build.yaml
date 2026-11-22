@@ -1,0 +1,9 @@
+description: Build the sample repository offline.
+entrypoint: ["make", "build"]
+input_schema:
+  type: object
+  properties: {}
+  additionalProperties: false
+read_only: false
+destructive: false
+sensitive: false

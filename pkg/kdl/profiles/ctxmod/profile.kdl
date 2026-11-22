@@ -1,0 +1,104 @@
+// The ctxmod profile: context modules, the agent context ctxmod
+// discovers, resolves, renders and vets. A module is a directory holding
+// a module.yaml whose `path` is its identity: a context root of the
+// repository (context/, context.internal/, context.builtin/ or any
+// other context.NAME/ sibling), or the repository's root where the
+// repository is a module itself (a state or private module). The
+// device-local overlay context.local/ is never committed.
+//
+// The declarations a module carries are YAML with ctxmod's own schema,
+// so each has a class of its own here, which `ctxmod vet` checks. The
+// Markdown a module carries (rules/, reference/, PACKAGE.md, PROMPT.md,
+// SYSTEM_PROMPT.md, SKILL.md) stays the core profile's `markdown`: it is
+// prose, and a class of its own here would take it from the formatters
+// and prose linters that select markdown.
+profile ctxmod layer=ecosystem {
+    about "Context modules authored for ctxmod"
+    import "../core/profile.kdl" repeated=coalesce
+
+    facet ecosystem {
+        tag ctxmod description="ctxmod context modules"
+    }
+
+    // ---- declarations ------------------------------------------------------
+    // The module manifest: at a context root, or at the root of a
+    // repository that is a module.
+    class ctxmod-manifest {
+        tags ctxmod manifest
+        glob "module.yaml"
+        overrides yaml-config
+    }
+    // A profile is marked by its profile.yaml, a package by its
+    // package.yaml (beside its PACKAGE.md), a skill by its skill.yaml
+    // (beside its SKILL.md), a command by its command.yaml.
+    class ctxmod-profile {
+        tags ctxmod config
+        glob "**/profiles/*/profile.yaml"
+        overrides yaml-config
+    }
+    class ctxmod-package {
+        tags ctxmod config
+        glob "**/packages/*/package.yaml"
+        overrides yaml-config
+    }
+    class ctxmod-skill {
+        tags ctxmod config
+        glob "**/skills/*/skill.yaml"
+        overrides yaml-config
+    }
+    class ctxmod-command {
+        tags ctxmod config
+        glob "**/commands/*/command.yaml"
+        overrides yaml-config
+    }
+    // Tool declarations: a flat tools/NAME.yaml or a tools/NAME/tool.yaml,
+    // of a module or of one of its packages. Flat names are read inside
+    // a context root only: a tools/ directory elsewhere is no module's.
+    class ctxmod-tool {
+        tags ctxmod config
+        glob "**/context/**/tools/*.yaml" "**/context.*/**/tools/*.yaml" "**/tools/*/tool.yaml"
+        overrides yaml-config
+    }
+    // Hook rules, of a module, a profile or a package.
+    class ctxmod-hook {
+        tags ctxmod config
+        glob "**/context/**/hooks/*.yaml" "**/context.*/**/hooks/*.yaml"
+        overrides yaml-config
+    }
+    // Sources: a flat sources/NAME.yaml, or a sources/NAME/source.yaml
+    // beside the payload it describes.
+    class ctxmod-source {
+        tags ctxmod config
+        glob "**/context/**/sources/*.yaml" "**/context.*/**/sources/*.yaml" "**/sources/*/source.yaml"
+        overrides yaml-config
+    }
+
+    // ---- the module ----------------------------------------------------------
+    // Whatever directory a module.yaml sits in is a module: a context
+    // root, or the repository's root. Its identity is the manifest's
+    // `path` (github.com/OWNER/REPO/context); a module declaring
+    // `private: true` is never published. `requires` names the modules
+    // whose context it makes available, which are edges where the map
+    // holds them.
+    component ctxmod-module {
+        tags ctxmod
+        marker "module.yaml"
+        contains ctxmod-profile ctxmod-package ctxmod-skill ctxmod-command ctxmod-tool ctxmod-hook ctxmod-source
+        manifests ctxmod-manifest
+        identity {
+            id yaml "module.yaml" "/path"
+            name yaml "module.yaml" "/title"
+            private yaml "module.yaml" "/private" equals=#true
+        }
+        infer manifest yaml "module.yaml" "/requires" kind=runtime
+    }
+
+    // ---- git: what the ecosystem never commits ---------------------------------
+    // The device-local overlay belongs to one machine: ctxmod reads it
+    // beside the shared roots and never expects it in git. (The core
+    // profile's `*.local` covers it too, until `disable core.local`.)
+    ignore-set local {
+        about "the device-local context overlay"
+        ignore "context.local/"
+    }
+}

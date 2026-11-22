@@ -31,7 +31,7 @@ not gated: a formatter only parses, so a member that does not compile
 is still formatted, save in dotnet, whose `dotnet format` builds the
 project. The libraries with fixers or generators order them
 `fix-order generate lint format`, core `fix-order lint format`; build,
-bun, docs, git, github, interactive, jvm, relmap, security and
+bun, ctxmod, docs, git, github, interactive, jvm, relmap, security and
 utilities declare neither a gate nor an order, and cloud, containers,
 kubernetes, services, sql and terraform an order alone.
 
@@ -378,6 +378,65 @@ CUE (`cue-source`, `*.cue`) and Pkl (`pkl-source`, `*.pkl` and
 | `config.cue-fmt`  | format | `cue-source`                      | on      | -      | fix form                                 |
 | `config.pkl-eval` | lint   | `pkl-source`                      | off     | -      | pkl 0.33.0; the errors evaluation raises |
 | `config.pkl-test` | test   | `pkl-test`                        | off     | -      | read as JUnit                            |
+
+## ctxmod
+
+The ctxmod profile maps the context modules ctxmod reads. A directory
+holding a `module.yaml` is a `ctxmod-module` component whose id is the
+manifest's `path` (`github.com/OWNER/REPO/context`), private where it
+declares `private: true`: a context root (`context/`,
+`context.internal/`, `context.builtin/` or another `context.NAME/`),
+or the repository's root where the repository is a module itself (a
+state or private module). Its `requires` are `runtime` edges to the
+modules the map holds. The marker puts the profile in effect with no
+import, so `vet map` classifies a module repository whatever its map
+imports, and `relmap map suggest` drafts the library's import for a
+repository its marker finds; a map imports it like any other:
+
+```kdl
+repo writing {
+    import "$relmap/profiles/core/tools.kdl"
+    import "$relmap/profiles/ctxmod/tools.kdl"
+    area "context" "context.internal"
+}
+```
+
+The declarations take classes of their own, overriding `yaml-config`:
+`ctxmod-manifest` (`module.yaml`), `ctxmod-profile`
+(`profiles/NAME/profile.yaml`), `ctxmod-package`
+(`packages/NAME/package.yaml`), `ctxmod-skill`, `ctxmod-command`,
+`ctxmod-tool` (`tools/NAME.yaml` inside a context root,
+`tools/NAME/tool.yaml`), `ctxmod-hook` (`hooks/*.yaml` inside a
+context root) and `ctxmod-source` (`sources/NAME.yaml` inside a context
+root, `sources/NAME/source.yaml`). The Markdown of a module (`rules/`,
+`reference/`, `PACKAGE.md`, `PROMPT.md`, `SYSTEM_PROMPT.md`,
+`SKILL.md`) stays `markdown`, which the formatters and Vale select; it
+belongs to the module by its directory. The library's ignore set
+`ctxmod.local` keeps the device-local overlay `context.local/` out of
+the generated `.gitignore`; the core profile's `*.local` also covers
+it.
+
+ctxmod publishes no release artifacts, so `ctxmod.ctxmod` has no
+recipe: it is the executable `CTXMOD_BINARY_PATH` names, else the
+host's, and its hint installs one from source (`cargo install --locked
+--git https://github.com/ludvigalden/ctxmod ctxmod`). `ctxmod vet`
+fetches a module's `requires` over the network unless
+`CTXMOD_WORKSPACE_DIRS` names local checkouts holding them; a task
+inherits it from the caller, and under `--env clean` it takes
+`--env-allow CTXMOD_WORKSPACE_DIRS`. The parser `ctxmod.diagnostics`
+reads the JSON of `--stdout-format json`: a finding at the file
+`location` names, else at the path `source_path` names, with no file
+for a diagnostic about a module by its path alone; error, warning and
+note are error, warn and info. `ctxmod.admission`, which the vet reads
+with, leaves out the CTX-VET005 notes a clean pass carries (a tool
+declaration whose program is looked up only at `tool run`), so the
+clean-admission gate is a clean task; a map that wants them configures
+the check form with `parse ctxmod.diagnostics`.
+
+| Action              | Kind | Selects                                                                                                                                                                         | Default | Labels | Notes                                                                                                     |
+| ------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------ | --------------------------------------------------------------------------------------------------------- |
+| `ctxmod.vet`        | lint | `module.yaml`, the files of `context/` and `context.*/` roots, and the profile, package, skill, source and tool entrypoints, not generated, not fixture, never `context.local/` | on      | -      | ctxmod 0.1.0; `ctxmod vet --root .`, one task a repository, `narrow widen`; exit 1 when it found an error |
+| `ctxmod.ctxmod-run` | run  | the repository                                                                                                                                                                  | on      | -      | `relmap run ctxmod.ctxmod-run -- ARGS`                                                                    |
 
 ## docs
 

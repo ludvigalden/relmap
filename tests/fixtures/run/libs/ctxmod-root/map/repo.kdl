@@ -1,0 +1,7 @@
+// A repository that is a context module itself: its module.yaml lies at
+// the root, as a state module's does, and the map imports no ctxmod
+// document, so the profile is in effect by its marker alone.
+repo state {
+    import "$relmap/profiles/core/profile.kdl"
+    area "."
+}
