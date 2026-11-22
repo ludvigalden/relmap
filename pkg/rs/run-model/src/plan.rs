@@ -3341,6 +3341,14 @@ fn expand_task(decls: &Decls, index: &dyn Index, req: &PlanRequest, task: &mut T
             Err(error) => errors.push(error),
         }
     }
+    // A deploy action's directory may name the deployment's facts, as
+    // its forms and environment do: `cwd "{deploy.setting.stack}"`.
+    if req.verb == Verb::Deploy && matches!(action.cwd, WorkDir::Path(_)) {
+        match expand::expand(&task.cwd, &lookup) {
+            Ok(arg) => task.cwd = arg.to_string(),
+            Err(error) => errors.push(error),
+        }
+    }
     let mut exclusive = Vec::new();
     for key in &action.exclusive {
         match expand::expand(key, &lookup) {
