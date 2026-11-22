@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # A stand-in for `gh api` that keeps a tiny GitHub in a directory, for
-# the release actions' test.sh: the releases of a repository with their
-# assets, its tag refs and tag objects, and files of any repository
-# through the contents API, served on the paths the scripts call.
+# the release and deploy actions' test.sh: the releases of a repository
+# with their assets, its tag refs and tag objects, files of any
+# repository through the contents API, and its deployment environments
+# with their protection rules, served on the paths the scripts call.
+#
+# The environments are environments.json, {"OWNER/REPO/NAME": the
+# object GitHub's `GET repos/{repo}/environments/{name}` answers, as its
+# REST documentation shows it: name, protection_rules (each with a
+# type of required_reviewers, wait_timer or branch_policy) and
+# deployment_branch_policy}; one not there is a 404.
 #
 #   FAKE_GH_STATE    the directory the state lives in
 #   FAKE_GH_LOG      a file each call is appended to, as `METHOD PATH`
@@ -58,7 +65,7 @@ if [ -n "${FAKE_GH_FORBID:-}" ] && echo "$method $path" | grep -Eq -- "$FAKE_GH_
   exit 1
 fi
 
-for file in releases.json refs.json tags.json contents.json; do
+for file in releases.json refs.json tags.json contents.json environments.json; do
   [ -f "$state/$file" ] || case "$file" in
     releases.json) echo '[]' >"$state/$file" ;;
     *) echo '{}' >"$state/$file" ;;
@@ -187,6 +194,10 @@ elif [[ "$method $path" =~ ^PUT\ repos/([^/]+/[^/]+)/contents/([^?]+)$ ]]; then
   update contents.json --arg k "$key" --arg sha "$sha" --slurpfile c "$input" \
     '.[$k] = {sha: $sha, content: $c[0].content, message: $c[0].message, branch: $c[0].branch}'
   jq -n --arg sha "$sha" '{content: {sha: $sha}, commit: {sha: $sha}}' | respond
+elif [[ "$method $path" =~ ^GET\ repos/([^/]+/[^/]+)/environments/([^/?]+)$ ]]; then
+  key="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
+  jq -e --arg k "$key" 'has($k)' "$state/environments.json" >/dev/null || missing
+  jq --arg k "$key" '.[$k]' "$state/environments.json" | respond
 else
   echo "fake-gh: no route for $method $path" >&2
   exit 64
