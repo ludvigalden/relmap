@@ -741,11 +741,13 @@ fn dated_commits(text: &str) -> Vec<(String, String)> {
 /// Serve the tags of `file` (tab-separated: tag, fixture commit,
 /// identity, and optionally a file of the composed tree holding the
 /// whole message) from a bare repository under `case_dir`, configured
-/// as the work tree's `origin`. Every mapped commit is pushed there and
-/// each row becomes an annotated tag on its commit with the identity as
-/// its message, or with the message file as written, whose first line
-/// must be the identity. When `fetched`, the work tree holds the tags too; otherwise
-/// their objects exist only on the remote.
+/// as the work tree's `origin`. Every mapped commit and every branch is
+/// pushed there, and each row becomes an annotated tag on its commit
+/// with the identity as its message, or with the message file as
+/// written, whose first line must be the identity; the identity
+/// `lightweight` makes a lightweight tag instead. When `fetched`, the
+/// work tree holds the tags too; otherwise their objects exist only on
+/// the remote.
 pub(crate) fn serve_remote(
     git: &Path,
     tree: &Path,
@@ -816,8 +818,16 @@ pub(crate) fn serve_remote(
     };
     let bare_url = bare.to_string_lossy().into_owned();
     work.run(&["remote", "add", "origin", &bare_url], &[], None)?;
+    // The branches too, at the commits the history leaves them at: a
+    // deploy apply holds its plan to the branch's commit on the remote.
     work.run(
-        &["push", "--quiet", "origin", "refs/fixture/*:refs/fixture/*"],
+        &[
+            "push",
+            "--quiet",
+            "origin",
+            "refs/fixture/*:refs/fixture/*",
+            "refs/heads/*:refs/heads/*",
+        ],
         &[],
         None,
     )?;
@@ -828,6 +838,7 @@ pub(crate) fn serve_remote(
     ];
     for (tag, real, message, file) in &rows {
         match file {
+            None if message == "lightweight" => remote.run(&["tag", tag, real], &identity, None)?,
             None => remote.run(&["tag", "-a", tag, real, "-m", message], &identity, None)?,
             Some(file) => {
                 let file = file.to_string_lossy();

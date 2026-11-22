@@ -1,0 +1,3 @@
+# The deploy fixture's remote with api-v3.0.0 a lightweight tag.
+api-v2.7.0	c0ffee0000000000000000000000000000000009	blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf	fixtures/tags/api-v2.7.0.txt
+api-v3.0.0	c0ffee0000000000000000000000000000000035	lightweight

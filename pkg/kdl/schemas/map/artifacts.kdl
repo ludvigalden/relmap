@@ -28,7 +28,7 @@ schema map version="0" {
         enum Checksum {
             member sha256
         }
-        // Who says yes to a promotion: the protection rules of the
+        // Who says yes to a promotion: the required reviewers of the
         // GitHub environment of the same name, or nobody once the soak
         // has passed.
         enum Approval {
@@ -40,6 +40,13 @@ schema map version="0" {
         enum DriftPolicy {
             member report
             member reconcile
+        }
+        // Which release an environment moves to: the newest it may take
+        // (`newest`, the default), or the lowest published release above
+        // what is live, one per apply (`all`).
+        enum Steps {
+            member newest
+            member all
         }
         enum Access {
             member public
@@ -91,6 +98,7 @@ schema map version="0" {
             field settings "map<String, Setting>"
             field promote "optional<Promote>"
             field drift "optional<DriftPolicy>"
+            field steps "optional<Steps>"
         }
         object Artifact {
             field name Name
@@ -194,8 +202,16 @@ schema map version="0" {
                 }
             }
         }
+        field steps {
+            from {
+                child steps {
+                    argument 0
+                }
+            }
+        }
         children promote max-occurs=1
         children drift max-occurs=1
+        children steps max-occurs=1
     }
 
     node setting type=Setting {

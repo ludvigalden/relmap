@@ -79,7 +79,7 @@ pub enum Tagged {
         oci: BTreeMap<String, String>,
     },
     /// The tag exists and fails: one of [`PUBLISHED_VERSION_CHANGED`],
-    /// [`TAG_MOVED`], [`TAG_NOT_ANNOTATED`].
+    /// [`TAG_MOVED`], [`TAG_NOT_ANNOTATED`], [`RELEASE_COMMIT_UNKNOWN`].
     Failed(&'static str),
 }
 
@@ -87,6 +87,9 @@ pub const PUBLISHED_VERSION_CHANGED: &str = "published-version-changed";
 pub const TAG_MOVED: &str = "tag-moved";
 pub const TAG_NOT_ANNOTATED: &str = "tag-not-annotated";
 pub const TAG_INCOMPLETE: &str = "tag-incomplete";
+/// The tag exists, and no commit of HEAD's history touched the release
+/// record: where the release was made cannot be compared.
+pub const RELEASE_COMMIT_UNKNOWN: &str = "release-commit-unknown";
 
 /// One release of the deployment's line on its channel that is sealed
 /// and not yanked, a candidate to deploy.
@@ -110,11 +113,25 @@ pub struct Known {
     pub yanked: bool,
 }
 
-/// `promote from=ENV soak=… approval=…`.
+/// `promote from=ENV soak=…`, as the judgement needs it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Promote {
     pub from: String,
     pub soak_secs: u64,
+}
+
+/// Which release an environment moves to: the newest it may take, or
+/// each release in turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Steps {
+    /// `steps newest`, the default: converge on the highest release
+    /// that is published with nothing unpublished or failed between it
+    /// and what is live.
+    #[default]
+    Newest,
+    /// `steps all`: the lowest published release above what is live,
+    /// one release per apply.
+    All,
 }
 
 /// What one deployment is judged on.
@@ -127,13 +144,14 @@ pub struct Item {
     pub promote: Option<Promote>,
     /// `drift reconcile`.
     pub reconcile: bool,
+    pub steps: Steps,
     /// Highest precedence first.
     pub candidates: Vec<Candidate>,
     /// Whether a sealed release of the line on the channel is yanked.
     pub any_yanked: bool,
     pub known: Vec<Known>,
     /// The artifact's files at each candidate version, by version; an
-    /// image's `*.oci.tar` file needs an OCI digest too.
+    /// image needs an OCI digest of one of them too.
     pub file_names: BTreeMap<String, Vec<String>>,
     pub image: bool,
     /// The deployments this one directly follows in its environment.
@@ -142,14 +160,69 @@ pub struct Item {
     pub live: Option<Live>,
 }
 
+/// Where a deployment stands once judged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Deploy,
+    Live,
+    Waiting,
+    Blocked,
+    Error,
+    Unprobed,
+}
+
+impl State {
+    pub const ALL: [State; 6] = [
+        State::Deploy,
+        State::Live,
+        State::Waiting,
+        State::Blocked,
+        State::Error,
+        State::Unprobed,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Deploy => "deploy",
+            State::Live => "live",
+            State::Waiting => "waiting",
+            State::Blocked => "blocked",
+            State::Error => "error",
+            State::Unprobed => "unprobed",
+        }
+    }
+
+    /// `blocked` or `error`: the run exits 1.
+    pub fn is_finding(self) -> bool {
+        matches!(self, State::Blocked | State::Error)
+    }
+}
+
+/// Which way a `deploy` moves the deployment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Direction {
+    Forward,
+    Back,
+    Reconcile,
+}
+
+impl Direction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Direction::Forward => "forward",
+            Direction::Back => "back",
+            Direction::Reconcile => "reconcile",
+        }
+    }
+}
+
 /// What a deployment is judged to need.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judged {
     pub id: String,
-    /// `deploy`, `live`, `waiting`, `blocked`, `error` or `unprobed`.
-    pub state: &'static str,
-    /// `forward`, `back` or `reconcile`, with `deploy`.
-    pub direction: Option<&'static str>,
+    pub state: State,
+    /// With `deploy`.
+    pub direction: Option<Direction>,
     pub reason: Option<&'static str>,
     /// RFC 3339, with `soak`.
     pub until: Option<String>,
@@ -175,7 +248,18 @@ pub const SINCE_UNKNOWN: &str = "since-unknown";
 pub const NO_RELEASE: &str = "no-release";
 pub const PROBE_UNKNOWN: &str = "probe-unknown";
 
-/// Why `--to` names no release a deployment can take.
+/// The code a failed tag's reason carries.
+pub fn tag_code(reason: &str) -> &'static str {
+    match reason {
+        TAG_NOT_ANNOTATED => "RELMAP-TAG002",
+        TAG_MOVED => "RELMAP-DEP017",
+        PUBLISHED_VERSION_CHANGED => "RELMAP-DEP018",
+        RELEASE_COMMIT_UNKNOWN => "RELMAP-DEP019",
+        _ => "RELMAP-DEP005",
+    }
+}
+
+/// The deployment `--to` names no deployable release for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Undeployable {
     pub id: String,
@@ -198,7 +282,7 @@ pub fn judge(
     let order = gate_order(items);
     for at in order {
         let item = &items[at];
-        if judged[at].state != "deploy" {
+        if judged[at].state != State::Deploy {
             continue;
         }
         let verdict = gates(item, &judged[at], items, &judged, to, now, evidence);
@@ -207,11 +291,43 @@ pub fn judge(
     Ok(judged)
 }
 
+/// The version of the release whose build is live, the newest when
+/// several share it; `None` when nothing is live or the build is no
+/// release of the line.
+fn live_version(item: &Item) -> Option<Version> {
+    let build = item.live.as_ref()?.live_build()?;
+    item.known
+        .iter()
+        .filter(|known| known.build == build)
+        .filter_map(|known| Version::parse(&known.version))
+        .max()
+}
+
+/// The digest the target's tag lacks, by kind (`sha256` or `oci`) and
+/// file: an image needs an OCI digest of one of its files.
+pub fn missing_digest(item: &Item, candidate: &Candidate) -> Option<(&'static str, String)> {
+    let Tagged::Published { sums, oci, .. } = &candidate.tagged else {
+        return None;
+    };
+    let files = item
+        .file_names
+        .get(&candidate.version)
+        .cloned()
+        .unwrap_or_default();
+    if let Some(file) = files.iter().find(|file| !sums.contains_key(*file)) {
+        return Some(("sha256", file.clone()));
+    }
+    if item.image && !files.iter().any(|file| oci.contains_key(file)) {
+        return Some(("oci", files.first().cloned().unwrap_or_default()));
+    }
+    None
+}
+
 /// The target version and the comparison with what is live.
 fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
     let mut judged = Judged {
         id: item.id.clone(),
-        state: "waiting",
+        state: State::Waiting,
         direction: None,
         reason: None,
         until: None,
@@ -220,6 +336,12 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
         pending: None,
         after: Vec::new(),
         waits_on: Vec::new(),
+    };
+    let failed = |judged: &mut Judged, at: usize, reason: &'static str| {
+        judged.state = State::Error;
+        judged.reason = Some(reason);
+        judged.code = Some(tag_code(reason));
+        judged.target = Some(at);
     };
     if let Some(to) = to {
         let found = item.candidates.iter().position(|candidate| {
@@ -234,34 +356,72 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
             }
         }
     } else {
-        for (at, candidate) in item.candidates.iter().enumerate() {
-            match &candidate.tagged {
+        // Order: never past a release above what is live that is not
+        // published, or whose tag fails.
+        let live = live_version(item);
+        let above: Vec<usize> = match &live {
+            Some(live) => (0..item.candidates.len())
+                .rev()
+                .filter(|at| {
+                    Version::parse(&item.candidates[*at].version)
+                        .is_some_and(|version| version > *live)
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let mut best = None;
+        for at in above {
+            match &item.candidates[at].tagged {
                 Tagged::Absent => {
-                    if judged.pending.is_none() {
-                        judged.pending = Some(candidate.version.clone());
-                    }
+                    judged.pending = Some(item.candidates[at].version.clone());
+                    break;
                 }
                 Tagged::Failed(reason) => {
-                    judged.state = "error";
-                    judged.reason = Some(reason);
-                    judged.code = Some(match *reason {
-                        TAG_NOT_ANNOTATED => "RELMAP-TAG002",
-                        _ => "RELMAP-DEP005",
-                    });
-                    judged.target = Some(at);
+                    failed(&mut judged, at, reason);
                     return Ok(judged);
                 }
                 Tagged::Published { .. } => {
-                    judged.target = Some(at);
-                    break;
+                    best = Some(at);
+                    if item.steps == Steps::All {
+                        break;
+                    }
+                }
+            }
+        }
+        if best.is_some() {
+            judged.target = best;
+        } else {
+            // Nothing above what is live to take: the highest published
+            // release at or below it, or with nothing live, the highest.
+            for (at, candidate) in item.candidates.iter().enumerate() {
+                if live.as_ref().is_some_and(|live| {
+                    Version::parse(&candidate.version).is_some_and(|version| version > *live)
+                }) {
+                    continue;
+                }
+                match &candidate.tagged {
+                    Tagged::Absent => {
+                        if judged.pending.is_none() {
+                            judged.pending = Some(candidate.version.clone());
+                        }
+                    }
+                    Tagged::Failed(reason) => {
+                        failed(&mut judged, at, reason);
+                        return Ok(judged);
+                    }
+                    Tagged::Published { .. } => {
+                        judged.target = Some(at);
+                        break;
+                    }
                 }
             }
         }
     }
     let Some(target) = judged.target else {
         if item.candidates.is_empty() && item.any_yanked {
-            judged.state = "blocked";
+            judged.state = State::Blocked;
             judged.reason = Some(NO_RELEASE);
+            judged.code = Some("RELMAP-DEP016");
         } else {
             judged.reason = Some(NOT_PUBLISHED);
         }
@@ -271,49 +431,39 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
     let candidate = &item.candidates[target];
     // A tag minted without the digests this artifact needs cannot vouch
     // for what is deployed.
-    if let Tagged::Published { sums, oci, .. } = &candidate.tagged {
-        let files = item
-            .file_names
-            .get(&candidate.version)
-            .cloned()
-            .unwrap_or_default();
-        let incomplete = files.iter().any(|file| {
-            !sums.contains_key(file)
-                || (item.image && file.ends_with(".oci.tar") && !oci.contains_key(file))
-        }) || (item.image && oci.is_empty());
-        if incomplete {
-            judged.state = "error";
-            judged.reason = Some(TAG_INCOMPLETE);
-            judged.code = Some("RELMAP-DEP005");
-            return Ok(judged);
-        }
+    if missing_digest(item, candidate).is_some() {
+        judged.state = State::Error;
+        judged.reason = Some(TAG_INCOMPLETE);
+        judged.code = Some("RELMAP-DEP005");
+        return Ok(judged);
     }
     let Some(live) = &item.live else {
-        judged.state = "unprobed";
+        judged.state = State::Unprobed;
         return Ok(judged);
     };
-    let deploy = |judged: &mut Judged, direction: &'static str| {
-        judged.state = "deploy";
+    let deploy = |judged: &mut Judged, direction: Direction| {
+        judged.state = State::Deploy;
         judged.direction = Some(direction);
     };
-    let blocked = |judged: &mut Judged, reason: &'static str, code: Option<&'static str>| {
-        judged.state = "blocked";
+    let blocked = |judged: &mut Judged, reason: &'static str, code: &'static str| {
+        judged.state = State::Blocked;
         judged.reason = Some(reason);
-        judged.code = code;
+        judged.code = Some(code);
     };
     match live.state {
         LiveState::Unknown => {
-            judged.state = "error";
+            judged.state = State::Error;
             judged.reason = Some(PROBE_UNKNOWN);
+            judged.code = Some("RELMAP-DEP014");
         }
-        LiveState::Absent => deploy(&mut judged, "forward"),
+        LiveState::Absent => deploy(&mut judged, Direction::Forward),
         LiveState::Live => {
             let build = live.build.as_deref().unwrap_or_default();
             if build == candidate.build {
                 match (live.drift, item.reconcile) {
-                    (Some(true), true) => deploy(&mut judged, "reconcile"),
-                    (Some(true), false) => blocked(&mut judged, DRIFT, Some("RELMAP-DEP011")),
-                    _ => judged.state = "live",
+                    (Some(true), true) => deploy(&mut judged, Direction::Reconcile),
+                    (Some(true), false) => blocked(&mut judged, DRIFT, "RELMAP-DEP011"),
+                    _ => judged.state = State::Live,
                 }
                 return Ok(judged);
             }
@@ -325,9 +475,9 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
                 .collect();
             if known.is_empty() {
                 if to.is_some() {
-                    deploy(&mut judged, "forward");
+                    deploy(&mut judged, Direction::Forward);
                 } else {
-                    blocked(&mut judged, LIVE_UNKNOWN, Some("RELMAP-DEP003"));
+                    blocked(&mut judged, LIVE_UNKNOWN, "RELMAP-DEP003");
                 }
                 return Ok(judged);
             }
@@ -339,15 +489,27 @@ fn first_pass(item: &Item, to: Option<&str>) -> Result<Judged, Undeployable> {
                 return Ok(judged);
             };
             if Version::parse(&newest.version) < target_version {
-                deploy(&mut judged, "forward");
+                deploy(&mut judged, Direction::Forward);
             } else if known.iter().all(|known| known.yanked) || to.is_some() {
-                deploy(&mut judged, "back");
+                deploy(&mut judged, Direction::Back);
             } else {
-                blocked(&mut judged, LIVE_AHEAD, Some("RELMAP-DEP002"));
+                blocked(&mut judged, LIVE_AHEAD, "RELMAP-DEP002");
             }
         }
     }
     Ok(judged)
+}
+
+/// Whether what is live in a promotion's source environment has moved
+/// past `target`: a release of the line above it that is not yanked.
+fn past(item: &Item, live: &Live, target: &Candidate) -> bool {
+    let Some(build) = live.live_build() else {
+        return false;
+    };
+    let target = Version::parse(&target.version);
+    item.known.iter().any(|known| {
+        known.build == build && !known.yanked && Version::parse(&known.version) > target
+    })
 }
 
 /// The gates on a `deploy`: what it follows in its environment, then
@@ -362,9 +524,9 @@ fn gates(
     evidence: &BTreeMap<String, Live>,
 ) -> Judged {
     let mut verdict = own.clone();
-    let target_build = own
-        .target
-        .map(|at| item.candidates[at].build.clone())
+    let target = own.target.map(|at| &item.candidates[at]);
+    let target_build = target
+        .map(|candidate| candidate.build.clone())
         .unwrap_or_default();
     let mut waiting: Vec<String> = Vec::new();
     for need in &item.after {
@@ -372,13 +534,13 @@ fn gates(
             continue;
         };
         match judged[at].state {
-            "live" => {}
-            "deploy" => verdict.after.push(need.clone()),
+            State::Live => {}
+            State::Deploy => verdict.after.push(need.clone()),
             _ => waiting.push(need.clone()),
         }
     }
     if !waiting.is_empty() {
-        verdict.state = "waiting";
+        verdict.state = State::Waiting;
         verdict.reason = Some(AFTER);
         verdict.waits_on = waiting;
         return verdict;
@@ -388,7 +550,11 @@ fn gates(
     };
     // A roll back and a re-apply of what is live wait for no other
     // environment; break-glass waits for nobody.
-    if matches!(verdict.direction, Some("back" | "reconcile")) || to.is_some() {
+    if matches!(
+        verdict.direction,
+        Some(Direction::Back | Direction::Reconcile)
+    ) || to.is_some()
+    {
         return verdict;
     }
     let source = format!("{}@{}/{}", item.artifact, item.target, promote.from);
@@ -398,8 +564,18 @@ fn gates(
         .and_then(|at| items[at].live.as_ref());
     let live = evidence.get(&source).or(probed);
     let holds = live.is_some_and(|live| live.live_build() == Some(target_build.as_str()));
+    // An environment that takes every release in turn promotes one its
+    // source has already moved past: the source stepped through it.
+    let passed = item.steps == Steps::All
+        && !holds
+        && live
+            .zip(target)
+            .is_some_and(|(live, target)| past(item, live, target));
+    if passed {
+        return verdict;
+    }
     if !holds {
-        verdict.state = "waiting";
+        verdict.state = State::Waiting;
         verdict.reason = Some(PROMOTION);
         verdict.waits_on = vec![source];
         return verdict;
@@ -411,14 +587,15 @@ fn gates(
         .and_then(|live| live.since.as_deref())
         .and_then(parse_time);
     let Some(since) = since else {
-        verdict.state = "blocked";
+        verdict.state = State::Blocked;
         verdict.reason = Some(SINCE_UNKNOWN);
+        verdict.code = Some("RELMAP-DEP015");
         verdict.waits_on = vec![source];
         return verdict;
     };
-    let until = since + promote.soak_secs as i64;
+    let until = since.saturating_add(i64::try_from(promote.soak_secs).unwrap_or(i64::MAX));
     if until > now {
-        verdict.state = "waiting";
+        verdict.state = State::Waiting;
         verdict.reason = Some(SOAK);
         verdict.until = Some(format_time(until));
         verdict.waits_on = vec![source];
@@ -490,112 +667,6 @@ pub fn env_order(
     order
 }
 
-/// `30m`, `2h`, `45s` in seconds; `None` for anything else.
-pub fn duration_secs(text: &str) -> Option<u64> {
-    let (number, unit) = text.split_at(text.len().checked_sub(1)?);
-    let number: u64 = number.parse().ok()?;
-    match unit {
-        "s" => Some(number),
-        "m" => number.checked_mul(60),
-        "h" => number.checked_mul(3600),
-        _ => None,
-    }
-}
-
-/// Seconds since the epoch of an RFC 3339 time: `YYYY-MM-DDTHH:MM:SS`,
-/// optional fraction, then `Z` or an offset.
-pub fn parse_time(text: &str) -> Option<i64> {
-    let bytes = text.as_bytes();
-    if bytes.len() < 20
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !matches!(bytes[10], b'T' | b't')
-        || bytes[13] != b':'
-        || bytes[16] != b':'
-    {
-        return None;
-    }
-    let number = |from: usize, to: usize| -> Option<i64> {
-        let part = text.get(from..to)?;
-        part.bytes()
-            .all(|byte| byte.is_ascii_digit())
-            .then(|| part.parse().ok())
-            .flatten()
-    };
-    let (year, month, day) = (number(0, 4)?, number(5, 7)?, number(8, 10)?);
-    let (hour, minute, second) = (number(11, 13)?, number(14, 16)?, number(17, 19)?);
-    if !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 60
-    {
-        return None;
-    }
-    let mut rest = &text[19..];
-    if let Some(fraction) = rest.strip_prefix('.') {
-        let digits = fraction.bytes().take_while(u8::is_ascii_digit).count();
-        if digits == 0 {
-            return None;
-        }
-        rest = &fraction[digits..];
-    }
-    let offset = match rest {
-        "Z" | "z" => 0,
-        _ => {
-            let sign = match rest.as_bytes().first()? {
-                b'+' => 1,
-                b'-' => -1,
-                _ => return None,
-            };
-            // `+HH:MM`, or `+HHMM` as some tools print it.
-            let rest = &rest[1..];
-            let (hours, minutes) = match rest.len() {
-                5 if rest.as_bytes()[2] == b':' => (&rest[..2], &rest[3..]),
-                4 => (&rest[..2], &rest[2..]),
-                _ => return None,
-            };
-            let hours: i64 = hours.parse().ok()?;
-            let minutes: i64 = minutes.parse().ok()?;
-            sign * (hours * 3600 + minutes * 60)
-        }
-    };
-    let days = days_from_civil(year, month, day);
-    Some(days * 86_400 + hour * 3600 + minute * 60 + second - offset)
-}
-
-/// An RFC 3339 time in UTC, to the second.
-pub fn format_time(secs: i64) -> String {
-    let days = secs.div_euclid(86_400);
-    let of_day = secs.rem_euclid(86_400);
-    let (year, month, day) = civil_from_days(days);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        of_day / 3600,
-        of_day % 3600 / 60,
-        of_day % 60
-    )
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let yoe = year - era * 400;
-    let mp = (month + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
-}
-
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
+// The times and durations a judgement reads, as every relmap crate
+// reads them.
+pub use diagnostics::time::{duration_secs, format_rfc3339 as format_time, rfc3339 as parse_time};

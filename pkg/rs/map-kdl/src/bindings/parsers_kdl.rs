@@ -4,21 +4,85 @@
 
 use kdlith_engine::NodeShape;
 
-const PATH_LINE_COLUMN_END_LINE_END_COLUMN_RULE_MESSAGE_DETAIL_DIR_STATE_VERSION_BUILD_SINCE_PARENTS: &[&str] =
-    &[
-        "path",
-        "line",
-        "column",
-        "end-line",
-        "end-column",
-        "rule",
-        "message",
-        "detail",
-        "dir",
-        "state",
-        "version",
-        "build",
-        "since",
-    ];
-
-pub(crate) const NODES: &[NodeShape] = &[NodeShape::new("parser").under(&["profile", "repo"]).declaration().ty("Parser"), NodeShape::new("match").under(&["parser"]).ty("Match"), NodeShape::new("entries").under(&["parser"]).ty("Entries"), NodeShape::new("header").under(&["parser"]).ty("LinePattern"), NodeShape::new("amend").under(&["parser"]).ty("LinePattern"), NodeShape::new("skip").under(&["parser"]).ty("LinePattern"), NodeShape::new("where").under(&["parser", "capture", "total", "versions", "alias"]).ty("Where"), NodeShape::new("path").under(&["parser"]).ty("FieldSource"), NodeShape::new("line").under(&["parser"]).ty("FieldSource"), NodeShape::new("column").under(&["parser"]).ty("FieldSource"), NodeShape::new("end-line").under(&["parser"]).ty("FieldSource"), NodeShape::new("end-column").under(&["parser"]).ty("FieldSource"), NodeShape::new("rule").under(&["parser"]).ty("FieldSource"), NodeShape::new("message").under(&["parser"]).ty("FieldSource"), NodeShape::new("detail").under(&["parser"]).ty("FieldSource"), NodeShape::new("live").under(&["parser"]).ty("LiveSource"), NodeShape::new("state").under(&["live"]).ty("FieldSource"), NodeShape::new("version").under(&["live"]).ty("FieldSource"), NodeShape::new("build").under(&["live"]).ty("FieldSource"), NodeShape::new("since").under(&["live"]).ty("FieldSource"), NodeShape::new("detail").under(&["live"]).ty("FieldSource"), NodeShape::new("dir").under(&["test"]).ty("FieldSource"), NodeShape::new("map").under(PATH_LINE_COLUMN_END_LINE_END_COLUMN_RULE_MESSAGE_DETAIL_DIR_STATE_VERSION_BUILD_SINCE_PARENTS).ty("MappedValue"), NodeShape::new("like").under(PATH_LINE_COLUMN_END_LINE_END_COLUMN_RULE_MESSAGE_DETAIL_DIR_STATE_VERSION_BUILD_SINCE_PARENTS).ty("Like"), NodeShape::new("severity").under(&["parser"]).ty("SeveritySource"), NodeShape::new("map").under(&["severity"]).ty("LevelName"), NodeShape::new("like").under(&["severity"]).ty("LikeLevel"), NodeShape::new("fixable").under(&["parser"]).ty("FlagSource"), NodeShape::new("test").under(&["parser"]).ty("TestSource"), NodeShape::new("map").under(&["test"]).ty("StatusName"), NodeShape::new("total").under(&["parser"]).ty("TotalSource")];
+pub(crate) const NODES: &[NodeShape] = &[
+    NodeShape::new("parser")
+        .under(&["profile", "repo"])
+        .declaration()
+        .ty("Parser"),
+    NodeShape::new("match").under(&["parser"]).ty("Match"),
+    NodeShape::new("entries").under(&["parser"]).ty("Entries"),
+    NodeShape::new("header")
+        .under(&["parser"])
+        .ty("LinePattern"),
+    NodeShape::new("amend").under(&["parser"]).ty("LinePattern"),
+    NodeShape::new("skip").under(&["parser"]).ty("LinePattern"),
+    NodeShape::new("where")
+        .under(&["parser", "capture", "total", "versions", "alias"])
+        .ty("Where"),
+    NodeShape::new("path").under(&["parser"]).ty("FieldSource"),
+    NodeShape::new("line").under(&["parser"]).ty("FieldSource"),
+    NodeShape::new("column")
+        .under(&["parser"])
+        .ty("FieldSource"),
+    NodeShape::new("end-line")
+        .under(&["parser"])
+        .ty("FieldSource"),
+    NodeShape::new("end-column")
+        .under(&["parser"])
+        .ty("FieldSource"),
+    NodeShape::new("rule").under(&["parser"]).ty("FieldSource"),
+    NodeShape::new("message")
+        .under(&["parser"])
+        .ty("FieldSource"),
+    NodeShape::new("detail")
+        .under(&["parser"])
+        .ty("FieldSource"),
+    NodeShape::new("live").under(&["parser"]).ty("LiveSource"),
+    NodeShape::new("state").under(&["live"]).ty("LiveField"),
+    NodeShape::new("version").under(&["live"]).ty("LiveField"),
+    NodeShape::new("build").under(&["live"]).ty("LiveField"),
+    NodeShape::new("since").under(&["live"]).ty("LiveField"),
+    NodeShape::new("detail").under(&["live"]).ty("LiveField"),
+    NodeShape::new("dir").under(&["test"]).ty("FieldSource"),
+    NodeShape::new("map")
+        .under(&[
+            "path",
+            "line",
+            "column",
+            "end-line",
+            "end-column",
+            "rule",
+            "message",
+            "detail",
+            "dir",
+            "state",
+            "version",
+            "build",
+            "since",
+        ])
+        .ty("MappedValue"),
+    NodeShape::new("like")
+        .under(&[
+            "path",
+            "line",
+            "column",
+            "end-line",
+            "end-column",
+            "rule",
+            "message",
+            "detail",
+            "dir",
+        ])
+        .ty("Like"),
+    NodeShape::new("severity")
+        .under(&["parser"])
+        .ty("SeveritySource"),
+    NodeShape::new("map").under(&["severity"]).ty("LevelName"),
+    NodeShape::new("like").under(&["severity"]).ty("LikeLevel"),
+    NodeShape::new("fixable")
+        .under(&["parser"])
+        .ty("FlagSource"),
+    NodeShape::new("test").under(&["parser"]).ty("TestSource"),
+    NodeShape::new("map").under(&["test"]).ty("StatusName"),
+    NodeShape::new("total").under(&["parser"]).ty("TotalSource"),
+];

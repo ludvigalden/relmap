@@ -2,11 +2,13 @@
 # A fake cloud for the deploy fixtures: OpenTofu's plan, apply and
 # output -json, and a worker CLI, over state in a directory. POSIX sh,
 # no jq. Each deployment's state is $FAKE_CLOUD/$FAKE_TF_KEY/: version,
-# build, since, serial, name and drifted; `seed` writes it.
+# build, since, serial, name and drifted; `seed` writes it, and each
+# complete apply counts itself in `applied`.
 #
 #   seed KEY VERSION BUILD SINCE SERIAL NAME   a deployment live
 #   drift KEY                                  its live state drifted
 #   partial KEY                                its next apply stops half way
+#   noop KEY                                   its next apply or deploy changes nothing
 #   output -json                               the relmap output, or {}
 #   plan [-detailed-exitcode] -var-file=F [-out=P]
 #   apply PLAN                                 refuses a stale plan
@@ -16,10 +18,12 @@
 # FAKE_CLOUD_FAIL (an extended regex over the arguments) fails a call;
 # a `partial` deployment's apply writes half the state, then fails;
 # FAKE_CLOUD_EXIT=N makes a probe exit N once it said which AWS
-# secret it was given; FAKE_CLOUD_ANSWER names a file `answer` prints instead, and with
-# FAKE_WORKER_MISSING=1 an empty worker's answer is an error that the
-# probe's `outcome absent` reads; since comes
-# from FAKE_CLOUD_NOW. Every call is logged to $FAKE_CLOUD/calls.
+# secret it was given; FAKE_CLOUD_ANSWER names a file `answer` prints
+# instead, and with FAKE_WORKER_MISSING=1 an empty worker's answer is
+# an error that the probe's `outcome absent` reads; with
+# FAKE_CLOUD_LEAK=1 the stack's plan and output print the AWS secret
+# they were given; since comes from FAKE_CLOUD_NOW. Every call is
+# logged to $FAKE_CLOUD/calls.
 set -eu
 cloud=${FAKE_CLOUD:-fixtures/cloud/state}
 mkdir -p "$cloud"
@@ -48,6 +52,7 @@ keep_files() {
 }
 live_doc() {
     detail=$(printf 'revision %s-%05d' "$(state name)" "$(state serial 0)")
+    if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then detail="$detail key ${AWS_SECRET_ACCESS_KEY:-}"; fi
     printf '{"schema":"relmap.deploy-live/1.0","state":"live","version":"%s","build":"%s","since":"%s","detail":"%s"}' \
         "$(state version)" "$(state build)" "$(state since)" "$detail"
 }
@@ -66,6 +71,11 @@ drift)
 partial)
     key=$1
     printf 'yes' > "$cloud/$key/partial"
+    ;;
+noop)
+    key=$1
+    mkdir -p "$cloud/$key"
+    printf 'yes' > "$cloud/$key/noop"
     ;;
 output)
     key=$FAKE_TF_KEY
@@ -108,6 +118,9 @@ plan)
     done
     version=$(field version "$vars")
     build=$(field build "$vars")
+    # What the plan form was handed, for the cases that read it.
+    mkdir -p "$cloud/$key"
+    cp "$vars" "$cloud/$key/plan-vars.json"
     if [ "$detailed" = yes ]; then
         if [ "$(state build)" = "$build" ] && [ "$(state drifted no)" = no ]; then
             echo "No changes. Your infrastructure matches the configuration."
@@ -118,6 +131,7 @@ plan)
     fi
     printf 'serial=%s\nversion=%s\nbuild=%s\n' "$(state serial 0)" "$version" "$build" > "$out"
     echo "Plan: terraform_data.relmap $(state version none) -> $version"
+    if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then echo "  + secret_key = \"${AWS_SECRET_ACCESS_KEY:-}\""; fi
     ;;
 apply)
     key=$FAKE_TF_KEY
@@ -129,6 +143,11 @@ apply)
     version=$(sed -n 's/^version=//p' "$1")
     build=$(sed -n 's/^build=//p' "$1")
     keep_files
+    if [ "$(state noop no)" = yes ]; then
+        printf 'no' > "$cloud/$key/noop"
+        echo "Apply complete! Resources: 0 changed."
+        exit 0
+    fi
     serial=$(( $(state serial 0) + 1 ))
     if [ "$(state partial no)" = yes ]; then
         printf 'no' > "$cloud/$key/partial"
@@ -137,12 +156,18 @@ apply)
         exit 1
     fi
     write "$version" "$build" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
+    printf '%s' "$(( $(state applied 0) + 1 ))" > "$cloud/$key/applied"
     echo "Apply complete! Resources: 1 changed."
     ;;
 deploy)
     key=$FAKE_TF_KEY
     message=$2
     keep_files
+    if [ "$(state noop no)" = yes ]; then
+        printf 'no' > "$cloud/$key/noop"
+        echo "Deployed nothing"
+        exit 0
+    fi
     version=$(printf '%s' "$message" | cut -d' ' -f2)
     build=$(printf '%s' "$message" | cut -d' ' -f3)
     serial=$(( $(state serial 0) + 1 ))

@@ -12,7 +12,10 @@ lines between the first and the second blank line only.
 
 A tag minted before block 3 existed has no oci block: a deployment of an
 oci-image from it is `error` `tag-incomplete` (RELMAP-DEP005); any other
-artifact deploys. A deployment of an artifact whose file has no line in
-block 2 is `error` `tag-incomplete` too.
+artifact deploys. An oci-image deploys by the digest block 3 lists for
+its own file only (vet map requires its name to end .oci.tar): a digest
+of another file of the release never stands in, and without its own it
+is `error` `tag-incomplete`. A deployment of an artifact whose file has
+no line in block 2 is `error` `tag-incomplete` too.
 
 tag-message.txt is the message of tag api-v3.0.0 in the deploy fixture.

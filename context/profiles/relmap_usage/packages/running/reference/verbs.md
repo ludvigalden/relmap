@@ -589,9 +589,10 @@ from branch beta`, exit 2.
 ```text
 relmap deploy plan  [--branch B] [--remote R] [--env E]... [--live DIR | --no-probe]
                     [--to VERSION --env E] [--now RFC3339] [--json]
-relmap deploy probe --env E [--branch B] [--remote R] [--prepare DIR] [--drift] [--now RFC3339] [--json]
-relmap deploy apply --plan FILE --env E [--prepared DIR] [--evidence DIR]... [--files DIR]
+relmap deploy probe --env E [--branch B] [--remote R] [--prepare DIR] [--drift] [--to VERSION]
                     [--now RFC3339] [--json]
+relmap deploy apply --plan FILE --env E [--prepared DIR] [--evidence DIR]... [--files DIR]
+                    [--allow-behind] [--now RFC3339] [--json]
 ```
 
 What a deployment is, and how each is judged, is in the authoring
@@ -604,34 +605,48 @@ as `decide` reads them.
   nothing to `stable`.
 - `plan` probes each environment itself; `--live DIR` reads each
   environment's `live-<env>.json` instead (made at HEAD, else
-  `RELMAP-DEP009`), and `--no-probe` probes nothing (each deployment
-  `unprobed`). `--to VERSION` rolls the one `--env` given to that
-  published release (`RELMAP-DEP008` when none is), and records
-  nothing: the next plan rolls forward again unless the release is
-  yanked.
+  `RELMAP-DEP009`; each holding an answer for every deployment of its
+  environment, else exit 3; an entry for another environment's
+  deployment is skipped), and `--no-probe` probes nothing (each
+  deployment `unprobed`). `--env` limits what is reported, not what is
+  read: the environments it promotes from are probed (or read) too.
+  `--to VERSION` rolls the one `--env` given to that published release
+  (`RELMAP-DEP008` when none is); the plan records `to` for apply, and
+  nothing else does: the next plan rolls forward again unless the
+  release is yanked.
 - `probe` writes the environment's probe document; `--prepare DIR`
-  also runs the plan form of each deployment whose live build is not
-  its target, into `DIR/<id>/`; `--drift` runs each live deployment's
-  drift form.
-- `apply` re-probes its environment and judges again, with the other
-  environments' probe and result documents under `--evidence`, then,
-  in order, applies each deployment it judges `deploy`: the prepared
-  plan under `--prepared` (refused when it is missing or for another
-  build, `RELMAP-DEP010`), else the plan form then the apply form;
-  then probes again (`RELMAP-DEP007` when the target is not live). A
-  deployment whose live build changed since the plan is refused
-  (`RELMAP-DEP006`), as is a plan made at another commit
-  (`RELMAP-DEP009`). `--files DIR` hands the forms local copies of the
-  artifact's files, each checked against the tag's sha256 before any
-  form runs (`RELMAP-DEP004`).
+  also runs the plan form of each deployment it judges `deploy` or
+  `waiting` with a target (a reconcile of a drift `--drift` found
+  included), into `DIR/<id>/`, handed the direction an apply would
+  take; `--drift` runs each live deployment's drift form; `--to
+VERSION` probes and prepares for that version, as a plan with
+  `--to` judges it.
+- `apply` refuses a plan made at another commit than HEAD
+  (`RELMAP-DEP009`) or at a commit its branch on the remote has moved
+  past (`RELMAP-DEP020`: a newer run plans again; `--allow-behind`
+  applies it anyway, as a deliberate re-run does). It re-probes its
+  environment, runs the drift form of each `drift reconcile`
+  deployment live at its target, and judges again (with the plan's
+  `to`), with the other environments' probe and result documents
+  under `--evidence`, then, in order, applies each deployment it
+  judges `deploy`: the prepared plan under `--prepared` (refused when
+  the plan names another path than `<id>/plan`, when it is missing or
+  for another build, `RELMAP-DEP010`), else the plan form then the
+  apply form; then probes again (`RELMAP-DEP007` when the target is not
+  live). A deployment whose target is not the plan's version and build
+  (`RELMAP-DEP013`) or whose live build changed since the plan
+  (`RELMAP-DEP006`) is refused. `--files DIR` hands the forms local
+  copies of the artifact's files, each checked against the tag's
+  sha256 before any form runs (`RELMAP-DEP004`); a deployment none of
+  whose files lies there is noted on stderr.
 - `--now` is the time soaks are judged at and documents are stamped
   with; without it, the clock's.
 
-| Verb    | 0                                                | 1                                                 | 2     | 3                                                                                                                                                     |
-| ------- | ------------------------------------------------ | ------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan`  | decided, no deployment `error` or `blocked`      | a deployment `error` or `blocked`; `--to` refused | usage | could not decide: the map or changelog does not vet, tags unreadable, a version file stale, a probe failed, a `--live` file missing or made elsewhere |
-| `probe` | every probe answered                             | -                                                 | usage | a probe, drift or plan form failed                                                                                                                    |
-| `apply` | every deployment `deployed`, `live` or `waiting` | a deployment refused or not live after apply      | usage | a plan or apply form failed, a probe failed                                                                                                           |
+| Verb    | 0                                                | 1                                                                                            | 2                                                            | 3                                                                                                                                                     |
+| ------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plan`  | decided, no deployment `error` or `blocked`      | a deployment `error` or `blocked`; `--to` refused                                            | usage                                                        | could not decide: the map or changelog does not vet, tags unreadable, a version file stale, a probe failed, a `--live` file missing or made elsewhere |
+| `probe` | every probe answered                             | `--to` refused                                                                               | usage                                                        | a probe, drift or plan form failed                                                                                                                    |
+| `apply` | every deployment `deployed`, `live` or `waiting` | a deployment refused or not live after apply; the plan made at another commit, or superseded | usage; a `--plan` that cannot be read or is no plan document | a plan or apply form failed, a probe failed, the remote's branch unreadable                                                                           |
 
 ## The run verbs
 

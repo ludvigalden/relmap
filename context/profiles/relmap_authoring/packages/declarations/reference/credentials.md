@@ -156,13 +156,17 @@ action does not declare them: `AWS_ACCESS_KEY_ID`,
 `*_ACCESS_KEY` and `*_TOKEN`; `GOOGLE_APPLICATION_CREDENTIALS` matches
 `*_CREDENTIALS`; `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, which the OIDC
 providers of terraform's azurerm and aws read, matches `*_TOKEN`. The
-libraries' deploy actions declare `secret "AWS_*"`, `"GOOGLE_*"`,
-`"CLOUDSDK_*"`, `"ARM_*"`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
-`ACTIONS_ID_TOKEN_REQUEST_URL`, each optional
+terraform library's deploy actions declare `secret "AWS_*"`,
+`"GOOGLE_*"`, `"CLOUDSDK_*"`, `"ARM_*"`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN`
+and `ACTIONS_ID_TOKEN_REQUEST_URL`, each optional; the cloud library's
+declare their own cloud's; `kubernetes.helm-deploy` declares all of
+them and `KUBECONFIG`, which the exec plugins of managed clusters'
+kubeconfigs read; a map adds others with `configure`
 (`reference/deployments.md`). A value of six characters or more under
 a matched name is masked wherever relmap shows it, a non-secret one
-too: `AWS_REGION=eu-north-1` reads `AWS_REGION=***` in a deploy's
-output.
+too, on stdout as on stderr: `AWS_REGION=eu-north-1` reads
+`AWS_REGION=***` in a deploy's output, a probe's `detail` and a
+prepared plan's `plan.txt`.
 
 Isolation covers credentials in the environment only. `HOME` passes in
 both modes, so what lies under it (`~/.aws`, `~/.npmrc`, a CLI's

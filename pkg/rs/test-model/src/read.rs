@@ -62,14 +62,7 @@ fn placeholders(argument: &str) -> Vec<String> {
 }
 
 fn duration_secs(text: &str) -> Option<u64> {
-    let (digits, unit) = text.split_at(text.len().checked_sub(1)?);
-    let scale = match unit {
-        "s" => 1,
-        "m" => 60,
-        "h" => 3600,
-        _ => return None,
-    };
-    digits.parse::<u64>().ok()?.checked_mul(scale)
+    diagnostics::time::duration_secs(text)
 }
 
 struct Reader<'a> {
