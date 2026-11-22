@@ -45,7 +45,9 @@ repo demo {
 - `tag "TEMPLATE"` — the git tag template a release seals under; a
   line that declares none uses `LINE-v{version}`, so `tag "demo-v{version}"`
   above restates the default and `tag "v{version}"` overrides it;
-- `channels NAME...` — the channels the line releases on;
+- `channels NAME...` — the channels the line releases on, and the ones
+  a deployment target's environments bind to
+  (`reference/deployments.md`);
 - `compat with=LINE required=#BOOL` — the other line this line's
   releases state a supported range for. With `required=#true`, every
   release record of the line must carry a `compat LINE "RANGE"` entry,

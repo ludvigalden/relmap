@@ -84,6 +84,10 @@ Read on demand:
   `reference/edges_inputs.md` and `reference/rules_checks.md`
 - build artifacts and their delivery targets —
   `reference/artifacts_targets.md`
+- deployments: deployment targets and their environments, promotion,
+  soak and drift, `kind=deploy` actions, what a deploy task receives,
+  the probe contract, and how relmap judges what to deploy —
+  `reference/deployments.md`
 - writing a profile document: kinds, markers, identity extractors,
   import inference and run libraries — `reference/profile_documents.md`
 - change records — `reference/change_records.md`

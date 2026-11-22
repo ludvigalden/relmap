@@ -149,6 +149,21 @@ how many variables it withheld, and which. `--env-allow NAME` passes a
 name anyway, in both modes: a token an `.npmrc` reads as `${NPM_TOKEN}`
 during an install. Tool probes and recipes are withheld from alike.
 
+The cloud logins of a CI job leave their credentials in the
+environment, and the core patterns withhold them from every task whose
+action does not declare them: `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` and `AWS_SESSION_TOKEN` match `*_ACCESS_KEY_ID`,
+`*_ACCESS_KEY` and `*_TOKEN`; `GOOGLE_APPLICATION_CREDENTIALS` matches
+`*_CREDENTIALS`; `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, which the OIDC
+providers of terraform's azurerm and aws read, matches `*_TOKEN`. The
+libraries' deploy actions declare `secret "AWS_*"`, `"GOOGLE_*"`,
+`"CLOUDSDK_*"`, `"ARM_*"`, `ACTIONS_ID_TOKEN_REQUEST_TOKEN` and
+`ACTIONS_ID_TOKEN_REQUEST_URL`, each optional
+(`reference/deployments.md`). A value of six characters or more under
+a matched name is masked wherever relmap shows it, a non-secret one
+too: `AWS_REGION=eu-north-1` reads `AWS_REGION=***` in a deploy's
+output.
+
 Isolation covers credentials in the environment only. `HOME` passes in
 both modes, so what lies under it (`~/.aws`, `~/.npmrc`, a CLI's
 login) stays readable by every task.
