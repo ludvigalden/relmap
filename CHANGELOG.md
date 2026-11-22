@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.3.0 (2026-11-22)
+
+Pattern scans, graph exports, quieter runs
+
+check scans files and history for declared patterns, export writes the graph and
+delivery documents under named schemas, an lfs rule sends large files through
+git-lfs, and runs no longer open with a dir-source note.
+
+### Breaking
+
+- Name the changelog exports' schemas
+
+### Added
+
+- Export the graph and delivery documents
+- Send files over a size through git-lfs with an lfs rule
+- Scan tracked files and history for declared patterns
+- Let a map policy withhold a check that leaves files unchecked
+- Evaluate check undeclared-import in vet map
+
+### Changed
+
+- Accept changelog as a type under the conventional commit style
+- Say the scan's excuses for one target and reason in one line
+
+### Fixed
+
+- Stop noting a dir source as unpinned before every verb
+- Install relmap from the releases of its own repository
+
+### Migration
+
+- A reader that checks for schema 1 must accept the named identity instead:
+  compare the name and the major (relmap.changelog/1, relmap.changelog-index/1,
+  relmap.changelog-metadata/1) and ignore members it does not know. --json
+  documents keep schema 1.
+
 ## 0.2.0 (2026-11-20)
 
 Dependency rules, more test runners, faster runs
@@ -112,7 +149,3 @@ anywhere. A pipeline runs the checks and the fixture suite on every change.
 ## 0.1.0 (2026-11-16)
 
 Baseline of the first relmap development line
-
-relmap maps a repository, turns declared changes into release and rebuild
-decisions, and runs the checks, fixers and tests its map declares. This pre-1.0
-baseline is the first release on its own line.
