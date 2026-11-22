@@ -8194,7 +8194,7 @@ case run-tools-list-resolved
     exit 0
     stdout {"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":
     stdout {"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:
-    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[]}
+    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[],"outside_runs":false}
 
 # `relmap tools install` resolves every tool an action in effect uses,
 # installing what a recipe provides, and writes the lock.
@@ -28476,7 +28476,7 @@ case env-tools-json-fields
     layer run/exec
     run sh record-fields.sh
     exit 0
-    stdout tool records, each with exactly the 17 fields
+    stdout tool records, each with exactly the 18 fields
     stdout headers: 5
     stdout demo.rt installable
     stdout demo.rt ok
@@ -28971,6 +28971,179 @@ case env-hint-list-tools
     stdout tool demo.cc provide [host] prune [] configured [] hints 3
     stdout tool demo.rt provide [host recipe] prune [] configured [] hints 1
     stdout tool demo.stub provide [host] prune [] configured [] hints 0
+
+# ---- environments: tools needed outside runs ----
+
+# A tool may be needed outside the repository's runs, by what builds or
+# checks it without relmap: `outside-runs #true` on the tool, or on a
+# configure of a library's tool. `vet map` takes both.
+case env-outside-runs-vet
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run vet map
+    exit 0
+    errors
+
+# `list tools` says which tools are; a configure counts as a layer.
+case env-outside-runs-list-tools
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run list tools
+    exit 0
+    stdout tool demo.cc provide [host] prune [] configured [] hints 2 outside-runs
+    stdout tool demo.gr provide [recipe] prune [] configured [] hints 0 outside-runs
+    stdout tool kit.zz provide [recipe] prune [] configured [repo] hints 0 outside-runs
+    stdout tool demo.helper provide [recipe] prune [] configured [] hints 0
+    stdout-lacks tool demo.helper provide [recipe] prune [] configured [] hints 0 outside-runs
+    stdout-lacks tool demo.idle provide [recipe] prune [] configured [] hints 0 outside-runs
+
+# No action uses them, so they are not used; `tools list` says they are
+# needed outside runs, with the tools they need. A tool that is neither
+# is as it was.
+case env-outside-runs-tools-list
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run tools list
+    exit 0
+    stdout tool demo.cc pin - from - version - provenance - used no outside-runs yes
+    stdout tool demo.gr pin 0.5.1 from declared version - provenance - used no outside-runs yes
+    stdout tool demo.helper pin - from - version - provenance - used no outside-runs yes
+    stdout tool demo.fromenv pin - from - version - provenance - used no outside-runs yes
+    stdout tool kit.zz pin 1.0 from declared version - provenance - used no outside-runs yes
+    stdout tool demo.idle pin - from - version - provenance - used no
+    stdout-lacks demo.idle pin - from - version - provenance - used no outside-runs
+    stdout-lacks demo.stub pin - from - version - provenance - used no outside-runs
+
+# With no tool named, `tools install` installs them as it installs the
+# tools in use: a recipe's tool, the tool it needs and a library's
+# tool from the store, an environment's tool from its variable. The
+# host-only tool cannot be had here: it withholds the exit, and its
+# hints in effect say how to have it. The tool needed nowhere is left
+# alone.
+case env-outside-runs-install
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    env FROMENV_BIN %case%/bin/stub
+    run tools install
+    exit 3
+    errors RELMAP-TOOL001
+    stdout tool demo.gr ok version 0.5.1 provenance store:
+    stdout tool demo.helper ok version 1.0.0 provenance store:
+    stdout tool kit.zz ok version 1.0.0 provenance store:
+    stdout tool demo.fromenv ok version 1.2.3 provenance env:FROMENV_BIN
+    stdout tool demo.cc tool-missing
+    stderr hint: demo.cc: apt-get install -y build-essential
+    stderr-lacks xcode-select
+    stdout-lacks demo.idle
+    stdout-lacks demo.stub
+    file-holds map.local/tools.lock.kdl tool "demo.gr"
+    file-holds map.local/tools.lock.kdl tool "kit.zz"
+    file-lacks map.local/tools.lock.kdl tool "demo.idle"
+
+# `tools doctor` reports them, installing nothing, and prints the
+# host-only tool's hints.
+case env-outside-runs-doctor
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    env FROMENV_BIN %case%/bin/stub
+    run tools doctor
+    exit 3
+    errors RELMAP-TOOL001
+    stdout tool demo.cc tool-missing
+    stderr hint: demo.cc: apt-get install -y build-essential
+    stdout tool demo.gr installable
+    stdout tool demo.helper installable
+    stdout tool kit.zz installable
+    stdout tool demo.fromenv ok version 1.2.3 provenance env:FROMENV_BIN
+    stdout-lacks demo.idle
+    no-files-below map.local
+
+# Named, `tools doctor` asks about those tools alone: a tool needed
+# nowhere included, the tools needed outside runs left out.
+case env-outside-runs-doctor-named
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run tools doctor demo.gr demo.idle
+    exit 0
+    stdout tool demo.gr installable
+    stdout tool demo.idle installable
+    stdout-lacks demo.cc
+    stdout-lacks tool demo.helper
+
+# The records say it in `outside_runs`, beside `used`, which stays what
+# the runs use.
+case env-outside-runs-doctor-json
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    env FROMENV_BIN %case%/bin/stub
+    run tools doctor --json
+    exit 3
+    errors RELMAP-TOOL001
+    records scenarios/records/env-outside-runs-doctor.jsonl
+
+# `tools path` with no name takes them too.
+case env-outside-runs-path
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env FROMENV_BIN %case%/bin/stub
+    run tools path
+    exit 3
+    stdout exe gr tool demo.gr version 0.5.1 provenance store:
+    stdout exe helper tool demo.helper version 1.0.0 provenance store:
+    stdout exe zz tool kit.zz version 1.0.0 provenance store:
+    stdout exe fromenv tool demo.fromenv version 1.2.3 provenance env:FROMENV_BIN
+    stdout-lacks exe idle
+
+# Shims are written for every tool relmap can deliver, as before; the
+# host-only tool gets none and is counted.
+case env-outside-runs-shims
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run tools shims --out %tree%/shims
+    exit 0
+    stdout shim gr
+    stdout shim helper
+    stdout shim zz
+    stdout shim fromenv
+    stdout names=5 written=5 unchanged=0 removed=0 foreign=0 host-only=2
+    no-file shims/no-such-cc-anywhere
+    no-file shims/stub
+
+# A configure in this host's map.local/ replaces the value the map
+# writes: the library's tool is needed nowhere again.
+case env-outside-runs-local-off
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    step stub cp variants/off.kdl map.local/off.kdl
+    run tools list
+    exit 0
+    stdout tool kit.zz pin 1.0 from declared version - provenance - used no
+    stdout-lacks kit.zz pin 1.0 from declared version - provenance - used no outside-runs
+
+# Only a tool is needed outside runs: a configure of an action that
+# writes it fails `vet map`.
+case env-outside-runs-configure-action
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    step stub cp variants/action.kdl map/action.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN008
+    stderr configure demo.lint writes outside-runs, which an action does not have
 
 # A map declares the repositories its repository needs. `vet map`
 # reads the declarations and never looks at a sibling path: with no

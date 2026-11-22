@@ -2665,6 +2665,7 @@ const TOOL_FIELDS: &[&str] = &[
     "default-version",
     "secret-name",
     "login",
+    "outside-runs",
 ];
 
 /// The fields a `configure` of an owned file may write.
@@ -2735,7 +2736,7 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         versions => "versions", default_version => "default-version",
         secrets => "secret", secret_names => "secret-name", logins => "login",
         versions => "versions", default_version => "default-version", work => "work",
-        commit => "commit", header => "header",
+        commit => "commit", header => "header", outside_runs => "outside-runs",
     );
     for edit in &configure.edits {
         let node = match edit {

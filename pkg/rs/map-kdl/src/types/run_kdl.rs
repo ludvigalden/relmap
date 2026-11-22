@@ -253,6 +253,7 @@ object_type! {
         "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
         "logins" => logins: ::std::vec::Vec<Login>,
         "hints" => hints: ::std::vec::Vec<ToolHint>,
+        "outside-runs" => outside_runs: ::core::option::Option<bool>,
     }
 }
 
@@ -798,6 +799,7 @@ object_type! {
         "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
         "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
+        "outside-runs" => outside_runs: ::core::option::Option<bool>,
         "work" => work: ::core::option::Option<WorkSpec>,
         "commit" => commit: ::core::option::Option<bool>,
         "header" => header: ::core::option::Option<Text>,

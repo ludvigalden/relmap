@@ -1104,6 +1104,9 @@ pub struct Tool {
     pub secret_names: Vec<String>,
     /// Where the tool keeps a login of its own.
     pub logins: Vec<crate::secret::Login>,
+    /// The repository needs the tool outside its runs (`outside-runs`),
+    /// whether or not an action uses it.
+    pub outside_runs: bool,
 }
 
 /// An action after every layer was applied.

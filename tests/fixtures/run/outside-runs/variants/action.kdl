@@ -1,0 +1,10 @@
+// An action configured as needed outside runs: only a tool is.
+repo demo {
+    action lint kind=lint tool=demo.stub {
+        on repo
+        check "stub" "--version"
+    }
+    configure demo.lint {
+        outside-runs #true
+    }
+}

@@ -1,0 +1,7 @@
+// This host's map takes the library tool back out: a configure's value
+// replaces the declaration's, the local layer's last.
+repo demo {
+    configure kit.zz {
+        outside-runs #false
+    }
+}

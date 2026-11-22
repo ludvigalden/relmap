@@ -248,8 +248,8 @@ pub(crate) fn providers(session: &Session<'_>) -> Exit {
 }
 
 /// `tool <name> provide [<method>...] prune [<dir>...] configured
-/// [<layer>...] hints <count>` for every tool the map and its libraries
-/// declare.
+/// [<layer>...] hints <count> [outside-runs]` for every tool the map and
+/// its libraries declare.
 pub(crate) fn tools(session: &Session<'_>) -> Exit {
     let declared = match session.mapped() {
         Ok(found) => &found.declared,
@@ -271,11 +271,16 @@ pub(crate) fn tools(session: &Session<'_>) -> Exit {
             .map(|(layer, _)| layer.as_str())
             .collect();
         println!(
-            "tool {name} provide [{}] prune [{}] configured [{}] hints {}",
+            "tool {name} provide [{}] prune [{}] configured [{}] hints {}{}",
             methods.join(" "),
             effective.tool.prune.join(" "),
             layers.join(" "),
-            effective.tool.hints.len()
+            effective.tool.hints.len(),
+            if effective.tool.outside_runs == Some(true) {
+                " outside-runs"
+            } else {
+                ""
+            }
         );
     }
     Exit::Clean

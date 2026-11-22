@@ -1273,5 +1273,6 @@ fn tool(effective: &EffectiveTool) -> Tool {
                 hint: login.hint.as_ref().map(|hint| hint.as_str().to_owned()),
             })
             .collect(),
+        outside_runs: effective.tool.outside_runs.unwrap_or(false),
     }
 }

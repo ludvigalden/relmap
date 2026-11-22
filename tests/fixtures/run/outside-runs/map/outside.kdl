@@ -1,0 +1,48 @@
+// Tools the repository needs outside its runs, which no action uses: a
+// C compiler only the host can provide, with hints; a tool a recipe
+// builds, with the tool it needs; one an environment variable names;
+// and a library's tool the map configures as one. demo.idle is
+// declared and needed nowhere.
+repo demo {
+    import "../lib/kit.kdl"
+    configure kit.zz {
+        outside-runs #true
+    }
+    tool cc {
+        about "A C compiler only the host can provide"
+        version "no-such-cc-anywhere" "--version" match=#"(?<version>\S+)"#
+        provide host
+        hint "apt-get install -y build-essential" when="distro ubuntu"
+        hint "xcode-select --install" when="os macos"
+        outside-runs #true
+    }
+    tool gr {
+        version "gr" "--version" match=#"gr (?<version>\S+)"#
+        pin "0.5.1"
+        needs demo.helper
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "gr" "0.5.1"
+            bin gr "bin/gr"
+        }
+        outside-runs #true
+    }
+    tool helper {
+        version "helper" "--version" match=#"helper (?<version>\S+)"#
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "helper" "1.0.0"
+            bin helper "bin/helper"
+        }
+    }
+    tool fromenv {
+        version "fromenv" "--version" match=#"stub (?<version>\S+)"#
+        provide env "FROMENV_BIN"
+        outside-runs #true
+    }
+    tool idle {
+        version "idle" "--version" match=#"idle (?<version>\S+)"#
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "idle" "2.0.0"
+            bin idle "bin/idle"
+        }
+    }
+}

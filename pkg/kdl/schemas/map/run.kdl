@@ -230,6 +230,10 @@ schema map version="0" {
             // Commands that make the host provide the tool; shown, never
             // run.
             field hints "list<ToolHint>"
+            // The repository needs the tool outside its runs, whether or
+            // not an action uses it: `tools install` and `tools doctor`
+            // take it with the tools in use.
+            field outside-runs "optional<Bool>"
         }
         // `hint "COMMAND" [when=COND]` on a tool: a command a person or
         // a provisioner runs to make the host provide the tool. relmap
@@ -738,6 +742,7 @@ schema map version="0" {
             // Added to the tool's.
             field secret-names "optional<list<EnvName>>"
             field logins "optional<list<Login>>"
+            field outside-runs "optional<Bool>"
             field work "optional<WorkSpec>"
             // An owned file's fields (files.kdl): whether it is
             // committed, its header, and its operations in the order
@@ -846,11 +851,19 @@ schema map version="0" {
                 children hint
             }
         }
+        field outside-runs {
+            from {
+                child outside-runs {
+                    argument 0
+                }
+            }
+        }
         children about max-occurs=1
         children version max-occurs=1
         children versions max-occurs=1
         children default-version max-occurs=1
         children licence max-occurs=1
+        children outside-runs max-occurs=1
         identity {
             domain tools
             compose qualified-name namespace name
@@ -1965,6 +1978,13 @@ schema map version="0" {
                 children login
             }
         }
+        field outside-runs {
+            from {
+                child outside-runs {
+                    argument 0
+                }
+            }
+        }
         // An owned file's fields (files.kdl).
         field commit {
             from {
@@ -2000,6 +2020,7 @@ schema map version="0" {
         children commit max-occurs=1
         children header max-occurs=1
         children network max-occurs=1
+        children outside-runs max-occurs=1
         children cwd max-occurs=1
         children versions max-occurs=1
         children default-version max-occurs=1

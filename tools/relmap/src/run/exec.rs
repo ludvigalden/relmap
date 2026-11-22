@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use tool_store::{Provenance, Resolved, Store, TaskEnv};
 
 use super::World;
-use super::store::{Record, header, unresolved, used, write_lock};
+use super::store::{InUse, Record, header, unresolved, write_lock};
 use crate::Exit;
 
 #[derive(Debug, clap::Args)]
@@ -33,8 +33,9 @@ pub(crate) struct ToolsPathArgs {
     #[arg(long)]
     json: bool,
     /// The tools, each by its NS.NAME or by the name of an executable it
-    /// provides (default: every tool a check, fix, test or install of
-    /// the whole repository would use)
+    /// provides (default: every tool in use: what a check, fix, test or
+    /// install of the whole repository would use, and what the map
+    /// needs outside its runs)
     #[arg(value_name = "NS.TOOL|EXE")]
     names: Vec<String>,
 }
@@ -190,13 +191,13 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         Ok(store) => store,
         Err(exit) => return exit,
     };
-    let used = used(&world);
+    let in_use = InUse::of(&world);
     // What to print: a tool with one of its executables, or with all.
     let mut wanted: Vec<(String, Option<String>)> = Vec::new();
     if args.names.is_empty() {
-        wanted.extend(used.iter().map(|tool| (tool.clone(), None)));
+        wanted.extend(in_use.all().into_iter().map(|tool| (tool, None)));
     } else {
-        let names = provided(&store, &used);
+        let names = provided(&store, &in_use.all());
         for name in &args.names {
             match names.get(name) {
                 Some(Provided::One { tool, exe }) => wanted.push((tool.clone(), exe.clone())),
@@ -221,7 +222,7 @@ pub(super) fn path(args: ToolsPathArgs) -> Exit {
         if args.json && recorded.insert(tool.clone()) {
             println!(
                 "{}",
-                Record::resolved(&store, &used, tool, &outcome).json(&store)
+                Record::resolved(&store, &in_use, tool, &outcome).json(&store)
             );
         }
         let resolved = match outcome {
@@ -705,7 +706,7 @@ fn resolve_and_exec(
     let Ok(store) = world.store(options) else {
         return Exit::Withheld;
     };
-    let names = provided(&store, &used(&world));
+    let names = provided(&store, &InUse::of(&world).all());
     // What was kept for other names stays while the stamp holds; a void
     // file starts again.
     let stamp = Stamp::taken(root, &store);

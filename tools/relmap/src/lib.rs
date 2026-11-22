@@ -830,7 +830,8 @@ enum ListCommand {
     Actions(RootArgs),
     /// Every tool the map and its libraries declare, with how it is
     /// provided, the directories it creates, the layers that
-    /// configure it, and how many hints it declares
+    /// configure it, how many hints it declares, and whether the map
+    /// needs it outside its runs
     Tools(RootArgs),
     /// Every repository the map says this one needs, and its checkout
     /// here: present, other (another origin), absent, or unchecked (none

@@ -1003,4 +1003,7 @@ fn lay_over_tool(effective: &mut EffectiveTool, configure: &Configure) {
     if configure.default_version.is_some() {
         tool.default_version = configure.default_version.clone();
     }
+    if configure.outside_runs.is_some() {
+        tool.outside_runs = configure.outside_runs;
+    }
 }
