@@ -99,6 +99,25 @@ jobs:
       - name: Run the gate
         run: relmap check
 
+  # The pipeline's own actions and the App creator, each against the
+  # fakes its test.sh puts on PATH: no relmap, no network, no GitHub.
+  actions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run every action's test
+        run: |
+          status=0
+          for test in .github/actions/*/test.sh .github/app/test.sh; do
+            echo "::group::$test"
+            "$test" || { status=1; echo "::error title=actions::$test failed"; }
+            echo "::endgroup::"
+          done
+          exit "$status"
+
   fixtures:
     needs: build
     runs-on: ubuntu-latest
@@ -140,7 +159,7 @@ jobs:
   # What this push releases: the release decisions whose build commit
   # this run or an earlier green run of this workflow has gated.
   plan:
-    needs: [check, fixtures]
+    needs: [check, fixtures, actions]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -348,7 +367,7 @@ jobs:
   # once they are done, so pull requests do not crowd main's builds out
   # of the repository's cache quota.
   cleanup:
-    needs: [build, check, fixtures]
+    needs: [build, check, fixtures, actions]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
