@@ -7,7 +7,8 @@
 #
 # The message is the decision's tag_message, a blank line, and the
 # sha256sum lines of every file of the release (all artifacts, all
-# platforms), sorted by name. The tag is written through the Git
+# platforms), sorted by name; for a release of no files (source tags),
+# the tag_message alone. The tag is written through the Git
 # database API: a tag object, then the ref, whose creation fails when
 # the ref exists, so a tag made meanwhile is never taken over.
 #
@@ -23,6 +24,8 @@ lib="$(cd "$(dirname "$0")/../release-lib" && pwd)"
 # shellcheck source=../release-lib/github.sh
 . "$lib/github.sh"
 release_init
+# A release of no files gets its tag: the tag is all it publishes.
+RELEASE_FILES_OPTIONAL=1
 
 decision_load "${INPUT_RELEASE:?the release input is empty}"
 files="${INPUT_FILES:?the files input is empty}"
@@ -48,7 +51,11 @@ if [ "$tag_state" = minted ]; then
 else
   [ "$word" = release ] ||
     fail "decide says $what is published, but $repo has no tag $tag: fetch the tags and decide again"
-  { printf '%s\n\n' "$tag_message"; cat "$work/built.sums"; } >"$work/message"
+  if [ -s "$work/built.sums" ]; then
+    { printf '%s\n\n' "$tag_message"; cat "$work/built.sums"; } >"$work/message"
+  else
+    printf '%s\n' "$tag_message" >"$work/message"
+  fi
   jq -n --arg tag "$tag" --rawfile message "$work/message" --arg commit "$commit" \
     '{tag: $tag, message: $message, object: $commit, type: "commit"}' >"$work/tag.json"
   object="$(api -X POST "repos/$repo/git/tags" --input "$work/tag.json")" ||
