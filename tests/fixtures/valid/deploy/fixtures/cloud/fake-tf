@@ -1,0 +1,181 @@
+#!/bin/sh
+# A fake cloud for the deploy fixtures: OpenTofu's plan, apply and
+# output -json, and a worker CLI, over state in a directory. POSIX sh,
+# no jq. Each deployment's state is $FAKE_CLOUD/$FAKE_TF_KEY/: version,
+# build, since, serial, name and drifted; `seed` writes it, and each
+# complete apply counts itself in `applied`.
+#
+#   seed KEY VERSION BUILD SINCE SERIAL NAME   a deployment live
+#   drift KEY                                  its live state drifted
+#   partial KEY                                its next apply stops half way
+#   noop KEY                                   its next apply or deploy changes nothing
+#   output -json                               the relmap output, or {}
+#   plan [-detailed-exitcode] -var-file=F [-out=P]
+#   apply PLAN                                 refuses a stale plan
+#   answer                                     the worker's probe answer
+#   deploy --message "relmap VERSION BUILD"    the worker's deploy
+#
+# FAKE_CLOUD_FAIL (an extended regex over the arguments) fails a call;
+# a `partial` deployment's apply writes half the state, then fails;
+# FAKE_CLOUD_EXIT=N makes a probe exit N once it said which AWS
+# secret it was given; FAKE_CLOUD_ANSWER names a file `answer` prints
+# instead, and with FAKE_WORKER_MISSING=1 an empty worker's answer is
+# an error that the probe's `outcome absent` reads; with
+# FAKE_CLOUD_LEAK=1 the stack's plan and output print the AWS secret
+# they were given; since comes from FAKE_CLOUD_NOW. Every call is
+# logged to $FAKE_CLOUD/calls.
+set -eu
+cloud=${FAKE_CLOUD:-fixtures/cloud/state}
+mkdir -p "$cloud"
+printf '%s %s\n' "${FAKE_TF_KEY:-}" "$*" >> "$cloud/calls"
+if [ -n "${FAKE_CLOUD_FAIL:-}" ] && printf '%s\n' "$*" | grep -Eq "$FAKE_CLOUD_FAIL"; then
+    echo "fake-tf: failing $* as FAKE_CLOUD_FAIL says" >&2
+    exit 1
+fi
+now=${FAKE_CLOUD_NOW:-2026-11-22T12:00:00Z}
+
+state() { cat "$cloud/$key/$1" 2>/dev/null || printf '%s' "${2:-}"; }
+field() { sed -n "s/^ *\"$1\": \"\\(.*\\)\",\\{0,1\\}\$/\\1/p" "$2" | head -n 1; }
+write() {
+    mkdir -p "$cloud/$key"
+    printf '%s' "$1" > "$cloud/$key/version"
+    printf '%s' "$2" > "$cloud/$key/build"
+    printf '%s' "$3" > "$cloud/$key/since"
+    printf '%s' "$4" > "$cloud/$key/serial"
+    printf '%s' "$5" > "$cloud/$key/name"
+    printf 'no' > "$cloud/$key/drifted"
+}
+keep_files() {
+    mkdir -p "$cloud/$key"
+    if [ -n "${RELMAP_DEPLOY_FILE:-}" ]; then cp "$RELMAP_DEPLOY_FILE" "$cloud/$key/input.json"; fi
+    if [ -n "${RELMAP_DEPLOY_VARS:-}" ]; then cp "$RELMAP_DEPLOY_VARS" "$cloud/$key/vars.json"; fi
+}
+live_doc() {
+    detail=$(printf 'revision %s-%05d' "$(state name)" "$(state serial 0)")
+    if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then detail="$detail key ${AWS_SECRET_ACCESS_KEY:-}"; fi
+    printf '{"schema":"relmap.deploy-live/1.0","state":"live","version":"%s","build":"%s","since":"%s","detail":"%s"}' \
+        "$(state version)" "$(state build)" "$(state since)" "$detail"
+}
+
+command=$1
+shift
+case $command in
+seed)
+    key=$1
+    write "$2" "$3" "$4" "$5" "$6"
+    ;;
+drift)
+    key=$1
+    printf 'yes' > "$cloud/$key/drifted"
+    ;;
+partial)
+    key=$1
+    printf 'yes' > "$cloud/$key/partial"
+    ;;
+noop)
+    key=$1
+    mkdir -p "$cloud/$key"
+    printf 'yes' > "$cloud/$key/noop"
+    ;;
+output)
+    key=$FAKE_TF_KEY
+    echo "fake-tf: AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-withheld}" >&2
+    if [ -n "${FAKE_CLOUD_EXIT:-}" ]; then exit "$FAKE_CLOUD_EXIT"; fi
+    if [ -f "$cloud/$key/build" ]; then
+        printf '{"relmap":{"sensitive":false,"type":"object","value":%s}}\n' "$(live_doc)"
+    else
+        echo '{}'
+    fi
+    ;;
+answer)
+    key=$FAKE_TF_KEY
+    # Which credential the task was given, for the secrets case.
+    echo "fake-tf: AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-withheld}" >&2
+    if [ -n "${FAKE_CLOUD_EXIT:-}" ]; then exit "$FAKE_CLOUD_EXIT"; fi
+    if [ -n "${FAKE_CLOUD_ANSWER:-}" ]; then
+        cat "$FAKE_CLOUD_ANSWER"
+    elif [ -f "$cloud/$key/build" ]; then
+        live_doc
+        echo
+    elif [ "${FAKE_WORKER_MISSING:-}" = 1 ]; then
+        echo "error: no such worker $RELMAP_DEPLOY_NAME" >&2
+        exit 4
+    else
+        echo '{"schema":"relmap.deploy-live/1.0","state":"absent"}'
+    fi
+    ;;
+plan)
+    key=$FAKE_TF_KEY
+    detailed=no
+    vars=
+    out=
+    for arg in "$@"; do
+        case $arg in
+        -detailed-exitcode) detailed=yes ;;
+        -var-file=*) vars=${arg#-var-file=} ;;
+        -out=*) out=${arg#-out=} ;;
+        esac
+    done
+    version=$(field version "$vars")
+    build=$(field build "$vars")
+    # What the plan form was handed, for the cases that read it.
+    mkdir -p "$cloud/$key"
+    cp "$vars" "$cloud/$key/plan-vars.json"
+    if [ "$detailed" = yes ]; then
+        if [ "$(state build)" = "$build" ] && [ "$(state drifted no)" = no ]; then
+            echo "No changes. Your infrastructure matches the configuration."
+            exit 0
+        fi
+        echo "Note: Objects have changed outside of OpenTofu"
+        exit 2
+    fi
+    printf 'serial=%s\nversion=%s\nbuild=%s\n' "$(state serial 0)" "$version" "$build" > "$out"
+    echo "Plan: terraform_data.relmap $(state version none) -> $version"
+    if [ "${FAKE_CLOUD_LEAK:-}" = 1 ]; then echo "  + secret_key = \"${AWS_SECRET_ACCESS_KEY:-}\""; fi
+    ;;
+apply)
+    key=$FAKE_TF_KEY
+    planned=$(sed -n 's/^serial=//p' "$1")
+    if [ "$planned" != "$(state serial 0)" ]; then
+        echo "Error: Saved plan is stale" >&2
+        exit 1
+    fi
+    version=$(sed -n 's/^version=//p' "$1")
+    build=$(sed -n 's/^build=//p' "$1")
+    keep_files
+    if [ "$(state noop no)" = yes ]; then
+        printf 'no' > "$cloud/$key/noop"
+        echo "Apply complete! Resources: 0 changed."
+        exit 0
+    fi
+    serial=$(( $(state serial 0) + 1 ))
+    if [ "$(state partial no)" = yes ]; then
+        printf 'no' > "$cloud/$key/partial"
+        write "$version" "$(state build)" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
+        echo "Error: the apply stopped half way" >&2
+        exit 1
+    fi
+    write "$version" "$build" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
+    printf '%s' "$(( $(state applied 0) + 1 ))" > "$cloud/$key/applied"
+    echo "Apply complete! Resources: 1 changed."
+    ;;
+deploy)
+    key=$FAKE_TF_KEY
+    message=$2
+    keep_files
+    if [ "$(state noop no)" = yes ]; then
+        printf 'no' > "$cloud/$key/noop"
+        echo "Deployed nothing"
+        exit 0
+    fi
+    version=$(printf '%s' "$message" | cut -d' ' -f2)
+    build=$(printf '%s' "$message" | cut -d' ' -f3)
+    serial=$(( $(state serial 0) + 1 ))
+    write "$version" "$build" "$now" "$serial" "$RELMAP_DEPLOY_NAME"
+    echo "Deployed $RELMAP_DEPLOY_NAME version $version"
+    ;;
+*)
+    echo "fake-tf: unknown command $command" >&2
+    exit 2
+    ;;
+esac

@@ -1,0 +1,188 @@
+{
+  "branch": "main",
+  "counts": {
+    "blocked": 0,
+    "deploy": 1,
+    "error": 1,
+    "live": 0,
+    "unprobed": 0,
+    "waiting": 0
+  },
+  "deployments": [
+    {
+      "after": [],
+      "approval": "none",
+      "artifact": {
+        "files": [
+          {
+            "name": "api-bundle-2.7.0.js",
+            "platform": null,
+            "sha256": "8c3ee1ccc665ddb442e7ba7257c158dba1e13bc647ac6b2ce41fdb0aadde51b5"
+          }
+        ],
+        "image": null,
+        "kind": "worker-bundle",
+        "name": "api-bundle",
+        "sources": [
+          {
+            "kind": "github-release",
+            "target": "github-release",
+            "url": "https://github.com/tern-dev/tern/releases/download/api-v2.7.0/api-bundle-2.7.0.js"
+          }
+        ]
+      },
+      "before_code": [
+        {
+          "files": [
+            {
+              "hash": "blake3:e64ddc87780d8a998653cd1e823a2552c67c58ea5f414e9a6f0a4f6faaf18ec1",
+              "path": "services/api/migrations/0007_batches.sql"
+            }
+          ],
+          "input": "api-migrations"
+        }
+      ],
+      "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
+      "build_commit": "c0ffee0000000000000000000000000000000009",
+      "channel": "stable",
+      "code": null,
+      "component": "services/api",
+      "direction": "back",
+      "environment": {
+        "channel": "stable",
+        "deployment": "tern-api-staging",
+        "drift": "report",
+        "name": "staging",
+        "promote": null,
+        "settings": {}
+      },
+      "id": "api-bundle@api-worker/staging",
+      "line": "api",
+      "live": {
+        "build": "blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2",
+        "detail": "revision tern-api-staging-00007",
+        "drift": null,
+        "probed_at": "2026-11-22T12:00:00Z",
+        "since": "2026-11-22T11:55:00Z",
+        "state": "live",
+        "version": "3.0.0"
+      },
+      "pending": null,
+      "prepared": null,
+      "reason": null,
+      "release": "changelog/releases/2026/10/05/api-2.7.0/release.kdl",
+      "state": "deploy",
+      "tag": "api-v2.7.0",
+      "target": {
+        "action": "tern.worker-deploy",
+        "kind": "cloudflare-worker",
+        "name": "api-worker"
+      },
+      "until": null,
+      "version": "2.7.0",
+      "waits_on": []
+    },
+    {
+      "after": [],
+      "approval": "none",
+      "artifact": {
+        "files": [
+          {
+            "name": "api-2.7.0.oci.tar",
+            "platform": null,
+            "sha256": null
+          }
+        ],
+        "image": {
+          "digest": null,
+          "ref": null,
+          "registry": "ghcr.io",
+          "repository": "tern-dev/api"
+        },
+        "kind": "oci-image",
+        "name": "api-image",
+        "sources": [
+          {
+            "kind": "oci-registry",
+            "ref": "ghcr.io/tern-dev/api:2.7.0",
+            "target": "ghcr"
+          }
+        ]
+      },
+      "before_code": [
+        {
+          "files": [
+            {
+              "hash": "blake3:e64ddc87780d8a998653cd1e823a2552c67c58ea5f414e9a6f0a4f6faaf18ec1",
+              "path": "services/api/migrations/0007_batches.sql"
+            }
+          ],
+          "input": "api-migrations"
+        }
+      ],
+      "build": "blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf",
+      "build_commit": "c0ffee0000000000000000000000000000000009",
+      "channel": "stable",
+      "code": "RELMAP-DEP005",
+      "component": "services/api",
+      "direction": null,
+      "environment": {
+        "channel": "stable",
+        "deployment": "tern-api-staging",
+        "drift": "report",
+        "name": "staging",
+        "promote": null,
+        "settings": {
+          "region": "europe-north1"
+        }
+      },
+      "id": "api-image@api-run/staging",
+      "line": "api",
+      "live": {
+        "build": null,
+        "detail": null,
+        "drift": null,
+        "probed_at": "2026-11-22T12:00:00Z",
+        "since": null,
+        "state": "absent",
+        "version": null
+      },
+      "pending": null,
+      "prepared": null,
+      "reason": "tag-incomplete",
+      "release": "changelog/releases/2026/10/05/api-2.7.0/release.kdl",
+      "state": "error",
+      "tag": "api-v2.7.0",
+      "target": {
+        "action": "tern.api-tofu",
+        "kind": "deployment",
+        "name": "api-run"
+      },
+      "until": null,
+      "version": "2.7.0",
+      "waits_on": []
+    }
+  ],
+  "environments": [
+    {
+      "after": [],
+      "apply": true,
+      "approval": "none",
+      "deployments": [
+        "api-bundle@api-worker/staging",
+        "api-image@api-run/staging"
+      ],
+      "name": "staging"
+    }
+  ],
+  "head": "c0ffee0000000000000000000000000000000035",
+  "now": "2026-11-22T12:00:00Z",
+  "order": [
+    "api-bundle@api-worker/staging",
+    "api-image@api-run/staging"
+  ],
+  "probed": true,
+  "remote": "origin",
+  "schema": "relmap.deploy-plan/1.0",
+  "to": "2.7.0"
+}

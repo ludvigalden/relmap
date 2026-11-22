@@ -241,7 +241,7 @@ fn classify(
         }
         let reason = rule.reason.clone();
         return Ok(match rule.class {
-            OutcomeClass::Clean => Class::Ok,
+            OutcomeClass::Clean | OutcomeClass::Absent => Class::Ok,
             OutcomeClass::Findings => Class::Failure,
             OutcomeClass::Error => Class::Error(
                 Cause::OutcomeError,

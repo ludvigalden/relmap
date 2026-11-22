@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+# A stand-in for `relmap deploy`, for the deploy actions' test.sh: it
+# answers `deploy plan`, `deploy probe` and `deploy apply --json` with
+# the contract documents relmap's fixtures freeze
+# (tests/fixtures/contract/deploy, copied to deploy-lib/contract),
+# printed as relmap prints them (`jq -S .` gives the frozen bytes), and
+# exits as the scenario says. Any other verb, a flag relmap's deploy
+# verb does not take, or a call without --json is refused.
+#
+#   FAKE_RELMAP_CONTRACT  the directory of the contract documents
+#   FAKE_RELMAP_LOG       a file each call is appended to, as `relmap ARGS`
+#   FAKE_RELMAP_SCENARIO  what the call answers; `ok` when unset
+#   FAKE_RELMAP_SCHEMA    set: the document printed carries this schema
+#   FAKE_RELMAP_PLAN_TEXT a file: each saved plan's plan.txt holds it
+#
+# As relmap does, it refuses (exit 2) a --to without exactly one --env,
+# and a plan with --live and --no-probe; a plan with neither probes,
+# as relmap does, and answers the probed plan. A plan with --env holds
+# only those environments' deployments, and lists the environments they
+# promote from (`after`, transitively; none with --to) with
+# `apply: false`; with --live it needs the live-<env>.json of each of
+# them, as relmap does (exit 3 without one).
+#
+# apply, as relmap does, asks the remote for the plan's branch
+# (`git ls-remote -- REMOTE refs/heads/BRANCH`) before anything else and
+# refuses a plan its branch moved past: RELMAP-DEP020, exit 1; a remote
+# without the branch, or one that cannot be read, exits 3. --allow-behind
+# skips the check. A deployment the plan deploys at another build than
+# the one the scenario's result deploys is refused, target-changed
+# (RELMAP-DEP013), exit 1.
+#
+# The scenarios, by verb. `ok` replays a contract document as it is;
+# the others are derived from one, as said:
+#
+#   plan   ok          --live DIR, or neither --live nor --no-probe:
+#                      plan.json (exit 0), its `to` the --to given;
+#                      --no-probe: plan.json unprobed
+#                      (no live, every item `unprobed`, no environment
+#                      to apply)
+#          blocked     plan.json with api-image@api-run/production blocked
+#                      (live-ahead, RELMAP-DEP002) and
+#                      api-bundle@api-worker/production an error
+#                      (probe-unknown, RELMAP-DEP014); exit 1
+#          to-refused  no document, RELMAP-DEP008 on stderr; exit 1
+#          cannot      no document, RELMAP-DEP001 on stderr; exit 3
+#   probe  ok          live-<env>.json; with --prepare DIR, each prepared
+#                      item's plan and prepared.json under DIR/<id>/, and
+#                      plan.txt, the plan form's stdout, which relmap
+#                      keeps there too (FAKE_RELMAP_PLAN_TEXT, else a
+#                      line naming the plan)
+#          complete    live-<env>.json with every item live at its target
+#                      build, no drift
+#          drifted     as complete, its first item drifted
+#          cannot      no document, RELMAP-DEP001 on stderr; exit 3
+#   apply  ok          staging: result-staging.json; production: every
+#                      item of plan.json's production `waiting` (exit 0)
+#          refused     result-staging.json with api-image@api-run/staging
+#                      refused (RELMAP-DEP006); exit 1
+#          failed      result-staging.json with api-image@api-run/staging
+#                      failed; exit 3
+#          cannot      no document, an error on stderr; exit 3
+#
+# jq's filters below are single-quoted on purpose.
+# shellcheck disable=SC2016
+set -euo pipefail
+
+contract="${FAKE_RELMAP_CONTRACT:?}"
+scenario="${FAKE_RELMAP_SCENARIO:-ok}"
+echo "relmap $*" >>"${FAKE_RELMAP_LOG:-/dev/null}"
+
+usage() {
+  echo "error: $*" >&2
+  echo "Usage: relmap deploy <plan|probe|apply> [OPTIONS]" >&2
+  exit 2
+}
+
+[ "${1:-}" = deploy ] || usage "the fake relmap serves only deploy, not: ${1:-nothing}"
+verb="${2:-}"
+case "$verb" in plan | probe | apply) ;; *) usage "unrecognized subcommand '$verb'" ;; esac
+shift 2
+
+envs=""
+to=""
+live=""
+no_probe=""
+prepare=""
+plan_file=""
+allow_behind=""
+json=""
+while [ "$#" -gt 0 ]; do
+  case "$verb $1" in
+    "plan --branch" | "probe --branch" | "plan --remote" | "probe --remote" | \
+      "plan --now" | "probe --now" | "apply --now" | \
+      "apply --prepared" | "apply --evidence" | "apply --files")
+      [ "$#" -ge 2 ] || usage "a value is required for '$1'"
+      shift 2
+      ;;
+    "plan --to" | "probe --to")
+      [ "$#" -ge 2 ] || usage "a value is required for '$1'"
+      to="$2"
+      shift 2
+      ;;
+    "plan --env" | "probe --env" | "apply --env")
+      [ "$#" -ge 2 ] || usage "a value is required for '$1'"
+      envs="$envs $2"
+      shift 2
+      ;;
+    "plan --live")
+      [ "$#" -ge 2 ] || usage "a value is required for '$1'"
+      live="$2"
+      shift 2
+      ;;
+    "plan --no-probe")
+      no_probe=1
+      shift
+      ;;
+    "probe --prepare")
+      [ "$#" -ge 2 ] || usage "a value is required for '$1'"
+      prepare="$2"
+      shift 2
+      ;;
+    "probe --drift")
+      shift
+      ;;
+    "apply --allow-behind")
+      allow_behind=1
+      shift
+      ;;
+    "apply --plan")
+      [ "$#" -ge 2 ] || usage "a value is required for '$1'"
+      plan_file="$2"
+      shift 2
+      ;;
+    *" --json")
+      json=1
+      shift
+      ;;
+    *) usage "unexpected argument '$1' found" ;;
+  esac
+done
+[ -n "$json" ] || usage "the fake relmap answers --json only"
+env="${envs# }"
+if [ -n "$to" ] && [ "$(wc -w <<<"$envs" | tr -d ' ')" != 1 ]; then
+  echo "relmap: --to rolls one environment; name exactly one --env" >&2
+  exit 2
+fi
+# The environments a plan reports (every one without --env), and those
+# it reads: the reported ones and, but with --to, the environments they
+# promote from.
+shown="$(jq -c --arg envs "$envs" '($envs | split(" ") | map(select(length > 0))) as $asked
+  | if ($asked | length) == 0 then [.environments[].name] else $asked end' "$contract/plan.json")"
+read_envs="$(jq -c --argjson shown "$shown" --arg to "$to" '.environments as $all
+  | def grow($s): ([$s[], ($all[] | select(.name as $n | $s | index($n)) | .after[])] | unique) as $next
+      | if ($next | length) == ($s | length) then $s else grow($next) end;
+    if $to != "" then $shown else grow($shown) end' "$contract/plan.json")"
+
+# Prints the contract document $1 through the jq filter $2 (default:
+# as it is), with FAKE_RELMAP_SCHEMA's schema where it is set.
+print() {
+  jq -S --arg schema "${FAKE_RELMAP_SCHEMA:-}" --argjson shown "$shown" --argjson read "$read_envs" \
+    "${2:-.}"' | if $schema != "" then .schema = $schema else . end' "$contract/$1"
+}
+
+# A plan limited to the environments asked for: their deployments, and
+# the environments read for their promotions with apply false.
+SHOWN='. as $plan
+  | ($plan.deployments | map(select(.environment.name as $e | $shown | index($e)))) as $deps
+  | .deployments = $deps
+  | .order = [$plan.order[] | . as $id | select(any($deps[]; .id == $id))]
+  | .counts = (reduce $deps[] as $d ({blocked: 0, deploy: 0, error: 0, live: 0, unprobed: 0, waiting: 0}; .[$d.state] += 1))
+  | .environments = [$plan.environments[] | select(.name as $n | $read | index($n))
+      | .after = [.after[] | select(. as $a | $read | index($a))]
+      | if (.name as $n | $shown | index($n)) then . else .apply = false end]'
+
+# relmap's diagnostics: `error[CODE]: MESSAGE`, then `  --> ID`.
+diagnostic() {
+  printf 'error[%s]: %s\n  --> %s\n' "$1" "$2" "$3" >&2
+}
+
+cannot() {
+  diagnostic RELMAP-DEP001 "api-image@api-run/${env:-staging}: the probe printed no JSON document: EOF while parsing a value at line 1 column 0" \
+    "api-image@api-run/${env:-staging}"
+  exit 3
+}
+
+case "$verb" in
+  plan)
+    if [ -n "$live" ] && [ -n "$no_probe" ]; then usage "--live cannot be used with --no-probe"; fi
+    for asked in $envs; do
+      jq -e --arg e "$asked" 'any(.environments[]; .name == $e)' "$contract/plan.json" >/dev/null || {
+        echo "relmap: --env $asked names no environment the branch main deploys to" >&2
+        exit 2
+      }
+    done
+    if [ -n "$live" ] && [ -d "$live" ]; then
+      for name in $(jq -r '.[]' <<<"$read_envs"); do
+        [ -f "$live/live-$name.json" ] || {
+          echo "relmap: $live holds no live-$name.json; probe $name first" >&2
+          exit 3
+        }
+      done
+    fi
+    case "$scenario" in
+      ok)
+        if [ -n "$no_probe" ]; then
+          print plan.json '.probed = false
+            | .deployments |= map(.live = null | .state = "unprobed" | .direction = null | .reason = null
+                | .until = null | .prepared = null | .waits_on = [] | .code = null)
+            | .counts = {blocked: 0, deploy: 0, error: 0, live: 0, unprobed: (.deployments | length), waiting: 0}
+            | .environments |= map(.apply = false) | '"$SHOWN"
+        else
+          if [ -n "$live" ] && [ ! -d "$live" ]; then
+            echo "relmap: --live $live is no directory" >&2
+            exit 2
+          fi
+          # The plan records what --to rolls to (null without it).
+          print plan.json "$(if [ -n "$to" ]; then printf '.to = "%s"' "$to"; else echo .; fi) | $SHOWN"
+        fi
+        ;;
+      blocked)
+        print plan.json '(.deployments[] | select(.id == "api-image@api-run/production"))
+            |= (.state = "blocked" | .reason = "live-ahead" | .code = "RELMAP-DEP002" | .direction = null | .waits_on = []
+                | .live.version = "3.1.0" | .live.build = "blake3:\("b" * 64)")
+          | (.deployments[] | select(.id == "api-bundle@api-worker/production"))
+            |= (.state = "error" | .reason = "probe-unknown" | .code = "RELMAP-DEP014" | .direction = null | .until = null | .waits_on = []
+                | .live = {state: "unknown", version: null, build: null, since: null, drift: null,
+                           detail: "two versions serve traffic", probed_at: .live.probed_at})
+          | '"$SHOWN"
+        diagnostic RELMAP-DEP014 "api-bundle@api-worker/production: the probe cannot say what is live: two versions serve traffic" \
+          api-bundle@api-worker/production
+        diagnostic RELMAP-DEP002 "api-image@api-run/production: 3.1.0 is live, newer than the target 3.0.0; yank it or roll back with --to" \
+          api-image@api-run/production
+        exit 1
+        ;;
+      to-refused)
+        diagnostic RELMAP-DEP008 "--to ${to:-9.9.9} names no published, unyanked release of line api on channel stable" \
+          "api-image@api-run/${env:-production}"
+        exit 1
+        ;;
+      cannot) cannot ;;
+      *) usage "no plan scenario $scenario" ;;
+    esac
+    ;;
+  probe)
+    case "$env" in staging | production) ;; *) usage "probe takes one --env of staging or production, not '$env'" ;; esac
+    case "$scenario" in
+      ok)
+        print "live-$env.json"
+        if [ -n "$prepare" ]; then
+          jq -c '.deployments[] | select(.prepared != null) | {id, prepared}' "$contract/live-$env.json" |
+            while IFS= read -r item; do
+              id="$(jq -r .id <<<"$item")"
+              mkdir -p "$prepare/$id"
+              echo "fake saved plan of $id" >"$prepare/$id/plan"
+              if [ -n "${FAKE_RELMAP_PLAN_TEXT:-}" ]; then
+                cp "$FAKE_RELMAP_PLAN_TEXT" "$prepare/$id/plan.txt"
+              else
+                echo "Plan: $id to $(jq -r '.prepared.version' <<<"$item"), 1 to change." >"$prepare/$id/plan.txt"
+              fi
+              jq -S .prepared <<<"$item" >"$prepare/$id/prepared.json"
+              echo "plan $id: $(jq -r '.prepared.version' <<<"$item") to apply" >&2
+            done
+        fi
+        ;;
+      complete | drifted)
+        print "live-$env.json" '.drift = true
+          | .deployments |= map(.live = {build: .build, detail: .live.detail, drift: false,
+              since: (.live.since // "2026-11-22T11:00:00Z"), state: "live", version: .version}
+            | .prepared = null)
+          | if $ENV.FAKE_RELMAP_SCENARIO == "drifted" then .deployments[0].live.drift = true else . end'
+        ;;
+      cannot) cannot ;;
+      *) usage "no probe scenario $scenario" ;;
+    esac
+    ;;
+  apply)
+    [ -n "$plan_file" ] && [ -f "$plan_file" ] || usage "apply needs --plan FILE of an existing file"
+    case "$env" in staging | production) ;; *) usage "apply takes one --env of staging or production, not '$env'" ;; esac
+    # The plan is current only while its head is its branch's tip on the
+    # remote, which relmap asks without fetching.
+    head="$(jq -r '.head // ""' "$plan_file")"
+    branch="$(jq -r '.branch // ""' "$plan_file")"
+    remote="$(jq -r '.remote // "origin"' "$plan_file")"
+    if [ -z "$allow_behind" ]; then
+      git_err="$(mktemp)"
+      if ! tip="$(git ls-remote -- "$remote" "refs/heads/$branch" 2>"$git_err" </dev/null)"; then
+        why="$(tr '\n' ' ' <"$git_err" | sed 's/ *$//')"
+        rm -f "$git_err"
+        echo "relmap: cannot read branch $branch of remote $remote: $why; nothing was applied" >&2
+        exit 3
+      fi
+      rm -f "$git_err"
+      tip="$(awk -F '\t' -v ref="refs/heads/$branch" '$2 == ref { print $1; exit }' <<<"$tip")"
+      if [ -z "$tip" ]; then
+        echo "relmap: remote $remote has no branch $branch, so whether the plan is current cannot be told; nothing was applied (--allow-behind applies it anyway)" >&2
+        exit 3
+      fi
+      if [ "$tip" != "$head" ]; then
+        diagnostic RELMAP-DEP020 "$plan_file was made at $head, and $branch on $remote is at $tip: a newer run plans again; nothing was applied (--allow-behind applies it anyway)" \
+          "$plan_file"
+        exit 1
+      fi
+    fi
+    item='(.deployments[] | select(.id == "api-image@api-run/staging"))'
+    case "$scenario:$env" in
+      ok:staging)
+        # What the plan deploys at another build than the result's is not
+        # what was approved: refused, as relmap refuses it.
+        changed="$(jq -c --slurpfile plan "$plan_file" '[.deployments[] | select(.outcome == "deployed") | . as $done
+          | ($plan[0].deployments[] | select(.id == $done.id)) as $planned
+          | select($planned.build != $done.build) | {id, version, planned: ($planned.version // "nothing")}]' \
+          "$contract/result-staging.json")"
+        if [ "$changed" = "[]" ]; then
+          print result-staging.json
+        else
+          export FAKE_RELMAP_CHANGED="$changed"
+          print result-staging.json '($ENV.FAKE_RELMAP_CHANGED | fromjson) as $changed
+            | (.deployments[] | select(.id as $id | any($changed[]; .id == $id)))
+              |= (.outcome = "refused" | .reason = "target-changed" | .code = "RELMAP-DEP013"
+                  | .live = .previous + {state: "live", since: "2026-11-22T12:01:00Z", drift: null, detail: null}
+                  | .tasks = [.tasks[0]])
+            | .complete = false'
+          jq -r '.[] | "\(.id)\t\(.planned)\t\(.version)"' <<<"$changed" | while IFS="$(printf '\t')" read -r id planned version; do
+            diagnostic RELMAP-DEP013 "$id: the plan deploys $planned, but $version is the target now; plan again" "$id"
+          done
+          exit 1
+        fi
+        ;;
+      ok:production)
+        print plan.json '{schema: "relmap.deploy-result/1.0", head, environment: "production",
+          started_at: .now, finished_at: .now, complete: false,
+          deployments: [.deployments[] | select(.environment.name == "production")
+            | {id, outcome: "waiting", direction, version, build, reason, code,
+               previous: (if .live.state == "live" then {version: .live.version, build: .live.build} else null end),
+               live: (.live | del(.probed_at)), tasks: [{form: "probe", exit: 0, seconds: 0}]}]}'
+        ;;
+      refused:staging)
+        print result-staging.json "$item"' |= (.outcome = "refused" | .code = "RELMAP-DEP006" | .reason = "live-changed"
+            | .live = .previous + {state: "live", since: "2026-11-22T12:01:00Z", drift: null, detail: null}
+            | .tasks = [.tasks[0]])
+          | .complete = false'
+        diagnostic RELMAP-DEP006 "api-image@api-run/staging: blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf is live now, but the plan saw nothing; plan again" \
+          api-image@api-run/staging
+        exit 1
+        ;;
+      failed:staging)
+        print result-staging.json "$item"' |= (.outcome = "failed" | .live = null
+            | .tasks = [.tasks[0], {form: "apply", exit: 1, seconds: 0}])
+          | .complete = false'
+        echo "relmap: api-image@api-run/staging: the apply form exited 1" >&2
+        exit 3
+        ;;
+      cannot:*)
+        echo "error: the credentials api-image@api-run/$env needs are missing" >&2
+        exit 3
+        ;;
+      *) usage "no apply scenario $scenario for $env" ;;
+    esac
+    ;;
+esac

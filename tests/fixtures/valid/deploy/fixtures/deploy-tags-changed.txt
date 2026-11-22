@@ -1,0 +1,4 @@
+# The deploy fixture's remote with api-v3.0.0 carrying another identity than its
+# version file.
+api-v2.7.0	c0ffee0000000000000000000000000000000009	blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf	fixtures/tags/api-v2.7.0.txt
+api-v3.0.0	c0ffee0000000000000000000000000000000035	blake3:0000000000000000000000000000000000000000000000000000000000000000	fixtures/tags/api-v3.0.0-changed.txt

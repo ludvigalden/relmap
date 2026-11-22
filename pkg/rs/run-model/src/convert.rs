@@ -7,10 +7,10 @@ use map_kdl::types as read;
 use crate::declared::{Declarations, EffectiveAction, EffectiveTool, Layer, State};
 use crate::model::{
     Action, ActionKind, ArgsGroup, Attach, Capture, Choose, Claim, ClaimBase, ClaimForm, ClaimThen,
-    Concern, Cond, ConfigKey, Constants, Decls, Field, FieldMatch, FieldSpec, Form, Format,
-    Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass, OutcomeRule, ParseUse,
-    Parser, Prefer, Require, ResolvedAction, Selector, Severity, Signal, SignalSource, Stream,
-    SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var, VarRead, Where, WorkDir,
+    Concern, Cond, ConfigKey, Constants, Decls, DeployForms, Field, FieldMatch, FieldSpec, Form,
+    Format, Framing, Gate, Group, JsonTotal, LineRule, LineTest, On, OutcomeClass, OutcomeRule,
+    ParseUse, Parser, Prefer, Require, ResolvedAction, Selector, Severity, Signal, SignalSource,
+    Stream, SwitchTest, TestSpec, TestStatus, Tool, ValueTest, Var, VarRead, Where, WorkDir,
 };
 use crate::secret;
 
@@ -458,6 +458,7 @@ fn kind(kind: read::ActionKind) -> ActionKind {
         read::ActionKind::Generate => ActionKind::Generate,
         read::ActionKind::Install => ActionKind::Install,
         read::ActionKind::Run => ActionKind::Run,
+        read::ActionKind::Deploy => ActionKind::Deploy,
     }
 }
 
@@ -480,15 +481,7 @@ fn stream(stream: read::Stream) -> Stream {
 
 /// A duration as written (`90s`, `10m`, `1h`) in seconds.
 fn seconds(duration: &str) -> Option<u64> {
-    let (digits, unit) = duration.split_at(duration.len().checked_sub(1)?);
-    let count: u64 = digits.parse().ok()?;
-    let scale = match unit {
-        "s" => 1,
-        "m" => 60,
-        "h" => 3600,
-        _ => return None,
-    };
-    count.checked_mul(scale)
+    diagnostics::time::duration_secs(duration)
 }
 
 /// A condition as `when`, `unless` and a concern write it: conditions
@@ -608,6 +601,7 @@ fn form(invocation: &read::Invocation) -> Form {
                     read::OutcomeClass::Findings => OutcomeClass::Findings,
                     read::OutcomeClass::Error => OutcomeClass::Error,
                     read::OutcomeClass::Skip => OutcomeClass::Skip,
+                    read::OutcomeClass::Absent => OutcomeClass::Absent,
                 },
                 exit: outcome.exit.and_then(|code| i32::try_from(code).ok()),
                 pattern: outcome
@@ -879,6 +873,13 @@ fn action(effective: &EffectiveAction, state: State, site: &str) -> Action {
         check: declared.check.as_ref().map(form),
         fix: declared.fix.as_ref().map(form),
         run: declared.run.as_ref().map(form),
+        deploy: DeployForms {
+            probe: declared.probe.as_ref().map(form),
+            plan: declared.plan.as_ref().map(form),
+            apply: declared.apply.as_ref().map(form),
+            drift: declared.drift.as_ref().map(form),
+            destroy: declared.destroy.as_ref().map(form),
+        },
         network: declared.network.unwrap_or(false),
         interactive: declared.interactive.unwrap_or(false),
         cwd: declared

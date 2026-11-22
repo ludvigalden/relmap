@@ -4,7 +4,7 @@
 
 use kdlith_engine::{enum_type, object_type, reference_type};
 
-use super::{Name, Template, Text};
+use super::{Duration, Name, QualifiedSpelling, Template, Text};
 
 enum_type! {
     exhaustive;
@@ -16,6 +16,7 @@ enum_type! {
         "cloudflare-worker" => CloudflareWorker,
         "oci-registry" => OciRegistry,
         "object-store" => ObjectStore,
+        "deployment" => Deployment,
     }
 }
 
@@ -42,6 +43,30 @@ enum_type! {
 
 enum_type! {
     exhaustive;
+    pub enum Approval {
+        "environment" => Environment,
+        "none" => None,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum DriftPolicy {
+        "report" => Report,
+        "reconcile" => Reconcile,
+    }
+}
+
+enum_type! {
+    exhaustive;
+    pub enum Steps {
+        "newest" => Newest,
+        "all" => All,
+    }
+}
+
+enum_type! {
+    exhaustive;
     pub enum Access {
         "public" => Public,
         "restricted" => Restricted,
@@ -61,12 +86,30 @@ object_type! {
         "key" => key: ::core::option::Option<Template>,
         "channel-tags" => channel_tags: ::std::collections::BTreeMap<String, ChannelTag>,
         "envs" => envs: ::std::collections::BTreeMap<String, TargetEnv>,
+        "deploy" => deploy: ::core::option::Option<QualifiedSpelling>,
+        "settings" => settings: ::std::collections::BTreeMap<String, Setting>,
     }
 }
 
 impl Target {
     /// The identity domain its declarations register in.
     pub const DOMAIN: &str = "targets";
+}
+
+object_type! {
+    exhaustive;
+    pub struct Setting {
+        "value" => value: String,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct Promote {
+        "from" => from: Name,
+        "soak" => soak: ::core::option::Option<Duration>,
+        "approval" => approval: Approval,
+    }
 }
 
 object_type! {
@@ -83,6 +126,10 @@ object_type! {
         "channel" => channel: Name,
         "route" => route: ::core::option::Option<String>,
         "main" => main: ::core::option::Option<String>,
+        "settings" => settings: ::std::collections::BTreeMap<String, Setting>,
+        "promote" => promote: ::core::option::Option<Promote>,
+        "drift" => drift: ::core::option::Option<DriftPolicy>,
+        "steps" => steps: ::core::option::Option<Steps>,
     }
 }
 
@@ -135,8 +182,13 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <TargetKind as ::kdlith_engine::Shaped>::SHAPE,
     <ArtifactKind as ::kdlith_engine::Shaped>::SHAPE,
     <Checksum as ::kdlith_engine::Shaped>::SHAPE,
+    <Approval as ::kdlith_engine::Shaped>::SHAPE,
+    <DriftPolicy as ::kdlith_engine::Shaped>::SHAPE,
+    <Steps as ::kdlith_engine::Shaped>::SHAPE,
     <Access as ::kdlith_engine::Shaped>::SHAPE,
     <Target as ::kdlith_engine::Shaped>::SHAPE,
+    <Setting as ::kdlith_engine::Shaped>::SHAPE,
+    <Promote as ::kdlith_engine::Shaped>::SHAPE,
     <ChannelTag as ::kdlith_engine::Shaped>::SHAPE,
     <TargetEnv as ::kdlith_engine::Shaped>::SHAPE,
     <Artifact as ::kdlith_engine::Shaped>::SHAPE,

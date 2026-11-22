@@ -470,7 +470,7 @@ impl Released {
 
 /// The path a release record's release commit must touch: its directory
 /// in the directory form, else the file.
-fn written(release: &str) -> String {
+pub(crate) fn written(release: &str) -> String {
     release
         .strip_suffix("/release.kdl")
         .unwrap_or(release)

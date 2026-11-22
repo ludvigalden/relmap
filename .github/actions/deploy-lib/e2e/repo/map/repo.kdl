@@ -1,0 +1,14 @@
+// The scratch repository e2e.sh builds: one line, api, of one
+// component whose bundle is released to GitHub and deployed to the two
+// environments of a fake cloud.
+repo tern {
+    import "$relmap/profiles/core/profile.kdl"
+    import "$relmap/profiles/core/tools.kdl"
+    area "services" "map" "changelog" "cloud"
+
+    line api {
+        components "services/api"
+        tag "api-v{version}"
+        channels stable
+    }
+}

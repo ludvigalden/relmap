@@ -66,12 +66,38 @@ object_type! {
         "tests" => tests: ::std::vec::Vec<TestSource>,
         "total" => total: ::core::option::Option<TotalSource>,
         "adapter" => adapter: ::core::option::Option<Command>,
+        "live" => live: ::core::option::Option<LiveSource>,
     }
 }
 
 impl Parser {
     /// The identity domain its declarations register in.
     pub const DOMAIN: &str = "parsers";
+}
+
+object_type! {
+    exhaustive;
+    pub struct LiveSource {
+        "path" => path: JsonPath,
+        "absent-when-missing" => absent_when_missing: bool,
+        "absent-when-unstamped" => absent_when_unstamped: bool,
+        "state" => state: ::core::option::Option<LiveField>,
+        "version" => version: ::core::option::Option<LiveField>,
+        "build" => build: ::core::option::Option<LiveField>,
+        "since" => since: ::core::option::Option<LiveField>,
+        "detail" => detail: ::core::option::Option<LiveField>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct LiveField {
+        "path" => path: ::core::option::Option<JsonPath>,
+        "default" => default: ::core::option::Option<String>,
+        "prefix" => prefix: ::core::option::Option<String>,
+        "strip-prefix" => strip_prefix: ::core::option::Option<String>,
+        "values" => values: ::std::collections::BTreeMap<String, MappedValue>,
+    }
 }
 
 union_type! {
@@ -216,6 +242,8 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <TestStatus as ::kdlith_engine::Shaped>::SHAPE,
     <JsonPath as ::kdlith_engine::Shaped>::SHAPE,
     <Parser as ::kdlith_engine::Shaped>::SHAPE,
+    <LiveSource as ::kdlith_engine::Shaped>::SHAPE,
+    <LiveField as ::kdlith_engine::Shaped>::SHAPE,
     <ParseRule as ::kdlith_engine::Shaped>::SHAPE,
     <Match as ::kdlith_engine::Shaped>::SHAPE,
     <LinePattern as ::kdlith_engine::Shaped>::SHAPE,

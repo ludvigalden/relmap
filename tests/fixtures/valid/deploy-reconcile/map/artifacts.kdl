@@ -1,0 +1,82 @@
+// The deploy layer's artifacts with production's stack re-applying a
+// drift the probe reports instead of blocking on it.
+repo tern {
+    target github-release kind=github-release repo="tern-dev/tern"
+    target tap kind=homebrew-tap repo="tern-dev/homebrew-tern"
+    target npm kind=npm-registry access=public {
+        channel-tag stable "latest"
+        channel-tag rc "next"
+        channel-tag preview "pre"
+    }
+    target go-proxy kind=go-module-proxy
+    target ghcr kind=oci-registry registry="ghcr.io" repository="tern-dev/api"
+
+    // Generic: the deploy action is named, the settings are its own.
+    target api-run kind=deployment {
+        deploy tern.api-tofu
+        setting region "europe-north1"
+        env staging name="tern-api-staging" channel=stable
+        env production name="tern-api" channel=stable {
+            promote from=staging soak="30m"
+            setting min-instances "2"
+            drift reconcile
+        }
+    }
+    // A preset kind: the deploy action defaults to the cloudflare
+    // library's; this one names the fixture's own instead.
+    target api-worker kind=cloudflare-worker {
+        deploy tern.worker-deploy
+        env staging name="tern-api-staging" channel=stable
+        env production name="tern-api" channel=stable route="api.tern.dev/*" {
+            promote from=staging approval=none soak="10m"
+        }
+    }
+
+    artifact cli-tarball component="tools/tern" kind=tarball {
+        name "{binary}-{version}-{triple}.tar.gz"
+        checksum sha256
+        platforms "aarch64-apple-darwin" "x86_64-unknown-linux-gnu"
+        to github-release
+    }
+    artifact homebrew-formula component="tools/tern" kind=formula from=cli-tarball {
+        to tap formula="tern" channel=stable
+        to tap formula="tern-beta" channel=rc
+    }
+    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" kind=npm-tarball from=cli-tarball {
+        platform "aarch64-apple-darwin"
+        to npm
+    }
+    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball from=cli-tarball {
+        platform "x86_64-unknown-linux-gnu"
+        to npm
+    }
+    artifact cli-wrapper component="pkg/es/cli" kind=npm-tarball {
+        to npm
+    }
+    artifact runtime-package component="pkg/es/runtime" kind=npm-tarball {
+        to npm
+    }
+    artifact console-dist component="apps/console" kind=static version-embedded=#false
+    artifact api-image component="services/api" kind=oci-image {
+        name "api-{version}.oci.tar"
+        to ghcr
+        to api-run
+    }
+    artifact api-bundle component="services/api" kind=worker-bundle {
+        name "api-bundle-{version}.js"
+        to github-release
+        to api-worker
+    }
+    // The other workers ship as release assets here, not as deployments.
+    artifact notify-bundle component="services/notify" kind=worker-bundle {
+        to github-release
+    }
+    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+        to github-release
+    }
+    artifact go-module component="." kind=source-tag {
+        to go-proxy
+    }
+    artifact tern-gen-binary component="tools/tern-gen" kind=binary
+    artifact syncd-binary component="tools/syncd" kind=binary
+}

@@ -29,7 +29,9 @@ repo demo {
 
 The target kinds: `github-release`, `homebrew-tap`, `npm-registry`,
 `go-module-proxy`, `cloudflare-worker`, `oci-registry`,
-`object-store`.
+`object-store` and `deployment`. `deployment` and `cloudflare-worker`
+are the deployment targets: their environments are probed and applied
+by a `kind=deploy` action (`reference/deployments.md`).
 
 - `repo`, `access public|restricted` — where the target lives and who
   may read it;
@@ -52,10 +54,15 @@ The target kinds: `github-release`, `homebrew-tap`, `npm-registry`,
   file gets its own key; without `key` it is
   `"{line}/{version}/{file}"`. Any other placeholder is refused;
 - `env NAME name=... channel=... route=... main=...` — a named deploy
-  environment bound to a channel; `route` is the traffic route and
-  `main` the entry module when it differs from the default.
+  environment bound to a channel, on a deployment target only; `route`
+  (the traffic route) and `main` (the entry module when it differs
+  from the default) are a `cloudflare-worker` env's settings;
+- `deploy NS.ACTION`, `setting NAME "VALUE"`, and an env's `promote`,
+  `setting` and `drift` — a deployment target's deploy action, its
+  settings and its promotion rules (`reference/deployments.md`).
 
-A setting the target's kind does not take, an `oci-registry` without
+A setting the target's kind does not take (`env`, `setting` and
+`deploy` on a kind that deploys nothing among them), an `oci-registry` without
 `registry`, an `object-store` without a bucket `url`, and a `key` that
 names an unknown placeholder or no `{file}` fail `vet map`
 (`RELMAP-MAP016`).

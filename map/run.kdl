@@ -122,7 +122,7 @@ repo relmap {
         root "tests/fixtures"
         discover static lines "tests/fixtures/cases.txt" {
             case #"^case (?<id>\S+)$"#
-            dep #"^\s+(?:fixture|layer|config-home) (?<path>\S+)$"# prefix="tests/fixtures/"
+            dep #"^\s+(?:fixture|layer|config-home) (?<path>\S+)(?: at=\S+)?$"# prefix="tests/fixtures/"
         }
         // The harness lists the same cases itself, with what each reads;
         // it is one of the binaries the build makes.

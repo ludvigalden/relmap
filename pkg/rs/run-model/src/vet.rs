@@ -143,7 +143,29 @@ struct Names {
     facts: BTreeSet<String>,
     /// `capture.ACTION.KEY`, by the action's name in its namespace.
     captures: BTreeSet<String>,
+    /// A deploy action: `deploy.setting.NAME` and `deploy.file.NAME`
+    /// name any setting and file.
+    deploy: bool,
 }
+
+/// The `{deploy.*}` placeholders a deploy action's forms, environment,
+/// exclusive keys and directory take beside the settings and files.
+pub const DEPLOY_PLACEHOLDERS: &[&str] = &[
+    "deploy.id",
+    "deploy.env",
+    "deploy.deployment",
+    "deploy.line",
+    "deploy.channel",
+    "deploy.version",
+    "deploy.build",
+    "deploy.build-commit",
+    "deploy.tag",
+    "deploy.image",
+    "deploy.previous-version",
+    "deploy.input",
+    "deploy.vars",
+    "deploy.plan",
+];
 
 impl Vet<'_> {
     fn report(&mut self, code: &'static diagnostics::Code, message: String, site: &Site) {
@@ -282,6 +304,14 @@ impl Vet<'_> {
                 names.tools.contains(tool)
             } else if let Some(fact) = placeholder.strip_prefix("fact.") {
                 names.facts.contains(fact)
+            } else if names.deploy
+                && ["deploy.setting.", "deploy.file."].iter().any(|prefix| {
+                    placeholder
+                        .strip_prefix(prefix)
+                        .is_some_and(|rest| !rest.is_empty())
+                })
+            {
+                true
             } else if let Some(capture) = placeholder.strip_prefix("capture.") {
                 capture
                     .split_once('.')
@@ -1303,6 +1333,10 @@ impl Vet<'_> {
         if action.config.is_some() || !action.config_keys.is_empty() {
             common.insert("config".to_owned());
         }
+        let deploy = action.kind == ActionKind::Deploy;
+        if deploy {
+            common.extend(plain(DEPLOY_PLACEHOLDERS));
+        }
         // A claim that reads files names them: `{claim.ignore-file}`.
         for claim in &action.claims {
             if claim.form == ClaimForm::IgnoreFile {
@@ -1388,6 +1422,7 @@ impl Vet<'_> {
                 .iter()
                 .map(|need| local_name(need).to_owned())
                 .collect(),
+            deploy,
         };
         let mut args_names = value_names.clone();
         args_names.plain.extend(plain(lists));
@@ -1466,6 +1501,11 @@ impl Vet<'_> {
             ("check", &action.check),
             ("fix", &action.fix),
             ("run", &action.run),
+            ("probe", &action.probe),
+            ("plan", &action.plan),
+            ("apply", &action.apply),
+            ("drift", &action.drift),
+            ("destroy", &action.destroy),
         ];
         for (form, invocation) in forms {
             if let Some(invocation) = invocation {
@@ -1895,6 +1935,79 @@ impl Vet<'_> {
             kind,
             ActionKind::Format | ActionKind::Lint | ActionKind::Typecheck
         );
+        let deploy_forms = [
+            ("probe", action.probe.is_some()),
+            ("plan", action.plan.is_some()),
+            ("apply", action.apply.is_some()),
+            ("drift", action.drift.is_some()),
+            ("destroy", action.destroy.is_some()),
+        ];
+        if kind == ActionKind::Deploy {
+            for (form, given) in [
+                ("probe", action.probe.is_some()),
+                ("apply", action.apply.is_some()),
+            ] {
+                if !given {
+                    problem(
+                        self,
+                        &format!("has no {form} form, which a deploy action needs"),
+                    );
+                }
+            }
+            for (form, given) in [
+                ("check", action.check.is_some()),
+                ("fix", action.fix.is_some()),
+                ("run", action.run.is_some()),
+            ] {
+                if given {
+                    problem(
+                        self,
+                        &format!(
+                            "has a {form} form; a deploy action has probe, plan, apply and drift"
+                        ),
+                    );
+                }
+            }
+            if action.on.level != ScopeLevel::Repo {
+                problem(self, "is a deploy action, which runs on repo");
+            }
+            for invocation in [&action.plan, &action.apply, &action.drift, &action.destroy]
+                .into_iter()
+                .flatten()
+            {
+                if invocation
+                    .outcomes
+                    .iter()
+                    .any(|outcome| outcome.class.member() == "absent")
+                {
+                    problem(self, "writes outcome absent outside its probe form");
+                }
+            }
+            return;
+        }
+        for (form, given) in deploy_forms {
+            if given {
+                problem(
+                    self,
+                    &format!("has a {form} form, which only a deploy action has"),
+                );
+            }
+        }
+        if [&action.check, &action.fix, &action.run]
+            .into_iter()
+            .flatten()
+            .any(|invocation| {
+                invocation
+                    .outcomes
+                    .iter()
+                    .any(|outcome| outcome.class.member() == "absent")
+            })
+        {
+            problem(
+                self,
+                "writes outcome absent, which only a deploy probe reads",
+            );
+        }
         if action.check.is_none() && action.run.is_none() {
             problem(self, "has neither a check nor a run form");
         } else if checks && action.check.is_none() {
@@ -2730,6 +2843,8 @@ fn written(configure: &Configure) -> Vec<&'static str> {
         timeout => "timeout", exclusive => "exclusive", needs => "needs", attach => "attach",
         inputs => "inputs", outputs => "outputs", labels => "label", args => "args",
         requires => "require", check => "check", fix => "fix", run => "run",
+        probe => "probe", plan => "plan", apply => "apply", drift => "drift",
+        destroy => "destroy",
         version => "version", env_drop => "env-drop", pins => "pin", prune => "prune",
         caches => "cache", providers => "provide", network => "network", cwd => "cwd",
         versions => "versions", default_version => "default-version",

@@ -1,0 +1,33 @@
+{
+  "//": "The stack of e2e-tofu.sh: nothing but the stamp relmap's probe reads, so no provider is downloaded. The version and build reach it only through the vars file relmap writes (-var-file), never through argv. terraform_data.relmap is replaced when the build changes, and since is timestamp(), unknown until the apply: the time the build was applied, not the time of the plan, which plantimestamp() would give, and which comes before the approval. ignore_changes keeps the input otherwise, so a plan of what is live changes nothing (OpenTofu 1.13.9: since is the apply time, a later plan exits 0 with -detailed-exitcode).",
+  "terraform": {
+    "backend": {
+      "local": {}
+    }
+  },
+  "variable": {
+    "relmap": {
+      "type": "object({ id = string, environment = string, deployment = string, line = string, channel = string, version = string, build = string, build_commit = string, tag = string, direction = string, previous_version = string, previous_build = string, image = string, files = map(string), settings = map(string) })"
+    }
+  },
+  "resource": {
+    "terraform_data": {
+      "relmap": {
+        "triggers_replace": ["${var.relmap.build}"],
+        "input": {
+          "version": "${var.relmap.version}",
+          "build": "${var.relmap.build}",
+          "since": "${timestamp()}"
+        },
+        "lifecycle": {
+          "ignore_changes": ["input"]
+        }
+      }
+    }
+  },
+  "output": {
+    "relmap": {
+      "value": "${merge({ schema = \"relmap.deploy-live/1.0\", state = \"live\" }, terraform_data.relmap.output)}"
+    }
+  }
+}

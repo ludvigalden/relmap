@@ -19,7 +19,7 @@ mod infer;
 mod link;
 mod repository;
 mod rules;
-mod target;
+pub mod target;
 mod template;
 mod tree;
 mod wildmatch;
@@ -179,6 +179,20 @@ impl Model {
     /// The delivery target named `name`.
     pub fn target(&self, name: &str) -> Option<&Target> {
         self.targets.get(name).map(|target| &target.value)
+    }
+
+    /// Each delivery target with where it is declared, by name.
+    pub fn target_sites(&self) -> impl Iterator<Item = (&Target, &Site)> {
+        self.targets
+            .values()
+            .map(|target| (&target.value, &target.site))
+    }
+
+    /// Each artifact with where it is declared, in declaration order.
+    pub fn artifact_sites(&self) -> impl Iterator<Item = (&Artifact, &Site)> {
+        self.artifacts
+            .iter()
+            .map(|artifact| (&artifact.value, &artifact.site))
     }
 
     /// Each area pattern the map declares, with whether the area holds

@@ -1,0 +1,99 @@
+# Plans a branch's deployments with `relmap deploy plan`. See README.md
+# beside this file.
+name: Plan relmap deployments
+description: >-
+  Run `relmap deploy plan` for the branch: with stage desired, the
+  environments to probe; with stage decide, the plan judged by the probe
+  jobs' documents, the environments with something to apply in order,
+  and what waits or is blocked.
+
+inputs:
+  stage:
+    description: "desired (`--no-probe`: the environments to probe) or decide (`--live`: judge the probe jobs' documents)."
+    required: true
+  live:
+    description: The decide stage's directory holding the probe jobs' live-<environment>.json documents.
+    default: ""
+  environments:
+    description: >-
+      At the decide stage, the desired stage's environments output: an
+      environment of it without a probe document under live (its probe
+      job failed), and every one that follows it, is left out of the
+      plan and output as unprobed-environments, and the others are
+      planned. Without it, every environment's document is required.
+    default: ""
+  branch:
+    description: The branch whose channels may deploy; by default the one the run is for.
+    default: ${{ github.ref_name }}
+  environment:
+    description: Plan only this environment.
+    default: ""
+  to:
+    description: With environment, at the decide stage, the published version to roll that environment to (break-glass).
+    default: ""
+  now:
+    description: The time to judge soaks at, RFC 3339; by default the clock. For tests.
+    default: ""
+  remote:
+    description: The remote whose tags relmap reads.
+    default: origin
+  out:
+    description: The directory to write plan.json to; by default under the runner's temporary directory.
+    default: ""
+  working-directory:
+    description: The repository root holding map/, from the workspace.
+    default: "."
+
+outputs:
+  plan:
+    description: The path of the plan document (relmap.deploy-plan/1.0), plan.json.
+    value: ${{ steps.plan.outputs.plan }}
+  head:
+    description: The commit the plan was made at; the probe and apply jobs check it out.
+    value: ${{ steps.plan.outputs.head }}
+  environments:
+    description: >-
+      A JSON array of the plan's environments in order, each
+      {name, observe, apply, approval, after}: the probe matrix. observe
+      is the unprotected GitHub environment of the read-only identity,
+      <name>-observe; after, the environments it follows.
+    value: ${{ steps.plan.outputs.environments }}
+  count:
+    description: How many environments the environments output holds.
+    value: ${{ steps.plan.outputs.count }}
+  apply-environments:
+    description: >-
+      At the decide stage, a JSON array of the environments with an item
+      to deploy, or one that can clear in this run, in order, shaped as
+      environments: the apply matrix.
+    value: ${{ steps.plan.outputs.apply-environments }}
+  apply-count:
+    description: How many environments the apply-environments output holds.
+    value: ${{ steps.plan.outputs.apply-count }}
+  waiting:
+    description: A JSON array of the waiting deployments, each {id, reason, until (with a soak)}.
+    value: ${{ steps.plan.outputs.waiting }}
+  blocked:
+    description: A JSON array of the blocked and error deployments, each {id, state, reason, code}; the workflow fails the run when it is not empty.
+    value: ${{ steps.plan.outputs.blocked }}
+  unprobed-environments:
+    description: At the decide stage with environments, a JSON array of the names left out of the plan for want of a probe document.
+    value: ${{ steps.plan.outputs.unprobed-environments }}
+
+runs:
+  using: composite
+  steps:
+    - id: plan
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/plan.sh"'
+      env:
+        INPUT_STAGE: ${{ inputs.stage }}
+        INPUT_LIVE: ${{ inputs.live }}
+        INPUT_ENVIRONMENTS: ${{ inputs.environments }}
+        INPUT_BRANCH: ${{ inputs.branch }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_TO: ${{ inputs.to }}
+        INPUT_NOW: ${{ inputs.now }}
+        INPUT_REMOTE: ${{ inputs.remote }}
+        INPUT_OUT: ${{ inputs.out }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}

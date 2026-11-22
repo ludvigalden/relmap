@@ -1,0 +1,31 @@
+relmap deploy probe --prepare DIR: what the directory holds
+
+For each deployment the probe judges `deploy` or `waiting` with a
+target version (a build to roll forward or back to, or the live build
+to reconcile), and whose deploy action has a plan form, the plan form
+runs once, handed the direction an apply would take, and DIR holds:
+
+  DIR/<id>/plan            the plan file the form wrote ($RELMAP_DEPLOY_PLAN);
+                           deploy apply --prepared DIR applies it
+  DIR/<id>/prepared.json   the probe document's `prepared` object of the
+                           deployment: {"build", "path", "version"}, with
+                           `path` = "<id>/plan", relative to DIR
+  DIR/<id>/plan.txt        what the plan form printed on stdout, every
+                           secret value the task knew masked, for a
+                           reviewer to read before approving
+
+<id> is the deployment id, `<artifact>@<target>/<env>`: it holds a
+slash, so DIR/<id>/ is two directories deep (api-image@api-run/staging/),
+each made private (mode 0700): a saved plan can hold a stack's values
+in clear. deploy apply --prepared DIR refuses a deployment whose plan
+names another `prepared` path than "<id>/plan", whose plan file is
+missing, or whose prepared.json names another build than its target
+(RELMAP-DEP010).
+
+deploy probe --to VERSION prepares for that version, as a plan with
+--to judges it.
+
+The CLI of the frozen contract (design 6.1) also takes --now RFC3339 on
+deploy probe, as on plan and apply: the time the probe document is
+stamped with (`probed_at`), so a fixture can compare it with a fixed
+oracle. Without it, the clock's.

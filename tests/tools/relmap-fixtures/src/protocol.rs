@@ -75,8 +75,8 @@ pub(crate) fn list(options: &Options, cases: &[Case]) -> Exit {
                 "role": "overlay",
             }));
         }
-        if let Some(layer) = &case.layer {
-            deps.push(json!({ "rel": "uses", "path": fixture_path(layer), "role": "layer" }));
+        for layer in &case.layers {
+            deps.push(json!({ "rel": "uses", "path": fixture_path(&layer.dir), "role": "layer" }));
         }
         if let Some(home) = &case.config_home {
             deps.push(json!({ "rel": "uses", "path": fixture_path(home), "role": "config-home" }));
