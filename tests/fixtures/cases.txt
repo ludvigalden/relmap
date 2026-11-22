@@ -13713,6 +13713,112 @@ case invalid-ctxmod-manifest-unreadable
     errors RELMAP-MAP011 RELMAP-MAP012
     stderr context.internal/module.yaml cannot be read for its identity
 
+# ---- ctxmod work items ----
+
+# The ctxmod library declares the work resolver: a work reference is a
+# ctxmod work item, handed with every other reference of the run to
+# `ctxmod work tests --resolve`, which answers with the work-test
+# directory of the item and of each item beneath it that has one, in
+# the work store: ITEM/tests/<repository>/, mirroring the repository.
+# The stub answers as ctxmod from run/libs/ctxmod-work's recordings,
+# which place the epic's and its task's directories under %case%/store.
+case libs-ctxmod-work-resolves-items
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/resolve:%tree%/rec/versions
+    run test --work vdwg --only demo.ov --json
+    exit 0
+    errors
+    stdout {"type":"work-dir","dir":"%case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo","boundary":"outside-repository","ref":"work:demo::hqqzgbjmrrrqgdkf::items/vdwgsgzfrs","label":"Checkout flow","requested":true}
+    stdout {"type":"work-dir","dir":"%case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo","boundary":"outside-repository","ref":"work:demo::hqqzgbjmrrrqgdkf::items/drptkdhhtj","label":"Card declined","requested":false}
+    stdout "mirror":"pkg/a/x.t","placed":"pkg/a/zz_x.t","method":"overlay","task":"demo.ov@pkg/a","status":"passed"
+    stdout "mirror":"pkg/b/y.t","placed":"pkg/b/zz_y.t","method":"overlay","task":"demo.ov@pkg/b","status":"passed"
+    stdout "scope":"work","work":{"dirs":2,"tests":2,"boundary":"outside-repository"}
+    file-holds %case%/stub.log ctxmod work tests --resolve vdwg\n
+
+# plan test --work asks the same resolver and runs nothing.
+case libs-ctxmod-work-plan
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/resolve:%tree%/rec/versions
+    run plan test --work vdwg --only demo.ov
+    exit 0
+    stderr-lacks error
+    stdout work-dir %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo (Checkout flow): outside-repository
+    stdout work-dir %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo (Card declined): outside-repository
+    file-holds %case%/stub.log ctxmod work tests --resolve vdwg\n
+    no-file seen/overlay-a.json
+
+# A reference ctxmod refuses (no item, a record that is not one, an
+# archived item) is a usage error with ctxmod's own words; every
+# reference of the run went to the one process.
+case libs-ctxmod-work-unknown
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/unknown:%tree%/rec/versions
+    run test --work vdwg nobody --only demo.ov
+    exit 2
+    errors RELMAP-REQ031
+    stderr ctxmod.ctxmod: error: CTX-WRK004: no work record matches nobody
+    file-holds %case%/stub.log ctxmod work tests --resolve vdwg nobody\n
+    no-file seen/overlay-a.json
+
+# Another store's canonical reference is unavailable here: nothing
+# runs, the epic's directory included.
+case libs-ctxmod-work-unavailable
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/unavailable:%tree%/rec/versions
+    run test --work vdwg work:lib::bbbbbbbbbbbbbbbb::items/bcdfbcdfbc --only demo.ov
+    exit 3
+    errors RELMAP-EXE080
+    stderr work:lib::bbbbbbbbbbbbbbbb::items/bcdfbcdfbc is not available here: it names store bbbbbbbbbbbbbbbb
+    no-file seen/overlay-a.json
+
 # ---- git library ----
 
 # git.commit-lint: each commit of the range, its message to commitlint.
