@@ -1065,8 +1065,8 @@ fn plan(session: &Session<'_>, args: &PlanArgs) -> Exit {
                 .iter()
                 .map(|deployment| deployment.item(None))
                 .collect();
-            let targets = judge::judge(&blind, args.to.as_deref(), now, &BTreeMap::new())
-                .unwrap_or_default();
+            let targets =
+                judge::judge(&blind, args.to.as_deref(), now, &BTreeMap::new()).unwrap_or_default();
             for (at, deployment) in deployments.into_iter().enumerate() {
                 let candidate = targets
                     .get(at)
