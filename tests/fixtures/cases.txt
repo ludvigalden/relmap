@@ -8275,6 +8275,25 @@ case run-tools-doctor-ok
     exit 0
     stdout tool demo.rt ok version 3.1.4 provenance store:
 
+# Named, `tools doctor` asks about those tools alone, used or not; a
+# name no tool has is a usage error, as for `tools install`.
+case run-tools-doctor-named
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor demo.stub
+    exit 0
+    stdout tool demo.stub ok version 1.2.3 provenance host:
+    stdout-lacks demo.rt
+
+case run-tools-doctor-named-unknown
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor demo.nope
+    exit 2
+    stderr relmap: no tool is named demo.nope
+
 # The local tool lock lies under map.local/ and is no map document: the
 # map reads as before once it is written.
 case run-tool-lock-not-a-map-document

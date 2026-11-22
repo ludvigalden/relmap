@@ -28,9 +28,10 @@ pub(crate) enum ToolsCommand {
     /// recipe provides, and record what was resolved in
     /// map.local/tools.lock.kdl
     Install(ToolsInstallArgs),
-    /// Say, tool by tool, whether it can be had as things stand and why
-    /// not, installing nothing
-    Doctor(ToolsArgs),
+    /// Say, for the named tools or every tool a check, fix, test or
+    /// install of the whole repository would use, whether it can be had
+    /// as things stand and why not, installing nothing
+    Doctor(ToolsDoctorArgs),
     /// List the versions a tool publishes, newest first, and its named
     /// versions
     Versions(ToolsVersionsArgs),
@@ -76,6 +77,21 @@ pub(crate) struct ToolsArgs {
     /// Write one JSON record per tool instead of one line
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsDoctorArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON record per tool instead of one line
+    #[arg(long)]
+    json: bool,
+    /// The tools to ask about, each by its NS.NAME (default: every tool
+    /// in use)
+    #[arg(value_name = "NS.TOOL")]
+    tools: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -580,18 +596,11 @@ fn install(args: ToolsInstallArgs) -> Exit {
         Err(error) => return super::store_refusal(args.json, &error),
     };
     let used = used(&world);
-    let names = if args.tools.is_empty() {
-        used.clone()
-    } else {
-        args.tools.clone()
+    let names = match named(&store, &args.tools) {
+        Ok(names) if names.is_empty() => used.clone(),
+        Ok(names) => names,
+        Err(exit) => return exit,
     };
-    let known: Vec<&str> = store.tool_names().collect();
-    for name in &names {
-        if !known.contains(&name.as_str()) {
-            eprintln!("relmap: no tool is named {name}");
-            return Exit::Usage;
-        }
-    }
     if args.json {
         println!("{}", header("tools install", &world, &store));
     }
@@ -617,7 +626,20 @@ pub(super) fn write_lock(store: &Store) {
     }
 }
 
-fn doctor(args: ToolsArgs) -> Exit {
+/// The tools named on the command line, each declared; a name no tool
+/// has is a usage error.
+fn named(store: &Store, names: &[String]) -> Result<Vec<String>, Exit> {
+    let known: Vec<&str> = store.tool_names().collect();
+    for name in names {
+        if !known.contains(&name.as_str()) {
+            eprintln!("relmap: no tool is named {name}");
+            return Err(Exit::Usage);
+        }
+    }
+    Ok(names.to_vec())
+}
+
+fn doctor(args: ToolsDoctorArgs) -> Exit {
     // Whether a tool can be had is no question of the lock: doctor never
     // writes it, so it does not hold the host to what it records either.
     let options = Options {
@@ -630,14 +652,19 @@ fn doctor(args: ToolsArgs) -> Exit {
         Ok(found) => found,
         Err(exit) => return exit,
     };
+    let used = used(&world);
+    let names = match named(&store, &args.tools) {
+        Ok(names) if names.is_empty() => used.clone(),
+        Ok(names) => names,
+        Err(exit) => return exit,
+    };
     if args.json {
         println!("{}", header("tools doctor", &world, &store));
     } else {
         println!("store {}", store.root().display());
         println!("platform {}", store.platform().id());
     }
-    let used = used(&world);
-    resolve_each(&store, &used, &used, args.json)
+    resolve_each(&store, &names, &used, args.json)
 }
 
 /// `relmap tools versions NAME`: what the tool lists, newest first.
