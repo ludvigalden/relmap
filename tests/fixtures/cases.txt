@@ -3431,6 +3431,25 @@ case decide-targets-text
     stdout target pkg-es-cli cli-wrapper npm kind npm-registry access public channel-tags [next rc]
     stdout decide branch=main head=c0ffee0000000000000000000000000000000033 channels=[rc stable] decisions=10 release=2 published=5 none=1 error=2
 
+# Settings a target's kind does not take, a missing registry or bucket
+# URL, and object key templates that name an unknown placeholder or no
+# file fail vet map.
+case invalid-target-declarations
+    kind relmap
+    fixture tern
+    layer invalid/target-declarations
+    run vet map
+    exit 1
+    errors RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016
+    stderr target tagged-release kind=github-release has channel-tag, which only npm-registry and oci-registry targets take
+    stderr target no-registry kind=oci-registry names no registry
+    stderr target no-url kind=object-store names no url
+    stderr target ftp-store kind=object-store has url "ftp://tern-downloads/cli", which names no bucket
+    stderr target unknown-placeholder kind=object-store has key "{line}/{sha}/{file}", which names placeholder {sha}
+    stderr target one-key kind=object-store has key "{line}/{version}", which does not name {file}
+    stderr target misplaced kind=npm-registry has registry, which only oci-registry targets take
+    stderr target misplaced kind=npm-registry has url, which only object-store targets take
+
 # rc.3 sealed without the tab fix its release commit holds: neither
 # included nor deferred, it is unreleased code, and rc.3 is not
 # released. rc.2's release commit is before the fix, so rc.2 still is.

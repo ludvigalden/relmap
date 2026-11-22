@@ -19,6 +19,7 @@ mod infer;
 mod link;
 mod repository;
 mod rules;
+mod target;
 mod template;
 mod tree;
 mod wildmatch;
