@@ -35,6 +35,12 @@ outputs:
   sums:
     description: The sha256sum lines the tag's annotation lists, sorted by name.
     value: ${{ steps.mint.outputs.sums }}
+  oci:
+    description: >-
+      The `oci sha256:DIGEST  FILE` lines the tag's annotation lists, the
+      manifest digest of each OCI image layout archive, sorted by name;
+      empty when the release has none.
+    value: ${{ steps.mint.outputs.oci }}
 
 runs:
   using: composite

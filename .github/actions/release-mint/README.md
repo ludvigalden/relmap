@@ -24,7 +24,10 @@ token](#the-release-token).
 - Name: the decision's `tag`; object: its `build_commit`.
 - Message: `tag_message` on the first line, a blank line, then the
   `sha256sum` lines of every file of the release (all artifacts, all
-  platforms), sorted by name:
+  platforms), sorted by name; then, when the release has OCI image
+  layout archives (`*.oci.tar`), a blank line and one
+  `oci sha256:DIGEST  FILE` line per archive, the digest of the one
+  manifest its `index.json` names, sorted by name:
 
   ```text
   blake3:…
@@ -33,10 +36,22 @@ token](#the-release-token).
   7d1e…  tern-1.4.0-x86_64-unknown-linux-gnu.tar.gz
   a4f2…  tern-api-1.4.0.oci.tar
   c8e0…  tern-runtime-1.4.0.tgz
+
+  oci sha256:5e3a…  tern-api-1.4.0.oci.tar
   ```
 
 `git cat-file tag <tag>` shows what was released, and the GitHub
-release's `SHA256SUMS` is the same lines for its own files.
+release's `SHA256SUMS` is the same lines as the second block for its
+own files. The manifest digest is what release-oci pushes the image
+as, what release-verify holds the registry's version tag to, and what
+`relmap deploy` pins a deployment's image by
+(`REGISTRY/REPOSITORY@sha256:…`), never by its mutable tag. Readers of
+the digest lines (`tag_read` in [`../release-lib`](../release-lib/README.md))
+read the second block only. The grammar is relmap's `relmap.tag`, frozen with the deployment
+contract in relmap's `tests/fixtures/contract/deploy/tag-grammar.txt`.
+
+An archive named `*.oci.tar` that is no OCI image layout of one
+manifest fails the step before anything is written.
 
 It is written through the Git database API: `POST git/tags` makes the
 tag object, then `POST git/refs` the ref, which fails when the ref
@@ -47,8 +62,12 @@ exists, so a tag made meanwhile by anyone is never taken over.
 - No tag yet: it is minted. A stray tag object from a run that failed
   before its ref is harmless; the re-run makes another.
 - A tag of that name exists: it is accepted only when it is annotated,
-  peels to `build_commit`, its first line is `tag_message`, and its
-  digest lines equal those of `files`; the step then changes nothing.
+  peels to `build_commit`, its first line is `tag_message`, its digest
+  lines equal those of `files`, and its OCI lines those of the
+  archives; the step then changes nothing. A tag minted before
+  release-mint wrote OCI lines (it has none) is accepted with a
+  warning: it is never rewritten, and `relmap deploy` refuses to deploy
+  its image (`tag-incomplete`).
   Anything else fails the step without writing: a lightweight tag,
   another commit, another message, another list of files, or files
   rebuilt with other digests (a build that is not reproducible cannot
@@ -73,6 +92,7 @@ exists, so a tag made meanwhile by anyone is never taken over.
 | `tag`     | the tag's name                                    |
 | `created` | `true` when this run created it, else `false`     |
 | `sums`    | the sha256sum lines the tag lists, sorted by name |
+| `oci`     | the `oci sha256:DIGEST  FILE` lines it lists      |
 
 ## The release token
 
@@ -102,8 +122,10 @@ release there: a fresh mint listing all five files of four artifacts; a
 re-run once minted; a re-run after the tag object or the ref fails; a
 rebuild with other digests; a missing file; a `SHA256SUMS` beside the
 files; a lightweight tag, one at another commit, one with another
-message and one listing other files; a `published` decision with and
-without its tag; a `none` decision; GitHub refusing the token (HTTP 403) the tag object and the ref.
+message and one listing other files; a tag minted before the OCI
+lines, one listing another manifest digest, one with a line after the
+digests that is no OCI line, and an `*.oci.tar` that is no layout; a
+`published` decision with and without its tag; a `none` decision; GitHub refusing the token (HTTP 403) the tag object and the ref.
 
 ```sh
 .github/actions/release-mint/test.sh
