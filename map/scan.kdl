@@ -1,16 +1,21 @@
 // What this repository refuses to publish: references into a
-// work-tracking store, in its files, its paths and the commits of the
-// last hundred. The fixture corpus plants every shape on purpose, so
-// the patterns are off there, each with its reason.
+// work-tracking store, and tracking ids such as a letter and two to four
+// digits or a lettered ledger number, in its files, its paths and the
+// commits of the last hundred. The fixture corpus plants every shape on
+// purpose, and recorded linter output carries rule codes of that shape,
+// so the patterns are off there, each with its reason.
 repo relmap {
     import "$relmap/profiles/core/patterns.kdl"
 
     scan {
         use core.work-ref
+        pattern tracking-id #"\b[ESIT](?:\d{2,3}|[1-9]\d{3})\b"#
+        pattern ledger-id #"(?:^|[^A-Za-z0-9-])[DAFG]-(?:[A-Z]\d{2,3}-)?\d{1,4}\b"#
         disable work-ref.work-scheme "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
         disable work-ref.work-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
         disable work-ref.store-id "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
         disable work-ref.work-entry "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
         disable work-ref.work-state "tests/fixtures/scan/**" "tests/fixtures/cases.txt" reason="the scan's fixtures plant each shape it refuses"
+        disable tracking-id "tests/fixtures/run/base/scenarios/records/parse-ruff.jsonl" "tests/fixtures/run/base/scenarios/records/parse-sarif.jsonl" "tests/fixtures/run/parsers/replay/ruff-check/stdout" "tests/fixtures/run/parsers/replay/ruff-sarif/stdout" "tests/fixtures/run/libs/python/rec/ruffcheck-findings/ruff/check.--no-fix/stdout" "tests/fixtures/run/libs/python/expect/ruffcheck-findings.jsonl" reason="recorded ruff output names its rule codes, a letter and three digits"
     }
 }
