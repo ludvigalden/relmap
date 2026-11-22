@@ -49,8 +49,12 @@ impl Root {
                 Some("expected"),
             )?;
         }
-        if let Some(layer) = &case.layer {
-            copy_tree(&fixtures.join(layer), &target, None)?;
+        for layer in &case.layers {
+            let at = match &layer.at {
+                Some(at) => target.join(at),
+                None => target.clone(),
+            };
+            copy_tree(&fixtures.join(&layer.dir), &at, None)?;
         }
         copy_tree(library, &dir.join("pkg").join("kdl"), None)?;
         Ok(target)

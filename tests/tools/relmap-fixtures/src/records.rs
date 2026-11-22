@@ -14,6 +14,9 @@ pub(crate) struct Places<'a> {
     /// Write the levelled records to the expected file instead of
     /// comparing.
     pub(crate) bless: bool,
+    /// An in-history case's commits, fixture hash to real: what a file
+    /// the run wrote names is mapped back before it is compared.
+    pub(crate) history: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 /// The text after the first run of ASCII digits (and `-`) at `at`.
