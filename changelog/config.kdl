@@ -12,4 +12,9 @@ changelog {
     exempt style subject="style: " scoped=#true
     exempt build subject="build: " scoped=#true
     exempt config subject="config: " scoped=#true
+
+    // Two merges of the main branch into a feature branch whose
+    // conflict resolutions brought in no change of their own.
+    exempt-commit "d0b7162bf017a6c8aede16c3611831cc3c3f6d97" reason="merges main into a feature branch; its resolution changes nothing of its own"
+    exempt-commit "c1b92868ef343b6c2700620b05f79f0b7b50d897" reason="merges main into a feature branch; its resolution changes nothing of its own"
 }
