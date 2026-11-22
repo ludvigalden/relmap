@@ -29,10 +29,12 @@ pub enum ActionKind {
     Lint,
     Test,
     Run,
+    /// Probes and applies a deployment; only `relmap deploy` runs one.
+    Deploy,
 }
 
 impl ActionKind {
-    pub const ALL: [ActionKind; 8] = [
+    pub const ALL: [ActionKind; 9] = [
         ActionKind::Install,
         ActionKind::Generate,
         ActionKind::Build,
@@ -41,6 +43,7 @@ impl ActionKind {
         ActionKind::Lint,
         ActionKind::Test,
         ActionKind::Run,
+        ActionKind::Deploy,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -53,6 +56,7 @@ impl ActionKind {
             ActionKind::Lint => "lint",
             ActionKind::Test => "test",
             ActionKind::Run => "run",
+            ActionKind::Deploy => "deploy",
         }
     }
 
@@ -497,6 +501,8 @@ pub enum OutcomeClass {
     Findings,
     Error,
     Skip,
+    /// A deploy probe's "nothing is deployed here"; elsewhere clean.
+    Absent,
 }
 
 /// `outcome CLASS [exit=N] [match=REGEX] [stream=…] [reason=…]`, tried
@@ -585,6 +591,30 @@ pub struct Form {
 }
 
 impl Form {
+    /// Whether an `outcome absent` of the form holds for an exit and
+    /// what the process printed: a deploy probe's "nothing deployed".
+    pub fn absent(&self, exit: Option<i32>, stdout: &[u8], stderr: &[u8]) -> bool {
+        self.outcomes.iter().any(|outcome| {
+            if outcome.class != OutcomeClass::Absent
+                || outcome.exit.is_some_and(|code| exit != Some(code))
+            {
+                return false;
+            }
+            let Some(pattern) = &outcome.pattern else {
+                return true;
+            };
+            let Ok(regex) = regex::Regex::new(pattern) else {
+                return false;
+            };
+            let holds = |bytes: &[u8]| regex.is_match(&String::from_utf8_lossy(bytes));
+            match outcome.stream.unwrap_or(self.stream) {
+                Stream::Stdout => holds(stdout),
+                Stream::Stderr => holds(stderr),
+                Stream::Both => holds(stdout) || holds(stderr),
+            }
+        })
+    }
+
     pub fn new(argv: &[&str]) -> Form {
         Form {
             argv: argv.iter().map(|arg| arg.to_string()).collect(),
@@ -612,6 +642,48 @@ pub enum WorkDir {
     Unit,
     /// A directory, from the repository root; placeholders allowed.
     Path(String),
+}
+
+/// The forms of a deploy action: `probe` and `apply` required, `plan`
+/// and `drift` optional, `destroy` reserved and never run.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeployForms {
+    pub probe: Option<Form>,
+    pub plan: Option<Form>,
+    pub apply: Option<Form>,
+    pub drift: Option<Form>,
+    pub destroy: Option<Form>,
+}
+
+/// One form of a deploy action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DeployForm {
+    Probe,
+    Plan,
+    Apply,
+    Drift,
+}
+
+impl DeployForm {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeployForm::Probe => "probe",
+            DeployForm::Plan => "plan",
+            DeployForm::Apply => "apply",
+            DeployForm::Drift => "drift",
+        }
+    }
+}
+
+impl DeployForms {
+    pub fn form(&self, form: DeployForm) -> Option<&Form> {
+        match form {
+            DeployForm::Probe => self.probe.as_ref(),
+            DeployForm::Plan => self.plan.as_ref(),
+            DeployForm::Apply => self.apply.as_ref(),
+            DeployForm::Drift => self.drift.as_ref(),
+        }
+    }
 }
 
 /// Which form of an action a task runs.
@@ -704,6 +776,8 @@ pub struct Action {
     pub check: Option<Form>,
     pub fix: Option<Form>,
     pub run: Option<Form>,
+    /// A deploy action's forms.
+    pub deploy: DeployForms,
     /// Every task of the action needs the network.
     pub network: bool,
     /// A run action whose task owns the terminal.
@@ -758,6 +832,7 @@ impl Action {
             check: None,
             fix: None,
             run: None,
+            deploy: DeployForms::default(),
             network: false,
             interactive: false,
             cwd: WorkDir::Group,

@@ -13,6 +13,10 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["target"])
         .ty("ChannelTag"),
     NodeShape::new("env").under(&["target"]).ty("TargetEnv"),
+    NodeShape::new("setting")
+        .under(&["target", "env"])
+        .ty("Setting"),
+    NodeShape::new("promote").under(&["env"]).ty("Promote"),
     NodeShape::new("artifact")
         .under(&["repo"])
         .declaration()

@@ -39,6 +39,10 @@ pub const UNRELEASED_CHANGES: &str = "unreleased changes need a release record";
 /// the release is open and may still collect changes.
 pub const NOT_SEALED: &str = "release is not sealed";
 
+/// The reason of a `none` decision on a sealed release the remote has
+/// not tagged and its record yanks: it is never published.
+pub const YANKED: &str = "release is yanked";
+
 /// The reason of a `none` decision on a sealed release whose record no
 /// commit of the branch's first-parent history touched: there is no
 /// commit to build it at.
@@ -133,6 +137,8 @@ pub enum Unpublished {
     Sealed(Box<Latest>),
     /// A release record without `sealed`, still open.
     Open { version: String, tag: String },
+    /// A sealed release its record yanks: never published.
+    Yanked { version: String, tag: String },
 }
 
 /// A version as the per-version records describe it.
@@ -426,7 +432,13 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
             };
             // An ephemeral channel's releases belong to the branch that
             // cut them.
-            let in_view = state.in_view(name, channel);
+            // A yanked release the remote has tagged is out of view: the
+            // channel's current release is the one below it.
+            let in_view: Vec<&changelog_model::Release> = state
+                .in_view(name, channel)
+                .into_iter()
+                .filter(|release| release.yanked().is_none() || !tagged(release))
+                .collect();
             let planned = match in_view.first() {
                 None => Ok(State::NoRelease),
                 Some(current) if members.is_empty() => Ok(State::Undelivered {
@@ -443,6 +455,10 @@ pub fn plan(inputs: &Inputs) -> Result<Vec<Candidate>, Vec<PlanProblem>> {
                     .into_iter()
                     .rev()
                     .map(|release| match release.sealed() {
+                        Some(_) if release.yanked().is_some() => Ok(Unpublished::Yanked {
+                            version: release.version().to_owned(),
+                            tag: tag_of(line, release.version()),
+                        }),
                         Some(_) => {
                             latest(release).map(|found| Unpublished::Sealed(Box::new(found)))
                         }
@@ -498,7 +514,7 @@ pub fn cited(candidates: &[Candidate]) -> Vec<(String, &Latest)> {
                 .iter()
                 .filter_map(|version| match version {
                     Unpublished::Sealed(latest) => Some((candidate.line.clone(), latest.as_ref())),
-                    Unpublished::Open { .. } => None,
+                    Unpublished::Open { .. } | Unpublished::Yanked { .. } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -526,7 +542,7 @@ pub fn to_publish(candidates: &[Candidate]) -> Vec<String> {
                 .iter()
                 .filter_map(|version| match version {
                     Unpublished::Sealed(latest) => Some(latest.release.clone()),
-                    Unpublished::Open { .. } => None,
+                    Unpublished::Open { .. } | Unpublished::Yanked { .. } => None,
                 })
                 .collect(),
             _ => Vec::new(),
@@ -589,6 +605,12 @@ pub fn decide(
                     .map(|version| match version {
                         // With a sealed release waiting, the open one
                         // after it is no reason to block the channel.
+                        Unpublished::Yanked { version, tag } => Outcome::None {
+                            version: Some(version),
+                            tag: Some(tag),
+                            reason: YANKED,
+                            pending,
+                        },
                         Unpublished::Open { version, tag } => {
                             let open = Outcome::None {
                                 version: Some(version),
@@ -1088,6 +1110,47 @@ fn object_key(template: &str, at: &At, file: &str) -> String {
         .replace("{channel}", at.channel)
         .replace("{component}", base_of(at.component))
         .replace("{file}", file)
+}
+
+/// What `artifact` of the component at `component` is released as in
+/// `version` of `line` on `channel`: its files, and each target it is
+/// delivered to there with that target's settings.
+pub fn deliverable(
+    model: &Model,
+    identities: &Identities,
+    artifact: &Artifact,
+    component: &str,
+    line: &Line,
+    channel: &str,
+    version: &str,
+) -> (Vec<File>, Vec<To>) {
+    let files = files(artifact, component, version);
+    let package = package(identities, artifact, component);
+    let at = At {
+        line: line.name.as_str(),
+        channel,
+        version,
+        component,
+        files: &files,
+        package: package.as_deref(),
+    };
+    let targets = artifact
+        .deliveries
+        .iter()
+        .filter(|delivery| {
+            delivery
+                .channel
+                .as_ref()
+                .is_none_or(|only| only.as_str() == channel)
+        })
+        .filter_map(|delivery| to_target(model, delivery, &at))
+        .collect();
+    (files, targets)
+}
+
+/// The tag a version of `line` is published as.
+pub fn tag_name(line: &Line, version: &str) -> String {
+    tag_of(line, version)
 }
 
 /// The tag a version of `line` is published as: the line's `tag`

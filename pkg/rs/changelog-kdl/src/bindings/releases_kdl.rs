@@ -13,5 +13,6 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["section", "notes"])
         .ty("Item"),
     NodeShape::new("sealed").under(&["release"]).ty("Seal"),
+    NodeShape::new("yanked").under(&["release"]).ty("Yank"),
     NodeShape::new("notes").record().ty("Notes"),
 ];

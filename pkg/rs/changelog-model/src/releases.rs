@@ -24,6 +24,7 @@ pub struct Release {
     channel: String,
     date: String,
     sealed: Option<String>,
+    yanked: Option<String>,
     includes: Vec<String>,
     deferred: Vec<String>,
     base: Option<String>,
@@ -52,6 +53,12 @@ impl Release {
     /// The commit the release was sealed at, once it is published.
     pub fn sealed(&self) -> Option<&str> {
         self.sealed.as_deref()
+    }
+
+    /// Why the release was yanked, once it must not be deployed any
+    /// more.
+    pub fn yanked(&self) -> Option<&str> {
+        self.yanked.as_deref()
     }
 
     /// The version as SemVer precedence reads it, when it is one a
@@ -166,6 +173,10 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
                     .sealed
                     .as_ref()
                     .map(|seal| seal.at.as_str().to_owned()),
+                yanked: record
+                    .yanked
+                    .as_ref()
+                    .map(|yank| yank.reason.as_str().to_owned()),
                 includes: record
                     .includes
                     .iter()
@@ -189,6 +200,16 @@ pub fn releases_with(index: &Index, changes: &ChangeFacts) -> (Releases, Vec<Pro
                     &diagnostics::RELEASE_PATH_MISMATCH,
                     format!(
                         "release record declares {} {}, but its path names {line} {version}",
+                        release.line, release.version
+                    ),
+                ));
+            }
+            if release.yanked.is_some() && release.sealed.is_none() {
+                problems.push(Problem::new(
+                    release.path.clone(),
+                    &diagnostics::YANKED_UNSEALED,
+                    format!(
+                        "release {} {} is yanked but not sealed; only a published release can be yanked",
                         release.line, release.version
                     ),
                 ));

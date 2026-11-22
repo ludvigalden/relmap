@@ -22,6 +22,9 @@ schema changelog version="0" {
             // Added once the release is published. A seal is not content:
             // it leaves the release's identity unchanged.
             field sealed "optional<Seal>"
+            // Added to a sealed release that must not be deployed any
+            // more. Not content, like a seal: the identity is unchanged.
+            field yanked "optional<Yank>"
         }
         // Pending changes held back from this release, with the reason.
         object Deferral {
@@ -42,6 +45,9 @@ schema changelog version="0" {
         }
         object Seal {
             field at Hash
+        }
+        object Yank {
+            field reason Text
         }
         // Curated notes for one component of a release, replacing the
         // notes its included changes carry.
@@ -115,12 +121,14 @@ schema changelog version="0" {
             duplicate-keys reject
         }
         field sealed child=sealed
+        field yanked child=yanked
         children summary min-occurs=1 max-occurs=1
         children paragraph min-occurs=1 max-occurs=1
         children branch max-occurs=1
         children base max-occurs=1
         children promotes max-occurs=1
         children sealed max-occurs=1
+        children yanked max-occurs=1
         identity {
             domain releases
             compose qualified-name line version
@@ -158,6 +166,10 @@ schema changelog version="0" {
 
     node sealed type=Seal parent=release {
         field at property=at
+    }
+
+    node yanked type=Yank parent=release {
+        field reason property=reason
     }
 
     node notes role=record type=Notes {

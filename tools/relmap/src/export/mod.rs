@@ -13,6 +13,8 @@ mod plan;
 mod refs;
 mod select;
 mod state;
+
+pub(crate) use delivery::records as delivery_records;
 mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};

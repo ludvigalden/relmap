@@ -13,7 +13,7 @@ use crate::session::Session;
 use crate::vet::{self, Family, Mapped};
 
 /// The document's schema identity.
-pub(super) const SCHEMA: &str = "relmap.delivery/1.0";
+pub(super) const SCHEMA: &str = "relmap.delivery/1.1";
 
 /// The members of a version file git decides: they are taken from the
 /// written file, never compared with what the changelog derives.
@@ -57,7 +57,7 @@ pub(super) fn document(session: &Session<'_>, tree: Option<Value>) -> Option<Val
 /// Every version file the changelog derives, as written: what git
 /// decided is read from the file, everything else must equal what the
 /// changelog derives without git. A missing or differing file is named.
-fn records(
+pub(crate) fn records(
     root: &Path,
     mapped: &Mapped,
     index: &changelog_model::Index,

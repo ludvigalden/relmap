@@ -950,7 +950,8 @@ fn lay_over_action(effective: &mut EffectiveAction, configure: &Configure) {
         config_keys
     );
     replace_optional!(
-        group, batch, slots, narrow, config, timeout, check, fix, run, network, cwd, work
+        group, batch, slots, narrow, config, timeout, check, fix, run, probe, plan, apply, drift,
+        destroy, network, cwd, work
     );
 }
 

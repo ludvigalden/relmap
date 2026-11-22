@@ -15,6 +15,19 @@ use crate::model::{
 use crate::scope::Scope;
 use crate::status::{Skip, SkipReason};
 
+/// The kinds `relmap run` runs: every kind but `deploy`, which only
+/// `relmap deploy` runs.
+const RUNNABLE: [ActionKind; 8] = [
+    ActionKind::Install,
+    ActionKind::Generate,
+    ActionKind::Build,
+    ActionKind::Typecheck,
+    ActionKind::Format,
+    ActionKind::Lint,
+    ActionKind::Test,
+    ActionKind::Run,
+];
+
 /// What the caller asked relmap to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verb {
@@ -28,6 +41,9 @@ pub enum Verb {
     Install,
     /// One action by name, whatever its kind.
     Run,
+    /// One form of one deploy action, for one deployment: the caller
+    /// puts the form in the action's `run` slot and names the action.
+    Deploy,
 }
 
 impl Verb {
@@ -38,6 +54,7 @@ impl Verb {
             Verb::Test => "test",
             Verb::Install => "install",
             Verb::Run => "run",
+            Verb::Deploy => "deploy",
         }
     }
 
@@ -53,7 +70,8 @@ impl Verb {
             Verb::Fix => &[ActionKind::Generate, ActionKind::Format, ActionKind::Lint],
             Verb::Test => &[ActionKind::Test],
             Verb::Install => &[ActionKind::Install],
-            Verb::Run => &ActionKind::ALL,
+            Verb::Run => &RUNNABLE,
+            Verb::Deploy => &[ActionKind::Deploy],
         }
     }
 }
@@ -117,6 +135,9 @@ pub struct PlanRequest {
     /// The commits of each range an action on commits names (with
     /// `{base}` replaced), oldest first, as the caller listed them.
     pub commits: BTreeMap<String, Vec<String>>,
+    /// [`Verb::Deploy`]: the values of the `{deploy.*}` placeholders,
+    /// by the name after `deploy.`.
+    pub deploy: BTreeMap<String, String>,
     /// The file each listed commit's message was written to.
     pub commit_files: BTreeMap<String, String>,
     /// The commit-msg hook: the one message every action on commits
@@ -178,6 +199,7 @@ impl PlanRequest {
             hook: false,
             base: None,
             commits: BTreeMap::new(),
+            deploy: BTreeMap::new(),
             commit_files: BTreeMap::new(),
             message: None,
             unclaimed: false,
@@ -1460,6 +1482,10 @@ pub(crate) fn pick_form(verb: Verb, action: &Action) -> Option<(FormName, Mode)>
             .is_some()
             .then_some((FormName::Run, Mode::Install)),
         (Verb::Test | Verb::Run, _) => run_form(),
+        (Verb::Deploy, _) => action
+            .run
+            .is_some()
+            .then_some((FormName::Run, Mode::Normal)),
     }
 }
 
@@ -1481,7 +1507,7 @@ pub fn plan(decls: &Decls, index: &dyn Index, req: &PlanRequest) -> Plan {
 
     // ---- which actions the verb runs ---------------------------------
     let mut want: Vec<ActionKind> = req.verb.kinds().to_vec();
-    if req.verb == Verb::Run {
+    if matches!(req.verb, Verb::Run | Verb::Deploy) {
         if req.only.len() != 1 {
             plan.errors.push(PlanError::RunNeedsOneAction);
             return plan;
@@ -2708,6 +2734,12 @@ fn task_lookup(
                         .and_then(|batch| batch.order.clone())
                         .unwrap_or_else(|| "sorted".to_string()),
                 ),
+            };
+        }
+        _ if name.starts_with("deploy.") && req.verb == Verb::Deploy => {
+            return match req.deploy.get(&name["deploy.".len()..]) {
+                Some(found) => value(found.clone()),
+                None => Lookup::Unknown,
             };
         }
         "base" => {
