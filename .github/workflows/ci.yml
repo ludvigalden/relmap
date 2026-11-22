@@ -10,6 +10,8 @@
 # `check` runs the checks the map declares. The fixture suite runs in
 # four shards side by side, each taking every fourth case of the suite's
 # own list (tests/fixtures/cases.txt), so together they run every case.
+# `deploy-e2e` drives the deploy actions against that relmap and a fake
+# cloud (.github/actions/deploy-lib/e2e.sh).
 #
 # Pushes to main keep the build they save, for the next run to start
 # from. A pull request's run saves its build only for its own jobs to
@@ -136,6 +138,26 @@ jobs:
             exit 1
           fi
           relmap test --only relmap.fixtures "${cases[@]}"
+
+  # The deploy actions end to end against the relmap of this tree: a
+  # scratch repository with a fake cloud of two environments, deployed,
+  # promoted after its soak, re-run, and rolled back by a yank.
+  deploy-e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-relmap
+        with:
+          build-group: gate
+          save-cache: false
+          cache-key-files: ${{ env.TOOL_INPUTS }}
+          build-inputs: ${{ env.BUILD_INPUTS }}
+      - name: Run the deploy actions end to end
+        run: RELMAP_BIN="$(command -v relmap)" .github/actions/deploy-lib/e2e.sh
 
   # What this push releases: the release decisions whose build commit
   # this run or an earlier green run of this workflow has gated.
