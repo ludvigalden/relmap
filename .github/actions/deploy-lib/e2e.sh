@@ -12,7 +12,14 @@
 #   2. ten minutes on: production waits for its 30-minute soak
 #   3. past the soak: production deploys, behind its required reviewer
 #   4. a re-run: nothing to apply, every environment complete
-#   5. 0.2.0 yanked: both environments roll back to 0.1.0
+#   5. 0.2.0 yanked: staging rolls back to 0.1.0; a commit lands on
+#      main while production waits for its reviewer, so production's
+#      apply refuses the plan of the older head and applies nothing
+#   6. the run of the newer head: production rolls back to 0.1.0
+#
+# With real OpenTofu, step 1 also holds the stack's stamp to the time of
+# the apply, not of the plan the probe job saved, and step 2 runs the
+# drift form: a plan of what is live changes nothing.
 #
 #   RELMAP_BIN=/path/to/relmap .github/actions/deploy-lib/e2e.sh
 #
@@ -174,11 +181,20 @@ flow() {
   : >"$FAKE_CLOUD/calls"
   step desired deploy-plan/plan.sh INPUT_STAGE=desired INPUT_OUT="$run/desired" INPUT_NOW="$now" || return 1
   for env in $(output desired environments | jq -r '.[].name'); do
-    step "probe-$env" deploy-probe/probe.sh INPUT_ENVIRONMENT="$env" INPUT_OUT="$run/probe-$env" INPUT_NOW="$now" || return 1
+    step "probe-$env" deploy-probe/probe.sh INPUT_ENVIRONMENT="$env" INPUT_OUT="$run/probe-$env" INPUT_NOW="$now" \
+      INPUT_DRIFT="${drift:-false}" || return 1
     cp -R "$run/probe-$env/." "$run/evidence/"
   done
-  step decide deploy-plan/plan.sh INPUT_STAGE=decide INPUT_LIVE="$run/evidence" INPUT_OUT="$run/plan" INPUT_NOW="$now" || return 1
+  step decide deploy-plan/plan.sh INPUT_STAGE=decide INPUT_LIVE="$run/evidence" INPUT_OUT="$run/plan" INPUT_NOW="$now" \
+    INPUT_ENVIRONMENTS="$(output desired environments)" || return 1
+  # The saved plans are a moment older than the applies, as the
+  # approval makes them.
+  [ "$variant" = fake ] || sleep 2
+  # Read by step 1's check, in the condition it evals.
+  # shellcheck disable=SC2034
+  apply_started="$(date -u +%s)"
   for env in $(output decide apply-environments | jq -r '.[].name'); do
+    [ "${lands_before:-}" != "$env" ] || land
     step "apply-$env" deploy-apply/apply.sh INPUT_PLAN="$run/plan/plan.json" INPUT_ENVIRONMENT="$env" \
       INPUT_PREPARED="$run/evidence/prepared" INPUT_EVIDENCE="$run/evidence" INPUT_OUT="$run/result-$env" \
       INPUT_NOW="$now" || return 1
@@ -197,6 +213,17 @@ live_in() {
   fi
 }
 applies_run() { grep -c '^apply ' "$FAKE_CLOUD/calls" || true; }
+# A commit pushed to main from another clone, as a merge lands while a
+# protected job waits: the checkout keeps the plan's head.
+land() {
+  rm -rf "$work/other"
+  git clone -q "$work/origin.git" "$work/other"
+  echo "// A note." >>"$work/other/changelog/config.kdl"
+  git -C "$work/other" -c user.name=e2e -c user.email=e2e@relmap.invalid commit -q -a -m "changelog: a note"
+  git -C "$work/other" push -q origin HEAD:main 2>/dev/null
+}
+# Seconds since the epoch of an RFC 3339 time in UTC (GNU, then BSD).
+epoch() { date -u -d "$1" +%s 2>/dev/null || date -u -j -f %Y-%m-%dT%H:%M:%SZ "$1" +%s; }
 
 # The clock: now, and N minutes on (GNU date, then BSD date).
 t0="$(date -u +%s)"
@@ -212,11 +239,18 @@ check "1. staging deploys forward to the newest release, 0.2.0" eval \
   '[ "$(planned staging)" = "deploy forward -" ] && [ "$(live_in staging)" = 0.2.0 ]'
 check "1. production waits for staging" eval '[ "$(planned production)" = "waiting forward promotion" ] && [ "$(live_in production)" = none ]'
 check "1. the bundle's GitHub release asset is checked before applying" eval 'grep -q "^GET repos/tern-dev/tern/releases" "$FAKE_GH_LOG"'
-check "1. the probe's summary shows the saved plan's text" eval 'grep -q "^plan: api-bundle@api-run/staging nothing to 0.2.0$" "$run/summary.md"'
+if [ "$variant" = fake ]; then
+  check "1. the probe's summary shows the saved plan's text" eval 'grep -q "^plan: api-bundle@api-run/staging nothing to 0.2.0$" "$run/summary.md"'
+else
+  check "1. the stamp's since is the time of the apply, not of the saved plan" eval \
+    '[ "$(epoch "$(jq -r ".deployments[0].live.since" "$run/result-staging/result-staging.json")")" -ge "$apply_started" ]'
+fi
+check "1. the saved plan's text is not left in the probe's directory" eval '[ -z "$(find "$run/evidence/prepared" -name plan.txt)" ]'
 
-check "2. ten minutes on" flow 2 "$(at 10)"
+drift=true check "2. ten minutes on, with the drift form" flow 2 "$(at 10)"
 check "2. production waits for its soak, nothing applies" eval \
   '[ "$(planned production)" = "waiting forward soak" ] && [ "$(applied)" = "" ]'
+check "2. what is live in staging has not drifted" eval '[ "$(output probe-staging drifted)" = "[]" ]'
 
 : >"$FAKE_GH_LOG"
 check "3. past the soak" flow 3 "$(at 31)"
@@ -237,10 +271,18 @@ if [ "$variant" = fake ]; then
 }|' "$file" >"$work/yanked" && mv "$work/yanked" "$file"
   g commit -q -a -m "changelog: yank api 0.2.0"
   g push -q origin main 2>/dev/null
-  check "5. after the yank" flow 5 "$(at 50)"
-  check "5. staging and production roll back to 0.1.0, in order" eval \
+  check "5. after the yank, a commit lands before production's apply" eval 'lands_before=production; ! flow 5 "$(at 50)"'
+  check "5. both roll back in the plan, staging first, and staging does" eval \
     '[ "$(applied)" = "staging production" ] && [ "$(planned staging)" = "deploy back -" ] && [ "$(planned production)" = "deploy back -" ] &&
-     [ "$(live_in staging)" = 0.1.0 ] && [ "$(live_in production)" = 0.1.0 ]'
+     [ "$(live_in staging)" = 0.1.0 ]'
+  check "5. production's apply refuses the plan of the older head, and applies nothing" eval \
+    'grep -q "and main is at .* on origin: something landed after the plan" "$run/stderr" && [ "$(live_in production)" = 0.2.0 ] &&
+     ! grep -q "^apply api-bundle@api-run/production " "$FAKE_CLOUD/calls"'
+  lands_before=""
+  g pull -q --ff-only origin main
+  check "6. the run of the newer head" flow 6 "$(at 55)"
+  check "6. production rolls back to 0.1.0" eval \
+    '[ "$(applied)" = production ] && [ "$(planned production)" = "deploy back -" ] && [ "$(live_in production)" = 0.1.0 ]'
 fi
 
 if [ "$failures" -gt 0 ]; then
