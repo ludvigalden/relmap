@@ -1,0 +1,8 @@
+change decide-sealed-releases {
+    summary "Publish each sealed release at its release commit"
+    category breaking
+    impact public
+    touches "pkg/rs/changelog-model" "pkg/rs/release-model" "tools/relmap"
+    commit "8cc27239dca332fe29630596dd1205f89fd896a5"
+    detail "relmap decide publishes only sealed releases: a release record without sealed is open and answers none with the reason release is not sealed, and a sealed record no commit touched answers release record is not committed. For each line and channel it answers once for every release above the highest version the remote has tagged, lowest first, so two unpublished sealed versions are two release decisions. Each is built at its release commit, the newest first-parent commit that touched its record (its directory in the directory form; on a merge, the merge), given as build_commit with at_head. A release is an error instead when its release commit holds uncovered commits that reach the line (uncovered-commits) or commits of a change that needs the line's release and that no release of lower precedence carries and it does not defer (unreleased-code); work after the release commit never blocks it. A tagged current release whose tag names another commit than its release commit is the error tag-moved, with expected and found. Release decisions add identity and tag_message, and per artifact kind, checksum, version_embedded, files (the name template expanded per platform with {version}, {triple}, {binary} and {component}) and targets (name, kind, repo, access, dist_tag, formula and environments with route and main). The JSON document is schema 2; the text form adds build-commit, tag-message and file lines."
+}
