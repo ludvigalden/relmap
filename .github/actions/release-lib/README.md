@@ -57,11 +57,15 @@ document derived from one, as the scenario `FAKE_RELMAP_SCENARIO`
 names (the table is in the fake's header), and refuses any other verb
 and any flag the deploy verb does not take. As relmap does, it refuses
 a `--to` without exactly one `--env` (exit 2), probes when a plan has
-neither `--live` nor `--no-probe`, and prints its diagnostics as
-relmap renders them (`error[CODE]: MESSAGE`, then `  --> ID`), in
-relmap's words. `git` answers `fetch`, `rev-parse HEAD` and
-`ls-remote REMOTE refs/heads/BRANCH` (the tip `FAKE_GIT_TIP` names,
-else `FAKE_GIT_HEAD`), and refuses the rest.
+neither `--live` nor `--no-probe`, limits a plan with `--env` to those
+environments and lists the ones they promote from with `apply: false`
+(needing their `live-<env>.json` with `--live`), holds `apply` to the
+plan's branch tip through `git ls-remote` (`RELMAP-DEP020`;
+`--allow-behind` skips it) and to the plan's build (`RELMAP-DEP013`),
+and prints its diagnostics as relmap renders them (`error[CODE]:
+MESSAGE`, then `  --> ID`), in relmap's words. `git` answers `fetch`,
+`rev-parse HEAD` and `ls-remote [--] REMOTE refs/heads/BRANCH` (the tip
+`FAKE_GIT_TIP` names, else `FAKE_GIT_HEAD`), and refuses the rest.
 
 They answer the commands the scripts run, with the output shapes and
 error lines of the real tools: npm 10's `--json` errors and gcloud

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A stand-in for git, for the deploy actions' test.sh: the three calls
-# their scripts make, with no repository.
+# their scripts and the fake relmap make, with no repository.
 #
 #   FAKE_GIT_HEAD  the commit `git rev-parse HEAD` answers; unset, the
 #                  call fails as it does outside a repository

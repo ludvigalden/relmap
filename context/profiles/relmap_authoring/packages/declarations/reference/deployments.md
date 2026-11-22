@@ -45,16 +45,16 @@ repo tern {
 }
 ```
 
-| Node                                               | On          | Meaning                                                                                                                                                                                                 |
-| -------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind=deployment`                                  | target      | a generic deployment target; `deploy` is required                                                                                                                                                       |
-| `kind=cloudflare-worker`                           | target      | a preset of the same shape whose `deploy` defaults to `cloudflare.worker-deploy`                                                                                                                        |
-| `deploy NS.ACTION`                                 | target      | the `kind=deploy` action that probes and applies each environment                                                                                                                                       |
-| `setting NAME "VALUE"`                             | target, env | a free string setting, the env's over the target's; `{deploy.setting.NAME}` in the action, and in both files a task receives. `route=` and `main=` of a `cloudflare-worker` env are settings too        |
-| `env NAME name= channel=`                          | target      | an environment, bound to one channel; `name` is the deployment's name in the cloud. Environments of one name across targets are one GitHub environment                                                  |
-| `promote from=ENV soak="DUR" approval=environment` | env         | the env deploys a build only once the same target's `ENV` holds it live for `soak` (default: no soak); `approval` is `environment` (the GitHub environment's required reviewers, the default) or `none` |
-| `drift report` or `drift reconcile`                | env         | what a drift the probe reports does: the deployment is `blocked` (`report`, the default) or the live build is applied again (`reconcile`)                                                               |
-| `steps newest` or `steps all`                      | env         | which release the env moves to: the newest it may take (`newest`, the default) or each release in turn, the lowest published one above what is live (`all`); see "What is deployed"                     |
+| Node                                               | On          | Meaning                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind=deployment`                                  | target      | a generic deployment target; `deploy` is required                                                                                                                                                                                                                                                     |
+| `kind=cloudflare-worker`                           | target      | a preset of the same shape whose `deploy` defaults to `cloudflare.worker-deploy`                                                                                                                                                                                                                      |
+| `deploy NS.ACTION`                                 | target      | the `kind=deploy` action that probes and applies each environment                                                                                                                                                                                                                                     |
+| `setting NAME "VALUE"`                             | target, env | a free string setting, the env's over the target's; `{deploy.setting.NAME}` in the action, and in both files a task receives. `route=` and `main=` of a `cloudflare-worker` env are settings too (`cloudflare.worker-deploy` passes `route`; it ignores `main`, as the released file is what deploys) |
+| `env NAME name= channel=`                          | target      | an environment, bound to one channel; `name` is the deployment's name in the cloud. Environments of one name across targets are one GitHub environment                                                                                                                                                |
+| `promote from=ENV soak="DUR" approval=environment` | env         | the env deploys a build only once the same target's `ENV` holds it live for `soak` (default: no soak); `approval` is `environment` (the GitHub environment's required reviewers, the default) or `none`                                                                                               |
+| `drift report` or `drift reconcile`                | env         | what a drift the probe reports does: the deployment is `blocked` (`report`, the default) or the live build is applied again (`reconcile`)                                                                                                                                                             |
+| `steps newest` or `steps all`                      | env         | which release the env moves to: the newest it may take (`newest`, the default) or each release in turn, the lowest published one above what is live (`all`); see "What is deployed"                                                                                                                   |
 
 `{branch-slug}` in an env's `name` and a `destroy` form are reserved
 for preview environments and the removal of a deployment; neither is
@@ -119,7 +119,7 @@ directory removed when the form ends.
 A `{deploy.setting.NAME}` the deployment does not set does not expand:
 the form fails to plan. A setting a library makes optional is read
 where an unset one is simply absent: as `${RELMAP_DEPLOY_SETTING_NAME:-default}`
-in a `sh` form, or from `.environment.settings` of
+in a `sh` form, as the libraries' deploy actions read theirs, or from `.environment.settings` of
 `$RELMAP_DEPLOY_FILE` (`.relmap.settings` of the vars file).
 
 The vars file is the input document flattened to strings and string

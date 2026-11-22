@@ -63,7 +63,10 @@ summary, not the plan, and the apply job plans and applies in one.
 every deployment is live at its target build: `complete`, with
 `missing` and, with `drift: true`, `drifted`, as release-verify does
 for releases. The step does not fail on them; the decide stage turns
-drift into a `blocked` deployment under `drift report`.
+drift into a `blocked` deployment under `drift report`. The template
+probes a promotion source of a dispatch limited to one environment
+(deploy-plan's `source: true`) this way: its `live-<env>.json` is all
+the decide and apply jobs need of it.
 
 ## Failures
 
@@ -114,7 +117,7 @@ second probe saving afresh; a plan text holding code fences (fenced by
 more backticks) and one longer than the cut (cut, said); `to` passed as
 `--to`; staging with `split:
 false`, `drift` and `now`; `verify` with everything live and with a
-drifted deployment; relmap unable to probe (exit 3); a document of
+drifted deployment; a promotion source observed in `verify`; relmap unable to probe (exit 3); a document of
 schema `relmap.deploy-probe/2.0`; an environment relmap refuses (exit
 2); and, before relmap runs, no environment, a `split` that is no
 boolean, and tags that cannot be fetched.

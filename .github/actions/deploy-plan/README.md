@@ -39,6 +39,14 @@ planned with `--env`, each left out named in a warning and in
 staging; the workflow's `report` job fails the run on the failed job.
 Without `environments`, relmap needs every environment's document.
 
+With `environment` (a dispatch of one environment), relmap plans that
+one and still reads the environments it promotes from, transitively,
+listing them with `apply: false`: the desired stage's `environments`
+holds them marked `source: true`, for the probe matrix to observe
+(deploy-probe with `mode: verify`), and the decide stage needs their
+documents under `live` too (relmap exits 3 without one; break-glass
+with `to` reads none).
+
 ## Blocked items do not fail the step
 
 relmap exits 1 when a deployment is `blocked` (live ahead of the
@@ -85,7 +93,7 @@ environment off a release, yank the release in its release record.
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `plan`                  | the path of `plan.json` (`relmap.deploy-plan/1.0`), byte for byte relmap's                                           |
 | `head`                  | the commit planned at; the probe and apply jobs check it out                                                         |
-| `environments`          | a JSON array of the environments in plan order, each `{"name", "observe", "apply", "approval", "after"}`             |
+| `environments`          | a JSON array of the environments in plan order, each `{"name", "observe", "apply", "approval", "after", "source"}`   |
 | `count`                 | how many `environments` holds                                                                                        |
 | `apply-environments`    | `decide`: the environments with an item to deploy, or one that can clear in this run (relmap's `apply`), in order    |
 | `apply-count`           | how many `apply-environments` holds                                                                                  |
@@ -97,9 +105,10 @@ environment off a release, yank the release in its release record.
 holds the read-only identity the probe job runs under, beside the
 protected `<name>` that holds the deploy identity (the owner's
 default; see [`../deploy-lib`](../deploy-lib/README.md)). The
-environments are in the order of their first deployment in the plan's
-`order`, which relmap makes topological over `promote` edges: staging
-before production.
+environments are in the plan's order, which relmap makes topological
+over `promote` edges: staging before production. `source` is true for
+an environment the plan reads only for the promotions it sources (none
+of its deployments in `order`): probed, never applied.
 
 The job summary tables every deployment: its state and direction, the
 target version, what is live, and why it waits or is blocked.
@@ -113,7 +122,10 @@ the fake relmap replays the contract in
 (`--no-probe`, the environments with their observe names); the decide
 stage (the plan byte for byte, staging to apply, the waiting items with
 the soak's `until`, the summary); break-glass with `--env` and `--to`;
-blocked and error items (exit 1: outputs, warnings, the step passes); a
+`environment` at the desired stage (its promotion source output with
+`source: true`) and at decide (both documents read; without the
+source's, exit 3); blocked and error items, each with its code (exit 1:
+outputs, warnings, the step passes); a
 refused `--to`; relmap unable to decide (exit 3); documents of the
 schemas `relmap.deploy-plan/2.0`, `relmap.deploy-plan/1.x` and
 `relmap.deploy-probe/1.0` (refused) and `relmap.deploy-plan/1.1` (read);
