@@ -10,6 +10,10 @@
 #                    as `METHOD PATH token=TOKEN`
 #   FAKE_GH_FAIL     an extended regex over `METHOD PATH`: a matching
 #                    call fails as a server error and changes nothing
+#   FAKE_GH_FORBID   an extended regex over `METHOD PATH`: a matching
+#                    call is refused as GitHub refuses the workflow's
+#                    token a ref at a commit with other workflow files
+#                    (HTTP 403), changing nothing
 #   FAKE_GH_NO_DIGEST  set: assets carry no `digest` field
 #
 # Like GitHub, publishing a release whose tag does not exist creates a
@@ -45,6 +49,12 @@ echo "$method $path token=${GH_TOKEN:-}" >>"${FAKE_GH_TOKENS:-/dev/null}"
 if [ -n "${FAKE_GH_FAIL:-}" ] && echo "$method $path" | grep -Eq -- "$FAKE_GH_FAIL"; then
   echo '{"message":"Server Error"}'
   echo "gh: Server Error (HTTP 502)" >&2
+  exit 1
+fi
+
+if [ -n "${FAKE_GH_FORBID:-}" ] && echo "$method $path" | grep -Eq -- "$FAKE_GH_FORBID"; then
+  echo '{"message":"Resource not accessible by integration","status":"403"}'
+  echo "gh: Resource not accessible by integration (HTTP 403)" >&2
   exit 1
 fi
 

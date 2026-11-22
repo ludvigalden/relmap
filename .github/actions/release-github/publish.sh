@@ -106,7 +106,7 @@ if [ "$step" = publish ]; then
   fi
   jq -n --arg commit "$commit" '{draft: false, target_commitish: $commit}' >"$work/publish.json"
   published="$(api -X PATCH "repos/$repo/releases/$draft_id" --input "$work/publish.json")" ||
-    api_failed "could not publish the draft release $draft_id of $tag"
+    ref_failed "could not publish the draft release $draft_id of $tag"
   if ! bad="$(assets_verify "$published" "$repo" "$work/expected" "$work/SHA256SUMS")"; then
     fail "the release $tag was published, but does not carry what its tag lists:$bad"
   fi
@@ -128,7 +128,7 @@ if [ -z "$draft" ]; then
     '{tag_name: $tag, target_commitish: $commit, name: $name, body: $body,
       draft: true, prerelease: $pre}' >"$work/create.json"
   draft="$(api -X POST "repos/$repo/releases" --input "$work/create.json")" ||
-    api_failed "could not create a draft release of $tag in $repo"
+    ref_failed "could not create a draft release of $tag in $repo"
   say "created the draft release $(jq -r .id <<<"$draft") of $tag"
 else
   say "staging on the existing draft release $(jq -r .id <<<"$draft") of $tag"

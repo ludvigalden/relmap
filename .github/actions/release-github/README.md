@@ -13,15 +13,22 @@ them once per release, in the order release-plan gives them.
     step: stage
     release: ${{ toJSON(matrix.release) }}
     files: dist
+    token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 - uses: ludvigalden/relmap/.github/actions/release-mint@main
   with:
     release: ${{ toJSON(matrix.release) }}
     files: dist
+    token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 - uses: ludvigalden/relmap/.github/actions/release-github@main
   with:
     step: publish
     release: ${{ toJSON(matrix.release) }}
+    token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 ```
+
+`RELMAP_RELEASE_TOKEN` is needed wherever the release commit's workflow
+files differ from the default branch's: see [The release
+token](#the-release-token).
 
 `step` has no default, and any value but `stage` or `publish` fails
 the step before it calls GitHub.
@@ -82,19 +89,39 @@ jobs of the workflow run, which keeps the decisions it planned.
 
 ## Inputs
 
-| Input     | Default        | What it does                                                                        |
-| --------- | -------------- | ----------------------------------------------------------------------------------- |
-| `step`    |                | `stage` or `publish`                                                                |
-| `release` |                | one release or published decision (schema 3), as JSON                               |
-| `files`   |                | for `stage`, the directory of the built files                                       |
-| `target`  |                | the github-release target to publish to; by default the only one the artifacts name |
-| `token`   | `github.token` | writes the target repository's releases and reads its tags                          |
+| Input     | Default        | What it does                                                                                  |
+| --------- | -------------- | --------------------------------------------------------------------------------------------- |
+| `step`    |                | `stage` or `publish`                                                                          |
+| `release` |                | one release or published decision (schema 3), as JSON                                         |
+| `files`   |                | for `stage`, the directory of the built files                                                 |
+| `target`  |                | the github-release target to publish to; by default the only one the artifacts name           |
+| `token`   | `github.token` | writes the target repository's releases and tags; see [The release token](#the-release-token) |
 
 The target names the repository (`target github kind=github-release
 repo="owner/name"` in the map), which must hold the tag: release-mint
 mints it in the workflow's own repository unless told otherwise. The
 job needs `contents: write` on it; the workflow's own token has it only
 for its own repository.
+
+## The release token
+
+GitHub refuses to create a release, a tag or a ref (HTTP 403,
+"Resource not accessible by integration") at a commit whose
+`.github/workflows` differ from the default branch's unless the token
+may write workflows, and the workflow's own `GITHUB_TOKEN` never may,
+whatever its `contents: write`. A release is built from its own
+commit, so after any later workflow edit this is the common case. Store
+a fine-grained personal access token with _Contents: read and write_
+and _Workflows: read and write_ on the repository (or a GitHub App
+installation token with those permissions) as the secret
+`RELMAP_RELEASE_TOKEN`, and pass it:
+
+```yaml
+token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+```
+
+On a 403 from such a call the step fails with one error naming this
+cause and the secret.
 
 ## Testing
 
@@ -108,7 +135,8 @@ rebuilt after the tag was minted (mint refuses them; the publish step
 alone publishes the draft); a tag that points elsewhere, is lightweight
 or carries another message; a published release with an asset of
 another digest; the steps out of order (publish before stage or mint,
-publish with no draft) and a missing or unknown `step`. It runs each
+publish with no draft), a missing or unknown `step`, and GitHub
+refusing the token (HTTP 403) the draft, the publish and the tag's ref. It runs each
 case with and without GitHub's `digest` field.
 
 ```sh

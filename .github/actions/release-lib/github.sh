@@ -23,6 +23,19 @@ api_failed() {
   fail "$*"
 }
 
+# api_failed for a call that creates a release, a tag or a ref. GitHub
+# refuses one (HTTP 403) at a commit whose .github/workflows differ from
+# the default branch's unless the token may write workflows, which the
+# workflow's own token never may: after any later workflow edit, that is
+# every older release commit. The 403 gets one error saying so.
+ref_failed() {
+  if grep -q 'HTTP 403' "$work/api.err"; then
+    sed 's/^/  /' "$work/api.err" >&2
+    fail "$* (HTTP 403): the commit $commit of $tag carries workflow files that differ from the default branch's, and the workflow's own token (GITHUB_TOKEN) cannot create a ref there. Store a fine-grained token with Contents read/write and Workflows read/write on the repository (or a GitHub App installation token with those permissions) as the secret RELMAP_RELEASE_TOKEN, and pass it as this action's token input"
+  fi
+  api_failed "$*"
+}
+
 # Looks up the release's tag in the repository $1. Sets tag_state to
 # `absent`, or to `minted` with the annotation's digest lines in
 # $work/tag.sums. Any tag of that name that is not this release's (a

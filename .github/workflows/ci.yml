@@ -279,19 +279,26 @@ jobs:
           pattern: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
           merge-multiple: true
+      # A release commit whose workflow files differ from main's (any
+      # later workflow edit makes them differ) takes no ref from the
+      # workflow's own token: GitHub wants the Workflows permission,
+      # which only a stored token has.
       - uses: ./.github/actions/release-github
         with:
           step: stage
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ./.github/actions/release-mint
         with:
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ./.github/actions/release-github
         with:
           step: publish
           release: ${{ toJSON(matrix.release) }}
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 
   # Each line's current release is complete: published on GitHub with
   # the assets its tag lists. One whose publish broke off after the tag

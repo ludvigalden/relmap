@@ -307,10 +307,12 @@ jobs:
           step: stage
           release: ${{ toJSON(matrix.release) }}
           files: dist
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
       - uses: ludvigalden/relmap/.github/actions/release-mint@main
         with:
           release: ${{ toJSON(matrix.release) }}
           files: dist
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 
   github:
     needs: [plan, mint]
@@ -326,6 +328,7 @@ jobs:
         with:
           step: publish
           release: ${{ toJSON(matrix.release) }}
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 
   npm:
     needs: [plan, mint]
@@ -430,6 +433,16 @@ jobs:
           template: .github/formula.rb.in
           tap-token: ${{ steps.app.outputs.token }}
 ```
+
+`RELMAP_RELEASE_TOKEN` is a fine-grained token with _Contents: read and
+write_ and _Workflows: read and write_ on the repository (or a GitHub
+App installation token with those permissions), stored as a secret.
+GitHub refuses to create a release, tag or ref at a commit whose
+`.github/workflows` differ from the default branch's unless the token
+may write workflows, and `GITHUB_TOKEN` never may; a release is built
+from its own commit, so after any later workflow edit it needs the
+stored token. Without it the `mint` and `github` jobs fail with an
+error saying so (see [release-mint](../release-mint/README.md#the-release-token)).
 
 A failure stops the job it is in, and the jobs that need it; re-run
 the failed jobs of the run, which keeps the decisions it planned, and

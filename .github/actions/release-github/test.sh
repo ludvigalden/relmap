@@ -9,6 +9,10 @@
 #   .github/actions/release-github/test.sh
 #
 # Prints one line per case and exits nonzero when one fails.
+#
+# The conditions handed to check are single-quoted, expanded when it
+# evals them.
+# shellcheck disable=SC2016
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -284,6 +288,20 @@ for mode in digest download; do
   echo tampered >"$work/state/assets/$id"
   run "published release with another digest" 1 "does not carry what its tag lists: relmap-0.3.0-x86_64-unknown-linux-gnu.tar.gz (sha256"
   check "changes nothing" no_writes
+
+  # GitHub refuses the workflow's token a ref at a release commit whose
+  # workflow files differ from the default branch's: one error, naming
+  # the cause and the token to store.
+  for call in '^POST .*/releases$' '^PATCH ' 'POST .*/git/refs$'; do
+    fresh
+    build 0.3.0
+    FAKE_GH_FORBID="$call" run "GitHub refuses the token ($call)" 1 "workflow files that differ from the default branch's"
+    check "one error, naming RELMAP_RELEASE_TOKEN and the Workflows permission" eval \
+      '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && grep -q "as the secret RELMAP_RELEASE_TOKEN" "$work/stderr" && grep -q "Workflows read/write" "$work/stderr"'
+    check "publishes nothing" eval '[ "$(jq "map(select(.draft | not)) | length" "$work/state/releases.json")" = 0 ]'
+    run "re-run with a token that may" 0 "published relmap 0.3.0"
+    check "publishes" published_ok 0.3.0
+  done
 
   # The steps in the wrong order, or misnamed.
   fresh

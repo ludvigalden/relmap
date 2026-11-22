@@ -52,11 +52,11 @@ else
   jq -n --arg tag "$tag" --rawfile message "$work/message" --arg commit "$commit" \
     '{tag: $tag, message: $message, object: $commit, type: "commit"}' >"$work/tag.json"
   object="$(api -X POST "repos/$repo/git/tags" --input "$work/tag.json")" ||
-    api_failed "could not create the tag object of $tag in $repo"
+    ref_failed "could not create the tag object of $tag in $repo"
   jq -n --arg ref "refs/tags/$tag" --arg sha "$(jq -r .sha <<<"$object")" \
     '{ref: $ref, sha: $sha}' >"$work/ref.json"
   api -X POST "repos/$repo/git/refs" --input "$work/ref.json" >/dev/null ||
-    api_failed "could not create the tag $tag in $repo (it may have been created meanwhile: run again to check it)"
+    ref_failed "could not create the tag $tag in $repo (it may have been created meanwhile: run again to check it)"
   created=true
   say "minted the tag $tag at $commit in $repo"
 fi

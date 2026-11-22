@@ -12,7 +12,12 @@ does not list.
   with:
     release: ${{ toJSON(matrix.release) }}
     files: dist
+    token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
 ```
+
+The workflow's own token cannot mint a tag at a commit whose workflow
+files differ from the default branch's: see [The release
+token](#the-release-token).
 
 ## The tag
 
@@ -53,12 +58,12 @@ exists, so a tag made meanwhile by anyone is never taken over.
 
 ## Inputs and outputs
 
-| Input        | Default             | What it does                                                |
-| ------------ | ------------------- | ----------------------------------------------------------- |
-| `release`    |                     | one release or published decision (schema 3), as JSON       |
-| `files`      |                     | the directory holding exactly every file of the release     |
-| `repository` | `github.repository` | the repository to mint in, the one holding the build commit |
-| `token`      | `github.token`      | writes the repository's contents (`contents: write`)        |
+| Input        | Default             | What it does                                                                                                               |
+| ------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `release`    |                     | one release or published decision (schema 3), as JSON                                                                      |
+| `files`      |                     | the directory holding exactly every file of the release                                                                    |
+| `repository` | `github.repository` | the repository to mint in, the one holding the build commit                                                                |
+| `token`      | `github.token`      | writes the repository's contents and, for most release commits, its workflows: see [The release token](#the-release-token) |
 
 `files` must hold exactly the release's files, no more and no fewer; a
 `SHA256SUMS` there (release-github's `stage` writes one) is ignored.
@@ -69,6 +74,26 @@ exists, so a tag made meanwhile by anyone is never taken over.
 | `created` | `true` when this run created it, else `false`     |
 | `sums`    | the sha256sum lines the tag lists, sorted by name |
 
+## The release token
+
+GitHub refuses to create a release, a tag or a ref (HTTP 403,
+"Resource not accessible by integration") at a commit whose
+`.github/workflows` differ from the default branch's unless the token
+may write workflows, and the workflow's own `GITHUB_TOKEN` never may,
+whatever its `contents: write`. A release is built from its own
+commit, so after any later workflow edit this is the common case. Store
+a fine-grained personal access token with _Contents: read and write_
+and _Workflows: read and write_ on the repository (or a GitHub App
+installation token with those permissions) as the secret
+`RELMAP_RELEASE_TOKEN`, and pass it:
+
+```yaml
+token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+```
+
+On a 403 from such a call the step fails with one error naming this
+cause and the secret.
+
 ## Testing
 
 `test.sh` runs the script against the fake `gh` of
@@ -78,7 +103,7 @@ re-run once minted; a re-run after the tag object or the ref fails; a
 rebuild with other digests; a missing file; a `SHA256SUMS` beside the
 files; a lightweight tag, one at another commit, one with another
 message and one listing other files; a `published` decision with and
-without its tag; a `none` decision.
+without its tag; a `none` decision; GitHub refusing the token (HTTP 403) the tag object and the ref.
 
 ```sh
 .github/actions/release-mint/test.sh

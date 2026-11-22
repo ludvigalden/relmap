@@ -61,6 +61,19 @@ FAKE_GH_FAIL='POST .*/git/refs$' run "the ref fails" 1 "could not create the tag
 run "re-run after it (a stray tag object, no ref)" 0 "minted the tag" mint
 check "mints the tag" minted_ok
 
+# GitHub refuses the workflow's token a ref at a release commit whose
+# workflow files differ from the default branch's.
+for call in 'POST .*/git/refs$' 'POST .*/git/tags$'; do
+  fresh
+  tern_build 1.4.0
+  FAKE_GH_FORBID="$call" run "GitHub refuses the token ($call)" 1 "workflow files that differ from the default branch's" mint
+  check "one error, naming RELMAP_RELEASE_TOKEN and the Workflows permission" eval \
+    '[ "$(grep -c "^::error" "$work/stderr")" = 1 ] && said "as the secret RELMAP_RELEASE_TOKEN" && said "Workflows read/write"'
+  check "mints no tag" eval '[ "$(jq length "$FAKE_GH_STATE/refs.json")" = 0 ]'
+  run "re-run with a token that may" 0 "minted the tag" mint
+  check "mints the tag" minted_ok
+done
+
 fresh
 tern_build 1.4.0
 run "mint (to rebuild after)" 0 "" mint
