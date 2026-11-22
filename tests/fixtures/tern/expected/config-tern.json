@@ -93,6 +93,7 @@
       "ephemeral": true
     }
   ],
+  "exempt-commits": [],
   "exemptions": [
     {
       "name": "changelog",
