@@ -72,7 +72,13 @@ pub fn desired(inputs: &DesiredInputs) -> Result<Desired, Cycle> {
             if inputs.config.ephemeral(channel) {
                 continue;
             }
-            let Some(current) = state.current(name, channel) else {
+            // A yanked release is never what should be live: the highest
+            // release below it that is not yanked is.
+            let Some(current) = state
+                .in_view(name, channel)
+                .into_iter()
+                .find(|release| release.yanked().is_none())
+            else {
                 continue;
             };
             let version = current.version();
@@ -258,6 +264,24 @@ fn build_of(
         }
     }
     at.identity.clone()
+}
+
+/// The identity of the build of `artifact` of the component at
+/// `component` in `version`, as [`desired`] takes it: `None` when the
+/// version has no record of that component.
+pub fn artifact_build(
+    inputs: &DesiredInputs,
+    component: &str,
+    version: &str,
+    artifact: &str,
+) -> Option<String> {
+    let (ordered, _) = changelog_model::releases(inputs.index);
+    let state = ReleaseState::new(&ordered, inputs.config);
+    let record = inputs
+        .records
+        .iter()
+        .find(|record| record.path == component && record.version == version)?;
+    Some(build_of(inputs, &state, record, artifact))
 }
 
 /// A deploy environment a version goes to: the binding is the map's,

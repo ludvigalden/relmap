@@ -9,9 +9,13 @@
 #   fixture DIR        a directory under tests/fixtures
 #   overlay NAME       optional: <fixture>/scenarios/NAME, copied over the
 #                      fixture without its expected/ directory
-#   layer DIR          optional: a directory under tests/fixtures copied
-#                      over the fixture after the overlay; it holds only
-#                      the files a control adds or replaces
+#   layer DIR [at=AT]  optional, repeatable: a directory under
+#                      tests/fixtures copied over the fixture after the
+#                      overlay, in the order written; it holds only the
+#                      files a control adds or replaces. With at=, it is
+#                      copied to the directory AT of the composed tree
+#                      instead of its root, as the deploy cases compose
+#                      the contract documents into expected/contract
 #   path-without PROGRAM...
 #                      optional: the case runs with the harness's PATH
 #                      minus every entry that holds one of these
@@ -49,11 +53,15 @@
 #   remote-tags FILE [unfetched]
 #                      optional, in-history cases: FILE of the composed
 #                      tree (tab-separated tag, fixture commit,
-#                      identity) is served from a bare repository in the
-#                      case's scratch, set as the work tree's origin:
-#                      the mapped commits are pushed there and each row
+#                      identity, and optionally a message file) is
+#                      served from a bare repository in the case's
+#                      scratch, set as the work tree's origin: the
+#                      mapped commits are pushed there and each row
 #                      becomes an annotated tag on its commit with the
-#                      identity as its message. The work tree fetches
+#                      identity as its message, or, with the fourth
+#                      column, with the whole message that file of the
+#                      composed tree holds, kept verbatim; its first line
+#                      must be the identity. The work tree fetches
 #                      the tags unless `unfetched` is given, so their
 #                      objects exist only on the remote
 #   shallow DEPTH      optional, in-history cases: the materialised
@@ -114,9 +122,13 @@
 #   written FILE ORACLE
 #                      the run wrote FILE in the composed tree, and it
 #                      equals ORACLE, read from the committed fixture
-#                      directory as json-fixture reads, byte for byte;
-#                      a .json oracle is compared as json does first,
-#                      so a content difference names its JSON pointer
+#                      directory as json-fixture reads (or, when that
+#                      holds no such file, from the composed tree, where
+#                      a layer put it), byte for byte; a .json oracle is
+#                      compared as json does first, so a content
+#                      difference names its JSON pointer. In an
+#                      in-history case the real commits FILE names are
+#                      mapped back first, as stdout's are
 #   records FILE       stdout is JSON lines equal, record by record, to
 #                      the lines of FILE, read from the committed
 #                      fixture directory. Both sides are levelled first:
@@ -5888,7 +5900,7 @@ case invalid-run-bind-action
     stderr fix is supplied but check is absent
     stderr classes under on occurs 1 times; expected at most 0
     stderr kinds under on occurs 1 times; expected at most 0
-    stderr action.kind expects a member of ActionKind, found string "deploy"
+    stderr action.kind expects a member of ActionKind, found string "release"
     stderr check.args expects Arg, found string "{Files}"
     stderr action.timeout expects Duration, found string "10 minutes"
     stderr ok holds 300, outside the bound
@@ -30833,3 +30845,670 @@ case scan-text-at-cap
     stderr src/large.txt:5121: ticket matches "TKT-1"
     stderr-lacks over 500 KiB
     stderr 1 error(s)
+
+
+# ---- deployments -------------------------------------------------------
+
+# The deploy layer: api's image to a stack, its bundle to a worker,
+# staging then production on the stable channel, and api 3.0.0 cut over
+# 2.7.0. The layer vets clean.
+case deploy-vet-map
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    run vet map
+    exit 0
+    stdout ok: vet map
+
+# --no-probe: every deployment and environment in order, unprobed:
+# what the first CI job needs for its probe matrix.
+case deploy-plan-desired
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    run deploy plan --branch main --no-probe --now 2026-11-22T12:00:00Z --json
+    exit 0
+    errors
+    json expected/deploy-plan-desired.json
+
+# The plan contract: staging's stack takes 3.0.0, its worker already
+# runs it, production waits for the promotion from staging and for the
+# worker's soak. The probe documents the plan reads are made by
+# probing the fake cloud, and staging's is the probe contract.
+case deploy-plan-live
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    run deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    exit 0
+    errors
+    json expected/contract/plan.json
+    written fixtures/live/live-staging.json expected/contract/live-staging.json
+
+# The same plan as text.
+case deploy-plan-text
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    run deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z
+    exit 0
+    stdout deployment api-image@api-run/staging deploy version 3.0.0 direction forward
+    stdout deployment api-bundle@api-worker/production waiting version 3.0.0 direction forward reason soak until 2026-11-22T12:05:00Z waits-on [api-bundle@api-worker/staging]
+    stdout deploy plan branch=main head=c0ffee0000000000000000000000000000000035 deployments=4 deploy=1 live=1 waiting=2 blocked=0 error=0 unprobed=0
+
+# Without --live, plan probes each environment itself.
+case deploy-plan-self-probe
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    run deploy plan --branch main --env staging --now 2026-11-22T12:00:00Z --json
+    exit 0
+    json-at expected/contract/plan.json /deployments/0/state
+    json-at expected/contract/plan.json /deployments/1/state
+    json-at expected/contract/plan.json /environments/0/apply
+
+# The probe contract: production's stack is behind and gets a prepared
+# plan; its worker is absent and its action has no plan form.
+case deploy-probe-prepare
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed run/production 2.7.0 blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf 2026-11-20T10:02:00Z 38 tern-api
+    run deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    exit 0
+    errors
+    json expected/contract/live-production.json
+    file-holds fixtures/prepared/api-image@api-run/production/plan serial=38\nversion=3.0.0\nbuild=blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2
+    file-holds fixtures/prepared/api-image@api-run/production/prepared.json "path": "api-image@api-run/production/plan"
+    file-holds fixtures/prepared/api-image@api-run/production/plan.txt Plan: terraform_data.relmap 2.7.0 -> 3.0.0
+
+# Nothing deployed: the stack's {} output and the worker's "no such
+# worker" error, read by outcome absent.
+case deploy-probe-absent
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env FAKE_WORKER_MISSING 1
+    run deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    exit 0
+    errors
+    json expected/deploy-probe-absent.json
+
+# The result contract: staging's stack is applied from its prepared
+# plan and probed again; its worker is live and nothing runs for it.
+# The stack's input and vars files are the input contract.
+case deploy-apply-first
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    env FAKE_CLOUD_NOW 2026-11-22T12:07:40Z
+    run deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:03:10Z --json
+    exit 0
+    errors
+    json expected/contract/result-staging.json
+    written fixtures/cloud/state/run/staging/input.json expected/contract/input.json
+    written fixtures/cloud/state/run/staging/vars.json expected/contract/vars.json
+    file-lacks fixtures/cloud/state/calls worker/staging deploy
+
+# Applying again after success runs no apply form.
+case deploy-apply-rerun
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    env FAKE_CLOUD_NOW 2026-11-22T12:07:40Z
+    step sh fixtures/cloud/relmap-into fixtures/result-first.json deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:03:10Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:09:00Z --json
+    exit 0
+    errors
+    stdout-lacks "form": "apply"
+    stdout-lacks "outcome": "deployed"
+    stdout "complete": true
+
+# Someone deployed between the plan and the apply: DEP006, nothing
+# applied.
+case deploy-apply-stale
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed worker/staging 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T11:55:00Z 7 tern-api-staging
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --env staging --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    step sh fixtures/cloud/fake-tf seed run/staging 2.7.0 blake3:5ccee6ca2564d2f36493e4c2075983fe9fb5fb52ad47cc53d208db97f910c9cf 2026-11-22T12:01:00Z 41 tern-api-staging
+    run deploy apply --plan fixtures/plan.json --env staging --now 2026-11-22T12:03:10Z --json
+    exit 1
+    errors RELMAP-DEP006
+    stdout "code": "RELMAP-DEP006"
+    file-lacks fixtures/cloud/state/calls run/staging apply
+
+# The apply stops half way: exit 3, and the item failed.
+case deploy-apply-partial
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    step sh fixtures/cloud/fake-tf partial run/staging
+    run deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:03:10Z --json
+    exit 3
+    stdout "outcome": "failed"
+    stderr Error: the apply stopped half way
+
+# After a half-way failure the saved plan is stale, so a re-run of the
+# same plan fails too; probing, preparing and planning again deploys.
+case deploy-apply-partial-rerun
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    step sh fixtures/cloud/fake-tf partial run/staging
+    try relmap deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:03:10Z
+    try relmap deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:04:00Z
+    step sh fixtures/cloud/relmap-into fixtures/again/live-staging.json deploy probe --env staging --prepare fixtures/again --now 2026-11-22T12:05:00Z --json
+    step sh fixtures/cloud/relmap-into fixtures/again/plan.json deploy plan --branch main --env staging --live fixtures/again --now 2026-11-22T12:05:00Z --json
+    run deploy apply --plan fixtures/again/plan.json --env staging --prepared fixtures/again --now 2026-11-22T12:06:00Z --json
+    exit 0
+    errors
+    stdout "outcome": "deployed"
+    stdout "complete": true
+    file-holds fixtures/cloud/state/calls apply
+
+# One second before the worker's soak in staging ends, production's
+# worker still waits.
+case deploy-promotion-soak
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    run deploy plan --branch main --live fixtures/live --now 2026-11-22T12:04:59Z --json
+    exit 0
+    json-at expected/contract/plan.json /deployments/2/state
+    json-at expected/contract/plan.json /deployments/2/until
+    json-at expected/contract/plan.json /environments/1/apply
+
+# Once the soak ends, production's worker deploys; its stack still
+# waits for staging's.
+case deploy-promotion-soaked
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    run deploy plan --branch main --live fixtures/live --now 2026-11-22T12:05:00Z --json
+    exit 0
+    json expected/deploy-promotion-soaked.json
+
+# Production clears its promotions from staging's result document of
+# the run, and both deploy.
+case deploy-evidence
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    env FAKE_CLOUD_NOW 2026-11-22T12:07:40Z
+    step sh fixtures/cloud/relmap-into fixtures/evidence/result-staging.json deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:03:10Z --json
+    run deploy apply --plan fixtures/plan.json --env production --prepared fixtures/prepared --evidence fixtures/evidence --evidence fixtures/live --now 2026-11-22T12:40:00Z --json
+    exit 0
+    errors
+    json expected/deploy-evidence.json
+
+# Staging's result says its stack went live at 12:07:40; at 12:20
+# production's 30-minute soak has not passed.
+case deploy-evidence-soaking
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    env FAKE_CLOUD_NOW 2026-11-22T12:07:40Z
+    step sh fixtures/cloud/relmap-into fixtures/evidence/result-staging.json deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --now 2026-11-22T12:03:10Z --json
+    run deploy apply --plan fixtures/plan.json --env production --prepared fixtures/prepared --evidence fixtures/evidence --now 2026-11-22T12:20:00Z --json
+    exit 0
+    errors
+    stdout "reason": "soak"
+    stdout "complete": false
+    file-lacks fixtures/cloud/state/calls run/production apply
+
+# api 3.0.0 yanked: the workers go back to 2.7.0 without waiting for a
+# promotion, and the images cannot, since 2.7.0's tag lists no OCI
+# digest.
+case deploy-yank-rollback
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer valid/deploy-yank
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed worker/staging 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T11:55:00Z 7 tern-api-staging
+    step sh fixtures/cloud/fake-tf seed worker/production 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T11:56:00Z 3 tern-api
+    run deploy plan --branch main --now 2026-11-22T12:00:00Z --json
+    exit 1
+    errors RELMAP-DEP005 RELMAP-DEP005
+    json expected/deploy-yank-rollback.json
+
+# api 3.0.0 is not tagged yet but runs in staging: live ahead of the
+# target 2.7.0, which never moves back without a yank or --to.
+case deploy-live-ahead
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags-2.7.0.txt
+    step sh fixtures/cloud/fake-tf seed worker/staging 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T11:55:00Z 7 tern-api-staging
+    run deploy plan --branch main --env staging --now 2026-11-22T12:00:00Z --json
+    exit 1
+    errors RELMAP-DEP002 RELMAP-DEP005
+    json expected/deploy-live-ahead.json
+
+# No api tag at all: every deployment waits for a published release.
+case deploy-not-published
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags-none.txt
+    run deploy plan --branch main --env staging --no-probe --json
+    exit 0
+    errors
+    stdout "reason": "not-published"
+
+# Break-glass: --to 2.7.0 rolls staging's worker back.
+case deploy-to
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed worker/staging 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T11:55:00Z 7 tern-api-staging
+    run deploy plan --branch main --env staging --to 2.7.0 --now 2026-11-22T12:00:00Z --json
+    exit 1
+    errors RELMAP-DEP005
+    json expected/deploy-to.json
+
+# --to a version no published release of the line has: DEP008.
+case deploy-to-unknown
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    run deploy plan --branch main --env staging --to 2.9.0 --no-probe --json
+    exit 1
+    errors RELMAP-DEP008
+    stdout-lacks relmap.deploy-plan
+
+# --to rolls exactly one environment.
+case deploy-to-two-envs
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    run deploy plan --branch main --to 2.7.0 --no-probe
+    exit 2
+    stderr --to rolls one environment
+
+# A drift the probe's drift form finds blocks the deployment
+# (drift report, the default) with DEP011.
+case deploy-drift-report
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed run/production 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T09:00:00Z 39 tern-api
+    step sh fixtures/cloud/fake-tf drift run/production
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --drift --now 2026-11-22T11:58:05Z --json
+    run deploy plan --branch main --env production --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    exit 1
+    errors
+    stderr warning[RELMAP-DEP011]
+    json expected/deploy-drift-report.json
+
+# With drift reconcile, the live build is applied again.
+case deploy-drift-reconcile
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer valid/deploy-reconcile
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/fake-tf seed run/production 3.0.0 blake3:aa4d609a9b24c7e5b915b4b83d53d15ea2d9f32a0c669c4bf8f74783ebad35c2 2026-11-22T09:00:00Z 39 tern-api
+    step sh fixtures/cloud/fake-tf drift run/production
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --drift --now 2026-11-22T11:58:05Z --json
+    run deploy plan --branch main --env production --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    exit 0
+    errors
+    json expected/deploy-drift-reconcile.json
+
+# A probe that prints no document: DEP001, exit 3.
+case deploy-probe-unreadable
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env FAKE_CLOUD_ANSWER fixtures/cloud/garbage.txt
+    run deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    exit 3
+    errors RELMAP-DEP001
+    stderr api-bundle@api-worker/staging: the probe printed no JSON document
+
+# A probe that cannot say: the deployment is an error, exit 1.
+case deploy-probe-unknown
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env FAKE_CLOUD_ANSWER expected/contract/answer-unknown.json
+    run deploy plan --branch main --env staging --now 2026-11-22T12:00:00Z --json
+    exit 1
+    errors
+    stdout "reason": "probe-unknown"
+    stdout two revisions serve traffic
+
+# The live answer contract, printed by the worker's probe.
+case deploy-probe-live-answer
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env FAKE_CLOUD_ANSWER expected/contract/answer-live.json
+    run deploy probe --env production --now 2026-11-22T11:58:05Z --json
+    exit 0
+    json expected/deploy-probe-live-answer.json
+
+# --files with a file the tag lists another digest for: DEP004, and no
+# form runs.
+case deploy-files-digest
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --files fixtures/files-bad --now 2026-11-22T12:03:10Z --json
+    exit 1
+    errors RELMAP-DEP004
+    stdout "code": "RELMAP-DEP004"
+    file-lacks fixtures/cloud/state/calls apply
+
+# --files: the forms are handed the local paths.
+case deploy-files-local
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/seed-plan
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --prepare fixtures/prepared --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/relmap-into fixtures/live/live-production.json deploy probe --env production --prepare fixtures/prepared --now 2026-11-22T11:58:05Z --json
+    step sh fixtures/cloud/relmap-into fixtures/plan.json deploy plan --branch main --live fixtures/live --now 2026-11-22T12:00:00Z --json
+    run deploy apply --plan fixtures/plan.json --env staging --prepared fixtures/prepared --files fixtures/files --now 2026-11-22T12:03:10Z --json
+    exit 0
+    errors
+    file-holds fixtures/cloud/state/run/staging/input.json fixtures/files/api-3.0.0.oci.tar
+    file-holds fixtures/cloud/state/run/staging/vars.json "api-3.0.0.oci.tar":
+
+# An image from a tag minted before the oci block: DEP005.
+case deploy-tag-no-oci
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    run deploy plan --branch main --env staging --to 2.7.0 --no-probe --json
+    exit 1
+    errors RELMAP-DEP005
+    json-at expected/deploy-to.json /deployments/1/code
+    json-at expected/deploy-to.json /deployments/1/reason
+
+# The stack's action declares AWS_*: its task gets the caller's key,
+# masked in what relmap shows; the worker's task does not get it.
+case deploy-secrets
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    env AWS_SECRET_ACCESS_KEY fixture-aws-secret-value-0451
+    env FAKE_CLOUD_EXIT 7
+    run deploy probe --env staging --now 2026-11-22T11:58:02Z
+    exit 3
+    errors RELMAP-DEP001 RELMAP-DEP001
+    stderr fake-tf: AWS_SECRET_ACCESS_KEY=***
+    stderr fake-tf: AWS_SECRET_ACCESS_KEY=withheld
+    stderr-lacks fixture-aws-secret-value-0451
+
+# A feature branch deploys nothing to stable.
+case deploy-branch
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    run deploy plan --branch feature/x --no-probe --json
+    exit 0
+    errors
+    stdout "deployments": []
+    stdout "order": []
+
+# A probe document made at another commit: DEP009.
+case deploy-plan-head-elsewhere
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    step sh fixtures/cloud/relmap-into fixtures/live/live-staging.json deploy probe --env staging --now 2026-11-22T11:58:02Z --json
+    step sh fixtures/cloud/rehead fixtures/live/live-staging.json
+    run deploy plan --branch main --env staging --live fixtures/live --now 2026-11-22T12:00:00Z
+    exit 3
+    errors RELMAP-DEP009
+
+# relmap run never runs a deploy action: REQ035.
+case deploy-run-refused
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags.txt
+    run run tern.api-tofu
+    exit 2
+    errors RELMAP-REQ035
+
+# What vet map refuses of a target on its own: env and setting on a
+# kind that deploys nothing, route on a generic deployment, no deploy
+# action, a promotion from no env.
+case invalid-deploy-targets
+    kind relmap
+    fixture tern
+    layer invalid/deploy-targets
+    run vet map
+    exit 1
+    errors RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP017 RELMAP-MAP017
+    stderr target npm kind=npm-registry has env, which only deployment and cloudflare-worker targets take
+    stderr target stack has env production promote from=qa, which is no env of the target
+
+# Deployment declarations across the map: a deploy action that is no
+# action or not kind=deploy, a promotion cycle, two artifacts to one
+# target, an image no registry holds (errors), a promotion across
+# channels, files no release holds, an unimported preset action
+# (warnings), and a deploy action with no probe.
+case invalid-deploy-declarations
+    kind relmap
+    fixture tern
+    layer invalid/deploy-declarations
+    run vet map
+    exit 1
+    errors RELMAP-MAP017 RELMAP-MAP017 RELMAP-MAP017 RELMAP-MAP017 RELMAP-MAP018 RELMAP-MAP018 RELMAP-RUN009
+    stderr warning[RELMAP-MAP019]: target ring-a env production promotes from staging on channel rc
+    stderr warning[RELMAP-MAP020]: artifact api-bundle is delivered to deployment target crowded
+    stderr warning[RELMAP-MAP021]: target worker kind=cloudflare-worker deploys through cloudflare.worker-deploy by default
+    stderr action tern.stack-deploy has no probe form, which a deploy action needs
+
+# decide never publishes a yanked release.
+case decide-yanked
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer valid/deploy-yank
+    layer contract/deploy at=expected/contract
+    in-history
+    remote-tags fixtures/deploy-tags-2.7.0.txt
+    run decide --branch main
+    stdout decision api stable none version 3.0.0 tag api-v3.0.0 reason release is yanked
+
+# The delivery export leaves a yanked release out: api is at 2.7.0.
+case export-delivery-yanked
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/deploy
+    layer valid/deploy-yank
+    run export --target delivery --out out
+    exit 0
+    errors
+    file-holds out/delivery.json "id": "api-image@api-run/staging"
+    file-holds out/delivery.json "schema": "relmap.delivery/1.1"
+    file-lacks out/delivery.json "version": "3.0.0"
+
+# Only a sealed release can be yanked: REL005.
+case invalid-yank-unsealed
+    kind relmap
+    fixture tern
+    layer invalid/yank-unsealed
+    run vet changelog
+    exit 1
+    errors RELMAP-REL005
+    stderr release tern 0.4.0-rc.2 is yanked but not sealed

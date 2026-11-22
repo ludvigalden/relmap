@@ -1,0 +1,14 @@
+// A deploy action without a probe (RUN009), and a lint action a target
+// names as its deploy action.
+repo tern {
+    action stack-deploy kind=deploy {
+        about "Applies a stack"
+        on repo
+        apply "sh" "-c" "true"
+    }
+    action lint-only kind=lint {
+        about "Lints nothing"
+        on repo
+        check "sh" "-c" "true"
+    }
+}

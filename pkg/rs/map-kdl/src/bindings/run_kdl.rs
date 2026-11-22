@@ -4,7 +4,9 @@
 
 use kdlith_engine::NodeShape;
 
-const CHECK_FIX_RUN_PARENTS: &[&str] = &["check", "fix", "run"];
+const CHECK_FIX_RUN_PROBE_PLAN_APPLY_DRIFT_DESTROY_PARENTS: &[&str] = &[
+    "check", "fix", "run", "probe", "plan", "apply", "drift", "destroy",
+];
 
 pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("tool")
@@ -117,14 +119,31 @@ pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("run")
         .under(&["action", "configure"])
         .ty("Invocation"),
+    NodeShape::new("probe")
+        .under(&["action", "configure"])
+        .ty("Invocation"),
+    NodeShape::new("plan")
+        .under(&["action", "configure"])
+        .ty("Invocation"),
+    NodeShape::new("apply")
+        .under(&["action", "configure"])
+        .ty("Invocation"),
+    NodeShape::new("drift")
+        .under(&["action", "configure"])
+        .ty("Invocation"),
+    NodeShape::new("destroy")
+        .under(&["action", "configure"])
+        .ty("Invocation"),
     NodeShape::new("parse")
-        .under(&["check", "fix", "run", "claim"])
+        .under(&[
+            "check", "fix", "run", "probe", "plan", "apply", "drift", "destroy", "claim",
+        ])
         .ty("ParseUse"),
     NodeShape::new("capture")
-        .under(CHECK_FIX_RUN_PARENTS)
+        .under(CHECK_FIX_RUN_PROBE_PLAN_APPLY_DRIFT_DESTROY_PARENTS)
         .ty("CaptureSpec"),
     NodeShape::new("outcome")
-        .under(CHECK_FIX_RUN_PARENTS)
+        .under(CHECK_FIX_RUN_PROBE_PLAN_APPLY_DRIFT_DESTROY_PARENTS)
         .ty("Outcome"),
     NodeShape::new("area").under(&["repo"]).record().ty("Area"),
     NodeShape::new("include")

@@ -1428,3 +1428,44 @@ pub(crate) fn execute(
     cx.journal(&finished.record);
     finished
 }
+
+/// What one deploy form printed and how it ended.
+pub(crate) struct DeployOutput {
+    pub exit: Option<i32>,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+    pub seconds: f64,
+    pub timed_out: bool,
+}
+
+/// Runs a deploy form's task in the repository: its late arguments
+/// filled, its secrets given, its output kept whole. `Err` says why it
+/// did not start.
+pub(crate) fn run_deploy(
+    cx: &Cx<'_>,
+    task: &Task,
+    cancel: &Cancel,
+) -> Result<DeployOutput, String> {
+    let dirs = cx
+        .scratch
+        .task_dirs(&task.id)
+        .map_err(|error| format!("no scratch directory for {}: {error}", task.id))?;
+    let launched = launch(cx, task, &task.argv, &dirs, cancel, &cx.repo, "deploy");
+    cx.scratch.release(&dirs);
+    let launched = launched.map_err(|result| {
+        let cause = result.cause.map(|cause| cause.as_str().to_owned());
+        match (cause, result.detail) {
+            (Some(cause), Some(detail)) => format!("{cause}: {detail}"),
+            (Some(cause), None) => cause,
+            (None, Some(detail)) => detail,
+            (None, None) => "the task did not start".to_owned(),
+        }
+    })?;
+    Ok(DeployOutput {
+        exit: launched.output.exit,
+        stdout: launched.output.stdout,
+        stderr: launched.output.stderr,
+        seconds: launched.output.seconds,
+        timed_out: launched.kill.is_some(),
+    })
+}

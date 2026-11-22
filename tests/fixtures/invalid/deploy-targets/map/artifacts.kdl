@@ -1,0 +1,32 @@
+// Deployment targets vet map refuses on their own: settings their
+// kind does not take, no deploy action, a promotion from nowhere.
+repo tern {
+    target github-release kind=github-release repo="tern-dev/tern"
+    target go-proxy kind=go-module-proxy
+    // MAP016: an env and a setting on a kind that deploys nothing.
+    target npm kind=npm-registry access=public {
+        setting region "eu"
+        env production name="tern" channel=stable
+    }
+    // MAP016: route on a generic deployment's env; MAP017: no deploy
+    // action, and a promotion from an env the target lacks.
+    target stack kind=deployment {
+        env production name="tern-stack" channel=stable route="api.tern.dev/*" {
+            promote from=qa
+        }
+    }
+
+    artifact api-bundle component="services/api" kind=worker-bundle {
+        to github-release
+        to stack
+    }
+    artifact notify-bundle component="services/notify" kind=worker-bundle {
+        to github-release
+    }
+    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+        to github-release
+    }
+    artifact go-module component="." kind=source-tag {
+        to go-proxy
+    }
+}

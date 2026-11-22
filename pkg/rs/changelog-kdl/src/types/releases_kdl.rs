@@ -22,6 +22,7 @@ object_type! {
         "compat" => compat: ::std::vec::Vec<Compat>,
         "sections" => sections: ::std::collections::BTreeMap<String, Section>,
         "sealed" => sealed: ::core::option::Option<Seal>,
+        "yanked" => yanked: ::core::option::Option<Yank>,
     }
 }
 
@@ -70,6 +71,13 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct Yank {
+        "reason" => reason: Text,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Notes {
         "unit" => unit: String,
         "paragraph" => paragraph: ::core::option::Option<Text>,
@@ -85,5 +93,6 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Section as ::kdlith_engine::Shaped>::SHAPE,
     <Item as ::kdlith_engine::Shaped>::SHAPE,
     <Seal as ::kdlith_engine::Shaped>::SHAPE,
+    <Yank as ::kdlith_engine::Shaped>::SHAPE,
     <Notes as ::kdlith_engine::Shaped>::SHAPE,
 ];

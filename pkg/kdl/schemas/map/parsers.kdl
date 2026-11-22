@@ -73,6 +73,25 @@ schema map version="0" {
             field tests "list<TestSource>"
             field total "optional<TotalSource>"
             field adapter "optional<Command>"
+            // json: a deploy probe's answer, a relmap.deploy-live/1.0
+            // document, read from the tool's own JSON.
+            field live "optional<LiveSource>"
+        }
+        // Where a deploy probe's answer lies: with no field sources, the
+        // value at `path` is the document; with them, each field is read
+        // from the tool's JSON (`state` mapped to live, absent or
+        // unknown). `absent-when-missing`: nothing at `path` reads as
+        // nothing deployed.
+        object LiveSource {
+            field path JsonPath
+            field absent-when-missing Bool {
+                fallback #false
+            }
+            field state "optional<FieldSource>"
+            field version "optional<FieldSource>"
+            field build "optional<FieldSource>"
+            field since "optional<FieldSource>"
+            field detail "optional<FieldSource>"
         }
         union ParseRule {
             variant match Match
@@ -235,6 +254,7 @@ schema map version="0" {
         }
         field total child=total
         field adapter child=run
+        field live child=live
         // Each format admits only its own vocabulary.
         children match max-occurs=0 {
             when-any {
@@ -330,6 +350,9 @@ schema map version="0" {
         children run max-occurs=0 {
             when property=format equals=adapter max-occurs=1
         }
+        children live max-occurs=0 {
+            when property=format equals=json max-occurs=1
+        }
         identity {
             domain parsers
             compose qualified-name namespace name
@@ -378,6 +401,39 @@ schema map version="0" {
         }
     }
 
+    node live type=LiveSource parent=parser {
+        field path arg=0
+        field absent-when-missing property=absent-when-missing
+        field state child=state
+        field version child=version
+        field build child=build
+        field since child=since
+        field detail child=detail
+        children state max-occurs=1
+        children version max-occurs=1
+        children build max-occurs=1
+        children since max-occurs=1
+        children detail max-occurs=1
+    }
+
+    node state version build since detail type=FieldSource parent=live {
+        field path arg=0
+        field default property=default
+        field prefix property=prefix
+        field strip-prefix property=strip-prefix
+        field values {
+            from {
+                entries map key="arg(0)" value=MappedValue
+            }
+            duplicate-keys reject
+        }
+        field likes {
+            from {
+                children like
+            }
+        }
+    }
+
     node dir type=FieldSource parent=test {
         field path arg=0
         field default property=default
@@ -397,12 +453,12 @@ schema map version="0" {
     }
 
     node map type=MappedValue {
-        parents path line column end-line end-column rule message detail dir
+        parents path line column end-line end-column rule message detail dir state version build since
         field value arg=1
     }
 
     node like type=Like {
-        parents path line column end-line end-column rule message detail dir
+        parents path line column end-line end-column rule message detail dir state version build since
         field regex arg=0
         field value arg=1
     }

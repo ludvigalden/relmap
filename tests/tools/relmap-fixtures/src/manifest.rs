@@ -88,6 +88,15 @@ pub(crate) struct Step {
     pub(crate) must_pass: bool,
 }
 
+/// A layer: a directory under tests/fixtures, and where in the composed
+/// tree it lands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Layer {
+    pub(crate) dir: String,
+    /// A directory of the composed tree; absent, its root.
+    pub(crate) at: Option<String>,
+}
+
 /// What a case's remote holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RemoteTags {
@@ -106,7 +115,10 @@ pub(crate) struct Case {
     pub(crate) kind: Kind,
     pub(crate) fixture: String,
     pub(crate) overlay: Option<String>,
-    pub(crate) layer: Option<String>,
+    /// Directories under tests/fixtures copied over the fixture in the
+    /// order written, each at the root of the composed tree or at the
+    /// directory its `at=` names.
+    pub(crate) layers: Vec<Layer>,
     /// Programs the case's PATH must not resolve.
     pub(crate) path_without: Vec<String>,
     /// Files of the composed tree removed before the case runs.
@@ -160,7 +172,7 @@ struct Draft {
     kind: Option<Kind>,
     fixture: Option<String>,
     overlay: Option<String>,
-    layer: Option<String>,
+    layers: Vec<Layer>,
     path_without: Vec<String>,
     remove: Vec<String>,
     renames: Vec<(String, String)>,
@@ -230,7 +242,7 @@ impl Draft {
             kind,
             fixture,
             overlay: self.overlay,
-            layer: self.layer,
+            layers: self.layers,
             path_without: self.path_without,
             remove: self.remove,
             renames: self.renames,
@@ -278,7 +290,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
                 kind: None,
                 fixture: None,
                 overlay: None,
-                layer: None,
+                layers: Vec::new(),
                 path_without: Vec::new(),
                 remove: Vec::new(),
                 renames: Vec::new(),
@@ -320,7 +332,28 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Case>, String> {
             }
             "fixture" => current.fixture = Some(safe_relative(line, &need("a directory")?)?),
             "overlay" => current.overlay = Some(safe_relative(line, &need("a name")?)?),
-            "layer" => current.layer = Some(safe_relative(line, &need("a directory")?)?),
+            "layer" => {
+                let value = need("a directory")?;
+                let mut words = value.split_whitespace();
+                let dir = safe_relative(line, words.next().unwrap_or_default())?;
+                let at = match words.next() {
+                    None => None,
+                    Some(word) => match word.strip_prefix("at=") {
+                        Some(at) => Some(safe_relative(line, at)?),
+                        None => {
+                            return Err(format!(
+                                "line {line}: `layer` takes a directory and an optional at=DIR, not {word}"
+                            ));
+                        }
+                    },
+                };
+                if words.next().is_some() {
+                    return Err(format!(
+                        "line {line}: `layer` takes a directory and an optional at=DIR"
+                    ));
+                }
+                current.layers.push(Layer { dir, at });
+            }
             "path-without" => {
                 for program in need("program names")?.split_whitespace() {
                     if program.contains('/') {

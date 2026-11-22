@@ -739,10 +739,12 @@ fn dated_commits(text: &str) -> Vec<(String, String)> {
 }
 
 /// Serve the tags of `file` (tab-separated: tag, fixture commit,
-/// identity) from a bare repository under `case_dir`, configured as the
-/// work tree's `origin`. Every mapped commit is pushed there and each
-/// row becomes an annotated tag on its commit with the identity as its
-/// message. When `fetched`, the work tree holds the tags too; otherwise
+/// identity, and optionally a file of the composed tree holding the
+/// whole message) from a bare repository under `case_dir`, configured
+/// as the work tree's `origin`. Every mapped commit is pushed there and
+/// each row becomes an annotated tag on its commit with the identity as
+/// its message, or with the message file as written, whose first line
+/// must be the identity. When `fetched`, the work tree holds the tags too; otherwise
 /// their objects exist only on the remote.
 pub(crate) fn serve_remote(
     git: &Path,
@@ -760,17 +762,37 @@ pub(crate) fn serve_remote(
             continue;
         }
         let fields: Vec<&str> = line.split('\t').collect();
-        let [tag, commit, identity] = fields[..] else {
-            return Err(format!(
-                "{} line {}: expected tag, commit and identity",
-                file.display(),
-                index + 1
-            ));
+        let (tag, commit, identity, message) = match fields[..] {
+            [tag, commit, identity] => (tag, commit, identity, None),
+            [tag, commit, identity, message] => (tag, commit, identity, Some(message)),
+            _ => {
+                return Err(format!(
+                    "{} line {}: expected tag, commit, identity and an optional message file",
+                    file.display(),
+                    index + 1
+                ));
+            }
+        };
+        let message = match message {
+            None => None,
+            Some(path) => {
+                let at = tree.join(path);
+                let text = std::fs::read_to_string(&at)
+                    .map_err(|error| format!("cannot read {}: {error}", at.display()))?;
+                if text.lines().next() != Some(identity) {
+                    return Err(format!(
+                        "{} line {}: {path} does not start with the identity {identity}",
+                        file.display(),
+                        index + 1
+                    ));
+                }
+                Some(at)
+            }
         };
         let real = map
             .get(commit)
             .ok_or_else(|| format!("{} names {commit}, which history.tsv lacks", file.display()))?;
-        rows.push((tag.to_owned(), real.clone(), identity.to_owned()));
+        rows.push((tag.to_owned(), real.clone(), identity.to_owned(), message));
     }
     let bare = case_dir.join("remote.git");
     std::fs::create_dir_all(&bare)
@@ -804,8 +826,18 @@ pub(crate) fn serve_remote(
         ("GIT_COMMITTER_EMAIL", "fixture@tern.invalid"),
         ("GIT_COMMITTER_DATE", "1761004800 +0000"),
     ];
-    for (tag, real, message) in &rows {
-        remote.run(&["tag", "-a", tag, real, "-m", message], &identity, None)?;
+    for (tag, real, message, file) in &rows {
+        match file {
+            None => remote.run(&["tag", "-a", tag, real, "-m", message], &identity, None)?,
+            Some(file) => {
+                let file = file.to_string_lossy();
+                remote.run(
+                    &["tag", "-a", tag, real, "--cleanup=verbatim", "-F", &file],
+                    &identity,
+                    None,
+                )?
+            }
+        };
     }
     if fetched {
         work.run(&["fetch", "--quiet", "--tags", "origin"], &[], None)?;
