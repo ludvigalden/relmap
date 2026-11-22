@@ -1,0 +1,8 @@
+#!/bin/sh
+# relmap-into with FAKE_CLOUD_ANSWER set to FILE for this run alone:
+#   answer-into FILE OUT relmap-args...
+set -u
+FAKE_CLOUD_ANSWER=$1
+export FAKE_CLOUD_ANSWER
+shift
+exec sh fixtures/cloud/relmap-into "$@"

@@ -1,0 +1,10 @@
+// api's idempotency keys, a minor release after 3.1.0.
+release api version="3.2.0" channel=stable {
+    summary "Idempotency keys"
+    paragraph "Writes carry an idempotency key, so a retried write applies once."
+    includes api-idempotency-keys
+    section added {
+        item "Writes carry an idempotency key" covers=api-idempotency-keys
+    }
+    sealed at="c0ffee0000000000000000000000000000000040"
+}

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Tag COMMIT on the remote origin as TAG, annotated with the message
+# FILE as written, and fetch it: a release published after a plan was
+# made.
+set -eu
+remote=$(git remote get-url origin)
+git --git-dir="$remote" tag -a --cleanup=verbatim -F "$3" "$1" "$2"
+git fetch --quiet --tags origin

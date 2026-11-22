@@ -1,0 +1,6 @@
+#!/bin/sh
+# Point branch BRANCH of the remote origin at COMMIT: the branch moved
+# on (a yank merged) after a plan was made.
+set -eu
+remote=$(git remote get-url origin)
+git --git-dir="$remote" update-ref "refs/heads/$1" "$2"

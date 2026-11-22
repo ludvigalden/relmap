@@ -1,0 +1,10 @@
+// api's request retries, a minor release after 3.0.0.
+release api version="3.1.0" channel=stable {
+    summary "Request retries"
+    paragraph "The API retries a request its upstream answered 503 to, three times."
+    includes api-request-retries
+    section added {
+        item "Requests the upstream refused are retried" covers=api-request-retries
+    }
+    sealed at="c0ffee0000000000000000000000000000000037"
+}

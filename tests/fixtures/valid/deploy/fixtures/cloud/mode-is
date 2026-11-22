@@ -1,0 +1,13 @@
+#!/bin/sh
+# Exit 0 when each directory after MODE has exactly the permission bits
+# MODE (as stat prints them, e.g. 700).
+set -eu
+want=$1
+shift
+for dir in "$@"; do
+    found=$(stat -c '%a' "$dir")
+    if [ "$found" != "$want" ]; then
+        echo "mode-is: $dir has mode $found, not $want" >&2
+        exit 1
+    fi
+done
