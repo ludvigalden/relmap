@@ -1,8 +1,6 @@
-//! Coverage exemptions: the subject patterns the configuration
-//! declares, their negations and `unless` guards, the commits it
-//! exempts by hash, and the clean-merge exemption. A commit whose own
-//! conventional header carries the breaking marker is never exempt by
-//! subject; one named by hash is exempt as named.
+//! Coverage exemptions: subject patterns with their negations and
+//! `unless` guards, commits named by hash, and clean merges. A subject
+//! with the breaking marker is never exempt by subject.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
