@@ -12,6 +12,7 @@
 !/LICENSE
 !/changelog/
 !/context/
+!/context.internal/
 !/map/
 !/pkg/
 !/tests/
