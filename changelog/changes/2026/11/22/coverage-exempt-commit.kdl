@@ -1,0 +1,8 @@
+change coverage-exempt-commit {
+    summary "Exempt one commit from coverage by its full hash"
+    category added
+    impact public
+    touches "input:library" "pkg/rs/changelog-kdl" "pkg/rs/changelog-model" "pkg/rs/diagnostics" "tools/relmap"
+    commit "1967de8a456397ac4698051eb48cf5422f25e153"
+    detail "The changelog configuration takes exempt-commit HASH reason=TEXT: the commit needs no change record. Only a full hash names a commit, and the reason is required. Every coverage run that judges the commit says it with its reason (RELMAP-COV013), and coverage --json gives the reason beside the exemption. The exemption applies before any subject pattern. A hash the repository's history does not hold fails the run (RELMAP-COV011); a commit a change references as well is accounted for by the reference, and its exemption, which excuses nothing, is a warning (RELMAP-COV012)."
+}
