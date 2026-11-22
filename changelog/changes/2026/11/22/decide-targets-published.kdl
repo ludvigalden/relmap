@@ -1,0 +1,9 @@
+change decide-targets-published {
+    summary "Name each target's settings and object keys; answer published releases"
+    category breaking
+    impact public
+    touches "input:library" "pkg/rs/diagnostics" "pkg/rs/map-kdl" "pkg/rs/map-model" "pkg/rs/release-model" "tools/relmap"
+    commit "8e18b8ddb609fd70dc594cdcaed669fb1529d2ee"
+    commit "41cb63d6ed300035bd78b86cd10c7ffacc5458f2"
+    detail "The map gains the target kinds oci-registry (registry, and repository, else the artifact's package) and object-store (a bucket url, s3://, gs:// or an Azure blob container, with a key template expanding {line}, {version}, {channel}, {file} and {component}, by default {line}/{version}/{file}), and the artifact kind oci-image. dist-tag CHANNEL TAG is now channel-tag CHANNEL TAG..., with several tags, on npm-registry and oci-registry targets. vet map refuses a setting a target's kind does not take, an oci-registry without registry, an object-store without a bucket url, and a key naming an unknown placeholder or no {file} (RELMAP-MAP016). In relmap decide, each published artifact names its package (an npm-tarball's npm name, an oci-image's declared id, else null) and to lists target names only; each entry of targets gives name, kind, repo, access, registry, repository, url, formula, channel_tags (replacing dist_tag) and environments, and an object-store target its objects, one file and expanded key each; the artifact-level environments list is gone. A tagged current release whose tag carries its identity and names its release commit, formerly none with tag exists and identity matches, is the decision published with the payload of a release built at the tagged commit and pending when changes wait for a record. The JSON document is schema 3; the text form adds target and object lines and published counts."
+}
