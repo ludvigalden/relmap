@@ -1,0 +1,89 @@
+// tern's artifacts with every kind of target a release can go to: the
+// CLI tarball is also uploaded to an object store under a key per
+// file, the CLI and the docs site ship as images too, and each channel
+// carries several registry tags.
+repo tern {
+    target github-release kind=github-release repo="tern-dev/tern"
+    target tap kind=homebrew-tap repo="tern-dev/homebrew-tern"
+    target npm kind=npm-registry access=public {
+        channel-tag stable "latest" "stable"
+        channel-tag rc "next" "rc"
+        channel-tag preview "pre"
+    }
+    target ghcr kind=oci-registry registry="ghcr.io" repository="tern-dev/tern" {
+        channel-tag stable "latest" "0"
+        channel-tag rc "rc"
+    }
+    // No repository: an image goes to the one its package names.
+    target images kind=oci-registry registry="registry.tern.dev"
+    target downloads kind=object-store url="s3://tern-downloads/cli" {
+        key "{line}/{channel}/{version}/{file}"
+    }
+    target go-proxy kind=go-module-proxy
+    target api-worker kind=cloudflare-worker {
+        env production name="tern-api" channel=stable route="api.tern.dev/*"
+        env staging name="tern-api-staging" channel=rc
+        env demo name="tern-api-demo" channel=stable main="src/demo.ts"
+    }
+    target notify-worker kind=cloudflare-worker {
+        env production name="tern-notify" channel=stable
+        env staging name="tern-notify-staging" channel=rc
+    }
+    target docs-site kind=cloudflare-worker {
+        env production name="tern-docs" channel=stable route="docs.tern.dev/*"
+    }
+
+    artifact cli-tarball component="tools/tern" kind=tarball {
+        name "{binary}-{version}-{triple}.tar.gz"
+        checksum sha256
+        platforms "aarch64-apple-darwin" "x86_64-unknown-linux-gnu"
+        to github-release
+        to downloads
+    }
+    artifact cli-image component="tools/tern" kind=oci-image {
+        to ghcr
+    }
+    // One formula per channel, as ctxmod's release flow does.
+    artifact homebrew-formula component="tools/tern" kind=formula from=cli-tarball {
+        to tap formula="tern" channel=stable
+        to tap formula="tern-beta" channel=rc
+    }
+    // from= is also a dependency: each carrier gets an implicit build edge
+    // to tools/tern, so its version record lists what its payload ships.
+    artifact carrier-darwin-arm64 component="pkg/es/carrier-darwin-arm64" kind=npm-tarball from=cli-tarball {
+        platform "aarch64-apple-darwin"
+        to npm
+    }
+    artifact carrier-linux-x64 component="pkg/es/carrier-linux-x64" kind=npm-tarball from=cli-tarball {
+        platform "x86_64-unknown-linux-gnu"
+        to npm
+    }
+    artifact cli-wrapper component="pkg/es/cli" kind=npm-tarball {
+        to npm
+    }
+    artifact runtime-package component="pkg/es/runtime" kind=npm-tarball {
+        to npm
+    }
+    // The console has no target of its own: the api worker ships it.
+    artifact console-dist component="apps/console" kind=static version-embedded=#false
+    artifact api-bundle component="services/api" kind=worker-bundle {
+        to api-worker
+    }
+    artifact notify-bundle component="services/notify" kind=worker-bundle {
+        to notify-worker
+    }
+    artifact docs-bundle component="content/docs" kind=static version-embedded=#false {
+        to docs-site
+    }
+    // The site's declared id, docs.tern.dev, is the image's package.
+    artifact docs-image component="content/docs" kind=oci-image {
+        to images
+    }
+    // A Go module is published by its tag; the proxy fetches the source.
+    artifact go-module component="." kind=source-tag {
+        to go-proxy
+    }
+    // Internal buildables: an artifact, no target.
+    artifact tern-gen-binary component="tools/tern-gen" kind=binary
+    artifact syncd-binary component="tools/syncd" kind=binary
+}

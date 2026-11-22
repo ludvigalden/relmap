@@ -1,0 +1,18 @@
+// Targets whose settings the schema accepts and the kinds refuse.
+repo tern {
+    target tagged-release kind=github-release repo="tern-dev/tern" {
+        channel-tag stable "latest"
+    }
+    target no-registry kind=oci-registry repository="tern-dev/tern"
+    target no-url kind=object-store
+    target ftp-store kind=object-store url="ftp://tern-downloads/cli"
+    target unknown-placeholder kind=object-store url="gs://tern-downloads/cli" {
+        key "{line}/{sha}/{file}"
+    }
+    // The Azure endpoint names a container, but every file would share
+    // one key.
+    target one-key kind=object-store url="https://tern.blob.core.windows.net/downloads" {
+        key "{line}/{version}"
+    }
+    target misplaced kind=npm-registry registry="ghcr.io" url="s3://tern-downloads"
+}

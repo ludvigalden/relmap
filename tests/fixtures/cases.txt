@@ -3346,7 +3346,9 @@ case tern-decide-beta
     json expected/decide-beta.json
 
 # The text form names each decision and the reasons a decision is none:
-# rc.2 has no seal, so it is open and nothing is published on rc.
+# rc.2 has no seal, so it is open and nothing is released on rc. Each
+# tagged current release is published, at the commit its tag names,
+# with what it delivers and the changes waiting for a record.
 case tern-decide-main-text
     kind relmap
     fixture tern
@@ -3355,11 +3357,13 @@ case tern-decide-main-text
     run decide --branch main
     exit 1
     stdout decision tern rc none version 0.4.0-rc.2 tag tern-v0.4.0-rc.2 reason release is not sealed pending 2
-    stdout decision tern stable none version 0.3.0 tag tern-v0.3.0 reason unreleased changes need a release record pending 2
+    stdout decision tern stable published 0.3.0 tag tern-v0.3.0 rebuild-at c0ffee0000000000000000000000000000000002 release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl build-commit c0ffee0000000000000000000000000000000006 pending 2
+    stdout tag-message tern-v0.3.0 blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2
+    stdout target tools-tern homebrew-formula tap kind homebrew-tap repo tern-dev/homebrew-tern formula tern
     stdout decision notify rc none version null reason no release on this channel
     stdout decision api stable error uncovered-commits commits [c0ffee0000000000000000000000000000000029]
-    stdout decide branch=main head=c0ffee0000000000000000000000000000000030 channels=[rc stable] decisions=9 release=0 none=7 error=2
-    stdout-lacks release-file
+    stdout decide branch=main head=c0ffee0000000000000000000000000000000030 channels=[rc stable] decisions=9 release=0 published=5 none=2 error=2
+    stdout-lacks decision tern rc release
 
 # Sealed releases to publish: rc.2 sealed in 0031, then a tab fix (0032)
 # and rc.3 cut and sealed for it (0033). Both versions above the highest
@@ -3388,8 +3392,63 @@ case decide-sealed-releases-text
     stdout decision tern rc release 0.4.0-rc.3 tag tern-v0.4.0-rc.3 rebuild-at c0ffee0000000000000000000000000000000032 release-file changelog/releases/2026/10/23/tern-0.4.0-rc.3.kdl build-commit c0ffee0000000000000000000000000000000033 at-head
     stdout tag-message tern-v0.4.0-rc.2 blake3:83d64235fa3a2dacfedd725bd545d62b844497dbb72423497bc1c117be96a87e
     stdout file tools-tern cli-tarball x86_64-unknown-linux-gnu tern-0.4.0-rc.3-x86_64-unknown-linux-gnu.tar.gz
-    stdout publish pkg-es-cli cli-wrapper to [npm dist-tag next]
-    stdout decide branch=main head=c0ffee0000000000000000000000000000000033 channels=[rc stable] decisions=10 release=2 none=6 error=2
+    stdout publish pkg-es-cli cli-wrapper to [npm]
+    stdout target pkg-es-cli cli-wrapper npm kind npm-registry access public channel-tags [next]
+    stdout decide branch=main head=c0ffee0000000000000000000000000000000033 channels=[rc stable] decisions=10 release=2 published=5 none=1 error=2
+
+# Every kind of target at once: the CLI tarball also goes to an object
+# store, under a key per file, the CLI and the docs site ship as OCI
+# images, and npm and the image registry give each channel several
+# tags. A sealed version file keeps the artifacts it was written with,
+# so the new images change no identity, and the tagged current
+# releases are published with what the map delivers now.
+case decide-targets
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/decide-targets
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main --json
+    exit 1
+    errors
+    json expected/decide-targets.json
+
+case decide-targets-text
+    kind relmap
+    fixture tern
+    overlay sealed-releases
+    layer valid/decide-targets
+    in-history
+    remote-tags fixtures/tags.txt
+    run decide --branch main
+    exit 1
+    stdout decision tern stable published 0.3.0 tag tern-v0.3.0 rebuild-at c0ffee0000000000000000000000000000000002 release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl build-commit c0ffee0000000000000000000000000000000006 pending 2
+    stdout target tools-tern cli-image ghcr kind oci-registry registry ghcr.io repository tern-dev/tern channel-tags [latest 0]
+    stdout object tools-tern cli-tarball downloads tern-0.4.0-rc.3-x86_64-unknown-linux-gnu.tar.gz key tern/rc/0.4.0-rc.3/tern-0.4.0-rc.3-x86_64-unknown-linux-gnu.tar.gz
+    stdout target tools-tern cli-tarball downloads kind object-store url s3://tern-downloads/cli
+    stdout target site-docs docs-image images kind oci-registry registry registry.tern.dev repository docs.tern.dev
+    stdout target pkg-es-cli cli-wrapper npm kind npm-registry access public channel-tags [next rc]
+    stdout decide branch=main head=c0ffee0000000000000000000000000000000033 channels=[rc stable] decisions=10 release=2 published=5 none=1 error=2
+
+# Settings a target's kind does not take, a missing registry or bucket
+# URL, and object key templates that name an unknown placeholder or no
+# file fail vet map.
+case invalid-target-declarations
+    kind relmap
+    fixture tern
+    layer invalid/target-declarations
+    run vet map
+    exit 1
+    errors RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016 RELMAP-MAP016
+    stderr target tagged-release kind=github-release has channel-tag, which only npm-registry and oci-registry targets take
+    stderr target no-registry kind=oci-registry names no registry
+    stderr target no-url kind=object-store names no url
+    stderr target ftp-store kind=object-store has url "ftp://tern-downloads/cli", which names no bucket
+    stderr target unknown-placeholder kind=object-store has key "{line}/{sha}/{file}", which names placeholder {sha}
+    stderr target one-key kind=object-store has key "{line}/{version}", which does not name {file}
+    stderr target misplaced kind=npm-registry has registry, which only oci-registry targets take
+    stderr target misplaced kind=npm-registry has url, which only object-store targets take
 
 # rc.3 sealed without the tab fix its release commit holds: neither
 # included nor deferred, it is unreleased code, and rc.3 is not
@@ -3406,7 +3465,7 @@ case decide-unreleased-code
     exit 1
     stdout decision tern rc release 0.4.0-rc.2 tag tern-v0.4.0-rc.2
     stdout decision tern rc error unreleased-code version 0.4.0-rc.3 tag tern-v0.4.0-rc.3 build-commit c0ffee0000000000000000000000000000000033 changes [report-csv-tabs@c0ffee0000000000000000000000000000000032]
-    stdout release=1 none=6 error=3
+    stdout release=1 published=5 none=1 error=3
 
 case decide-unreleased-code-json
     kind relmap
@@ -3585,7 +3644,7 @@ case decide-assume-covered-at-head
     remote-tags fixtures/tags.txt
     run --trace decide --branch main --assume-covered HEAD
     exit 0
-    stdout decision api stable none version 2.7.0 tag api-v2.7.0
+    stdout decision api stable published 2.7.0 tag api-v2.7.0
     stdout assumed-covered-at=c0ffee0000000000000000000000000000000030
     stderr-lacks decide coverage git diff-tree
 
@@ -3596,7 +3655,7 @@ case decide-assume-covered-after-the-bump
     remote-tags fixtures/tags.txt
     run decide --branch main --assume-covered HEAD~1
     exit 0
-    stdout decision api stable none version 2.7.0 tag api-v2.7.0
+    stdout decision api stable published 2.7.0 tag api-v2.7.0
     stdout assumed-covered-at=c0ffee0000000000000000000000000000000029
 
 case decide-assume-covered-before-the-bump
@@ -3691,7 +3750,7 @@ case explain-tern-rc-text
     stdout change pkg-es-cli ledger-internal-cache commits [c0ffee0000000000000000000000000000000018] via pkg/es/cli ← build ← pkg/es/carrier-darwin-arm64 ← build ← tools/tern ← build ← pkg/rs/ledger
     stdout bump pkg-es-cli 0.4.0-rc.2 minor: compared with 0.3.0, the newest older stable release of line tern
     stdout order [cli-tarball carrier-darwin-arm64 carrier-linux-x64 cli-wrapper homebrew-formula]
-    stdout publish pkg-es-cli cli-wrapper to [npm dist-tag next] delivery 4 of 5
+    stdout publish pkg-es-cli cli-wrapper to [npm] delivery 4 of 5
     stdout pending ledger-v2-schema deferred by 0.4.0-rc.2
 
 # The published stable version: the tag on the remote carries the
@@ -3704,8 +3763,9 @@ case explain-tern-stable
     remote-tags fixtures/tags.txt
     run explain tern --channel stable --branch main
     exit 0
-    stdout explain tern stable decision none 0.3.0 tag tern-v0.3.0
-    stdout none tern stable: unreleased changes need a release record; 2 changes of line tern are in no release record after 0.3.0
+    stdout explain tern stable decision published 0.3.0 tag tern-v0.3.0 release-file changelog/releases/2026/10/02/tern-0.3.0/release.kdl
+    stdout tag tern-v0.3.0 published on remote origin: 0.3.0 is released at c0ffee0000000000000000000000000000000006, its release commit
+    stdout pending tern stable: 2 changes of line tern are in no release record after 0.3.0
     stdout bump tools-tern 0.3.0 initial: first release of line tern
 
 # A line no release of is on the channel asked about, and a line its
@@ -4366,8 +4426,8 @@ case release-state-decide
     run decide --branch main
     exit 1
     stdout decision tern rc none version 0.4.0-rc.2 tag tern-v0.4.0-rc.2 reason release is not sealed
-    stdout decision tern stable none version 0.3.1 tag tern-v0.3.1 reason unreleased changes need a release record pending 2
-    stdout decision site-docs stable none version 1.5.0 tag docs-v1.5.0 reason unreleased changes need a release record pending 2
+    stdout decision tern stable published 0.3.1 tag tern-v0.3.1 rebuild-at c0ffee0000000000000000000000000000000031 release-file changelog/releases/2026/10/22/tern-0.3.1.kdl build-commit c0ffee0000000000000000000000000000000032 at-head pending 2
+    stdout decision site-docs stable published 1.5.0 tag docs-v1.5.0 rebuild-at c0ffee0000000000000000000000000000000007 release-file changelog/releases/2026/10/07/site-docs-1.5.0.kdl build-commit c0ffee0000000000000000000000000000000015 pending 2
 
 # 0.3.1 is tern's current release, so 0.4.0-rc.2, neither stable nor
 # current, leaves the default selection.
@@ -4770,7 +4830,7 @@ case release-delivered-decide
     remote-tags fixtures/tags.txt
     run decide --branch main
     exit 1
-    stdout decision notify stable none version 1.0.0 tag notify-v1.0.0 reason unreleased changes need a release record pending 1
+    stdout decision notify stable published 1.0.0 tag notify-v1.0.0 rebuild-at c0ffee0000000000000000000000000000000005 release-file changelog/releases/2026/10/05/notify-1.0.0.kdl build-commit c0ffee0000000000000000000000000000000009 pending 1
 
 case release-ephemeral-affected
     kind relmap
@@ -5174,7 +5234,7 @@ case no-releases-dir-decide
     remote-tags fixtures/tags.txt
     run decide --branch main
     exit 0
-    stdout channels=[stable] decisions=0 release=0 none=0 error=0
+    stdout channels=[stable] decisions=0 release=0 published=0 none=0 error=0
     stderr-lacks No such file or directory
 
 case no-releases-dir-export

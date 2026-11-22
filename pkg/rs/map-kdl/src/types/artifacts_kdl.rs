@@ -14,6 +14,8 @@ enum_type! {
         "npm-registry" => NpmRegistry,
         "go-module-proxy" => GoModuleProxy,
         "cloudflare-worker" => CloudflareWorker,
+        "oci-registry" => OciRegistry,
+        "object-store" => ObjectStore,
     }
 }
 
@@ -27,6 +29,7 @@ enum_type! {
         "worker-bundle" => WorkerBundle,
         "source-tag" => SourceTag,
         "binary" => Binary,
+        "oci-image" => OciImage,
     }
 }
 
@@ -52,7 +55,11 @@ object_type! {
         "kind" => kind: TargetKind,
         "repo" => repo: ::core::option::Option<String>,
         "access" => access: ::core::option::Option<Access>,
-        "dist-tags" => dist_tags: ::std::collections::BTreeMap<String, DistTag>,
+        "registry" => registry: ::core::option::Option<String>,
+        "repository" => repository: ::core::option::Option<String>,
+        "url" => url: ::core::option::Option<String>,
+        "key" => key: ::core::option::Option<Template>,
+        "channel-tags" => channel_tags: ::std::collections::BTreeMap<String, ChannelTag>,
         "envs" => envs: ::std::collections::BTreeMap<String, TargetEnv>,
     }
 }
@@ -64,8 +71,8 @@ impl Target {
 
 object_type! {
     exhaustive;
-    pub struct DistTag {
-        "tag" => tag: Text,
+    pub struct ChannelTag {
+        "tags" => tags: ::std::vec::Vec<Text>,
     }
 }
 
@@ -130,7 +137,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Checksum as ::kdlith_engine::Shaped>::SHAPE,
     <Access as ::kdlith_engine::Shaped>::SHAPE,
     <Target as ::kdlith_engine::Shaped>::SHAPE,
-    <DistTag as ::kdlith_engine::Shaped>::SHAPE,
+    <ChannelTag as ::kdlith_engine::Shaped>::SHAPE,
     <TargetEnv as ::kdlith_engine::Shaped>::SHAPE,
     <Artifact as ::kdlith_engine::Shaped>::SHAPE,
     <Delivery as ::kdlith_engine::Shaped>::SHAPE,

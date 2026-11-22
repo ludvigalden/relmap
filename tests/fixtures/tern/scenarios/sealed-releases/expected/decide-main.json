@@ -6,19 +6,112 @@
   ],
   "decisions": [
     {
+      "at_head": false,
+      "build_commit": "c0ffee0000000000000000000000000000000015",
       "channel": "stable",
-      "decision": "none",
+      "components": [
+        {
+          "component": "go-sdk",
+          "identity": "blake3:bd9bcc3c4c73d31a5c0e6ed383cf7e425c7ca1989ecadc34560487c0088db479",
+          "publish": [
+            {
+              "artifact": "go-module",
+              "checksum": null,
+              "files": [],
+              "kind": "source-tag",
+              "package": null,
+              "targets": [
+                {
+                  "access": null,
+                  "channel_tags": [],
+                  "environments": [],
+                  "formula": null,
+                  "kind": "go-module-proxy",
+                  "name": "go-proxy",
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "go-proxy"
+              ],
+              "version_embedded": true
+            }
+          ],
+          "record": "changelog/versions/go-sdk/0.9.0.json"
+        }
+      ],
+      "coverage": "pass",
+      "decision": "published",
+      "identity": "blake3:bd9bcc3c4c73d31a5c0e6ed383cf7e425c7ca1989ecadc34560487c0088db479",
       "line": "go-sdk",
-      "reason": "tag exists and identity matches",
+      "order": [
+        "go-module"
+      ],
+      "pending_not_blocking": [],
+      "rebuilt_at": "c0ffee0000000000000000000000000000000008",
+      "release": "changelog/releases/2026/10/07/go-sdk-0.9.0.kdl",
       "tag": "v0.9.0",
+      "tag_message": "blake3:bd9bcc3c4c73d31a5c0e6ed383cf7e425c7ca1989ecadc34560487c0088db479",
       "version": "0.9.0"
     },
     {
+      "at_head": false,
+      "build_commit": "c0ffee0000000000000000000000000000000009",
       "channel": "stable",
-      "decision": "none",
+      "components": [
+        {
+          "component": "services-notify",
+          "identity": "blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b",
+          "publish": [
+            {
+              "artifact": "notify-bundle",
+              "checksum": null,
+              "files": [],
+              "kind": "worker-bundle",
+              "package": null,
+              "targets": [
+                {
+                  "access": null,
+                  "channel_tags": [],
+                  "environments": [
+                    {
+                      "env": "production",
+                      "name": "tern-notify"
+                    }
+                  ],
+                  "formula": null,
+                  "kind": "cloudflare-worker",
+                  "name": "notify-worker",
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "notify-worker"
+              ],
+              "version_embedded": true
+            }
+          ],
+          "record": "changelog/versions/services-notify/1.0.0.json"
+        }
+      ],
+      "coverage": "pass",
+      "decision": "published",
+      "identity": "blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b",
       "line": "notify",
-      "reason": "tag exists and identity matches",
+      "order": [
+        "notify-bundle"
+      ],
+      "pending_not_blocking": [],
+      "rebuilt_at": "c0ffee0000000000000000000000000000000005",
+      "release": "changelog/releases/2026/10/05/notify-1.0.0.kdl",
       "tag": "notify-v1.0.0",
+      "tag_message": "blake3:fb9b58a947eae2db6afca23c0f3942b4c8cc27cd12f8f8363a6045e9d65e6d6b",
       "version": "1.0.0"
     },
     {
@@ -47,21 +140,150 @@
       "line": "api"
     },
     {
+      "at_head": false,
+      "build_commit": "c0ffee0000000000000000000000000000000015",
       "channel": "stable",
-      "decision": "none",
+      "components": [
+        {
+          "component": "site-docs",
+          "identity": "blake3:5fe9d7f61ee272b2b137dbc941413c9a75b8d023542969ebaa241a367cb7a923",
+          "publish": [
+            {
+              "artifact": "docs-bundle",
+              "checksum": null,
+              "files": [],
+              "kind": "static",
+              "package": null,
+              "targets": [
+                {
+                  "access": null,
+                  "channel_tags": [],
+                  "environments": [
+                    {
+                      "env": "production",
+                      "name": "tern-docs",
+                      "route": "docs.tern.dev/*"
+                    }
+                  ],
+                  "formula": null,
+                  "kind": "cloudflare-worker",
+                  "name": "docs-site",
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "docs-site"
+              ],
+              "version_embedded": false
+            }
+          ],
+          "record": "changelog/versions/site-docs/1.5.0.json"
+        }
+      ],
+      "coverage": "pass",
+      "decision": "published",
+      "identity": "blake3:5fe9d7f61ee272b2b137dbc941413c9a75b8d023542969ebaa241a367cb7a923",
       "line": "site-docs",
+      "order": [
+        "docs-bundle"
+      ],
       "pending": 2,
-      "reason": "unreleased changes need a release record",
+      "pending_not_blocking": [],
+      "rebuilt_at": "c0ffee0000000000000000000000000000000007",
+      "release": "changelog/releases/2026/10/07/site-docs-1.5.0.kdl",
       "tag": "docs-v1.5.0",
+      "tag_message": "blake3:5fe9d7f61ee272b2b137dbc941413c9a75b8d023542969ebaa241a367cb7a923",
       "version": "1.5.0"
     },
     {
+      "at_head": false,
+      "build_commit": "c0ffee0000000000000000000000000000000006",
       "channel": "stable",
-      "decision": "none",
+      "components": [
+        {
+          "component": "tools-tern",
+          "identity": "blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2",
+          "publish": [
+            {
+              "artifact": "cli-tarball",
+              "checksum": "sha256",
+              "files": [
+                {
+                  "name": "tern-0.3.0-aarch64-apple-darwin.tar.gz",
+                  "platform": "aarch64-apple-darwin"
+                },
+                {
+                  "name": "tern-0.3.0-x86_64-unknown-linux-gnu.tar.gz",
+                  "platform": "x86_64-unknown-linux-gnu"
+                }
+              ],
+              "kind": "tarball",
+              "package": null,
+              "targets": [
+                {
+                  "access": null,
+                  "channel_tags": [],
+                  "environments": [],
+                  "formula": null,
+                  "kind": "github-release",
+                  "name": "github-release",
+                  "registry": null,
+                  "repo": "tern-dev/tern",
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "github-release"
+              ],
+              "version_embedded": true
+            },
+            {
+              "artifact": "homebrew-formula",
+              "checksum": null,
+              "files": [],
+              "kind": "formula",
+              "package": null,
+              "targets": [
+                {
+                  "access": null,
+                  "channel_tags": [],
+                  "environments": [],
+                  "formula": "tern",
+                  "kind": "homebrew-tap",
+                  "name": "tap",
+                  "registry": null,
+                  "repo": "tern-dev/homebrew-tern",
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "tap"
+              ],
+              "version_embedded": true
+            }
+          ],
+          "record": "changelog/versions/tools-tern/0.3.0.json"
+        }
+      ],
+      "coverage": "pass",
+      "decision": "published",
+      "identity": "blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2",
       "line": "tern",
+      "order": [
+        "cli-tarball",
+        "homebrew-formula"
+      ],
       "pending": 2,
-      "reason": "unreleased changes need a release record",
+      "pending_not_blocking": [],
+      "rebuilt_at": "c0ffee0000000000000000000000000000000002",
+      "release": "changelog/releases/2026/10/02/tern-0.3.0/release.kdl",
       "tag": "tern-v0.3.0",
+      "tag_message": "blake3:5674e1e6b88b8fee4d7ab11a7824699b2a2d49bf9e26e133ca95f21b81f872b2",
       "version": "0.3.0"
     },
     {
@@ -87,15 +309,19 @@
                 }
               ],
               "kind": "tarball",
+              "package": null,
               "targets": [
                 {
                   "access": null,
-                  "dist_tag": null,
+                  "channel_tags": [],
                   "environments": [],
                   "formula": null,
                   "kind": "github-release",
                   "name": "github-release",
-                  "repo": "tern-dev/tern"
+                  "registry": null,
+                  "repo": "tern-dev/tern",
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
@@ -108,19 +334,23 @@
               "checksum": null,
               "files": [],
               "kind": "formula",
+              "package": null,
               "targets": [
                 {
                   "access": null,
-                  "dist_tag": null,
+                  "channel_tags": [],
                   "environments": [],
                   "formula": "tern-beta",
                   "kind": "homebrew-tap",
                   "name": "tap",
-                  "repo": "tern-dev/homebrew-tern"
+                  "registry": null,
+                  "repo": "tern-dev/homebrew-tern",
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "tap formula tern-beta"
+                "tap"
               ],
               "version_embedded": true
             }
@@ -136,19 +366,25 @@
               "checksum": null,
               "files": [],
               "kind": "npm-tarball",
+              "package": "@tern/cli-darwin-arm64",
               "targets": [
                 {
                   "access": "public",
-                  "dist_tag": "next",
+                  "channel_tags": [
+                    "next"
+                  ],
                   "environments": [],
                   "formula": null,
                   "kind": "npm-registry",
                   "name": "npm",
-                  "repo": null
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "npm dist-tag next"
+                "npm"
               ],
               "version_embedded": true
             }
@@ -164,19 +400,25 @@
               "checksum": null,
               "files": [],
               "kind": "npm-tarball",
+              "package": "@tern/cli-linux-x64",
               "targets": [
                 {
                   "access": "public",
-                  "dist_tag": "next",
+                  "channel_tags": [
+                    "next"
+                  ],
                   "environments": [],
                   "formula": null,
                   "kind": "npm-registry",
                   "name": "npm",
-                  "repo": null
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "npm dist-tag next"
+                "npm"
               ],
               "version_embedded": true
             }
@@ -192,19 +434,25 @@
               "checksum": null,
               "files": [],
               "kind": "npm-tarball",
+              "package": "@tern/cli",
               "targets": [
                 {
                   "access": "public",
-                  "dist_tag": "next",
+                  "channel_tags": [
+                    "next"
+                  ],
                   "environments": [],
                   "formula": null,
                   "kind": "npm-registry",
                   "name": "npm",
-                  "repo": null
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "npm dist-tag next"
+                "npm"
               ],
               "version_embedded": true
             }
@@ -262,15 +510,19 @@
                 }
               ],
               "kind": "tarball",
+              "package": null,
               "targets": [
                 {
                   "access": null,
-                  "dist_tag": null,
+                  "channel_tags": [],
                   "environments": [],
                   "formula": null,
                   "kind": "github-release",
                   "name": "github-release",
-                  "repo": "tern-dev/tern"
+                  "registry": null,
+                  "repo": "tern-dev/tern",
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
@@ -283,19 +535,23 @@
               "checksum": null,
               "files": [],
               "kind": "formula",
+              "package": null,
               "targets": [
                 {
                   "access": null,
-                  "dist_tag": null,
+                  "channel_tags": [],
                   "environments": [],
                   "formula": "tern-beta",
                   "kind": "homebrew-tap",
                   "name": "tap",
-                  "repo": "tern-dev/homebrew-tern"
+                  "registry": null,
+                  "repo": "tern-dev/homebrew-tern",
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "tap formula tern-beta"
+                "tap"
               ],
               "version_embedded": true
             }
@@ -311,19 +567,25 @@
               "checksum": null,
               "files": [],
               "kind": "npm-tarball",
+              "package": "@tern/cli-darwin-arm64",
               "targets": [
                 {
                   "access": "public",
-                  "dist_tag": "next",
+                  "channel_tags": [
+                    "next"
+                  ],
                   "environments": [],
                   "formula": null,
                   "kind": "npm-registry",
                   "name": "npm",
-                  "repo": null
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "npm dist-tag next"
+                "npm"
               ],
               "version_embedded": true
             }
@@ -339,19 +601,25 @@
               "checksum": null,
               "files": [],
               "kind": "npm-tarball",
+              "package": "@tern/cli-linux-x64",
               "targets": [
                 {
                   "access": "public",
-                  "dist_tag": "next",
+                  "channel_tags": [
+                    "next"
+                  ],
                   "environments": [],
                   "formula": null,
                   "kind": "npm-registry",
                   "name": "npm",
-                  "repo": null
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "npm dist-tag next"
+                "npm"
               ],
               "version_embedded": true
             }
@@ -367,19 +635,25 @@
               "checksum": null,
               "files": [],
               "kind": "npm-tarball",
+              "package": "@tern/cli",
               "targets": [
                 {
                   "access": "public",
-                  "dist_tag": "next",
+                  "channel_tags": [
+                    "next"
+                  ],
                   "environments": [],
                   "formula": null,
                   "kind": "npm-registry",
                   "name": "npm",
-                  "repo": null
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
                 }
               ],
               "to": [
-                "npm dist-tag next"
+                "npm"
               ],
               "version_embedded": true
             }
@@ -415,16 +689,62 @@
       "version": "0.4.0-rc.3"
     },
     {
+      "at_head": false,
+      "build_commit": "c0ffee0000000000000000000000000000000020",
       "channel": "stable",
-      "decision": "none",
+      "components": [
+        {
+          "component": "pkg-es-runtime",
+          "identity": "blake3:d75ab7e4377cebf75e562fd4d5eb16b3c3fc7844918c3a82246db11f2a2974e3",
+          "publish": [
+            {
+              "artifact": "runtime-package",
+              "checksum": null,
+              "files": [],
+              "kind": "npm-tarball",
+              "package": "@tern/runtime",
+              "targets": [
+                {
+                  "access": "public",
+                  "channel_tags": [
+                    "latest"
+                  ],
+                  "environments": [],
+                  "formula": null,
+                  "kind": "npm-registry",
+                  "name": "npm",
+                  "registry": null,
+                  "repo": null,
+                  "repository": null,
+                  "url": null
+                }
+              ],
+              "to": [
+                "npm"
+              ],
+              "version_embedded": true
+            }
+          ],
+          "record": "changelog/versions/pkg-es-runtime/1.2.0.json"
+        }
+      ],
+      "coverage": "pass",
+      "decision": "published",
+      "identity": "blake3:d75ab7e4377cebf75e562fd4d5eb16b3c3fc7844918c3a82246db11f2a2974e3",
       "line": "es-runtime",
-      "reason": "tag exists and identity matches",
+      "order": [
+        "runtime-package"
+      ],
+      "pending_not_blocking": [],
+      "rebuilt_at": "c0ffee0000000000000000000000000000000012",
+      "release": "changelog/releases/2026/10/10/es-runtime-1.2.0.kdl",
       "tag": "runtime-v1.2.0",
+      "tag_message": "blake3:d75ab7e4377cebf75e562fd4d5eb16b3c3fc7844918c3a82246db11f2a2974e3",
       "version": "1.2.0"
     }
   ],
   "head": "c0ffee0000000000000000000000000000000033",
   "map_local": null,
   "query": "decide",
-  "schema": 2
+  "schema": 3
 }

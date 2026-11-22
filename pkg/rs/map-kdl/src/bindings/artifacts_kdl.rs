@@ -9,7 +9,9 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo"])
         .declaration()
         .ty("Target"),
-    NodeShape::new("dist-tag").under(&["target"]).ty("DistTag"),
+    NodeShape::new("channel-tag")
+        .under(&["target"])
+        .ty("ChannelTag"),
     NodeShape::new("env").under(&["target"]).ty("TargetEnv"),
     NodeShape::new("artifact")
         .under(&["repo"])
