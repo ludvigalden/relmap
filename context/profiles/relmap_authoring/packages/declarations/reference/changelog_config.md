@@ -3,8 +3,8 @@
 The configuration lives in `changelog/config.kdl`, one `changelog`
 block. Every layer contributes one block: the built-in defaults are the
 core layer, which a repository's block imports and overrides as the
-repo layer. Keyed entries (`category`, `channel`, `exempt`) merge by
-name, a value both layers set takes the repository's, and declaration
+repo layer. Keyed entries (`category`, `channel`, `exempt`,
+`exempt-commit`) merge by name, a value both layers set takes the repository's, and declaration
 order is display order across layers. `relmap config` prints the merged
 result with the layer each value was taken from.
 
@@ -26,6 +26,7 @@ changelog {
         }
     }
     exempt stale subject="wip: " enabled=#false
+    exempt-commit "c0ffee0000000000000000000000000000000029" reason="the bump changes no behaviour a user sees"
 
     zero-major breaking=major
     limits unit=graphemes {
@@ -95,7 +96,18 @@ turns an entry off without deleting it. An `unless` guard holds for a
 commit that reaches one of the named lines or changes a path one of
 the patterns matches, and blocks the exemption there. An exemption
 whose subject carries the breaking marker is rejected
-(`RELMAP-COV001`): a breaking change is never exempt.
+(`RELMAP-COV001`): a breaking change is never exempt by subject.
+
+`exempt-commit HASH reason=TEXT` — one commit, named by its full hash,
+needs no change record; the reason is required. It applies before any
+subject pattern, so no negated pattern takes it away, and every run
+that judges the commit says it with its reason (`RELMAP-COV013`, info).
+A hash the repository's history does not hold fails the run
+(`RELMAP-COV011`), and an abbreviated hash is rejected when the
+configuration is read. A commit a change references as well is
+accounted for by the reference, and its exemption, which excuses
+nothing, is a warning (`RELMAP-COV012`). A commit behind the line's
+last sealed release is not judged, so its exemption is not said.
 
 The core layer exempts `changelog: `, `chore: ` and `docs: `, each
 scoped. The `changelog` exemption fixes the subject of a commit that

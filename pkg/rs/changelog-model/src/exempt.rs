@@ -1,9 +1,10 @@
 //! Coverage exemptions: the subject patterns the configuration
-//! declares, their negations and `unless` guards, and the clean-merge
-//! exemption. A commit whose own conventional header carries the
-//! breaking marker is never exempt by subject.
+//! declares, their negations and `unless` guards, the commits it
+//! exempts by hash, and the clean-merge exemption. A commit whose own
+//! conventional header carries the breaking marker is never exempt by
+//! subject; one named by hash is exempt as named.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use changelog_kdl::types::Guard;
@@ -15,6 +16,9 @@ use crate::problem::Problem;
 /// The exemption label of a merge whose tree is the clean merge of its
 /// parents.
 pub const CLEAN_MERGE: &str = "clean-merge";
+
+/// The exemption label of a commit the configuration exempts by hash.
+pub const EXEMPT_COMMIT: &str = "exempt-commit";
 
 /// The scope wildcard a subject prefix may hold once.
 const ANY_SCOPE: &str = "(*)";
@@ -75,6 +79,8 @@ impl Pattern {
 #[derive(Clone, Debug, Default)]
 pub struct Exemptions {
     patterns: Vec<Pattern>,
+    /// Each commit exempted by hash, with the reason given for it.
+    commits: BTreeMap<String, String>,
     clean_merges: BTreeSet<String>,
 }
 
@@ -157,13 +163,32 @@ impl Exemptions {
                 ),
             }
         }
+        let commits = config
+            .config()
+            .exempt_commits
+            .iter()
+            .map(|(hash, exemption)| {
+                (
+                    hash.as_str().to_owned(),
+                    exemption.reason.as_str().to_owned(),
+                )
+            })
+            .collect();
         (
             Self {
                 patterns,
+                commits,
                 clean_merges: BTreeSet::new(),
             },
             problems,
         )
+    }
+
+    /// Every commit exempted by hash, in hash order, with its reason.
+    pub fn commits(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.commits
+            .iter()
+            .map(|(hash, reason)| (hash.as_str(), reason.as_str()))
     }
 
     /// The same exemptions, with `merges` known to be clean merges:
@@ -174,10 +199,14 @@ impl Exemptions {
     }
 
     /// The label of the exemption `commit` falls under, given the lines
-    /// it reaches; `None` when it needs a reference. A matching negated
+    /// it reaches; `None` when it needs a reference. An exemption by
+    /// hash comes first, so no subject pattern takes it away. A matching negated
     /// pattern keeps the commit from every subject exemption; a guarded
     /// pattern does not exempt a commit its guard holds for.
     pub fn exemption(&self, commit: &Commit, lines: &[String]) -> Option<String> {
+        if self.commits.contains_key(&commit.hash) {
+            return Some(EXEMPT_COMMIT.to_owned());
+        }
         if let Some(label) = self.by_subject(commit, lines) {
             return Some(label);
         }

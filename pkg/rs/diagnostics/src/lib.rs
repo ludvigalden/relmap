@@ -207,6 +207,18 @@ codes! {
     /// with HEAD.
     UNKNOWN_BASE = "RELMAP-COV010", "unknown-base", Error,
         "--base <ref> <names no commit of the repository|shares no history with HEAD>; coverage cannot be bounded at it";
+    /// A commit exempted by hash is not one the repository's history
+    /// holds.
+    UNKNOWN_EXEMPT_COMMIT = "RELMAP-COV011", "unknown-exempt-commit", Error,
+        "exempt-commit \"<commit>\" names commit <commit>, which the repository's history does not hold";
+    /// A commit exempted by hash is in scope and a change references it
+    /// too, so the exemption excuses nothing.
+    EXEMPT_COMMIT_REDUNDANT = "RELMAP-COV012", "exempt-commit-redundant", Warning,
+        "exempt-commit \"<commit>\" excuses nothing: change <slug>... references the commit";
+    /// A commit exempted by hash, said with its reason whenever the
+    /// exemption applies.
+    EXEMPT_COMMIT_APPLIED = "RELMAP-COV013", "exempt-commit", Info,
+        "commit <commit> (<subject>) is exempt by hash: <reason>";
     /// A staged change or rewrite record names a commit that is not an
     /// ancestor of HEAD.
     STAGED_REF_NOT_ANCESTOR = "RELMAP-HOOK001", "staged-ref-not-ancestor", Error,

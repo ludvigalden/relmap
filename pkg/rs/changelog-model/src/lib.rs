@@ -34,7 +34,7 @@ pub use coverage::{
     stamps_release,
 };
 pub use declared::{ConfigProblem, Declared, declared};
-pub use exempt::{CLEAN_MERGE, Exemptions, clean_merge};
+pub use exempt::{CLEAN_MERGE, EXEMPT_COMMIT, Exemptions, clean_merge};
 pub use facts::ChangeFacts;
 pub use history::{Changed, Merge, changed, clean_merges};
 pub use index::{Entry, Families, Family, Identity, Index, IndexError, Phase, index, index_locked};

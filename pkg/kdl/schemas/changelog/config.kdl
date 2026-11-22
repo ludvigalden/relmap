@@ -1,8 +1,8 @@
 // The changelog configuration, canonically changelog/config.kdl. Every
 // layer contributes one `changelog` block: the built-in defaults are the
 // core layer, which a repository's block imports and overrides as the
-// repo layer. Keyed entries (category, channel, exempt) merge by name,
-// and a value both layers set takes the repository's.
+// repo layer. Keyed entries (category, channel, exempt, exempt-commit)
+// merge by name, and a value both layers set takes the repository's.
 schema changelog version="0" {
     types {
         enum RepeatedImport {
@@ -49,6 +49,8 @@ schema changelog version="0" {
             field defaults "optional<Defaults>"
             field channels "map<String, Channel>"
             field exemptions "map<String, Exemption>"
+            // Commits that need no change, each by its full hash.
+            field exempt-commits "map<Hash, CommitExemption>"
             field coverage "optional<Coverage>"
             field locks "optional<Locks>"
             field same-commit-code "optional<Severity>"
@@ -106,6 +108,11 @@ schema changelog version="0" {
             field enabled "optional<Bool>"
             field unless "optional<Guard>"
         }
+        // One commit, named by its full hash, that needs no change; the
+        // reason is printed whenever the exemption applies.
+        object CommitExemption {
+            field reason Text
+        }
         // Holds for a commit that reaches one of the lines or changes a
         // path one of the patterns matches; `*` stands for any run of
         // characters.
@@ -158,6 +165,12 @@ schema changelog version="0" {
         field exemptions {
             from {
                 entries exempt key="arg(0)" value=Exemption
+            }
+            duplicate-keys reject
+        }
+        field exempt-commits {
+            from {
+                entries exempt-commit key="arg(0)" value=CommitExemption
             }
             duplicate-keys reject
         }
@@ -226,6 +239,10 @@ schema changelog version="0" {
         field negate property=negate
         field enabled property=enabled
         field unless child=unless
+    }
+
+    node exempt-commit type=CommitExemption parent=changelog {
+        field reason property=reason
     }
 
     node unless type=Guard parent=exempt {

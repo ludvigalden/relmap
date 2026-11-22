@@ -14,7 +14,7 @@ const SCHEMA: u32 = 1;
 
 /// The fields that hold one entry per name; they are written as arrays
 /// so the declaration order survives.
-const KEYED: [&str; 3] = ["categories", "channels", "exemptions"];
+const KEYED: [&str; 4] = ["categories", "channels", "exemptions", "exempt-commits"];
 
 pub(crate) fn run(session: &Session<'_>, json: bool) -> Exit {
     let settled = match session.settled() {

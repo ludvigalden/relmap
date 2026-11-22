@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use changelog_model::{
-    Commit, Exemptions, Fact, GitError, Inputs, MapNames, Merge, Outcome, Probe, Report, Verdict,
-    WHOLE_HISTORY,
+    Commit, EXEMPT_COMMIT, Exemptions, Fact, GitError, Inputs, MapNames, Merge, Outcome, Probe,
+    Report, Settled, Verdict, WHOLE_HISTORY,
 };
 use diagnostics::Level;
 use serde_json::{Map, Value, json};
@@ -223,9 +223,10 @@ pub(crate) fn run(session: &Session<'_>, args: Args) -> Exit {
             );
         }
     }
+    say_exempt_commits(&report, settled);
     let shallow = read.shallow.as_ref();
     if args.json {
-        let mut document = document(&report, base.as_ref(), &units_of, &claims);
+        let mut document = document(&report, settled, base.as_ref(), &units_of, &claims);
         if let (Some(shallow), Value::Object(members)) = (shallow, &mut document) {
             members.insert("shallow".into(), json!({ "commits": shallow.commits() }));
         }
@@ -329,6 +330,28 @@ pub(crate) fn assess_unread(
                 None,
             )
         );
+        return Err(Exit::Findings.into());
+    }
+    let unknown: Vec<&str> = exemptions
+        .commits()
+        .map(|(hash, _)| hash)
+        .filter(|hash| !read.commits.iter().any(|commit| commit.hash == *hash))
+        .collect();
+    for hash in &unknown {
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::UNKNOWN_EXEMPT_COMMIT,
+                &format!(
+                    "exempt-commit \"{hash}\" names commit {hash}, which the repository's history does not hold"
+                ),
+                CHANGELOG_CONFIG,
+                None,
+            )
+        );
+    }
+    if !unknown.is_empty() {
         return Err(Exit::Findings.into());
     }
     let exemptions = exemptions.with_clean_merges(read.clean.clone());
@@ -551,6 +574,7 @@ fn boundary_json(row: &changelog_model::BoundaryRow) -> Value {
 
 fn document(
     report: &Report,
+    settled: &Settled,
     base: Option<&Base>,
     units_of: &dyn Fn(&str) -> Vec<String>,
     claims: &dyn Fn(&str) -> bool,
@@ -598,6 +622,9 @@ fn document(
                 Verdict::Exempt { exemption } => {
                     value.insert("verdict".into(), json!("exempt"));
                     value.insert("exemption".into(), json!(exemption));
+                    if let Some(reason) = exempt_reason(settled, row) {
+                        value.insert("reason".into(), json!(reason));
+                    }
                 }
                 _ => {
                     value.insert("verdict".into(), json!("uncovered"));
@@ -723,6 +750,66 @@ fn print(
         report.uncovered.len(),
         report.touches_warnings.len()
     );
+}
+
+/// The reason the configuration gives for a commit it exempts by hash,
+/// when `row` is exempt that way.
+fn exempt_reason<'a>(settled: &'a Settled, row: &changelog_model::InScope) -> Option<&'a str> {
+    match &row.verdict {
+        Verdict::Exempt { exemption } if exemption == EXEMPT_COMMIT => settled
+            .config()
+            .exempt_commits
+            .iter()
+            .find(|(hash, _)| hash.as_str() == row.commit)
+            .map(|(_, exemption)| exemption.reason.as_str()),
+        _ => None,
+    }
+}
+
+/// Say every exemption by hash the run applies, with its reason, and
+/// warn of one whose commit a change references as well: it excuses
+/// nothing. A commit outside the scope is not judged, so its exemption
+/// is not said.
+fn say_exempt_commits(report: &Report, settled: &Settled) {
+    for row in &report.in_scope {
+        if let Some(reason) = exempt_reason(settled, row) {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    Level::Info,
+                    &diagnostics::EXEMPT_COMMIT_APPLIED,
+                    &format!(
+                        "commit {} ({}) is exempt by hash: {reason}",
+                        row.commit, row.subject
+                    ),
+                    CHANGELOG_CONFIG,
+                    None,
+                )
+            );
+        }
+        if let Verdict::Referenced { by, .. } = &row.verdict
+            && settled
+                .config()
+                .exempt_commits
+                .keys()
+                .any(|hash| hash.as_str() == row.commit)
+        {
+            eprintln!(
+                "{}",
+                diagnostics::render(
+                    Level::Warning,
+                    &diagnostics::EXEMPT_COMMIT_REDUNDANT,
+                    &format!(
+                        "exempt-commit \"{}\" excuses nothing: change {} references the commit",
+                        row.commit,
+                        by.join(" ")
+                    ),
+                    CHANGELOG_CONFIG,
+                    None,
+                )
+            );
+        }
+    }
 }
 
 /// Write why the repository could not be asked; it always names git.

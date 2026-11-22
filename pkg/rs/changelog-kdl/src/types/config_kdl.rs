@@ -75,6 +75,7 @@ object_type! {
         "defaults" => defaults: ::core::option::Option<Defaults>,
         "channels" => channels: ::std::collections::BTreeMap<String, Channel>,
         "exemptions" => exemptions: ::std::collections::BTreeMap<String, Exemption>,
+        "exempt-commits" => exempt_commits: ::std::collections::BTreeMap<Hash, CommitExemption>,
         "coverage" => coverage: ::core::option::Option<Coverage>,
         "locks" => locks: ::core::option::Option<Locks>,
         "same-commit-code" => same_commit_code: ::core::option::Option<Severity>,
@@ -146,6 +147,13 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct CommitExemption {
+        "reason" => reason: Text,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct Guard {
         "lines" => lines: ::std::vec::Vec<String>,
         "paths" => paths: ::std::vec::Vec<String>,
@@ -198,6 +206,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <Defaults as ::kdlith_engine::Shaped>::SHAPE,
     <Channel as ::kdlith_engine::Shaped>::SHAPE,
     <Exemption as ::kdlith_engine::Shaped>::SHAPE,
+    <CommitExemption as ::kdlith_engine::Shaped>::SHAPE,
     <Guard as ::kdlith_engine::Shaped>::SHAPE,
     <Coverage as ::kdlith_engine::Shaped>::SHAPE,
     <Locks as ::kdlith_engine::Shaped>::SHAPE,

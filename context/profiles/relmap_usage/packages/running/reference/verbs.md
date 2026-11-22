@@ -280,7 +280,9 @@ the artifacts' `publish_order`), `rebuild_only` and `artifacts_stale`.
 
 `coverage` exits 1 while any in-scope commit is uncovered under the
 error policy; the `verdict=` line names the policy in effect. Commits
-accounted for print `referenced by [<slugs>]` or `exempt <name>`. Each
+accounted for print `referenced by [<slugs>]` or `exempt <name>`; one
+exempted by hash prints `exempt exempt-commit`, its reason said on
+stderr and, under `--json`, as its `reason`. Each
 uncovered commit is followed by a `suggest` line naming the date
 directory a record of it belongs in, the paths it may touch, and the
 `relmap changes draft` command that drafts the record.

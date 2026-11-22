@@ -2941,6 +2941,87 @@ case invalid-coverage-since-unknown
     stderr --> changelog/config.kdl
     stdout-lacks coverage verdict=
 
+# One commit exempted by its full hash: coverage takes it as exempt and
+# says the reason on every run that judges it.
+case coverage-exempt-commit
+    kind relmap
+    fixture tern
+    layer valid/coverage-exempt-commit
+    in-history
+    run coverage
+    exit 0
+    errors
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] exempt exempt-commit
+    stdout coverage verdict=pass policy=error in-scope=10 uncovered=0 touches-warnings=0
+    stderr info[RELMAP-COV013]: commit c0ffee0000000000000000000000000000000029 (build(deps): bump vite) is exempt by hash: the bump changes no behaviour a user sees
+
+case coverage-exempt-commit-json
+    kind relmap
+    fixture tern
+    layer valid/coverage-exempt-commit
+    in-history
+    run coverage --json
+    exit 0
+    errors
+    stdout "exemption": "exempt-commit"
+    stdout "reason": "the bump changes no behaviour a user sees"
+
+# A commit exempted by hash that a subject pattern also matches is
+# exempt by hash, and its reason is said.
+case coverage-exempt-commit-over-subject
+    kind relmap
+    fixture tern
+    layer valid/coverage-exempt-commit-over-subject
+    in-history
+    run coverage
+    exit 0
+    errors
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] exempt exempt-commit
+    stderr is exempt by hash: the bump changes no behaviour a user sees
+
+# A commit exempted by hash that a change references as well: the
+# reference accounts for it, and the exemption, which excuses nothing,
+# is a warning. The other exemption still applies and is said.
+case coverage-exempt-commit-redundant
+    kind relmap
+    fixture tern
+    layer valid/coverage-exempt-commit-redundant
+    in-history
+    run coverage
+    exit 0
+    errors
+    stdout commit c0ffee0000000000000000000000000000000027 lines [go-sdk] referenced by [syncd-batch-size]
+    stdout commit c0ffee0000000000000000000000000000000029 lines [api] exempt exempt-commit
+    stderr warning[RELMAP-COV012]: exempt-commit "c0ffee0000000000000000000000000000000027" excuses nothing: change syncd-batch-size references the commit
+    stderr-lacks is exempt by hash: the batch size is tuning
+
+# A hash the repository's history does not hold is a configuration
+# error: the run fails closed instead of exempting nothing.
+case invalid-exempt-commit-unknown
+    kind relmap
+    fixture tern
+    layer invalid/exempt-commit-unknown
+    in-history
+    run coverage
+    exit 1
+    errors RELMAP-COV011
+    stderr error[RELMAP-COV011]: exempt-commit "c0ffee0000000000000000000000000000000099" names commit c0ffee0000000000000000000000000000000099, which the repository's history does not hold
+    stderr --> changelog/config.kdl
+    stdout-lacks coverage verdict=
+
+# Only a full hash names a commit: an abbreviated one is rejected when
+# the configuration is read, before any git read.
+case invalid-exempt-commit-abbreviated
+    kind relmap
+    fixture tern
+    layer invalid/exempt-commit-abbreviated
+    in-history
+    run coverage
+    exit 1
+    errors KDLITH-BND003
+    stderr the key of exempt-commit expects Hash, found string "c0ffee000000"
+    stdout-lacks coverage verdict=
+
 # Under the warn policy an uncovered commit is a warning and the run
 # passes; under ignore it is not reported at all.
 case coverage-policy-warn
