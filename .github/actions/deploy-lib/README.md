@@ -5,12 +5,12 @@ workflow, the deployment contract their tests replay, and an
 end-to-end run against the real relmap. It is no action. The shell
 the actions share is [`../release-lib/deploy.sh`](../release-lib/README.md).
 
-| Path                       | What it is                                                                               |
-| -------------------------- | ---------------------------------------------------------------------------------------- |
-| `examples/deploy.yml`      | the template workflow a repository copies to `.github/workflows/deploy.yml`              |
-| `contract/`, `test.sh`     | a copy of relmap's `tests/fixtures/contract/deploy`, and the test holding it to relmap's |
-| `e2e.sh`, `e2e/repo/`      | the actions end to end, with the real relmap and a fake cloud that is a directory        |
-| `e2e-tofu.sh`, `e2e/tofu/` | the first three steps of it with real OpenTofu, on request                               |
+| Path                       | What it is                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `examples/deploy.yml`      | the template workflow a repository copies to `.github/workflows/deploy.yml`               |
+| `contract/`, `test.sh`     | a copy of relmap's `tests/fixtures/contract/deploy/*.json`, and the test holding it there |
+| `e2e.sh`, `e2e/repo/`      | the actions end to end, with the real relmap and a fake cloud that is a directory         |
+| `e2e-tofu.sh`, `e2e/tofu/` | the first three steps of it with real OpenTofu, on request                                |
 
 ## The workflow
 
@@ -172,19 +172,20 @@ these can make a wrong deploy: each failure is a failed job.
 
 ## The contract
 
-`contract/` holds a copy of every file of relmap's
+`contract/` holds a copy of every JSON document of relmap's
 `tests/fixtures/contract/deploy`, the documents relmap's own fixture
 cases produce: the plan (`relmap.deploy-plan`), the two environments'
 probe documents (`relmap.deploy-probe`), a staging result
 (`relmap.deploy-result`), the three probe answers (`relmap.deploy-live`),
-a deploy task's input and vars files, and the tag message, tag grammar
-and prepared layout as text. `plan.json` is laid out as prettier lays
-out JSON; `jq -S .` of each JSON file is relmap's bytes, which is how
-the fake `relmap` prints them. `test.sh` holds the copy to relmap's:
-the same files, each JSON document equal under `jq -S .`, each other
-file byte for byte; the gate's `actions` job runs it with the actions'
-tests. When relmap's contract changes, copy the files again; a reader
-of another schema revision refuses it.
+and a deploy task's input and vars files. The text files beside them
+there (the tag message and grammar, the prepared layout) describe the
+contract and are not copied. `plan.json` is laid out as prettier lays
+out JSON; `jq -S .` of each file is relmap's bytes, which is how the
+fake `relmap` prints them. `test.sh` holds the copy to relmap's: every
+document copied, each equal under `jq -S .`, nothing else in the copy;
+the gate's `actions` job runs it with the actions' tests. When relmap's
+contract changes, copy the files again; a reader of another schema
+revision refuses it.
 
 ## End to end
 
