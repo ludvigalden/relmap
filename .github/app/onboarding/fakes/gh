@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""A stand-in for gh, for onboard-test.sh: a tiny GitHub kept in one
+JSON file, serving the calls onboard.sh makes with `gh api` and `gh
+secret set`, and refusing any other.
+
+  FAKE_GH_STATE  the JSON file the state lives in (see onboard-test.sh)
+  FAKE_GH_LOG    a file each call is appended to, as `METHOD PATH as=WHO`,
+                 WHO being `jwt` for the App or the token used
+  FAKE_GH_JWT    a file each JWT the App presents is appended to
+  FAKE_GH_FAIL   an extended regex over `METHOD PATH`: a matching call
+                 fails as a server error (HTTP 502) and changes nothing
+  FAKE_GH_FORBID the same, refused as an installation lacking a
+                 permission (HTTP 403)
+
+Like GitHub, a call as an installation's token sees only that
+installation's repositories; any other is not found.
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.parse
+
+STATE = os.environ["FAKE_GH_STATE"]
+
+
+def load():
+    with open(STATE) as f:
+        return json.load(f)
+
+
+def save(state):
+    with open(STATE + ".new", "w") as f:
+        json.dump(state, f, indent=1)
+    os.replace(STATE + ".new", STATE)
+
+
+def log(line):
+    with open(os.environ.get("FAKE_GH_LOG", os.devnull), "a") as f:
+        f.write(line + "\n")
+
+
+def reply(body, status=200):
+    if status >= 400:
+        names = {401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 422: "Unprocessable Entity", 502: "Server Error"}
+        print(json.dumps({"message": body or names[status], "status": str(status)}))
+        print(f"gh: {body or names[status]} (HTTP {status})", file=sys.stderr)
+        sys.exit(1)
+    if isinstance(body, (bytes, str)):
+        sys.stdout.write(body if isinstance(body, str) else body.decode())
+    else:
+        print(json.dumps(body))
+    sys.exit(0)
+
+
+def blob_sha(text):
+    data = text.encode()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def next_id(state):
+    state["next"] = state.get("next", 100) + 1
+    return state["next"]
+
+
+def page_of(items, query):
+    per = min(int(query.get("per_page", ["30"])[0]), 100)
+    page = int(query.get("page", ["1"])[0])
+    return items[(page - 1) * per : page * per]
+
+
+def installation_of(state, token):
+    for inst in state["installations"]:
+        if token == "ghs_%d" % inst["id"]:
+            return inst
+    return None
+
+
+def listing(name, repo):
+    owner = name.split("/")[0]
+    return {
+        "full_name": name,
+        "name": name.split("/")[1],
+        "owner": {"login": owner, "type": repo.get("owner_type", "User")},
+        "archived": repo.get("archived", False),
+        "fork": repo.get("fork", False),
+        "default_branch": repo.get("default_branch", "main"),
+        "private": True,
+    }
+
+
+def tree(repo, ref):
+    sha = repo.get("refs", {}).get(ref)
+    return None if sha is None else repo["trees"][sha]
+
+
+def contents(repo, path, query, raw):
+    ref = query.get("ref", [repo.get("default_branch", "main")])[0]
+    files = tree(repo, ref)
+    if files is None:
+        reply("No commit found for the ref %s" % ref, 404)
+    if path in files:
+        if raw:
+            reply(files[path])
+        encoded = base64.b64encode(files[path].encode()).decode()
+        lines = "\n".join(encoded[i : i + 60] for i in range(0, len(encoded), 60))
+        reply({"type": "file", "name": path.split("/")[-1], "path": path, "sha": blob_sha(files[path]), "content": lines + "\n", "encoding": "base64"})
+    children = {}
+    for name in files:
+        if name.startswith(path + "/"):
+            rest = name[len(path) + 1 :]
+            child = rest.split("/")[0]
+            children[child] = "dir" if "/" in rest else "file"
+    if not children:
+        reply("Not Found", 404)
+    reply([{"type": t, "name": c, "path": path + "/" + c} for c, t in sorted(children.items())])
+
+
+def repos_call(state, method, rest, query, body, headers, name, repo):
+    if repo.get("empty") and rest.startswith(("git/", "contents/")):
+        reply("Git Repository is empty.", 409)
+    m = re.fullmatch(r"git/ref/heads/(.+)", rest)
+    if m and method == "GET":
+        sha = repo.get("refs", {}).get(m.group(1))
+        if sha is None:
+            reply("Not Found", 404)
+        reply({"ref": "refs/heads/" + m.group(1), "object": {"type": "commit", "sha": sha}})
+    if rest == "git/refs" and method == "POST":
+        branch = body["ref"][len("refs/heads/") :]
+        if branch in repo["refs"]:
+            reply("Reference already exists", 422)
+        if body["sha"] not in repo["trees"]:
+            reply("Object does not exist", 422)
+        repo["refs"][branch] = body["sha"]
+        save(state)
+        reply({"ref": body["ref"], "object": {"sha": body["sha"]}}, 201)
+    m = re.fullmatch(r"contents/(.+)", rest)
+    if m and method == "GET":
+        raw = headers.get("accept", "").startswith("application/vnd.github.raw")
+        contents(repo, urllib.parse.unquote(m.group(1)), query, raw)
+    if m and method == "PUT":
+        path = urllib.parse.unquote(m.group(1))
+        files = tree(repo, body["branch"])
+        if files is None:
+            reply("Branch %s not found" % body["branch"], 404)
+        if path in files and body.get("sha") != blob_sha(files[path]):
+            reply("%s does not match" % body.get("sha", '"sha" wasn\'t supplied.'), 409 if body.get("sha") else 422)
+        commit = "%040x" % next_id(state)
+        repo["trees"][commit] = dict(files, **{path: base64.b64decode(body["content"]).decode()})
+        repo["refs"][body["branch"]] = commit
+        repo.setdefault("commits", []).append({"branch": body["branch"], "path": path, "message": body["message"]})
+        save(state)
+        reply({"content": {"path": path, "sha": blob_sha(repo["trees"][commit][path])}, "commit": {"sha": commit}}, 201)
+    if rest == "pulls" and method == "GET":
+        pulls = repo.get("pulls", [])
+        head = query.get("head", [""])[0]
+        if head:
+            owner, _, branch = head.partition(":")
+            pulls = [p for p in pulls if p["head"] == branch and owner == name.split("/")[0]]
+        wanted = query.get("state", ["open"])[0]
+        pulls = [p for p in pulls if wanted == "all" or p["state"] == wanted]
+        reply([dict(p, html_url="https://github.com/%s/pull/%d" % (name, p["number"])) for p in sorted(pulls, key=lambda p: -p["number"])])
+    if rest == "pulls" and method == "POST":
+        head, base = tree(repo, body["head"]), tree(repo, body["base"])
+        if head is None:
+            reply("head: invalid", 422)
+        if head == base:
+            reply("No commits between %s and %s" % (body["base"], body["head"]), 422)
+        if any(p["head"] == body["head"] and p["state"] == "open" for p in repo.get("pulls", [])):
+            reply("A pull request already exists for %s" % body["head"], 422)
+        number = next_id(state)
+        repo.setdefault("pulls", []).append({"number": number, "head": body["head"], "base": body["base"], "state": "open", "merged_at": None, "title": body["title"], "body": body["body"]})
+        save(state)
+        reply({"number": number, "html_url": "https://github.com/%s/pull/%d" % (name, number)}, 201)
+    if rest.startswith("actions/") and repo.get("secrets_forbidden"):
+        reply("Resource not accessible by integration", 403)
+    if rest == "actions/organization-secrets" and method == "GET":
+        names = repo.get("org_secrets", [])
+        reply({"total_count": len(names), "secrets": [{"name": n} for n in page_of(names, query)]})
+    m = re.fullmatch(r"actions/secrets/([A-Z0-9_]+)", rest)
+    if m and method == "GET":
+        if m.group(1) not in repo.get("secrets", {}):
+            reply("Not Found", 404)
+        reply({"name": m.group(1)})
+    reply("fake gh does not serve %s repos/%s/%s" % (method, name, rest), 404)
+
+
+def api(state, argv):
+    method, headers, body, path = "GET", {}, None, None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "-X":
+            method, i = argv[i + 1], i + 2
+        elif a == "-H":
+            k, _, v = argv[i + 1].partition(":")
+            headers[k.strip().lower()] = v.strip()
+            i += 2
+        elif a == "--input":
+            with open(argv[i + 1]) as f:
+                body = json.load(f)
+            i += 2
+        elif a.startswith("-"):
+            print("fake gh: unknown flag %s" % a, file=sys.stderr)
+            sys.exit(64)
+        else:
+            path, i = a, i + 1
+    url = urllib.parse.urlsplit(path)
+    route, query = url.path.lstrip("/"), urllib.parse.parse_qs(url.query)
+    token = os.environ.get("GH_TOKEN", "")
+    if route.startswith("app/"):
+        auth = headers.get("authorization", "")
+        if not auth.startswith("Bearer ") or auth[len("Bearer ") :].count(".") != 2:
+            reply("A JSON web token could not be decoded", 401)
+        with open(os.environ.get("FAKE_GH_JWT", os.devnull), "a") as f:
+            f.write(auth[len("Bearer ") :] + "\n")
+        who = "jwt"
+    else:
+        who = token
+    log("%s %s as=%s" % (method, path, who))
+    if os.environ.get("FAKE_GH_FAIL") and re.search(os.environ["FAKE_GH_FAIL"], "%s %s" % (method, path)):
+        reply("Server Error", 502)
+    if os.environ.get("FAKE_GH_FORBID") and re.search(os.environ["FAKE_GH_FORBID"], "%s %s" % (method, path)):
+        reply("Resource not accessible by integration", 403)
+
+    if route == "app/installations" and method == "GET":
+        reply(page_of([{k: v for k, v in inst.items()} for inst in state["installations"]], query))
+    m = re.fullmatch(r"app/installations/(\d+)/access_tokens", route)
+    if m and method == "POST":
+        inst = [x for x in state["installations"] if x["id"] == int(m.group(1))]
+        if not inst:
+            reply("Not Found", 404)
+        if inst[0].get("suspended_at"):
+            reply("This installation has been suspended", 403)
+        reply({"token": "ghs_%s" % m.group(1), "expires_at": "2099-01-01T00:00:00Z"}, 201)
+
+    inst = installation_of(state, token)
+    if inst is None:
+        reply("Bad credentials", 403)
+    mine = sorted(n for n, r in state["repos"].items() if r["installation"] == inst["id"])
+    if route == "installation/repositories" and method == "GET":
+        reply({"total_count": len(mine), "repositories": [listing(n, state["repos"][n]) for n in page_of(mine, query)]})
+    m = re.fullmatch(r"repos/([^/]+/[^/]+)/(.+)", route)
+    if m and m.group(1) in mine:
+        repos_call(state, method, m.group(2), query, body, headers, m.group(1), state["repos"][m.group(1)])
+    reply("Not Found", 404)
+
+
+def secret_set(state, argv):
+    name, repo, app = argv[0], None, None
+    i = 1
+    while i < len(argv):
+        if argv[i] == "--repo":
+            repo, i = argv[i + 1], i + 2
+        elif argv[i] == "--app":
+            app, i = argv[i + 1], i + 2
+        else:
+            print("fake gh: secret set: unknown argument %s" % argv[i], file=sys.stderr)
+            sys.exit(64)
+    token = os.environ.get("GH_TOKEN", "")
+    log("secret set %s --repo %s --app %s as=%s" % (name, repo, app, token))
+    inst = installation_of(state, token)
+    target = state["repos"].get(repo)
+    if inst is None or target is None or target["installation"] != inst["id"]:
+        print("failed to fetch public key: HTTP 404: Not Found", file=sys.stderr)
+        sys.exit(1)
+    if target.get("secrets_forbidden"):
+        print("failed to fetch public key: HTTP 403: Resource not accessible by integration", file=sys.stderr)
+        sys.exit(1)
+    target.setdefault("secrets", {})[name] = sys.stdin.read()
+    save(state)
+    sys.exit(0)
+
+
+def main():
+    argv = sys.argv[1:]
+    state = load()
+    if argv[:1] == ["api"]:
+        api(state, argv[1:])
+    if argv[:2] == ["secret", "set"]:
+        secret_set(state, argv[2:])
+    print("fake gh: only api and secret set are served, not: %s" % " ".join(argv), file=sys.stderr)
+    sys.exit(64)
+
+
+main()
