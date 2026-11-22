@@ -210,8 +210,10 @@ the changelog's exports need `fetch-depth: 0`.
 ### Releasing what the changelog says
 
 `relmap decide` answers, per line and channel of the pushed branch,
-whether the line's latest sealed version is to be released; it reads
-git and the remote's tags and never tags or publishes. A release
+which sealed versions above the highest tagged one are to be released,
+lowest first, each with its `build_commit` (the newest commit that
+touched its release record) to build and tag; it reads git and the
+remote's tags and never tags or publishes. A release
 workflow turns its `release` decisions into a matrix:
 
 ```yaml
@@ -241,14 +243,19 @@ jobs:
     needs: decide
     if: needs.decide.outputs.releases != '[]'
     strategy:
+      # Versions of one channel come lowest first; publish them in turn.
+      max-parallel: 1
       matrix:
         release: ${{ fromJSON(needs.decide.outputs.releases) }}
     runs-on: ubuntu-latest
     environment: ${{ matrix.release.channel }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.release.build_commit }}
       # Build and publish matrix.release.line at matrix.release.version,
-      # then push matrix.release.tag.
+      # then push matrix.release.tag on this commit, annotated with
+      # matrix.release.tag_message.
 ```
 
 `relmap export --target delivery` writes the same decisions as a

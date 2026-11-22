@@ -62,7 +62,12 @@ The artifact kinds: `tarball`, `formula`, `npm-tarball`, `static`,
 - `version-embedded=#BOOL` — whether the artifact's file names embed
   the version; a static bundle that deploys in place does not (default
   `#true`);
-- `name "TEMPLATE"` — the file name template;
+- `name "TEMPLATE"` — the file name template. `relmap decide` expands
+  it per platform: `{version}` is the release version, `{triple}` the
+  platform, and `{binary}` and `{component}` the last segment of the
+  component's path, so `"{binary}-{version}-{triple}.tar.gz"` of
+  `tools/cli` 0.2.0 names `cli-0.2.0-x86_64-unknown-linux-gnu.tar.gz`;
+  any other placeholder stays as written;
 - `checksum sha256` — the checksum recorded beside the artifact;
 - `platforms NAME...` — the platform triples one artifact per platform
   is built for;

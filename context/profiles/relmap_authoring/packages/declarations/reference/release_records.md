@@ -81,9 +81,19 @@ release demo version="0.1.0" channel=stable {
   which must be a declared change (`KDLITH-REF001` otherwise), or omits
   `covers` to add release prose that lists in its section beside the
   covered items and that a component filter never drops;
-- `sealed at=HASH` — added once the release is published. A seal is not
+- `sealed at=HASH` — marks the release ready to publish; HASH names the
+  commit the record was sealed at, which bounds its line's coverage.
+  A record without it is open: it may sit on the branch collecting
+  changes, and `relmap decide` does not publish it. A seal is not
   content: it leaves the release's identity unchanged, so adding it
   regenerates no version file.
+
+A release's release commit is the newest commit of the branch's
+first-parent history that touched its record (in the directory form,
+anything under its directory): usually the commit that sealed it, a
+later fix of the record before publication, or the merge that brought
+it in. `relmap decide` builds the release at that commit, and its tag
+must name it.
 
 ## Notes files
 
