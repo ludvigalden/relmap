@@ -183,7 +183,7 @@ dependencies = [
 
 [[package]]
 name = "changelog-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "changelog-kdl",
  "diagnostics",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "diagnostics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde_json",
 ]
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "file-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "granit-parser",
  "ignore",
@@ -575,7 +575,7 @@ checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "lock-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "rkyv",
@@ -599,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "map-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "diagnostics",
  "file-model",
@@ -747,7 +747,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "release-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "changelog-kdl",
@@ -760,7 +760,7 @@ dependencies = [
 
 [[package]]
 name = "relmap"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "changelog-kdl",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "run-exec"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "diagnostics",
@@ -851,7 +851,7 @@ dependencies = [
 
 [[package]]
 name = "run-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "diagnostics",
  "file-model",
@@ -1020,7 +1020,7 @@ dependencies = [
 
 [[package]]
 name = "test-model"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "diagnostics",
  "map-kdl",
@@ -1090,7 +1090,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tool-store"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "blake3",
  "granit-parser",
