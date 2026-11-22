@@ -26,15 +26,19 @@
                   }
                 ],
                 "kind": "tarball",
+                "package": null,
                 "targets": [
                   {
                     "access": null,
-                    "dist_tag": null,
+                    "channel_tags": [],
                     "environments": [],
                     "formula": null,
                     "kind": "github-release",
                     "name": "github-release",
-                    "repo": "tern-dev/tern"
+                    "registry": null,
+                    "repo": "tern-dev/tern",
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
@@ -47,19 +51,23 @@
                 "checksum": null,
                 "files": [],
                 "kind": "formula",
+                "package": null,
                 "targets": [
                   {
                     "access": null,
-                    "dist_tag": null,
+                    "channel_tags": [],
                     "environments": [],
                     "formula": "tern-beta",
                     "kind": "homebrew-tap",
                     "name": "tap",
-                    "repo": "tern-dev/homebrew-tern"
+                    "registry": null,
+                    "repo": "tern-dev/homebrew-tern",
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "tap formula tern-beta"
+                  "tap"
                 ],
                 "version_embedded": true
               }
@@ -75,19 +83,25 @@
                 "checksum": null,
                 "files": [],
                 "kind": "npm-tarball",
+                "package": "@tern/cli-darwin-arm64",
                 "targets": [
                   {
                     "access": "public",
-                    "dist_tag": "next",
+                    "channel_tags": [
+                      "next"
+                    ],
                     "environments": [],
                     "formula": null,
                     "kind": "npm-registry",
                     "name": "npm",
-                    "repo": null
+                    "registry": null,
+                    "repo": null,
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "npm dist-tag next"
+                  "npm"
                 ],
                 "version_embedded": true
               }
@@ -103,19 +117,25 @@
                 "checksum": null,
                 "files": [],
                 "kind": "npm-tarball",
+                "package": "@tern/cli-linux-x64",
                 "targets": [
                   {
                     "access": "public",
-                    "dist_tag": "next",
+                    "channel_tags": [
+                      "next"
+                    ],
                     "environments": [],
                     "formula": null,
                     "kind": "npm-registry",
                     "name": "npm",
-                    "repo": null
+                    "registry": null,
+                    "repo": null,
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "npm dist-tag next"
+                  "npm"
                 ],
                 "version_embedded": true
               }
@@ -131,19 +151,25 @@
                 "checksum": null,
                 "files": [],
                 "kind": "npm-tarball",
+                "package": "@tern/cli",
                 "targets": [
                   {
                     "access": "public",
-                    "dist_tag": "next",
+                    "channel_tags": [
+                      "next"
+                    ],
                     "environments": [],
                     "formula": null,
                     "kind": "npm-registry",
                     "name": "npm",
-                    "repo": null
+                    "registry": null,
+                    "repo": null,
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "npm dist-tag next"
+                  "npm"
                 ],
                 "version_embedded": true
               }
@@ -644,15 +670,19 @@
                   }
                 ],
                 "kind": "tarball",
+                "package": null,
                 "targets": [
                   {
                     "access": null,
-                    "dist_tag": null,
+                    "channel_tags": [],
                     "environments": [],
                     "formula": null,
                     "kind": "github-release",
                     "name": "github-release",
-                    "repo": "tern-dev/tern"
+                    "registry": null,
+                    "repo": "tern-dev/tern",
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
@@ -665,19 +695,23 @@
                 "checksum": null,
                 "files": [],
                 "kind": "formula",
+                "package": null,
                 "targets": [
                   {
                     "access": null,
-                    "dist_tag": null,
+                    "channel_tags": [],
                     "environments": [],
                     "formula": "tern-beta",
                     "kind": "homebrew-tap",
                     "name": "tap",
-                    "repo": "tern-dev/homebrew-tern"
+                    "registry": null,
+                    "repo": "tern-dev/homebrew-tern",
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "tap formula tern-beta"
+                  "tap"
                 ],
                 "version_embedded": true
               }
@@ -693,19 +727,25 @@
                 "checksum": null,
                 "files": [],
                 "kind": "npm-tarball",
+                "package": "@tern/cli-darwin-arm64",
                 "targets": [
                   {
                     "access": "public",
-                    "dist_tag": "next",
+                    "channel_tags": [
+                      "next"
+                    ],
                     "environments": [],
                     "formula": null,
                     "kind": "npm-registry",
                     "name": "npm",
-                    "repo": null
+                    "registry": null,
+                    "repo": null,
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "npm dist-tag next"
+                  "npm"
                 ],
                 "version_embedded": true
               }
@@ -721,19 +761,25 @@
                 "checksum": null,
                 "files": [],
                 "kind": "npm-tarball",
+                "package": "@tern/cli-linux-x64",
                 "targets": [
                   {
                     "access": "public",
-                    "dist_tag": "next",
+                    "channel_tags": [
+                      "next"
+                    ],
                     "environments": [],
                     "formula": null,
                     "kind": "npm-registry",
                     "name": "npm",
-                    "repo": null
+                    "registry": null,
+                    "repo": null,
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "npm dist-tag next"
+                  "npm"
                 ],
                 "version_embedded": true
               }
@@ -749,19 +795,25 @@
                 "checksum": null,
                 "files": [],
                 "kind": "npm-tarball",
+                "package": "@tern/cli",
                 "targets": [
                   {
                     "access": "public",
-                    "dist_tag": "next",
+                    "channel_tags": [
+                      "next"
+                    ],
                     "environments": [],
                     "formula": null,
                     "kind": "npm-registry",
                     "name": "npm",
-                    "repo": null
+                    "registry": null,
+                    "repo": null,
+                    "repository": null,
+                    "url": null
                   }
                 ],
                 "to": [
-                  "npm dist-tag next"
+                  "npm"
                 ],
                 "version_embedded": true
               }

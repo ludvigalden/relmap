@@ -6,9 +6,9 @@ repo tern {
     target github-release kind=github-release repo="tern-dev/tern"
     target tap kind=homebrew-tap repo="tern-dev/homebrew-tern"
     target npm kind=npm-registry access=public {
-        dist-tag stable "latest"
-        dist-tag rc "next"
-        dist-tag preview "pre"
+        channel-tag stable "latest"
+        channel-tag rc "next"
+        channel-tag preview "pre"
     }
     target go-proxy kind=go-module-proxy
     target api-worker kind=cloudflare-worker {

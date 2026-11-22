@@ -2,14 +2,16 @@
 //! [`plan`] finds every sealed version the remote has not tagged, or
 //! the tagged current one, the caller reads each release commit and the
 //! current tags' objects, and [`decide`] judges each in [`line_order`].
+//! A release or a published one names, per artifact and target, what a
+//! publisher needs: the package, the target's settings, the object keys.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use changelog_kdl::ItemKind;
 use changelog_kdl::types::Release;
 use changelog_model::{Family, Index, Settled};
-use map_kdl::types::{Artifact, Delivery, Line};
-use map_model::{Graph, Model};
+use map_kdl::types::{Artifact, ArtifactKind, Delivery, Line, TargetKind};
+use map_model::{Graph, Identities, Model, UnitIdentity};
 
 use crate::desired::{self, environments};
 pub use crate::desired::{Cycle, Environment, line_order};
@@ -18,9 +20,15 @@ use crate::{Record, ReleaseState};
 /// The reason of a `none` decision on a channel no release is on.
 pub const NO_RELEASE: &str = "no release on this channel";
 
-/// The reason of a `none` decision whose tag is already published with
-/// the version's identity.
-pub const TAG_MATCHES: &str = "tag exists and identity matches";
+/// The reason of a `none` decision on a tagged current release whose
+/// tag object the caller did not read, so nothing can vouch for it.
+pub const TAG_NOT_READ: &str = "tag object was not read";
+
+/// The object key template of an `object-store` target without `key`.
+pub const DEFAULT_OBJECT_KEY: &str = "{line}/{version}/{file}";
+
+/// The identity dimension npm package names are read in.
+const NPM_DIMENSION: &str = "node";
 
 /// The reason of a `none` decision on a line whose changes need a
 /// release no release record includes yet: there is nothing new to
@@ -60,6 +68,9 @@ pub struct Inputs<'a> {
     pub branch: &'a str,
     pub model: &'a Model,
     pub graph: &'a Graph,
+    /// Each component's public identifiers, for the packages artifacts
+    /// publish as.
+    pub identities: &'a Identities,
     pub config: &'a Settled,
     pub index: &'a Index,
     /// Every derived per-version record.
@@ -170,11 +181,15 @@ pub struct Component {
 pub struct Publish {
     pub artifact: String,
     pub kind: String,
+    /// The component's public identifier this kind publishes as: the
+    /// npm package name of an `npm-tarball`, the declared id of an
+    /// `oci-image`; `None` for other kinds or when nothing names it.
+    pub package: Option<String>,
     pub checksum: Option<String>,
     pub version_embedded: bool,
     /// The files it is built as, one per platform.
     pub files: Vec<File>,
-    /// Every place it is delivered on the channel.
+    /// The name of every target it is delivered to on the channel.
     pub to: Vec<String>,
     /// Each target it is delivered to on the channel, as declared.
     pub targets: Vec<To>,
@@ -202,11 +217,26 @@ pub struct To {
     pub kind: String,
     pub repo: Option<String>,
     pub access: Option<String>,
-    /// The registry tag the target gives the channel.
-    pub dist_tag: Option<String>,
+    pub registry: Option<String>,
+    /// The repository an OCI registry receives: the declared one, else
+    /// the artifact's package.
+    pub repository: Option<String>,
+    pub url: Option<String>,
     pub formula: Option<String>,
+    /// The registry tags the target gives the channel, as declared.
+    pub channel_tags: Vec<String>,
     /// The target's deploy environments bound to the channel, by name.
     pub environments: Vec<Deploy>,
+    /// For an `object-store` target, each file's object key.
+    pub objects: Option<Vec<Object>>,
+}
+
+/// One file an object store receives, under its expanded key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Object {
+    pub file: String,
+    pub key: String,
 }
 
 /// One deploy environment of a target.
@@ -266,6 +296,10 @@ pub struct Decision {
 pub enum Outcome {
     /// Build this version at its release commit and publish it.
     Release(Box<Latest>),
+    /// The channel's current release, tagged on its release commit with
+    /// its identity: each target should hold it. `build_commit` is the
+    /// tagged commit; `pending` counts the changes waiting for a record.
+    Published { latest: Box<Latest>, pending: usize },
     /// Nothing; `version` and `tag` when the channel has a release, and
     /// the count of changes waiting for a release record.
     None {
@@ -307,10 +341,11 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    /// The decision word: `release`, `none`, or `error`.
+    /// The decision word: `release`, `published`, `none`, or `error`.
     pub fn word(&self) -> &'static str {
         match self {
             Outcome::Release(_) => "release",
+            Outcome::Published { .. } => "published",
             Outcome::None { .. } => "none",
             Outcome::Uncovered { .. }
             | Outcome::Unreleased { .. }
@@ -529,52 +564,51 @@ pub fn decide(
                 commits: uncovered.clone(),
             })
         };
-        let outcomes: Vec<Outcome> =
-            match candidate.state {
-                State::NoRelease => vec![blocked().unwrap_or(Outcome::None {
-                    version: None,
-                    tag: None,
-                    reason: reason(NO_RELEASE),
-                    pending,
-                })],
-                State::Undelivered { version, tag } => vec![blocked().unwrap_or(Outcome::None {
-                    version,
-                    tag,
-                    reason: UNRELEASED_CHANGES,
-                    pending,
-                })],
-                State::Tagged(latest) => vec![blocked().unwrap_or_else(|| {
-                    tagged(*latest, remote, history, reason(TAG_MATCHES), pending)
-                })],
-                State::Unpublished(versions) => {
-                    let waiting = versions
-                        .iter()
-                        .any(|version| matches!(version, Unpublished::Sealed(_)));
-                    versions
-                        .into_iter()
-                        .map(|version| match version {
-                            // With a sealed release waiting, the open one
-                            // after it is no reason to block the channel.
-                            Unpublished::Open { version, tag } => {
-                                let open = Outcome::None {
-                                    version: Some(version),
-                                    tag: Some(tag),
-                                    reason: NOT_SEALED,
-                                    pending,
-                                };
-                                if waiting {
-                                    open
-                                } else {
-                                    blocked().unwrap_or(open)
-                                }
+        let outcomes: Vec<Outcome> = match candidate.state {
+            State::NoRelease => vec![blocked().unwrap_or(Outcome::None {
+                version: None,
+                tag: None,
+                reason: reason(NO_RELEASE),
+                pending,
+            })],
+            State::Undelivered { version, tag } => vec![blocked().unwrap_or(Outcome::None {
+                version,
+                tag,
+                reason: UNRELEASED_CHANGES,
+                pending,
+            })],
+            State::Tagged(latest) => {
+                vec![blocked().unwrap_or_else(|| tagged(*latest, remote, history, pending))]
+            }
+            State::Unpublished(versions) => {
+                let waiting = versions
+                    .iter()
+                    .any(|version| matches!(version, Unpublished::Sealed(_)));
+                versions
+                    .into_iter()
+                    .map(|version| match version {
+                        // With a sealed release waiting, the open one
+                        // after it is no reason to block the channel.
+                        Unpublished::Open { version, tag } => {
+                            let open = Outcome::None {
+                                version: Some(version),
+                                tag: Some(tag),
+                                reason: NOT_SEALED,
+                                pending,
+                            };
+                            if waiting {
+                                open
+                            } else {
+                                blocked().unwrap_or(open)
                             }
-                            Unpublished::Sealed(latest) => {
-                                unpublished(*latest, &uncovered, history, pending)
-                            }
-                        })
-                        .collect()
-                }
-            };
+                        }
+                        Unpublished::Sealed(latest) => {
+                            unpublished(*latest, &uncovered, history, pending)
+                        }
+                    })
+                    .collect()
+            }
+        };
         decisions.extend(outcomes.into_iter().map(|outcome| Decision {
             line: candidate.line.clone(),
             channel: candidate.channel.clone(),
@@ -589,22 +623,20 @@ pub fn decide(
 }
 
 /// A current release the remote has tagged: the tag must carry its
-/// identity and name its release commit.
+/// identity and name its release commit, and then it is published.
 fn tagged(
-    latest: Latest,
+    mut latest: Latest,
     remote: &BTreeMap<String, Tag>,
     history: &dyn History,
-    reason: &'static str,
     pending: usize,
 ) -> Outcome {
-    let unchanged = |latest: Latest| Outcome::None {
-        version: Some(latest.version),
-        tag: Some(latest.tag),
-        reason,
-        pending,
-    };
     let Some(Tag::Published { identity, commit }) = remote.get(&latest.tag) else {
-        return unchanged(latest);
+        return Outcome::None {
+            version: Some(latest.version),
+            tag: Some(latest.tag),
+            reason: TAG_NOT_READ,
+            pending,
+        };
     };
     if *identity != latest.identity {
         return Outcome::Changed {
@@ -621,7 +653,13 @@ fn tagged(
             expected: expected.to_owned(),
             found: commit.clone(),
         },
-        _ => unchanged(latest),
+        _ => {
+            latest.build_commit = Some(commit.clone());
+            Outcome::Published {
+                latest: Box::new(latest),
+                pending,
+            }
+        }
     }
 }
 
@@ -776,9 +814,19 @@ fn latest_of(
                     return None;
                 }
                 let name = artifact.name.as_str();
-                let targets = delivered
+                let files = files(artifact, &record.path, version);
+                let package = package(inputs.identities, artifact, &record.path);
+                let at = At {
+                    line: line.name.as_str(),
+                    channel,
+                    version,
+                    component: &record.path,
+                    files: &files,
+                    package: package.as_deref(),
+                };
+                let targets: Vec<To> = delivered
                     .iter()
-                    .filter_map(|delivery| to_target(inputs.model, delivery, channel))
+                    .filter_map(|delivery| to_target(inputs.model, delivery, &at))
                     .collect();
                 // A null rebuilt_at (divergent heads) never matches.
                 let reuse_from = previous
@@ -796,16 +844,14 @@ fn latest_of(
                 Some(Publish {
                     artifact: name.to_owned(),
                     kind: artifact.kind.member().to_owned(),
+                    package,
                     checksum: artifact
                         .checksum
                         .map(|checksum| checksum.member().to_owned()),
                     version_embedded: artifact.version_embedded,
-                    files: files(artifact, &record.path, version),
+                    to: targets.iter().map(|target| target.name.clone()).collect(),
+                    files,
                     targets,
-                    to: delivered
-                        .iter()
-                        .map(|delivery| destination(inputs.model, delivery, channel))
-                        .collect(),
                     environments: environments(inputs.model, &delivered, channel),
                     reuse_from,
                 })
@@ -891,6 +937,42 @@ fn unaccounted(
         .collect())
 }
 
+/// The public identifier `artifact` of the component at `path`
+/// publishes as, from what its kinds read: an npm tarball's package is
+/// the component's id in the node dimension, an OCI image's only an id
+/// the map declares; a declared id wins over what a kind reads.
+fn package(identities: &Identities, artifact: &Artifact, path: &str) -> Option<String> {
+    let unit = identities.unit(path)?;
+    match artifact.kind {
+        ArtifactKind::NpmTarball => unit
+            .declared
+            .clone()
+            .or_else(|| read_in(unit, NPM_DIMENSION)),
+        ArtifactKind::OciImage => unit.declared.clone(),
+        _ => None,
+    }
+}
+
+/// The one identifier the unit's kinds read in `dimension`, when they
+/// agree.
+fn read_in(unit: &UnitIdentity, dimension: &str) -> Option<String> {
+    let read: BTreeSet<&str> = unit
+        .claims
+        .iter()
+        .filter(|claim| claim.dimension == dimension)
+        .filter_map(|claim| claim.id.as_deref())
+        .collect();
+    match read.into_iter().collect::<Vec<_>>().as_slice() {
+        [only] => Some((*only).to_owned()),
+        _ => None,
+    }
+}
+
+/// The last segment of a component's path, as templates name it.
+fn base_of(component: &str) -> &str {
+    component.rsplit('/').next().unwrap_or(component)
+}
+
 /// The files `artifact` is built as for `version`: its `name` template
 /// expanded once per platform, or once with no platform. `{version}`
 /// is the version, `{triple}` the platform, `{binary}` and
@@ -900,7 +982,7 @@ fn files(artifact: &Artifact, component: &str, version: &str) -> Vec<File> {
     let Some(template) = &artifact.file_name else {
         return Vec::new();
     };
-    let base = component.rsplit('/').next().unwrap_or(component);
+    let base = base_of(component);
     let expand = |platform: Option<&String>| {
         let mut name = template
             .as_str()
@@ -925,9 +1007,20 @@ fn files(artifact: &Artifact, component: &str, version: &str) -> Vec<File> {
         .collect()
 }
 
-/// The target one delivery goes to on `channel`, as the map declares
+/// What one artifact of one release a target receives is expanded with.
+struct At<'a> {
+    line: &'a str,
+    channel: &'a str,
+    version: &'a str,
+    component: &'a str,
+    files: &'a [File],
+    package: Option<&'a str>,
+}
+
+/// The target one delivery goes to on the channel, as the map declares
 /// it; `None` for a target the map does not declare.
-fn to_target(model: &Model, delivery: &Delivery, channel: &str) -> Option<To> {
+fn to_target(model: &Model, delivery: &Delivery, at: &At) -> Option<To> {
+    let channel = at.channel;
     let name = delivery.target.written();
     let declared = model.target(name)?;
     let environments = declared
@@ -941,21 +1034,60 @@ fn to_target(model: &Model, delivery: &Delivery, channel: &str) -> Option<To> {
             main: bound.main.clone(),
         })
         .collect();
+    let oci = declared.kind == TargetKind::OciRegistry;
+    let objects = (declared.kind == TargetKind::ObjectStore).then(|| {
+        let template = declared
+            .key
+            .as_ref()
+            .map_or(DEFAULT_OBJECT_KEY, |key| key.as_str());
+        at.files
+            .iter()
+            .map(|file| Object {
+                file: file.name.clone(),
+                key: object_key(template, at, &file.name),
+            })
+            .collect()
+    });
     Some(To {
         name: name.to_owned(),
         kind: declared.kind.member().to_owned(),
         repo: declared.repo.clone(),
         access: declared.access.map(|access| access.member().to_owned()),
-        dist_tag: declared
-            .dist_tags
-            .get(channel)
-            .map(|tag| tag.tag.as_str().to_owned()),
+        registry: declared.registry.clone(),
+        repository: declared
+            .repository
+            .clone()
+            .or_else(|| at.package.filter(|_| oci).map(str::to_owned)),
+        url: declared.url.clone(),
         formula: delivery
             .formula
             .as_ref()
             .map(|formula| formula.as_str().to_owned()),
+        channel_tags: declared
+            .channel_tags
+            .get(channel)
+            .map(|tags| {
+                tags.tags
+                    .iter()
+                    .map(|tag| tag.as_str().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default(),
         environments,
+        objects,
     })
+}
+
+/// One file's object key: `template` with `{line}`, `{version}`,
+/// `{channel}`, `{file}` and `{component}` (the last segment of the
+/// component's path) expanded; vet refuses any other placeholder.
+fn object_key(template: &str, at: &At, file: &str) -> String {
+    template
+        .replace("{line}", at.line)
+        .replace("{version}", at.version)
+        .replace("{channel}", at.channel)
+        .replace("{component}", base_of(at.component))
+        .replace("{file}", file)
 }
 
 /// The tag a version of `line` is published as: the line's `tag`
@@ -969,23 +1101,6 @@ fn tag_of(line: &Line, version: &str) -> String {
     template
         .replace("{version}", version)
         .replace("{line}", name)
-}
-
-/// Where one delivery goes on `channel`: the target, the formula it
-/// writes, and the registry tag the target gives the channel.
-fn destination(model: &Model, delivery: &Delivery, channel: &str) -> String {
-    let target = delivery.target.written();
-    let mut to = target.to_owned();
-    if let Some(formula) = &delivery.formula {
-        to.push_str(&format!(" formula {}", formula.as_str()));
-    }
-    if let Some(tag) = model
-        .target(target)
-        .and_then(|declared| declared.dist_tags.get(channel))
-    {
-        to.push_str(&format!(" dist-tag {}", tag.tag.as_str()));
-    }
-    to
 }
 
 /// Every input a member of the release consumes that is delivered
