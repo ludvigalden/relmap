@@ -3,8 +3,8 @@
 name: Plan relmap releases
 description: >-
   Run `relmap decide` for the branch and output the release decisions
-  this run may publish, in the order they must be published, and those
-  that wait for an older commit's gate.
+  this run may publish, in the order they must be published, those
+  that wait for an older commit's gate, and the published ones.
 
 inputs:
   branch:
@@ -32,6 +32,14 @@ outputs:
       because their build commit has no green run of this workflow, or
       an earlier release of the same line and channel waits.
     value: ${{ steps.plan.outputs.waiting }}
+  published:
+    description: >-
+      A JSON array of decide's published decisions: each line and
+      channel's current release, tagged already, for release-verify.
+    value: ${{ steps.plan.outputs.published }}
+  published-count:
+    description: How many decisions the published output holds.
+    value: ${{ steps.plan.outputs.published-count }}
 
 runs:
   using: composite

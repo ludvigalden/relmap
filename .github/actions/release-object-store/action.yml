@@ -1,0 +1,38 @@
+# Uploads the objects of one release decision of `relmap decide` to
+# its object stores. See README.md beside this file.
+name: Publish a relmap release to object stores
+description: >-
+  Upload each object of a release decision's object-store targets (S3,
+  Google Cloud Storage, Azure Blob Storage) with its SHA-256 as
+  metadata, once the release's tag is minted: an object already there
+  with the same digest is skipped, and one with another or none fails;
+  nothing is overwritten.
+
+inputs:
+  release:
+    description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
+    required: true
+  files:
+    description: The directory holding the files the objects are made of (other files may be there too).
+    required: true
+  target:
+    description: The object-store target to upload to; by default every one the decision names.
+    default: ""
+  repository:
+    description: The repository holding the release's tag, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: A token that can read the repository's tags (contents read).
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}

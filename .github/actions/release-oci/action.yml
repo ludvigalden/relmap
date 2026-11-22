@@ -1,0 +1,38 @@
+# Pushes the OCI images of one release decision of `relmap decide`.
+# See README.md beside this file.
+name: Publish a relmap release to OCI registries
+description: >-
+  Push each oci-image artifact (an OCI image layout archive) of a
+  release decision to the oci-registry targets it goes to with crane,
+  once the release's tag is minted: a version tag at the same digest is
+  skipped, at another it fails, and channel tags never move to a lower
+  version.
+
+inputs:
+  release:
+    description: One release or published decision of `relmap decide --json` (schema 3), as JSON.
+    required: true
+  files:
+    description: The directory holding the OCI layout archives the decision names (other files may be there too).
+    required: true
+  target:
+    description: The oci-registry target to push to; by default every one the decision's artifacts go to.
+    default: ""
+  repository:
+    description: The repository holding the release's tag, as owner/name.
+    default: ${{ github.repository }}
+  token:
+    description: A token that can read the repository's tags (contents read).
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        INPUT_RELEASE: ${{ inputs.release }}
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}

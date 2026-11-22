@@ -18,11 +18,14 @@
 # A push to main that passes the gate then publishes what the changelog
 # releases, with no tag pushed by hand: `plan` asks `relmap decide`
 # (the release-plan action), `archives` builds each planned release
-# from its own commit for six platforms, and `publish` makes the GitHub
-# release and mints its tag (the release-github action), one release
-# after another in decide's order. With nothing planned, the two later
-# jobs are skipped. A publish is never cancelled: runs on main wait for
-# each other rather than cancel.
+# from its own commit for six platforms, and `publish` stages the
+# archives on a draft GitHub release, mints the annotated tag that
+# commits to their digests (release-mint) and publishes the draft (the
+# release-github action), one release after another in decide's order.
+# `verify` probes each line's current release (decide's `published`
+# decisions) and fails the run when one is incomplete. With nothing
+# planned, the jobs after `plan` are skipped. A publish is never
+# cancelled: runs on main wait for each other rather than cancel.
 name: gate
 
 on:
@@ -147,6 +150,8 @@ jobs:
     outputs:
       releases: ${{ steps.plan.outputs.releases }}
       count: ${{ steps.plan.outputs.count }}
+      published: ${{ steps.plan.outputs.published }}
+      published-count: ${{ steps.plan.outputs.published-count }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -250,10 +255,11 @@ jobs:
 
   # The GitHub release of each planned release, with the archives and
   # their SHA256SUMS as assets and the annotated tag minted at the build
-  # commit. One release at a time, in decide's order, and a failure
-  # stops the ones after it. Every step of release-github can run again:
-  # after a failure, re-run the failed jobs of this run (a fresh run
-  # would decide anew).
+  # commit: staged on a draft, then the tag, then published. relmap has
+  # no other target, so the draft's assets are what a re-run finishes
+  # from. One release at a time, in decide's order, and a failure stops
+  # the ones after it. Every step can run again: after a failure,
+  # re-run the failed jobs of this run (a fresh run would decide anew).
   publish:
     needs: [plan, archives]
     if: needs.plan.outputs.count != '0'
@@ -273,10 +279,53 @@ jobs:
           pattern: archive-${{ matrix.release.line }}-${{ matrix.release.version }}-*
           path: ${{ runner.temp }}/release
           merge-multiple: true
+      # A release commit whose workflow files differ from main's (any
+      # later workflow edit makes them differ) takes no ref from the
+      # workflow's own token: GitHub wants the Workflows permission,
+      # which only a stored token has.
       - uses: ./.github/actions/release-github
+        with:
+          step: stage
+          release: ${{ toJSON(matrix.release) }}
+          files: ${{ runner.temp }}/release
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+      - uses: ./.github/actions/release-mint
         with:
           release: ${{ toJSON(matrix.release) }}
           files: ${{ runner.temp }}/release
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+      - uses: ./.github/actions/release-github
+        with:
+          step: publish
+          release: ${{ toJSON(matrix.release) }}
+          token: ${{ secrets.RELMAP_RELEASE_TOKEN || github.token }}
+
+  # Each line's current release is complete: published on GitHub with
+  # the assets its tag lists. One whose publish broke off after the tag
+  # was minted (decide then calls it published, and plans no release)
+  # fails this run; the archives are on its draft, so no rebuild is
+  # needed: re-run the failed publish job of the run that minted the
+  # tag.
+  verify:
+    needs: plan
+    if: needs.plan.outputs.published-count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - id: verify
+        uses: ./.github/actions/release-verify
+        with:
+          releases: ${{ needs.plan.outputs.published }}
+      - name: Fail on an incomplete release
+        if: steps.verify.outputs.complete != 'true'
+        env:
+          INCOMPLETE: ${{ steps.verify.outputs.incomplete }}
+        run: |
+          jq -r '.[] | "::error title=verify::\(.line) \(.version) (\(.tag)) is not complete on \(.missing | join(", ")): re-run the failed publish job of the run that minted \(.tag); its assets are on the draft release, nothing needs rebuilding"' <<<"$INCOMPLETE"
+          exit 1
 
   # A pull request's build was saved for this run's jobs alone: delete it
   # once they are done, so pull requests do not crowd main's builds out
