@@ -11408,6 +11408,56 @@ case libs-go-filter-work
     errors RELMAP-REQ018
     stderr --filter does not go with --work
 
+# The heavy checks are opt-in: a plain check plans neither.
+case libs-go-heavy-opt-in
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan check good
+    exit 0
+    stdout go.govulncheck-lint
+    stdout opt-in: runs with --with heavy
+
+# go.govulncheck-lint: each call into a vulnerability at its call site,
+# with the version that fixes it; exit 3 is its findings exit.
+case libs-go-govulncheck-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/versions:%tree%/rec/vulncheck:%tree%/rec/build-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint govulncheck
+    run check --with heavy --only go.govulncheck-lint good --json
+    exit 1
+    records expect/govulncheck-findings.jsonl
+
+# go.gremlins-test: each mutant a test of the package's tests, one that
+# lived a failure and a finding at its position, one no test covers a
+# skip; one task per package, from the module's root.
+case libs-go-gremlins-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/mutation:%tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint gremlins
+    run test --with mutation --only go.gremlins-test --max-tools 2 good --json
+    exit 1
+    records expect/gremlins-findings.jsonl
+
+# go.gremlins-test is scoped: asked for on a request that names no path,
+# the request is refused.
+case libs-go-gremlins-unscoped
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --with heavy
+    exit 2
+    errors RELMAP-REQ038
+    stderr go.gremlins-test runs only on a request that names its paths (scoped)
+
 # A scoped action no label holds back passes by a request that names no
 # path, and runs on one that does.
 case libs-go-scoped-skip
@@ -11433,6 +11483,16 @@ case libs-go-scoped-named
     exit 0
     stdout sample.probe@.
     stdout-lacks unscoped
+
+# list actions shows each action's labels and options, and whether it is
+# scoped.
+case libs-go-list-options
+    kind relmap
+    fixture run/libs/go
+    run list actions
+    exit 0
+    stdout action go.test kind test state on tool go.go on dirs forms [run] except [**/testdata/** **/_*/**] timeout - configured [] labels [] options [filter=VALUE race tags=VALUE goos=VALUE goarch=VALUE]
+    stdout labels [heavy mutation] options [tags=VALUE] scoped
 
 
 # ---- node library ----
@@ -11711,6 +11771,20 @@ case libs-node-vitest-filter
     run test --only node.vitest packages/good --filter ^adds$ --json
     exit 0
     stdout "argv":["pnpm","exec","vitest","run","--reporter=junit","--silent","--passWithNoTests","--testNamePattern","^adds$"]
+
+# node.stryker-test: the counts for all files are the verdicts, a
+# survivor a failure and a finding at its position with the mutated
+# code; the request's paths are what it mutates.
+case libs-node-stryker-findings
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-stryker
+    env STUB_TOOLS %tree%/rec/stryker-findings:%tree%/rec/vitest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run test --with mutation --only node.stryker-test --max-tools 2 packages/good/src --json
+    exit 1
+    records expect/stryker-findings.jsonl
 
 # node.vitest: a configuration that does not load exits 1 with no report.
 case libs-node-vitest-error

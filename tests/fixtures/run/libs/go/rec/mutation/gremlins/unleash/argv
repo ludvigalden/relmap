@@ -1,0 +1,9 @@
+@ROOT@
+unleash
+--workers
+2
+--timeout-coefficient
+20
+--exclude-files
+/
+./good

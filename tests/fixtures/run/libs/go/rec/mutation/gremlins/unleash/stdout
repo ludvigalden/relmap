@@ -1,0 +1,11 @@
+Starting...
+Gathering coverage... done in 1.2s
+      KILLED ARITHMETIC_BASE at good.go:6:11
+       LIVED INVERT_NEGATIVES at good.go:6:11
+ NOT COVERED CONDITIONALS_BOUNDARY at good.go:6:11
+
+Mutation testing completed in 812 milliseconds
+Killed: 1, Lived: 1, Not covered: 1
+Timed out: 0, Not viable: 0, Skipped: 0
+Test efficacy: 50.00%
+Mutator coverage: 66.67%

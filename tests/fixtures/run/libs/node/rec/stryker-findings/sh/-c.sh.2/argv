@@ -1,0 +1,6 @@
+@ROOT@/packages/good
+-c
+SCRIPT
+sh
+2
+src

@@ -754,6 +754,8 @@ library's options, `reference/run_libraries.md`:
 
     $ relmap test --filter '^TestParse' --option race --option tags=integration pkg/go/parse
     $ relmap check --option goos=darwin --option goarch=arm64 pkg/go/proc
+    $ relmap check --with heavy --only go.govulncheck-lint
+    $ relmap test --with mutation pkg/go/parse
 
 An action that declares `scoped` runs only on a request that names
 its paths: asked for on one that names none, by its label or by name,

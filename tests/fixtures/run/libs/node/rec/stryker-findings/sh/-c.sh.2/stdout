@@ -1,0 +1,20 @@
+
+All tests/index.test.ts
+  ✓ adds [line 4] (killed 1)
+
+[Survived] ArithmeticOperator
+src/index.ts:2:10
+-     return a + b;
++     return a - b;
+Tests ran:
+    adds
+
+
+Ran 1.00 tests per mutant on average.
+----------|------------------|----------|-----------|------------|----------|----------|
+          | % Mutation score |          |           |            |          |          |
+File      |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+----------|--------|---------|----------|-----------|------------|----------|----------|
+All files |  66.67 |   66.67 |        1 |         1 |          1 |        0 |        0 |
+ index.ts |  66.67 |   66.67 |        1 |         1 |          1 |        0 |        0 |
+----------|--------|---------|----------|-----------|------------|----------|----------|

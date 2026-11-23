@@ -1,0 +1,5 @@
+{
+  "testRunner": "vitest",
+  "coverageAnalysis": "perTest",
+  "plugins": ["@stryker-mutator/vitest-runner"]
+}
