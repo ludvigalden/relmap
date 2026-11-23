@@ -1,0 +1,6 @@
+// The control: the ticket pattern on every line.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+    }
+}

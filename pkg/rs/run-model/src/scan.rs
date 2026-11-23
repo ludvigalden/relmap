@@ -4,18 +4,41 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use map_kdl::types::{ScanAccept, ScanDisable};
+use map_kdl::types::{ScanAccept, ScanDisable, ScanMarker, ScanScope};
 use map_model::{Finding, Site};
 use regex::Regex;
 
 use crate::declared::{Declarations, Layer};
 use crate::glob::Glob;
+use crate::spans::{self, Span};
 
 /// The label every literal token is reported under.
 pub const DENY: &str = "deny";
 
 /// How many commits HEAD reaches are read when no window is declared.
 pub const DEFAULT_LAST: u64 = 100;
+
+/// What of a tracked file's text a pattern reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scope {
+    /// Every line.
+    #[default]
+    All,
+    /// The comments of a file in a language the scan lexes.
+    Comments,
+    /// The comments, and the whole of a prose document.
+    Prose,
+}
+
+impl Scope {
+    fn of(written: Option<&ScanScope>) -> Self {
+        match written {
+            None | Some(ScanScope::All) => Self::All,
+            Some(ScanScope::Comments) => Self::Comments,
+            Some(ScanScope::Prose) => Self::Prose,
+        }
+    }
+}
 
 /// One pattern in effect.
 #[derive(Clone, Debug)]
@@ -25,6 +48,7 @@ pub struct Rule {
     /// Declared or used under `map.local/`: what it matches is never
     /// shown, only its label.
     pub local: bool,
+    pub scope: Scope,
     regex: Regex,
 }
 
@@ -32,6 +56,128 @@ impl Rule {
     /// The first match of the rule in `text`, as written.
     pub fn find<'t>(&self, text: &'t str) -> Option<&'t str> {
         self.regex.find(text).map(|found| found.as_str())
+    }
+
+    /// The first match in `text`, a line of a tracked file starting at
+    /// its byte `offset`, that the rule's scope reads.
+    pub fn find_in<'t>(&self, text: &'t str, reading: &Reading, offset: usize) -> Option<&'t str> {
+        if self.scope == Scope::All {
+            return self.find(text);
+        }
+        self.regex
+            .find_iter(text)
+            .find(|found| reading.reads(self.scope, offset + found.start()))
+            .map(|found| found.as_str())
+    }
+}
+
+/// One file's text as the scoped patterns and the markers read it: its
+/// comments, its line starts, the lines each marker marks, and whether
+/// it is prose.
+#[derive(Clone, Debug, Default)]
+pub struct Reading {
+    prose: bool,
+    /// The comments a reader reads: one that speaks to a tool (a
+    /// `nolint`, a `noqa`) is none.
+    comments: Vec<Span>,
+    starts: Vec<usize>,
+    /// The 1-based lines a comment holding each marker's text is on.
+    marks: Vec<BTreeSet<usize>>,
+}
+
+fn within(spans: &[Span], offset: usize) -> bool {
+    let after = spans.partition_point(|span| span.start <= offset);
+    after > 0 && offset < spans[after - 1].end
+}
+
+/// Whether a comment speaks to a tool, past its delimiter.
+fn directive(comment: &str) -> bool {
+    let text = comment
+        .strip_prefix("<!--")
+        .unwrap_or(comment)
+        .trim_start_matches(['/', '*', '!', '#']);
+    crate::comments::directive(text)
+}
+
+impl Reading {
+    /// The file at `path` holding `text`, as `policy` reads it.
+    pub fn new(path: &str, text: &str, policy: &Policy) -> Self {
+        let mut starts = vec![0];
+        starts.extend(
+            text.bytes()
+                .enumerate()
+                .filter(|(_, byte)| *byte == b'\n')
+                .map(|(at, _)| at + 1),
+        );
+        let all = spans::language(path)
+            .map(|language| spans::comments(text, language))
+            .unwrap_or_default();
+        let line = |offset: usize| starts.partition_point(|start| *start <= offset);
+        let marks = policy
+            .markers
+            .iter()
+            .map(|marker| {
+                let mut lines = BTreeSet::new();
+                for span in &all {
+                    let comment = &text[span.start..span.end];
+                    for (at, _) in comment.match_indices(marker.text.as_str()) {
+                        lines.insert(line(span.start + at));
+                    }
+                }
+                lines
+            })
+            .collect();
+        let comments = all
+            .into_iter()
+            .filter(|span| !directive(&text[span.start..span.end]))
+            .collect();
+        Self {
+            prose: spans::prose(path),
+            comments,
+            starts,
+            marks,
+        }
+    }
+
+    /// Whether `scope` reads the byte at `offset`.
+    pub fn reads(&self, scope: Scope, offset: usize) -> bool {
+        match scope {
+            Scope::All => true,
+            Scope::Prose if self.prose => true,
+            Scope::Comments | Scope::Prose => within(&self.comments, offset),
+        }
+    }
+
+    /// The byte the 1-based `line` starts at, where the file has it.
+    pub fn start(&self, line: usize) -> Option<usize> {
+        line.checked_sub(1)
+            .and_then(|at| self.starts.get(at).copied())
+    }
+
+    /// Whether the marker of index `marker` marks the 1-based `line`: a
+    /// comment holding its text is on the line or the one before.
+    pub fn marked(&self, marker: usize, line: usize) -> bool {
+        self.marks.get(marker).is_some_and(|lines| {
+            lines.contains(&line) || line.checked_sub(1).is_some_and(|up| lines.contains(&up))
+        })
+    }
+}
+
+/// One `marker` in force: a comment holding its text excuses the
+/// patterns it names, on its line and the next.
+#[derive(Clone, Debug)]
+pub struct Marker {
+    pub text: String,
+    pub labels: Vec<String>,
+    pub local: bool,
+    pub reason: String,
+    pub site: Site,
+}
+
+impl Marker {
+    /// Whether the marker excuses matches of `rule`.
+    pub fn names(&self, rule: &Rule) -> bool {
+        self.local == rule.local && self.labels.contains(&rule.label)
     }
 }
 
@@ -122,12 +268,52 @@ pub enum Window {
 pub struct Policy {
     pub rules: Vec<Rule>,
     pub excuses: Vec<Excuse>,
+    pub markers: Vec<Marker>,
     pub window: Window,
     /// Where the window is declared; none for the default.
     pub window_site: Option<Site>,
 }
 
+/// What excuses one match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Excused {
+    /// A disable or an acceptance, by index.
+    Excuse(usize),
+    /// A marker, by index.
+    Marker(usize),
+}
+
 impl Policy {
+    /// Whether a file's text needs a [`Reading`]: a pattern reads in a
+    /// scope, or a marker is declared.
+    pub fn lexes(&self) -> bool {
+        !self.markers.is_empty() || self.rules.iter().any(|rule| rule.scope != Scope::All)
+    }
+
+    /// What excuses a match of `rule` at `place`, which is on the
+    /// 1-based line of the file `marked` names where it is a file's: a
+    /// disable first, then a marker, then an acceptance.
+    pub fn excused_at(
+        &self,
+        rule: &Rule,
+        place: Place<'_>,
+        marked: Option<(&Reading, usize)>,
+    ) -> Option<Excused> {
+        let excused = self.excused(rule, place);
+        if let Some(at) = excused
+            && self.excuses[at].form() == "disable"
+        {
+            return Some(Excused::Excuse(at));
+        }
+        let marker = marked.and_then(|(reading, line)| {
+            self.markers
+                .iter()
+                .enumerate()
+                .position(|(at, marker)| marker.names(rule) && reading.marked(at, line))
+        });
+        marker.map(Excused::Marker).or(excused.map(Excused::Excuse))
+    }
+
     /// The index of the excuse that covers a match of `rule` at
     /// `place`: a disable first, then an acceptance. An acceptance of a
     /// file whose bytes are not the pinned ones covers nothing.
@@ -184,6 +370,7 @@ fn layer_local(layer: Layer) -> bool {
 struct Written<'a> {
     label: String,
     local: bool,
+    scope: Scope,
     regex: &'a str,
     site: &'a Site,
 }
@@ -200,21 +387,25 @@ fn written(declared: &Declarations) -> (Vec<Written<'_>>, Vec<(bool, String)>) {
             patterns.push(Written {
                 label: pattern.name.as_str().to_owned(),
                 local,
+                scope: Scope::of(pattern.scope.as_ref()),
                 regex: pattern.regex.as_str(),
                 site: &scan.site,
             });
         }
         for used in &scan.value.uses {
-            let Some((_, set)) = declared.pattern_set(used.as_str()) else {
-                continue;
-            };
-            for pattern in &set.value.patterns {
-                patterns.push(Written {
-                    label: format!("{}.{}", set.value.name, pattern.name),
-                    local,
-                    regex: pattern.regex.as_str(),
-                    site: &set.site,
-                });
+            for name in &used.sets {
+                let Some((_, set)) = declared.pattern_set(name.as_str()) else {
+                    continue;
+                };
+                for pattern in &set.value.patterns {
+                    patterns.push(Written {
+                        label: format!("{}.{}", set.value.name, pattern.name),
+                        local,
+                        scope: Scope::of(used.scope.as_ref().or(pattern.scope.as_ref())),
+                        regex: pattern.regex.as_str(),
+                        site: &set.site,
+                    });
+                }
             }
         }
         for token in &scan.value.denies {
@@ -238,6 +429,35 @@ fn excuse_of_disable(layer: Layer, disable: &ScanDisable, site: &Site) -> Excuse
         site: site.clone(),
         globs: disable.globs.iter().map(|glob| Glob::new(glob)).collect(),
     }
+}
+
+/// Why a `marker` line is no marker as written.
+fn marker_misshapen(marker: &ScanMarker) -> Option<&'static str> {
+    let text = marker.text.as_str();
+    if text.trim().is_empty() || text.contains('\n') {
+        Some("a comment holds the text: write it on one line, and not blank")
+    } else if marker.patterns.is_empty() {
+        Some("names no pattern: write the patterns the marker excuses")
+    } else {
+        None
+    }
+}
+
+fn marker_of(layer: Layer, marker: &ScanMarker, site: &Site) -> Option<Marker> {
+    if marker_misshapen(marker).is_some() {
+        return None;
+    }
+    Some(Marker {
+        text: marker.text.as_str().to_owned(),
+        labels: marker
+            .patterns
+            .iter()
+            .map(|pattern| pattern.as_str().to_owned())
+            .collect(),
+        local: layer_local(layer),
+        reason: marker.reason.as_str().to_owned(),
+        site: site.clone(),
+    })
 }
 
 /// Why an `accept` line is no acceptance as written.
@@ -312,6 +532,7 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
             Some(Rule {
                 label: pattern.label,
                 local: pattern.local,
+                scope: pattern.scope,
                 regex: Regex::new(pattern.regex).ok()?,
             })
         })
@@ -320,10 +541,12 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
         rules.push(Rule {
             label: DENY.to_owned(),
             local,
+            scope: Scope::All,
             regex: deny_regex(&token),
         });
     }
     let mut excuses = Vec::new();
+    let mut markers = Vec::new();
     for (layer, scan) in declared.scans() {
         for disable in &scan.value.disables {
             excuses.push(excuse_of_disable(layer, disable, &scan.site));
@@ -331,11 +554,15 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
         for accept in &scan.value.accepts {
             excuses.extend(excuse_of_accept(layer, accept, &scan.site));
         }
+        for marker in &scan.value.markers {
+            markers.extend(marker_of(layer, marker, &scan.site));
+        }
     }
     let (window, window_site) = window(declared);
     Some(Policy {
         rules,
         excuses,
+        markers,
         window,
         window_site,
     })
@@ -398,7 +625,7 @@ pub fn vet(declared: &Declarations) -> Vec<Finding> {
     for (layer, scan) in declared.scans() {
         let local = layer_local(layer);
         let site = &scan.site;
-        for used in &scan.value.uses {
+        for used in scan.value.uses.iter().flat_map(|used| &used.sets) {
             if declared.pattern_set(used.as_str()).is_none() {
                 findings.push(declaration(
                     format!(
@@ -439,6 +666,22 @@ pub fn vet(declared: &Declarations) -> Vec<Finding> {
                     ),
                     site,
                 ));
+            }
+        }
+        for marker in &scan.value.markers {
+            let text = marker.text.as_str();
+            if let Some(why) = marker_misshapen(marker) {
+                findings.push(declaration(format!("marker \"{text}\": {why}"), site));
+            }
+            for pattern in &marker.patterns {
+                if !known(local, pattern.as_str()) {
+                    findings.push(declaration(
+                        format!(
+                            "marker \"{text}\" {pattern}: no pattern {scope} is named so; a line excuses only the patterns of its own layer"
+                        ),
+                        site,
+                    ));
+                }
             }
         }
         if let Some(history) = &scan.value.history {

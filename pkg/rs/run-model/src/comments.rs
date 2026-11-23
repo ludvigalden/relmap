@@ -401,7 +401,7 @@ pub struct Block {
 }
 
 /// Whether a comment's text, after its delimiter, speaks to a tool.
-fn directive(text: &str) -> bool {
+pub fn directive(text: &str) -> bool {
     let text = text.trim_start_matches(['/', '!', '#']).trim_start();
     DIRECTIVES
         .iter()

@@ -1,0 +1,7 @@
+// The ticket pattern read in comments and in the whole of a prose
+// document.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"# in=prose
+    }
+}

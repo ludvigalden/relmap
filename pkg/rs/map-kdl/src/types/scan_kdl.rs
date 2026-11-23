@@ -2,7 +2,7 @@
 
 //! Logical types contributed by `scan.kdl`.
 
-use kdlith_engine::{object_type, string_type};
+use kdlith_engine::{enum_type, object_type, string_type};
 
 use super::{Name, QualifiedSpelling, Regex, RepoPath, Text};
 
@@ -18,15 +18,33 @@ string_type! {
     pub struct ContentSha256;
 }
 
+enum_type! {
+    exhaustive;
+    pub enum ScanScope {
+        "all" => All,
+        "comments" => Comments,
+        "prose" => Prose,
+    }
+}
+
 object_type! {
     exhaustive;
     pub struct Scan {
-        "uses" => uses: ::std::vec::Vec<QualifiedSpelling>,
+        "uses" => uses: ::std::vec::Vec<ScanUse>,
         "denies" => denies: ::std::vec::Vec<Text>,
         "patterns" => patterns: ::std::vec::Vec<ScanPattern>,
         "disables" => disables: ::std::vec::Vec<ScanDisable>,
         "accepts" => accepts: ::std::vec::Vec<ScanAccept>,
+        "markers" => markers: ::std::vec::Vec<ScanMarker>,
         "history" => history: ::core::option::Option<ScanHistory>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct ScanUse {
+        "sets" => sets: ::std::vec::Vec<QualifiedSpelling>,
+        "scope" => scope: ::core::option::Option<ScanScope>,
     }
 }
 
@@ -35,6 +53,7 @@ object_type! {
     pub struct ScanPattern {
         "name" => name: Name,
         "regex" => regex: Regex,
+        "scope" => scope: ::core::option::Option<ScanScope>,
     }
 }
 
@@ -75,6 +94,15 @@ object_type! {
 
 object_type! {
     exhaustive;
+    pub struct ScanMarker {
+        "text" => text: Text,
+        "patterns" => patterns: ::std::vec::Vec<PatternRef>,
+        "reason" => reason: Text,
+    }
+}
+
+object_type! {
+    exhaustive;
     pub struct ScanHistory {
         "from" => from: ::core::option::Option<CommitSha>,
         "last" => last: ::core::option::Option<i64>,
@@ -86,10 +114,13 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <PatternRef as ::kdlith_engine::Shaped>::SHAPE,
     <CommitSha as ::kdlith_engine::Shaped>::SHAPE,
     <ContentSha256 as ::kdlith_engine::Shaped>::SHAPE,
+    <ScanScope as ::kdlith_engine::Shaped>::SHAPE,
     <Scan as ::kdlith_engine::Shaped>::SHAPE,
+    <ScanUse as ::kdlith_engine::Shaped>::SHAPE,
     <ScanPattern as ::kdlith_engine::Shaped>::SHAPE,
     <PatternSet as ::kdlith_engine::Shaped>::SHAPE,
     <ScanDisable as ::kdlith_engine::Shaped>::SHAPE,
     <ScanAccept as ::kdlith_engine::Shaped>::SHAPE,
+    <ScanMarker as ::kdlith_engine::Shaped>::SHAPE,
     <ScanHistory as ::kdlith_engine::Shaped>::SHAPE,
 ];

@@ -1,0 +1,7 @@
+// The sources of the languages the scan lexes.
+repo demo {
+    class code {
+        tags source
+        glob "*.go" "*.rs" "*.ts" "*.py" "*.sh" "*.yaml" "*.toml" "*.kdl" "*.md" "*.css"
+    }
+}

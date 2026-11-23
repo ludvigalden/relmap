@@ -1,0 +1,7 @@
+// The ticket pattern in comments, with a marker that excuses it.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"# in=comments
+        marker "keep:ticket" ticket reason="the line names a ticket on purpose"
+    }
+}

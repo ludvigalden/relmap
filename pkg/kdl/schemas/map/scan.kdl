@@ -3,10 +3,12 @@
 // messages and added lines of the commits of a window of history, and
 // fails on each line a pattern in effect matches. A pattern is named:
 // a map adds its own, takes a library's named set with `use`, and
-// refuses literal tokens with `deny`. A false positive is answered by
-// name, with a reason every check repeats: a pattern disabled
-// everywhere or for some paths, or one match accepted in a file (pinned
-// to the file's content) or in a commit.
+// refuses literal tokens with `deny`; `in=` narrows what of a file's
+// text it reads. A false positive is answered by name, with a reason
+// every check repeats: a pattern disabled everywhere or for some
+// paths, one match accepted in a file (pinned to the file's content)
+// or in a commit, or each match a marker in a comment beside it
+// excuses.
 schema map version="0" {
     types {
         // A pattern by its name: an authored one, `deny` for the tokens,
@@ -22,23 +24,39 @@ schema map version="0" {
         string ContentSha256 {
             pattern #"^[0-9a-f]{64}$"#
         }
+        // What of a tracked file's text a pattern reads. A path and a
+        // commit's message are read whole whatever the scope.
+        enum ScanScope {
+            member all description="Every line: code, strings and comments; the default"
+            member comments description="The comments of a file in a language the scan lexes; nothing of any other file"
+            member prose description="The comments, as comments does, and the whole of a prose document"
+        }
 
         // `scan { … }`: what one document of the map says of the scan.
         object Scan {
-            // The pattern sets in effect, by NS.NAME.
-            field uses "list<QualifiedSpelling>"
+            // The pattern sets in effect.
+            field uses "list<ScanUse>"
             // Literal tokens, matched without regard to case where they
             // stand as whole words.
             field denies "list<Text>"
             field patterns "list<ScanPattern>"
             field disables "list<ScanDisable>"
             field accepts "list<ScanAccept>"
+            field markers "list<ScanMarker>"
             field history "optional<ScanHistory>"
         }
-        // `pattern NAME "REGEX"`.
+        // `use NS.NAME… in=SCOPE`: the sets' patterns, read in the
+        // scope where one is written, in each pattern's own otherwise.
+        object ScanUse {
+            field sets "list<QualifiedSpelling>"
+            field scope "optional<ScanScope>"
+        }
+        // `pattern NAME "REGEX" in=SCOPE`: everywhere when no scope is
+        // written.
         object ScanPattern {
             field name Name
             field regex Regex
+            field scope "optional<ScanScope>"
         }
         // A named set of patterns a map takes with `use NS.NAME`.
         object PatternSet {
@@ -65,6 +83,14 @@ schema map version="0" {
             field commit "optional<CommitSha>"
             field reason Text
         }
+        // `marker "TEXT" PATTERN… reason="…"`: a match of a pattern
+        // named, on the line of a comment that holds the text or on the
+        // line after it, is excused.
+        object ScanMarker {
+            field text Text
+            field patterns "list<PatternRef>"
+            field reason Text
+        }
         // The commits whose messages and added lines are read: from a
         // floor commit to HEAD, or the last N commits HEAD reaches.
         object ScanHistory {
@@ -79,9 +105,7 @@ schema map version="0" {
     node scan role=record type=Scan parent=repo {
         field uses {
             from {
-                children use {
-                    args
-                }
+                children use
             }
         }
         field denies {
@@ -106,14 +130,29 @@ schema map version="0" {
                 children accept
             }
         }
+        field markers {
+            from {
+                children marker
+            }
+        }
         field history child=history
         children history max-occurs=1
+    }
+
+    node use type=ScanUse parent=scan {
+        field sets {
+            from {
+                args
+            }
+        }
+        field scope property=in
     }
 
     node pattern type=ScanPattern {
         parents scan pattern-set
         field name arg=0
         field regex arg=1
+        field scope property=in
     }
 
     node disable type=ScanDisable parent=scan {
@@ -131,6 +170,16 @@ schema map version="0" {
         field file property=file
         field sha256 property=sha256
         field commit property=commit
+        field reason property=reason
+    }
+
+    node marker type=ScanMarker parent=scan {
+        field text arg=0
+        field patterns {
+            from {
+                args
+            }
+        }
         field reason property=reason
     }
 

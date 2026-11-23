@@ -1,0 +1,6 @@
+// A scope no pattern reads in.
+repo demo {
+    scan {
+        pattern other #"\bOTHER\b"# in=strings
+    }
+}

@@ -31,6 +31,7 @@ pub mod render;
 pub mod scan;
 pub mod scope;
 pub mod secret;
+pub mod spans;
 pub mod status;
 pub mod verdict;
 mod vet;

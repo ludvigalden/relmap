@@ -31144,6 +31144,185 @@ case scan-text-at-cap
     stderr-lacks over 500 KiB
     stderr 1 error(s)
 
+# A pattern read in comments: in each language the scan lexes, what a
+# comment holds matches, and what a string, a raw string, a template, a
+# here-document or a code span holds does not; nor does a comment that
+# speaks to a tool, a Markdown file's prose, or a file of no language.
+# A marker in a comment excuses the patterns it names on its line and
+# the next, and says how many; one two lines up, one in a string, and
+# a pattern it does not name are not excused.
+case scan-scope-comments
+    kind relmap
+    fixture scan/base
+    overlay scoped
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/lex.go:3: ticket matches "TKT-1"
+    stderr src/lex.go:4: ticket matches "TKT-1"
+    stderr src/lex.go:6: ticket matches "TKT-1"
+    stderr src/lex.go:8: ticket matches "TKT-1"
+    stderr src/lex.rs:1: ticket matches "TKT-1"
+    stderr src/lex.rs:2: ticket matches "TKT-1"
+    stderr src/lex.rs:3: ticket matches "TKT-1"
+    stderr src/lex.rs:6: ticket matches "TKT-1"
+    stderr src/lex.ts:1: ticket matches "TKT-1"
+    stderr src/lex.ts:3: ticket matches "TKT-1"
+    stderr src/lex.ts:5: ticket matches "TKT-1"
+    stderr src/lex.py:1: ticket matches "TKT-1"
+    stderr src/lex.py:2: ticket matches "TKT-1"
+    stderr src/lex.py:6: ticket matches "TKT-1"
+    stderr src/lex.sh:2: ticket matches "TKT-1"
+    stderr src/lex.sh:3: ticket matches "TKT-1"
+    stderr src/lex.sh:8: ticket matches "TKT-1"
+    stderr src/lex.yaml:1: ticket matches "TKT-1"
+    stderr src/lex.yaml:3: ticket matches "TKT-1"
+    stderr src/lex.yaml:4: ticket matches "TKT-1"
+    stderr src/lex.toml:1: ticket matches "TKT-1"
+    stderr src/lex.toml:2: ticket matches "TKT-1"
+    stderr src/lex.kdl:1: ticket matches "TKT-1"
+    stderr src/lex.kdl:2: ticket matches "TKT-1"
+    stderr src/lex.css:1: ticket matches "TKT-1"
+    stderr src/lex.md:4: ticket matches "TKT-1"
+    stderr src/marked.go:5: beacon matches "BEACON-1"
+    stderr src/marked.go:6: ticket matches "TKT-1"
+    stderr src/marked.go:7: ticket matches "TKT-1"
+    stderr-lacks TKT-2
+    stderr-lacks TKT-8
+    stderr-lacks src/marked.go:3:
+    stderr-lacks src/marked.go:5: ticket
+    stderr info[RELMAP-POL005]: marker ticket "keep:ticket": the line names a ticket on purpose; 4 match(es) on its lines
+    stderr 62 match(es), 4 excused
+    stderr 58 error(s)
+
+# The control: the same files with the pattern on every line, and no
+# marker.
+case scan-scope-all
+    kind relmap
+    fixture scan/base
+    overlay scoped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/all.kdl map/scan.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/lex.go:5: ticket matches "TKT-2"
+    stderr src/lex.go:11: ticket matches "TKT-8"
+    stderr src/lex.txt:1: ticket matches "TKT-2"
+    stderr src/marked.go:3: ticket matches "TKT-1"
+    stderr 96 error(s)
+
+# A pattern read in prose: the comments of code as in=comments, and the
+# whole of a Markdown document.
+case scan-scope-prose
+    kind relmap
+    fixture scan/base
+    overlay scoped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/prose.kdl map/scan.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/lex.md:3: ticket matches "TKT-2"
+    stderr src/lex.md:4: ticket matches "TKT-1"
+    stderr src/lex.md:5: ticket matches "TKT-2"
+    stderr src/lex.md:8: ticket matches "TKT-2"
+    stderr src/lex.go:3: ticket matches "TKT-1"
+    stderr-lacks src/lex.go:5:
+    stderr-lacks src/lex.txt
+    stderr 66 error(s)
+
+# A scope reads a tracked file's text: a tracked path and a commit's
+# message are read whole.
+case scan-scope-paths-and-messages
+    kind relmap
+    fixture scan/base
+    overlay ticket-comments
+    step stub cp variants/gitignore .gitignore
+    step stub write src/TKT-3.txt plain
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    run check --only scan
+    exit 1
+    stderr tracked path src/TKT-3.txt: ticket matches "TKT-3"
+    stderr path src/TKT-3.txt: ticket matches "TKT-3"
+    stderr message line 1: ticket matches "TKT-1"
+    stderr 3 error(s)
+
+# A set taken in a scope reads its patterns there: the id in the comment
+# matches, the same id in the string does not.
+case scan-scope-use
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/use-comments.kdl map/scan.kdl
+    step stub cp variants/ids.go src/ids.go
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/ids.go:3: work-ref.work-id matches "bcdfghjkmn"
+    stderr-lacks src/ids.go:4
+    stderr 2 error(s)
+
+# The history reads an added line in its scope, in the file as the
+# commit holds it: the comment a later commit drops still fails, the
+# string beside it does not, and the line a marker excuses passes.
+case scan-scope-history
+    kind relmap
+    fixture scan/base
+    overlay ticket-comments
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/history.go src/h.go
+    step git add -A
+    step git commit -q -m add
+    step stub write src/h.go package h
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/h.go:3: ticket matches "TKT-5"
+    stderr-lacks TKT-6
+    stderr-lacks TKT-7
+    stderr marker ticket "keep:ticket": the line names a ticket on purpose; 1 match(es) on its lines
+    stderr 1 error(s)
+
+# What vet map refuses of a marker: one naming no pattern, one naming a
+# pattern its layer does not have, a blank text; and a scope the schema
+# does not know.
+case scan-vet-markers
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/marker-errors.kdl map/marker.kdl
+    run vet map
+    exit 1
+    errors RELMAP-POL007 RELMAP-POL007 RELMAP-POL007
+    stderr marker "keep:none": names no pattern
+    stderr marker "keep:other" nothing: no pattern of the committed map is named so
+    stderr marker " ": a comment holds the text: write it on one line, and not blank
+
+case scan-vet-scope
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/scope-error.kdl map/scope.kdl
+    run vet map
+    exit 1
+    stderr pattern.scope expects a member of ScanScope, found string "strings"
+
 
 # ---- deployments -------------------------------------------------------
 

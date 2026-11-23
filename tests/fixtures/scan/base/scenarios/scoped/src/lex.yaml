@@ -1,0 +1,4 @@
+# TKT-1 in a comment.
+url: http://example.test/#TKT-2
+name: "TKT-2 # in a string" # TKT-1 after a string
+note: don't TKT-2 # TKT-1 after an apostrophe

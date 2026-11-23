@@ -1,0 +1,8 @@
+// Markers vet map refuses.
+repo demo {
+    scan {
+        marker "keep:none" reason="names no pattern"
+        marker "keep:other" nothing reason="names no pattern of the map"
+        marker " " ticket reason="a blank text"
+    }
+}
