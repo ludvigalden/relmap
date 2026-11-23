@@ -1,0 +1,8 @@
+change cloud-deploy-probes {
+    summary "Cloud deploy probes read zone-less and unstamped answers"
+    category fixed
+    impact public
+    touches "input:library"
+    commit "5af584c20ad8aebc5d3716066e92e866f050aa65"
+    detail "cloud.container-app-deploy merges its relmap-version and relmap-build tags into the app's through az tag update --operation Merge after az containerapp update --image, so tags no deploy set are kept; its probe reads a systemData.lastModifiedAt printed without a zone as UTC, and az's exit and error still reach the probe's outcomes. cloud.cloud-run-deploy reads a service no deploy has stamped as absent. The comments of cloud.lambda-deploy (the ECR repository policy must let lambda.amazonaws.com pull) and cloud.ecs-deploy (a circuit-breaker rollback usually fails the services-stable waiter first) say what happens."
+}
