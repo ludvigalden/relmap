@@ -1,0 +1,8 @@
+change fixture-case-files {
+    summary "Read the fixture cases from one KDL file per group of cases"
+    category internal
+    impact internal
+    touches "tests/tools/relmap-fixtures"
+    commit "c1ed3adb7d2892328d1a360ccd603195d171b291"
+    detail "The fixture harness reads its cases from tests/fixtures/cases, one KDL file per group, through the reader generated from the cases schema, in place of the line manifest it parsed by hand. Every case converted unchanged. The fixture suite names a group by its file's stem, and the harness reports each case of a group as a part of it, selects groups, cases and checks by name, and runs a scenario's checks in one tree, failing one that changes it. Continuous integration shards the groups relmap lists."
+}
