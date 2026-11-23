@@ -347,14 +347,16 @@ profile security layer=ecosystem {
     // ---- credentials ----------------------------------------------------------
 
     // Sources a map binds a secret's name to (secret NAME { from
-    // security.op { arg ref "op://vault/item/field" } }); each runs
-    // once per run, when the first task that needs the name starts.
+    // security.op "op://vault/item/field" }); each runs once per run,
+    // when the first task that needs the name starts. Each names the
+    // arg a binding may give right after it.
 
     // A field 1Password holds, read by its secret reference.
     secret-source op tool=security.op {
         about "A value 1Password holds, read by op read from a secret reference"
         network #true
         run "op" "read" "--no-newline" "{arg.ref}"
+        positional ref
     }
     // Every value of a file SOPS encrypted, decrypted as NAME=VALUE
     // lines: one decryption yields each name the file holds.
@@ -363,6 +365,7 @@ profile security layer=ecosystem {
         run "sops" "--decrypt" "--output-type" "dotenv" "{arg.file}" {
             format dotenv
         }
+        positional file
     }
     // A field of a key-value secret in Vault, at the path the binding
     // gives (arg key), under the mount and field the vars name.
@@ -370,6 +373,7 @@ profile security layer=ecosystem {
         about "A field of a key-value secret in HashiCorp Vault"
         network #true
         run "vault" "kv" "get" "-mount={var.mount}" "-field={var.field}" "{arg.key}"
+        positional key
         var mount {
             default "secret"
         }

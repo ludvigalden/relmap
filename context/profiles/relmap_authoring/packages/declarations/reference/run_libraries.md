@@ -848,11 +848,13 @@ trufflehog and vault (HashiCorp Vault's command line), each with its
 versions, a default version and release recipes (mkcert and op publish
 no digest: the first download is recorded); each is runnable as
 `relmap run security.TOOL-run -- ARGS`. Three secret sources read a
-store: `security.op` (`op read --no-newline` of `arg ref`, an
-`op://` reference), `security.sops` (`sops --decrypt --output-type
-dotenv` of `arg file`: every name the file holds, from one
-decryption) and `security.vault` (`vault kv get` of `arg key`, vars
-`mount`, `secret`, and `field`, `value`).
+store, each naming its one arg `positional`, so that a binding gives
+it right after the source's name: `security.op` (`op read --no-newline`
+of `ref`, an `op://` reference: `from security.op "op://vault/item/field"`),
+`security.sops` (`sops --decrypt --output-type dotenv` of `file`:
+every name the file holds, from one decryption) and `security.vault`
+(`vault kv get` of `key`, vars `mount`, `secret`, and `field`,
+`value`).
 
 | Action                       | Kind | Selects                                             | Default | Labels | Notes                                                                                                                                                                                       |
 | ---------------------------- | ---- | --------------------------------------------------- | ------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

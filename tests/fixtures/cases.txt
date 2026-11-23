@@ -17514,6 +17514,20 @@ case secrets-source-offline
     stderr-lacks r3mote-t0ken
     file-holds mint.log minted
 
+# A source given its positional arg right after its name: the value
+# reaches the source as that arg, and what it yields reaches the task,
+# redacted.
+case secrets-source-positional
+    kind relmap
+    fixture run/base
+    layer run/secrets
+    step stub cp variants/positional.kdl map.local/secrets.kdl
+    run run demo.deploy
+    exit 0
+    stdout plain ***
+    stdout-lacks p0sitional
+    stderr-lacks p0sitional
+
 # A release that fails is a warning, its words redacted.
 case secrets-release-failed
     kind relmap
@@ -17622,7 +17636,12 @@ case secrets-vet
     layer run/secrets-vet
     run vet map
     exit 1
-    errors RELMAP-RUN003 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN032
+    errors RELMAP-RUN003 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN030 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN031 RELMAP-RUN032
+    stderr secret-source demo.aimless names positional ref, which its command does not read
+    stderr secret DEMO_REF_TOKEN gives demo.byref arg ref twice: after its name and as arg ref
+    stderr secret DEMO_REF_TOKEN gives demo.plain a value after its name, but demo.plain names no positional arg
+    stderr secret DEMO_REF_TOKEN gives env a value, which the caller's environment does not take
+    stderr-lacks DEMO_FINE_TOKEN
     stderr warning[RELMAP-RUN033]: demo.unlabelled requires DEMO_KEY and carries no label
     stderr the check form of demo.tokened expands $DEMO_API_TOKEN in a shell
     stderr check of demo.tokened uses {env.home}, which would put the value of home into a command line

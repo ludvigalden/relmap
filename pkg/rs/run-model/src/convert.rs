@@ -173,13 +173,27 @@ fn secrets(declared: &Declarations) -> secret::Secrets {
                     if named == "env" {
                         secret::From::Env
                     } else {
+                        let reference = source_ref(own, named);
+                        let mut args: Vec<(String, String)> = source
+                            .args
+                            .iter()
+                            .map(|(arg, value)| (arg.as_str().to_owned(), value.value.clone()))
+                            .collect();
+                        // A value written right after the source's name is
+                        // its positional arg; vet refuses one a source does
+                        // not name, and one given as an arg too.
+                        if let (Some(value), Some(arg)) = (
+                            &source.value,
+                            declared
+                                .secret_source(&reference)
+                                .and_then(|declared| declared.value.positional.as_ref()),
+                        ) {
+                            args.push((arg.as_str().to_owned(), value.clone()));
+                            args.sort();
+                        }
                         secret::From::Source {
-                            source: source_ref(own, named),
-                            args: source
-                                .args
-                                .iter()
-                                .map(|(arg, value)| (arg.as_str().to_owned(), value.value.clone()))
-                                .collect(),
+                            source: reference,
+                            args,
                         }
                     }
                 }
