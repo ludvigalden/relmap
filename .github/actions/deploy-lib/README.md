@@ -45,7 +45,8 @@ An environment with `promote from=...` has `approval=environment` by
 default: a required reviewer of the GitHub environment approves the
 deploy. The
 approval is bound to the credential: the environment's secrets and its
-OIDC subject (`repo:OWNER/REPO:environment:production`) exist only
+OIDC subject (`repo:OWNER/REPO:environment:production`, or its
+immutable form below) exist only
 inside an approved job, so no workflow edit on a branch deploys
 without the reviewer, when the environment's deployment branches are
 limited to `main`. relmap cannot see GitHub's approvals, so
@@ -81,6 +82,15 @@ three, each run when its variable is set:
 | AWS   | `aws-actions/configure-aws-credentials@v4`: `role-to-assume`, `aws-region`       | `token.actions.githubusercontent.com:sub` = `repo:OWNER/REPO:environment:E` | `...:environment:E-observe`             |
 | GCP   | `google-github-actions/auth@v2`: `workload_identity_provider`, `service_account` | attribute condition `assertion.environment == 'E'`                          | `assertion.environment == 'E-observe'`  |
 | Azure | `azure/login@v2` (federated): `client-id`, `tenant-id`, `subscription-id`        | subject `repo:OWNER/REPO:environment:E`                                     | `repo:OWNER/REPO:environment:E-observe` |
+
+The subjects above are GitHub's default form. A repository can instead
+get immutable subjects, which add the owner's and repository's IDs:
+`repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:E`. The token's `sub`
+claim (or the repository's OIDC customization) says which one it
+gets. Trust both forms wherever a subject is matched (AWS: both values
+in the condition; Azure: a federated credential for each), so a switch
+between them does not lock the deploy out; GCP's condition reads the
+`environment` claim, which both forms share.
 
 A called workflow's token also carries `job_workflow_ref`; pinning it
 in the trust condition keeps another workflow of the repository from
