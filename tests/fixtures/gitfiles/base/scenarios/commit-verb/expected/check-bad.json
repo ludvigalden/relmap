@@ -1,0 +1,39 @@
+{
+  "verb": "commit check",
+  "ok": false,
+  "message": { "checked": true },
+  "author": { "name": "Someone", "email": "someone@example.invalid", "named": false },
+  "committer": { "name": "A Fixture", "email": "fixture@example.invalid", "named": true },
+  "problems": [
+    {
+      "code": "RELMAP-COMMIT001",
+      "name": "commit-style",
+      "subject": "message",
+      "message": "commit message: the subject does not read TYPE(SCOPE): DESCRIPTION (the scope and a ! before the colon are optional)"
+    },
+    {
+      "code": "RELMAP-COMMIT003",
+      "name": "commit-body",
+      "subject": "message",
+      "message": "commit message: the message has a body; the policy allows the subject alone"
+    },
+    {
+      "code": "RELMAP-COMMIT007",
+      "name": "commit-trailer",
+      "subject": "message",
+      "message": "commit message: the message lacks the trailer Co-authored-by, which the policy requires"
+    },
+    {
+      "code": "RELMAP-POL004",
+      "name": "scan-match",
+      "subject": "message",
+      "message": "commit message line 1: ticket matches \"TKT-3\""
+    },
+    {
+      "code": "RELMAP-COMMIT005",
+      "name": "commit-author",
+      "subject": "author",
+      "message": "the commit would be authored as Someone <someone@example.invalid>, which the committed commits block does not name (A Fixture <fixture@example.invalid>)"
+    }
+  ]
+}

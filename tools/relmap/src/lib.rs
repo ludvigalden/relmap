@@ -7,6 +7,7 @@ mod affected;
 mod areas;
 mod changes;
 mod classify;
+mod commit;
 mod config;
 mod coverage;
 mod decide;
@@ -275,6 +276,11 @@ enum Command {
     /// stand, and never commits
     #[command(subcommand)]
     Hook(HookCommand),
+    /// Judge a commit message and the identities a commit would be made
+    /// as against the map's commit policy and scan, before anything is
+    /// staged, or state the policy for a tool that makes commits
+    #[command(subcommand)]
+    Commit(CommitCommand),
     /// Write changelog data for pipelines and embedding tools: the
     /// selected targets, one file each, under an output directory; reads
     /// no git
@@ -300,6 +306,52 @@ enum HookCommand {
     /// (core.hooksPath respected); a hook relmap did not write is never
     /// overwritten
     Install(HookInstallArgs),
+}
+
+#[derive(Debug, Subcommand)]
+enum CommitCommand {
+    /// Check a message (a file, or - for stdin) against the commit
+    /// policy and the scan, and the author and committer against the
+    /// identity lists; exit 0 when all hold, 1 when any does not
+    Check(CommitCheckArgs),
+    /// State the commit policy in effect for the commit being made: the
+    /// message's rules, the trailers, the identity lists of both layers
+    /// and the scan's patterns by name
+    Policy(CommitPolicyArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CommitCheckArgs {
+    /// The repository root holding map/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The message to check, as written to the file git commits (- for
+    /// standard input); without it only the identities are checked
+    #[arg(long, value_name = "FILE")]
+    message: Option<String>,
+    /// The author, as `Name <email>` (default: the identity git would
+    /// author the next commit as, GIT_AUTHOR_* respected)
+    #[arg(long, value_name = "IDENT")]
+    author: Option<String>,
+    /// The committer, as `Name <email>` (default: the identity git
+    /// would commit as, GIT_COMMITTER_* respected)
+    #[arg(long, value_name = "IDENT")]
+    committer: Option<String>,
+    /// Write one JSON document to stdout instead of diagnostics
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CommitPolicyArgs {
+    /// The repository root holding map/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document to stdout
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -1242,6 +1294,14 @@ pub fn run(cli: Cli) -> Exit {
             };
             hook::install(args.root, args.print, duty)
         }
+        Command::Commit(CommitCommand::Check(args)) => commit::check(
+            args.root,
+            args.message,
+            args.author,
+            args.committer,
+            args.json,
+        ),
+        Command::Commit(CommitCommand::Policy(args)) => commit::policy(args.root, args.json),
         Command::Check(args) => run::check(
             &args.flags,
             run::Request {

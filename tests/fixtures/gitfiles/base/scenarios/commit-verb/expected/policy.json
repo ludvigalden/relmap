@@ -1,0 +1,25 @@
+{
+  "verb": "commit policy",
+  "message": {
+    "style": "conventional",
+    "types": ["build", "changelog", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"],
+    "scopes": [],
+    "subjects": [],
+    "refuse_subjects": [],
+    "max_subject": 50,
+    "body": false,
+    "trailers": true,
+    "require_trailers": ["Co-authored-by"],
+    "forbid_trailers": [],
+    "trailer_values": [
+      { "key": "Co-authored-by", "values": ["A Person <person@example.invalid>"], "layer": "map.local" }
+    ]
+  },
+  "authors": [
+    { "layer": "map", "name": "A Fixture", "emails": ["fixture@example.invalid"] }
+  ],
+  "committers": [
+    { "layer": "map.local", "name": "A Fixture", "emails": [] }
+  ],
+  "scan": ["ticket"]
+}

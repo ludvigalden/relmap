@@ -111,6 +111,10 @@ const ONE: &[(&str, &str)] = &[
         "hook takes one root: git runs a hook in one repository",
     ),
     (
+        "commit",
+        "commit takes one root: a commit is made in one repository",
+    ),
+    (
         "store",
         "store takes no roots: the store is one, whatever the repositories",
     ),

@@ -18976,6 +18976,61 @@ case commits-scan-staged-no-checks
     exit 0
     errors
 
+# relmap commit check: a tool that makes commits asks, before staging
+# anything, whether its message and identities hold, as JSON.
+case commit-check-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/good --json
+    exit 0
+    json-fixture scenarios/commit-verb/expected/check-good.json
+case commit-check-bad
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/bad --author Someone<someone@example.invalid> --json
+    exit 1
+    json-fixture scenarios/commit-verb/expected/check-bad.json
+case commit-check-text
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/bad
+    exit 1
+    errors RELMAP-COMMIT001 RELMAP-COMMIT003 RELMAP-COMMIT007 RELMAP-POL004
+    stdout failed: commit check problems=4
+case commit-check-unreadable
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/absent
+    exit 2
+    stderr cannot read the message msg/absent
+# relmap commit policy: what the map declares for the commit being made,
+# both layers read.
+case commit-policy
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit policy --json
+    exit 0
+    json-fixture scenarios/commit-verb/expected/policy.json
 # ==== end git files ====
 
 # ==== release records: version files beside the changelog ====

@@ -40,7 +40,7 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
-pub(crate) use commits::{identity_problems, pending_ident};
+pub(crate) use commits::{identity_problems, message_problems, pending_ident};
 pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;

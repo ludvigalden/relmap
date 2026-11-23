@@ -1,0 +1,16 @@
+// What a tool that makes commits asks of the map: the rules of the
+// message, the trailer it ends in, who may author it, and the scan.
+repo demo {
+    commits {
+        style conventional
+        max-subject 50
+        body #false
+        require-trailer "Co-authored-by"
+        author "A Fixture" {
+            email "fixture@example.invalid"
+        }
+    }
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+    }
+}
