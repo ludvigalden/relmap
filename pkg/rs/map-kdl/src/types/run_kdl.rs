@@ -255,6 +255,7 @@ object_type! {
         "secret-names" => secret_names: ::std::vec::Vec<EnvName>,
         "logins" => logins: ::std::vec::Vec<Login>,
         "hints" => hints: ::std::vec::Vec<ToolHint>,
+        "outside-runs" => outside_runs: ::core::option::Option<bool>,
     }
 }
 
@@ -593,6 +594,8 @@ object_type! {
         "inputs" => inputs: ::std::vec::Vec<String>,
         "outputs" => outputs: ::std::vec::Vec<String>,
         "labels" => labels: ::std::vec::Vec<Name>,
+        "options" => options: ::std::vec::Vec<OptionDecl>,
+        "scoped" => scoped: ::core::option::Option<bool>,
         "args" => args: ::std::vec::Vec<ArgGroup>,
         "requires" => requires: ::std::vec::Vec<Requirement>,
         "check" => check: ::core::option::Option<Invocation>,
@@ -649,6 +652,17 @@ object_type! {
     exhaustive;
     pub struct EnvValue {
         "value" => value: String,
+        "when" => when: ::core::option::Option<Condition>,
+        "unless" => unless: ::core::option::Option<Condition>,
+    }
+}
+
+object_type! {
+    exhaustive;
+    pub struct OptionDecl {
+        "name" => name: Name,
+        "about" => about: ::core::option::Option<Text>,
+        "value" => value: bool,
     }
 }
 
@@ -810,6 +824,7 @@ object_type! {
         "secrets" => secrets: ::core::option::Option<::std::vec::Vec<SecretUse>>,
         "secret-names" => secret_names: ::core::option::Option<::std::vec::Vec<EnvName>>,
         "logins" => logins: ::core::option::Option<::std::vec::Vec<Login>>,
+        "outside-runs" => outside_runs: ::core::option::Option<bool>,
         "work" => work: ::core::option::Option<WorkSpec>,
         "commit" => commit: ::core::option::Option<bool>,
         "header" => header: ::core::option::Option<Text>,
@@ -915,6 +930,7 @@ pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <ConfigFiles as ::kdlith_engine::Shaped>::SHAPE,
     <Var as ::kdlith_engine::Shaped>::SHAPE,
     <EnvValue as ::kdlith_engine::Shaped>::SHAPE,
+    <OptionDecl as ::kdlith_engine::Shaped>::SHAPE,
     <ToolNeed as ::kdlith_engine::Shaped>::SHAPE,
     <Attach as ::kdlith_engine::Shaped>::SHAPE,
     <ArgGroup as ::kdlith_engine::Shaped>::SHAPE,

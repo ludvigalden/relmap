@@ -99,9 +99,8 @@ pub fn sort(findings: &mut [Finding]) {
 
 /// The exit code that follows from a state and the counts: `0` complete
 /// and nothing at or above the threshold, or disabled; `1` complete with
-/// findings; `3` any other state. A task whose exit says it found something fails
-/// a complete run even when its findings lie below the threshold: the
-/// tool's own verdict is never turned green.
+/// findings, or a findings exit the threshold does not judge; `3` any
+/// other state.
 pub fn exit_code(
     state: RunState,
     counts: &Counts,
@@ -267,16 +266,24 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         (RunState::Complete, None)
     };
     // The tasks whose own exit said failure while nothing they reported
+    // reaches the threshold, and whose exit the threshold does not
+    // judge: its finding is the exit's own, or one outside the request
     // reaches the threshold.
     let failed_by_exit: Vec<String> = input
         .tasks
         .iter()
-        .filter(|task| task.failed)
+        .filter(|task| task.failed && !task.below_threshold)
         .filter(|task| {
             !findings
                 .iter()
                 .any(|finding| finding.action == task.action && finding.severity >= threshold)
         })
+        .map(|task| task.id.clone())
+        .collect();
+    let below_threshold: Vec<String> = input
+        .tasks
+        .iter()
+        .filter(|task| task.below_threshold)
         .map(|task| task.id.clone())
         .collect();
     let exit = exit_code(state, &counts, input.fail_on, !failed_by_exit.is_empty());
@@ -290,6 +297,7 @@ pub fn derive(input: RunInput<'_>) -> Verdict {
         skipped: input.skips.to_vec(),
         map_local: input.map_local.to_vec(),
         failed_by_exit,
+        below_threshold,
         extra: input.cases.extra,
         work: input.work,
         unchecked: input.unchecked.map(|count| count as u64),

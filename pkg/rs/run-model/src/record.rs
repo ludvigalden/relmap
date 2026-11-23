@@ -278,6 +278,9 @@ pub struct TaskRecord {
     /// The tool's exit, or an outcome rule, said it found something.
     /// Never written: the status and the exit carry it.
     pub failed: bool,
+    /// Its findings exit is the threshold's to judge, and none of its
+    /// findings reaches it: the exit fails nothing. Never written.
+    pub below_threshold: bool,
     /// The task was killed before it finished (its time limit, the
     /// run's interrupt): its findings and tests are what it had said by
     /// then. Written only when set.
@@ -336,6 +339,7 @@ impl TaskRecord {
             },
             output: None,
             failed: false,
+            below_threshold: false,
             partial: false,
             work: Vec::new(),
             env: None,
@@ -356,6 +360,7 @@ impl TaskRecord {
         self.findings = result.findings.len() as u64;
         self.tests = TestCounts::of(&result.tests);
         self.failed = result.failure && result.status == TaskStatus::Findings;
+        self.below_threshold = self.failed && result.below_threshold;
         self.partial = result.partial;
         self.output = (result.status == TaskStatus::Error && !result.excerpt.trim().is_empty())
             .then(|| result.excerpt.trim().to_string());
@@ -475,6 +480,9 @@ pub struct SummaryRecord {
     /// their findings reaches the threshold: they fail the run all the
     /// same. Never written.
     pub failed_by_exit: Vec<String>,
+    /// The tasks whose findings exit the threshold passed: each finding
+    /// was read and lies below it. Never written.
+    pub below_threshold: Vec<String>,
     /// Further members, each a key and its JSON, written after the
     /// others: what a run over suites adds. Empty for any other run.
     pub extra: Vec<(String, String)>,

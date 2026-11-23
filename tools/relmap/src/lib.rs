@@ -7,6 +7,7 @@ mod affected;
 mod areas;
 mod changes;
 mod classify;
+mod commit;
 mod config;
 mod coverage;
 mod decide;
@@ -275,6 +276,11 @@ enum Command {
     /// stand, and never commits
     #[command(subcommand)]
     Hook(HookCommand),
+    /// Judge a commit message and the identities a commit would be made
+    /// as against the map's commit policy and scan, before anything is
+    /// staged, or state the policy for a tool that makes commits
+    #[command(subcommand)]
+    Commit(CommitCommand),
     /// Write changelog data for pipelines and embedding tools: the
     /// selected targets, one file each, under an output directory; reads
     /// no git
@@ -300,6 +306,52 @@ enum HookCommand {
     /// (core.hooksPath respected); a hook relmap did not write is never
     /// overwritten
     Install(HookInstallArgs),
+}
+
+#[derive(Debug, Subcommand)]
+enum CommitCommand {
+    /// Check a message (a file, or - for stdin) against the commit
+    /// policy and the scan, and the author and committer against the
+    /// identity lists; exit 0 when all hold, 1 when any does not
+    Check(CommitCheckArgs),
+    /// State the commit policy in effect for the commit being made: the
+    /// message's rules, the trailers, the identity lists of both layers
+    /// and the scan's patterns by name
+    Policy(CommitPolicyArgs),
+}
+
+#[derive(Debug, clap::Args)]
+struct CommitCheckArgs {
+    /// The repository root holding map/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// The message to check, as written to the file git commits (- for
+    /// standard input); without it only the identities are checked
+    #[arg(long, value_name = "FILE")]
+    message: Option<String>,
+    /// The author, as `Name <email>` (default: the identity git would
+    /// author the next commit as, GIT_AUTHOR_* respected)
+    #[arg(long, value_name = "IDENT")]
+    author: Option<String>,
+    /// The committer, as `Name <email>` (default: the identity git
+    /// would commit as, GIT_COMMITTER_* respected)
+    #[arg(long, value_name = "IDENT")]
+    committer: Option<String>,
+    /// Write one JSON document to stdout instead of diagnostics
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+struct CommitPolicyArgs {
+    /// The repository root holding map/ (default: the current
+    /// directory)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON document to stdout
+    #[arg(long)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Args)]
@@ -336,6 +388,12 @@ struct TestArgs {
     /// mirroring the repository, or a reference the map's resolver answers
     #[arg(long, value_name = "DIR|REF", num_args = 0..)]
     work: Option<Vec<String>>,
+    /// Run only the tests this expression selects, in the syntax of each
+    /// test action's own filter (go test -run's regular expression for
+    /// go.test): the option `filter`, which the actions that have a
+    /// filter take
+    #[arg(long, value_name = "EXPR")]
+    filter: Option<String>,
     #[command(flatten)]
     suites: run::SuiteFlags,
     /// The files and directories to test, from the current directory
@@ -411,6 +469,9 @@ struct PlanArgs {
     /// placed paths, test names and filter
     #[arg(long, value_name = "DIR|REF", num_args = 0..)]
     work: Option<Vec<String>>,
+    /// Plan test as with its --filter: the option `filter`
+    #[arg(long, value_name = "EXPR")]
+    filter: Option<String>,
     #[command(flatten)]
     select: run::SelectFlags,
     /// The verb to plan
@@ -836,7 +897,8 @@ enum ListCommand {
     Actions(RootArgs),
     /// Every tool the map and its libraries declare, with how it is
     /// provided, the directories it creates, the layers that
-    /// configure it, and how many hints it declares
+    /// configure it, how many hints it declares, and whether the map
+    /// needs it outside its runs
     Tools(RootArgs),
     /// Every repository the map says this one needs, and its checkout
     /// here: present, other (another origin), absent, or unchecked (none
@@ -1241,6 +1303,14 @@ pub fn run(cli: Cli) -> Exit {
             };
             hook::install(args.root, args.print, duty)
         }
+        Command::Commit(CommitCommand::Check(args)) => commit::check(
+            args.root,
+            args.message,
+            args.author,
+            args.committer,
+            args.json,
+        ),
+        Command::Commit(CommitCommand::Policy(args)) => commit::policy(args.root, args.json),
         Command::Check(args) => run::check(
             &args.flags,
             run::Request {
@@ -1269,7 +1339,13 @@ pub fn run(cli: Cli) -> Exit {
         Command::Test(args) if args.work.is_some() && args.suites.select.any() => {
             work_filter_refusal()
         }
-        Command::Test(args) => {
+        Command::Test(args) if args.work.is_some() && args.filter.is_some() => {
+            work_test_filter_refusal()
+        }
+        Command::Test(mut args) => {
+            if let Err(exit) = filter_option(&mut args.flags, args.filter.take()) {
+                return exit;
+            }
             let (paths, work) = match run::work_arguments(args.flags.json, args.work, args.paths) {
                 Ok(request) => request,
                 Err(exit) => return exit,
@@ -1332,6 +1408,17 @@ pub fn run(cli: Cli) -> Exit {
             }
             if args.select.any() && args.work.is_some() {
                 return work_filter_refusal();
+            }
+            if args.filter.is_some() && verb != run::Verb::Test {
+                eprintln!("relmap: --filter selects tests: relmap plan test --filter EXPR …");
+                return Exit::Usage;
+            }
+            if args.filter.is_some() && args.work.is_some() {
+                return work_test_filter_refusal();
+            }
+            let mut args = args;
+            if let Err(exit) = filter_option(&mut args.flags, args.filter.take()) {
+                return exit;
             }
             let (mut paths, work) =
                 match run::work_arguments(args.flags.json, args.work, args.paths) {
@@ -1603,6 +1690,36 @@ fn decide_verb(command: Command, session: &session::Session<'_>) -> Exit {
 
 /// A work run selects by path only: its cases are those of the
 /// directories it names.
+/// `--filter EXPR` is the option `filter`; given both ways, the
+/// request is refused.
+fn filter_option(flags: &mut run::RunFlags, filter: Option<String>) -> Result<(), Exit> {
+    let Some(filter) = filter else {
+        return Ok(());
+    };
+    if flags.options.iter().any(|(name, _)| name == "filter") {
+        eprintln!("relmap: --filter is the option filter: give it once, as --filter EXPR");
+        return Err(Exit::Usage);
+    }
+    flags.options.push(("filter".to_owned(), Some(filter)));
+    Ok(())
+}
+
+/// `--filter` with `--work`: a work run selects its tests by the work
+/// tests' own names.
+fn work_test_filter_refusal() -> Exit {
+    eprintln!(
+        "{}",
+        diagnostics::render(
+            diagnostics::Level::Error,
+            &diagnostics::WORK_FILTER_UNSUPPORTED,
+            "--filter does not go with --work: a work run runs exactly the tests its work files name",
+            "the request",
+            None,
+        )
+    );
+    Exit::Usage
+}
+
 fn work_filter_refusal() -> Exit {
     eprintln!(
         "{}",

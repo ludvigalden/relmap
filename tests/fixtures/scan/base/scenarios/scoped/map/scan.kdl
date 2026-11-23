@@ -1,0 +1,9 @@
+// A pattern read in the comments alone, one on every line, and a marker
+// that excuses the first beside a comment that holds its text.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"# in=comments
+        pattern beacon #"\bBEACON-\d+\b"#
+        marker "keep:ticket" ticket reason="the line names a ticket on purpose"
+    }
+}

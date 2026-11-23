@@ -1,0 +1,10 @@
+// Who may author and commit, committed: an author by address alone
+// (any name), a committer by name alone (any address).
+repo demo {
+    commits {
+        author {
+            email "FIXTURE@example.invalid" "other@example.invalid"
+        }
+        committer "A Fixture"
+    }
+}

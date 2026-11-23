@@ -1,0 +1,5 @@
+# TKT-1 in a comment.
+a = "TKT-2 # in a string" # TKT-1 after a string
+b = '''
+# TKT-2 in a multi-line string
+'''

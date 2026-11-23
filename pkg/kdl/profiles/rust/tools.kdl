@@ -329,7 +329,11 @@ profile rust layer=ecosystem {
         group rust-workspace
         member "-p" "{unit.id}"
         exclusive "cargo-build-dir"
-        run "cargo" "test" "--locked" "--no-fail-fast" "{members}" "{work-filter}" {
+        // `relmap test --filter EXPR`: libtest's filter, which runs the
+        // tests whose path holds it (a work run names its own).
+        option filter value=#true about="The tests to run: libtest's filter, a substring of a test's path"
+        args filter "--" "{option.filter}" when="option filter and not work"
+        run "cargo" "test" "--locked" "--no-fail-fast" "{members}" "{work-filter}" "{filter}" {
             ok 0
             findings 101
             stream both

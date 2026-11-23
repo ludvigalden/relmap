@@ -478,7 +478,11 @@ profile node layer=ecosystem {
         group config
         config "vitest.config.ts" "vitest.config.mts" "vitest.config.cts" "vitest.config.js" "vitest.config.mjs" "vitest.config.cjs" required=#true
         needs node.install node.npm-install node.yarn-install
-        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{work-config}" {
+        // `relmap test --filter EXPR`: vitest's --testNamePattern, a
+        // regular expression over test names (a work run names its own).
+        option filter value=#true about="The tests to run: vitest's --testNamePattern, a regular expression over test names"
+        args filter "--testNamePattern" "{option.filter}" when="option filter and not work"
+        run "pnpm" "exec" "vitest" "run" "--reporter=junit" "--silent" "--passWithNoTests" "{filter}" "{work-config}" {
             ok 0
             findings 1
             outcome skip match=#"Command "vitest" not found"# stream=both reason="not-installed: no package here depends on vitest"
@@ -511,6 +515,68 @@ profile node layer=ecosystem {
             ok 0
             findings 1
             parse node.tap
+        }
+    }
+
+    // ---- mutation testing: StrykerJS -----------------------------------------
+
+    // StrykerJS's clear-text report. Each mutant that survived is a block
+    // headed by its status and mutator, its position on the next line,
+    // then the code as it was (-) and as the mutant has it (+). The table
+    // closes with the counts for all files, which are the verdicts: a
+    // killed mutant or one that timed out is a passed test of the
+    // package's tests, one that survived a failed one, one no test covers
+    // and one that does not compile or run a skipped one.
+    parser stryker format=lines {
+        test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
+            map "All files" passed
+        }
+        test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
+            map "All files" passed
+        }
+        test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
+            map "All files" failed
+        }
+        test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
+            map "All files" skipped
+        }
+        test #"^(?<status>All files)\s*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|[^|]*\|\s*(?<count>\d+)\s*\|"# {
+            map "All files" skipped
+        }
+        match #"^\[(?<message>Survived)\] (?<rule>\S+)\s*$"#
+        amend #"^(?<path>[^:\s]+):(?<line>\d+):(?<column>\d+)\s*$"#
+        // The mutated line, as the mutant has it.
+        amend #"^\+\s+(?<detail>\S.*?)\s*$"#
+    }
+
+    // Mutation testing with StrykerJS, where a package configures it
+    // (its stryker.config.* names the test runner and its plugin): one
+    // run per configuration, from its directory, by the package's own
+    // @stryker-mutator/core. Only what the request names is mutated: a
+    // file as it is, a directory as its sources (test files and
+    // declarations left out), as --mutate; a request for the whole
+    // package mutates what the configuration does. The sandbox Stryker
+    // copies the package into is made in the task's own temporary
+    // directory, so nothing is written in the tree. A run re-runs the
+    // tests per mutant, so it is heavy and scoped: it runs only with
+    // --with heavy (or --with mutation), or named, and only on a request
+    // that names its paths. Verified against StrykerJS 10.1.1 with its
+    // Vitest runner.
+    action stryker-test kind=test tool=node.pnpm {
+        about "Mutation-tests a package's sources with StrykerJS: a mutant that survives fails"
+        label heavy mutation
+        scoped #true
+        on units {
+            kinds node-package
+        }
+        group config
+        config "stryker.config.json" "stryker.config.mjs" "stryker.config.js" "stryker.config.cjs" "stryker.conf.json" "stryker.conf.mjs" "stryker.conf.js" "stryker.conf.cjs" required=#true
+        needs node.install node.npm-install node.yarn-install
+        timeout "2h"
+        run "sh" "-c" #"n=$1; shift; m=; for p do if [ -d "$p" ]; then p=${{p%/}}; m="${{m:+$m,}}$p/**/*.@(js|jsx|ts|tsx|mjs|cjs|mts|cts),!$p/**/*.@(test|spec).*,!$p/**/*.d.ts"; else m="${{m:+$m,}}$p"; fi; done; set -- run --reporters clear-text --concurrency "$n" --tempDirName "$TMPDIR/stryker"; if [ -n "$m" ]; then set -- "$@" --mutate "$m"; fi; exec pnpm exec stryker "$@""# "sh" "{slots}" "{request}" {
+            ok 0
+            outcome skip match=#"Command "stryker" not found"# stream=both reason="not-installed: no package here depends on @stryker-mutator/core"
+            parse node.stryker severity=error
         }
     }
 

@@ -1,0 +1,12 @@
+// The conventional style narrowed to the repository's own types and
+// scopes, a description of more than one word and no work-in-progress
+// commit; the case and the full stop are the style's own.
+repo demo {
+    commits {
+        style conventional
+        types "feat" "fix" "docs"
+        scopes "core" "cli"
+        subject #": \S+ \S"# about="the description is more than one word"
+        refuse-subject #"\bwip\b"# about="no work-in-progress commit"
+    }
+}

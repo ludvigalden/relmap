@@ -1,0 +1,6 @@
+// The work-reference set taken in the comments alone.
+repo demo {
+    scan {
+        use core.work-ref in=comments
+    }
+}

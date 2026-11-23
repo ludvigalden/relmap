@@ -140,11 +140,12 @@ fn floor(root: &Path, floor: &str) -> Floor {
 }
 
 /// The `commits` task of `relmap check`: each commit of the window the
-/// policy names (a merge aside) checked against the rules the map
-/// declares. The window starts after an explicit `--base`, else after
-/// the declared floor, else after the merge base with the branch's
-/// upstream or `origin/HEAD`. `None` when the map declares no policy; a
-/// skipped task when no start is known.
+/// policy names (a merge aside) checked against the rules the committed
+/// map declares, and its author and committer against the committed
+/// lists. The window starts after an explicit `--base`, else after the
+/// declared floor, else after the merge base with the branch's upstream
+/// or `origin/HEAD`. `None` when the map declares neither rules nor
+/// lists; a skipped task when no start is known.
 pub(crate) fn policy_task(
     root: &Path,
     declared: &run_model::Declarations,
@@ -153,44 +154,22 @@ pub(crate) fn policy_task(
     run_model::record::TaskRecord,
     Vec<run_model::record::Finding>,
 )> {
+    use run_model::commits::{Reach, Role};
     use run_model::status::{Cause, SkipReason, TaskStatus};
-    let policy = run_model::commits::policy(declared)?;
+    let policy = run_model::commits::policy(declared, Reach::History);
+    let authors = run_model::commits::identities(declared, Role::Author, Reach::History);
+    let committers = run_model::commits::identities(declared, Role::Committer, Reach::History);
+    if policy.is_none() && authors.is_empty() && committers.is_empty() {
+        return None;
+    }
     let started = std::time::Instant::now();
-    let mut record = run_model::record::TaskRecord {
-        id: "commits".to_owned(),
-        action: "commits".to_owned(),
-        form: "check".to_owned(),
-        status: TaskStatus::Clean,
-        cause: None,
-        detail: None,
-        exit: None,
-        members: Vec::new(),
-        widened: false,
-        blocked: Vec::new(),
-        findings: 0,
-        tests: run_model::record::TestCounts::default(),
-        changed: Vec::new(),
-        seconds: 0.0,
-        argv: Vec::new(),
-        provenance: run_model::record::Provenance::default(),
-        output: None,
-        failed: false,
-        partial: false,
-        work: Vec::new(),
-        env: None,
-        suite: None,
-        cases: Vec::new(),
-        case_counts: Default::default(),
-        started: 0,
-        case_errors: Vec::new(),
-        said: Default::default(),
-    };
+    let mut record = super::scan::record_named("commits");
     let mut findings = Vec::new();
     // The commit the window starts after, and how its start was named.
     let mut from_floor = false;
     let start = if let Some(base) = &options.base {
         Some(base.clone())
-    } else if let Some(declared) = &policy.floor {
+    } else if let Some(declared) = policy.as_ref().and_then(|policy| policy.floor.as_ref()) {
         from_floor = true;
         match floor(root, declared) {
             Floor::At(sha) => Some(sha),
@@ -239,8 +218,26 @@ pub(crate) fn policy_task(
         };
         checked += 1;
         let short = &sha[..sha.len().min(12)];
-        let message = run_model::commits::cleaned(&message);
-        for problem in run_model::commits::check(&policy, short, &message) {
+        let mut problems = Vec::new();
+        if let Some(policy) = &policy {
+            let message = run_model::commits::cleaned(&message);
+            problems.extend(run_model::commits::check(policy, short, &message));
+        }
+        for (role, list, format) in [
+            (Role::Author, &authors, "--format=%an <%ae>"),
+            (Role::Committer, &committers, "--format=%cn <%ce>"),
+        ] {
+            if list.is_empty() {
+                continue;
+            }
+            let ident = git(root, &["log", "-1", format, sha]).unwrap_or_default();
+            problems.extend(
+                run_model::commits::identity_problems(list, role, &format!("{short} was"), &ident)
+                    .into_iter()
+                    .map(|(_, problem)| problem),
+            );
+        }
+        for problem in problems {
             let mut finding = run_model::record::Finding::new("commits", None);
             finding.rule = Some(problem.code.code().to_owned());
             finding.severity = run_model::model::Severity::Error;
@@ -262,17 +259,66 @@ pub(crate) fn policy_task(
     Some((record, findings))
 }
 
-/// What the commit policy says of the message in `file`, as diagnostics
-/// on standard error; whether it holds.
-pub(crate) fn check_message_file(declared: &run_model::Declarations, file: &Path) -> bool {
-    let Some(policy) = run_model::commits::policy(declared) else {
-        return true;
+/// What the policy in effect for the commit being made says of the
+/// message in `bytes`, and what the map's scan patterns find in it;
+/// `None` when the map declares neither a policy nor a scan.
+pub(crate) fn message_problems(
+    declared: &run_model::Declarations,
+    bytes: &[u8],
+) -> Option<Vec<run_model::commits::Problem>> {
+    let policy = run_model::commits::policy(declared, run_model::commits::Reach::Commit);
+    let scan = run_model::scan::policy(declared);
+    if policy.is_none() && scan.is_none() {
+        return None;
+    }
+    let label = "commit message";
+    let (text, mut problems) = run_model::commits::text(label, bytes);
+    let Some(text) = text else {
+        return Some(problems);
     };
-    let Ok(raw) = std::fs::read_to_string(file) else {
-        return true;
+    let message = run_model::commits::cleaned(&text);
+    if let Some(policy) = &policy {
+        problems.extend(run_model::commits::check(policy, label, &message));
+    }
+    if let Some(scan) = &scan {
+        problems.extend(super::scan::message(scan, &message));
+    }
+    Some(problems)
+}
+
+/// The identity git would make the next commit as, for `role`:
+/// `git var GIT_AUTHOR_IDENT` or `GIT_COMMITTER_IDENT`, which the
+/// `GIT_AUTHOR_*` and `GIT_COMMITTER_*` variables steer; empty when git
+/// can tell none.
+pub(crate) fn pending_ident(root: &Path, role: run_model::commits::Role) -> String {
+    let var = match role {
+        run_model::commits::Role::Author => "GIT_AUTHOR_IDENT",
+        run_model::commits::Role::Committer => "GIT_COMMITTER_IDENT",
     };
-    let message = run_model::commits::cleaned(&raw);
-    let problems = run_model::commits::check(&policy, "commit message", &message);
+    git(root, &["var", var]).unwrap_or_default()
+}
+
+/// What the identity lists in effect for the commit being made say of
+/// `ident` as its `role`, each with whether this machine's list said it.
+pub(crate) fn identity_problems(
+    declared: &run_model::Declarations,
+    role: run_model::commits::Role,
+    ident: &str,
+) -> Vec<(bool, run_model::commits::Problem)> {
+    let list = run_model::commits::identities(declared, role, run_model::commits::Reach::Commit);
+    run_model::commits::identity_problems(&list, role, "the commit would be", ident)
+}
+
+/// What the commit policy and the scan say of the message in `file`,
+/// as diagnostics on standard error; whether it holds, and whether the
+/// map declares a policy or a scan at all.
+pub(crate) fn check_message_file(declared: &run_model::Declarations, file: &Path) -> (bool, bool) {
+    let Ok(bytes) = std::fs::read(file) else {
+        return (true, false);
+    };
+    let Some(problems) = message_problems(declared, &bytes) else {
+        return (true, false);
+    };
     for problem in &problems {
         eprintln!(
             "{}",
@@ -285,5 +331,5 @@ pub(crate) fn check_message_file(declared: &run_model::Declarations, file: &Path
             )
         );
     }
-    problems.is_empty()
+    (problems.is_empty(), true)
 }

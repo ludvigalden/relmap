@@ -4,8 +4,8 @@
 // sets and the map's own `ignore` lines; the generated .gitattributes
 // from `attributes` lines, the classes' git attributes, fixture areas,
 // generators' outputs and the files `lfs` rules send through git-lfs.
-// `commits` holds the rules a commit message follows and, under
-// map.local/, the identities a commit is made as.
+// `commits` holds the rules a commit message follows and the
+// identities a commit may be made as.
 schema map version="0" {
     types {
         // How the generated .gitignore treats a path nothing names.
@@ -16,10 +16,6 @@ schema map version="0" {
         // The grammar a commit subject follows.
         enum CommitStyle {
             member conventional description="TYPE(SCOPE)!: DESCRIPTION, TYPE one of the conventional types"
-        }
-        // Whether a conventional type must be one of the known types.
-        enum CommitTypes {
-            member open description="Any type of the form [a-z0-9/@_-]+ reads as conventional"
         }
 
         // `gitignore { mode … }`: how the map's .gitignore is written.
@@ -70,10 +66,28 @@ schema map version="0" {
             field globs "list<String>"
             field excepts "list<String>"
         }
-        // The rules a commit message follows; in map.local/, the
-        // identities a commit may be authored as.
+        // A trailer's key as git reads it: a word of letters, digits and
+        // hyphens, or the one spaced key of Conventional Commits.
+        string TrailerKey {
+            pattern #"^([A-Za-z0-9][A-Za-z0-9-]*|BREAKING CHANGE)$"#
+        }
+        // The rules a commit message follows, and the identities a commit
+        // may be authored and committed as. The rules belong to the
+        // committed map; an identity and a trailer's values may be
+        // declared in either layer, map.local/ keeping personal data out
+        // of a public repository.
         object Commits {
             field style "optional<CommitStyle>"
+            // The conventional types a subject may start with, in place
+            // of the default list (style conventional only); the one
+            // word open alone takes any type of the form [a-z0-9/@_-]+.
+            field types "list<String>"
+            // The scopes a conventional subject may name; any when none.
+            field scopes "list<String>"
+            // A repository's own forms: the subject matches each.
+            field subjects "list<CommitSubject>"
+            // What no subject may match.
+            field refusals "list<CommitSubject>"
             // The longest subject, in characters.
             field max-subject "optional<Integer>"
             // #false: the message is its subject alone (trailers aside,
@@ -81,17 +95,40 @@ schema map version="0" {
             field body "optional<Bool>"
             // #false: no trailer lines (Key: value) end the message.
             field trailers "optional<Bool>"
+            // Trailers the message must end in, by key.
+            field required-trailers "list<TrailerKey>"
+            // Trailers it must not hold, by key.
+            field forbidden-trailers "list<TrailerKey>"
+            // The values a trailer may hold, where it is present.
+            field trailer-values "list<CommitTrailer>"
             // The commit at or before which no message is checked:
             // anything git resolves, read again at every check.
             field floor "optional<String>"
-            field types "optional<CommitTypes>"
             field authors "list<CommitAuthor>"
+            field committers "list<CommitAuthor>"
             constraints {
                 bound max-subject min=1 max=1000
             }
         }
+        // `subject "REGEX" about="…"` or `refuse-subject "REGEX"
+        // about="…"`: a form the subject must, or must not, match;
+        // `about` says it in words.
+        object CommitSubject {
+            field regex Regex
+            field about "optional<Text>"
+        }
+        // `trailer "KEY" { value "…"… }`: a trailer KEY, where the
+        // message holds one, holds one of these values, as written.
+        object CommitTrailer {
+            field key TrailerKey
+            field values "list<Text>"
+        }
+        // `author ["NAME"] { email "…"… }`, and `committer` alike: an
+        // identity by its name (any name without one) and its addresses
+        // (any address without one), the addresses compared without
+        // regard to case.
         object CommitAuthor {
-            field name Text
+            field name "optional<Text>"
             field emails "list<String>"
         }
     }
@@ -228,6 +265,30 @@ schema map version="0" {
                 }
             }
         }
+        field types {
+            from {
+                children types {
+                    args
+                }
+            }
+        }
+        field scopes {
+            from {
+                children scopes {
+                    args
+                }
+            }
+        }
+        field subjects {
+            from {
+                children subject
+            }
+        }
+        field refusals {
+            from {
+                children refuse-subject
+            }
+        }
         field max-subject {
             from {
                 child max-subject {
@@ -249,16 +310,28 @@ schema map version="0" {
                 }
             }
         }
-        field floor {
+        field required-trailers {
             from {
-                child floor {
-                    argument 0
+                children require-trailer {
+                    args
                 }
             }
         }
-        field types {
+        field forbidden-trailers {
             from {
-                child types {
+                children forbid-trailer {
+                    args
+                }
+            }
+        }
+        field trailer-values {
+            from {
+                children trailer
+            }
+        }
+        field floor {
+            from {
+                child floor {
                     argument 0
                 }
             }
@@ -268,14 +341,46 @@ schema map version="0" {
                 children author
             }
         }
+        field committers {
+            from {
+                children committer
+            }
+        }
         children style max-occurs=1
         children max-subject max-occurs=1
         children body max-occurs=1
         children trailers max-occurs=1
         children floor max-occurs=1
-        children types max-occurs=1
+    }
+    node subject type=CommitSubject parent=commits {
+        field regex arg=0
+        field about property=about
+    }
+    node refuse-subject type=CommitSubject parent=commits {
+        field regex arg=0
+        field about property=about
+    }
+    node trailer type=CommitTrailer parent=commits {
+        field key arg=0
+        field values {
+            from {
+                children value {
+                    args
+                }
+            }
+        }
     }
     node author type=CommitAuthor parent=commits {
+        field name arg=0
+        field emails {
+            from {
+                children email {
+                    args
+                }
+            }
+        }
+    }
+    node committer type=CommitAuthor parent=commits {
         field name arg=0
         field emails {
             from {

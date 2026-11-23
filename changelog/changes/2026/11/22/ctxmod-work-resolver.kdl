@@ -1,0 +1,9 @@
+change ctxmod-work-resolver {
+    summary "Run the work tests of ctxmod work items by reference"
+    category added
+    impact public
+    touches "input:library" "context"
+    commit "4ceccb65bae5be30e28012c453e79bcf521a260a"
+    commit "ca6cb969f55eae6a4fd62a9d6fd217a196c549d6"
+    detail "The ctxmod library declares the map's work resolver, ctxmod work tests --resolve, so a map that imports profiles/ctxmod/tools.kdl takes a ctxmod work item as a work reference: relmap test --work ITEM and relmap plan test --work ITEM run the work tests of the item and of the active items beneath it, each kept in the item's directory of the work store under tests/<repository>/ and mirroring the repository, with the item's canonical reference as the directory's ref and its title as its label. A spelling ctxmod does not know, a record that is not an item and an archived item are RELMAP-REQ031 with ctxmod's own diagnostic; another store's canonical reference is unavailable (RELMAP-EXE080). A map's own work node still replaces the library's."
+}

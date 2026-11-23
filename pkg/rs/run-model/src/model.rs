@@ -257,6 +257,9 @@ pub enum Cond {
     /// The action's claim of this form read a file for the task
     /// (`claim ignore-file`).
     Claim(String),
+    /// The request gives the action's option of this name
+    /// (`--option NAME[=VALUE]`, `--filter` the option `filter`).
+    Option(String),
     /// A value of a JSON, TOML or YAML file: present (and not false or
     /// null), or equal to a value.
     Value(ValueTest),
@@ -492,6 +495,27 @@ pub struct ArgsGroup {
     pub argv: Vec<String>,
     pub when: Option<Cond>,
     pub unless: Option<Cond>,
+}
+
+/// `env NAME "VALUE" [when=COND|unless=COND]`: a variable an action's
+/// tasks receive, where its condition holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnvSet {
+    pub name: String,
+    pub value: String,
+    pub when: Option<Cond>,
+    pub unless: Option<Cond>,
+}
+
+/// `option NAME [value=#true] about=TEXT`: an option of the request an
+/// action takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OptionDecl {
+    pub name: String,
+    pub about: String,
+    /// The option carries a value (`--option NAME=VALUE`); else it is a
+    /// switch (`--option NAME`).
+    pub value: bool,
 }
 
 /// What an outcome rule classifies a run as.
@@ -746,8 +770,9 @@ pub struct Action {
     /// Absence of a configuration file is a `config-missing` skip.
     pub config_required: bool,
     pub vars: Vec<Var>,
-    /// Declared environment; values take placeholders.
-    pub env: Vec<(String, String)>,
+    /// Declared environment; values take placeholders, and a variable
+    /// may be set only where a condition holds.
+    pub env: Vec<EnvSet>,
     pub timeout_secs: Option<u64>,
     /// How long a task's processes get between the request to end and
     /// the kill; absent, the run's own grace.
@@ -770,6 +795,10 @@ pub struct Action {
     pub outputs: Vec<String>,
     /// Opt-in labels: the action runs only with `--with LABEL` or when named.
     pub labels: Vec<String>,
+    /// The options of the request the action takes.
+    pub options: Vec<OptionDecl>,
+    /// `scoped #true`: its tasks run only on a request that names paths.
+    pub scoped: bool,
     /// `default=off`: not in effect until a repository enables it.
     pub default_on: bool,
     pub args: Vec<ArgsGroup>,
@@ -827,6 +856,8 @@ impl Action {
             inputs: Vec::new(),
             outputs: Vec::new(),
             labels: Vec::new(),
+            options: Vec::new(),
+            scoped: false,
             default_on: true,
             args: Vec::new(),
             check: None,
@@ -849,6 +880,11 @@ impl Action {
     /// The declaring library.
     pub fn library(&self) -> &str {
         namespace(&self.name)
+    }
+
+    /// The option of this name the action takes.
+    pub fn option(&self, name: &str) -> Option<&OptionDecl> {
+        self.options.iter().find(|option| option.name == name)
     }
 
     pub fn form(&self, name: FormName) -> Option<&Form> {
@@ -1179,6 +1215,9 @@ pub struct Tool {
     pub secret_names: Vec<String>,
     /// Where the tool keeps a login of its own.
     pub logins: Vec<crate::secret::Login>,
+    /// The repository needs the tool outside its runs (`outside-runs`),
+    /// whether or not an action uses it.
+    pub outside_runs: bool,
 }
 
 /// An action after every layer was applied.

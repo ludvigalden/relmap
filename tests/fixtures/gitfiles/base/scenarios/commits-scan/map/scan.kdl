@@ -1,0 +1,10 @@
+// A ticket number is never published: not in a file, a path, nor a
+// commit message.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"#
+        deny "codename"
+        disable deny "docs/**" reason="the guide names the retired name"
+        history last=1
+    }
+}

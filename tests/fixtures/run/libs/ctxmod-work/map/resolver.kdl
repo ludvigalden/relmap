@@ -1,0 +1,7 @@
+// The ctxmod library's work resolver in place of the stub's: the map
+// imports the library and declares none of its own, so a work
+// reference goes to `ctxmod work tests --resolve`, answered here by
+// the stub from the recording a case names.
+repo demo {
+    import "$relmap/profiles/ctxmod/tools.kdl"
+}

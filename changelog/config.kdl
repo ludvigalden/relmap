@@ -13,8 +13,14 @@ changelog {
     exempt build subject="build: " scoped=#true
     exempt config subject="config: " scoped=#true
 
-    // Two merges of the main branch into a feature branch whose
-    // conflict resolutions brought in no change of their own.
+    // Merges of the main branch into a feature branch whose conflict
+    // resolutions brought in no change of their own.
     exempt-commit "d0b7162bf017a6c8aede16c3611831cc3c3f6d97" reason="merges main into a feature branch; its resolution changes nothing of its own"
     exempt-commit "c1b92868ef343b6c2700620b05f79f0b7b50d897" reason="merges main into a feature branch; its resolution changes nothing of its own"
+    exempt-commit "3f5cc481a47a4d2a46ace2908e7e25a1395dbbab" reason="merges main into a feature branch; its resolution changes nothing of its own"
+    // A merge whose resolution fits the branch's commit policy to main's:
+    // the branch's codes renumbered after main's, main's types open read
+    // beside the branch's type list, and the floor moved to the branch's
+    // last commit; the branch's records name what it changed.
+    exempt-commit "92d5de31a838d4c68ccd3472e9acd3c9a1666361" reason="merges main into a feature branch; its resolution fits the branch's commit policy to main's"
 }

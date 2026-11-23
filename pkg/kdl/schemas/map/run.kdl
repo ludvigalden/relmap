@@ -155,10 +155,11 @@ schema map version="0" {
         // that yielded a value, the tool's probed version compared, a
         // claim of the action that read a file, or a value of a JSON,
         // TOML or YAML file (`{config}` the configuration) present or
-        // equal to a KDL value. Several are joined by ` and `, each
-        // optionally after `not`.
+        // equal to a KDL value, or an option of the action the request
+        // gives. Several are joined by ` and `, each optionally after
+        // `not`.
         string Condition {
-            pattern #"^(not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)( and (not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?))*$"#
+            pattern #"^(not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|option [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?)( and (not )?(config|fix|narrowed|work|file [^ ].*|var [a-z][a-z0-9-]*|version (>=|<=|>|<|=)[0-9][0-9A-Za-z.+-]*|claim [a-z][a-z0-9-]*|option [a-z][a-z0-9-]*|(json|toml|yaml) [^ ]+ [^ ]+( equals=[^ ].*)?))*$"#
         }
         // What `provide … when=` tests, conditions joined by ` and `:
         // the version being provided compared, the platform's operating
@@ -235,6 +236,10 @@ schema map version="0" {
             // Commands that make the host provide the tool; shown, never
             // run.
             field hints "list<ToolHint>"
+            // The repository needs the tool outside its runs, whether or
+            // not an action uses it: `tools install` and `tools doctor`
+            // take it with the tools in use.
+            field outside-runs "optional<Bool>"
         }
         // `hint "COMMAND" [when=COND]` on a tool: a command a person or
         // a provisioner runs to make the host provide the tool. relmap
@@ -548,6 +553,10 @@ schema map version="0" {
             field inputs "list<String>"
             field outputs "list<String>"
             field labels "list<Name>"
+            // The options of the request the action takes.
+            field options "list<OptionDecl>"
+            // Its tasks run only on a request that names its paths.
+            field scoped "optional<Bool>"
             field args "list<ArgGroup>"
             field requires "list<Requirement>"
             field check "optional<Invocation>"
@@ -604,8 +613,25 @@ schema map version="0" {
             field readers "list<Extractor>"
             field default "optional<String>"
         }
+        // On an action, set only where `when` holds, or `unless` does
+        // not.
         object EnvValue {
             field value String
+            field when "optional<Condition>"
+            field unless "optional<Condition>"
+            constraints {
+                at-most-one when unless
+            }
+        }
+        // `option NAME [value=#true] about=TEXT`: an option of the
+        // request the action takes, `relmap test --option NAME[=VALUE]`;
+        // with `value`, it carries one.
+        object OptionDecl {
+            field name Name
+            field about "optional<Text>"
+            field value Bool {
+                fallback #false
+            }
         }
         // The units a repository-level action speaks for; with deps,
         // also everything those units are built from.
@@ -756,6 +782,7 @@ schema map version="0" {
             // Added to the tool's.
             field secret-names "optional<list<EnvName>>"
             field logins "optional<list<Login>>"
+            field outside-runs "optional<Bool>"
             field work "optional<WorkSpec>"
             // An owned file's fields (files.kdl): whether it is
             // committed, its header, and its operations in the order
@@ -864,11 +891,19 @@ schema map version="0" {
                 children hint
             }
         }
+        field outside-runs {
+            from {
+                child outside-runs {
+                    argument 0
+                }
+            }
+        }
         children about max-occurs=1
         children version max-occurs=1
         children versions max-occurs=1
         children default-version max-occurs=1
         children licence max-occurs=1
+        children outside-runs max-occurs=1
         identity {
             domain tools
             compose qualified-name namespace name
@@ -1405,6 +1440,18 @@ schema map version="0" {
                 }
             }
         }
+        field options {
+            from {
+                children option
+            }
+        }
+        field scoped {
+            from {
+                child scoped {
+                    argument 0
+                }
+            }
+        }
         field args {
             from {
                 children args
@@ -1490,6 +1537,7 @@ schema map version="0" {
         children network max-occurs=1
         children interactive max-occurs=1
         children cwd max-occurs=1
+        children scoped max-occurs=1
         field work child=work
         children work max-occurs=1
         identity {
@@ -1626,8 +1674,20 @@ schema map version="0" {
     }
 
     node env type=EnvValue {
-        parents tool action configure run
+        parents tool run
         field value arg=1
+    }
+    node env type=EnvValue {
+        parents action configure
+        field value arg=1
+        field when property=when
+        field unless property=unless
+    }
+
+    node option type=OptionDecl parent=action {
+        field name arg=0
+        field about property=about
+        field value property=value
     }
 
     node needs-tool type=ToolNeed parent=action {
@@ -1998,6 +2058,13 @@ schema map version="0" {
                 children login
             }
         }
+        field outside-runs {
+            from {
+                child outside-runs {
+                    argument 0
+                }
+            }
+        }
         // An owned file's fields (files.kdl).
         field commit {
             from {
@@ -2033,6 +2100,7 @@ schema map version="0" {
         children commit max-occurs=1
         children header max-occurs=1
         children network max-occurs=1
+        children outside-runs max-occurs=1
         children cwd max-occurs=1
         children versions max-occurs=1
         children default-version max-occurs=1

@@ -72,6 +72,8 @@ target/
 !/tests/fixtures/gitfiles/base/certs/real.pem
 !/tests/fixtures/gitfiles/base/certs/test.pem
 !/tests/fixtures/gitfiles/base/misc/settings.local
+!/tests/fixtures/gitfiles/base/scenarios/commit-verb/map.local/
+!/tests/fixtures/gitfiles/base/scenarios/commits-trailer-rules/map.local/
 !/tests/fixtures/gitfiles/base/scenarios/commits-vet/map.local/
 !/tests/fixtures/gitfiles/base/scenarios/commits/map.local/
 !/tests/fixtures/gitfiles/base/scenarios/vet-errors/map.local/

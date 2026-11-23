@@ -6039,6 +6039,24 @@ case invalid-run-condition
     stderr args fixing of tern.conditions tests "fix", which needs the fix form the action lacks
     stderr args modern of tern.conditions tests "version >=3", which needs a tool with a version probe
 
+# Options named and not declared, declared twice, the filter as a
+# switch, a switch's value expanded, and a condition on a tool's
+# environment.
+case invalid-run-options
+    kind relmap
+    fixture tern
+    layer invalid/run-vet-options
+    run vet map
+    exit 1
+    errors RELMAP-RUN003 RELMAP-RUN003 RELMAP-RUN004 RELMAP-RUN004 RELMAP-RUN026 RELMAP-RUN026 RELMAP-RUN008
+    stderr args deep of tern.options tests "option deep", which names an option the action does not declare
+    stderr env CROSS of tern.options tests "option cross"
+    stderr args raced of tern.options uses {option.race}
+    stderr env TARGET of tern.options uses {option.target}
+    stderr tern.options declares the option race twice
+    stderr tern.options declares the option filter as a switch
+    stderr configure tern.optioned writes env SETTING with a condition
+
 # Two format actions in effect claim the Rust sources for one concern
 # and nothing decides between them: one finding for the pair.
 case invalid-run-formatter-conflict
@@ -6561,19 +6579,101 @@ case run-fail-on-flag
     exit 0
     stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
 
-# A tool whose exit says it failed fails the run even when its findings
-# all lie below the threshold: --fail-on never turns a tool's own
-# failure green.
-case run-fail-on-tool-failed
+# The threshold judges a findings exit by the findings the parsers
+# read: a tool whose exit says it found something, and whose every
+# finding lies below --fail-on, passes the run; the findings are listed
+# and a note names the task.
+case run-fail-on-findings-exit-below
     kind relmap
     fixture run/base
     layer run/e7w
     step stub cp variants/failing.kdl map/e7w.kdl
     run check --fail-on error --json
+    exit 0
+    stderr note: demo.two@. exited with its findings code, and every finding it reported lies below the threshold, which passes it
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+    stdout "status":"findings"
+    stdout "severity":"warn","message":"another"
+    stdout "state":"complete","cause":null,"exit":0
+
+# The map's own `fail-on` judges it the same way.
+case run-fail-on-findings-exit-below-map
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp variants/fail-on.kdl map/fail-on.kdl
+    run check
+    exit 0
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+
+# Without a threshold every finding fails, and the exit with it.
+case run-fail-on-findings-exit-default
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    run check
     exit 1
-    stderr note: demo.two@. exited with its findings code
+    stderr-lacks exited with its findings code
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+
+# A findings exit with an error among its findings fails at --fail-on
+# error; the warning beside it is listed.
+case run-fail-on-findings-exit-error
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp replay/two-failing-error/stdout replay/two-failing/stdout
+    run check --fail-on error --json
+    exit 1
+    stderr-lacks exited with its findings code
+    stderr 1 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+    stdout "state":"complete","cause":null,"exit":1
+
+# A findings exit whose output the parsers read nothing of keeps the
+# tool's verdict: no threshold judges what was not read.
+case run-fail-on-findings-exit-unread
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp replay/two-failing-unread/stdout replay/two-failing/stdout
+    run check --fail-on error --json
+    exit 3
+    errors RELMAP-EXE002
+    stdout "status":"error","cause":"nonzero-no-findings"
+    stdout "state":"withheld","cause":"nonzero-no-findings","exit":3
+
+# Under the `exit` parser the failure is its own finding, whatever
+# severity the map gives it: relmap read no finding of the tool's, and
+# the exit's verdict stands at any threshold.
+case run-fail-on-findings-exit-own-finding
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing-exit.kdl map/e7w.kdl
+    run check --fail-on error --json
+    exit 1
+    stderr note: demo.two@. exited with its findings code, and fails the run though none of its findings reaches the threshold
     stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
     stdout "state":"complete","cause":null,"exit":1
+
+# An exit that is neither ok nor findings says the tool could not run:
+# a tool error whatever it printed, never passed by the threshold.
+case run-fail-on-crash
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp replay/two-crashed/exit replay/two-failing/exit
+    step stub cp replay/two-crashed/stdout replay/two-failing/stdout
+    run check --fail-on error --json
+    exit 3
+    errors RELMAP-EXE001
+    stdout "status":"error","cause":"unexpected-exit"
+    stdout "state":"withheld","cause":"unexpected-exit","exit":3
 
 # Without a threshold the warning fails the run.
 case run-fail-on-default
@@ -6633,6 +6733,33 @@ case run-e7a-widened-all-outside
     stderr demo.lintu@.  check unverified
     stderr outside-request
     stderr 1 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); withheld (outside-request); exit 3
+
+# E7a. A widened task whose findings exit is judged by the threshold:
+# every finding it read, outside the request too, lies below it, so the
+# request was verified and has none.
+case run-e7a-widened-outside-below
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/outside-warn/exit replay/lint/exit
+    step stub cp replay/outside-warn/stdout replay/lint/stdout
+    run check a/one.txt --fail-on error --json
+    exit 0
+    stdout "status":"clean"
+    stdout "state":"complete","cause":null,"exit":0
+
+# E7a. A finding outside the request that reaches the threshold keeps
+# the exit's verdict, though the request's own finding lies below it.
+case run-e7a-widened-outside-at-threshold
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/split/exit replay/lint/exit
+    step stub cp replay/split/stdout replay/lint/stdout
+    run check a/one.txt --fail-on error
+    exit 1
+    stderr note: demo.lintu@. exited with its findings code, and fails the run though none of its findings reaches the threshold
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
 
 # E7a. A finding inside the request is kept and the one outside is
 # filtered; the run is complete.
@@ -8206,7 +8333,7 @@ case run-tools-list-resolved
     exit 0
     stdout {"type":"header","schema":"relmap-tools/1","query":"tools list","root":"%tree%","platform":
     stdout {"type":"tool","name":"demo.rt","used":true,"pin":"3.1","pin_source":"declared","state":"recorded","version":"3.1.4","provenance":"store:
-    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[]}
+    stdout {"type":"tool","name":"demo.stub","used":false,"pin":null,"pin_source":null,"state":"recorded","version":null,"provenance":null,"key":null,"bins":[],"installed":false,"size":null,"seconds":null,"cause":null,"detail":null,"notes":[],"hints":[],"outside_runs":false}
 
 # `relmap tools install` resolves every tool an action in effect uses,
 # installing what a recipe provides, and writes the lock.
@@ -8286,6 +8413,25 @@ case run-tools-doctor-ok
     run tools doctor
     exit 0
     stdout tool demo.rt ok version 3.1.4 provenance store:
+
+# Named, `tools doctor` asks about those tools alone, used or not; a
+# name no tool has is a usage error, as for `tools install`.
+case run-tools-doctor-named
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor demo.stub
+    exit 0
+    stdout tool demo.stub ok version 1.2.3 provenance host:
+    stdout-lacks demo.rt
+
+case run-tools-doctor-named-unknown
+    kind relmap
+    fixture run/base
+    layer run/provision
+    run tools doctor demo.nope
+    exit 2
+    stderr relmap: no tool is named demo.nope
 
 # The local tool lock lies under map.local/ and is no map document: the
 # map reads as before once it is written.
@@ -9022,6 +9168,60 @@ case run-hook-through-git
     fixture run/base
     layer run/hook
     step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step relmap hook install --checks
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run git commit -q -m change
+    exit 1
+    stderr src/b.txt
+    stderr hook pre-commit: refused
+
+# Under a core.hooksPath of the global git configuration, a directory
+# of hooks every repository shares, hook install writes into the
+# repository's own hooks/, which those hooks run, and names each hook
+# the shared directory has none of, which git therefore never runs.
+case run-hook-install-shared
+    kind relmap
+    fixture run/base
+    layer run/hook
+    layer run/hook-shared
+    step git init -q -b main
+    step git config --global core.hooksPath %tree%/shared-hooks
+    run hook install
+    exit 0
+    errors
+    stderr core.hooksPath is %tree%/shared-hooks (global git configuration), whose hooks git runs in place of the repository's; relmap installs into ./.git/hooks, which they run
+    stdout installed ./.git/hooks/pre-commit
+    stderr warning[RELMAP-HOOK008]: core.hooksPath %tree%/shared-hooks has no post-rewrite
+    stderr warning[RELMAP-HOOK008]: core.hooksPath %tree%/shared-hooks has no post-merge
+    stderr note: git runs pre-commit, commit-msg of %tree%/shared-hooks in place of the repository's
+    file-holds .git/hooks/pre-commit exec relmap hook run pre-commit
+    no-file shared-hooks/post-merge
+
+# A core.hooksPath the repository sets itself is where the hooks go.
+case run-hook-install-local-path
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git config core.hooksPath .githooks
+    run hook install
+    exit 0
+    errors
+    file-holds .githooks/pre-commit exec relmap hook run pre-commit
+    stderr-lacks core.hooksPath is
+
+# Through git: the shared pre-commit runs the repository's own, which
+# refuses the commit of an unformatted file.
+case run-hook-shared-through-git
+    kind program
+    fixture run/base
+    layer run/hook
+    layer run/hook-shared
+    step git init -q -b main
+    step git config --global core.hooksPath %tree%/shared-hooks
     step git add -A
     step git commit -q -m base
     step relmap hook install --checks
@@ -10769,6 +10969,18 @@ case libs-rust-test-clean
     exit 0
     records expect/test-clean.jsonl
 
+# rust.test: --filter is libtest's filter, after --.
+case libs-rust-test-filter
+    kind relmap
+    fixture run/libs/rust
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin cargo rustfmt cargo-clippy
+    run test --only rust.test crates/good --filter adds --json
+    exit 0
+    stdout "--",
+    stdout "adds"]
+
 # rust.test: a manifest cargo cannot read is the gate's cargo finding, which
 # withholds the tests and fails the run by itself.
 case libs-rust-test-error
@@ -11203,6 +11415,194 @@ case libs-go-test-build
     exit 1
     records expect/test-build.jsonl
 
+# ---- go library: the request's options, the heavy checks ----
+
+# go.test: --filter is go test's -run, the options race and tags its
+# -race and -tags; go.build, the gate, loads the packages with the tags.
+case libs-go-test-options
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test good --filter ^TestAdd$ --option race --option tags=integration,unit --json
+    exit 0
+    records expect/test-options.jsonl
+
+# go.build and go.vet build for the platform the goos and goarch options
+# name: GOOS and GOARCH are in their environment, and only there.
+case libs-go-plan-target
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan check --only go.build --only go.vet good --option goos=darwin --option goarch=arm64 --json
+    exit 0
+    records expect/plan-target.jsonl
+
+# go.test for a platform the host cannot run: refused as tool-unusable,
+# its reason naming both; go.build compiles the tests for it all the
+# same.
+case libs-go-test-cross
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --only go.test good --option goos=darwin --json
+    exit 3
+    records expect/test-cross.jsonl
+
+# An option no action in effect takes is a usage error.
+case libs-go-option-unknown
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --option rcae good
+    exit 2
+    errors RELMAP-REQ036
+    stderr no action in effect takes the option rcae
+
+# An option the actions in effect take, but none of those the request
+# plans: the usage error names those that do.
+case libs-go-option-not-planned
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run check --option race good
+    exit 2
+    errors RELMAP-REQ036
+    stderr no action this request plans takes the option race; the actions that take it: go.test
+
+# A switch given a value, and an option that carries one given none:
+# one usage error each.
+case libs-go-option-value
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --option race=yes --option tags good
+    exit 2
+    errors RELMAP-REQ037 RELMAP-REQ037
+    stderr go.test takes the option race as a switch, with no value: write --option race
+    stderr takes the option tags with a value: write --option tags=VALUE
+
+# --filter is the option filter: it is not given twice, it selects
+# tests only, and a work run names its own tests.
+case libs-go-filter-twice
+    kind relmap
+    fixture run/libs/go
+    run test --filter A --option filter=B good
+    exit 2
+    stderr --filter is the option filter: give it once
+
+case libs-go-filter-plan-check
+    kind relmap
+    fixture run/libs/go
+    run plan check --filter A good
+    exit 2
+    stderr --filter selects tests
+
+case libs-go-filter-work
+    kind relmap
+    fixture run/libs/go
+    run test --work %tree%/good --filter A
+    exit 2
+    errors RELMAP-REQ018
+    stderr --filter does not go with --work
+
+# The heavy checks are opt-in: a plain check plans neither.
+case libs-go-heavy-opt-in
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan check good
+    exit 0
+    stdout go.govulncheck-lint
+    stdout opt-in: runs with --with heavy
+
+# go.govulncheck-lint: each call into a vulnerability at its call site,
+# with the version that fixes it; exit 3 is its findings exit.
+case libs-go-govulncheck-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/versions:%tree%/rec/vulncheck:%tree%/rec/build-clean
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint govulncheck
+    run check --with heavy --only go.govulncheck-lint good --json
+    exit 1
+    records expect/govulncheck-findings.jsonl
+
+# go.gremlins-test: each mutant a test of the package's tests, one that
+# lived a failure and a finding at its position, one no test covers a
+# skip; one task per package, from the module's root.
+case libs-go-gremlins-findings
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/mutation:%tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint gremlins
+    run test --with mutation --only go.gremlins-test --max-tools 2 good --json
+    exit 1
+    records expect/gremlins-findings.jsonl
+
+# go.gremlins-test is scoped: asked for on a request that names no path,
+# the request is refused.
+case libs-go-gremlins-unscoped
+    kind relmap
+    fixture run/libs/go
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run test --with heavy
+    exit 2
+    errors RELMAP-REQ038
+    stderr go.gremlins-test runs only on a request that names its paths (scoped)
+
+# A scoped action no label holds back passes by a request that names no
+# path, and runs on one that does.
+case libs-go-scoped-skip
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-scoped
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan test
+    exit 0
+    stdout unscoped: runs only on a request that names its paths
+    stdout-lacks sample.probe@
+
+case libs-go-scoped-named
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-scoped
+    env STUB_TOOLS %tree%/rec/test-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin go gofmt gofumpt golangci-lint
+    run plan test good
+    exit 0
+    stdout sample.probe@.
+    stdout-lacks unscoped
+
+# list actions shows each action's labels and options, and whether it is
+# scoped.
+case libs-go-list-options
+    kind relmap
+    fixture run/libs/go
+    run list actions
+    exit 0
+    stdout action go.test kind test state on tool go.go on dirs forms [run] except [**/testdata/** **/_*/**] timeout - configured [] labels [] options [filter=VALUE race tags=VALUE goos=VALUE goarch=VALUE]
+    stdout labels [heavy mutation] options [tags=VALUE] scoped
+
 
 # ---- node library ----
 
@@ -11469,6 +11869,31 @@ case libs-node-vitest-clean
     run test --only node.vitest packages/good --json
     exit 0
     records expect/vitest-clean.jsonl
+
+# node.vitest: --filter is vitest's --testNamePattern.
+case libs-node-vitest-filter
+    kind relmap
+    fixture run/libs/node
+    env STUB_TOOLS %tree%/rec/vitest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run test --only node.vitest packages/good --filter ^adds$ --json
+    exit 0
+    stdout "argv":["pnpm","exec","vitest","run","--reporter=junit","--silent","--passWithNoTests","--testNamePattern","^adds$"]
+
+# node.stryker-test: the counts for all files are the verdicts, a
+# survivor a failure and a finding at its position with the mutated
+# code; the request's paths are what it mutates.
+case libs-node-stryker-findings
+    kind relmap
+    fixture run/libs/node
+    layer run/libs/node-stryker
+    env STUB_TOOLS %tree%/rec/stryker-findings:%tree%/rec/vitest-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin node pnpm biome sh
+    run test --with mutation --only node.stryker-test --max-tools 2 packages/good/src --json
+    exit 1
+    records expect/stryker-findings.jsonl
 
 # node.vitest: a configuration that does not load exits 1 with no report.
 case libs-node-vitest-error
@@ -13720,6 +14145,112 @@ case invalid-ctxmod-manifest-unreadable
     exit 1
     errors RELMAP-MAP011 RELMAP-MAP012
     stderr context.internal/module.yaml cannot be read for its identity
+
+# ---- ctxmod work items ----
+
+# The ctxmod library declares the work resolver: a work reference is a
+# ctxmod work item, handed with every other reference of the run to
+# `ctxmod work tests --resolve`, which answers with the work-test
+# directory of the item and of each item beneath it that has one, in
+# the work store: ITEM/tests/<repository>/, mirroring the repository.
+# The stub answers as ctxmod from run/libs/ctxmod-work's recordings,
+# which place the epic's and its task's directories under %case%/store.
+case libs-ctxmod-work-resolves-items
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/resolve:%tree%/rec/versions
+    run test --work vdwg --only demo.ov --json
+    exit 0
+    errors
+    stdout {"type":"work-dir","dir":"%case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo","boundary":"outside-repository","ref":"work:demo::hqqzgbjmrrrqgdkf::items/vdwgsgzfrs","label":"Checkout flow","requested":true}
+    stdout {"type":"work-dir","dir":"%case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo","boundary":"outside-repository","ref":"work:demo::hqqzgbjmrrrqgdkf::items/drptkdhhtj","label":"Card declined","requested":false}
+    stdout "mirror":"pkg/a/x.t","placed":"pkg/a/zz_x.t","method":"overlay","task":"demo.ov@pkg/a","status":"passed"
+    stdout "mirror":"pkg/b/y.t","placed":"pkg/b/zz_y.t","method":"overlay","task":"demo.ov@pkg/b","status":"passed"
+    stdout "scope":"work","work":{"dirs":2,"tests":2,"boundary":"outside-repository"}
+    file-holds %case%/stub.log ctxmod work tests --resolve vdwg\n
+
+# plan test --work asks the same resolver and runs nothing.
+case libs-ctxmod-work-plan
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/resolve:%tree%/rec/versions
+    run plan test --work vdwg --only demo.ov
+    exit 0
+    stderr-lacks error
+    stdout work-dir %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo (Checkout flow): outside-repository
+    stdout work-dir %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo (Card declined): outside-repository
+    file-holds %case%/stub.log ctxmod work tests --resolve vdwg\n
+    no-file seen/overlay-a.json
+
+# A reference ctxmod refuses (no item, a record that is not one, an
+# archived item) is a usage error with ctxmod's own words; every
+# reference of the run went to the one process.
+case libs-ctxmod-work-unknown
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/unknown:%tree%/rec/versions
+    run test --work vdwg nobody --only demo.ov
+    exit 2
+    errors RELMAP-REQ031
+    stderr ctxmod.ctxmod: error: CTX-WRK004: no work record matches nobody
+    file-holds %case%/stub.log ctxmod work tests --resolve vdwg nobody\n
+    no-file seen/overlay-a.json
+
+# Another store's canonical reference is unavailable here: nothing
+# runs, the epic's directory included.
+case libs-ctxmod-work-unavailable
+    kind relmap
+    fixture run/base
+    layer run/work
+    layer run/libs/ctxmod-work
+    rename gitignore .gitignore
+    env RUNNER %tree%/runner.sh
+    env SEEN %tree%/seen
+    env STUB_ROOT %case%
+    env STUB_LOG %case%/stub.log
+    step stub link %case%/bin ctxmod
+    step stub write seen/keep
+    step stub cp .work-tests/one/pkg/a/x.t %case%/store/items/2026-01/07-0930-vdwgsgzfrs-checkout-flow/tests/github.com/example/demo/pkg/a/x.t
+    step stub cp .work-tests/two/pkg/b/y.t %case%/store/items/2026-01/07-0930-drptkdhhtj-card-declined/tests/github.com/example/demo/pkg/b/y.t
+    env STUB_TOOLS %tree%/rec/unavailable:%tree%/rec/versions
+    run test --work vdwg work:lib::bbbbbbbbbbbbbbbb::items/bcdfbcdfbc --only demo.ov
+    exit 3
+    errors RELMAP-EXE080
+    stderr work:lib::bbbbbbbbbbbbbbbb::items/bcdfbcdfbc is not available here: it names store bbbbbbbbbbbbbbbb
+    no-file seen/overlay-a.json
 
 # ---- git library ----
 
@@ -18566,10 +19097,397 @@ case commits-vet
     step git commit -q -m base
     run vet map
     exit 1
-    errors RELMAP-COMMIT006 RELMAP-COMMIT006
-    stderr an author is the identity of one machine's commits
+    errors RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006 RELMAP-COMMIT006
     stderr the rules a message follows hold for every machine
+    stderr types and scopes are those of the conventional style
+    stderr types open stands alone
+    stderr type "Fix" is no lowercase word
+    stderr trailer Signed-off-by is both required and forbidden
+    stderr /(unclosed/ is no regular expression: unclosed group
+    stderr an author or committer with neither a name nor an email names every identity
 
+# A message that is not UTF-8, or holds a carriage return that ends no
+# line, is refused before its rules are read.
+case commits-text-encoding
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/latin1
+    exit 1
+    errors RELMAP-COMMIT012
+    stderr the message is not UTF-8
+case commits-text-carriage
+    kind relmap
+    fixture gitfiles/base
+    overlay commits
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/carriage
+    exit 1
+    errors RELMAP-COMMIT012
+    stderr holds a carriage return that ends no line
+# The conventional style narrowed to the types and scopes the map names
+# (each of a comma-separated list), with a form of its own the subject
+# must match and one it must not; the case and the full stop are the
+# style's own rules, which no form repeats.
+case commits-forms-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+    stderr the message follows the commit policy
+case commits-forms-type
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/type
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr starts with chore, which is no declared type (feat, fix, docs)
+case commits-forms-scope
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/scope
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr names the scope web, which is no declared scope (core, cli)
+case commits-forms-case
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/case
+    exit 1
+    errors RELMAP-COMMIT007
+    stderr the subject is not lowercase
+case commits-forms-period
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/period
+    exit 1
+    errors RELMAP-COMMIT008
+    stderr the subject ends in a period
+case commits-forms-form
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/oneword
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr does not match /: \S+ \S/ (the description is more than one word)
+case commits-forms-refused
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-forms
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/wip
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr matches /\bwip\b/ (no work-in-progress commit) at "wip", which the policy refuses
+# A repository's own form, without the conventional style: the
+# component, a colon and a lower-case description.
+case commits-own-form-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-own-form
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+case commits-own-form-bad
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-own-form
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/bad
+    exit 1
+    errors RELMAP-COMMIT001
+    stderr does not match /^[a-z0-9][a-z0-9/_.-]*: [a-z]/ (COMPONENT: a lower-case description)
+# The trailers a message ends in: one required, one forbidden, and the
+# values a trailer may hold, committed (the sign-off) and this
+# machine's (the co-author). Keys read in any case, and an indented
+# line continues the value before it.
+case commits-trailers-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/good
+    exit 0
+    errors
+case commits-trailers-continued
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/continued
+    exit 0
+    errors
+case commits-trailers-missing
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/missing
+    exit 1
+    errors RELMAP-COMMIT010
+    stderr the message lacks the trailer Co-authored-by, which the policy requires
+case commits-trailers-forbidden
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/forbidden
+    exit 1
+    errors RELMAP-COMMIT010
+    stderr the message holds the trailer Assisted-by, which the policy forbids
+case commits-trailers-value
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/value
+    exit 1
+    errors RELMAP-COMMIT010 RELMAP-COMMIT010
+    stderr ends in the trailer Co-authored-by: Someone Else <else@example.invalid>, whose value is none the local commits block names for it (A Person <person@example.invalid>)
+    stderr ends in the trailer Signed-off-by: Someone Else <else@example.invalid>, whose value is none the committed commits block names for it
+# The history is judged by the committed map alone: a co-author this
+# machine's values do not name is no finding of the check task.
+case commits-trailers-history
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-trailer-rules
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -F msg/good
+    step git commit -q --allow-empty -F msg/continued
+    run check --base HEAD~2
+    exit 0
+    stderr 2 commit(s) since HEAD~2
+    stderr-lacks RELMAP-COMMIT010
+
+# A committed list of authors and committers: an author by address
+# alone, compared without regard to case, and a committer by name.
+case commits-identities-match
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 0
+    errors
+case commits-identities-author
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    env GIT_AUTHOR_EMAIL someone@example.invalid
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-COMMIT005
+    stderr the commit would be authored as A Fixture <someone@example.invalid>, which the committed commits block does not name (any name <FIXTURE@example.invalid|other@example.invalid>)
+case commits-identities-committer
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    env GIT_COMMITTER_NAME Someone
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-COMMIT011
+    stderr the commit would be committed as Someone <fixture@example.invalid>, which the committed commits block does not name (A Fixture)
+# The check task holds each commit since the base to the committed
+# lists.
+case commits-identities-history
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-identities
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step relmap files
+    step git add .gitignore .gitattributes
+    step git commit -q -m Initial
+    step env GIT_AUTHOR_EMAIL=stranger@example.invalid git commit -q --allow-empty -m Later
+    run check --base HEAD~2
+    exit 1
+    stderr 2 commit(s) since HEAD~2
+    stderr authored as A Fixture <stranger@example.invalid>, which the committed commits block does not name
+
+# The commit-msg hook reads the message with the scan's patterns, as the
+# history reads a commit's; a disable for some paths excuses nothing in
+# a message, which has none.
+case commits-scan-message
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/ticket
+    exit 1
+    errors RELMAP-POL004
+    stderr commit message line 3: ticket matches "TKT-12"
+case commits-scan-message-clean
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/clean
+    exit 0
+    errors
+    stderr the message follows the commit policy
+case commits-scan-message-paths
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run hook run commit-msg msg/codename
+    exit 1
+    errors RELMAP-POL004
+    stderr commit message line 1: deny matches "codename"
+# The pre-commit checks read what is staged with the scan's patterns:
+# each staged path and each line as the index holds it, a disable for
+# some paths excusing what lies there.
+case commits-scan-staged
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step stub write src/notes.txt fixes TKT-7
+    step stub write docs/guide/old.md the codename was retired
+    step git add -f src/notes.txt docs/guide/old.md
+    step stub write src/notes.txt clean now
+    run hook run pre-commit
+    exit 1
+    errors RELMAP-POL004
+    stderr staged src/notes.txt:2: ticket matches "TKT-7"
+    stderr-lacks codename
+
+case commits-scan-staged-no-checks
+    kind relmap
+    fixture gitfiles/base
+    overlay commits-scan
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    step stub write src/notes.txt fixes TKT-7
+    step git add -f src/notes.txt
+    run hook run --no-checks pre-commit
+    exit 0
+    errors
+
+# relmap commit check: a tool that makes commits asks, before staging
+# anything, whether its message and identities hold, as JSON.
+case commit-check-good
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/good --json
+    exit 0
+    json-fixture scenarios/commit-verb/expected/check-good.json
+case commit-check-bad
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/bad --author Someone<someone@example.invalid> --json
+    exit 1
+    json-fixture scenarios/commit-verb/expected/check-bad.json
+case commit-check-text
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/bad
+    exit 1
+    errors RELMAP-COMMIT001 RELMAP-COMMIT003 RELMAP-COMMIT007 RELMAP-COMMIT010 RELMAP-POL004
+    stdout failed: commit check problems=5
+case commit-check-unreadable
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit check --message msg/absent
+    exit 2
+    stderr cannot read the message msg/absent
+# relmap commit policy: what the map declares for the commit being made,
+# both layers read.
+case commit-policy
+    kind relmap
+    fixture gitfiles/base
+    overlay commit-verb
+    step git init -q -b main
+    step git add -f --pathspec-from-file=tracked.txt
+    step git commit -q -m base
+    run commit policy --json
+    exit 0
+    json-fixture scenarios/commit-verb/expected/policy.json
 # ==== end git files ====
 
 # ==== release records: version files beside the changelog ====
@@ -28796,7 +29714,7 @@ case env-tools-json-fields
     layer run/exec
     run sh record-fields.sh
     exit 0
-    stdout tool records, each with exactly the 17 fields
+    stdout tool records, each with exactly the 18 fields
     stdout headers: 5
     stdout demo.rt installable
     stdout demo.rt ok
@@ -29291,6 +30209,179 @@ case env-hint-list-tools
     stdout tool demo.cc provide [host] prune [] configured [] hints 3
     stdout tool demo.rt provide [host recipe] prune [] configured [] hints 1
     stdout tool demo.stub provide [host] prune [] configured [] hints 0
+
+# ---- environments: tools needed outside runs ----
+
+# A tool may be needed outside the repository's runs, by what builds or
+# checks it without relmap: `outside-runs #true` on the tool, or on a
+# configure of a library's tool. `vet map` takes both.
+case env-outside-runs-vet
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run vet map
+    exit 0
+    errors
+
+# `list tools` says which tools are; a configure counts as a layer.
+case env-outside-runs-list-tools
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run list tools
+    exit 0
+    stdout tool demo.cc provide [host] prune [] configured [] hints 2 outside-runs
+    stdout tool demo.gr provide [recipe] prune [] configured [] hints 0 outside-runs
+    stdout tool kit.zz provide [recipe] prune [] configured [repo] hints 0 outside-runs
+    stdout tool demo.helper provide [recipe] prune [] configured [] hints 0
+    stdout-lacks tool demo.helper provide [recipe] prune [] configured [] hints 0 outside-runs
+    stdout-lacks tool demo.idle provide [recipe] prune [] configured [] hints 0 outside-runs
+
+# No action uses them, so they are not used; `tools list` says they are
+# needed outside runs, with the tools they need. A tool that is neither
+# is as it was.
+case env-outside-runs-tools-list
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run tools list
+    exit 0
+    stdout tool demo.cc pin - from - version - provenance - used no outside-runs yes
+    stdout tool demo.gr pin 0.5.1 from declared version - provenance - used no outside-runs yes
+    stdout tool demo.helper pin - from - version - provenance - used no outside-runs yes
+    stdout tool demo.fromenv pin - from - version - provenance - used no outside-runs yes
+    stdout tool kit.zz pin 1.0 from declared version - provenance - used no outside-runs yes
+    stdout tool demo.idle pin - from - version - provenance - used no
+    stdout-lacks demo.idle pin - from - version - provenance - used no outside-runs
+    stdout-lacks demo.stub pin - from - version - provenance - used no outside-runs
+
+# With no tool named, `tools install` installs them as it installs the
+# tools in use: a recipe's tool, the tool it needs and a library's
+# tool from the store, an environment's tool from its variable. The
+# host-only tool cannot be had here: it withholds the exit, and its
+# hints in effect say how to have it. The tool needed nowhere is left
+# alone.
+case env-outside-runs-install
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    env FROMENV_BIN %case%/bin/stub
+    run tools install
+    exit 3
+    errors RELMAP-TOOL001
+    stdout tool demo.gr ok version 0.5.1 provenance store:
+    stdout tool demo.helper ok version 1.0.0 provenance store:
+    stdout tool kit.zz ok version 1.0.0 provenance store:
+    stdout tool demo.fromenv ok version 1.2.3 provenance env:FROMENV_BIN
+    stdout tool demo.cc tool-missing
+    stderr hint: demo.cc: apt-get install -y build-essential
+    stderr-lacks xcode-select
+    stdout-lacks demo.idle
+    stdout-lacks demo.stub
+    file-holds map.local/tools.lock.kdl tool "demo.gr"
+    file-holds map.local/tools.lock.kdl tool "kit.zz"
+    file-lacks map.local/tools.lock.kdl tool "demo.idle"
+
+# `tools doctor` reports them, installing nothing, and prints the
+# host-only tool's hints.
+case env-outside-runs-doctor
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    env FROMENV_BIN %case%/bin/stub
+    run tools doctor
+    exit 3
+    errors RELMAP-TOOL001
+    stdout tool demo.cc tool-missing
+    stderr hint: demo.cc: apt-get install -y build-essential
+    stdout tool demo.gr installable
+    stdout tool demo.helper installable
+    stdout tool kit.zz installable
+    stdout tool demo.fromenv ok version 1.2.3 provenance env:FROMENV_BIN
+    stdout-lacks demo.idle
+    no-files-below map.local
+
+# Named, `tools doctor` asks about those tools alone: a tool needed
+# nowhere included, the tools needed outside runs left out.
+case env-outside-runs-doctor-named
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run tools doctor demo.gr demo.idle
+    exit 0
+    stdout tool demo.gr installable
+    stdout tool demo.idle installable
+    stdout-lacks demo.cc
+    stdout-lacks tool demo.helper
+
+# The records say it in `outside_runs`, beside `used`, which stays what
+# the runs use.
+case env-outside-runs-doctor-json
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env RELMAP_OS_RELEASE %tree%/etc/os-release
+    env FROMENV_BIN %case%/bin/stub
+    run tools doctor --json
+    exit 3
+    errors RELMAP-TOOL001
+    records scenarios/records/env-outside-runs-doctor.jsonl
+
+# `tools path` with no name takes them too.
+case env-outside-runs-path
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    env FROMENV_BIN %case%/bin/stub
+    run tools path
+    exit 3
+    stdout exe gr tool demo.gr version 0.5.1 provenance store:
+    stdout exe helper tool demo.helper version 1.0.0 provenance store:
+    stdout exe zz tool kit.zz version 1.0.0 provenance store:
+    stdout exe fromenv tool demo.fromenv version 1.2.3 provenance env:FROMENV_BIN
+    stdout-lacks exe idle
+
+# Shims are written for every tool relmap can deliver, as before; the
+# host-only tool gets none and is counted.
+case env-outside-runs-shims
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    run tools shims --out %tree%/shims
+    exit 0
+    stdout shim gr
+    stdout shim helper
+    stdout shim zz
+    stdout shim fromenv
+    stdout names=5 written=5 unchanged=0 removed=0 foreign=0 host-only=2
+    no-file shims/no-such-cc-anywhere
+    no-file shims/stub
+
+# A configure in this host's map.local/ replaces the value the map
+# writes: the library's tool is needed nowhere again.
+case env-outside-runs-local-off
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    step stub cp variants/off.kdl map.local/off.kdl
+    run tools list
+    exit 0
+    stdout tool kit.zz pin 1.0 from declared version - provenance - used no
+    stdout-lacks kit.zz pin 1.0 from declared version - provenance - used no outside-runs
+
+# Only a tool is needed outside runs: a configure of an action that
+# writes it fails `vet map`.
+case env-outside-runs-configure-action
+    kind relmap
+    fixture run/base
+    layer run/outside-runs
+    step stub cp variants/action.kdl map/action.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN008
+    stderr configure demo.lint writes outside-runs, which an action does not have
 
 # A map declares the repositories its repository needs. `vet map`
 # reads the declarations and never looks at a sibling path: with no
@@ -31172,6 +32263,215 @@ case scan-text-at-cap
     stderr src/large.txt:5121: ticket matches "TKT-1"
     stderr-lacks over 500 KiB
     stderr 1 error(s)
+
+# A pattern read in comments: in each language the scan lexes, what a
+# comment holds matches, and what a string, a raw string, a template, a
+# here-document or a code span holds does not; nor does a comment that
+# speaks to a tool, a Markdown file's prose, or a file of no language.
+# A marker in a comment excuses the patterns it names on its line and
+# the next, and says how many; one two lines up, one in a string, and
+# a pattern it does not name are not excused.
+case scan-scope-comments
+    kind relmap
+    fixture scan/base
+    overlay scoped
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/lex.go:3: ticket matches "TKT-1"
+    stderr src/lex.go:4: ticket matches "TKT-1"
+    stderr src/lex.go:6: ticket matches "TKT-1"
+    stderr src/lex.go:8: ticket matches "TKT-1"
+    stderr src/lex.rs:1: ticket matches "TKT-1"
+    stderr src/lex.rs:2: ticket matches "TKT-1"
+    stderr src/lex.rs:3: ticket matches "TKT-1"
+    stderr src/lex.rs:6: ticket matches "TKT-1"
+    stderr src/lex.ts:1: ticket matches "TKT-1"
+    stderr src/lex.ts:3: ticket matches "TKT-1"
+    stderr src/lex.ts:5: ticket matches "TKT-1"
+    stderr src/lex.py:1: ticket matches "TKT-1"
+    stderr src/lex.py:2: ticket matches "TKT-1"
+    stderr src/lex.py:6: ticket matches "TKT-1"
+    stderr src/lex.sh:2: ticket matches "TKT-1"
+    stderr src/lex.sh:3: ticket matches "TKT-1"
+    stderr src/lex.sh:8: ticket matches "TKT-1"
+    stderr src/lex.yaml:1: ticket matches "TKT-1"
+    stderr src/lex.yaml:3: ticket matches "TKT-1"
+    stderr src/lex.yaml:4: ticket matches "TKT-1"
+    stderr src/lex.toml:1: ticket matches "TKT-1"
+    stderr src/lex.toml:2: ticket matches "TKT-1"
+    stderr src/lex.kdl:1: ticket matches "TKT-1"
+    stderr src/lex.kdl:2: ticket matches "TKT-1"
+    stderr src/lex.css:1: ticket matches "TKT-1"
+    stderr src/lex.md:4: ticket matches "TKT-1"
+    stderr src/marked.go:5: beacon matches "BEACON-1"
+    stderr src/marked.go:6: ticket matches "TKT-1"
+    stderr src/marked.go:7: ticket matches "TKT-1"
+    stderr-lacks TKT-2
+    stderr-lacks TKT-8
+    stderr-lacks src/marked.go:3:
+    stderr-lacks src/marked.go:5: ticket
+    stderr info[RELMAP-POL005]: marker ticket "keep:ticket": the line names a ticket on purpose; 4 match(es) on its lines
+    stderr 62 match(es), 4 excused
+    stderr 58 error(s)
+
+# The control: the same files with the pattern on every line, and no
+# marker.
+case scan-scope-all
+    kind relmap
+    fixture scan/base
+    overlay scoped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/all.kdl map/scan.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/lex.go:5: ticket matches "TKT-2"
+    stderr src/lex.go:11: ticket matches "TKT-8"
+    stderr src/lex.txt:1: ticket matches "TKT-2"
+    stderr src/marked.go:3: ticket matches "TKT-1"
+    stderr 96 error(s)
+
+# A pattern read in prose: the comments of code as in=comments, and the
+# whole of a Markdown document.
+case scan-scope-prose
+    kind relmap
+    fixture scan/base
+    overlay scoped
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/prose.kdl map/scan.kdl
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/lex.md:3: ticket matches "TKT-2"
+    stderr src/lex.md:4: ticket matches "TKT-1"
+    stderr src/lex.md:5: ticket matches "TKT-2"
+    stderr src/lex.md:8: ticket matches "TKT-2"
+    stderr src/lex.go:3: ticket matches "TKT-1"
+    stderr-lacks src/lex.go:5:
+    stderr-lacks src/lex.txt
+    stderr 66 error(s)
+
+# A scope reads a tracked file's text: a tracked path and a commit's
+# message are read whole.
+case scan-scope-paths-and-messages
+    kind relmap
+    fixture scan/base
+    overlay ticket-comments
+    step stub cp variants/gitignore .gitignore
+    step stub write src/TKT-3.txt plain
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/message-ticket.txt
+    run check --only scan
+    exit 1
+    stderr tracked path src/TKT-3.txt: ticket matches "TKT-3"
+    stderr path src/TKT-3.txt: ticket matches "TKT-3"
+    stderr message line 1: ticket matches "TKT-1"
+    stderr 3 error(s)
+
+# A set taken in a scope reads its patterns there: the id in the comment
+# matches, the same id in the string does not.
+case scan-scope-use
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/use-comments.kdl map/scan.kdl
+    step stub cp variants/ids.go src/ids.go
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/ids.go:3: work-ref.work-id matches "bcdfghjkmn"
+    stderr-lacks src/ids.go:4
+    stderr 2 error(s)
+
+# The history reads an added line in its scope, in the file as the
+# commit holds it: the comment a later commit drops still fails, the
+# string beside it does not, and the line a marker excuses passes.
+case scan-scope-history
+    kind relmap
+    fixture scan/base
+    overlay ticket-comments
+    step stub cp variants/gitignore .gitignore
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    step stub cp variants/history.go src/h.go
+    step git add -A
+    step git commit -q -m add
+    step stub write src/h.go package h
+    step git commit -q -am drop
+    run check --only scan
+    exit 1
+    stderr adds src/h.go:3: ticket matches "TKT-5"
+    stderr-lacks TKT-6
+    stderr-lacks TKT-7
+    stderr marker ticket "keep:ticket": the line names a ticket on purpose; 1 match(es) on its lines
+    stderr 1 error(s)
+
+# A match inside a match of the pattern's unless= expression is none:
+# the number as a step of the path is spared, the same number alone, or
+# beside the path, is not.
+case scan-unless
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/gitignore .gitignore
+    step stub cp variants/unless.kdl map/scan.kdl
+    step stub cp variants/unless.txt src/u.txt
+    step git init -q -b main
+    step git add -A
+    step git commit -q -m base
+    run check --only scan
+    exit 1
+    stderr src/u.txt:2: ticket matches "TKT-9"
+    stderr src/u.txt:3: ticket matches "TKT-10"
+    stderr-lacks src/u.txt:1
+    stderr 4 error(s)
+
+case scan-vet-unless
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/unless-error.kdl map/unless.kdl
+    run vet map
+    exit 1
+    errors RELMAP-RUN001
+    stderr scan pattern spared unless= is no regular expression
+
+# What vet map refuses of a marker: one naming no pattern, one naming a
+# pattern its layer does not have, a blank text; and a scope the schema
+# does not know.
+case scan-vet-markers
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/marker-errors.kdl map/marker.kdl
+    run vet map
+    exit 1
+    errors RELMAP-POL007 RELMAP-POL007 RELMAP-POL007
+    stderr marker "keep:none": names no pattern
+    stderr marker "keep:other" nothing: no pattern of the committed map is named so
+    stderr marker " ": a comment holds the text: write it on one line, and not blank
+
+case scan-vet-scope
+    kind relmap
+    fixture scan/base
+    overlay ticket
+    step stub cp variants/scope-error.kdl map/scope.kdl
+    run vet map
+    exit 1
+    stderr pattern.scope expects a member of ScanScope, found string "strings"
 
 
 # ---- deployments -------------------------------------------------------

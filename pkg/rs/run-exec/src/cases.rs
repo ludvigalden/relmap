@@ -56,6 +56,7 @@ fn settle(
     stream: Stream,
     reconciled: &Reconciled,
     (rejected, parsed, unparsed): (bool, &[String], bool),
+    fail_on: Option<run_model::model::Severity>,
 ) {
     // What ended the process abnormally stands: the records read so
     // far are evidence, not a verdict.
@@ -73,6 +74,8 @@ fn settle(
     result.captures = before.captures;
     result.partial = before.partial;
     result.failure = before.failure;
+    // What the parsers read counts; the `exit` parser's own finding does not.
+    let read = unparsed || before.findings.is_empty() || before.below_threshold;
     // With no parser on the form, the only finding there can be is the
     // one made of a failing exit: here the records say what the exit
     // means, and an exit they do not explain is no finding.
@@ -112,6 +115,10 @@ fn settle(
             .push(finding(task, "check-failed", line.clone(), line));
     }
     result.all_findings = result.findings.clone();
+    // The threshold judges a findings exit by the records as by the
+    // parsers.
+    result.below_threshold =
+        result.failure && read && run_model::outcome::below(&result.findings, fail_on);
     let executed = reconciled.counts.passed + reconciled.counts.failed;
     ran.result = if let Some((cause, detail)) = reconciled.errors.first() {
         result.fail(cause.clone(), detail.clone())
@@ -261,6 +268,7 @@ pub(crate) fn run(
             stream,
             &reconciled,
             (rejected, &parsed, unparsed),
+            cx.fail_on(),
         );
         return (ran, Some((reconciled, said)));
     }

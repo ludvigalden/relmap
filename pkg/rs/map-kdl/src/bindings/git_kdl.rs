@@ -32,7 +32,19 @@ pub(crate) const NODES: &[NodeShape] = &[
         .under(&["repo"])
         .record()
         .ty("Commits"),
+    NodeShape::new("subject")
+        .under(&["commits"])
+        .ty("CommitSubject"),
+    NodeShape::new("refuse-subject")
+        .under(&["commits"])
+        .ty("CommitSubject"),
+    NodeShape::new("trailer")
+        .under(&["commits"])
+        .ty("CommitTrailer"),
     NodeShape::new("author")
+        .under(&["commits"])
+        .ty("CommitAuthor"),
+    NodeShape::new("committer")
         .under(&["commits"])
         .ty("CommitAuthor"),
 ];

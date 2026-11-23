@@ -40,6 +40,7 @@ use tool_store::Store;
 use crate::Exit;
 use crate::vet::{self, Mapped};
 
+pub(crate) use commits::{identity_problems, message_problems, pending_ident};
 pub(crate) use discover::{DiscoverFlags, discover};
 pub(crate) use plan::plan;
 pub(crate) use probe::probe;
@@ -103,6 +104,25 @@ impl SeverityArg {
     }
 }
 
+/// `--option NAME[=VALUE]`: an option's name, as an action declares
+/// it, and its value where it is given one.
+fn option_arg(text: &str) -> Result<(String, Option<String>), String> {
+    let (name, value) = match text.split_once('=') {
+        Some((name, value)) => (name, Some(value.to_owned())),
+        None => (text, None),
+    };
+    let named = name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !named {
+        return Err(format!(
+            "`{name}` is no option name: an option is named in lower case, digits and -, as NAME or NAME=VALUE"
+        ));
+    }
+    Ok((name.to_owned(), value))
+}
+
 /// The options every run verb takes.
 #[derive(Clone, Debug, clap::Args)]
 pub(crate) struct RunFlags {
@@ -119,6 +139,12 @@ pub(crate) struct RunFlags {
     /// Also run the actions that carry this label; repeatable
     #[arg(long = "with", value_name = "LABEL")]
     pub(crate) with: Vec<String>,
+    /// Give the actions that take it this option: NAME for a switch,
+    /// NAME=VALUE for one that carries a value (`race`, `tags=a,b`,
+    /// `goos=darwin`); repeatable, a later one of a name replacing an
+    /// earlier
+    #[arg(long = "option", value_name = "NAME[=VALUE]", value_parser = option_arg)]
+    pub(crate) options: Vec<(String, Option<String>)>,
     /// Also run on every unit that depends on a requested one
     #[arg(long)]
     pub(crate) dependents: bool,
@@ -187,6 +213,7 @@ impl RunFlags {
             only: self.only.clone(),
             kinds: self.kinds.iter().map(|kind| kind.kind()).collect(),
             with: self.with.clone(),
+            options: self.options.iter().cloned().collect(),
             dependents: self.dependents,
             fail_on: self.fail_on.map(SeverityArg::severity),
             max_tools: self.max_tools,
@@ -311,6 +338,7 @@ pub(crate) fn refusal_record(json: bool, cause: Cause, exit: Exit) {
         skipped: Vec::new(),
         map_local: Vec::new(),
         failed_by_exit: Vec::new(),
+        below_threshold: Vec::new(),
         extra: Vec::new(),
         work: None,
         unchecked: None,
@@ -766,6 +794,7 @@ fn files_task(
         provenance: run_model::record::Provenance::default(),
         output: None,
         failed: !findings.is_empty(),
+        below_threshold: false,
         partial: false,
         work: Vec::new(),
         env: None,
@@ -897,7 +926,8 @@ fn execute_planned(world: &World, options: &Options, store: &Store, planned: &Pl
 /// the work tree with nothing installed, and the tests they select
 /// where the map's policy says `hook-tests staged`; under `never`, the
 /// default, no test runs from the hook. What is staged is also held to
-/// the map's committed-tests policy. `conflicted` names the staged
+/// the map's committed-tests policy and read by its scan. `conflicted`
+/// names the staged
 /// files that still hold conflict markers. A staged path no action
 /// selects is listed and fails nothing.
 pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String>) -> Exit {
@@ -956,6 +986,12 @@ pub(crate) fn staged(root: &Path, paths: &[String], conflicted: &BTreeSet<String
         if !report.errors.is_empty() {
             worst = Exit::Findings;
         }
+    }
+    // What the map's scan refuses to publish, in what is staged.
+    if let Some(found) = scan::staged(&world, paths)
+        && found > 0
+    {
+        worst = Exit::Findings;
     }
     let hook_tests = run_model::policy::hook_tests(&world.mapped.declared).value;
     // The staged paths neither verb selects, listed once at the end; a
@@ -1027,9 +1063,9 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         Ok(world) => world,
         Err(exit) => return exit,
     };
-    // The map's own commit policy first: a message that breaks it is
-    // refused whatever the actions say.
-    let policy_holds = commits::check_message_file(&world.mapped.declared, message);
+    // The map's own commit policy and its scan patterns first: a
+    // message that breaks either is refused whatever the actions say.
+    let (policy_holds, declared) = commits::check_message_file(&world.mapped.declared, message);
     let names: Vec<String> = world
         .decls
         .actions
@@ -1042,7 +1078,7 @@ pub(crate) fn commit_message(root: &Path, message: &Path) -> Exit {
         .map(|resolved| resolved.action.name.clone())
         .collect();
     if names.is_empty() {
-        if run_model::commits::policy(&world.mapped.declared).is_none() {
+        if !declared {
             eprintln!("hook commit-msg: no action checks commit messages");
         } else if policy_holds {
             eprintln!("hook commit-msg: the message follows the commit policy");

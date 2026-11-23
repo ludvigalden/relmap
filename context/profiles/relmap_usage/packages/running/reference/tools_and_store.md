@@ -4,13 +4,16 @@ The run verbs provision the tools they use on demand: nothing is
 installed ahead of a run, and `relmap install` installs a project's
 dependencies, not its tools. `relmap tools install` provisions ahead
 of time, for CI images and offline work: with no tool named, the tools
-the tasks of a whole-repository `check`, `fix`, `test` and `install`
-would use, with the tools they need. A tool that only a `run` action
-names, or only actions that select nothing in this tree or lack the
-configuration they require, is installed when it is named or first
-used; `tools list` says `used no` for it, and `tools doctor` leaves it
-out. `tools path`, `tools exec` and `tools shims` use the resolved
-tools outside a run (below). A tool is declared in the
+in use. Those are the tools the tasks of a whole-repository `check`,
+`fix`, `test` and `install` would use, and the tools the map declares
+`outside-runs #true` (needed by what builds or checks the repository
+without relmap), each with the tools it needs. A tool that only a `run`
+action names, or only actions that select nothing in this tree or lack
+the configuration they require, and that is not declared
+`outside-runs`, is installed when it is named or first used; `tools
+list` says `used no` for it, and `tools doctor` leaves it out unless
+it is named. `tools path`, `tools exec` and `tools shims` use the
+resolved tools outside a run (below). A tool is declared in the
 map or a library (`reference/run_declarations.md` in the authoring
 profile); this page is what relmap does with the declaration.
 
@@ -39,13 +42,15 @@ A tool that cannot be had makes every task that needs it a prominent
 skip (`tool-missing`, `tool-unusable` or `tool-pin-mismatch`, with the
 `RELMAP-TOOL*` code of the failure), which withholds the verdict;
 `relmap tools doctor` says, tool by tool, whether it can be had and
-why not, installing nothing: a tool a recipe would install is
+why not, installing nothing (the named tools, or every tool in use): a
+tool a recipe would install is
 `installable`, which is no failure (a run installs it first), and only
 a tool no provider has, or not at its pin, withholds its exit.
 
     $ relmap tools list
+    tool demo.cc pin - from - version - provenance - used no outside-runs yes
     tool demo.stub pin - from - version 1.2.3 provenance host:/usr/local/bin/stub used yes
-    $ relmap tools doctor
+    $ relmap tools doctor demo.stub
     store /home/me/.cache/relmap/store/v1
     platform linux-x64-gnu
     tool demo.stub ok version 1.2.3 provenance host:/usr/local/bin/stub
@@ -100,25 +105,26 @@ platform entries are built for, `store` the store's directory and
 `map_local` the local documents that applied. Then one record per
 tool, the same shape for every verb and every state:
 
-| Field        | Type            | Meaning                                                                                                         |
-| ------------ | --------------- | --------------------------------------------------------------------------------------------------------------- |
-| `type`       | `"tool"`        |                                                                                                                 |
-| `name`       | string          | `NS.TOOL`                                                                                                       |
-| `used`       | bool            | a whole-repository `check`, `fix`, `test` or `install` uses it                                                  |
-| `pin`        | string or null  | the pin as declared                                                                                             |
-| `pin_source` | string or null  | `declared`, `default`, or the file it was read from                                                             |
-| `state`      | string          | `ok`, `installable`, a failure code (`tool-missing`, …), or `recorded` for `tools list`, which resolves nothing |
-| `version`    | string or null  | the resolved version; for `recorded`, the lock's                                                                |
-| `provenance` | string or null  | `host:PATH`, `env:VAR`, `store:KEY`; for `recorded`, the lock's                                                 |
-| `key`        | string or null  | the store key, for a store entry                                                                                |
-| `bins`       | array           | `{"name","path"}` per executable; empty unless resolved                                                         |
-| `installed`  | bool            | this invocation ran the recipe                                                                                  |
-| `size`       | number or null  | bytes of the download                                                                                           |
-| `seconds`    | number or null  | how long resolving took                                                                                         |
-| `cause`      | string or null  | one line, for a state other than `ok` and `recorded`                                                            |
-| `detail`     | string or null  | the end of an installer's output, or what a `require` saw, where there is one                                   |
-| `notes`      | array of string | what stderr prints as `note:` lines (`not host: …`, `pin 1.94.1 from rust-toolchain.toml`, `waited for …`)      |
-| `hints`      | array of string | the hints in effect for the tool, when it did not resolve from the host                                         |
+| Field          | Type            | Meaning                                                                                                                                        |
+| -------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`         | `"tool"`        |                                                                                                                                                |
+| `name`         | string          | `NS.TOOL`                                                                                                                                      |
+| `used`         | bool            | a whole-repository `check`, `fix`, `test` or `install` uses it                                                                                 |
+| `pin`          | string or null  | the pin as declared                                                                                                                            |
+| `pin_source`   | string or null  | `declared`, `default`, or the file it was read from                                                                                            |
+| `state`        | string          | `ok`, `installable`, a failure code (`tool-missing`, …), or `recorded` for `tools list`, which resolves nothing                                |
+| `version`      | string or null  | the resolved version; for `recorded`, the lock's                                                                                               |
+| `provenance`   | string or null  | `host:PATH`, `env:VAR`, `store:KEY`; for `recorded`, the lock's                                                                                |
+| `key`          | string or null  | the store key, for a store entry                                                                                                               |
+| `bins`         | array           | `{"name","path"}` per executable; empty unless resolved                                                                                        |
+| `installed`    | bool            | this invocation ran the recipe                                                                                                                 |
+| `size`         | number or null  | bytes of the download                                                                                                                          |
+| `seconds`      | number or null  | how long resolving took                                                                                                                        |
+| `cause`        | string or null  | one line, for a state other than `ok` and `recorded`                                                                                           |
+| `detail`       | string or null  | the end of an installer's output, or what a `require` saw, where there is one                                                                  |
+| `notes`        | array of string | what stderr prints as `note:` lines (`not host: …`, `pin 1.94.1 from rust-toolchain.toml`, `waited for …`)                                     |
+| `hints`        | array of string | the hints in effect for the tool, when it did not resolve from the host                                                                        |
+| `outside_runs` | bool            | the map declares it `outside-runs #true`, or a tool so declared needs it; a relmap that predates the field writes none, which reads as `false` |
 
 Every field is always present. The failure codes are the ones the
 skips of a run carry: `tool-missing`, `tool-pin-mismatch`,
@@ -149,8 +155,8 @@ A tool provides the names its `provide host` nodes list (one that
 lists none, as a tool with no `provide` node and a `provide env`,
 means the first word of the `version` probe, else the tool's short
 name) and the `bin` names of its recipes. For a name, the one tool in
-use (`used yes` in `tools list`) that provides it is meant; else the
-one declared tool that does. Two candidates at the same step refuse
+use (`used yes` or `outside-runs yes` in `tools list`) that provides
+it is meant; else the one declared tool that does. Two candidates at the same step refuse
 the request with `RELMAP-REQ019` (`ambiguous-executable`), naming
 them; a tool's `NS.TOOL` in place of the name always settles it, and
 then means the tool's own executable.

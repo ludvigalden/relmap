@@ -7,6 +7,15 @@
 // index holds. The module is the group: one invocation per module, run
 // from its root. Verified against Go 1.24.7 and 1.26.1, gofumpt 0.9.1
 // and golangci-lint 2.5.0 and 2.15.0.
+//
+// The options of a request reach the actions that declare them:
+// `tags=LIST` (build tags) the packages' loaders, `goos=OS` and
+// `goarch=ARCH` the toolchain's target, and `race` and `filter=EXPR`
+// (go test's -run) the tests. The caller's GOOS and GOARCH never reach
+// a task (the toolchain's env-drop): only a request that names the
+// target builds for another one. Tests built for a target the host
+// cannot run are refused (tool-unusable); go.build and go.vet compile
+// and vet them for it, the build as a test of the target.
 profile go layer=ecosystem {
     import "profile.kdl" repeated=coalesce
     import "../core/parsers.kdl" repeated=coalesce
@@ -15,7 +24,9 @@ profile go layer=ecosystem {
 
     tool go {
         about "The Go toolchain"
-        version "go" "version" match=#"go version go(?<version>\d+\.\d+(?:\.\d+)?)"#
+        // Beside the release, the platform the toolchain runs on,
+        // which is the one it builds for unless a task says otherwise.
+        version "go" "version" match=#"go version go(?<version>\d+\.\d+(?:\.\d+)?)\S*(?: \S+)*? (?<goos>[a-z0-9]+)/(?<goarch>[a-z0-9]+)\s*$"#
         // The toolchain go.mod names, else its language version.
         pin line "go.mod" #"^toolchain\s+go(?<version>\d+\.\d+(?:\.\d+)?)"#
         pin line "go.mod" #"^go\s+(?<version>\d+\.\d+(?:\.\d+)?)"#
@@ -26,7 +37,9 @@ profile go layer=ecosystem {
         // The go that runs is the one relmap resolved: never one go
         // downloads and switches to on its own.
         env GOTOOLCHAIN "local"
-        // What would build something else than the declarations say.
+        // What would build something else than the declarations say:
+        // a task builds for another platform only where its action sets
+        // GOOS or GOARCH, from the request's goos and goarch options.
         env-drop GOFLAGS GOOS GOARCH GOBIN GOROOT
         cache build env=GOCACHE scope=user
         provide host
@@ -265,7 +278,13 @@ profile go layer=ecosystem {
         except "**/testdata/**" "**/_*/**"
         group go-module
         member "./{dir}"
-        check "go" "list" "-e" "-export" "-test" "-json=Dir,ImportPath,Error,DepsErrors" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "go" "list" "-e" "-export" "-test" "-json=Dir,ImportPath,Error,DepsErrors" "{tags}" "{members}" {
             ok 0
             parse go.list-errors rule="compile"
             parse go.list-dependents rule="dependency-does-not-compile"
@@ -283,7 +302,13 @@ profile go layer=ecosystem {
         except "**/testdata/**" "**/_*/**"
         group go-module
         member "./{dir}"
-        check "go" "vet" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "go" "vet" "{tags}" "{members}" {
             ok 0
             findings 1
             stream stderr
@@ -311,13 +336,19 @@ profile go layer=ecosystem {
         }
         require "{fact.go}" at-least="{var.go}" why="golangci-lint is built with an older Go than this module's go line"
         args cfg "--config" "{config}" when=config
-        check "golangci-lint" "run" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "--build-tags" "{option.tags}" when="option tags"
+        check "golangci-lint" "run" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{tags}" "{members}" {
             ok 0
             findings 1
             parse go.golangci
             parse go.golangci-typecheck rule="typecheck" severity=error
         }
-        fix "golangci-lint" "run" "--fix" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{members}" {
+        fix "golangci-lint" "run" "--fix" "--output.json.path=stdout" "--show-stats=false" "--path-mode=abs" "--allow-parallel-runners" "--max-issues-per-linter=0" "--max-same-issues=0" "{cfg}" "{tags}" "{members}" {
             // 1: findings remain that have no fix.
             ok 0 1
         }
@@ -368,7 +399,24 @@ profile go layer=ecosystem {
         // go vet is an action of its own: -vet=off keeps its findings out
         // of the test verdict. A work test is vetted as go test vets.
         args vet "-vet=off" unless="work"
-        run "go" "test" "-json" "{vet}" "{work-overlay}" "{members}" {
+        // `relmap test --filter EXPR`: go test's -run, a regular
+        // expression over test names (a work run names its own).
+        option filter value=#true about="The tests to run: go test -run's regular expression"
+        option race about="Builds the tests with the race detector, which needs cgo"
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args filter "-run" "{option.filter}" when="option filter and not work"
+        args race "-race" when="option race"
+        args tags "-tags" "{option.tags}" when="option tags"
+        // A test binary runs where it was built for: tests for another
+        // platform are refused here, not reported failed; go.build
+        // compiles them for it, which a test run's gate plans.
+        require "{option.goos}" equals="{fact.goos}" when="option goos" why="the tests are built for GOOS {option.goos}, which this host ({fact.goos}) cannot run; go.build compiles them for it"
+        require "{option.goarch}" equals="{fact.goarch}" when="option goarch" why="the tests are built for GOARCH {option.goarch}, which this host ({fact.goarch}) cannot run; go.build compiles them for it"
+        run "go" "test" "-json" "{vet}" "{race}" "{tags}" "{filter}" "{work-overlay}" "{members}" {
             ok 0
             findings 1
             parse go.test
@@ -476,7 +524,13 @@ profile go layer=ecosystem {
         group go-module
         member "./{dir}"
         config "staticcheck.conf"
-        check "staticcheck" "-f" "json" "{members}" {
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to build for"
+        option goarch value=#true about="The GOARCH to build for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "staticcheck" "-f" "json" "{tags}" "{members}" {
             ok 0
             findings 1
             parse go.staticcheck
@@ -507,6 +561,156 @@ profile go layer=ecosystem {
         run "mockery" "--config" "{config}" "--log-level" "warn" {
             ok 0
             parse core.exit
+        }
+    }
+
+    // ---- heavy checks: govulncheck and gremlins ------------------------------
+
+    // Every release is built from the Go module proxy's source, which go
+    // checks against the checksum database as it installs it: there are
+    // no release archives. 1.9.0 needs Go 1.26 to build, which go
+    // fetches where the resolved one is older, verified the same way.
+    tool govulncheck {
+        about "Go's vulnerability scanner, over the Go vulnerability database"
+        // `-version` names the scanner; it also asks the database when
+        // it was updated, and prints its own version all the same where
+        // it cannot reach it.
+        version "govulncheck" "-version" match=#"Scanner: govulncheck@v(?<version>\d+\.\d+\.\d+)"#
+        pin "1.9.0"
+        versions git "https://go.googlesource.com/vuln"
+        default-version "1.9.0"
+        // It loads packages with go, which must be the resolved one.
+        needs go.go
+        provide host
+        provide recipe {
+            requires go.go
+            run "go" "install" "golang.org/x/vuln/cmd/govulncheck@v{version}" {
+                env GOBIN "{prefix}/bin"
+                env GOTOOLCHAIN "auto"
+                env GOFLAGS ""
+                env GOWORK "off"
+                env GOOS ""
+                env GOARCH ""
+                env CGO_ENABLED "0"
+                env GOSUMDB "sum.golang.org"
+                env GONOSUMDB ""
+                env GONOSUMCHECK ""
+                env GOINSECURE ""
+                env GOPRIVATE ""
+            }
+            bin govulncheck "bin/govulncheck"
+        }
+    }
+    tool gremlins {
+        about "Gremlins, the Go mutation-testing engine"
+        version "gremlins" "--version" match=#"gremlins version v?(?<version>\d+\.\d+\.\d+)"#
+        pin "0.6.0"
+        versions git "https://github.com/go-gremlins/gremlins" require-asset=#true
+        default-version "0.6.0"
+        // It runs the package's tests with go, which must be the
+        // resolved one.
+        needs go.go
+        provide host
+        provide recipe {
+            fetch "https://github.com/go-gremlins/gremlins/releases/download/v{version}/gremlins_{version}_{os}_{arch}.tar.gz" {
+                os linux="linux" macos="darwin"
+                arch x64="amd64" arm64="arm64"
+                sha256-from "https://github.com/go-gremlins/gremlins/releases/download/v{version}/checksums.txt" format=list name="{file}"
+            }
+            unpack tar as="bin"
+            bin gremlins "bin/gremlins"
+        }
+    }
+
+    // govulncheck's report: a block per vulnerability the code calls,
+    // headed by its id, with the version that fixes it and the example
+    // traces into it, each at its call site in the module. What the
+    // module only imports or requires is a sentence of the summary,
+    // which yields nothing: it is not called.
+    parser govulncheck format=lines {
+        header #"^Vulnerability #\d+: (?<rule>\S+)\s*$"#
+        header #"^\s+Fixed in: (?<detail>.+?)\s*$"#
+        match #"^\s+#\d+: (?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+): (?<message>.+?)\s*$"#
+    }
+    // gremlins' mutants, one line each: a mutant the tests kill (or that
+    // makes them time out) is a passed test of them, one that lives a
+    // failed one, one no test covers a skipped one. The position is the
+    // test's name, from the package directory.
+    parser gremlins format=lines {
+        test #"^\s*(?<status>KILLED|TIMED OUT|LIVED|NOT COVERED|NOT VIABLE|SKIPPED) (?<name>[A-Z_]+ at \S+)\s*$"# {
+            map KILLED passed
+            map "TIMED OUT" passed
+            map LIVED failed
+            map "NOT COVERED" skipped
+            map "NOT VIABLE" skipped
+            map SKIPPED skipped
+        }
+    }
+    // A mutant that lived, at its position, from the package directory.
+    parser gremlins-lived format=lines {
+        match #"^\s*LIVED (?<rule>[A-Z_]+) at (?<path>[^:\s]+\.go):(?<line>\d+):(?<column>\d+)\s*$"#
+    }
+
+    // The vulnerabilities of the Go vulnerability database that a
+    // module's packages call, each at the call site in the module that
+    // reaches it, with the version that fixes it. It fetches the
+    // database on every run, so it needs the network; it runs only with
+    // --with heavy, or named. govulncheck exits 3 when the code calls a
+    // vulnerability. Verified against govulncheck 1.9.0.
+    action govulncheck-lint kind=lint tool=go.govulncheck {
+        about "Reports the known vulnerabilities a Go module's packages call"
+        label heavy
+        network #true
+        on dirs {
+            classes go-source go-generated
+            not-tags fixture
+        }
+        except "**/testdata/**" "**/_*/**"
+        group go-module
+        member "./{dir}"
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        option goos value=#true about="The GOOS to scan for"
+        option goarch value=#true about="The GOARCH to scan for"
+        env GOOS "{option.goos}" when="option goos"
+        env GOARCH "{option.goarch}" when="option goarch"
+        args tags "-tags" "{option.tags}" when="option tags"
+        check "govulncheck" "{tags}" "{members}" {
+            ok 0
+            findings 3
+            parse go.govulncheck severity=error
+        }
+    }
+
+    // Mutation testing: gremlins mutates a package's sources one mutant
+    // at a time and runs the package's tests against each. Each package
+    // is a task of its own, run from its module's root (gremlins finds
+    // the module there and nowhere below it) on that package alone: the
+    // packages below it are their own tasks' (--exclude-files names
+    // every file below the package's directory). A run re-runs the
+    // tests once per mutant, so it is heavy and scoped: it runs only
+    // with --with heavy (or --with mutation), or named, and only on a
+    // request that names its paths. --timeout-coefficient 20: at
+    // gremlins' default a mutant's recompile on a warm cache was seen to
+    // time out. A package no test covers runs no test of its mutants, a
+    // verdict that is vacuous. Verified against gremlins 0.6.0.
+    action gremlins-test kind=test tool=go.gremlins {
+        about "Mutation-tests Go packages: a mutant that lives fails"
+        label heavy mutation
+        scoped #true
+        on dirs {
+            classes go-source
+            not-tags generated fixture
+        }
+        except "**/testdata/**" "**/_*/**"
+        cwd unit
+        member "./{dir}"
+        timeout "2h"
+        option tags value=#true about="Build tags, comma-separated, as go's -tags takes them"
+        args tags "--tags" "{option.tags}" when="option tags"
+        run "gremlins" "unleash" "--workers" "{slots}" "--timeout-coefficient" "20" "--exclude-files" "/" "{tags}" "{members}" {
+            ok 0
+            parse go.gremlins
+            parse go.gremlins-lived path="{group.root}/{path}" severity=error message="The mutant lived: no test fails with it"
         }
     }
 

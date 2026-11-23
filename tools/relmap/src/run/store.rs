@@ -12,6 +12,7 @@ use run_exec::Options;
 use serde_json::json;
 use tool_store::{GcOptions, Store, Unresolved};
 
+use run_model::model::Decls;
 use run_model::plan::Verb;
 use run_model::scope::Scope;
 
@@ -23,14 +24,14 @@ pub(crate) enum ToolsCommand {
     /// List every tool the map and its libraries declare: its pin, and
     /// what the local lock records it resolved to on this host
     List(ToolsArgs),
-    /// Resolve the named tools, or every tool a check, fix, test or
-    /// install of the whole repository would use, installing what a
-    /// recipe provides, and record what was resolved in
-    /// map.local/tools.lock.kdl
+    /// Resolve the named tools, or every tool in use (what a whole-repository
+    /// check, fix, test or install would use, and what the map needs outside
+    /// its runs), installing what a recipe provides; the local lock records
+    /// what was resolved
     Install(ToolsInstallArgs),
-    /// Say, tool by tool, whether it can be had as things stand and why
-    /// not, installing nothing
-    Doctor(ToolsArgs),
+    /// Say, for the named tools or every tool in use, whether it can be
+    /// had as things stand and why not, installing nothing
+    Doctor(ToolsDoctorArgs),
     /// List the versions a tool publishes, newest first, and its named
     /// versions
     Versions(ToolsVersionsArgs),
@@ -76,6 +77,21 @@ pub(crate) struct ToolsArgs {
     /// Write one JSON record per tool instead of one line
     #[arg(long)]
     json: bool,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ToolsDoctorArgs {
+    /// The repository root holding map/ (default: the nearest directory
+    /// at or above the current one that holds map/)
+    #[arg(long, value_name = "DIR")]
+    root: Option<PathBuf>,
+    /// Write one JSON record per tool instead of one line
+    #[arg(long)]
+    json: bool,
+    /// The tools to ask about, each by its NS.NAME (default: every tool
+    /// in use)
+    #[arg(value_name = "NS.TOOL")]
+    tools: Vec<String>,
 }
 
 #[derive(Debug, clap::Args)]
@@ -237,10 +253,71 @@ fn hint_lines(store: &Store, name: &str) {
     }
 }
 
+/// The tools in use: those a whole-repository `check`, `fix`, `test` or
+/// `install` would use, and those the map needs outside its runs, each
+/// with the tools it needs. What `tools install`, `tools doctor` and
+/// `tools path` take with no tool named.
+pub(super) struct InUse {
+    /// What the runs use: the records' `used`.
+    used: Vec<String>,
+    /// What the map declares `outside-runs`: the records'
+    /// `outside_runs`.
+    outside: Vec<String>,
+}
+
+impl InUse {
+    pub(super) fn of(world: &World) -> Self {
+        let decls = &world.decls;
+        let outside: Vec<&String> = decls
+            .tools
+            .values()
+            .filter(|tool| tool.outside_runs)
+            .map(|tool| &tool.name)
+            .collect();
+        Self {
+            used: with_needs(decls, used(world)),
+            outside: with_needs(decls, outside),
+        }
+    }
+
+    /// Every tool in use, sorted.
+    pub(super) fn all(&self) -> Vec<String> {
+        let mut all: Vec<String> = self.used.iter().chain(&self.outside).cloned().collect();
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    fn used(&self, name: &str) -> bool {
+        self.used.iter().any(|known| known == name)
+    }
+
+    fn outside(&self, name: &str) -> bool {
+        self.outside.iter().any(|known| known == name)
+    }
+}
+
+/// `tools`, each followed by the tools it needs, transitively; sorted.
+fn with_needs<'a>(decls: &Decls, tools: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut queue: Vec<String> = tools.into_iter().cloned().collect();
+    while let Some(next) = queue.pop() {
+        if names.contains(&next) {
+            continue;
+        }
+        if let Some(tool) = decls.tools.get(&next) {
+            queue.extend(tool.needs.iter().cloned());
+        }
+        names.push(next);
+    }
+    names.sort();
+    names
+}
+
 /// The tools a whole-repository `check`, `fix`, `test` or `install`
-/// would use, with what they need. Actions that select nothing, lack
+/// would use, without what they need. Actions that select nothing, lack
 /// their configuration or run only when named are left out.
-pub(super) fn used(world: &World) -> Vec<String> {
+fn used(world: &World) -> BTreeSet<&String> {
     let decls = &world.decls;
     let index = world.index();
     let mut labels: Vec<String> = decls
@@ -261,36 +338,20 @@ pub(super) fn used(world: &World) -> Vec<String> {
         let plan = run_model::plan::plan(decls, &index, &request);
         planned.extend(plan.tasks.iter().map(|task| task.action.clone()));
     }
-    let mut names: Vec<String> = Vec::new();
-    let mut add = |name: &String| {
-        let mut queue = vec![name.clone()];
-        while let Some(next) = queue.pop() {
-            if names.contains(&next) {
-                continue;
-            }
-            if let Some(tool) = decls.tools.get(&next) {
-                queue.extend(tool.needs.iter().cloned());
-            }
-            names.push(next);
-        }
-    };
+    let mut tools: BTreeSet<&String> = BTreeSet::new();
     for action in planned.iter().filter_map(|name| decls.action(name)) {
-        if let Some(tool) = &action.tool {
-            add(tool);
-        }
+        tools.extend(&action.tool);
         let forms = [&action.check, &action.fix, &action.run];
         for parse in forms.into_iter().flatten().flat_map(|form| &form.parses) {
-            if let Some(tool) = decls
-                .parsers
-                .get(&parse.parser)
-                .and_then(|parser| parser.adapter_tool.as_ref())
-            {
-                add(tool);
-            }
+            tools.extend(
+                decls
+                    .parsers
+                    .get(&parse.parser)
+                    .and_then(|parser| parser.adapter_tool.as_ref()),
+            );
         }
     }
-    names.sort();
-    names
+    tools
 }
 
 pub(crate) fn tools(command: ToolsCommand) -> Exit {
@@ -307,7 +368,8 @@ pub(crate) fn tools(command: ToolsCommand) -> Exit {
 }
 
 /// `tool <name> pin <pin|-> from <source|-> version <version|->
-/// provenance <provenance|-> used <yes|no>` for every declared tool.
+/// provenance <provenance|-> used <yes|no> [outside-runs yes]` for every
+/// declared tool.
 fn list(args: ToolsArgs) -> Exit {
     let options = Options {
         frozen: true,
@@ -317,7 +379,7 @@ fn list(args: ToolsArgs) -> Exit {
         Ok(found) => found,
         Err(exit) => return exit,
     };
-    let used = used(&world);
+    let in_use = InUse::of(&world);
     let names: Vec<String> = store.tool_names().map(str::to_owned).collect();
     if args.json {
         println!("{}", header("tools list", &world, &store));
@@ -351,21 +413,25 @@ fn list(args: ToolsArgs) -> Exit {
             .as_ref()
             .and_then(|entry| entry.size)
             .or_else(|| store.declared_size(&name));
-        let is_used = used.contains(&name);
         if args.json {
-            let mut record = Record::of(&store, &used, &name);
+            let mut record = Record::of(&store, &in_use, &name);
             record.version = version.map(str::to_owned);
             record.provenance = provenance.map(str::to_owned);
             record.size = size;
             println!("{}", record.json(&store));
         } else {
             println!(
-                "tool {name} pin {} from {} version {} provenance {} used {}{}",
+                "tool {name} pin {} from {} version {} provenance {} used {}{}{}",
                 pin.as_ref().map_or("-", |(value, _)| value),
                 pin.as_ref().map_or("-", |(_, source)| source),
                 version.unwrap_or("-"),
                 provenance.unwrap_or("-"),
-                if is_used { "yes" } else { "no" },
+                if in_use.used(&name) { "yes" } else { "no" },
+                if in_use.outside(&name) {
+                    " outside-runs yes"
+                } else {
+                    ""
+                },
                 size.map(|size| format!(" size {}", shown_size(size)))
                     .unwrap_or_default()
             );
@@ -405,6 +471,7 @@ fn hints(store: &Store, name: &str) -> Vec<String> {
 pub(super) struct Record {
     name: String,
     used: bool,
+    outside_runs: bool,
     pin: Option<(String, String)>,
     state: &'static str,
     version: Option<String>,
@@ -420,11 +487,12 @@ pub(super) struct Record {
 
 impl Record {
     /// The record of `name` before anything is known of how it
-    /// resolves: its pin as declared and whether it is used.
-    fn of(store: &Store, used: &[String], name: &str) -> Self {
+    /// resolves: its pin as declared and whether it is in use.
+    fn of(store: &Store, in_use: &InUse, name: &str) -> Self {
         Self {
             name: name.to_owned(),
-            used: used.iter().any(|known| known == name),
+            used: in_use.used(name),
+            outside_runs: in_use.outside(name),
             pin: store.pin(name).ok().flatten(),
             state: "recorded",
             version: None,
@@ -442,11 +510,11 @@ impl Record {
     /// The record of what resolving `name` answered.
     pub(super) fn resolved(
         store: &Store,
-        used: &[String],
+        in_use: &InUse,
         name: &str,
         outcome: &Result<std::sync::Arc<tool_store::Resolved>, Unresolved>,
     ) -> Self {
-        let mut record = Self::of(store, used, name);
+        let mut record = Self::of(store, in_use, name);
         match outcome {
             Ok(resolved) => {
                 record.state = "ok";
@@ -506,20 +574,22 @@ impl Record {
             "detail": self.detail,
             "notes": self.notes,
             "hints": if from_host { Vec::new() } else { hints(store, &self.name) },
+            "outside_runs": self.outside_runs,
         })
     }
 }
 
 /// Resolve `names` one by one and print each; the exit is withheld when
-/// one does not resolve. `used` is what the records' `used` field reads.
-fn resolve_each(store: &Store, names: &[String], used: &[String], json: bool) -> Exit {
+/// one does not resolve. `in_use` is what the records' `used` and
+/// `outside_runs` read.
+fn resolve_each(store: &Store, names: &[String], in_use: &InUse, json: bool) -> Exit {
     let mut exit = Exit::Clean;
     for name in names {
         let outcome = store.resolve(name);
         if json {
             println!(
                 "{}",
-                Record::resolved(store, used, name, &outcome).json(store)
+                Record::resolved(store, in_use, name, &outcome).json(store)
             );
         }
         match outcome {
@@ -579,23 +649,16 @@ fn install(args: ToolsInstallArgs) -> Exit {
         Ok(store) => store,
         Err(error) => return super::store_refusal(args.json, &error),
     };
-    let used = used(&world);
-    let names = if args.tools.is_empty() {
-        used.clone()
-    } else {
-        args.tools.clone()
+    let in_use = InUse::of(&world);
+    let names = match named(&store, &args.tools) {
+        Ok(names) if names.is_empty() => in_use.all(),
+        Ok(names) => names,
+        Err(exit) => return exit,
     };
-    let known: Vec<&str> = store.tool_names().collect();
-    for name in &names {
-        if !known.contains(&name.as_str()) {
-            eprintln!("relmap: no tool is named {name}");
-            return Exit::Usage;
-        }
-    }
     if args.json {
         println!("{}", header("tools install", &world, &store));
     }
-    let exit = resolve_each(&store, &names, &used, args.json);
+    let exit = resolve_each(&store, &names, &in_use, args.json);
     write_lock(&store);
     exit
 }
@@ -617,7 +680,20 @@ pub(super) fn write_lock(store: &Store) {
     }
 }
 
-fn doctor(args: ToolsArgs) -> Exit {
+/// The tools named on the command line, each declared; a name no tool
+/// has is a usage error.
+fn named(store: &Store, names: &[String]) -> Result<Vec<String>, Exit> {
+    let known: Vec<&str> = store.tool_names().collect();
+    for name in names {
+        if !known.contains(&name.as_str()) {
+            eprintln!("relmap: no tool is named {name}");
+            return Err(Exit::Usage);
+        }
+    }
+    Ok(names.to_vec())
+}
+
+fn doctor(args: ToolsDoctorArgs) -> Exit {
     // Whether a tool can be had is no question of the lock: doctor never
     // writes it, so it does not hold the host to what it records either.
     let options = Options {
@@ -630,14 +706,19 @@ fn doctor(args: ToolsArgs) -> Exit {
         Ok(found) => found,
         Err(exit) => return exit,
     };
+    let in_use = InUse::of(&world);
+    let names = match named(&store, &args.tools) {
+        Ok(names) if names.is_empty() => in_use.all(),
+        Ok(names) => names,
+        Err(exit) => return exit,
+    };
     if args.json {
         println!("{}", header("tools doctor", &world, &store));
     } else {
         println!("store {}", store.root().display());
         println!("platform {}", store.platform().id());
     }
-    let used = used(&world);
-    resolve_each(&store, &used, &used, args.json)
+    resolve_each(&store, &names, &in_use, args.json)
 }
 
 /// `relmap tools versions NAME`: what the tool lists, newest first.

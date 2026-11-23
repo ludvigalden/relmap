@@ -106,6 +106,7 @@ pub(crate) fn verdict(root: &Path, before: &Snapshot) -> Option<TaskRecord> {
         provenance: Provenance::default(),
         output: None,
         failed: false,
+        below_threshold: false,
         partial: false,
         work: Vec::new(),
         env: None,

@@ -1,0 +1,8 @@
+// The person this machine's commits are made with.
+repo demo {
+    commits {
+        trailer "Co-authored-by" {
+            value "A Person <person@example.invalid>"
+        }
+    }
+}

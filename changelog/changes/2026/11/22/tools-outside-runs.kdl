@@ -1,0 +1,8 @@
+change tools-outside-runs {
+    summary "Install and report the tools a map needs outside its runs"
+    category added
+    impact public
+    touches "input:library" "pkg/rs/map-kdl" "pkg/rs/run-model" "tools/relmap"
+    commit "79644cdb7398c59df38978c923d2eee8bc3b010d"
+    detail "A tool declares outside-runs #true when something other than relmap's actions runs it (a build script's compiler, a checker another program drives); a configure of a library's tool may write it too, its value replacing the declaration's, and a configure of an action or a file that writes it is RELMAP-RUN008. The tools in use are now the tools a whole-repository check, fix, test or install would use and the tools declared outside-runs, each with the tools it needs: tools install and tools doctor take them with no tool named, so such a tool is installed from its recipe or environment, or reported with its hints when only the host can provide it; tools path takes them with no name, and an executable name means one of them before a tool in use nowhere. tools list prints outside-runs yes after used, and list tools prints outside-runs. The relmap-tools/1 records gain the field outside_runs; used keeps its meaning."
+}

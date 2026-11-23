@@ -6,11 +6,13 @@ use kdlith_engine::NodeShape;
 
 pub(crate) const NODES: &[NodeShape] = &[
     NodeShape::new("scan").under(&["repo"]).record().ty("Scan"),
+    NodeShape::new("use").under(&["scan"]).ty("ScanUse"),
     NodeShape::new("pattern")
         .under(&["scan", "pattern-set"])
         .ty("ScanPattern"),
     NodeShape::new("disable").under(&["scan"]).ty("ScanDisable"),
     NodeShape::new("accept").under(&["scan"]).ty("ScanAccept"),
+    NodeShape::new("marker").under(&["scan"]).ty("ScanMarker"),
     NodeShape::new("history").under(&["scan"]).ty("ScanHistory"),
     NodeShape::new("pattern-set")
         .under(&["repo", "profile"])

@@ -1,0 +1,8 @@
+// A repository's own form instead of the conventional style: the
+// component a change is in, a colon and a lower-case description.
+repo demo {
+    commits {
+        subject #"^[a-z0-9][a-z0-9/_.-]*: [a-z]"# about="COMPONENT: a lower-case description"
+        max-subject 72
+    }
+}

@@ -1,9 +1,13 @@
-// An author belongs to one machine; the map names none.
+// Rules that cannot hold together: types without the conventional
+// style, a type the style cannot read, open beside a list of types, a
+// trailer both required and forbidden, a form that is no regular
+// expression, and an author that names every identity.
 repo demo {
     commits {
-        style conventional
-        author "Someone" {
-            email "someone@example.invalid"
-        }
+        types "feat" "Fix" "open"
+        require-trailer "Signed-off-by"
+        forbid-trailer "signed-off-by"
+        subject "(unclosed"
+        author
     }
 }

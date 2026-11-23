@@ -1,0 +1,12 @@
+// A library with a tool none of its actions uses; the map configures
+// it as needed outside its runs.
+profile kit layer=ecosystem {
+    tool zz {
+        version "zz" "--version" match=#"zz (?<version>\S+)"#
+        pin "1.0"
+        provide recipe {
+            run "sh" "{repo}/tools/install.sh" "{prefix}" "zz" "1.0.0"
+            bin zz "bin/zz"
+        }
+    }
+}

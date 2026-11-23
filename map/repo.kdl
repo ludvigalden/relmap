@@ -23,14 +23,16 @@ repo relmap {
     tests allow "tests/tools/**" reason="the harness and the stub engine are binaries the suite runs, not integration-test targets"
 
     // The messages a commit carries: a lowercase conventional subject
-    // alone, trailers included. History before the floor commit is not
-    // judged; it predates the rule.
+    // alone, trailers included. History at or before the floor commit
+    // is not judged; it predates the rule. The floor is the last commit
+    // of the feature branch main's rule was merged into, so neither
+    // main's earlier history nor the branch's is judged.
     commits {
         style conventional
         max-subject 72
         body #false
         trailers #false
-        floor "bea167b290c9c825a75bf54196ae79b01dbd84fa"
+        floor "c1bd6b27ccdb6ff0ef0a8947bdd89b50bf8609cb"
     }
 
     // Where relmap looks: the crates, the schemas and profile library,

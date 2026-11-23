@@ -266,6 +266,7 @@ fn refuse(
             skipped: skips.to_vec(),
             map_local: session.decls.map_local.clone(),
             failed_by_exit: Vec::new(),
+            below_threshold: Vec::new(),
             extra: Vec::new(),
             work: session.request.work.as_ref().map(|work| work.scope(&[])),
             unchecked: None,

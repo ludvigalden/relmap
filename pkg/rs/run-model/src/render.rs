@@ -350,6 +350,18 @@ pub fn problems(
                 "note: {id} exited with its findings code, and fails the run though none of its findings reaches the threshold"
             ));
         }
+        // Said once, naming the first: a lint over many groups passes
+        // by the threshold in each.
+        match summary.below_threshold.as_slice() {
+            [] => {}
+            [id] => said.push(format!(
+                "note: {id} exited with its findings code, and every finding it reported lies below the threshold, which passes it"
+            )),
+            [id, more @ ..] => said.push(format!(
+                "note: {id} and {} more task(s) exited with their findings code, and every finding they reported lies below the threshold, which passes them",
+                more.len()
+            )),
+        }
     }
     said.iter().map(|line| format!("{line}\n")).collect()
 }

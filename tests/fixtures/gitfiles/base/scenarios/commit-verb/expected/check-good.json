@@ -1,0 +1,8 @@
+{
+  "verb": "commit check",
+  "ok": true,
+  "message": { "checked": true },
+  "author": { "name": "A Fixture", "email": "fixture@example.invalid", "named": true },
+  "committer": { "name": "A Fixture", "email": "fixture@example.invalid", "named": true },
+  "problems": []
+}

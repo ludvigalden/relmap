@@ -228,8 +228,8 @@ work {
   it, or with another, is `RELMAP-WORK007`.
 - A map's own `work` node replaces a library's, and one under
   `map.local/` replaces the map's; each layer writes at most one
-  (`RELMAP-WORK007`). The built-in libraries declare no resolver. A
-  reference given where none is declared is a usage error that names
+  (`RELMAP-WORK007`). Of the built-in libraries, ctxmod's alone
+  declares a resolver (below). A reference given where none is declared is a usage error that names
   the declaration to write (`RELMAP-REQ032`); `--work /ABS/DIR` needs
   no resolver, and runs whether or not one is declared or installed.
 - **Request.** One process per run, given every reference of the run;
@@ -272,6 +272,47 @@ work {
 
 A resolver writes nothing when it resolves, runs fast, and needs no
 network: it runs before every work run that names a reference.
+
+### ctxmod work items
+
+A map that imports `$relmap/profiles/ctxmod/tools.kdl` resolves a
+reference as a [ctxmod](https://github.com/ludvigalden/ctxmod) work
+item. The library declares:
+
+```kdl
+work {
+    resolve tool=ctxmod.ctxmod {
+        run "work" "tests" "--resolve" "{ref}"
+    }
+}
+```
+
+A work item (`epic`, `story`, `issue`, `task`) keeps its work tests in
+its own directory of the work store, under `tests/<repository>/`,
+`<repository>` the repository's identity in module-path form
+(`github.com/acme/app`, from its default remote; a workspace without
+one, its shared module's path), so one rule serves a workspace's own
+store and a state repository several repositories share. Below it,
+paths mirror the repository: an item's Go probe of `pkg/auth/` is
+`ITEM/tests/github.com/acme/app/pkg/auth/auth_probe_test.go`.
+`ctxmod work tests ITEM --create` makes the directory and prints it;
+`relmap test --work ITEM` runs what it holds, and what the items
+beneath it hold.
+
+| Reference                                          | What relmap makes of it                                              |
+| -------------------------------------------------- | -------------------------------------------------------------------- |
+| an item, by id, prefix, reference or path          | its directory and those of the active items beneath it that have one |
+| an item with no directory, nor any item beneath it | no directory: a run of it alone is `vacuous`                         |
+| an unknown or ambiguous spelling                   | `RELMAP-REQ031`, with ctxmod's `CTX-WRK004` or `CTX-WRK005`          |
+| a record that is not an item, an archived item     | `RELMAP-REQ031`, with `CTX-WRK065` or `CTX-WRK066`                   |
+| a canonical reference to another work store        | `RELMAP-EXE080`: unavailable                                         |
+| any, where the repository has no identity          | `RELMAP-REQ031`, with `CTX-WRK067`                                   |
+
+The directories lie in the work store, which is ignored by the
+repository or outside it, so their boundary reads `unchecked`,
+`checked` or `outside-repository` as for any directory. The `ref` of
+each is the item's canonical reference and its `label` the item's
+title.
 
 ### Migrating from a declared work root
 

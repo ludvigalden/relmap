@@ -57,6 +57,11 @@ pub(crate) struct Cx<'a> {
 }
 
 impl Cx<'_> {
+    /// The run's threshold: the request's, else the map's.
+    pub(crate) fn fail_on(&self) -> Option<run_model::model::Severity> {
+        self.options.fail_on.or(self.decls.fail_on)
+    }
+
     /// Writes a finished batch's records to the journal as they are
     /// produced: its task record, then each of its cases.
     pub(crate) fn journal(&self, record: &TaskRecord) {
@@ -658,6 +663,7 @@ pub(crate) fn run_form(
         index: cx.index,
         roots,
         scope: &cx.request.scope,
+        fail_on: cx.fail_on(),
     };
     let mut result = outcome::interpret(&interpret, task, form, reading, &observed);
     if interrupted {
@@ -1399,6 +1405,7 @@ pub(crate) fn execute(
                         && ran.started
                         && !ran.discarded
                         && ran.result.status == TaskStatus::Clean
+                        && !ran.result.failure
                         && ran.result.detail.is_none()
                     {
                         crate::memo::keep_clean(cx, &key);

@@ -8,7 +8,7 @@ use std::process::Stdio;
 
 use diagnostics::Level;
 use run_model::record::{Finding, TaskRecord, TestCounts};
-use run_model::scan::{Excuse, Place, Policy, Rule, Target, Window};
+use run_model::scan::{Excuse, Excused, Place, Policy, Reading, Rule, Target, Window};
 use run_model::status::{Cause, TaskStatus};
 use sha2::{Digest as _, Sha256};
 
@@ -66,26 +66,54 @@ struct Scanner<'a> {
     findings: Vec<Finding>,
     /// The excuses that covered a match, by index.
     used: BTreeSet<usize>,
+    /// How many matches each marker excused, by index.
+    marked: BTreeMap<usize, usize>,
     matches: usize,
     excused: usize,
 }
 
+/// Where in a file a line lies, for the scoped patterns and the
+/// markers: the file's reading, the byte the line starts at, and its
+/// 1-based number.
+type Within<'r> = Option<(&'r Reading, usize, usize)>;
+
 impl Scanner<'_> {
-    /// Every rule over one line of text at `place`, said as `at`.
-    fn line(&mut self, text: &str, place: Place<'_>, at: &dyn Fn() -> String, line: Option<u32>) {
+    /// Every rule over one line of text at `place`, said as `at`; a
+    /// line of a file is read `within` it, a path or a message whole.
+    fn line(
+        &mut self,
+        text: &str,
+        place: Place<'_>,
+        at: &dyn Fn() -> String,
+        line: Option<u32>,
+        within: Within<'_>,
+    ) {
         if place.path.is_some_and(|path| declares(path, text)) {
             return;
         }
         let rules: &[Rule] = &self.policy.rules;
         for rule in rules {
-            let Some(found) = rule.find(text) else {
+            let found = match within {
+                Some((reading, offset, _)) => rule.find_in(text, reading, offset),
+                None => rule.find(text),
+            };
+            let Some(found) = found else {
                 continue;
             };
             self.matches += 1;
-            if let Some(excuse) = self.policy.excused(rule, place) {
-                self.used.insert(excuse);
-                self.excused += 1;
-                continue;
+            let marked = within.map(|(reading, _, number)| (reading, number));
+            match self.policy.excused_at(rule, place, marked) {
+                Some(Excused::Excuse(excuse)) => {
+                    self.used.insert(excuse);
+                    self.excused += 1;
+                    continue;
+                }
+                Some(Excused::Marker(marker)) => {
+                    *self.marked.entry(marker).or_default() += 1;
+                    self.excused += 1;
+                    continue;
+                }
+                None => {}
             }
             let message = if rule.local {
                 format!(
@@ -276,6 +304,15 @@ fn read_commit(root: &Path, sha: &str) -> Option<Commit> {
     })
 }
 
+/// The file at `path` as commit `sha` holds it, read as the policy
+/// reads it; the line alone where git cannot show it.
+fn reading_at(root: &Path, sha: &str, path: &str, line: &str, policy: &Policy) -> Reading {
+    match git(root, &["show", &format!("{sha}:{path}")]) {
+        Some(bytes) => Reading::new(path, &String::from_utf8_lossy(&bytes), policy),
+        None => Reading::new(path, line, policy),
+    }
+}
+
 /// The window as the task's row and the summary say it.
 fn window_shown(window: &Window, declared: bool) -> String {
     match (window, declared) {
@@ -295,9 +332,11 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
         policy: &policy,
         findings: Vec::new(),
         used: BTreeSet::new(),
+        marked: BTreeMap::new(),
         matches: 0,
         excused: 0,
     };
+    let lexes = policy.lexes();
     let mut record = record();
     let Some(paths) = tracked(root) else {
         record.status = TaskStatus::Error;
@@ -305,7 +344,7 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
         record.detail = Some(
             "not scanned: this is no git work tree, and the scan reads what git tracks".to_owned(),
         );
-        say_excuses(world, &policy);
+        say_excuses(world, &policy, &scanner.marked);
         return Some((record, Vec::new()));
     };
 
@@ -328,7 +367,7 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
             commit: None,
             held: true,
         };
-        scanner.line(path, place, &|| format!("tracked path {path}"), None);
+        scanner.line(path, place, &|| format!("tracked path {path}"), None, None);
         if let Some(digest) = &digest {
             digests.insert(path.clone(), digest.clone());
         }
@@ -344,9 +383,19 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
             continue;
         }
         let content = String::from_utf8_lossy(&bytes);
+        let reading = lexes.then(|| Reading::new(path, &content, &policy));
+        let mut offset = 0;
         for (at, line) in content.split('\n').enumerate() {
             let number = u32::try_from(at + 1).unwrap_or(u32::MAX);
-            scanner.line(line, place, &|| format!("{path}:{number}"), Some(number));
+            let within = reading.as_ref().map(|reading| (reading, offset, at + 1));
+            scanner.line(
+                line,
+                place,
+                &|| format!("{path}:{number}"),
+                Some(number),
+                within,
+            );
+            offset += line.len() + 1;
         }
         held.insert(
             path.clone(),
@@ -392,6 +441,7 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
                         place,
                         &|| format!("commit {} message line {number}", short(sha)),
                         None,
+                        None,
                     );
                 }
                 for (path, lines) in &commit.files {
@@ -406,18 +456,35 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
                         place,
                         &|| format!("commit {} path {path}", short(sha)),
                         None,
+                        None,
                     );
                     let now = held.get(path);
+                    // The file as the commit holds it is read only where
+                    // a pattern matches a line it adds.
+                    let mut reading: Option<Reading> = None;
                     for (number, line) in lines {
                         let place = Place {
                             held: now.is_some_and(|lines| lines.contains(line)),
                             ..place
                         };
+                        let matched =
+                            lexes && policy.rules.iter().any(|rule| rule.find(line).is_some());
+                        if matched && reading.is_none() {
+                            reading = Some(reading_at(root, sha, path, line, &policy));
+                        }
+                        let within = reading.as_ref().filter(|_| matched).map(|reading| {
+                            let at = *number as usize;
+                            match reading.start(at) {
+                                Some(offset) => (reading, offset, at),
+                                None => (reading, 0, 1),
+                            }
+                        });
                         scanner.line(
                             line,
                             place,
                             &|| format!("commit {} adds {path}:{number}", short(sha)),
                             None,
+                            within,
                         );
                     }
                 }
@@ -465,7 +532,7 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
         finding.line = excuse.site.position().map(|(line, _)| line);
         scanner.findings.push(finding);
     }
-    say_excuses(world, &policy);
+    say_excuses(world, &policy, &scanner.marked);
 
     let mut detail = format!(
         "{} tracked file(s), {read} commit(s) of the window ({shown_window}){span}; {} match(es), {} excused",
@@ -503,10 +570,199 @@ pub(crate) fn task(world: &World) -> Option<(TaskRecord, Vec<Finding>)> {
     Some((record, scanner.findings))
 }
 
-/// Every disable and acceptance in force, with its reason: one line,
-/// at the first one's place, for the excuses of one target and reason,
-/// so a pattern set turned off for one corpus is said once.
-fn say_excuses(world: &World, policy: &Policy) {
+/// What the patterns in effect find in a commit message not yet
+/// committed: each line, as the history reads a commit's. A disable
+/// everywhere excuses a match; one for some paths, or an acceptance,
+/// cannot, as the message has no path and no commit yet.
+pub(crate) fn message(policy: &Policy, message: &str) -> Vec<run_model::commits::Problem> {
+    let mut scanner = Scanner {
+        policy,
+        findings: Vec::new(),
+        used: BTreeSet::new(),
+        marked: BTreeMap::new(),
+        matches: 0,
+        excused: 0,
+    };
+    for (at, line) in message.split('\n').enumerate() {
+        let number = at + 1;
+        scanner.line(
+            line,
+            Place::default(),
+            &|| format!("commit message line {number}"),
+            None,
+            None,
+        );
+    }
+    scanner
+        .findings
+        .into_iter()
+        .map(|finding| run_model::commits::Problem {
+            code: &diagnostics::SCAN_MATCH,
+            message: finding.message,
+        })
+        .collect()
+}
+
+/// What the patterns in effect find in what is staged: each staged
+/// path, and each line of each staged text file as the index holds it,
+/// excused as the tree's are (an acceptance by the SHA-256 of the
+/// staged bytes). Each match is said on standard error; how many there
+/// were. `None` when the map declares no scan.
+pub(crate) fn staged(world: &World, paths: &[String]) -> Option<usize> {
+    let policy = run_model::scan::policy(&world.mapped.declared)?;
+    let root = &world.root;
+    let mut scanner = Scanner {
+        policy: &policy,
+        findings: Vec::new(),
+        used: BTreeSet::new(),
+        marked: BTreeMap::new(),
+        matches: 0,
+        excused: 0,
+    };
+    let lexes = policy.lexes();
+    let blobs = staged_blobs(root, paths);
+    for (path, bytes) in &blobs {
+        let digest = hex(&Sha256::digest(bytes));
+        let place = Place {
+            path: Some(path),
+            sha256: Some(&digest),
+            commit: None,
+            held: true,
+        };
+        scanner.line(path, place, &|| format!("staged path {path}"), None, None);
+        if bytes[..bytes.len().min(SNIFF)].contains(&0) || bytes.len() > MOST {
+            continue;
+        }
+        let content = String::from_utf8_lossy(bytes);
+        let reading = lexes.then(|| Reading::new(path, &content, &policy));
+        let mut offset = 0;
+        for (at, line) in content.split('\n').enumerate() {
+            let number = u32::try_from(at + 1).unwrap_or(u32::MAX);
+            let within = reading.as_ref().map(|reading| (reading, offset, at + 1));
+            scanner.line(
+                line,
+                place,
+                &|| format!("staged {path}:{number}"),
+                Some(number),
+                within,
+            );
+            offset += line.len() + 1;
+        }
+    }
+    for finding in &scanner.findings {
+        let at = match (&finding.path, finding.line) {
+            (Some(path), Some(line)) => format!("{path}:{line}"),
+            (Some(path), None) => path.clone(),
+            _ => "the index".to_owned(),
+        };
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Error,
+                &diagnostics::SCAN_MATCH,
+                &finding.message,
+                &at,
+                None
+            )
+        );
+    }
+    if scanner.findings.is_empty() {
+        eprintln!(
+            "hook checks: scan: {} staged file(s), no match{}",
+            blobs.len(),
+            if scanner.excused > 0 {
+                format!(" but {} excused", scanner.excused)
+            } else {
+                String::new()
+            }
+        );
+    }
+    Some(scanner.findings.len())
+}
+
+/// The staged bytes of each of `paths` the index holds as a file, read
+/// with one `git cat-file --batch`; a path staged for deletion, or that
+/// the index holds as a link or a submodule, has none.
+fn staged_blobs(root: &Path, paths: &[String]) -> Vec<(String, Vec<u8>)> {
+    use std::io::{BufRead as _, Write as _};
+    let Some(listed) = git(root, &["ls-files", "-z", "--stage", "--"]) else {
+        return Vec::new();
+    };
+    // Each staged file at stage 0 (a conflicted one has none), regular
+    // or executable, with its object.
+    let mut objects: BTreeMap<String, String> = BTreeMap::new();
+    for entry in String::from_utf8_lossy(&listed).split('\0') {
+        let Some((meta, path)) = entry.split_once('\t') else {
+            continue;
+        };
+        let fields: Vec<&str> = meta.split(' ').collect();
+        if let [mode, object, "0"] = fields.as_slice()
+            && (*mode == "100644" || *mode == "100755")
+        {
+            objects.insert(path.to_owned(), (*object).to_owned());
+        }
+    }
+    let wanted: Vec<(String, String)> = paths
+        .iter()
+        .filter_map(|path| {
+            objects
+                .get(path)
+                .map(|object| (path.clone(), object.clone()))
+        })
+        .collect();
+    if wanted.is_empty() {
+        return Vec::new();
+    }
+    let Ok(mut child) = crate::git::command(root)
+        .args(["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Vec::new();
+    };
+    let input: String = wanted
+        .iter()
+        .map(|(_, object)| format!("{object}\n"))
+        .collect();
+    let writer = child.stdin.take().map(|mut stdin| {
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(input.as_bytes());
+        })
+    });
+    let mut found = Vec::new();
+    if let Some(stdout) = child.stdout.take() {
+        let mut reader = std::io::BufReader::new(stdout);
+        for (path, _) in &wanted {
+            let mut header = String::new();
+            if reader.read_line(&mut header).unwrap_or(0) == 0 {
+                break;
+            }
+            let fields: Vec<&str> = header.trim_end().split(' ').collect();
+            let Some(size) = fields.get(2).and_then(|size| size.parse::<usize>().ok()) else {
+                continue;
+            };
+            let mut bytes = vec![0; size + 1];
+            if reader.read_exact(&mut bytes).is_err() {
+                break;
+            }
+            bytes.truncate(size);
+            found.push((path.clone(), bytes));
+        }
+    }
+    if let Some(writer) = writer {
+        let _ = writer.join();
+    }
+    let _ = child.wait();
+    found
+}
+
+/// Every disable, acceptance and marker in force, with its reason: one
+/// line, at the first one's place, for the excuses of one target and
+/// reason, so a set turned off for one corpus is said once; a marker
+/// with the matches it excused.
+fn say_excuses(world: &World, policy: &Policy, marked: &BTreeMap<usize, usize>) {
     let mut groups: Vec<(&Excuse, String, Vec<&str>)> = Vec::new();
     for excuse in &policy.excuses {
         let shown = excuse.shown();
@@ -541,6 +797,29 @@ fn say_excuses(world: &World, policy: &Policy) {
             )
         );
     }
+    for (index, marker) in policy.markers.iter().enumerate() {
+        let at = crate::paths::shown(&world.root, Path::new(marker.site.path()));
+        let at = match marker.site.position() {
+            Some((line, column)) => format!("{at}:{line}:{column}"),
+            None => at,
+        };
+        let count = marked.get(&index).copied().unwrap_or(0);
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Info,
+                &diagnostics::SCAN_EXCUSED,
+                &format!(
+                    "marker {} \"{}\": {}; {count} match(es) on its lines",
+                    marker.labels.join(", "),
+                    marker.text,
+                    marker.reason
+                ),
+                &at,
+                None,
+            )
+        );
+    }
 }
 
 fn record() -> TaskRecord {
@@ -568,6 +847,7 @@ pub(super) fn record_named(task: &str) -> TaskRecord {
         provenance: run_model::record::Provenance::default(),
         output: None,
         failed: false,
+        below_threshold: false,
         partial: false,
         work: Vec::new(),
         env: None,

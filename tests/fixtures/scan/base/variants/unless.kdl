@@ -1,0 +1,7 @@
+// The ticket pattern, spared where a ticket's number is a step of a
+// path under tickets/.
+repo demo {
+    scan {
+        pattern ticket #"\bTKT-\d+\b"# unless=#"\btickets/[A-Za-z0-9/-]*"#
+    }
+}

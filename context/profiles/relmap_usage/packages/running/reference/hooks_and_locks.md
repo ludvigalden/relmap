@@ -3,11 +3,12 @@
 ## Hooks
 
 relmap ships four git hooks. `relmap hook install` writes them into
-git's hooks directory (`core.hooksPath` respected; the default
-`--root` names the repository) and prints one `installed <path>` line
-per script. A hook file relmap did not write is never overwritten
-(`foreign-hook`). `relmap hook install --print` writes the four
-scripts to stdout instead and installs nothing:
+git's hooks directory (`core.hooksPath` respected as a shared hooks
+directory below says; the default `--root` names the repository) and
+prints one `installed <path>` line per script. A hook file relmap did
+not write is never overwritten (`foreign-hook`). `relmap hook install
+--print` writes the four scripts to stdout instead and installs
+nothing:
 
     # pre-commit
     #!/bin/sh
@@ -66,13 +67,27 @@ commit is now checked and not tested, and tests run when someone runs
 | Hook           | Does                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pre-commit`   | validates both families, checks the staged records (a staged change record naming a commit that is not an ancestor of HEAD, a staged change record filed under another directory than the UTC day of its newest commit (`RELMAP-PATH005`), a change record staged together with a path it touches, a release record staged while its line has uncovered commits), refreshes standing locks and version files, and stages them |
-| `commit-msg`   | checks the message file git names against the map's `commits` policy, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                                      |
+| `commit-msg`   | checks the message file git names against the map's `commits` policy and its scan patterns, then runs the check actions declared `on commits` against it, with nothing installed; a finding refuses the commit (`{commit.sha}` is empty, `{commit.message-file}` is that file)                                                                                                                                                |
 | `post-rewrite` | records rewritten commits                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `post-merge`   | refreshes standing locks and version files                                                                                                                                                                                                                                                                                                                                                                                    |
 
-Where `map.local/` declares `commits { author … }`, pre-commit compares
-`git var GIT_AUTHOR_IDENT` with each author and refuses a commit made as
-anyone else (`RELMAP-COMMIT005`).
+Where the map declares `commits { author … }` or `committer`, committed
+or under `map.local/`, pre-commit compares `git var GIT_AUTHOR_IDENT` and
+`GIT_COMMITTER_IDENT` with each list in effect and refuses a commit made
+as anyone a list does not name (`RELMAP-COMMIT005`, `RELMAP-COMMIT011`);
+this runs whether or not the checks do. The commit-msg hook reads the
+message with the commit policy (the committed rules, and the trailer
+values of both layers) and with the map's scan patterns
+(`RELMAP-POL004`; only a `disable` without paths excuses a match there,
+as the message has no path and no commit yet). See the authoring
+reference on the git files and on pattern scans.
+
+The checks duty also reads what is staged with the map's scan patterns:
+each staged path, and each line of each staged text file as the index
+holds it (not as the work tree does), excused as the `scan` task of
+`relmap check` excuses the tree's (an acceptance pinned to the SHA-256
+of the staged bytes). A match refuses the commit (`RELMAP-POL004`); the
+history is not read.
 
 When a staged path is a map document, an owned file, or a file a `var`
 of an owned file reads, the pre-commit checks also check the owned
@@ -106,6 +121,54 @@ touched:
     ok: vet changelog documents=35
     wrote changelog/changes/2026/09.lock.rkyv files=2 fingerprint=blake3:… was=corrupt
     hook pre-commit: ok touched=1
+
+### A shared hooks directory
+
+A `core.hooksPath` the repository sets (its local or work-tree git
+configuration) is where the scripts go. One the global or system
+configuration sets names a directory of hooks every repository shares,
+such as a development environment's, which git runs in place of the
+repository's own: writing there would put relmap's scripts in every
+repository, and the directory's own hooks are not relmap's to replace.
+There `relmap hook install` writes into the repository's own `hooks/`
+(of its common git directory, which every work tree of it shares) and
+says so:
+
+    hook install: core.hooksPath is ~/.config/git/hooks (global git configuration), whose hooks git runs in place of the repository's; relmap installs into ./.git/hooks, which they run
+    installed ./.git/hooks/pre-commit
+    …
+    warning[RELMAP-HOOK008]: core.hooksPath ~/.config/git/hooks has no pre-commit: git runs no pre-commit hook in this repository, so relmap's ./.git/hooks/pre-commit never runs; add a pre-commit there that runs the repository's own hook of its name, or relmap hook run pre-commit
+    note: git runs commit-msg, post-rewrite of ~/.config/git/hooks in place of the repository's; each reaches relmap's hook of its name only if it runs it
+
+relmap's hooks run only through the shared directory's: each hook there
+must run the repository's own hook of its name, as a hook manager
+chains one, and a name the directory holds no hook of is run by
+nothing, which `RELMAP-HOOK008` (a warning; the install succeeds) names.
+
+### The contract for a hook that runs relmap's
+
+A shared hook, an environment's or a hook manager's, composes with
+relmap in either of two ways: it runs the repository's own hook of its
+name, `$(git rev-parse --git-common-dir)/hooks/<name>`, when that file is
+executable, with git's arguments and standard input; or, where the
+repository has a `map/` and no hook of its own runs relmap, it runs
+`relmap hook run --root "$(git rev-parse --show-toplevel)" <name>` with
+them itself. Doing both runs relmap twice: a hook relmap installed holds
+the line `exec relmap hook run`, which tells the two apart.
+
+| Hook           | git passes                                  | relmap reads                      | Exit                                                                                                     |
+| -------------- | ------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `pre-commit`   | nothing                                     | the index, the work tree, the map | 0 the commit may go on; 1 refused (a finding); 2 a usage error; 3 a check could not run (`tool-missing`) |
+| `commit-msg`   | the file holding the message                | the file, the map                 | 0 the message holds; 1 refused; 2 no file given                                                          |
+| `post-rewrite` | `amend` or `rebase`; `<old> <new>` on stdin | stdin, the changelog              | 0; 1 the rewrite record could not be written (git ignores a post-rewrite hook's exit)                    |
+| `post-merge`   | `1` for a squash merge, else `0`            | the changelog                     | 0; 1 a lock or version file could not be refreshed (git ignores it)                                      |
+
+Any exit but 0 of `pre-commit` and `commit-msg` stops the commit, as git
+reads a hook's exit. A hook runs at the top of the work tree; `--root`
+names it explicitly. The hooks need git and `relmap` on `PATH`, write
+only what the table of hooks above says, and never commit. A hook that edits the
+message before relmap reads it (one that strips trailers an agent
+adds) runs first and hands the edited file on.
 
 ## Locks
 

@@ -266,6 +266,11 @@ codes! {
     /// A path under `map.local/` is staged.
     STAGED_LOCAL_PATH = "RELMAP-HOOK007", "staged-local-path", Error,
         "<path> lies under map.local/, which belongs to one machine and is never committed; unstage it (git restore --staged <path>)";
+    /// `hook install` under a `core.hooksPath` of the global or system
+    /// git configuration: that directory has no hook of a name relmap
+    /// installs, so git runs none of that name in the repository.
+    HOOK_NOT_REACHED = "RELMAP-HOOK008", "hook-not-reached", Warning,
+        "core.hooksPath <dir> has no <hook>: git runs no <hook> hook in this repository, so relmap's <path> never runs";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,
@@ -577,6 +582,9 @@ codes! {
     /// of them, so every run covers its whole group.
     MEMBERS_NOT_HANDED = "RELMAP-RUN025", "members-not-handed", Warning,
         "the <form> form of <action> hands its tool none of the files it selects: it runs over its whole group, and a narrower request is widened";
+    /// An action declares an option twice, or `filter` as a switch.
+    OPTION_SHAPE = "RELMAP-RUN026", "option-shape", Error,
+        "<action> declares the option <option> <how>";
     // ---- tool choice: RUN040-RUN049 ----
     /// A `choose` names an action the map does not have in effect, or a
     /// concern no action in effect serves.
@@ -699,6 +707,17 @@ codes! {
     /// A deploy action is named outside `relmap deploy`.
     DEPLOY_ACTION_NAMED = "RELMAP-REQ035", "deploy-action-named", Error,
         "<action> is a deploy action: only relmap deploy runs it";
+    /// An option of the request (`--option`, `--filter`) that no action
+    /// of the request takes.
+    OPTION_NOT_TAKEN = "RELMAP-REQ036", "option-not-taken", Error,
+        "no action this request plans takes the option <option>";
+    /// An option given without the value an action takes it with, or
+    /// with one where an action takes it as a switch.
+    OPTION_VALUE = "RELMAP-REQ037", "option-value", Error,
+        "<action> takes the option <option> <how>";
+    /// A scoped action is asked for on a request that names no path.
+    UNSCOPED = "RELMAP-REQ038", "unscoped", Error,
+        "<action> runs only on a request that names its paths (scoped)";
     /// A tool ended with an exit code its action lists neither as ok
     /// nor as findings.
     UNEXPECTED_EXIT = "RELMAP-EXE001", "unexpected-exit", Error,
@@ -980,8 +999,8 @@ codes! {
         "configure <file> unit \"<root>\": <reason>";
 
     // ---- the commit policy (RELMAP-COMMIT0xx) ------------------------------
-    /// A commit subject does not follow the declared style, or is empty
-    /// or ends in whitespace.
+    /// A commit subject breaks the declared style, types, scopes or
+    /// forms, or is empty or ends in whitespace.
     COMMIT_STYLE = "RELMAP-COMMIT001", "commit-style", Error,
         "<commit>: the subject <reason>";
     /// A commit subject is longer than `max-subject`.
@@ -993,13 +1012,13 @@ codes! {
     /// A commit message ends in trailers the policy forbids.
     COMMIT_TRAILERS = "RELMAP-COMMIT004", "commit-trailers", Error,
         "<commit>: the message ends in trailers (<trailers>); the policy allows none";
-    /// The commit is about to be authored as an identity `map.local/`
-    /// does not name.
+    /// The commit is, or would be, authored as an identity a list of
+    /// authors in effect does not name.
     COMMIT_AUTHOR = "RELMAP-COMMIT005", "commit-author", Error,
-        "the commit would be authored as <identity>, which the map's local commits block does not name (<expected>)";
-    /// A `commits` block declares what belongs to another layer: an
-    /// author in a committed map document, or the policy under
-    /// `map.local/`; or several committed blocks.
+        "<commit> authored as <identity>, which the <layer> commits block does not name (<expected>)";
+    /// A `commits` block declares what belongs to another layer (the
+    /// rules under `map.local/`), several committed blocks, or rules
+    /// that cannot hold together or do not read.
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
     /// A commit subject holds an uppercase character.
@@ -1012,6 +1031,18 @@ codes! {
     /// repository, or one HEAD does not descend from.
     COMMIT_FLOOR = "RELMAP-COMMIT009", "commit-floor", Error,
         "the floor <floor> <reason>";
+    /// A commit message lacks a trailer the policy requires, or holds
+    /// one it forbids, or one whose value is none the map names.
+    COMMIT_TRAILER = "RELMAP-COMMIT010", "commit-trailer", Error,
+        "<commit>: the message <reason>";
+    /// The commit is, or would be, committed as an identity a list of
+    /// committers in effect does not name.
+    COMMIT_COMMITTER = "RELMAP-COMMIT011", "commit-committer", Error,
+        "<commit> committed as <identity>, which the <layer> commits block does not name (<expected>)";
+    /// A commit message is not UTF-8, or holds a carriage return that
+    /// ends no line.
+    COMMIT_TEXT = "RELMAP-COMMIT012", "commit-text", Error,
+        "<commit>: the message <reason>";
 
     // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------
     /// A discovery could not be carried out: its command did not exit
