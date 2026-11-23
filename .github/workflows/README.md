@@ -58,8 +58,10 @@ A repository whose default branch is not `main` names its own under
 | push to the default branch      | `check`, then `plan`; with releases planned: `build`, `publish`, then `npm`, `oci`, `store`, `homebrew` |
 |                                 | `verify` beside them, whenever a line has a current release                                             |
 
-- **check** sets up relmap (setup-relmap, with its caches) and runs
-  `relmap check` and `relmap test`, each with `check-args` and
+- **check** sets up relmap (setup-relmap, with its caches), runs
+  `relmap install` (the map's install actions, such as `pnpm install`,
+  where their probes say they are needed), then `relmap check` and
+  `relmap test`, each with `check-args` and
   `test-args`. A map that declares no test makes `relmap test` withhold
   its verdict; the job says so in a notice and passes instead.
 - **plan** runs [release-plan](../actions/release-plan/README.md) once
@@ -92,6 +94,7 @@ A repository whose default branch is not `main` names its own under
 | `app-id`                         | `vars.RELMAP_APP_ID`         | the relmap App's ID; onboarding writes it into the caller file                                                 |
 | `checks`                         | `true`                       | run `relmap check`                                                                                             |
 | `tests`                          | `true`                       | run `relmap test`                                                                                              |
+| `install`                        | `true`                       | run `relmap install` first: the install actions the map declares, where needed                                 |
 | `releases`                       | `auto`                       | `auto`, `true` or `false`; see [Releases](#releases)                                                           |
 | `version`                        |                              | install this relmap release, `X.Y.Z`, instead of the relmap of the commit `uses:` names                        |
 | `relmap-ref`                     |                              | build relmap from this branch, tag or commit instead                                                           |

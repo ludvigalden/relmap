@@ -42,6 +42,14 @@ on:
         description: Run `relmap test` on every push and pull request; a map that declares no test runs none.
         type: boolean
         default: true
+      install:
+        description: >-
+          Run `relmap install` before the checks and tests: each install
+          action the map declares (pnpm install, say) where its probe
+          says it is needed. Without it, a check that needs the
+          dependencies withholds its verdict.
+        type: boolean
+        default: true
       releases:
         description: >-
           On a push to the default branch: `auto` publishes what decide
@@ -198,6 +206,10 @@ jobs:
           # nothing of their own.
           save-cache: ${{ github.event_name == 'push' }}
           working-directory: ${{ inputs.working-directory }}
+      - name: relmap install
+        if: inputs.install && (inputs.checks || inputs.tests)
+        working-directory: ${{ inputs.working-directory }}
+        run: relmap install
       - name: relmap check
         if: inputs.checks
         working-directory: ${{ inputs.working-directory }}

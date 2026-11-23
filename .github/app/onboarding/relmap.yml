@@ -37,6 +37,7 @@ jobs:
       # Overrides, each shown with its default.
       # checks: true
       # tests: true
+      # install: true
       # releases: auto
       # version: ""
       # relmap-ref: ""
