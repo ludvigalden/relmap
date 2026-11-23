@@ -11188,6 +11188,23 @@ case libs-go-tidy-no-go-line
     stdout "rule":"mod-tidy","severity":"error","message":"go mod tidy would change this file","detail":null,"path":"go.mod"
 
 
+# A go line without a patch (go 1.25) stands for that line's first
+# release: the go found is older, so the toolchain is fetched, and the
+# archive asked for is go1.25.0's, the one the module proxy serves. (No
+# recording answers curl, so the install itself fails.)
+case libs-go-toolchain-patchless-line
+    kind relmap
+    fixture run/libs/go
+    layer run/libs/go-patchless
+    env STUB_TOOLS %tree%/rec/versions
+    env STUB_ROOT %tree%
+    env STUB_LOG %case%/log
+    step stub link %case%/bin go curl
+    run tools install go.go
+    exit 3
+    file-holds %case%/log /golang.org/toolchain/@v/v0.0.1-go1.25.0.
+
+
 # go.build: records without errors.
 case libs-go-build-clean
     kind relmap

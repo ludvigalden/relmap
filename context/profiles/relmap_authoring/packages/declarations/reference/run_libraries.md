@@ -187,7 +187,9 @@ compiler (a manifest it cannot read, a build script that failed) is a
 The tool `go.go` is pinned by the `toolchain` line of `go.mod`, else
 its `go` line, and runs with `GOTOOLCHAIN=local`, so the go that runs
 is the one resolved; a missing toolchain is installed from the Go
-module proxy's toolchain archive. `go.golangci-lint` needs `go.go`
+module proxy's toolchain archive. A `go` line without a patch number
+(`go 1.25`) stands for that line's first release, `1.25.0`, as go
+itself reads it; any installed `1.25.x` satisfies it. `go.golangci-lint` needs `go.go`
 first on its PATH, as do `go.mockery` and `go.staticcheck`. go, golangci-lint,
 gofumpt, mockery and staticcheck list their versions from their tags
 and install a default version where nothing pins one. A package directory is a target: tools are handed

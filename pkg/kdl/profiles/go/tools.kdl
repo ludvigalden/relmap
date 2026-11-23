@@ -44,9 +44,11 @@ profile go layer=ecosystem {
         cache build env=GOCACHE scope=user
         provide host
         // The toolchain as the Go module proxy serves it, the archive
-        // go itself switches toolchains with.
+        // go itself switches toolchains with. A go line without a patch
+        // (go 1.25) asks for that line's first release, go1.25.0, as go
+        // itself reads it; the proxy has no go1.25 archive.
         provide recipe {
-            fetch "https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go{version}.{os}-{arch}.zip" {
+            fetch "https://proxy.golang.org/golang.org/toolchain/@v/v0.0.1-go{version.major}.{version.minor}.{version.patch}.{os}-{arch}.zip" {
                 os linux="linux" macos="darwin"
                 arch x64="amd64" arm64="arm64"
             }
