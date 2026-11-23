@@ -1,0 +1,8 @@
+// A floor on a branch the case leaves beside HEAD.
+repo demo {
+    commits {
+        style conventional
+        max-subject 72
+        floor "side"
+    }
+}

@@ -1,0 +1,12 @@
+// The same policy with an open type set: any lowercase type reads
+// as conventional.
+repo demo {
+    commits {
+        style conventional
+        max-subject 72
+        body #false
+        trailers #false
+        types open
+        floor "main"
+    }
+}

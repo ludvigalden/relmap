@@ -1,0 +1,8 @@
+// A repository for the commit policy alone: a map that holds the tree,
+// and variants/ carrying the messages its cases commit. Each case
+// builds the history its window needs with git itself; the check is
+// the `commits` task and whatever a map this small asks for.
+repo demo {
+    import "$relmap/profiles/core/profile.kdl"
+    area "map" "variants"
+}

@@ -1,0 +1,11 @@
+// The policy every case starts from: conventional, lowercase,
+// short, and nothing but the subject, from the floor commit on.
+repo demo {
+    commits {
+        style conventional
+        max-subject 72
+        body #false
+        trailers #false
+        floor "main"
+    }
+}

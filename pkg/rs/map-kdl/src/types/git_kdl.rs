@@ -21,6 +21,13 @@ enum_type! {
     }
 }
 
+enum_type! {
+    exhaustive;
+    pub enum CommitTypes {
+        "open" => Open,
+    }
+}
+
 object_type! {
     exhaustive;
     pub struct Gitignore {
@@ -85,6 +92,8 @@ object_type! {
         "max-subject" => max_subject: ::core::option::Option<i64>,
         "body" => body: ::core::option::Option<bool>,
         "trailers" => trailers: ::core::option::Option<bool>,
+        "floor" => floor: ::core::option::Option<String>,
+        "types" => types: ::core::option::Option<CommitTypes>,
         "authors" => authors: ::std::vec::Vec<CommitAuthor>,
     }
 }
@@ -101,6 +110,7 @@ object_type! {
 pub(crate) const TYPES: &[::kdlith_engine::TypeShape] = &[
     <GitignoreMode as ::kdlith_engine::Shaped>::SHAPE,
     <CommitStyle as ::kdlith_engine::Shaped>::SHAPE,
+    <CommitTypes as ::kdlith_engine::Shaped>::SHAPE,
     <Gitignore as ::kdlith_engine::Shaped>::SHAPE,
     <Track as ::kdlith_engine::Shaped>::SHAPE,
     <Ignore as ::kdlith_engine::Shaped>::SHAPE,

@@ -112,9 +112,39 @@ pub(crate) fn gather(root: &Path, decls: &Decls, options: &Options) -> Gathered 
     gathered
 }
 
-/// The `commits` task of `relmap check`: each commit since the base (a
-/// merge aside) checked against the policy the map declares. `None`
-/// when the map declares none; a skipped task when no base is known.
+/// What the declared floor resolves to: the commit the range starts
+/// after, or why it cannot.
+enum Floor {
+    /// The sha of a commit HEAD descends from.
+    At(String),
+    /// It names no commit of this repository.
+    Missing,
+    /// It names a commit HEAD does not descend from.
+    Aside,
+}
+
+/// Resolves the floor as git reads it, against HEAD. The peel to a
+/// commit makes a hash that names no object fail, and a tag resolve to
+/// what it points at.
+fn floor(root: &Path, floor: &str) -> Floor {
+    let Some(resolved) = git(
+        root,
+        &["rev-parse", "--verify", &format!("{floor}^{{commit}}")],
+    ) else {
+        return Floor::Missing;
+    };
+    match git(root, &["merge-base", &resolved, "HEAD"]) {
+        Some(base) if base == resolved => Floor::At(resolved),
+        _ => Floor::Aside,
+    }
+}
+
+/// The `commits` task of `relmap check`: each commit of the window the
+/// policy names (a merge aside) checked against the rules the map
+/// declares. The window starts after an explicit `--base`, else after
+/// the declared floor, else after the merge base with the branch's
+/// upstream or `origin/HEAD`. `None` when the map declares no policy; a
+/// skipped task when no start is known.
 pub(crate) fn policy_task(
     root: &Path,
     declared: &run_model::Declarations,
@@ -155,18 +185,53 @@ pub(crate) fn policy_task(
         case_errors: Vec::new(),
         said: Default::default(),
     };
-    let Some(base) = base(root, options) else {
-        record.status = TaskStatus::Skipped;
-        record.cause = Some(Cause::Skip(SkipReason::NoBase));
-        record.detail = Some(
-            "no --base was given and the branch has no upstream or origin/HEAD to start from"
-                .to_owned(),
-        );
-        return Some((record, Vec::new()));
-    };
-    let range = format!("{base}..HEAD");
-    let listed = git(root, &["rev-list", "--reverse", "--no-merges", &range]).unwrap_or_default();
     let mut findings = Vec::new();
+    // The commit the window starts after, and how its start was named.
+    let mut from_floor = false;
+    let start = if let Some(base) = &options.base {
+        Some(base.clone())
+    } else if let Some(declared) = &policy.floor {
+        from_floor = true;
+        match floor(root, declared) {
+            Floor::At(sha) => Some(sha),
+            broken => {
+                let mut finding = run_model::record::Finding::new("commits", None);
+                finding.rule = Some(diagnostics::COMMIT_FLOOR.code().to_owned());
+                finding.severity = run_model::model::Severity::Error;
+                finding.message = format!(
+                    "the floor {declared} {}",
+                    match broken {
+                        Floor::Missing => "names no commit of this repository",
+                        _ => "names a commit HEAD does not descend from",
+                    }
+                );
+                findings.push(finding);
+                base(root, options)
+            }
+        }
+    } else {
+        base(root, options)
+    };
+    let Some(start) = start else {
+        if findings.is_empty() {
+            record.status = TaskStatus::Skipped;
+            record.cause = Some(Cause::Skip(SkipReason::NoBase));
+            record.detail = Some(
+                "no --base was given and the branch has no upstream or origin/HEAD to start from"
+                    .to_owned(),
+            );
+            return Some((record, Vec::new()));
+        }
+        record.detail =
+            Some("the floor broke and nothing else names where the window starts".to_owned());
+        record.findings = findings.len() as u64;
+        record.status = TaskStatus::Findings;
+        record.failed = true;
+        record.seconds = started.elapsed().as_secs_f64();
+        return Some((record, findings));
+    };
+    let range = format!("{start}..HEAD");
+    let listed = git(root, &["rev-list", "--reverse", "--no-merges", &range]).unwrap_or_default();
     let mut checked = 0;
     for sha in listed.lines().filter(|line| !line.is_empty()) {
         let Some(message) = git(root, &["log", "-1", "--format=%B", sha]) else {
@@ -184,8 +249,9 @@ pub(crate) fn policy_task(
         }
     }
     record.detail = Some(format!(
-        "{checked} commit(s) since {}",
-        &base[..base.len().min(12)]
+        "{checked} commit(s) since {}{}",
+        &start[..start.len().min(12)],
+        if from_floor { " (the floor)" } else { "" }
     ));
     record.findings = findings.len() as u64;
     if !findings.is_empty() {

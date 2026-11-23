@@ -2,7 +2,7 @@
 //! identities a commit may be authored as (`map.local/`). The caller
 //! reads messages and identity from git.
 
-use map_kdl::types::CommitStyle;
+use map_kdl::types::{CommitStyle, CommitTypes};
 use map_model::{Finding, Site};
 use regex::Regex;
 
@@ -48,6 +48,12 @@ pub struct Policy {
     pub body: bool,
     /// Whether trailer lines may end the message.
     pub trailers: bool,
+    /// The commit at or before which no message is checked: anything
+    /// git resolves, read again at every check.
+    pub floor: Option<String>,
+    /// Whether any type of the open form reads as conventional, not
+    /// only the known list.
+    pub open_types: bool,
 }
 
 /// One identity a commit may be authored as.
@@ -78,6 +84,8 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
             max_subject: None,
             body: true,
             trailers: true,
+            floor: None,
+            open_types: false,
         });
         if let Some(style) = value.style {
             policy.conventional = style == CommitStyle::Conventional;
@@ -90,6 +98,12 @@ pub fn policy(declared: &Declarations) -> Option<Policy> {
         }
         if let Some(trailers) = value.trailers {
             policy.trailers = trailers;
+        }
+        if let Some(floor) = &value.floor {
+            policy.floor = Some(floor.clone());
+        }
+        if let Some(types) = value.types {
+            policy.open_types = types == CommitTypes::Open;
         }
     }
     found
@@ -162,9 +176,16 @@ pub fn check(policy: &Policy, commit: &str, message: &str) -> Vec<Problem> {
         found.push(style("ends in whitespace".to_owned()));
     }
     if policy.conventional {
-        let form = Regex::new(
-            r"^(?<type>[a-z]+)(\((?<scope>[^()\s][^()]*)\))?(?<bang>!)?: (?<description>\S.*)$",
-        )
+        // An open policy takes any type of the form its consumers write;
+        // the closed one the known list below.
+        let form = Regex::new(&format!(
+            r"^(?<type>{})(\((?<scope>[^()\s][^()]*)\))?(?<bang>!)?: (?<description>\S.*)$",
+            if policy.open_types {
+                r"[a-z0-9/@_-]+"
+            } else {
+                r"[a-z]+"
+            }
+        ))
         .expect("constant pattern");
         match form.captures(subject) {
             None => found.push(style(
@@ -172,13 +193,25 @@ pub fn check(policy: &Policy, commit: &str, message: &str) -> Vec<Problem> {
             )),
             Some(parts) => {
                 let kind = &parts["type"];
-                if !CONVENTIONAL_TYPES.contains(&kind) {
+                if !policy.open_types && !CONVENTIONAL_TYPES.contains(&kind) {
                     found.push(style(format!(
                         "starts with {kind}, which is no conventional type ({})",
                         CONVENTIONAL_TYPES.join(", ")
                     )));
                 }
             }
+        }
+        if subject.chars().any(char::is_uppercase) {
+            found.push(Problem {
+                code: &diagnostics::COMMIT_CASE,
+                message: format!("{commit}: the subject is not lowercase"),
+            });
+        }
+        if subject.ends_with('.') {
+            found.push(Problem {
+                code: &diagnostics::COMMIT_PERIOD,
+                message: format!("{commit}: the subject ends in a period"),
+            });
         }
     }
     if let Some(max) = policy.max_subject {
@@ -272,12 +305,14 @@ pub fn vet(declared: &Declarations) -> Vec<Finding> {
         let rules = value.style.is_some()
             || value.max_subject.is_some()
             || value.body.is_some()
-            || value.trailers.is_some();
+            || value.trailers.is_some()
+            || value.floor.is_some()
+            || value.types.is_some();
         if layer == Layer::Local {
             if rules {
                 findings.push(Finding::new(
                     &diagnostics::COMMIT_DECLARATION,
-                    "commits in map.local/: the rules a message follows hold for every machine; declare style, max-subject, body and trailers in map/".to_owned(),
+                    "commits in map.local/: the rules a message follows hold for every machine; declare style, max-subject, body, trailers, floor and types in map/".to_owned(),
                     commits.site.clone(),
                 ));
             }

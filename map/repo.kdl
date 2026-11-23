@@ -18,6 +18,17 @@ repo relmap {
         committed-tests strict
     }
 
+    // The messages a commit carries: a lowercase conventional subject
+    // alone, trailers included. History before the floor commit is not
+    // judged; it predates the rule.
+    commits {
+        style conventional
+        max-subject 72
+        body #false
+        trailers #false
+        floor "bea167b290c9c825a75bf54196ae79b01dbd84fa"
+    }
+
     // Where relmap looks: the crates, the schemas and profile library,
     // the harness, the stress script, the context profiles, the internal
     // context tree, this map with its release line, the changelog, the

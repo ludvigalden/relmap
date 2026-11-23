@@ -1,0 +1,8 @@
+// A floor that names no commit of the repository the cases build.
+repo demo {
+    commits {
+        style conventional
+        max-subject 72
+        floor "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+    }
+}

@@ -1002,6 +1002,16 @@ codes! {
     /// `map.local/`; or several committed blocks.
     COMMIT_DECLARATION = "RELMAP-COMMIT006", "commit-declaration", Error,
         "<what>: <reason>";
+    /// A commit subject holds an uppercase character.
+    COMMIT_CASE = "RELMAP-COMMIT007", "commit-case", Error,
+        "<commit>: the subject is not lowercase";
+    /// A commit subject ends in a period.
+    COMMIT_PERIOD = "RELMAP-COMMIT008", "commit-period", Error,
+        "<commit>: the subject ends in a period";
+    /// The declared floor of the commit policy names no commit of the
+    /// repository, or one HEAD does not descend from.
+    COMMIT_FLOOR = "RELMAP-COMMIT009", "commit-floor", Error,
+        "the floor <floor> <reason>";
 
     // ---- discovery of a suite's cases (RELMAP-EXE040…050) ------------------
     /// A discovery could not be carried out: its command did not exit

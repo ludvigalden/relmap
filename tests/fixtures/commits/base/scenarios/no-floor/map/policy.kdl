@@ -1,0 +1,10 @@
+// The policy without a floor: the window then starts where the
+// branch resolves a base.
+repo demo {
+    commits {
+        style conventional
+        max-subject 72
+        body #false
+        trailers #false
+    }
+}

@@ -18428,7 +18428,7 @@ case commits-style
     step git commit -q -m base
     run hook run commit-msg msg/style
     exit 1
-    errors RELMAP-COMMIT001
+    stderr RELMAP-COMMIT001
     stderr the subject does not read TYPE(SCOPE): DESCRIPTION
 
 case commits-type
@@ -18440,7 +18440,7 @@ case commits-type
     step git commit -q -m base
     run hook run commit-msg msg/type
     exit 1
-    errors RELMAP-COMMIT001
+    stderr RELMAP-COMMIT001
     stderr starts with feature, which is no conventional type
 
 case commits-long
@@ -18452,7 +18452,7 @@ case commits-long
     step git commit -q -m base
     run hook run commit-msg msg/long
     exit 1
-    errors RELMAP-COMMIT002
+    stderr RELMAP-COMMIT002
     stderr the subject is 47 characters long; the policy allows 40
 
 case commits-body
@@ -18464,7 +18464,7 @@ case commits-body
     step git commit -q -m base
     run hook run commit-msg msg/body
     exit 1
-    errors RELMAP-COMMIT003
+    stderr RELMAP-COMMIT003
 
 case commits-trailers
     kind relmap
@@ -18475,7 +18475,7 @@ case commits-trailers
     step git commit -q -m base
     run hook run commit-msg msg/trailers
     exit 1
-    errors RELMAP-COMMIT004
+    stderr RELMAP-COMMIT004
     stderr ends in trailers (Co-authored-by)
 
 # Comment lines and what follows the scissors line are no part of the
@@ -18543,7 +18543,7 @@ case commits-author-refused
     env GIT_AUTHOR_NAME Someone
     run hook run pre-commit
     exit 1
-    errors RELMAP-COMMIT005
+    stderr RELMAP-COMMIT005
     stderr would be authored as Someone <fixture@example.invalid>
 
 case commits-author-matches
@@ -19156,7 +19156,7 @@ case commits-merge-written
     step git commit -q -m base
     run hook run commit-msg msg/merge-written
     exit 1
-    errors RELMAP-COMMIT001
+    stderr RELMAP-COMMIT001
     stderr the subject does not read TYPE(SCOPE): DESCRIPTION
 
 case commits-merge-pr
@@ -23813,6 +23813,267 @@ case tracked-ignored-generated-gitignore-reported-once
     stderr RELMAP-FILE011
     stderr-lacks RELMAP-POL003
     stderr-lacks git ignores not reported
+
+# ---- the commit policy (commits/base) ---------------------------------
+#
+# A repository whose variants/ hold the messages its cases commit; each
+# case builds its history with git itself, the floor naming main's tip
+# where a scenario says so, and the check is the `commits` task over
+# whatever else a map this small asks for.
+
+# Conventional subjects pass, scoped and scopeless, over the window the
+# floor names.
+case commit-policy-conventional-subjects-pass
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    step stub write variants/track.txt three
+    step git add -A
+    step git commit -q -F variants/scopeless.txt
+    run check
+    exit 0
+    stderr commits          check clean
+    stderr 2 commit(s) since
+    stderr (the floor)
+    stderr-lacks RELMAP-COMMIT
+
+# Each ruled rule refuses what breaks it: the subject too long.
+case commit-policy-long-subject-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/long.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT002
+    stderr the subject is 73 characters long; the policy allows 72
+
+# An uppercase character in the subject.
+case commit-policy-uppercase-subject-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/upper.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT007
+    stderr the subject is not lowercase
+
+# A subject ending in a period.
+case commit-policy-trailing-period-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/period.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT008
+    stderr the subject ends in a period
+
+# A body after the subject.
+case commit-policy-body-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/body.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT003
+    stderr the message has a body
+
+# A trailer paragraph ending the message.
+case commit-policy-trailers-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/trailers.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT004
+    stderr the message ends in trailers
+
+# A type outside the known list.
+case commit-policy-unknown-type-refused
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/nontype.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT001
+    stderr starts with add, which is no conventional type
+
+# `types open` takes any lowercase type as conventional, where the
+# closed list refuses the same subject.
+case commit-policy-open-types-accept-the-unknown
+    kind relmap
+    fixture commits/base
+    overlay open
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/opentype.txt
+    run check
+    exit 0
+    stderr commits          check clean
+    stderr-lacks no conventional type
+
+case commit-policy-open-type-refused-when-closed
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/opentype.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT001
+    stderr starts with deps, which is no conventional type
+
+# The commit at the floor itself is not judged: history before the rule
+# stays as it is.
+case commit-policy-floor-covers-the-floor-commit
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-bad.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    run check
+    exit 0
+    stderr commits          check clean
+    stderr 1 commit(s) since
+    stderr-lacks RELMAP-COMMIT
+
+# A floor that names no commit of the repository is a finding of its
+# own; nothing else names where the window starts, so nothing is
+# checked against the rules.
+case commit-policy-floor-naming-nothing-refused
+    kind relmap
+    fixture commits/base
+    overlay floor-gone
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT009
+    stderr the floor deadbeefdeadbeefdeadbeefdeadbeefdeadbeef names no commit of this repository
+
+# A floor on a commit HEAD does not descend from is a finding too.
+case commit-policy-floor-aside-from-head-refused
+    kind relmap
+    fixture commits/base
+    overlay floor-side
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c side
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    step git switch main
+    step stub write variants/track.txt three
+    step git add -A
+    step git commit -q -F variants/ok.txt
+    run check
+    exit 1
+    stderr RELMAP-COMMIT009
+    stderr the floor side names a commit HEAD does not descend from
+
+# Without a floor and without a branch to start from, the task is
+# skipped; an explicit --base is a window of its own.
+case commit-policy-without-floor-or-base-skips
+    kind relmap
+    fixture commits/base
+    overlay no-floor
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/upper.txt
+    run check
+    exit 0
+    stderr commits          check skipped
+    stderr no-base
+    stderr-lacks not lowercase
+
+# An explicit --base names the window even where a floor is declared.
+case commit-policy-explicit-base-wins-over-the-floor
+    kind relmap
+    fixture commits/base
+    overlay policy
+    step git init -q -b main
+    step git add -A
+    step git commit -q -F variants/base-ok.txt
+    step git switch -c work
+    step stub write variants/track.txt two
+    step git add -A
+    step git commit -q -F variants/upper.txt
+    run check --base HEAD
+    exit 0
+    stderr commits          check clean
+    stderr 0 commit(s) since
+    stderr-lacks not lowercase
 
 # ---- engine discovery, its cache, and the case protocol ----------------
 #

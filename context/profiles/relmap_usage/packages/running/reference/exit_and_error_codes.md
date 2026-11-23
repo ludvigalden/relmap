@@ -330,6 +330,9 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-COMMIT004 | error   | a commit message ends in trailers and the policy says `trailers #false`                                                                                              |
 | RELMAP-COMMIT005 | error   | the pre-commit hook: the commit would be authored as an identity the local `commits` block does not name                                                             |
 | RELMAP-COMMIT006 | error   | a `commits` block in the wrong layer: an `author` in `map/`, the rules in `map.local/`, or two committed blocks                                                      |
+| RELMAP-COMMIT007 | error   | a commit subject holds an uppercase character under `style conventional`                                                                                             |
+| RELMAP-COMMIT008 | error   | a commit subject ends in a period under `style conventional`                                                                                                         |
+| RELMAP-COMMIT009 | error   | the declared `floor` names no commit of the repository, or one `HEAD` does not descend from                                                                          |
 
 | Code          | Level | Condition (`vet map`; a run verb refuses to start, exit 2)                                                                                  |
 | ------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------- |

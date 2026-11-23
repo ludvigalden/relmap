@@ -304,6 +304,7 @@ commits {
     max-subject 72
     body #false
     trailers #false
+    floor "1a2b3c4"
 }
 // map.local/ only
 commits {
@@ -314,12 +315,15 @@ commits {
 ```
 
 - `style conventional`: the subject reads `TYPE(SCOPE)!: DESCRIPTION`,
-  the scope and the `!` optional, TYPE one of `build changelog chore ci
+  the scope and the `!` optional, lowercase throughout
+  (`RELMAP-COMMIT007` refuses an uppercase character, `RELMAP-COMMIT008`
+  a subject ending in a period), TYPE one of `build changelog chore ci
 docs feat fix perf refactor revert style test` (`RELMAP-COMMIT001`,
   which also refuses an empty subject or one ending in whitespace).
   `changelog` is not a Conventional Commits type: it is the type of the
   commits that only write changelog records, which the core layer
-  exempts from coverage (`changelog_config.md`).
+  exempts from coverage (`changelog_config.md`). `types open` widens
+  TYPE to any word of the form `[a-z0-9/@_-]+`.
 - `max-subject N`: the subject's length in characters
   (`RELMAP-COMMIT002`).
 - `body #false`: nothing but the subject, and the trailers where they
@@ -327,6 +331,10 @@ docs feat fix perf refactor revert style test` (`RELMAP-COMMIT001`,
 - `trailers #false`: no final paragraph of `Key: value` lines
   (`Co-authored-by: …`, `RELMAP-COMMIT004`); `#true` (default) allows
   them.
+- `floor REV`: the commit at or before which no message is checked;
+  anything git resolves (a hash, a tag, a branch), read again at every
+  check. `RELMAP-COMMIT009` when it names no commit of the repository,
+  or one `HEAD` does not descend from.
 - Subjects git writes itself (its merge messages `Merge branch '…'`,
   `Merge branches '…'`, `Merge remote-tracking branch '…'`, `Merge
 commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
@@ -336,9 +344,10 @@ commit '…'`, `Merge tag '…'`, a forge's `Merge pull request #N …`;
   message.
 
 The policy is checked by `relmap check`, as its `commits` task, over
-the commits from the base (`--base`, else the merge base with the
-branch's upstream or `origin/HEAD`) to `HEAD`, merges aside; without a
-base the task is skipped (`no-base`). The `commit-msg` hook checks the
+the commits of its window to `HEAD`, merges aside: the window starts
+after an explicit `--base`, else after the declared `floor`, else after
+the merge base with the branch's upstream or `origin/HEAD`; without a
+start the task is skipped (`no-base`). The `commit-msg` hook checks the
 message being committed and refuses one that breaks it. The git
 library's `git.commit-lint` stays for repositories with a commitlint
 configuration.
