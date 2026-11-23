@@ -185,6 +185,27 @@ case tern-vet-map
     exit 0
     stdout ok: vet map documents=7
 
+# A sources manifest that names only a source of the repository's own
+# leaves $relmap at the embedded library, so the map's library imports
+# still resolve.
+case tern-vet-map-sources-without-library
+    kind relmap
+    fixture tern
+    overlay sources-without-library
+    run vet map
+    exit 0
+    stdout ok: vet map documents=7
+
+# A manifest that declares relmap still re-points it: here at a tree
+# holding no profiles, so the library imports fail.
+case tern-vet-map-sources-library-elsewhere
+    kind relmap
+    fixture tern
+    overlay sources-library-elsewhere
+    run vet map
+    exit 1
+    stderr KDLITH-LOC
+
 case tern-vet-changelog
     kind relmap
     fixture tern

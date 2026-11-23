@@ -1311,16 +1311,59 @@ fn extensions() -> Extensions {
 }
 
 /// Reader options rooted at `root`. A repository's own sources manifest
-/// decides where `$relmap/` resolves; without one, it is the library
+/// may declare where `$relmap/` resolves; a manifest that declares no
+/// `relmap` source, like no manifest at all, leaves it the library
 /// embedded in this binary.
 fn read_options(root: &Path) -> ReadOptions {
-    let options = ReadOptions::new().with_root(root);
+    let mut options = ReadOptions::new().with_root(root);
     let manifest = root.join(SOURCES_MANIFEST);
+    let mut declared = false;
     if manifest.is_file() {
-        options.with_sources_manifest(manifest)
+        declared = declares_library(&manifest);
+        options = options.with_sources_manifest(manifest);
+    }
+    if declared {
+        options
     } else {
         options.with_source(library::SOURCE, library::tree())
     }
+}
+
+/// Whether the sources manifest at `path` declares `source relmap`:
+/// the host may not register a name the manifest declares. An unreadable
+/// manifest counts as not declaring it; kdlith reports why on load.
+fn declares_library(path: &Path) -> bool {
+    let fits =
+        std::fs::metadata(path).is_ok_and(|meta| meta.len() <= kdlith_engine::MAX_DOCUMENT_BYTES);
+    let Some(text) = fits.then(|| std::fs::read_to_string(path).ok()).flatten() else {
+        return false;
+    };
+    let mut parser = kdlith_parse::Parser::new(&text);
+    let mut open: Vec<(String, usize)> = Vec::new();
+    while let Ok(Some(event)) = parser.next_event() {
+        match event.item {
+            kdlith_parse::Event::Node { name, .. } => open.push((name.into_owned(), 0)),
+            kdlith_parse::Event::Entry(entry) if entry.name.is_none() => {
+                let in_sources = matches!(open.as_slice(), [(root, _), (node, _)]
+                    if root == "sources" && node == "source");
+                if let Some((_, arguments)) = open.last_mut() {
+                    let first = *arguments == 0;
+                    *arguments += 1;
+                    if in_sources
+                        && first
+                        && matches!(&entry.value, kdlith_parse::Value::String(name) if name == library::SOURCE)
+                    {
+                        return true;
+                    }
+                }
+            }
+            kdlith_parse::Event::End => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// The documents a reading starts from: files under the root, or

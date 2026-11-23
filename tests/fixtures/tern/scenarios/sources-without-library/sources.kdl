@@ -1,0 +1,5 @@
+// Names a source of the repository's own and none for $relmap, which
+// stays the library embedded in relmap.
+sources {
+    source tern-pkg dir="pkg"
+}

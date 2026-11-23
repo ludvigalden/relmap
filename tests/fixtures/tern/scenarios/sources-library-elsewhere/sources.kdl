@@ -1,0 +1,6 @@
+// Re-points $relmap at a tree holding no profiles, so every import of
+// the library fails to resolve.
+sources {
+    source tern-pkg dir="pkg"
+    source relmap dir="pkg"
+}

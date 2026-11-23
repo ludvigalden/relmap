@@ -28,6 +28,10 @@ sources {
 }
 ```
 
+A manifest that declares other sources but no `relmap` source, such as
+one kept for a code generator's own sources, leaves `$relmap/` at the
+embedded library.
+
 An unpinned directory source is reported with its tree digest, and the
 digest pins the source so its tree is checked on every reading.
 
