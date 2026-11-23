@@ -1,0 +1,8 @@
+// The cloudflare and kubernetes run libraries, imported after tern's
+// profiles. The cases put recorded wrangler and helm answers on PATH
+// (fixtures/rec/<scenario>/<tool>/<key>), so the shipped probe and
+// apply scripts run as they would against the services.
+repo tern {
+    import "$relmap/profiles/cloudflare/tools.kdl"
+    import "$relmap/profiles/kubernetes/tools.kdl"
+}
