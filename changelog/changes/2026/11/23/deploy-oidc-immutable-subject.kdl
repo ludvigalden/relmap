@@ -1,0 +1,8 @@
+change deploy-oidc-immutable-subject {
+    summary "Document the immutable OIDC subject form for deploy identities"
+    category changed
+    impact public
+    touches "@repo"
+    commit "25a26d954084171c500468bad3a6ee5c3d1ab342"
+    detail "The deploy library's README now names GitHub's immutable subject form, repo:OWNER@OWNER_ID/REPO@REPO_ID:environment:E, beside the default one, and recommends trusting both wherever a cloud identity matches the subject."
+}
