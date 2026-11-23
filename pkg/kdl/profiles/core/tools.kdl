@@ -607,6 +607,11 @@ profile core layer=core {
     }
     action workflow-lint kind=lint tool=core.actionlint default=off {
         about "Lints GitHub Actions workflows"
+        // actionlint checks each run: script with the shellcheck it finds
+        // on PATH and skips them, without a word, where it finds none: the
+        // pinned shellcheck goes on the task's PATH, so a machine without
+        // one judges the scripts as a CI runner, which has one, does.
+        needs-tool core.shellcheck
         on files {
             classes github-workflow
             not-tags fixture
