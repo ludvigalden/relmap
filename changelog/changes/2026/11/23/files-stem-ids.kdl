@@ -1,0 +1,8 @@
+change files-stem-ids {
+    summary "Name a files suite's cases by their file stems"
+    category added
+    impact public
+    touches "context" "input:library" "pkg/rs/map-kdl" "pkg/rs/test-model" "tools/relmap"
+    commit "ccca3357cbc07ce6a67b5db8d716f8247c9ea774"
+    detail "discover static files takes id=path or id=stem. With id=stem each case is named by its file's name up to the last `.`, wherever below the root the file lies, and two files of one stem are one case found twice (RELMAP-EXE042), so the suite is not discovered; id=path, the default, keeps the path from the root. Any other enumerator refuses an id (RELMAP-TST006)."
+}
