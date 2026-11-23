@@ -4,6 +4,7 @@
 !/*.md
 !/*.toml
 !/.betterleaksignore
+!/.editorconfig
 !/.gitattributes
 !/.github/
 !/.gitignore

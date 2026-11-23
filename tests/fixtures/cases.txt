@@ -11817,6 +11817,33 @@ case libs-web-editorconfig
     exit 1
     records expect/editorconfig.jsonl
 
+# core.editorconfig-check: a tree the rules hold for, nothing found.
+case libs-web-editorconfig-clean
+    kind relmap
+    fixture run/libs/web
+    env STUB_TOOLS %tree%/rec/editorconfig-clean:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin editorconfig-checker
+    run check --only core.editorconfig-check --json
+    exit 0
+    records expect/editorconfig-clean.jsonl
+
+# core.editorconfig-check: the configuration is required, so a tree
+# without .editorconfig cannot run it; the skip says so and the run is
+# vacuous, which no verdict is read from.
+case libs-web-editorconfig-missing
+    kind relmap
+    fixture run/libs/web
+    remove .editorconfig
+    env STUB_TOOLS %tree%/rec/editorconfig:%tree%/rec/versions
+    env STUB_ROOT %tree%
+    step stub link %case%/bin editorconfig-checker
+    run check --only core.editorconfig-check
+    exit 3
+    stderr core.editorconfig-check@.
+    stderr config-missing: no .editorconfig at or above .
+    stderr vacuous (config-missing)
+
 # Markdown: two trailing spaces are a line break; one is trailing
 # whitespace, which the general check leaves to this one.
 case libs-web-markdown-whitespace
