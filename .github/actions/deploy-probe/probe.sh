@@ -173,5 +173,13 @@ fi
 if [ "$mode" = verify ]; then
   say "$environment complete: $complete; missing: $missing; drifted: $drifted"
 else
-  say "probed $(jq '.deployments | length' "$live") deployment(s) of $environment${prepared:+; saved plans under $prepared}"
+  saved=""
+  if [ -n "$prepared" ]; then
+    if jq -e '[.deployments[] | .prepared // empty] | length > 0' "$live" >/dev/null; then
+      saved="; saved plans under $prepared"
+    else
+      saved="; no plan to save"
+    fi
+  fi
+  say "probed $(jq '.deployments | length' "$live") deployment(s) of $environment$saved"
 fi

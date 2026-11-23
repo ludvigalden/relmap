@@ -68,6 +68,9 @@ check "asks relmap without --prepare, with --drift and --now" eval \
   'asked "probe --env staging --branch main --remote origin --drift --now 2026-11-22T11:58:02Z"'
 check "saves nothing, says so" eval '[ ! -e "$out_dir/prepared" ] && is prepared ""'
 
+FAKE_RELMAP_SCENARIO=complete INPUT_ENVIRONMENT=production run "split, and nothing to plan" 0 "probed 2 deployment(s) of production; no plan to save" probe
+check "claims no saved plans" eval '! said "saved plans"'
+
 FAKE_RELMAP_SCENARIO=complete INPUT_ENVIRONMENT=production INPUT_MODE=verify \
   run "verify: everything live" 0 "production complete: true; missing: \[\]; drifted: \[\]" probe
 check "prepares nothing and outputs complete" eval \
