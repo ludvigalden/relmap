@@ -11,6 +11,7 @@ Cargo.lock linguist-generated
 /**/CHANGELOG.md linguist-generated
 /**/Cargo.lock linguist-generated
 /changelog/versions/** linguist-generated
+/pkg/rs/cases-kdl/** linguist-generated
 /pkg/rs/changelog-kdl/** linguist-generated
 /pkg/rs/map-kdl/** linguist-generated
 /pkg/rs/tools-kdl/** linguist-generated

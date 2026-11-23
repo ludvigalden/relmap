@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "pkg/rs/cases-kdl",
     "pkg/rs/changelog-model",
     "pkg/rs/changelog-kdl",
     "pkg/rs/diagnostics",

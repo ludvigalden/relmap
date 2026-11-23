@@ -103,6 +103,7 @@ const FILES: &[(&str, &str)] = embed![
     "profiles/wasm/tools.kdl",
     "profiles/zig/profile.kdl",
     "profiles/zig/tools.kdl",
+    "schemas/cases/root.kdl",
     "schemas/changelog/changes.kdl",
     "schemas/changelog/config.kdl",
     "schemas/changelog/releases.kdl",

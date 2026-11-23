@@ -1,0 +1,712 @@
+// The fixture case schema: the format the fixture harness reads its
+// cases from, one document per group of cases. It is internal to this
+// repository's harness and makes no stability promise; relmap itself
+// never reads it.
+//
+// A document holds an optional `defaults` node first, then named
+// `case` and `table` nodes. A case either runs one command against its
+// expectations or holds `check` nodes, each a command with its own
+// expectations run in one composed tree. A table holds a `template` and
+// `row` nodes, each row one case. What the harness checks across
+// fields (a run unless the case is a history, what may combine with
+// in-history) stays with the harness.
+schema cases version="0" {
+    types {
+        // A case, check, table or row name.
+        string Name {
+            pattern #"[a-z0-9]+(?:[.-][a-z0-9]+)*"#
+        }
+        string Text {
+            min-length 1
+        }
+        // A path under tests/fixtures, the composed tree or the case's
+        // own directory; the harness checks where it may point.
+        string RelPath {
+            min-length 1
+        }
+        string Code {
+            pattern #"[A-Z]+-[A-Z]+[0-9]+"#
+        }
+        string EnvName {
+            pattern #"[A-Za-z_][A-Za-z0-9_]*"#
+        }
+        string Hash {
+            pattern #"[0-9a-f]{40}"#
+        }
+        enum Kind {
+            member relmap description="The relmap binary"
+            member kdlith description="The kdlith binary"
+            member history description="No command; the materialised history is checked"
+            member program description="A program the case's PATH resolves"
+        }
+
+        // What a case composes and runs in; every field is optional
+        // here, so `defaults` can supply what its cases share.
+        object Setup {
+            field kind "optional<Kind>"
+            field fixture "optional<RelPath>"
+            field overlay "optional<RelPath>"
+            field layers "list<Layer>"
+            field path-without "list<Text>"
+            field remove "list<RelPath>"
+            field renames "list<PathPair>"
+            field symlinks "list<PathPair>"
+            field config-home "optional<RelPath>"
+            field in-history "optional<InHistory>"
+            field remote-tags "optional<RemoteTags>"
+            field shallow "optional<Integer>"
+            field steps "list<Step>"
+            field env "list<EnvVar>"
+            field unset "list<EnvName>"
+            field cwd "optional<RelPath>"
+            field signal "optional<Signal>"
+            field settle "optional<Decimal>"
+        }
+        object Case {
+            field name Name
+            field kind "optional<Kind>"
+            field fixture "optional<RelPath>"
+            field overlay "optional<RelPath>"
+            field layers "list<Layer>"
+            field path-without "list<Text>"
+            field remove "list<RelPath>"
+            field renames "list<PathPair>"
+            field symlinks "list<PathPair>"
+            field config-home "optional<RelPath>"
+            field in-history "optional<InHistory>"
+            field remote-tags "optional<RemoteTags>"
+            field shallow "optional<Integer>"
+            field steps "list<Step>"
+            field env "list<EnvVar>"
+            field unset "list<EnvName>"
+            field cwd "optional<RelPath>"
+            field signal "optional<Signal>"
+            field settle "optional<Decimal>"
+            field run "optional<list<String>>"
+            field expects "list<Expect>"
+            field checks "list<Check>"
+        }
+        // One command of a scenario case and what it must show.
+        object Check {
+            field name Name
+            field run "list<String>"
+            field expects "list<Expect>"
+        }
+        object Table {
+            field name Name
+            field template Template
+            field rows "list<Row>"
+        }
+        // A table's case, with %row.KEY% standing for a row's values.
+        object Template {
+            field kind "optional<Kind>"
+            field fixture "optional<RelPath>"
+            field overlay "optional<RelPath>"
+            field layers "list<Layer>"
+            field path-without "list<Text>"
+            field remove "list<RelPath>"
+            field renames "list<PathPair>"
+            field symlinks "list<PathPair>"
+            field config-home "optional<RelPath>"
+            field in-history "optional<InHistory>"
+            field remote-tags "optional<RemoteTags>"
+            field shallow "optional<Integer>"
+            field steps "list<Step>"
+            field env "list<EnvVar>"
+            field unset "list<EnvName>"
+            field cwd "optional<RelPath>"
+            field signal "optional<Signal>"
+            field settle "optional<Decimal>"
+            field run "list<String>"
+            field expects "list<Expect>"
+        }
+        // A fixed set of values, so a row's spelling is checked here.
+        object Row {
+            field name Name
+            field only "optional<Text>"
+            field target "optional<Text>"
+            field rec "optional<Text>"
+            field verb "optional<Text>"
+            field layer "optional<Text>"
+            // The row's expected exit status, in place of the template's.
+            field exit "optional<Integer>"
+        }
+
+        object Layer {
+            field dir RelPath
+            field at "optional<RelPath>"
+        }
+        object PathPair {
+            field from RelPath
+            field to RelPath
+        }
+        object InHistory {
+            field hash "optional<Hash>"
+        }
+        object RemoteTags {
+            field file RelPath
+            field unfetched Bool {
+                fallback #false
+            }
+        }
+        object Signal {
+            field name Text
+            field file RelPath
+        }
+        object EnvVar {
+            field name EnvName
+            field value String
+        }
+        object Command {
+            field words "list<String>"
+        }
+        // Setup commands, in the order written: a step must exit 0, a
+        // try may exit with anything.
+        union Step {
+            variant step Command
+            variant try Command
+        }
+
+        object ExitCode {
+            field code Integer
+        }
+        object Contains {
+            field text Text
+        }
+        object Codes {
+            field codes "list<Code>"
+        }
+        object NoNode {
+            field file RelPath
+            field node Text
+        }
+        object FileRef {
+            field file RelPath
+        }
+        object JsonAt {
+            field file RelPath
+            field pointer Text
+        }
+        object Written {
+            field file RelPath
+            field oracle RelPath
+        }
+        object FileText {
+            field file RelPath
+            field text Text
+        }
+        object Overlap {
+            field file RelPath
+            field most Integer
+        }
+        // The expectations, in the order written.
+        union Expect {
+            variant exit ExitCode
+            variant stdout Contains
+            variant stderr Contains
+            variant stdout-lacks Contains
+            variant stderr-lacks Contains
+            variant errors Codes
+            variant absent NoNode
+            variant json FileRef
+            variant json-fixture FileRef
+            variant stdout-bytes FileRef
+            variant json-at JsonAt
+            variant written Written
+            variant records FileRef
+            variant file-holds FileText
+            variant file-lacks FileText
+            variant no-file FileRef
+            variant no-files-below FileRef
+            variant overlap Overlap
+        }
+    }
+
+    // What composes a case's tree, and what checks its command.
+    group setups defaults case template
+    group expecting case check template
+
+    node defaults role=record type=Setup {
+        field kind property=kind
+        field fixture property=fixture
+        field overlay {
+            from {
+                child overlay {
+                    argument 0
+                }
+            }
+        }
+        field layers {
+            from {
+                children layer
+            }
+        }
+        field path-without {
+            from {
+                children path-without {
+                    args
+                }
+            }
+        }
+        field remove {
+            from {
+                children remove {
+                    args
+                }
+            }
+        }
+        field renames {
+            from {
+                children rename
+            }
+        }
+        field symlinks {
+            from {
+                children symlink
+            }
+        }
+        field config-home {
+            from {
+                child config-home {
+                    argument 0
+                }
+            }
+        }
+        field in-history child=in-history
+        field remote-tags child=remote-tags
+        field shallow {
+            from {
+                child shallow {
+                    argument 0
+                }
+            }
+        }
+        field steps {
+            from {
+                children step
+                children try
+            }
+        }
+        field env {
+            from {
+                children env
+            }
+        }
+        field unset {
+            from {
+                children unset {
+                    args
+                }
+            }
+        }
+        field cwd {
+            from {
+                child cwd {
+                    argument 0
+                }
+            }
+        }
+        field signal child=signal
+        field settle {
+            from {
+                child settle {
+                    argument 0
+                }
+            }
+        }
+    }
+
+    node case role=record type=Case {
+        field name arg=0
+        field kind property=kind
+        field fixture property=fixture
+        field overlay {
+            from {
+                child overlay {
+                    argument 0
+                }
+            }
+        }
+        field layers {
+            from {
+                children layer
+            }
+        }
+        field path-without {
+            from {
+                children path-without {
+                    args
+                }
+            }
+        }
+        field remove {
+            from {
+                children remove {
+                    args
+                }
+            }
+        }
+        field renames {
+            from {
+                children rename
+            }
+        }
+        field symlinks {
+            from {
+                children symlink
+            }
+        }
+        field config-home {
+            from {
+                child config-home {
+                    argument 0
+                }
+            }
+        }
+        field in-history child=in-history
+        field remote-tags child=remote-tags
+        field shallow {
+            from {
+                child shallow {
+                    argument 0
+                }
+            }
+        }
+        field steps {
+            from {
+                children step
+                children try
+            }
+        }
+        field env {
+            from {
+                children env
+            }
+        }
+        field unset {
+            from {
+                children unset {
+                    args
+                }
+            }
+        }
+        field cwd {
+            from {
+                child cwd {
+                    argument 0
+                }
+            }
+        }
+        field signal child=signal
+        field settle {
+            from {
+                child settle {
+                    argument 0
+                }
+            }
+        }
+        field run {
+            from {
+                child run {
+                    args
+                }
+            }
+        }
+        field expects {
+            from {
+                children-group expectations
+            }
+        }
+        field checks {
+            from {
+                children check
+            }
+        }
+    }
+
+    node check type=Check parent=case {
+        field name arg=0
+        field run {
+            from {
+                child run {
+                    args
+                }
+            }
+        }
+        field expects {
+            from {
+                children-group expectations
+            }
+        }
+    }
+
+    node table role=record type=Table {
+        field name arg=0
+        field template child=template
+        field rows {
+            from {
+                children row
+            }
+        }
+        children template min-occurs=1 max-occurs=1
+    }
+
+    node template type=Template parent=table {
+        field kind property=kind
+        field fixture property=fixture
+        field overlay {
+            from {
+                child overlay {
+                    argument 0
+                }
+            }
+        }
+        field layers {
+            from {
+                children layer
+            }
+        }
+        field path-without {
+            from {
+                children path-without {
+                    args
+                }
+            }
+        }
+        field remove {
+            from {
+                children remove {
+                    args
+                }
+            }
+        }
+        field renames {
+            from {
+                children rename
+            }
+        }
+        field symlinks {
+            from {
+                children symlink
+            }
+        }
+        field config-home {
+            from {
+                child config-home {
+                    argument 0
+                }
+            }
+        }
+        field in-history child=in-history
+        field remote-tags child=remote-tags
+        field shallow {
+            from {
+                child shallow {
+                    argument 0
+                }
+            }
+        }
+        field steps {
+            from {
+                children step
+                children try
+            }
+        }
+        field env {
+            from {
+                children env
+            }
+        }
+        field unset {
+            from {
+                children unset {
+                    args
+                }
+            }
+        }
+        field cwd {
+            from {
+                child cwd {
+                    argument 0
+                }
+            }
+        }
+        field signal child=signal
+        field settle {
+            from {
+                child settle {
+                    argument 0
+                }
+            }
+        }
+        field run {
+            from {
+                child run {
+                    args
+                }
+            }
+        }
+        field expects {
+            from {
+                children-group expectations
+            }
+        }
+    }
+
+    node row type=Row parent=table {
+        field name arg=0
+        field only property=only
+        field target property=target
+        field rec property=rec
+        field verb property=verb
+        field layer property=layer
+        field exit property=exit
+    }
+
+    // ---- setup ----------------------------------------------------------
+
+    node layer type=Layer {
+        parents group=setups
+        field dir arg=0
+        field at property=at
+    }
+    node rename type=PathPair {
+        parents group=setups
+        field from arg=0
+        field to arg=1
+    }
+    node symlink type=PathPair {
+        parents group=setups
+        field from arg=0
+        field to arg=1
+    }
+    node in-history type=InHistory {
+        parents group=setups
+        field hash arg=0
+    }
+    node remote-tags type=RemoteTags {
+        parents group=setups
+        field file arg=0
+        field unfetched property=unfetched
+    }
+    node step type=Command {
+        parents group=setups
+        field words {
+            from {
+                args
+            }
+        }
+    }
+    node try type=Command {
+        parents group=setups
+        field words {
+            from {
+                args
+            }
+        }
+    }
+    node env type=EnvVar {
+        parents group=setups
+        field name arg=0
+        field value arg=1
+    }
+    node signal type=Signal {
+        parents group=setups
+        field name arg=0
+        field file arg=1
+    }
+
+    // ---- expectations ---------------------------------------------------
+
+    group expectations exit stdout stderr stdout-lacks stderr-lacks errors absent json json-fixture stdout-bytes json-at written records file-holds file-lacks no-file no-files-below overlap
+
+    node exit type=ExitCode {
+        parents group=expecting
+        field code arg=0
+    }
+    node stdout type=Contains {
+        parents group=expecting
+        field text arg=0
+    }
+    node stderr type=Contains {
+        parents group=expecting
+        field text arg=0
+    }
+    node stdout-lacks type=Contains {
+        parents group=expecting
+        field text arg=0
+    }
+    node stderr-lacks type=Contains {
+        parents group=expecting
+        field text arg=0
+    }
+    node errors type=Codes {
+        parents group=expecting
+        field codes {
+            from {
+                args
+            }
+        }
+    }
+    node absent type=NoNode {
+        parents group=expecting
+        field file arg=0
+        field node arg=1
+    }
+    node json type=FileRef {
+        parents group=expecting
+        field file arg=0
+    }
+    node json-fixture type=FileRef {
+        parents group=expecting
+        field file arg=0
+    }
+    node stdout-bytes type=FileRef {
+        parents group=expecting
+        field file arg=0
+    }
+    node json-at type=JsonAt {
+        parents group=expecting
+        field file arg=0
+        field pointer arg=1
+    }
+    node written type=Written {
+        parents group=expecting
+        field file arg=0
+        field oracle arg=1
+    }
+    node records type=FileRef {
+        parents group=expecting
+        field file arg=0
+    }
+    node file-holds type=FileText {
+        parents group=expecting
+        field file arg=0
+        field text arg=1
+    }
+    node file-lacks type=FileText {
+        parents group=expecting
+        field file arg=0
+        field text arg=1
+    }
+    node no-file type=FileRef {
+        parents group=expecting
+        field file arg=0
+    }
+    node no-files-below type=FileRef {
+        parents group=expecting
+        field file arg=0
+    }
+    node overlap type=Overlap {
+        parents group=expecting
+        field file arg=0
+        field most arg=1
+    }
+
+    document {
+        first {
+            exactly-one defaults case table
+        }
+        following case table
+    }
+}

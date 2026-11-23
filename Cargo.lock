@@ -156,6 +156,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "cases-kdl"
+version = "0.3.2"
+dependencies = [
+ "kdlith-diagnostic",
+ "kdlith-engine",
+ "kdlith-model",
+ "kdlith-schema-kdl",
+]
+
+[[package]]
 name = "cc"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
