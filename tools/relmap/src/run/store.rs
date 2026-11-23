@@ -24,10 +24,10 @@ pub(crate) enum ToolsCommand {
     /// List every tool the map and its libraries declare: its pin, and
     /// what the local lock records it resolved to on this host
     List(ToolsArgs),
-    /// Resolve the named tools, or every tool in use (what a check, fix,
-    /// test or install of the whole repository would use, and what the
-    /// map needs outside its runs), installing what a recipe provides,
-    /// and record what was resolved in map.local/tools.lock.kdl
+    /// Resolve the named tools, or every tool in use (what a whole-repository
+    /// check, fix, test or install would use, and what the map needs outside
+    /// its runs), installing what a recipe provides; the local lock records
+    /// what was resolved
     Install(ToolsInstallArgs),
     /// Say, for the named tools or every tool in use, whether it can be
     /// had as things stand and why not, installing nothing
