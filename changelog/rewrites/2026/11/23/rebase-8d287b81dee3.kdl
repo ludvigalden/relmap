@@ -1,0 +1,14 @@
+rewrite rebase-8d287b81dee3 mode=hook {
+    reason "rewritten by git rebase"
+    replace from="0d35f3b2e387997125884379735f3b371298db56" to="8d287b81dee3e9d00269107f95ccc871bb70c75d" committed="2026-11-23T23:02:41Z"
+    replace from="1bf24cbaac344f578756fd3150ac09b57fc01a79" to="2c28422408acc1d3c83f0a9df248728289d7f8bc" committed="2026-11-23T23:01:42Z"
+    replace from="1db18b5b1aa4eb7f611234846a7c1866dd41275a" to="633c27dd2458bab94e401d26b7d354e49602e9bc" committed="2026-11-23T23:14:15Z"
+    replace from="1f61ca55e9326103c4f0c92fdbf3af722cdbef2f" to="7047db75948196eb0ca51913d76d303e3bf4627f" committed="2026-11-23T19:45:26Z"
+    replace from="25a26d954084171c500468bad3a6ee5c3d1ab342" to="4cd4b43a0e126f077ff1afe2d563c1aa5e9ec9c1" committed="2026-11-23T23:02:35Z"
+    replace from="52ff4eafaad03e4c3ade6bc578a9ed3dc1d74516" to="0fc13efb144c589ed447a73948d631aafa6fa910" committed="2026-11-23T23:14:04Z"
+    replace from="8506a719980488a5f719b3cedc14503f553f3012" to="3fe3271d88465254a92fce0f4260030049cea294" committed="2026-11-23T23:12:18Z"
+    replace from="8c85ed17e7b975af5fae4434a3a301e0ba7333ea" to="5f26b3de1b532eee782fd2b553094709875e962c" committed="2026-11-23T22:14:17Z"
+    replace from="94f8167b827310ebe23e3a9ece035a5f6192b1c7" to="cc43881a01351068173dc2b63e7b353dfc1d9b5a" committed="2026-11-23T22:37:02Z"
+    replace from="ae11ce699603318def61b81213b4531600d0d032" to="b5375493b07227b1770ab1ad3ac3879fdd385422" committed="2026-11-23T22:47:53Z"
+    replace from="eaf48c3911c117219fdbf13b38bb35a1a41ae5da" to="a5a02a6055fb1a6b98fa482bd78fd34822f3ebf3" committed="2026-11-23T22:48:05Z"
+}
