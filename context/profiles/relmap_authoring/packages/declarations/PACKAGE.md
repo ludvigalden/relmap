@@ -62,9 +62,11 @@ Read on demand:
   change may add, the `tests allow` exceptions and the tracked files
   git ignores — `reference/committed_tests.md`
 - what a repository refuses to publish: the `scan` block's patterns
-  (authored, from a named set, denied tokens), the built-in
-  `core.work-ref` set, disabling a pattern, accepting a match, the
-  window of history and what `map.local/` may say —
+  (authored, from a named set, denied tokens), where a pattern reads
+  (`in=`: every line, comments, prose) and the languages lexed, the
+  built-in `core.work-ref` set, disabling a pattern, accepting a
+  match, markers in comments, the window of history and what
+  `map.local/` may say —
   `reference/pattern_scans.md`
 - how long a block of comments may grow: the `comments` block, what a
   block is and how it is counted, the built-in kinds and their

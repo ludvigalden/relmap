@@ -363,12 +363,12 @@ where the row names none) for the tasks that need it, and fails
 | RELMAP-POL002 | warning | as many test names left an edited file as came to it: taken for renamed tests                                                                                                                                       |
 | RELMAP-POL003 | error   | git tracks a file the repository's own `.gitignore` files ignore; by the policy's mode, as `RELMAP-POL001`                                                                                                          |
 
-| Code          | Level | Condition (the `scan` task of `relmap check`; `vet map` for `POL007`)                                                                                                         |
-| ------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| RELMAP-POL004 | error | a pattern of the scan matches a tracked file's line, a tracked path, or a commit's message, added line or touched path of the window, and no disable or acceptance excuses it |
-| RELMAP-POL005 | info  | the disables or acceptances of the scan in force for one target and reason, with that reason; said on every run                                                               |
-| RELMAP-POL006 | error | an acceptance excuses nothing: the file is not the content it was pinned to, the commit is outside the window, or the pattern matches nothing there                           |
-| RELMAP-POL007 | error | a declaration of the scan cannot be used as written: an unknown set or pattern for its layer, a pattern named `deny` or twice, a misshapen acceptance or window               |
+| Code          | Level | Condition (the `scan` task of `relmap check`; `vet map` for `POL007`)                                                                                                                              |
+| ------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RELMAP-POL004 | error | a pattern of the scan matches a tracked file's line in its scope, a tracked path, or a commit's message, added line or touched path of the window, and no disable, acceptance or marker excuses it |
+| RELMAP-POL005 | info  | the disables or acceptances of the scan in force for one target and reason, with that reason, and each marker with its reason and the matches it excused; said on every run                        |
+| RELMAP-POL006 | error | an acceptance excuses nothing: the file is not the content it was pinned to, the commit is outside the window, or the pattern matches nothing there                                                |
+| RELMAP-POL007 | error | a declaration of the scan cannot be used as written: an unknown set or pattern for its layer, a pattern named `deny` or twice, a misshapen acceptance, marker or window                            |
 
 | Code          | Level | Condition (the `comments` task of `relmap check`; `vet map` for `POL010`)                                                              |
 | ------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------- |
