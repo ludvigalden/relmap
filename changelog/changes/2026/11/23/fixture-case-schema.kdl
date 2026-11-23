@@ -1,0 +1,8 @@
+change fixture-case-schema {
+    summary "Add the internal fixture case schema and the reader generated from it"
+    category internal
+    impact internal
+    touches "input:library" "tools/relmap"
+    commit "14f054cdae11861ebd085d04a3c829115afb1194"
+    detail "A cases schema joins the embedded library, with a reader generated from it by the readers-cases action. A document holds optional defaults, then named cases, each either one run with its expectations or a set of checks run in one composed tree, and tables whose rows fill a template. The schema is internal to the fixture harness and promises no stability; nothing reads it yet. The library holds one more file, so the library-check cases count 106."
+}
