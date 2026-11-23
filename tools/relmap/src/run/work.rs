@@ -65,6 +65,7 @@ fn refused(json: bool, cause: Cause, exit: Exit) -> Exit {
             skipped: Vec::new(),
             map_local: Vec::new(),
             failed_by_exit: Vec::new(),
+            below_threshold: Vec::new(),
             extra: Vec::new(),
             work: Some(WorkScope {
                 dirs: 0,

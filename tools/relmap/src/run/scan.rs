@@ -847,6 +847,7 @@ pub(super) fn record_named(task: &str) -> TaskRecord {
         provenance: run_model::record::Provenance::default(),
         output: None,
         failed: false,
+        below_threshold: false,
         partial: false,
         work: Vec::new(),
         env: None,

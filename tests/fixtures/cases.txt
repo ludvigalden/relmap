@@ -6579,19 +6579,101 @@ case run-fail-on-flag
     exit 0
     stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
 
-# A tool whose exit says it failed fails the run even when its findings
-# all lie below the threshold: --fail-on never turns a tool's own
-# failure green.
-case run-fail-on-tool-failed
+# The threshold judges a findings exit by the findings the parsers
+# read: a tool whose exit says it found something, and whose every
+# finding lies below --fail-on, passes the run; the findings are listed
+# and a note names the task.
+case run-fail-on-findings-exit-below
     kind relmap
     fixture run/base
     layer run/e7w
     step stub cp variants/failing.kdl map/e7w.kdl
     run check --fail-on error --json
+    exit 0
+    stderr note: demo.two@. exited with its findings code, and every finding it reported lies below the threshold, which passes it
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+    stdout "status":"findings"
+    stdout "severity":"warn","message":"another"
+    stdout "state":"complete","cause":null,"exit":0
+
+# The map's own `fail-on` judges it the same way.
+case run-fail-on-findings-exit-below-map
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp variants/fail-on.kdl map/fail-on.kdl
+    run check
+    exit 0
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 0
+
+# Without a threshold every finding fails, and the exit with it.
+case run-fail-on-findings-exit-default
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    run check
     exit 1
-    stderr note: demo.two@. exited with its findings code
+    stderr-lacks exited with its findings code
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+
+# A findings exit with an error among its findings fails at --fail-on
+# error; the warning beside it is listed.
+case run-fail-on-findings-exit-error
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp replay/two-failing-error/stdout replay/two-failing/stdout
+    run check --fail-on error --json
+    exit 1
+    stderr-lacks exited with its findings code
+    stderr 1 task(s): 1 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
+    stdout "state":"complete","cause":null,"exit":1
+
+# A findings exit whose output the parsers read nothing of keeps the
+# tool's verdict: no threshold judges what was not read.
+case run-fail-on-findings-exit-unread
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp replay/two-failing-unread/stdout replay/two-failing/stdout
+    run check --fail-on error --json
+    exit 3
+    errors RELMAP-EXE002
+    stdout "status":"error","cause":"nonzero-no-findings"
+    stdout "state":"withheld","cause":"nonzero-no-findings","exit":3
+
+# Under the `exit` parser the failure is its own finding, whatever
+# severity the map gives it: relmap read no finding of the tool's, and
+# the exit's verdict stands at any threshold.
+case run-fail-on-findings-exit-own-finding
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing-exit.kdl map/e7w.kdl
+    run check --fail-on error --json
+    exit 1
+    stderr note: demo.two@. exited with its findings code, and fails the run though none of its findings reaches the threshold
     stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
     stdout "state":"complete","cause":null,"exit":1
+
+# An exit that is neither ok nor findings says the tool could not run:
+# a tool error whatever it printed, never passed by the threshold.
+case run-fail-on-crash
+    kind relmap
+    fixture run/base
+    layer run/e7w
+    step stub cp variants/failing.kdl map/e7w.kdl
+    step stub cp replay/two-crashed/exit replay/two-failing/exit
+    step stub cp replay/two-crashed/stdout replay/two-failing/stdout
+    run check --fail-on error --json
+    exit 3
+    errors RELMAP-EXE001
+    stdout "status":"error","cause":"unexpected-exit"
+    stdout "state":"withheld","cause":"unexpected-exit","exit":3
 
 # Without a threshold the warning fails the run.
 case run-fail-on-default
@@ -6651,6 +6733,33 @@ case run-e7a-widened-all-outside
     stderr demo.lintu@.  check unverified
     stderr outside-request
     stderr 1 task(s): 0 error(s), 0 warning(s), 0 info, 0 hint(s); withheld (outside-request); exit 3
+
+# E7a. A widened task whose findings exit is judged by the threshold:
+# every finding it read, outside the request too, lies below it, so the
+# request was verified and has none.
+case run-e7a-widened-outside-below
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/outside-warn/exit replay/lint/exit
+    step stub cp replay/outside-warn/stdout replay/lint/stdout
+    run check a/one.txt --fail-on error --json
+    exit 0
+    stdout "status":"clean"
+    stdout "state":"complete","cause":null,"exit":0
+
+# E7a. A finding outside the request that reaches the threshold keeps
+# the exit's verdict, though the request's own finding lies below it.
+case run-e7a-widened-outside-at-threshold
+    kind relmap
+    fixture run/base
+    layer run/e7a
+    step stub cp replay/split/exit replay/lint/exit
+    step stub cp replay/split/stdout replay/lint/stdout
+    run check a/one.txt --fail-on error
+    exit 1
+    stderr note: demo.lintu@. exited with its findings code, and fails the run though none of its findings reaches the threshold
+    stderr 1 task(s): 0 error(s), 1 warning(s), 0 info, 0 hint(s); complete; exit 1
 
 # E7a. A finding inside the request is kept and the one outside is
 # filtered; the run is complete.

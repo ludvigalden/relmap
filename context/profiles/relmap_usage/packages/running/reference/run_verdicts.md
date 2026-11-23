@@ -70,7 +70,9 @@ contains the request (its package, its unit) is kept too. The filter
 applies to findings, never to the task's status: a widened task whose
 tool failed, or whose every finding lies outside the request while
 its exit says failure, is `unverified` (`outside-request`), and the
-run is `withheld`, not clean. A test action's failures are the
+run is `withheld`, not clean. Where every finding it read lies below
+the threshold (Findings and the threshold, below), the threshold
+judges the exit, and the task is `clean` for the request. A test action's failures are the
 exception: a failing test is kept wherever its file lies, since a
 request for a source file runs the tests that exercise it, and those
 lie elsewhere. An action declared `narrow skip` is not
@@ -185,11 +187,29 @@ report one finding at different severities, the higher severity is
 kept (and it is fixable when either says so).
 
 Any finding fails a complete run (exit 1) unless `--fail-on SEVERITY`,
-or the map's `fail-on`, raises the threshold. The threshold applies to
-findings, never to a tool's own verdict: a task whose exit code (or an
-`outcome` rule) says it found something fails the run even when every
-finding it reported lies below the threshold; the run stays
-`complete`, exits 1, and a note names the task.
+or the map's `fail-on`, raises the threshold.
+
+The threshold also judges a tool's findings exit (its exit code, or an
+`outcome findings` rule), wherever relmap reads each finding's severity
+from what the tool printed: a task whose exit says it found something,
+and whose every finding its parsers read lies below the threshold,
+fails nothing. Its findings are listed, the task is `findings`, the run
+is `complete` and exits 0, and a note names the task (the first, and
+how many more). A finding read outside the request counts too: one at
+the threshold keeps the exit's verdict.
+
+A tool's own verdict stands wherever relmap cannot read the findings
+behind it. A findings exit under the `exit` parser, whose finding is
+the failure itself whatever severity the map gives it, fails the run
+however the threshold lies: the run stays `complete`, exits 1, and a
+note names the task. A findings exit the parsers read nothing of
+(`nonzero-no-findings`), output they cannot read
+(`unparseable-output`), and an exit that is neither `ok` nor
+`findings` (`unexpected-exit`, a tool that could not run) or a signal
+(`killed`) are tool errors: the run is `withheld`, exit 3, never
+passed by the threshold. A prerequisite's findings exit still means
+that what it was to produce cannot be relied on, whatever its findings
+(Gates, below).
 
 ## Order
 

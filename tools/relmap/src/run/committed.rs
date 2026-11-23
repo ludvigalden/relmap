@@ -816,6 +816,7 @@ pub(crate) fn task(
         provenance: run_model::record::Provenance::default(),
         output: None,
         failed: !findings.is_empty(),
+        below_threshold: false,
         partial: false,
         work: Vec::new(),
         env: None,

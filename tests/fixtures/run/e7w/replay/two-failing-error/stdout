@@ -1,0 +1,2 @@
+src/a.txt:4:1: warning: another
+src/a.txt:5:1: error: broken

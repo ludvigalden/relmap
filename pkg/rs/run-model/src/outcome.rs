@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use crate::index::{self, Index};
-use crate::model::{Decls, Form, FormName, Format, OutcomeClass, Ref, Stream};
+use crate::model::{Decls, Form, FormName, Format, OutcomeClass, Ref, Severity, Stream};
 use crate::parse::{self, ParseCx, ParseError, json, jsonpath};
 use crate::plan::{Mode, Task};
 use crate::record::{Finding, TestRecord};
@@ -42,6 +42,9 @@ pub struct Interpret<'a> {
     pub roots: &'a [String],
     /// The request, for the filter on widened tasks.
     pub scope: &'a Scope,
+    /// The run's threshold, which judges a findings exit by the findings
+    /// the parsers read; absent: any finding fails.
+    pub fail_on: Option<Severity>,
 }
 
 /// How the output is read.
@@ -80,6 +83,11 @@ pub struct TaskResult {
     /// this means what it was to produce cannot be relied on, whatever
     /// the findings.
     pub failure: bool,
+    /// A findings exit the threshold passes: each finding was read with
+    /// its severity, in the request or not, and lies below `fail-on`.
+    /// It fails nothing, and still fails a prerequisite. Never set for
+    /// the `exit` parser's own finding or a failure nothing was read of.
+    pub below_threshold: bool,
 }
 
 impl TaskResult {
@@ -99,6 +107,7 @@ impl TaskResult {
             partial: false,
             satisfied: None,
             failure: false,
+            below_threshold: false,
         }
     }
 
@@ -435,6 +444,10 @@ pub fn interpret(
     });
     let failure = failure && !(findings.is_empty() && read > 0);
     result.failure = failure;
+    // A findings exit whose every finding the parsers read lies below
+    // the threshold fails nothing. Read before the request filter: one
+    // outside the request at the threshold keeps the exit's verdict.
+    result.below_threshold = failure && below(&findings, cx.fail_on);
 
     if let Some(why) = killed {
         result.partial = true;
@@ -512,7 +525,7 @@ pub fn interpret(
     let (kept, outside) = filter(cx.scope, task, findings);
     result.outside_request = outside.len();
     result.findings = kept;
-    if failure && result.findings.is_empty() && !outside.is_empty() {
+    if failure && !result.below_threshold && result.findings.is_empty() && !outside.is_empty() {
         // The tool failed on something outside the request: the request
         // was not verified, which is neither clean nor a finding in it.
         let mut places: Vec<String> = outside
@@ -545,6 +558,14 @@ pub fn interpret(
         TaskStatus::Findings
     };
     result
+}
+
+/// Whether findings the parsers read all lie below the threshold; not
+/// when none was read or no threshold is set.
+pub fn below(findings: &[Finding], fail_on: Option<Severity>) -> bool {
+    fail_on.is_some_and(|threshold| {
+        !findings.is_empty() && findings.iter().all(|finding| finding.severity < threshold)
+    })
 }
 
 /// A widened task whose tool failed cannot vouch for the request: it is

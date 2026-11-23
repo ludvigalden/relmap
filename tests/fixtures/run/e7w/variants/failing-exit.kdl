@@ -1,0 +1,14 @@
+// One linter whose output relmap does not read: its exit is the
+// verdict, which the map calls a warning, and its exit says it failed.
+repo demo {
+    action two kind=lint tool=demo.stub {
+        on files {
+            classes text
+        }
+        check "stub" "replay" "replay/two-failing" "{files}" {
+            ok 0
+            findings 1
+            parse core.exit severity=warn
+        }
+    }
+}
