@@ -47,6 +47,12 @@ reads (below). Its finding (`RELMAP-POL004`,
 A map document's own `deny` and `pattern` lines are no match: the line
 that refuses a token does not refuse itself.
 
+`unless="REGEX"` on a `pattern` line spares a match that lies inside a
+match of that expression on the same line: with
+`unless=#"\.work/[A-Za-z0-9._/-]*"#`, an id that is a step of a path
+under `.work/` is no match, and the same id elsewhere on the line still
+is.
+
 ## Where a pattern reads: `in=`
 
 `in=SCOPE` on a `pattern` line, or on a `use` line for every pattern of
@@ -69,19 +75,19 @@ comment a later commit dropped still fails in the history.
 
 The languages, by extension, and what their lexers read as comments:
 
-| Extensions                                                                                                   | Comments                                                     |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| `go`, `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts`, `vue`, `svelte`                                  | `//` and `/* */`; quoted strings, raw strings and templates  |
-| `c`, `h`, `cc`, `cpp`, `hpp`, `java`, `kt`, `cs`, `proto`, `json`, `jsonc`, `json5`, `scss`, `less`, `swift` | `//` and `/* */` (nested in Swift); quoted strings           |
-| `css`                                                                                                        | `/* */`                                                      |
-| `rs`                                                                                                         | `//` and nested `/* */`; strings, raw strings and characters |
-| `py`                                                                                                         | `#`; strings, prefixed and triple-quoted                     |
-| `sh`, `bash`, `zsh`                                                                                          | `#` where a word starts; quotes and here-documents           |
-| `yaml`, `yml`                                                                                                | `#` at a line's start or after a blank; quoted scalars       |
-| `toml`                                                                                                       | `#`; basic, literal and multi-line strings                   |
-| `kdl`                                                                                                        | `//` and nested `/* */`; quoted, raw and multi-line strings  |
-| `html`, `xml`, `svg`                                                                                         | `<!-- -->`                                                   |
-| `md`, `mdx`, `markdown`                                                                                      | `<!-- -->` outside code blocks and code spans                |
+| Extensions                                                                                                                       | Comments                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `go`, `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `mts`, `cts`, `vue`, `svelte`                                                      | `//` and `/* */`; quoted strings, raw strings and templates  |
+| `c`, `h`, `cc`, `cpp`, `cxx`, `hpp`, `hh`, `hxx`, `java`, `kt`, `cs`, `proto`, `json`, `jsonc`, `json5`, `scss`, `less`, `swift` | `//` and `/* */` (nested in Swift); quoted strings           |
+| `css`                                                                                                                            | `/* */`                                                      |
+| `rs`                                                                                                                             | `//` and nested `/* */`; strings, raw strings and characters |
+| `py`                                                                                                                             | `#`; strings, prefixed and triple-quoted                     |
+| `sh`, `bash`, `zsh`, `ksh`                                                                                                       | `#` where a word starts; quotes and here-documents           |
+| `yaml`, `yml`                                                                                                                    | `#` at a line's start or after a blank; quoted scalars       |
+| `toml`                                                                                                                           | `#`; basic, literal and multi-line strings                   |
+| `kdl`                                                                                                                            | `//` and nested `/* */`; quoted, raw and multi-line strings  |
+| `html`, `htm`, `xml`, `svg`                                                                                                      | `<!-- -->`                                                   |
+| `md`, `mdx`, `markdown`                                                                                                          | `<!-- -->` outside code blocks and code spans                |
 
 A lexer reads a language's comments and strings, not its whole grammar:
 a JavaScript regular expression literal is read as code, a YAML block
@@ -200,7 +206,8 @@ declared in a committed document, once.
 - `history` with both `from=` and `last=`, neither, twice, or under
   `map.local/`.
 
-A pattern that is no regular expression is `RELMAP-RUN001`. A `disable`,
+A pattern or an `unless=` that is no regular expression is
+`RELMAP-RUN001`. A `disable`,
 `accept` or `marker` without `reason=`, or an `in=` naming no scope,
 does not read.
 
