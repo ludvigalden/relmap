@@ -31558,9 +31558,11 @@ case scan-untracked-unread
     step stub cp variants/denied.txt src/draft.txt
     run check --only scan
     exit 1
+    stderr 4 tracked file(s)
     stderr src/a.txt:2: deny matches
-    stderr-lacks notes.txt
-    stderr-lacks draft.txt
+    stderr-lacks map.local/notes.txt
+    stderr-lacks draft.txt:2
+    stderr-lacks draft.txt:3
     stderr 2 error(s)
 
 # The token in a commit message fails the commit, at its line.
