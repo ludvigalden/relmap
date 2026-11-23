@@ -29,7 +29,8 @@ organization:
 
 The script runs these steps:
 
-1. It serves one page on `127.0.0.1:8617` and opens it. The page
+1. It serves one page on `127.0.0.1:8617` (`--port` or `--listen`
+   change it) and opens it. The page
    submits [manifest.json](manifest.json) to GitHub, where you confirm
    the new App.
 2. When GitHub sends the browser back, it trades the one-time code for
@@ -61,6 +62,34 @@ An organization's variable and secret, stored with `--visibility all`,
 reach every repository of the organization without this. Installing
 the App does the rest: [onboarding](#onboarding) proposes relmap's
 workflow to each repository and stores the key where it is needed.
+
+### On a headless host
+
+GitHub sends your browser back to the callback URL, which by default
+is `http://127.0.0.1:8617/callback`, so the browser must reach the
+script's port. When the script runs on another machine, forward that
+port from the machine with the browser. No options are needed:
+
+```bash
+ssh -L 8617:127.0.0.1:8617 host
+# on the host:
+.github/app/create.sh --no-open --repo you/one
+# then open http://127.0.0.1:8617/ in your local browser
+```
+
+Behind a tunnel or reverse proxy instead, bind the address the tunnel
+forwards to and give the public URL GitHub should send the browser to.
+The URL must end in `/callback`:
+
+```bash
+.github/app/create.sh --no-open --listen 0.0.0.0:8617 \
+  --callback-url https://tunnel.example/callback --repo you/one
+```
+
+The page is then `https://tunnel.example/`. A listen address other than
+loopback serves the one-time form to that whole network until the run
+ends; the run accepts only the answer carrying its own `state`, but
+keep the window short.
 
 ## What it may do
 
@@ -213,6 +242,8 @@ the secret can therefore reach the others. So:
 the browser's place and a fake `gh`. It covers:
 
 - the page and its manifest;
+- a callback URL and a listen address of your choosing, and a callback
+  URL not ending in `/callback`, which is refused;
 - a callback carrying another run's state, which is refused;
 - this run's callback;
 - the key's file mode;

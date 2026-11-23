@@ -41,7 +41,8 @@ EOF
 chmod +x "$work/bin/gh"
 export FAKE_LOG="$work/gh.log" FAKE_SECRETS="$work/secrets"
 
-# start ARGS...: runs create.sh in the background and waits for its page.
+# start ARGS...: runs create.sh in the background and waits for its page,
+# served on $listen when set.
 start() {
   : >"$FAKE_LOG"
   : >"$FAKE_SECRETS"
@@ -49,7 +50,7 @@ start() {
     "$here/create.sh" --no-open --port "$port" "$@" >"$work/stdout" 2>"$work/stderr" &
   pid=$!
   for _ in $(seq 1 50); do
-    curl -sf "http://127.0.0.1:$port/" >"$work/page" 2>/dev/null && return 0
+    curl -sf "http://${listen:-127.0.0.1:$port}/" >"$work/page" 2>/dev/null && return 0
     sleep 0.2
   done
   echo "create.sh never served its page:" && cat "$work/stderr"
@@ -111,6 +112,41 @@ check "a spent code fails the run (exit $code)" [ "$code" = 1 ]
 # The eval expands the variables its single quotes hold for it.
 # shellcheck disable=SC2016
 check "and stores nothing" eval '! grep -q "set " "$FAKE_LOG"'
+
+# A callback URL GitHub's answer would not reach is refused up front.
+code=0
+PATH="$work/bin:$PATH" XDG_CONFIG_HOME="$work/config" \
+  "$here/create.sh" --no-open --callback-url https://example.invalid/cb >/dev/null 2>"$work/stderr" || code=$?
+check "a callback URL not ending in /callback is refused (exit $code)" [ "$code" = 1 ]
+check "and says why" grep -q "must end in /callback" "$work/stderr"
+
+# Behind a tunnel: GitHub sends the browser to the given URL, while the
+# callback still arrives on the listen address.
+port=$((port + 1))
+start --repo octocat/tern --callback-url https://example.invalid/callback
+manifest="$(python3 -I -c 'import html,re,sys; print(html.unescape(re.search(r"name=\"manifest\" value=\"([^\"]*)\"", sys.stdin.read()).group(1)))' <"$work/page")"
+check "the manifest sends the browser to the callback URL" [ "$(jq -r .redirect_url <<<"$manifest")" = https://example.invalid/callback ]
+check "it prints the page under the callback URL" grep -q "https://example.invalid/" "$work/stderr"
+state="$(sed -n 's/.*?state=\([0-9a-f]*\)".*/\1/p' "$work/page")"
+curl -sf "http://127.0.0.1:$port/callback?code=the-code&state=$state" >/dev/null
+code=0
+wait "$pid" || code=$?
+check "the forwarded callback finishes it (exit $code)" [ "$code" = 0 ]
+
+# --listen chooses the address the page and the callback are served on.
+port=$((port + 1))
+other=$((port + 1))
+listen="127.0.0.1:$other"
+start --repo octocat/tern --listen "$listen"
+manifest="$(python3 -I -c 'import html,re,sys; print(html.unescape(re.search(r"name=\"manifest\" value=\"([^\"]*)\"", sys.stdin.read()).group(1)))' <"$work/page")"
+check "the page is served on the listen address" grep -q "Open http://$listen/" "$work/stderr"
+check "GitHub sends the browser back there" [ "$(jq -r .redirect_url <<<"$manifest")" = "http://$listen/callback" ]
+state="$(sed -n 's/.*?state=\([0-9a-f]*\)".*/\1/p' "$work/page")"
+curl -sf "http://$listen/callback?code=the-code&state=$state" >/dev/null
+code=0
+wait "$pid" || code=$?
+check "its callback finishes it (exit $code)" [ "$code" = 0 ]
+unset listen
 
 if [ "$failed" = 0 ]; then
   echo "every case passed"
