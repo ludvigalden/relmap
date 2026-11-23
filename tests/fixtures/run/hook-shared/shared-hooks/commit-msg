@@ -1,0 +1,9 @@
+#!/bin/sh
+# A directory of hooks every repository shares (core.hooksPath in the
+# global git configuration): each runs the repository's own hook of its
+# name, which the shared directory would otherwise stand in for.
+hook="$(git rev-parse --git-common-dir)/hooks/$(basename "$0")"
+if [ -x "$hook" ]; then
+  exec "$hook" "$@"
+fi
+exit 0

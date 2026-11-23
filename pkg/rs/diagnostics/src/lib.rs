@@ -266,6 +266,11 @@ codes! {
     /// A path under `map.local/` is staged.
     STAGED_LOCAL_PATH = "RELMAP-HOOK007", "staged-local-path", Error,
         "<path> lies under map.local/, which belongs to one machine and is never committed; unstage it (git restore --staged <path>)";
+    /// `hook install` under a `core.hooksPath` of the global or system
+    /// git configuration: that directory has no hook of a name relmap
+    /// installs, so git runs none of that name in the repository.
+    HOOK_NOT_REACHED = "RELMAP-HOOK008", "hook-not-reached", Warning,
+        "core.hooksPath <dir> has no <hook>: git runs no <hook> hook in this repository, so relmap's <path> never runs";
     /// A remote tag's object is not in the repository, so its
     /// annotation cannot be read without a fetch relmap never makes.
     TAG_OBJECT_MISSING = "RELMAP-TAG001", "tag-object-missing", Error,

@@ -9051,6 +9051,60 @@ case run-hook-through-git
     stderr src/b.txt
     stderr hook pre-commit: refused
 
+# Under a core.hooksPath of the global git configuration, a directory
+# of hooks every repository shares, hook install writes into the
+# repository's own hooks/, which those hooks run, and names each hook
+# the shared directory has none of, which git therefore never runs.
+case run-hook-install-shared
+    kind relmap
+    fixture run/base
+    layer run/hook
+    layer run/hook-shared
+    step git init -q -b main
+    step git config --global core.hooksPath %tree%/shared-hooks
+    run hook install
+    exit 0
+    errors
+    stderr core.hooksPath is %tree%/shared-hooks (global git configuration), whose hooks git runs in place of the repository's; relmap installs into ./.git/hooks, which they run
+    stdout installed ./.git/hooks/pre-commit
+    stderr warning[RELMAP-HOOK008]: core.hooksPath %tree%/shared-hooks has no post-rewrite
+    stderr warning[RELMAP-HOOK008]: core.hooksPath %tree%/shared-hooks has no post-merge
+    stderr note: git runs pre-commit, commit-msg of %tree%/shared-hooks in place of the repository's
+    file-holds .git/hooks/pre-commit exec relmap hook run pre-commit
+    no-file shared-hooks/post-merge
+
+# A core.hooksPath the repository sets itself is where the hooks go.
+case run-hook-install-local-path
+    kind relmap
+    fixture run/base
+    layer run/hook
+    step git init -q -b main
+    step git config core.hooksPath .githooks
+    run hook install
+    exit 0
+    errors
+    file-holds .githooks/pre-commit exec relmap hook run pre-commit
+    stderr-lacks core.hooksPath is
+
+# Through git: the shared pre-commit runs the repository's own, which
+# refuses the commit of an unformatted file.
+case run-hook-shared-through-git
+    kind program
+    fixture run/base
+    layer run/hook
+    layer run/hook-shared
+    step git init -q -b main
+    step git config --global core.hooksPath %tree%/shared-hooks
+    step git add -A
+    step git commit -q -m base
+    step relmap hook install --checks
+    step stub write src/b.txt BAD
+    step git add src/b.txt
+    run git commit -q -m change
+    exit 1
+    stderr src/b.txt
+    stderr hook pre-commit: refused
+
 # ==== run: parser formats and primitives ====
 
 # Each parser reads output recorded from a real tool; the records are

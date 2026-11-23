@@ -1048,12 +1048,104 @@ fn mode_statement(root: &Path, duty: ChecksDuty) -> String {
     }
 }
 
+/// A `core.hooksPath` of the global or system git configuration (or
+/// git's command line): hooks every repository shares, which run in
+/// place of the repository's own.
+struct Foreign {
+    /// The directory, as git resolves it for this repository.
+    dir: PathBuf,
+    /// Where the setting comes from: `global`, `system` or `command`.
+    scope: String,
+}
+
+/// The standard output of `git ARGS` in `root`, trimmed, when it
+/// succeeds.
+fn git_text(root: &Path, args: &[&str]) -> Option<String> {
+    let output = crate::git::command(root)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// The `core.hooksPath` in effect when it is not the repository's own
+/// (see [`Foreign`]).
+fn foreign_hooks(root: &Path, resolved: &Path) -> Option<Foreign> {
+    let shown = git_text(root, &["config", "--show-scope", "--get", "core.hooksPath"])?;
+    let (scope, value) = shown.split_once('\t')?;
+    (matches!(scope, "global" | "system" | "command") && !value.trim().is_empty()).then(|| {
+        Foreign {
+            dir: resolved.to_path_buf(),
+            scope: scope.to_owned(),
+        }
+    })
+}
+
+/// The repository's own hooks directory, `hooks/` of its common git
+/// directory, which every work tree of it shares.
+fn own_hooks(root: &Path) -> Option<PathBuf> {
+    let common = PathBuf::from(git_text(root, &["rev-parse", "--git-common-dir"])?);
+    let common = if common.is_absolute() {
+        common
+    } else {
+        root.join(common)
+    };
+    Some(common.join("hooks"))
+}
+
+/// Under a foreign `core.hooksPath`, what git will run of relmap's
+/// hooks: a hook of the shared directory reaches relmap's of its name
+/// only by running it, and a name the directory has no hook of is run
+/// by nothing (`RELMAP-HOOK008`).
+fn say_reach(foreign: &Foreign, dir: &Path) {
+    let mut held = Vec::new();
+    for which in Which::ALL {
+        let theirs = foreign.dir.join(which.name());
+        let ours = dir.join(which.name());
+        if theirs.is_file() {
+            held.push(which.name());
+            continue;
+        }
+        eprintln!(
+            "{}",
+            diagnostics::render(
+                Level::Warning,
+                &diagnostics::HOOK_NOT_REACHED,
+                &format!(
+                    "core.hooksPath {} has no {name}: git runs no {name} hook in this repository, so relmap's {} never runs; add a {name} there that runs the repository's own hook of its name, or relmap hook run {name}",
+                    foreign.dir.display(),
+                    ours.display(),
+                    name = which.name()
+                ),
+                &theirs.display().to_string(),
+                None
+            )
+        );
+    }
+    if !held.is_empty() {
+        eprintln!(
+            "note: git runs {} of {} in place of the repository's; each reaches relmap's hook of its name only if it runs it",
+            held.join(", "),
+            foreign.dir.display()
+        );
+    }
+}
+
 /// `relmap hook install`: the four scripts written into git's hooks
-/// directory, `core.hooksPath` respected; a hook relmap did not write
-/// refuses the whole install. With `print`, the scripts are written to
-/// stdout and nothing else is touched. `duty` says whether the
-/// pre-commit script names the checks duty (it runs unless left out).
-/// What pre-commit will run of the tests is said first, on stderr.
+/// directory, `core.hooksPath` respected where the repository sets it;
+/// one the global or system configuration sets names hooks shared by
+/// every repository, so the scripts go into the repository's own
+/// `hooks/` instead, for those to run, and what git will not reach is
+/// said. A hook relmap did not write refuses the whole install. With
+/// `print`, the scripts are written to stdout and nothing else is
+/// touched. `duty` says whether the pre-commit script names the checks
+/// duty (it runs unless left out). What pre-commit will run of the
+/// tests is said first, on stderr.
 pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> Exit {
     let stated_root = root.clone().unwrap_or_else(|| PathBuf::from("."));
     eprintln!("{}", mode_statement(&stated_root, duty));
@@ -1080,7 +1172,26 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> E
             return Exit::Findings;
         }
     };
-    let mut foreign = false;
+    let foreign = foreign_hooks(&root, &dir);
+    let dir = match &foreign {
+        None => dir,
+        Some(foreign) => {
+            let Some(own) = own_hooks(&root) else {
+                eprintln!(
+                    "relmap: git cannot name the repository's git directory; hook install needs git"
+                );
+                return Exit::Findings;
+            };
+            eprintln!(
+                "hook install: core.hooksPath is {} ({} git configuration), whose hooks git runs in place of the repository's; relmap installs into {}, which they run",
+                foreign.dir.display(),
+                foreign.scope,
+                own.display()
+            );
+            own
+        }
+    };
+    let mut foreign_hook = false;
     for which in Which::ALL {
         let path = dir.join(which.name());
         if let Ok(text) = std::fs::read_to_string(&path)
@@ -1100,13 +1211,13 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> E
                     None
                 )
             );
-            foreign = true;
+            foreign_hook = true;
         } else if path.exists() && std::fs::read_to_string(&path).is_err() {
             eprintln!("relmap: cannot read {}", path.display());
-            foreign = true;
+            foreign_hook = true;
         }
     }
-    if foreign {
+    if foreign_hook {
         return Exit::Findings;
     }
     if let Err(error) = std::fs::create_dir_all(&dir) {
@@ -1120,6 +1231,9 @@ pub(crate) fn install(root: Option<PathBuf>, print: bool, duty: ChecksDuty) -> E
             return Exit::Findings;
         }
         println!("installed {}", path.display());
+    }
+    if let Some(foreign) = &foreign {
+        say_reach(foreign, &dir);
     }
     Exit::Clean
 }
