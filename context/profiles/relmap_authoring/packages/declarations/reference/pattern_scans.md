@@ -49,9 +49,9 @@ that refuses a token does not refuse itself.
 
 `unless="REGEX"` on a `pattern` line spares a match that lies inside a
 match of that expression on the same line: with
-`unless=#"\.work/[A-Za-z0-9._/-]*"#`, an id that is a step of a path
-under `.work/` is no match, and the same id elsewhere on the line still
-is.
+`unless=#"\btickets/[A-Za-z0-9/-]*"#`, an id that is a step of a path
+under `tickets/` is no match, and the same id elsewhere on the line
+still is.
 
 ## Where a pattern reads: `in=`
 
