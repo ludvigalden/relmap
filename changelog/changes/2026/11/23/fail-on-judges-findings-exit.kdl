@@ -1,0 +1,8 @@
+change fail-on-judges-findings-exit {
+    summary "fail-on judges a tool's findings exit by the findings relmap read"
+    category changed
+    impact public
+    touches "context" "pkg/rs/run-exec" "pkg/rs/run-model" "tools/relmap"
+    commit "618da4b59c0fe24139176667470ec97515fd6898"
+    detail "A task whose exit (or an outcome findings rule) says it found something, and whose every finding its parsers read lies below --fail-on or the map's fail-on, inside the request or outside it, no longer fails the run: its findings are listed, the run is complete with exit 0, and a note names the task, or the first and how many more. A widened task whose findings all lie outside the request and below the threshold is clean for the request instead of unverified (outside-request), and a protocol batch is judged by its records alike. The tool's own verdict stands where relmap reads no finding behind it: the exit parser's finding, the failure itself, fails at any threshold; nonzero-no-findings, unparseable-output, unexpected-exit and killed stay tool errors, exit 3. A prerequisite's findings exit still skips what needs it, and a format check clean only by the threshold is not remembered."
+}
